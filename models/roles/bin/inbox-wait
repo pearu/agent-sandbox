@@ -1,6 +1,7 @@
 #!/bin/sh
-# inbox-wait [-t SECS] [-a ALIVE] [-s STATE] FILE...
-# inbox-wait -f [-1] -s STATE [-i PATTERN]... [-t SECS] [-a ALIVE] FILE...
+# inbox-wait [-t SECS] [-a ALIVE] [-s STATE] [-n FILE TEXT] FILE...
+# inbox-wait -f [-1 [-d SECS]] -s STATE [-i PATTERN]... [-t SECS] [-a ALIVE]
+#            [-n FILE TEXT] FILE...
 # -- written by `asb --init roles`
 # (docs/roles.md, section 5). Exit 0 at the first change of any FILE -- its modification
 # time, inode or size: a rename over it, as the Write tool does, counts -- printing that
@@ -61,9 +62,31 @@
 # whose run is still waiting prints that a watcher already runs and exits 0 at once --
 # an end that is no event, so whoever re-arms at each end does not re-arm on that line.
 # -1 without -f is refused.
+#
+# THE WINDOW (-f -1 -d SECS), for a burst: two roles reporting together, or a role's
+# several appends. The poll that printed the first line does not end the run: SECS more
+# polls follow, a second apart, each printing and saving as the stream's do, and the run
+# exits 0 after the last of them, so one end carries the burst. A change made after the
+# window is the next run's, through STATE. SECS counts polls, each at least a second
+# after the last, so the window is at least SECS seconds, longer when polls are slow. A
+# save that fails ends the run at once, after its lines, and -t ends it as above. 0, the
+# default, is no window. -d without -f -1 is refused.
+#
+# THE SUMMARY LINE (-n FILE TEXT), in any form, for a caller whose own one-line summary
+# rides on the call that arms the watch (the Supervisor's). TEXT is written as FILE's
+# one line, by a rename from a temporary file beside it: a reader never sees half of it,
+# and a FILE that is a symbolic link is replaced, never written through. It is written
+# once the start's checks and STATE's first save have passed, before the first poll --
+# and, under -f, when a watcher already runs, before saying so, since the watch is
+# armed. A newline in TEXT becomes a space. A write that fails is said on stderr, and
+# the watch goes on: the summary line is no part of what the watch reports. A run
+# refused at its start writes nothing. Refused at start: FILE among the FILEs, or STATE,
+# by any spelling (as for STATE above), since writing it would wake the run that wrote
+# it.
 usage() {
   echo "usage: inbox-wait [-t SECS] [-a ALIVE] [-s STATE] FILE..." >&2
-  [ -z "$follow$pat$once" ] || echo "       inbox-wait -f [-1] -s STATE [-i PATTERN]... [-t SECS] [-a ALIVE] FILE..." >&2
+  [ -z "$follow$pat$once$deb" ] || echo "       inbox-wait -f [-1] -s STATE [-i PATTERN]... [-t SECS] [-a ALIVE] FILE..." >&2
+  [ -z "$follow$pat$once$deb$nset" ] || echo "       either form takes -n FILE TEXT, and -f -1 takes -d SECS" >&2
   exit 2
 }
 refuse() {
@@ -76,10 +99,27 @@ sf=""
 follow=""
 pat=""
 once=""
-while getopts t:a:s:fi:1 o; do
+deb=""
+nf=""
+nt=""
+nset=""
+while getopts t:a:s:fi:1d:n: o; do
   case "$o" in
     f) follow=1 ;;
     1) once=1 ;;
+    d)
+      deb="$OPTARG"
+      [ -n "$deb" ] || usage
+      ;;
+    n)
+      # -n FILE TEXT: TEXT is the word after FILE
+      nset=1
+      nf="$OPTARG"
+      [ -n "$nf" ] || usage
+      eval "[ \$# -ge $OPTIND ]" || usage
+      eval "nt=\${$OPTIND}"
+      OPTIND=$((OPTIND + 1))
+      ;;
     i)
       [ -n "$OPTARG" ] || usage
       printf '' | grep -Eq -- "$OPTARG" 2>/dev/null
@@ -101,6 +141,11 @@ shift $((OPTIND - 1))
 [ -n "$follow" ] || [ -z "$pat$once" ] || usage
 [ -z "$follow" ] || [ -n "$sf" ] || usage
 case "$lim" in '' | *[!0-9]*) usage ;; esac
+# -d is -1's window
+if [ -n "$deb" ]; then
+  [ -n "$once" ] || usage
+  case "$deb" in *[!0-9]*) usage ;; esac
+fi
 # A FILE of digits alone is the old form's SECS (`FILE SECS [ALIVE]`), which would wait
 # for ever on a file named 0: refused.
 for f; do case "$f" in '' | *[!0-9]*) ;; *) usage ;; esac done
@@ -163,6 +208,29 @@ if [ -n "$sf" ]; then
     fi
   done
 fi
+if [ -n "$nset" ]; then
+  # FILE among the FILEs or STATE, by the path or, once it exists, by its device and
+  # inode as the poll's stat sees them (a link's own, not its target's)
+  ni="$(stat -c '%d %i' "$nf" 2>/dev/null)"
+  for f in "$@" ${sf:+"$sf"}; do
+    if [ "$f" = "$nf" ] || { [ -n "$ni" ] && [ "$(stat -c '%d %i' "$f" 2>/dev/null)" = "$ni" ]; }; then
+      refuse "-n $nf: also a FILE or STATE, so writing it would wake the run that wrote it"
+    fi
+  done
+  # one line: a newline in TEXT is a space
+  nt="$(printf '%s' "$nt" | tr '\n' ' ')"
+fi
+# note -- -n's TEXT as FILE's one line, renamed over it from a temporary file beside it
+# (-T: over a link, not into a directory it names); a failure is said, and the watch
+# goes on.
+note() {
+  [ -n "$nset" ] || return 0
+  nw=""
+  nw="$(mktemp "$nf.XXXXXX" 2>/dev/null)" && printf '%s\n' "$nt" >"$nw" \
+    && mv -fT "$nw" "$nf" 2>/dev/null && return 0
+  [ -z "$nw" ] || rm -f "$nw"
+  printf 'inbox-wait: -n %s: could not write it; the watch goes on\n' "$nf" >&2
+}
 if [ -n "$follow" ]; then
   command -v flock >/dev/null 2>&1 || refuse "-f needs flock (util-linux), which is not on PATH"
   # One stream per STATE. The lock is on STATE.lock's open file, so it is released when
@@ -172,6 +240,7 @@ if [ -n "$follow" ]; then
   exec 9>>"$sf.lock" || refuse "-s $sf: cannot open $sf.lock"
   if ! flock -w 2 9; then
     read -r holder <"$sf.lock" 2>/dev/null
+    note
     printf 'inbox-wait: a watcher already runs on %s (pid %s)\n' "$sf" "${holder:-unknown}"
     exit 0
   fi
@@ -187,6 +256,7 @@ done
 # STATE cannot be written reports nothing it could not save.
 rep=""
 [ -z "$sf" ] || save "$@" || refuse "-s $sf: could not write it, so nothing it reports could be saved"
+note
 # shown PATH -- the event line for PATH: the last of the lines appended since the
 # baseline ($bs bytes) up to the current size ($cs) that is not blank and does not match
 # PATTERN, cut and escaped; nothing when every one is. NUL bytes are dropped, and the
@@ -225,6 +295,7 @@ if [ -n "$follow" ]; then
   # -t is seconds by the clock: a poll takes longer than its sleep (a stat per FILE),
   # so a count of polls would outlast the deadline of the tool it is set inside.
   end=$(($(date +%s) + lim))
+  win=""
   while :; do
     [ -n "$alive" ] && touch "$alive" 2>/dev/null
     rest="$m" nm="" moved="" printed=""
@@ -247,12 +318,24 @@ if [ -n "$follow" ]; then
       [ -z "$ev" ] || { printf '%s\n' "$ev" && printed=1; }
     done
     m="$nm"
+    saved=1
     if [ -n "$moved" ]; then
       rep=""
-      save "$@" || printf 'inbox-wait: could not write %s; the next run reports these changes again\n' "$sf" >&2
+      save "$@" || {
+        printf 'inbox-wait: could not write %s; the next run reports these changes again\n' "$sf" >&2
+        saved=""
+      }
     fi
-    # -1: the poll that printed a line is the last, after its save
-    [ -z "$once" ] || [ -z "$printed" ] || exit 0
+    # -1: the poll that printed the first line opens the window, -d more polls (none by
+    # default); the window's last poll is the run's last, after its save, and a save
+    # that failed ends it there
+    if [ -n "$once" ]; then
+      [ -z "$printed" ] || [ -n "$win" ] || win="${deb:-0}"
+      if [ -n "$win" ]; then
+        [ "$win" -gt 0 ] && [ -n "$saved" ] || exit 0
+        win=$((win - 1))
+      fi
+    fi
     sleep 1 9>&-
     if [ "$lim" -gt 0 ] && [ "$(date +%s)" -ge "$end" ]; then exit 0; fi
   done

@@ -407,6 +407,7 @@ lines() { wc -l <"$T/out"; }
 
 teardown() {
   [ -z "${spid:-}" ] || kill "$spid" 2>/dev/null || true
+  [ -z "${wpid:-}" ] || kill "$wpid" 2>/dev/null || true
 }
 
 @test "inbox-wait -f: an 'ack N' append prints nothing and its baseline advances, so a later 'done N' is one line" {
@@ -779,4 +780,323 @@ teardown() {
   [ "${lines[0]}" = "usage: inbox-wait [-t SECS] [-a ALIVE] [-s STATE] FILE..." ]
   [ "${lines[1]}" = "       inbox-wait -f [-1] -s STATE [-i PATTERN]... [-t SECS] [-a ALIVE] FILE..." ]
   [ ! -e "$T/st" ]
+}
+
+# THE WINDOW (-d SECS, T45): after the poll that printed the first line, SECS more polls,
+# then the end; one run carries a burst.
+
+@test "inbox-wait -f -1 -d: two changes 1 s apart under -d 2 print two lines in one run, which exits; STATE covers both" {
+  : >"$T/b.md"
+  stream -1 -d 2 -t 30 "$T/inbox.md" "$T/b.md"
+  local t0
+  t0="$(usec)"
+  printf 'done 1\n' >>"$T/inbox.md"
+  sleep 1
+  printf 'done 2\n' >>"$T/b.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  (($(usec) - t0 < 10000000)) # at the window's end, not at -t
+  [ "$(line 1)" = "$T/inbox.md: done 1" ]
+  [ "$(line 2)" = "$T/b.md: done 2" ]
+  [ "$(lines)" -eq 2 ]
+  # STATE covers both: the next run has nothing to report
+  [ "$(grep -F "$T/inbox.md" "$T/st" | cut -d' ' -f5 | cut -f1)" = "$(stat -c %s "$T/inbox.md")" ]
+  [ "$(grep -F "$T/b.md" "$T/st" | cut -d' ' -f5 | cut -f1)" = "$(stat -c %s "$T/b.md")" ]
+  stream -1 -t 2 "$T/inbox.md" "$T/b.md"
+  waited "$spid"
+  [ "$(lines)" -eq 0 ]
+}
+
+@test "inbox-wait -f -1 -d: the window is SECS polls after the first line, fixed: appends that go on are the next run's" {
+  stream -1 -d 2 -t 30 "$T/inbox.md"
+  local t0 i
+  t0="$(usec)"
+  # an append every 0.5 s for 8 s, longer than the window
+  (for i in $(seq 16); do
+    printf 'done %s\n' "$i" >>"$T/inbox.md"
+    sleep 0.5
+  done) &
+  wpid=$!
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  # at least the window's 2 s after the first line's poll, and ended while appends go on
+  (($(usec) - t0 >= 2000000))
+  kill -0 "$wpid"
+  # a line per poll: the first, then one per poll of the window
+  [ "$(lines)" -eq 3 ]
+  local last
+  last="$(line 3)"
+  wait "$wpid"
+  # the appends after the window are the next run's: its first poll prints the last
+  stream -1 -t 30 "$T/inbox.md"
+  waited "$spid"
+  [ "$(line 1)" = "$T/inbox.md: done 16" ]
+  [ "$(lines)" -eq 1 ]
+  [ "$last" != "$T/inbox.md: done 16" ]
+}
+
+@test "inbox-wait -f -1 -d 0: no window, the first line's poll is the last, as without -d" {
+  : >"$T/b.md"
+  stream -1 -d 0 -t 30 "$T/inbox.md" "$T/b.md"
+  printf 'done 1\n' >>"$T/inbox.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  [ "$(line 1)" = "$T/inbox.md: done 1" ]
+  [ "$(lines)" -eq 1 ]
+  # a change after it is the next run's
+  printf 'done 2\n' >>"$T/b.md"
+  stream -1 -d 0 -t 30 "$T/inbox.md" "$T/b.md"
+  waited "$spid"
+  [ "$(line 1)" = "$T/b.md: done 2" ]
+  [ "$(lines)" -eq 1 ]
+}
+
+@test "inbox-wait -f -1 -d: a save that fails in the window ends the run at once, after its lines" {
+  mv_fails
+  PATH="$T/bin:$PATH" stream -1 -d 8 -t 30 "$T/inbox.md"
+  : >"$T/mvfail"
+  local t0
+  t0="$(usec)"
+  printf 'done 1\n' >>"$T/inbox.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  (($(usec) - t0 < 6000000)) # not after the window's 8 polls
+  [ "$(line 1)" = "$T/inbox.md: done 1" ]
+  [ "$(lines)" -eq 1 ]
+  grep -qxF "inbox-wait: could not write $T/st; the next run reports these changes again" "$T/err"
+}
+
+@test "inbox-wait -f -1 -d: a save that fails at a later poll of the window ends the run at that poll" {
+  mv_fails
+  PATH="$T/bin:$PATH" stream -1 -d 8 -t 30 "$T/inbox.md"
+  printf 'done 1\n' >>"$T/inbox.md"
+  # the first line's poll has saved: STATE holds the file's size
+  local _ t0
+  for _ in $(seq 50); do
+    [ "$(grep -F "$T/inbox.md" "$T/st" | cut -d' ' -f5 | cut -f1)" != "$(stat -c %s "$T/inbox.md")" ] || break
+    sleep 0.1
+  done
+  [ "$(grep -F "$T/inbox.md" "$T/st" | cut -d' ' -f5 | cut -f1)" = "$(stat -c %s "$T/inbox.md")" ]
+  [ "$(lines)" -eq 1 ]
+  : >"$T/mvfail"
+  t0="$(usec)"
+  printf 'done 2\n' >>"$T/inbox.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  (($(usec) - t0 < 4000000)) # at the poll whose save failed, not after the window's 8
+  [ "$(line 2)" = "$T/inbox.md: done 2" ]
+  [ "$(lines)" -eq 2 ]
+  grep -qxF "inbox-wait: could not write $T/st; the next run reports these changes again" "$T/err"
+}
+
+@test "inbox-wait -d: refused (exit 2) without -f -1, or not a count, with a usage line that names it" {
+  run "$IW" -f -d 2 -s "$T/st" -t 2 "$T/inbox.md"
+  [ "$status" -eq 2 ]
+  [ "${lines[2]}" = "       either form takes -n FILE TEXT, and -f -1 takes -d SECS" ]
+  run "$IW" -d 2 -s "$T/st" -t 2 "$T/inbox.md"
+  [ "$status" -eq 2 ]
+  [ "${lines[0]}" = "usage: inbox-wait [-t SECS] [-a ALIVE] [-s STATE] FILE..." ]
+  run "$IW" -f -1 -d 2s -s "$T/st" -t 2 "$T/inbox.md"
+  [ "$status" -eq 2 ]
+  [[ "$output" == "usage: "* ]]
+  run "$IW" -f -1 -d '' -s "$T/st" -t 2 "$T/inbox.md"
+  [ "$status" -eq 2 ]
+  [ ! -e "$T/st" ]
+}
+
+# THE SUMMARY LINE (-n FILE TEXT, T45): TEXT written as FILE's one line, by a rename,
+# before the first poll; a failure is said and the watch goes on.
+
+# noted FILE -- wait (up to 5 s) for FILE to hold a line.
+noted() {
+  local _
+  for _ in $(seq 50); do
+    [ ! -s "$1" ] || return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+@test "inbox-wait -n: FILE holds TEXT while the run waits, before any event; in the one-shot form too" {
+  stream -1 -t 30 -n "$T/sum" 'S: routed 12 to R1; waiting' "$T/inbox.md"
+  noted "$T/sum"
+  [ "$(cat "$T/sum")" = 'S: routed 12 to R1; waiting' ]
+  [ "$(wc -l <"$T/sum")" -eq 1 ]
+  kill -0 "$spid" # still waiting
+  [ "$(lines)" -eq 0 ]
+  printf 'done 1\n' >>"$T/inbox.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  [ "$(line 1)" = "$T/inbox.md: done 1" ]
+  # the one-shot form
+  "$IW" -t 10 -n "$T/sum1" 'watch re-armed 10:00' "$T/inbox.md" >"$T/out1" &
+  local pid=$!
+  noted "$T/sum1"
+  [ "$(cat "$T/sum1")" = 'watch re-armed 10:00' ]
+  kill -0 "$pid"
+  printf 'done 2\n' >>"$T/inbox.md"
+  waited "$pid"
+  [ "$st" -eq 0 ]
+  [ "$(cat "$T/out1")" = "$T/inbox.md" ]
+}
+
+@test "inbox-wait -n: written by a rename, never in place: a hard link to the old file keeps the old line" {
+  local _
+  printf 'old line\n' >"$T/sum"
+  ln "$T/sum" "$T/sum.old"
+  stream -1 -t 30 -n "$T/sum" 'new line' "$T/inbox.md"
+  for _ in $(seq 50); do
+    [ "$(cat "$T/sum")" = 'new line' ] && break
+    sleep 0.1
+  done
+  [ "$(cat "$T/sum")" = 'new line' ]
+  [ "$(cat "$T/sum.old")" = 'old line' ]
+  [ "$(stat -c %h "$T/sum.old")" -eq 1 ]
+  # no temporary file is left beside it
+  [ "$(find "$T" -maxdepth 1 -name 'sum.?*' ! -name sum.old | wc -l)" -eq 0 ]
+}
+
+@test "inbox-wait -n: a FILE that is a symbolic link is replaced by the rename, never written through" {
+  local _
+  printf 'target\n' >"$T/target"
+  mkdir "$T/dir"
+  ln -s "$T/target" "$T/sum"
+  ln -s "$T/dir" "$T/sumd"
+  stream -1 -t 30 -n "$T/sum" 'new line' "$T/inbox.md"
+  noted "$T/sum"
+  for _ in $(seq 50); do
+    [ -L "$T/sum" ] || break
+    sleep 0.1
+  done
+  [ ! -L "$T/sum" ]
+  [ "$(cat "$T/sum")" = 'new line' ]
+  [ "$(cat "$T/target")" = 'target' ]
+  kill "$spid"
+  waited "$spid"
+  # a link to a directory: replaced too, nothing moved into the directory
+  stream -1 -t 30 -n "$T/sumd" 'new line' "$T/inbox.md"
+  for _ in $(seq 50); do
+    [ -L "$T/sumd" ] || break
+    sleep 0.1
+  done
+  [ ! -L "$T/sumd" ]
+  [ "$(cat "$T/sumd")" = 'new line' ]
+  [ "$(find "$T/dir" -mindepth 1 | wc -l)" -eq 0 ]
+}
+
+@test "inbox-wait -n: an unwritable FILE is said on stderr, and the watch goes on" {
+  local _
+  stream -1 -t 30 -n "$T/nodir/sum" 'a line' "$T/inbox.md"
+  for _ in $(seq 50); do
+    [ ! -s "$T/err" ] || break
+    sleep 0.1
+  done
+  [ "$(cat "$T/err")" = "inbox-wait: -n $T/nodir/sum: could not write it; the watch goes on" ]
+  kill -0 "$spid"
+  printf 'done 1\n' >>"$T/inbox.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  [ "$(line 1)" = "$T/inbox.md: done 1" ]
+  [ "$(lines)" -eq 1 ]
+  [ ! -e "$T/nodir" ]
+  # the temporary file made, the rename refused (a directory at FILE): said, and the
+  # temporary file removed
+  mkdir "$T/sumdir"
+  stream -1 -t 30 -n "$T/sumdir" 'a line' "$T/inbox.md"
+  for _ in $(seq 50); do
+    [ ! -s "$T/err" ] || break
+    sleep 0.1
+  done
+  [ "$(cat "$T/err")" = "inbox-wait: -n $T/sumdir: could not write it; the watch goes on" ]
+  kill -0 "$spid"
+  [ "$(find "$T" -maxdepth 1 -name 'sumdir.*' | wc -l)" -eq 0 ]
+  [ "$(find "$T/sumdir" -mindepth 1 | wc -l)" -eq 0 ]
+}
+
+@test "inbox-wait -n: a newline in TEXT becomes a space: FILE holds one line" {
+  stream -1 -t 30 -n "$T/sum" $'routed 12\nwaiting on R1' "$T/inbox.md"
+  noted "$T/sum"
+  [ "$(cat "$T/sum")" = 'routed 12 waiting on R1' ]
+  [ "$(wc -l <"$T/sum")" -eq 1 ]
+}
+
+@test "inbox-wait -n: written when a watcher already runs, before it says so; not by a run refused at its start" {
+  stream -1 -t 30 "$T/inbox.md"
+  local first=$spid
+  run "$IW" -f -1 -s "$T/st" -t 30 -n "$T/sum" 'S: re-armed' "$T/inbox.md"
+  [ "$status" -eq 0 ]
+  [ "$output" = "inbox-wait: a watcher already runs on $T/st (pid $first)" ]
+  [ "$(cat "$T/sum")" = 'S: re-armed' ]
+  kill "$first"
+  waited "$first"
+  # refused at its start: STATE's directory is missing
+  run "$IW" -f -1 -s "$T/nodir/st" -t 30 -n "$T/sum2" 'S: re-armed' "$T/inbox.md"
+  [ "$status" -eq 2 ]
+  [ ! -e "$T/sum2" ]
+}
+
+@test "inbox-wait -n: written before the first poll, so a run whose first poll prints at once writes it too" {
+  # the baseline, then a change made while no run waits: the next run's first poll ends it
+  "$IW" -f -1 -s "$T/st" -t 1 "$T/inbox.md"
+  printf 'done 1\n' >>"$T/inbox.md"
+  run "$IW" -f -1 -s "$T/st" -t 30 -n "$T/sum" 'S: routed 1' "$T/inbox.md"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$T/inbox.md: done 1" ]
+  [ "$(cat "$T/sum")" = 'S: routed 1' ]
+}
+
+@test "inbox-wait -n: refused (exit 2), writing nothing: FILE among the FILEs or STATE, by any spelling; FILE or TEXT missing" {
+  : >"$T/b.md"
+  run "$IW" -f -1 -s "$T/st" -t 2 -n "$T/b.md" 'x' "$T/inbox.md" "$T/b.md"
+  [ "$status" -eq 2 ]
+  [ "$output" = "inbox-wait: -n $T/b.md: also a FILE or STATE, so writing it would wake the run that wrote it" ]
+  [ ! -s "$T/b.md" ]
+  ln "$T/b.md" "$T/b.link"
+  run "$IW" -t 2 -n "$T/b.link" 'x' "$T/inbox.md" "$T/b.md"
+  [ "$status" -eq 2 ]
+  [ ! -s "$T/b.md" ]
+  run "$IW" -f -1 -s "$T/st" -t 2 -n "$T/st" 'x' "$T/inbox.md"
+  [ "$status" -eq 2 ]
+  [ "$output" = "inbox-wait: -n $T/st: also a FILE or STATE, so writing it would wake the run that wrote it" ]
+  [ ! -e "$T/st" ]
+  run "$IW" -t 2 -n "$T/sum"
+  [ "$status" -eq 2 ]
+  [ "${lines[1]}" = "       either form takes -n FILE TEXT, and -f -1 takes -d SECS" ]
+  run "$IW" -t 2 -n '' 'x' "$T/inbox.md"
+  [ "$status" -eq 2 ]
+  [ ! -e "$T/sum" ]
+}
+
+# THE SUPERVISOR'S -i LIST (T45): a role's launch line is no event under the pattern the
+# Supervisor's purpose file arms with, and is one without it.
+
+@test "inbox-wait -f -1: each launch line the start texts write is dropped under the Supervisor's pattern, and is an event without it" {
+  local pat start="$REPO_ROOT/models/roles/start/implementer.md"
+  pat="$(grep -o "^  -i '^launched on [^']*'" "$REPO_ROOT/models/roles/roles/supervisor.md" | cut -d"'" -f2)"
+  [ "$pat" = '^launched on the ' ]
+  # the two launch lines, as the start texts write them
+  grep -qF "\`launched on the account 'NAME'\`" "$start"
+  grep -qF "\`launched on the user's own login\`" "$start"
+  # under the pattern: each dropped, its run ending at -t with no line
+  stream -1 -i '^ack [0-9]+$' -i "$pat" -t 2 "$T/inbox.md"
+  printf "launched on the account 'x'\n" >>"$T/inbox.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  [ ! -s "$T/err" ]
+  [ "$(lines)" -eq 0 ]
+  stream -1 -i '^ack [0-9]+$' -i "$pat" -t 2 "$T/inbox.md"
+  printf "launched on the user's own login\n" >>"$T/inbox.md"
+  waited "$spid"
+  [ "$st" -eq 0 ]
+  [ ! -s "$T/err" ]
+  [ "$(lines)" -eq 0 ]
+  # without it: each an event
+  stream -1 -i '^ack [0-9]+$' -t 30 "$T/inbox.md"
+  printf "launched on the account 'y'\n" >>"$T/inbox.md"
+  waited "$spid"
+  [ "$(line 1)" = "$T/inbox.md: launched on the account 'y'" ]
+  stream -1 -i '^ack [0-9]+$' -t 30 "$T/inbox.md"
+  printf "launched on the user's own login\n" >>"$T/inbox.md"
+  waited "$spid"
+  [ "$(line 1)" = "$T/inbox.md: launched on the user's own login" ]
 }

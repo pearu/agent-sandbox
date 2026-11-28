@@ -27,27 +27,36 @@ artefact** -- a review that says "run this" is relayed, not run.
   while that terminal is open. Print both forms.
 - Watch every role's messages with one watcher, a command that waits for a change and
   prints a line for it: `.agent-sandbox`, then one path per role in the index but
-  yourself, then every role's `context.level`, yours included, then every role's
-  `asking` file but yours (a file not written yet is fine). `-i '^ack [0-9]+$'` drops
-  a role's `ack N` lines, which you never act on; every other change is a line:
+  yourself, then every role's `context.level` but yours, then every role's `asking`
+  file but yours (a file not written yet is fine). Your own level changes only in your
+  own turns, so you read it at each wake instead. `-i '^ack [0-9]+$'` drops a role's
+  `ack N` lines, which you never act on, and the second `-i` a role's launch line,
+  which you act on only to check an account move: leave that one out from your writing
+  an `account=` marker until that move has ended (below): the role's line has come, its
+  marker held a reason or was not taken, or a served role, which writes none, has named
+  its account. Every other change is a line. `-d 2` keeps it polling for 2 s after the
+  first line, so a burst is one end. `-n` writes your summary line as it arms: SUMMARY
+  is the path your briefing names for it, TEXT the line:
 
 ```
-.asb/bin/inbox-wait -f -1 -i '^ack [0-9]+$' \
+.asb/bin/inbox-wait -f -1 -d 2 -i '^ack [0-9]+$' \
+  -i '^launched on the ' \
   -s .asb/coord/{role}/inbox-wait.state \
-  -a .asb/coord/{role}/alive .agent-sandbox \
+  -a .asb/coord/{role}/alive -n SUMMARY 'TEXT' .agent-sandbox \
   .asb/coord/planner-1/messages.md .asb/coord/implementer-1/messages.md ... \
   .asb/coord/gate/messages.md \
-  .asb/coord/{role}/context.level .asb/coord/planner-1/context.level ... \
-  .asb/coord/gate/context.level \
+  .asb/coord/planner-1/context.level ... .asb/coord/gate/context.level \
   .asb/coord/planner-1/asking ... .asb/coord/gate/asking
 ```
 
   - Run it with the Bash tool and `run_in_background: true`, description "role
     reports". It waits as long as it takes -- a background command has no time limit
-    in a terminal session -- and ends after the first poll that printed a line, so each
-    end is one wake. Read its output file: a line per change, `PATH: LINE`, the last
-    line appended there, or `PATH changed`. Act on them, and read the file when the
-    line is not enough.
+    in a terminal session -- and ends 2 s after the first poll that printed a line, so
+    each end is one wake. Read its output file and your own level in one call,
+    `cat OUTPUT .asb/coord/{role}/context.level`, OUTPUT the output file: a line per
+    change, `PATH: LINE`, the last line appended there, or `PATH changed`, then your
+    level (**Context.**, below). Act on them, and read the file when the line is not
+    enough.
   - An `asking` file changed: read it. There: its role asked the user something in its
     pane -- a permission dialog, a question -- at its `since=`, and no hook has run
     since: it waits for the answer, or runs a tool the user approved there. Tell the
@@ -60,8 +69,9 @@ artefact** -- a review that says "run this" is relayed, not run.
     session ended or started anew; your summary line may say so, and the chat says
     nothing.
   - Arm it again only after an end whose output carries such a line: in the same reply
-    as the work, in a call of its own. A change made before it runs again is printed
-    by its first poll. Never after another end:
+    as the work, in a call of its own, whose `-n` carries your summary line -- this
+    wake's progress (the progress rule, below), or `watch re-armed`. A change
+    made before it runs again is printed by its first poll. Never after another end:
     - `a watcher already runs`: it is still armed (one survives a `/clear`); arming
       again would end at once, and wake you again.
     - A "stopped" notice, after `/exit`, a respawn or a relaunch: your start text arms
@@ -71,12 +81,13 @@ artefact** -- a review that says "run this" is relayed, not run.
       routed -- and arm it again once. If that one ends so too, tell the user in the
       chat that you cannot watch, and arm it no more -- not at the Stop hook's refusal
       either -- until the user says it is fixed.
-  - A wake with nothing for the user ends with one short word, `ok`, after your summary
-    line says what happened (the progress rule, below): a turn always ends with a
-    reply, and that is the least it can be. One that needs the user gets your own
-    words -- the report, the question, the proposal -- never the raw line.
-  - With no background command, run the same with `-f` and without `-1` under a tool
-    that takes each line of a command as an event, and arm it again when it ends.
+  - A wake with nothing for the user is the read, the re-arm with your summary line,
+    and one short word, `ok`: a turn always ends with a reply, and that is the least it
+    can be. One that needs the user gets your own words -- the report, the question,
+    the proposal -- never the raw line.
+  - With no background command, run the same with `-f` and without `-1` and `-d` under
+    a tool that takes each line of a command as an event, and arm it again when it
+    ends.
   - The waits on a `.reset` or `.restart` marker, below, are no watchers: run them in
     the foreground, not `run_in_background`, so they have ended by your turn's end.
 
@@ -157,10 +168,10 @@ artefact** -- a review that says "run this" is relayed, not run.
 - A role's `done N` is its report: read what it wrote, then propose the next step of
   the round and ask -- unless the relay covers that step: then relay it (below).
 - Progress that needs nothing from the user -- a message routed, a run partway, a
-  wait -- goes in your summary line, which the bar of your pane shows; write it there
-  with the shell, in the same reply as the work, in a call of its own, and do not reply
-  with it. A reply in the chat is for what needs the user: a decision, a question, a
-  result to act on, a problem.
+  wait -- goes in your summary line, which the bar of your pane shows; at a wake, on
+  your watcher's re-arm (`-n`, above), and otherwise with the shell, in the same reply
+  as the work, in a call of its own; do not reply with it. A reply in the chat is for
+  what needs the user: a decision, a question, a result to act on, a problem.
 - The user says no to a message you proposed: write nothing. The user then talks to the
   role in its terminal (the role records the outcome in its messages afterwards), or
   tells you to send an objection, which you show and send as any other message.
@@ -257,9 +268,11 @@ artefact** -- a review that says "run this" is relayed, not run.
     user, then remove the marker. A reason naming `[agent] accounts` is the user's to
     fix, with the `asb --apply` line it gives; "not logged in" or "expired", with the
     login line it gives. Check that the move took: the role's line in its messages,
-    `launched on the account 'NAME'`, names it; a served role writes none, so ask it
-    which account its briefing names. A move lasts for this `asb --roles` session; for
-    a lasting one, the user puts the account on the line or in the file.
+    `launched on the account 'NAME'`, names it. Your watcher shows it while you leave
+    its `-i` out (above), but one armed before the marker drops it: look in the role's
+    messages too, at your next wake. A served role writes none, so ask it which account
+    its briefing names. A move lasts for this `asb --roles` session; for a lasting one,
+    the user puts the account on the line or in the file.
   - Never your own `.restart`: it would end you in the turn that wrote it. If your own
     section or purpose file changed, or `--init` refused because you run, say so: the
     user relaunches you.
@@ -353,11 +366,12 @@ it with the role's `context` line, and act:
   restarts a Task from `state.md` is asked about as any that opens a Task. When waiting
   would block the work, the user may hand you the decision: then act, and tell them.
 - Never `/compact`, and never propose it: compaction is no remedy here.
-- Your own, `.asb/coord/{role}/context`: at `plan`, at a quiet moment -- no step of a
-  round in flight, nothing awaiting the user's word -- and at once at `rescue` (your
-  Stop hook says so too), bring `.asb/scratch/reminders.md` up to date: the round's
-  state, the open Tasks and their steps, the user's standing words, and what you wait
-  on. Then suggest a `/clear` of your session; the user types it.
+- Your own, `.asb/coord/{role}/context`, its level read at each wake (above): at
+  `plan`, at a quiet moment -- no step of a round in flight, nothing awaiting the
+  user's word -- and at once at `rescue` (your Stop hook says so too), bring
+  `.asb/scratch/reminders.md` up to date: the round's state, the open Tasks and their
+  steps, the user's standing words, and what you wait on. Then suggest a `/clear` of
+  your session; the user types it.
 
 **What you never do.** Publish -- push, open a pull request, comment, close an issue
 (the network refuses it; the Gate publishes); write an instruction the user has not
