@@ -469,6 +469,14 @@ list_fixture() {
   conv "$sb" s "2026-10-27 08:00 UTC" "$(user_rec 'other project' 2026-10-27T07:00:00Z)"
 }
 
+# desc_block OUTPUT -- the description block of list_fixture's role `own` in a --list
+# output: the lines under its summary line, up to `To resume:`; it fails when the summary
+# line is not there. A test asserts on this block, not on the whole output, whose paths
+# hold whatever $TMPDIR holds (#486).
+desc_block() {
+  awk '/^To resume:/ { exit } f { print } $0 == "    My own line" { f = 1 } END { exit !f }' <<<"$1"
+}
+
 @test "--list shows this project's roles, newest first: state, created, active, and the summary chain" {
   list_fixture
   run_engine -- asb --role ignored --list
@@ -771,7 +779,8 @@ To resume: asb --role ROLE --agent claude --resume"
   [ "${lines[7]}" = "$(acct_row d 22)   claude, account link" ]
   [ "${lines[9]}" = "$(acct_row e 21)   claude, account junk" ]
   [ "${lines[11]}" = "$(acct_row f 20)   claude, base" ]
-  [[ "$output" != *login* ]]
+  # the lines under the project's header line, which is its path (#486)
+  [[ "${output#*$'\n'}" != *login* ]]
   # A FIFO and a directory where the login should be: the account's directory is a role's
   # writable state, so its agent can put either there. Neither is read, and a FIFO is not
   # waited on: --list and --status finish, saying nothing of the login.
@@ -785,7 +794,7 @@ To resume: asb --role ROLE --agent claude --resume"
   [ "$status" -eq 0 ]
   grep -qxF "$(acct_row g 19)   claude, account fifo" <<<"$output"
   grep -qxF "$(acct_row h 18)   claude, account dir" <<<"$output"
-  [[ "$output" != *login* ]]
+  [[ "${output#*$'\n'}" != *login* ]]
   # shellcheck disable=SC2016 # the inner shell's own arguments
   run timeout 20 bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" ${TZ+"TZ=$TZ"} "${@:4}" --role g --status claude' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [ "$status" -eq 0 ]
@@ -797,7 +806,7 @@ To resume: asb --role ROLE --agent claude --resume"
 }
 
 @test "--status prints the role's account, its directory and the login's expiry date, stopped and running (#355)" {
-  local acc="$H/home/.local/state/agent-sandbox/claude/accounts" ms day
+  local acc="$H/home/.local/state/agent-sandbox/claude/accounts" ms day block
   ms="$(expiry_ms 30)" day="$(date -d "@$((ms / 1000))" +%F)"
   login_file "$H/home/.claude/.credentials.json" "$ms"
   run_engine -- asb claude --version # the base: the record's NAME is empty
@@ -834,7 +843,12 @@ To resume: asb --role ROLE --agent claude --resume"
   run_engine -- asb --status claude
   [ "$status" -eq 0 ]
   [[ "$output" == *"not running; its stores"* ]]
-  [[ "$output" != *"account:"* && "$output" != *login* ]]
+  # the role's lines under its `role ... of PROJ: ... at STORE` line, whose paths hold
+  # whatever $TMPDIR holds (#486)
+  block="$(awk 'f { print } /^role / { f = 1 }' <<<"$output")"
+  [ -n "$block" ]
+  [[ "$block" != *"account:"* ]]
+  [[ "$block" != *login* ]]
   # running: the keeper's policy says it, whatever the record says now
   ms="$(expiry_ms 30)" day="$(date -d "@$((ms / 1000))" +%F)"
   login_file "$acc/work/.credentials.json" "$ms"
@@ -1176,33 +1190,35 @@ STUB
 
 @test "--list shows the description's first 5 non-blank lines, then its path when there is more; --list-all its path only; a link is not read (#314)" {
   list_fixture
-  local sb d
+  local sb d block
   sb="$(store_dir "$PROJ" own)"
   d="$sb/summary/description.md"
   printf '# x\n' >"$H/elsewhere.md"
   ln -s "$H/elsewhere.md" "$d"
   run_engine -- asb --list
-  [[ "$output" != *"# x"* && "$output" != *"description"* ]]
+  block="$(desc_block "$output")"
+  [ -z "$block" ]
   rm "$d"
   # short: shown whole, blank lines skipped, control characters dropped
   printf '# Summary\n\n  Pinned \e[31mCUDA\n\t\nOpen: arm64\n' >"$d"
   run_engine -- asb --list
-  [[ "$output" == *$'\n'"    My own line"$'\n'"    # Summary"$'\n'"      Pinned [31mCUDA"$'\n'"    Open: arm64"$'\n'"To resume: "* ]]
-  [[ "$output" != *"description:"* ]]
+  block="$(desc_block "$output")"
+  [ "$block" = "$(printf '    %s\n' '# Summary' '  Pinned [31mCUDA' 'Open: arm64')" ]
   # exactly 5: still whole
   printf 'l1\nl2\n\nl3\nl4\nl5\n\n' >"$d"
   run_engine -- asb --list
-  [[ "$output" == *$'\n'"    My own line"$'\n'"    l1"$'\n'"    l2"$'\n'"    l3"$'\n'"    l4"$'\n'"    l5"$'\n'"To resume: "* ]]
-  # longer: the first 5, then the path
+  block="$(desc_block "$output")"
+  [ "$block" = "$(printf '    %s\n' l1 l2 l3 l4 l5)" ]
+  # longer: the first 5, then the path, whose line holds whatever $TMPDIR holds
   printf 'l1\nl2\n\nl3\nl4\nl5\nl6\nl7\n' >"$d"
   run_engine -- asb --list
-  [[ "$output" == *$'\n'"    l5"$'\n'"    full description: $d"$'\n'"To resume: "* ]]
-  [[ "$output" != *"l6"* ]]
+  block="$(desc_block "$output")"
+  [ "$block" = "$(printf '    %s\n' l1 l2 l3 l4 l5 "full description: $d")" ]
+  [[ "${block%$'\n'*}" != *"l6"* ]]
   # --list-all: the path, never the content
   run_engine -- asb --list-all
-  [[ "$output" == *$'\n'"    My own line"$'\n'"    description: $d"$'\n'* ]]
-  [[ "$output" != *"l1"* ]]
-  [ "$(grep -c 'description:' <<<"$output")" -eq 1 ]
+  block="$(desc_block "$output")"
+  [ "$block" = "    description: $d" ]
 }
 
 @test "--list-all prints each project's line bold at a terminal, the slug line too; plain through a pipe (#314)" {

@@ -209,7 +209,13 @@ while time.time() < end:
   # shellcheck disable=SC2086 # a list of pids
   run "$KL" check $before
   [ "$status" -eq 1 ]
-  [[ "$output" == *"ancestry, its parent first:"$'\n'"      "*" $BATS_TEST_TMPDIR/chain/bwrap $BATS_TEST_TMPDIR/chain/bwrap.sh"$'\n'"      "*" $BATS_TEST_TMPDIR/chain/pasta $BATS_TEST_TMPDIR/chain/pasta.sh"$'\n'"      $SUP fake-supervisor $BATS_TEST_TMPDIR/chain/sup.sh"$'\n'* ]]
+  # the ancestry's first three lines, each a pid and its command line: the command, as the
+  # report cuts a line at 160 characters, and the rest holds $BATS_TEST_TMPDIR again (#486)
+  local -a anc
+  mapfile -t anc < <(awk '$0 == "    ancestry, its parent first:" { f = 1; next } f && !/^      / { exit } f' <<<"$output")
+  [[ "${anc[0]}" == "      "[0-9]*" $BATS_TEST_TMPDIR/chain/bwrap "* ]]
+  [[ "${anc[1]}" == "      "[0-9]*" $BATS_TEST_TMPDIR/chain/pasta "* ]]
+  [[ "${anc[2]}" == "      $SUP fake-supervisor "* ]]
   [[ "$output" == *"supervisor: pid $SUP, the first above bwrap and pasta; cwd $work; HOME=$home"* ]]
   [[ "$output" != *"supervisor is gone"* ]]
 }

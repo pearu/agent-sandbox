@@ -325,7 +325,8 @@ part_in_place() {
     --connect './lnk/b/f.md = read-only' --profile probe --exec cat lnk/b/f.md
   [ "$status" -ne 0 ]
   link_refused
-  [[ "$output" != *EXT* ]]
+  # no line is the outside file's content (a refusal names paths, which hold $TMPDIR: #486)
+  [ "$(grep -cxF EXT <<<"$output")" -eq 0 ]
 }
 
 @test "B1: an outside: source through a link in a read-write store to what the role sees there launches; to a path outside its view, refused" {
