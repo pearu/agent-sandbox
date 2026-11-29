@@ -1136,6 +1136,34 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A message that asks for no work wakes nobody, and a quiet wake says what it was.**
+  In a round, the Supervisor woke for a `done N` that only said "noted", one that
+  recorded your answer, and a role's progress note in the middle of its turn, and each
+  such wake ended with a bare `ok`. Now:
+  - **`FYI:`** begins a message that asks the role for no work: a ruling passed on for
+    awareness, your answer for the record, a fact the role should know. The role answers
+    it with `ack N` alone, records it where it belongs if it needs recording, and writes
+    no `done N` and no closing line; the Supervisor's watcher skips the `ack`. The
+    Supervisor folds such news into the next message that asks for work where it can,
+    and sends an `FYI:` alone only when it cannot wait.
+  - **A role's cursor** is the highest N with every message up to it finished, and
+    never moves back. Before, each `done N` wrote its own N, so a message finished while
+    an earlier one was in hand moved the cursor past the earlier one, and that one's
+    `done` moved it back: the later message was read again, and a fresh start in between
+    skipped the unfinished one. An `FYI:`, which arrives during a Task, made that the
+    usual case.
+  - **Mid-turn**, a role writes to its messages only when it is blocked or asks
+    something; routine progress waits for its `done N`.
+  - **A wake with nothing for you** ends with one short line, what the wake was and
+    where the round stands, instead of `ok`.
+
+  Measured with Claude Code 2.1.321 and a stub API playing the Supervisor, over the
+  replayed round of the entry below with those three quiet wakes added: 24 wakes, now
+  20; the quiet ones 4, now none; 68 tool calls, now 60; 96 rows in its pane, now 80.
+  The replay shows the mechanism (the watcher drops `ack` lines), not that the models
+  follow the texts: the Supervisor counts its quiet wakes over the next round. The texts
+  reach each role at its next relaunch after `asb --init roles`.
+
 - **The Supervisor wakes less, and a wake with nothing for you costs two calls.** Of
   29 wakes in a round, about 6 needed nothing -- its own context level, a role's launch
   line, a progress note -- and each cost 3-4 tool calls: the read, the summary line,
