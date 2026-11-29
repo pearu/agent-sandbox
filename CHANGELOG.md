@@ -1529,6 +1529,14 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **Claude Code's `/doctor` and `/usage` reported a broken install inside a sandbox.**
+  They said "install method is 'not set'" and, twice, "claude command at
+  ~/.local/bin/claude missing or broken": checks of a native install under `~/.local`,
+  where asb runs the binary it installed (#6), with the updater off. The claude
+  profile now sets `DISABLE_INSTALLATION_CHECKS=1`, which skips them, and refuses to
+  forward it, as it does `DISABLE_AUTOUPDATER`. It applies from a role's next start (a
+  launch with no keeper running, a relaunch, a restart); a join into a keeper already
+  running has the keeper's environment as it started, without it.
 - **A linked `~/.claude/cache` needed two rounds of `asb --trust` (#409).** A launch
   refused for a link wrote no record of what it bound, so the review after it could not
   scan the directories it binds: it asked only `~/.claude/cache/changelog.md`, and

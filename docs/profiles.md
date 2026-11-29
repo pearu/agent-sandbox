@@ -428,9 +428,11 @@ inside it at `~/.claude/.claude.json`, the project's own copy of `~/.claude.json
 pointing Claude Code there (it writes the file through a lock directory and a temp file
 beside it, which the read-only `$HOME` refused; the writes were then silently lost),
 forwards `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`,
-`ANTHROPIC_MODEL` and `ANTHROPIC_SMALL_FAST_MODEL`, sets `DISABLE_AUTOUPDATER=1`,
-refuses to forward `CLAUDE_CODE_PROJECT_DIR_NAME`, and routes `update`, `upgrade` and
-`install` to the host (see [updating.md](updating.md)).
+`ANTHROPIC_MODEL` and `ANTHROPIC_SMALL_FAST_MODEL`, sets `DISABLE_AUTOUPDATER=1` and
+`DISABLE_INSTALLATION_CHECKS=1` (the binary is asb's install, not a `~/.local` one, so
+`/doctor`'s install checks do not apply), refuses to forward
+`CLAUDE_CODE_PROJECT_DIR_NAME`, and routes `update`, `upgrade` and `install` to the host
+(see [updating.md](updating.md)).
 
 ## `sshd`: a sandboxed ssh login
 
