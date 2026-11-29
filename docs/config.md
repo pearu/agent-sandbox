@@ -133,8 +133,8 @@ Sections:
   the network mode's. Do not list secrets for unrelated services. Names the profile pins
   inside are refused with a message rather than forwarded, since a forwarded value would
   override the profile's: for `claude` that is `DISABLE_AUTOUPDATER`,
-  `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PROJECT_DIR_NAME` (the last would move memory and
-  transcripts out from under the scoping).
+  `DISABLE_INSTALLATION_CHECKS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PROJECT_DIR_NAME`
+  (the last would move memory and transcripts out from under the scoping).
 - **`[conda]`** — key/value lines: `name = <env>` runs in that conda env (resolved under
   the active or a discoverable conda base) instead of the one active in your shell, and
   its `bin/` takes that env's place on PATH inside, so `CONDA_PREFIX` and PATH agree;
@@ -601,16 +601,18 @@ Sections:
   | memory and the per-session scratch | scoped | unscoped, not applied |
 
   Unchanged under `native`: the network mode, the syscall filter, the CWD bind,
-  and `DISABLE_AUTOUPDATER` — engine policy rather than state, in the same class
-  as the proxy. `$XDG_RUNTIME_DIR` is bound through but the rest of `/run` stays
-  private, because binding it whole leaves nowhere to create the sandbox's own
-  briefing.
+  `DISABLE_AUTOUPDATER` and `DISABLE_INSTALLATION_CHECKS` — engine policy rather than
+  state, in the same class as the proxy. `$XDG_RUNTIME_DIR` is bound through but the
+  rest of `/run` stays private, because binding it whole leaves nowhere to create the
+  sandbox's own briefing.
 
   A pin is policy when it protects the mechanism: an updater writing into the app
-  breaks the sandbox, so `DISABLE_AUTOUPDATER` stays. The tools' telemetry opt-outs
-  (`GH_TELEMETRY=false`, `DO_NOT_TRACK=1`, #304) protect nothing in it; they are a
-  preference, which is state, and under `native` they are not set: the values in your
-  shell pass with the rest of the environment, as Claude's own telemetry settings do.
+  breaks the sandbox, so `DISABLE_AUTOUPDATER` stays; `/doctor`'s install checks would
+  judge your own install for a binary that is not it, so `DISABLE_INSTALLATION_CHECKS`
+  stays too. The tools' telemetry opt-outs (`GH_TELEMETRY=false`, `DO_NOT_TRACK=1`,
+  #304) protect nothing in it; they are a preference, which is state, and under
+  `native` they are not set: the values in your shell pass with the rest of the
+  environment, as Claude's own telemetry settings do.
   The hosts are still refused by the network mode, and left out of the agent's note,
   as under every preset.
 

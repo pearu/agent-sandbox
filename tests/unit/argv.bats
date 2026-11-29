@@ -49,6 +49,7 @@ setup() {
   [ "$(setenv_value NO_PROXY)" = "127.0.0.1,localhost" ]
   [ "$(setenv_value no_proxy)" = "127.0.0.1,localhost" ]
   [ "$(setenv_value DISABLE_AUTOUPDATER)" = "1" ]
+  [ "$(setenv_value DISABLE_INSTALLATION_CHECKS)" = "1" ]
   [ "$(setenv_value CLAUDE_CONFIG_DIR)" = "$H/home/.claude" ] # so Claude Code looks for the file where it is bound
   [ "$(setenv_value HOME)" = "$H/home" ]
   [ "$(setenv_value USER)" = "tester" ]
@@ -126,14 +127,16 @@ setup() {
   # name would win over the profile's, and CLAUDE_CODE_PROJECT_DIR_NAME would
   # move memory and transcripts out from under the scoping. Said, not dropped.
   # (CLAUDE_CONFIG_DIR set in the shell also moves the base, #190: the pin carries it)
-  run_engine AGENT_SANDBOX_FORWARD="CLAUDE_CONFIG_DIR CLAUDE_CODE_PROJECT_DIR_NAME DISABLE_AUTOUPDATER OK_VAR" \
-    CLAUDE_CONFIG_DIR="$H/home/elsewhere" CLAUDE_CODE_PROJECT_DIR_NAME=one DISABLE_AUTOUPDATER=0 OK_VAR=1 -- asb claude --version
+  run_engine AGENT_SANDBOX_FORWARD="CLAUDE_CONFIG_DIR CLAUDE_CODE_PROJECT_DIR_NAME DISABLE_AUTOUPDATER DISABLE_INSTALLATION_CHECKS OK_VAR" \
+    CLAUDE_CONFIG_DIR="$H/home/elsewhere" CLAUDE_CODE_PROJECT_DIR_NAME=one DISABLE_AUTOUPDATER=0 DISABLE_INSTALLATION_CHECKS=0 OK_VAR=1 -- asb claude --version
   [ "$status" -eq 0 ]
   [ "$(setenv_value CLAUDE_CONFIG_DIR)" = "$H/home/elsewhere" ]
   [[ "$output" == *"not forwarding CLAUDE_CONFIG_DIR"* ]]
   [[ "$output" == *"not forwarding CLAUDE_CODE_PROJECT_DIR_NAME"* ]]
   [[ "$output" == *"not forwarding DISABLE_AUTOUPDATER"* ]]
   [ "$(setenv_value DISABLE_AUTOUPDATER)" = "1" ]
+  [[ "$output" == *"not forwarding DISABLE_INSTALLATION_CHECKS"* ]]
+  [ "$(setenv_value DISABLE_INSTALLATION_CHECKS)" = "1" ]
   [ "$(setenv_value OK_VAR)" = "1" ]
   [ "$(grep -c '^CLAUDE_CONFIG_DIR$' "$H/argv")" -eq 1 ]
   run ! setenv_value CLAUDE_CODE_PROJECT_DIR_NAME
@@ -143,6 +146,7 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(setenv_value CLAUDE_CODE_PROJECT_DIR_NAME)" = one ]
   [ "$(setenv_value DISABLE_AUTOUPDATER)" = "1" ]
+  [ "$(setenv_value DISABLE_INSTALLATION_CHECKS)" = "1" ]
   run ! setenv_value CLAUDE_CONFIG_DIR
   TEST_PRESET="" run_engine CLAUDE_CONFIG_DIR="$H/home/elsewhere" -- asb --preset native claude --version
   [ "$(setenv_value CLAUDE_CONFIG_DIR)" = "$H/home/elsewhere" ] # the user's, swept as under none

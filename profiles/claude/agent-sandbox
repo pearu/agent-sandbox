@@ -156,6 +156,17 @@ ANTHROPIC_MODEL ANTHROPIC_SMALL_FAST_MODEL
 # `claude` (#151) -- is the supported path. The legacy `autoUpdates: false` in
 # ~/.claude.json is ignored for native installs.
 DISABLE_AUTOUPDATER = 1
+# Skip Claude Code's install-method and ~/.local/bin/claude checks. The binary is the
+# one asb installed (`install = file` above, #6), bound read-only from the state
+# directory, with the updater off: there is no ~/.local/bin/claude and no install method
+# on record, so the checks judge a native install that is not there. /doctor and /usage
+# said "install method is 'not set'" and, twice, "claude command at ~/.local/bin/claude
+# missing or broken". It is set under `native` too: the binary is asb's install there as
+# well. In 2.1.321 the function that makes the ~/.local/bin issues begins
+# `if(Pe(process.env.DISABLE_INSTALLATION_CHECKS))return[];`, and the install-method
+# issues sit inside `if(!Pe(process.env.DISABLE_INSTALLATION_CHECKS)){...}` (Pe: true
+# for 1, true, yes, on).
+DISABLE_INSTALLATION_CHECKS = 1
 # With CLAUDE_CONFIG_DIR set, Claude Code honours CLAUDE_CODE_PROJECT_DIR_NAME, which
 # stores every session's transcripts and memory under one name -- out from under the
 # per-project scoping, silently. Never forwarded.
