@@ -199,7 +199,7 @@ project files.
 | **settings** — `settings.json`, `output-styles/` | a style is chosen with `/output-style` and the **selection is persisted**, applying to later sessions | the command also works headless, in Agent SDK sessions, and over Remote Control ([output styles](https://code.claude.com/docs/en/output-styles)) |
 | **skills** — `skills/`, `commands/` | invoked as `/name`; "Claude invokes some bundled skills automatically" | also loaded from `.claude/skills/` in the working directory **and every parent up to the repository root** ([skills](https://code.claude.com/docs/en/skills)) |
 | **workflows** — `workflows/*.js` | "a JavaScript script that orchestrates many subagents... **Claude writes the script**" | `/deep-research` "runs only when you invoke it" -- and "Before v2.1.218, Claude could also start it on its own" ([workflows](https://code.claude.com/docs/en/workflows)) |
-| **plugins** — `plugins/` | auto-load rules per plugin kind | carries its own **workspace-trust requirement**, so the agent already gates this one ([plugins](https://code.claude.com/docs/en/plugins-reference)) |
+| **plugins** — `plugins/` | auto-load rules per plugin kind | carries its own **workspace-trust requirement**, so the agent already gates this one, except for a role whose launch records the trust (#448): there the approval of `.agent-sandbox` answers that gate ([plugins](https://code.claude.com/docs/en/plugins-reference)) |
 
 **This is why `inherit` is the default.** `instructions` and `agents` are consumed with
 no user action, and the first is explicitly exempt from the trust dialog. A sandbox able
@@ -845,9 +845,17 @@ foreground/background scope axis and the `<scope>` key segment it planned are wi
   dot-file only to find the role: when an unapproved edit keeps the file from being read
   and exactly one role of the project is running, that one is meant; with several,
   `--role` is asked for.
-- **Workspace trust** is recorded in the role's own config file on `--bg`, when it is
-  not there: a `--bg` cannot answer the prompt, and the user running it in the folder is
-  the consent the prompt asks for.
+- **Workspace trust** is recorded in the role's own config file (`own`, `seed-only`,
+  `copy` or `copy-on-write`), when it is not there, at a role's session (not a
+  management verb) in a project whose `.agent-sandbox` is approved as it is (#448), and
+  on `--bg` in any role. Approving the file and launching the role in the folder is the
+  consent the prompt asks for; so is running a `--bg` there, which cannot answer it.
+  With the trust recorded, the project's own `.claude/settings.json` hooks, the
+  `.mcp.json` servers that file enables, and plugins load without Claude Code's prompt,
+  inside the sandbox whose policy the approval covers; `.agent-sandbox`'s review does
+  not show them. A plain launch (role `default`) keeps Claude Code's prompt, and so
+  does any role whose config is `read-write` or under `--preset native`: nothing is
+  written to the native file, which is the way to keep the prompt.
 - The wrapper machinery went: `--wrap`, `CLAUDE_CODE_PROCESS_WRAPPER`, the per-`--bg`
   project record and the pool clearing compensated for a daemon on the host. With it
   went `--sandbox`, `AGENT_SANDBOX_CLAUDE_SANDBOX` and `[claude] sandbox` (each refused,
