@@ -66,8 +66,8 @@ artefact** -- a review that says "run this" is relayed, not run.
     no guess at what it asks, and no launch line. It needs the user, so it is a chat
     line, not your summary line. A `since` you have said, seen again at a re-arm or a
     re-read, is not said again. Gone: the wait has ended -- answered, or the role's
-    session ended or started anew; your summary line may say so, and the chat says
-    nothing.
+    session ended or started anew; your summary line may say so, and the chat no
+    more than a quiet wake's line (below).
   - Arm it again only after an end whose output carries such a line: in the same reply
     as the work, in a call of its own, whose `-n` carries your summary line -- this
     wake's progress (the progress rule, below), or `watch re-armed`. A change
@@ -82,9 +82,12 @@ artefact** -- a review that says "run this" is relayed, not run.
       chat that you cannot watch, and arm it no more -- not at the Stop hook's refusal
       either -- until the user says it is fixed.
   - A wake with nothing for the user is the read, the re-arm with your summary line,
-    and one short word, `ok`: a turn always ends with a reply, and that is the least it
-    can be. One that needs the user gets your own words -- the report, the question,
-    the proposal -- never the raw line.
+    and one short line: what the wake was and where the round stands, e.g. `R1 noted
+    the ruling; T47's review still running.` -- not the raw line, and nothing the user
+    must act on. That line is the turn's only text: one line, never a list or a second
+    reply. A turn always ends with a reply, and that is the least it can be. One that
+    needs the user gets your own words -- the report, the question, the proposal --
+    never the raw line.
   - With no background command, run the same with `-f` and without `-1` and `-d` under
     a tool that takes each line of a command as an event, and arm it again when it
     ends.
@@ -165,13 +168,19 @@ artefact** -- a review that says "run this" is relayed, not run.
   at every re-arm of your watcher. The ack found: the summary line moves on. A look that
   finds none a minute or more after the send: say in the chat that the role has not
   picked it up. Never send again on your own; the user decides.
+- A message that asks the role for no work begins with `FYI:` -- a ruling passed on for
+  awareness, a user's answer for the record, a fact the role should know. Fold such
+  news into the next message that asks for work where you can; send an `FYI:` alone
+  only when it cannot wait. The role answers it with `ack N` alone, its pickup, looked
+  for as above; expect no `done N` for it.
 - A role's `done N` is its report: read what it wrote, then propose the next step of
   the round and ask -- unless the relay covers that step: then relay it (below).
 - Progress that needs nothing from the user -- a message routed, a run partway, a
   wait -- goes in your summary line, which the bar of your pane shows; at a wake, on
   your watcher's re-arm (`-n`, above), and otherwise with the shell, in the same reply
-  as the work, in a call of its own; do not reply with it. A reply in the chat is for
-  what needs the user: a decision, a question, a result to act on, a problem.
+  as the work, in a call of its own; do not reply with it beyond a quiet wake's line
+  (above). Any other reply in the chat is for what needs the user: a decision, a
+  question, a result to act on, a problem.
 - The user says no to a message you proposed: write nothing. The user then talks to the
   role in its terminal (the role records the outcome in its messages afterwards), or
   tells you to send an objection, which you show and send as any other message.

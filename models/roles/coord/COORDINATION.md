@@ -11,7 +11,8 @@ writes -- each one shown to the user and approved before it is written, numbered
 between Implementer and Reviewer on that word, a line each to the user, and S sends the
 Planner two notices on its own, a line each: the Reviewer's acceptance, and a merged
 step's green CI run. A role acknowledges `ack N` and reports `done N` in its messages,
-which S watches. A role's watcher touches `.asb/coord/<role>/alive` every second.
+which S watches; a message that begins with `FYI:` asks for no work and gets the
+`ack N` alone. A role's watcher touches `.asb/coord/<role>/alive` every second.
 The Gate (G) publishes what S sends it on the user's word, and nothing else.
 
 | handle | role | messages | writes in |

@@ -430,23 +430,27 @@ goes when the run is green (section 4).
     it; and its own `context.level` is not watched. `-n FILE TEXT` writes its summary
     line, by a rename, as the watcher arms, so a wake with nothing for you is two calls
     -- the output and its own level read in one, the re-arm carrying the summary line
-    -- and the word `ok`. Measured over a replayed round of 22 reports, 3 launch lines,
-    2 changes of its own level and a progress note: 26 wakes before, 21 after, and 98
-    tool calls before, 62 after. Its `[serve:supervisor]` has `watch = .agent-sandbox`,
-    its watcher's first file, so the Stop hook refuses once a turn that ends with none
-    running. A turn you interrupt, or one an API error ends, runs no Stop hook: the
-    Supervisor is then deaf until its next turn, whose end the hook refuses, and what
-    changed meanwhile comes at that re-arm's first poll. Measured with Claude Code
-    2.1.321 and a stub API: in a quiet hour, no line in the pane and no model request
-    (the stream under Claude Code's `Monitor`, capped at 30 minutes, cost about 10 rows
-    an hour, about 240 a day); for 16 changes, 5 of them `ack`s, 11 wakes and 44 rows,
-    as under `Monitor`. An agent with no background command runs the stream form,
-    without `-1`, under a tool that takes each line as an event, and arms it again when
-    it ends. The other roles keep the one-shot form: their panes are not where you
+    -- and one short line: what the wake was and where the round stands ("R1 noted the
+    ruling; T47's review still running"). Measured over a replayed round of 22 reports,
+    3 launch lines, 2 changes of its own level and a progress note: 26 wakes before, 21
+    after, and 98 tool calls before, 62 after. Its `[serve:supervisor]` has
+    `watch = .agent-sandbox`, its watcher's first file, so the Stop hook refuses once a
+    turn that ends with none running. A turn you interrupt, or one an API error ends,
+    runs no Stop hook: the Supervisor is then deaf until its next turn, whose end the
+    hook refuses, and what changed meanwhile comes at that re-arm's first poll. Measured
+    with Claude Code 2.1.321 and a stub API: in a quiet hour, no line in the pane and no
+    model request (the stream under Claude Code's `Monitor`, capped at 30 minutes, cost
+    about 10 rows an hour, about 240 a day); for 16 changes, 5 of them `ack`s, 11 wakes
+    and 44 rows, as under `Monitor`. An agent with no background command runs the stream
+    form, without `-1`, under a tool that takes each line as an event, and arms it again
+    when it ends. The other roles keep the one-shot form: their panes are not where you
     decide.
 - **The cursor.** A role reads its inbox whole from a cursor it keeps in its scratch,
-  `.asb/scratch/inbox-cursor` (the last N it handled), at every wake and at every
-  start, so a lost notification costs nothing.
+  `.asb/scratch/inbox-cursor`, at every wake and at every start, so a lost notification
+  costs nothing. The cursor is the highest N with every message up to it finished (its
+  `done N` written, or an `FYI:` acked), never moved back: a message finished while an
+  earlier one is still in hand leaves it, so a fresh start resumes the earlier one, and
+  at worst handles a later one twice.
 - **Delivery.** A role's first act on waking is to append `ack N` to its messages,
   before it reads the instruction, so its messages show each one picked up (the
   Supervisor's watcher skips the line: it acts on what follows); `done N` when it has
@@ -471,6 +475,18 @@ goes when the run is green (section 4).
   before it tells you anything about that role, and at every re-arm -- and its bar shows
   the pending pickup meanwhile. None a minute or more after the send means the role has
   not picked it up: said in the chat, never sent again on the Supervisor's own.
+- **Information only.** A message that asks for no work -- a ruling passed on for
+  awareness, your answer for the record, a fact the role should know -- begins with
+  `FYI:`. The role answers it with `ack N` alone: it records what it says where it
+  belongs, if it needs recording, and counts it finished for its cursor, with no
+  `done N` and no closing line. The Supervisor's watcher skips the `ack`, so the answer
+  does not wake it; and the Supervisor folds such news into the next message that asks
+  for work where it can, sending an `FYI:` alone only when it cannot wait.
+- **Mid-turn lines.** A role writes to its messages in the middle of a turn only when
+  it is blocked or asks something; routine progress waits for its `done N`. Its other
+  lines are those its texts ask for at their moment: `state.md saved`, a restart's
+  `ready` or `wait:`, that it cannot watch, its launch line, and the outcome of a
+  talk with you in its terminal.
 - **The closing line.** A role that has finished ends with "done; in my file; S has
   it", so you need not look at its terminal.
 - **Disapproval.** You say no in the Supervisor's terminal, and nothing is written.
@@ -823,12 +839,12 @@ policy alone** -- its mounts, its network, the syscall filter -- which the sandb
 enforces outside the agent whatever the agent decides. The `[permissions]` lines are for
 the roles at a terminal, where a prompt has you to answer it. That is why the Gate,
 whose policy can publish, is never served. The purpose file's inbox rule does the work
--- `ack N`, act, report, `done N` -- and the turn ends. What it waits on and what it
-says is the role's `[serve:implementer-1]` section, which `--init` writes
-(`watch = .asb/coord/to/implementer-1.md`, `prompt = .asb/serve/implementer-1.md`, the
-prompt file from the model's `serve/`); the loop touches `.asb/coord/<role>/alive` each
-second, its turns included (a terminal's watcher stops for the turn), so the
-Supervisor sees the role running.
+-- `ack N`, act, report, `done N`, or the `ack N` alone for an `FYI:` -- and the turn
+ends. What it waits on and what it says is the role's `[serve:implementer-1]` section,
+which `--init` writes (`watch = .asb/coord/to/implementer-1.md`,
+`prompt = .asb/serve/implementer-1.md`, the prompt file from the model's `serve/`); the
+loop touches `.asb/coord/<role>/alive` each second, its turns included (a terminal's
+watcher stops for the turn), so the Supervisor sees the role running.
 
 - **The session id.** The first turn makes the session with a fresh id and writes it to
   `.asb/coord/<role>/session`; every later turn, and the next `--serve`, resumes it, so

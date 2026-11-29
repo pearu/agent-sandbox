@@ -428,7 +428,7 @@ teardown() {
   [ "$(grep -A1 -xF '  .asb/coord/planner-1/asking ... .asb/coord/gate/asking' "$sup" | sed -n 2p)" = '```' ]
   run ! grep -qE 'but the Gate|Gate has no watcher|only when it is its turn' "$sup"
   # one event (T43): a background Bash command that ends at the first line, read from its
-  # output file; re-armed only after an end with an event line; one short word for a wake
+  # output file; re-armed only after an end with an event line; one short line for a wake
   # with nothing for the user; the stream as the agent-neutral fallback; no Monitor
   local w
   w="$(sed -n '/^- Watch every role'"'"'s messages with one watcher/,/^\*\*Where things are/p' "$sup" | tr '\n' ' ' | tr -s ' ')"
@@ -450,15 +450,19 @@ teardown() {
   [[ "$w" == *'- Any other end with no such line, or one that says it could not write its STATE, a failure: act on the lines it printed, once -- your messages say what you have routed -- and arm it again once.'* ]]
   # bounded, the Stop hook's refusal included (R1's F2, P1's ruling 244)
   [[ "$w" == *'If that one ends so too, tell the user in the chat that you cannot watch, and arm it no more -- not at the Stop hook'"'"'s refusal either -- until the user says it is fixed.'* ]]
-  [[ "$w" == *'- A wake with nothing for the user is the read, the re-arm with your summary line, and one short word, `ok`: a turn always ends with a reply, and that is the least it can be.'* ]]
+  # what the wake was and where the round stands, not a bare `ok` (T49)
+  [[ "$w" == *'- A wake with nothing for the user is the read, the re-arm with your summary line, and one short line: what the wake was and where the round stands, e.g. `R1 noted the ruling; T47'"'"'s review still running.` -- not the raw line, and nothing the user must act on.'* ]]
+  [[ "$w" == *'A turn always ends with a reply, and that is the least it can be.'* ]]
+  [[ "$w" != *'one short word'* ]]
+  [[ "$w" != *'`ok`'* ]]
   [[ "$w" == *'One that needs the user gets your own words -- the report, the question, the proposal -- never the raw line.'* ]]
   [[ "$w" == *'- With no background command, run the same with `-f` and without `-1` and `-d` under a tool that takes each line of a command as an event, and arm it again when it ends.'* ]]
   [[ "$w" == *'- The waits on a `.reset` or `.restart` marker, below, are no watchers: run them in the foreground, not `run_in_background`, so they have ended by your turn'"'"'s end.'* ]]
   # no Monitor, no -t and no one-shot form in the watch any more
   [[ "$w" != *Monitor* && "$w" != *timeout_ms* && "$w" != *ToolSearch* && "$w" != *1790* ]]
   [[ "$w" != *'without `-f`, `-i` and `-t`'* && "$w" != *'one stream'* ]]
-  # the one short word is said once, in the watch: the progress rule is not repeated there
-  [ "$(grep -c 'one short word' "$sup")" -eq 1 ]
+  # the one short line is said once, in the watch: the progress rule is not repeated there
+  [ "$(grep -c 'one short line: what the wake was' "$sup")" -eq 1 ]
   [[ "$w" != *'goes in your summary line, which the bar of your pane shows'* ]]
   # docs/roles.md says the same, with the measured counts
   local d
@@ -468,7 +472,8 @@ teardown() {
   # fewer wakes, and two calls for a quiet one (T45)
   [[ "$d" == *'Its wakes are kept to what calls for it: `-d 2` keeps the watcher polling for 2 s after the first line, so a burst -- two roles reporting together, a role'"'"'s several appends -- ends it once;'* ]]
   [[ "$d" == *'a second `-i` drops a role'"'"'s `launched on ...` line, except while an account move the Supervisor wrote waits for it; and its own `context.level` is not watched.'* ]]
-  [[ "$d" == *'`-n FILE TEXT` writes its summary line, by a rename, as the watcher arms, so a wake with nothing for you is two calls -- the output and its own level read in one, the re-arm carrying the summary line -- and the word `ok`.'* ]]
+  [[ "$d" == *'`-n FILE TEXT` writes its summary line, by a rename, as the watcher arms, so a wake with nothing for you is two calls -- the output and its own level read in one, the re-arm carrying the summary line -- and one short line: what the wake was and where the round stands ("R1 noted the ruling; T47'"'"'s review still running").'* ]]
+  [[ "$d" != *'the word `ok`'* ]]
   [[ "$d" == *'in a quiet hour, no line in the pane and no model request'* ]]
   # a turn that runs no Stop hook is said, not hidden (R1's F3)
   [[ "$d" == *'A turn you interrupt, or one an API error ends, runs no Stop hook: the Supervisor is then deaf until its next turn, whose end the hook refuses, and what changed meanwhile comes at that re-arm'"'"'s first poll.'* ]]
@@ -477,12 +482,12 @@ teardown() {
   local sflat
   sflat="$(tr '\n' ' ' <"$sup" | tr -s ' ')"
   # at a wake, on the re-arm (T45); otherwise with the shell, in a call of its own
-  [[ "$sflat" == *'- Progress that needs nothing from the user -- a message routed, a run partway, a wait -- goes in your summary line, which the bar of your pane shows; at a wake, on your watcher'"'"'s re-arm (`-n`, above), and otherwise with the shell, in the same reply as the work, in a call of its own; do not reply with it.'* ]]
+  [[ "$sflat" == *'- Progress that needs nothing from the user -- a message routed, a run partway, a wait -- goes in your summary line, which the bar of your pane shows; at a wake, on your watcher'"'"'s re-arm (`-n`, above), and otherwise with the shell, in the same reply as the work, in a call of its own; do not reply with it beyond a quiet wake'"'"'s line (above).'* ]]
   # a report that ends a step with nothing for the user goes to the summary line; none is
   # reported in one line in the chat any more (P1's ruling)
   [[ "$sflat" == *'- Put each relayed message in your summary line -- what went where, the revision count,'* ]]
   [ "$(grep -c 'in one line' "$sup")" -eq 0 ]
-  [[ "$sflat" == *'A reply in the chat is for what needs the user: a decision, a question, a result to act on, a problem.'* ]]
+  [[ "$sflat" == *'Any other reply in the chat is for what needs the user: a decision, a question, a result to act on, a problem.'* ]]
   # the Gate's turn: it wakes on its inbox; a stale alive is looked into, as any role's (#464)
   local flat
   flat="$(tr '\n' ' ' <"$sup" | tr -s ' ')"
@@ -501,6 +506,101 @@ teardown() {
     run ! grep -qE 'Monitor|timeout_ms|arm no Monitor|tail -n|inbox-wait -f' "$f"
   done
   run ! grep -qF 'Bash(tail:*)' "$PROJ/.agent-sandbox"
+}
+
+# lines START.. of FILE up to (not with) the next bullet, bold heading or blank line,
+# flattened to one line
+bullet() {
+  awk -v s="$1" 'index($0, s) == 1 { on = 1; print; next } on && /^(- |\*\*|$)/ { exit } on { print }' "$2" | tr '\n' ' ' | tr -s ' '
+}
+
+# shellcheck disable=SC2016 # backquotes are the purpose files' text, not ours
+@test "the roles model: an FYI: message asks for no work -- a role answers it with ack N alone, records it where it belongs if needed and counts it finished for its cursor, the highest N with every message up to it finished, with no done N and no closing line; S folds such news into the next message that asks for work; mid-turn, a role writes only when blocked or asking (T49)" {
+  init -- roles planner=1 implementer=1 reviewer=1
+  [ "$status" -eq 0 ]
+  local r f p
+  for r in planner-1 implementer-1 reviewer-1 gate; do
+    f="$PROJ/.asb/roles/$r.md"
+    # the answer, a paragraph of its own, said once
+    [ "$(grep -c 'begins with `FYI:`' "$f")" -eq 1 ]
+    p="$(sed -n '/^A message that begins with `FYI:`/,/^$/p' "$f" | tr '\n' ' ' | tr -s ' ')"
+    [[ "$p" == 'A message that begins with `FYI:` asks for no work: append `ack N` as always, record what it says '* ]]
+    [[ "$p" == *', if it needs recording, and count it finished for the cursor, with no `done N`. Your reply to it is one short line. ' ]]
+    case $r in
+      planner-1) [[ "$p" == *' where it belongs (a Task file, your notes, your memory), '* ]] ;;
+      implementer-1) [[ "$p" == *' where it belongs (your Handoff, your notes, your memory), '* ]] ;;
+      reviewer-1) [[ "$p" == *' where it belongs (your Review, your notes, your memory), '* ]] ;;
+      gate) [[ "$p" == *' in your scratch, '* ]] ;;
+    esac
+    # the cursor: the highest N with every message up to it finished, never moved back
+    # (P1's ruling 276)
+    p="$(sed -n '/^At start and at every wake, read /,/^$/p' "$f" | tr '\n' ' ' | tr -s ' ')"
+    [[ "$p" == *' The cursor is the highest N with every message up to it finished -- its `done N` '* ]]
+    [[ "$p" == *' or, for an `FYI:`, its `ack N`: a message finished while an earlier one is in hand leaves the cursor where it is, '* ]]
+    [[ "$p" == *' then writes the highest N finished, and you never write a lower N than it holds. '* ]]
+    [[ "$p" != *'you handled'* ]]
+    [[ "$p" != *'write N to the cursor'* ]]
+    # the answer is the paragraph right after the inbox rule's
+    [ "$(sed -n '/^At start and at every wake, read /,/^A message that begins with `FYI:`/p' "$f" | grep -c '^$')" -eq 1 ]
+    # no closing line for an FYI: alone
+    p="$(sed -n '/^\*\*Closing line\.\*\*/,/^$/p' "$f" | tr '\n' ' ' | tr -s ' ')"
+    [[ "$p" == *' An `FYI:` message alone gets no closing line: it has no `done N`. ' ]]
+    # the mid-turn rule, said once
+    [ "$(grep -c '^- Mid-turn, write to your messages only' "$f")" -eq 1 ]
+    p="$(bullet '- Mid-turn, write to your messages only' "$f")"
+    [[ "$p" == *' Otherwise your lines are `ack N`, `done N`'* ]]
+    [[ "$p" == *' and the lines this text and your start text ask for at their moment (`state.md saved`, `ready` or `wait:`, that you cannot watch, the `launched on` line at start'* ]]
+    [[ "$p" == *'): routine progress waits for your `done N`. ' ]]
+  done
+  # where each sits: the answer right after the inbox rule, the mid-turn rule beside
+  # the blocked rule
+  for r in planner-1 implementer-1 reviewer-1; do
+    f="$PROJ/.asb/roles/$r.md"
+    p="$(bullet '- Mid-turn, write to your messages only' "$f")"
+    [[ "$p" == '- Mid-turn, write to your messages only when you are blocked or ask S or another role something. '* ]]
+    [[ "$p" == *' Otherwise your lines are `ack N`, `done N` with your report, and '* ]]
+    # a talk with the user here is recorded when it ends, with no done N (R1's F2)
+    [[ "$p" == *' the `launched on` line at start, the outcome of a talk with the user here): '* ]]
+  done
+  [ "$(grep -B1 '^- Mid-turn' "$PROJ/.asb/roles/planner-1.md" | head -1)" = '- When you are blocked, write why in your messages and stop.' ]
+  [ "$(grep -B2 '^- Mid-turn' "$PROJ/.asb/roles/implementer-1.md" | head -2 | tr '\n' ' ')" = '  S watches them and brings it to the user. When you are blocked, write why there and   stop. ' ]
+  [ "$(grep -B2 '^- Mid-turn' "$PROJ/.asb/roles/reviewer-1.md" | head -2 | tr '\n' ' ')" = '  S watches them and brings it to the user. When you are blocked, write why there and   stop. ' ]
+  f="$PROJ/.asb/roles/gate.md"
+  p="$(sed -n '/^At start and at every wake, read /,/^$/p' "$f" | tr '\n' ' ' | tr -s ' ')"
+  [[ "$p" == *' its `done N` or the reason it went back written, or, for an `FYI:`, its `ack N`: '* ]]
+  p="$(bullet '- Mid-turn, write to your messages only' "$f")"
+  [[ "$p" == '- Mid-turn, write to your messages only a `back N:` line, when a message goes back or you stop for the user'"'"'s word. '* ]]
+  [ "$(grep -B1 '^- Mid-turn' "$f" | head -1)" = "  \`@name\` -- and then the question is your reply's last line." ]
+  # the Supervisor: the marker, what it is for, the folding, the pickup; right after the
+  # pickup rule
+  local sup="$PROJ/.asb/roles/supervisor.md"
+  p="$(bullet '- A message that asks the role for no work begins with `FYI:`' "$sup")"
+  [[ "$p" == *'begins with `FYI:` -- a ruling passed on for awareness, a user'"'"'s answer for the record, a fact the role should know.'* ]]
+  [[ "$p" == *' Fold such news into the next message that asks for work where you can; send an `FYI:` alone only when it cannot wait.'* ]]
+  [[ "$p" == *' The role answers it with `ack N` alone, its pickup, looked for as above; expect no `done N` for it. ' ]]
+  # the quiet-wake line is the turn's only text (P1's ruling 276)
+  grep -qF -- '    must act on. That line is the turn'"'"'s only text: one line, never a list or a second' "$sup"
+  [ "$(grep -B1 '^- A message that asks the role for no work' "$sup" | head -1)" = '  picked it up. Never send again on your own; the user decides.' ]
+  # the marker spelled one way in all five, and in docs/roles.md
+  local docs
+  docs="$(dirname "$ENGINE")/docs/roles.md"
+  for f in "$sup" "$PROJ"/.asb/roles/{planner-1,implementer-1,reviewer-1,gate}.md "$docs"; do
+    [ "$(grep -o '.FYI..' "$f" | sort -u)" = '`FYI:`' ]
+  done
+  # setup takes no inbox: no FYI there
+  [ -f "$(dirname "$ENGINE")/models/roles/roles/setup.md" ]
+  run ! grep -q FYI "$(dirname "$ENGINE")/models/roles/roles/setup.md"
+  # docs/roles.md says both
+  p="$(bullet '- **Information only.**' "$docs")"
+  [[ "$p" == *' begins with `FYI:`. The role answers it with `ack N` alone: it records what it says where it belongs, if it needs recording, and counts it finished for its cursor, with no `done N` and no closing line.'* ]]
+  [[ "$p" == *' The Supervisor'"'"'s watcher skips the `ack`, so the answer does not wake it;'* ]]
+  [[ "$p" == *' the Supervisor folds such news into the next message that asks for work where it can, sending an `FYI:` alone only when it cannot wait. ' ]]
+  p="$(bullet '- **The cursor.**' "$docs")"
+  [[ "$p" == *' The cursor is the highest N with every message up to it finished (its `done N` written, or an `FYI:` acked), never moved back: a message finished while an earlier one is still in hand leaves it, so a fresh start resumes the earlier one, and at worst handles a later one twice. ' ]]
+  [[ "$p" != *'the last N it handled'* ]]
+  p="$(bullet '- **Mid-turn lines.**' "$docs")"
+  [[ "$p" == *' A role writes to its messages in the middle of a turn only when it is blocked or asks something; routine progress waits for its `done N`.'* ]]
+  [[ "$p" == *', its launch line, and the outcome of a talk with you in its terminal. ' ]]
 }
 
 # shellcheck disable=SC2016 # backquotes are the purpose file's text, not ours
@@ -827,7 +927,7 @@ effort_of() {
   [[ "$w" == *'the time in local time (`date -d <since> +%H:%M`, the date too when it is not today'"'"'s), and nothing more: no guess at what it asks, and no launch line.'* ]]
   [[ "$w" == *'It needs the user, so it is a chat line, not your summary line.'* ]]
   [[ "$w" == *'A `since` you have said, seen again at a re-arm or a re-read, is not said again.'* ]]
-  [[ "$w" == *'Gone: the wait has ended -- answered, or the role'"'"'s session ended or started anew; your summary line may say so, and the chat says nothing.'* ]]
+  [[ "$w" == *'Gone: the wait has ended -- answered, or the role'"'"'s session ended or started anew; your summary line may say so, and the chat no more than a quiet wake'"'"'s line (below).'* ]]
   run ! grep -qF 'moved on' "$sup"
   # a stale alive: the asking file first, then the four checks
   flat="$(sed -n '/^- Stale, or missing, is a reason to look/,/^- When you send/p' "$sup" | tr '\n' ' ' | tr -s ' ')"
