@@ -1120,6 +1120,28 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **The Supervisor wakes less, and a wake with nothing for you costs two calls.** Of
+  29 wakes in a round, about 6 needed nothing -- its own context level, a role's launch
+  line, a progress note -- and each cost 3-4 tool calls: the read, the summary line,
+  the re-arm. Now:
+  - **`inbox-wait -f -1 -d SECS`** polls SECS more times after the poll that printed
+    the first line, printing and saving as before, then ends, so one end carries a
+    burst: two roles reporting together, a role's several appends. 0, the default, is
+    no window; `-d` without `-f -1` is refused.
+  - **`inbox-wait -n FILE TEXT`**, in any form, writes TEXT as FILE's one line, by a
+    rename from a file beside it (a symbolic link is replaced, never written through),
+    before the first poll, and when a watcher already runs. A newline in TEXT becomes
+    a space. A write that fails is said on stderr and the watch goes on; FILE among
+    the FILEs or STATE is refused.
+  - **The Supervisor's watch** passes `-d 2`; drops a role's `launched on ...` line,
+    except while an account move it wrote waits for one; no longer watches its own
+    `context.level`, which changes only in its own turns, and reads it with the
+    watcher's output in one call; and carries its summary line on the re-arm (`-n`).
+    Measured with Claude Code 2.1.321 and a stub API playing the Supervisor, over a
+    replayed round (22 `done N`, 3 launch lines, 2 changes of its own level, a progress
+    note): 26 wakes, now 21; the quiet ones 6 at 3 calls, now 1 at 2; 98 tool calls,
+    now 62. Bursts with appends a second apart: 8 wakes, now 4.
+
 - **The Supervisor's watcher says nothing while nothing happens.** Under `Monitor`, its
   stream ended every 30 minutes, the tool's cap, and each end put about 5 rows in the
   Supervisor's pane -- the end, the re-arm, a reply -- about 240 a day of nothing, in

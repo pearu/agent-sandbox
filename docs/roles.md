@@ -423,8 +423,17 @@ goes when the run is green (section 4).
     STATE. An flock on `STATE.lock` keeps one watcher per STATE: arming again while one
     runs -- after a `/clear`, which a background command survives -- prints that a
     watcher already runs, with its pid, and exits 0, and the Supervisor does not arm
-    again on that line. Its `[serve:supervisor]` has `watch = .agent-sandbox`, its
-    watcher's first file, so the Stop hook refuses once a turn that ends with none
+    again on that line. Its wakes are kept to what calls for it: `-d 2` keeps the
+    watcher polling for 2 s after the first line, so a burst -- two roles reporting
+    together, a role's several appends -- ends it once; a second `-i` drops a role's
+    `launched on ...` line, except while an account move the Supervisor wrote waits for
+    it; and its own `context.level` is not watched. `-n FILE TEXT` writes its summary
+    line, by a rename, as the watcher arms, so a wake with nothing for you is two calls
+    -- the output and its own level read in one, the re-arm carrying the summary line
+    -- and the word `ok`. Measured over a replayed round of 22 reports, 3 launch lines,
+    2 changes of its own level and a progress note: 26 wakes before, 21 after, and 98
+    tool calls before, 62 after. Its `[serve:supervisor]` has `watch = .agent-sandbox`,
+    its watcher's first file, so the Stop hook refuses once a turn that ends with none
     running. A turn you interrupt, or one an API error ends, runs no Stop hook: the
     Supervisor is then deaf until its next turn, whose end the hook refuses, and what
     changed meanwhile comes at that re-arm's first poll. Measured with Claude Code
@@ -1229,8 +1238,9 @@ holds. The setup role has no context file: it has no coord directory.
 
 ### What the levels set off
 
-The Supervisor watches every role's `context.level`, its own included, beside the
-messages, and reads each change with the role's `context` line (#456):
+The Supervisor watches every other role's `context.level` beside the messages, and
+reads its own at each wake, since it changes only in its own turns; it reads each
+change with the role's `context` line (#456):
 
 - **`plan`, at a Task boundary.** Before the role's next Task, the Supervisor brings you
   three choices, with the Planner's view when the Task is long: keep the context, save

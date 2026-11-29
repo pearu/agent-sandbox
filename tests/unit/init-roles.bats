@@ -309,9 +309,9 @@ teardown() {
     # shellcheck disable=SC2016 # backquotes in the text, not an expansion
     tr '\n' ' ' <"$PROJ/.asb/roles/$r.md" | grep -qF '**Closing line.** "done; in my file; S has it" is said once, in the reply in which you append `done N` to your messages, and never before: a reply with work still pending (a suite running, a section unwritten) ends by naming what is pending and what follows.'
   done
-  grep -qxF ".asb/bin/inbox-wait -f -1 -i '^ack [0-9]+\$' \\" "$PROJ/.asb/roles/supervisor.md"
+  grep -qxF ".asb/bin/inbox-wait -f -1 -d 2 -i '^ack [0-9]+\$' \\" "$PROJ/.asb/roles/supervisor.md"
   grep -qxF "  -s .asb/coord/supervisor/inbox-wait.state \\" "$PROJ/.asb/roles/supervisor.md"
-  grep -qxF "  -a .asb/coord/supervisor/alive .agent-sandbox \\" "$PROJ/.asb/roles/supervisor.md"
+  grep -qxF "  -a .asb/coord/supervisor/alive -n SUMMARY 'TEXT' .agent-sandbox \\" "$PROJ/.asb/roles/supervisor.md"
   # run again: an inbox with messages, and a changed watcher, are kept
   printf '## 1\nread P1\n' >"$PROJ/.asb/coord/to/planner-1.md"
   printf '#!/bin/sh\nexit 0\n' >"$PROJ/.asb/bin/inbox-wait"
@@ -408,15 +408,21 @@ teardown() {
   # the Supervisor: one command, its paths from the index, every role's but its own
   grep -qxF -- "- Watch every role's messages with one watcher, a command that waits for a change and" "$sup"
   grep -qxF "  prints a line for it: \`.agent-sandbox\`, then one path per role in the index but" "$sup"
-  grep -qxF "  yourself, then every role's \`context.level\`, yours included, then every role's" "$sup"
-  grep -qxF ".asb/bin/inbox-wait -f -1 -i '^ack [0-9]+\$' \\" "$sup"
+  grep -qxF "  yourself, then every role's \`context.level\` but yours, then every role's \`asking\`" "$sup"
+  # the window, then the two -i, the launch line's second (T45)
+  grep -qxF ".asb/bin/inbox-wait -f -1 -d 2 -i '^ack [0-9]+\$' \\" "$sup"
+  grep -qxF "  -i '^launched on the ' \\" "$sup"
   grep -qxF "  -s .asb/coord/supervisor/inbox-wait.state \\" "$sup"
-  grep -qxF "  -a .asb/coord/supervisor/alive .agent-sandbox \\" "$sup"
+  # the summary line rides on the arming (T45)
+  grep -qxF "  -a .asb/coord/supervisor/alive -n SUMMARY 'TEXT' .agent-sandbox \\" "$sup"
   grep -qxF "  .asb/coord/planner-1/messages.md .asb/coord/implementer-1/messages.md ... \\" "$sup"
   grep -qxF "  .asb/coord/gate/messages.md \\" "$sup"
-  # and every role's context level, its own first (#456)
-  grep -qxF "  .asb/coord/supervisor/context.level .asb/coord/planner-1/context.level ... \\" "$sup"
-  grep -qxF "  .asb/coord/gate/context.level \\" "$sup"
+  # and every other role's context level (#456), its own not (T45): not in the command
+  grep -qxF "  .asb/coord/planner-1/context.level ... .asb/coord/gate/context.level \\" "$sup"
+  local cmd
+  cmd="$(sed -n '/^\.asb\/bin\/inbox-wait -f -1/,/^```$/p' "$sup")"
+  [[ "$cmd" == *'.asb/coord/gate/context.level'* ]]
+  [[ "$cmd" != *'supervisor/context.level'* ]]
   # and every role's asking file but its own, last (#485)
   grep -qxF '  .asb/coord/planner-1/asking ... .asb/coord/gate/asking' "$sup"
   [ "$(grep -A1 -xF '  .asb/coord/planner-1/asking ... .asb/coord/gate/asking' "$sup" | sed -n 2p)" = '```' ]
@@ -426,20 +432,27 @@ teardown() {
   # with nothing for the user; the stream as the agent-neutral fallback; no Monitor
   local w
   w="$(sed -n '/^- Watch every role'"'"'s messages with one watcher/,/^\*\*Where things are/p' "$sup" | tr '\n' ' ' | tr -s ' ')"
-  [[ "$w" == *'`-i '"'"'^ack [0-9]+$'"'"'` drops a role'"'"'s `ack N` lines, which you never act on; every other change is a line:'* ]]
+  [[ "$w" == *'then every role'"'"'s `context.level` but yours, then every role'"'"'s `asking` file but yours (a file not written yet is fine). Your own level changes only in your own turns, so you read it at each wake instead.'* ]]
+  [[ "$w" == *'`-i '"'"'^ack [0-9]+$'"'"'` drops a role'"'"'s `ack N` lines, which you never act on, and the second `-i` a role'"'"'s launch line, which you act on only to check an account move:'* ]]
+  # the launch line's pattern is left out while a move waits for its line (T45)
+  [[ "$w" == *'leave that one out from your writing an `account=` marker until that move has ended (below): the role'"'"'s line has come, its marker held a reason or was not taken, or a served role, which writes none, has named its account. Every other change is a line.'* ]]
+  [[ "$w" == *'`-d 2` keeps it polling for 2 s after the first line, so a burst is one end.'* ]]
+  [[ "$w" == *'`-n` writes your summary line as it arms: SUMMARY is the path your briefing names for it, TEXT the line:'* ]]
   [[ "$w" == *'- Run it with the Bash tool and `run_in_background: true`, description "role reports".'* ]]
-  [[ "$w" == *'It waits as long as it takes -- a background command has no time limit in a terminal session -- and ends after the first poll that printed a line, so each end is one wake.'* ]]
-  [[ "$w" == *'Read its output file: a line per change, `PATH: LINE`, the last line appended there, or `PATH changed`. Act on them, and read the file when the line is not enough.'* ]]
-  [[ "$w" == *'- Arm it again only after an end whose output carries such a line: in the same reply as the work, in a call of its own.'* ]]
+  [[ "$w" == *'It waits as long as it takes -- a background command has no time limit in a terminal session -- and ends 2 s after the first poll that printed a line, so each end is one wake.'* ]]
+  # the output and its own level, in one call (T45)
+  [[ "$w" == *'Read its output file and your own level in one call, `cat OUTPUT .asb/coord/supervisor/context.level`, OUTPUT the output file:'* ]]
+  [[ "$w" == *'a line per change, `PATH: LINE`, the last line appended there, or `PATH changed`, then your level (**Context.**, below). Act on them, and read the file when the line is not enough.'* ]]
+  [[ "$w" == *'- Arm it again only after an end whose output carries such a line: in the same reply as the work, in a call of its own, whose `-n` carries your summary line -- this wake'"'"'s progress (the progress rule, below), or `watch re-armed`.'* ]]
   [[ "$w" == *'A change made before it runs again is printed by its first poll. Never after another end:'* ]]
   [[ "$w" == *'- `a watcher already runs`: it is still armed (one survives a `/clear`); arming again would end at once, and wake you again.'* ]]
   [[ "$w" == *'- A "stopped" notice, after `/exit`, a respawn or a relaunch: your start text arms it.'* ]]
   [[ "$w" == *'- Any other end with no such line, or one that says it could not write its STATE, a failure: act on the lines it printed, once -- your messages say what you have routed -- and arm it again once.'* ]]
   # bounded, the Stop hook's refusal included (R1's F2, P1's ruling 244)
   [[ "$w" == *'If that one ends so too, tell the user in the chat that you cannot watch, and arm it no more -- not at the Stop hook'"'"'s refusal either -- until the user says it is fixed.'* ]]
-  [[ "$w" == *'- A wake with nothing for the user ends with one short word, `ok`, after your summary line says what happened (the progress rule, below): a turn always ends with a reply, and that is the least it can be.'* ]]
+  [[ "$w" == *'- A wake with nothing for the user is the read, the re-arm with your summary line, and one short word, `ok`: a turn always ends with a reply, and that is the least it can be.'* ]]
   [[ "$w" == *'One that needs the user gets your own words -- the report, the question, the proposal -- never the raw line.'* ]]
-  [[ "$w" == *'- With no background command, run the same with `-f` and without `-1` under a tool that takes each line of a command as an event, and arm it again when it ends.'* ]]
+  [[ "$w" == *'- With no background command, run the same with `-f` and without `-1` and `-d` under a tool that takes each line of a command as an event, and arm it again when it ends.'* ]]
   [[ "$w" == *'- The waits on a `.reset` or `.restart` marker, below, are no watchers: run them in the foreground, not `run_in_background`, so they have ended by your turn'"'"'s end.'* ]]
   # no Monitor, no -t and no one-shot form in the watch any more
   [[ "$w" != *Monitor* && "$w" != *timeout_ms* && "$w" != *ToolSearch* && "$w" != *1790* ]]
@@ -452,6 +465,10 @@ teardown() {
   d="$(sed -n '/^  - \*\*The Supervisor'"'"'s watcher\*\* (`-f -1`)/,/^- \*\*The cursor\.\*\*/p' "$(dirname "$ENGINE")/docs/roles.md" | tr '\n' ' ' | tr -s ' ')"
   [[ "$d" == *'With `-1` it ends after the first poll that printed a line, exit 0, and the Supervisor runs it as a background Bash command, which has no time limit:'* ]]
   [[ "$d" == *'prints that a watcher already runs, with its pid, and exits 0, and the Supervisor does not arm again on that line.'* ]]
+  # fewer wakes, and two calls for a quiet one (T45)
+  [[ "$d" == *'Its wakes are kept to what calls for it: `-d 2` keeps the watcher polling for 2 s after the first line, so a burst -- two roles reporting together, a role'"'"'s several appends -- ends it once;'* ]]
+  [[ "$d" == *'a second `-i` drops a role'"'"'s `launched on ...` line, except while an account move the Supervisor wrote waits for it; and its own `context.level` is not watched.'* ]]
+  [[ "$d" == *'`-n FILE TEXT` writes its summary line, by a rename, as the watcher arms, so a wake with nothing for you is two calls -- the output and its own level read in one, the re-arm carrying the summary line -- and the word `ok`.'* ]]
   [[ "$d" == *'in a quiet hour, no line in the pane and no model request'* ]]
   # a turn that runs no Stop hook is said, not hidden (R1's F3)
   [[ "$d" == *'A turn you interrupt, or one an API error ends, runs no Stop hook: the Supervisor is then deaf until its next turn, whose end the hook refuses, and what changed meanwhile comes at that re-arm'"'"'s first poll.'* ]]
@@ -459,7 +476,8 @@ teardown() {
   # its progress goes to the summary line, written with the shell in the work's call (T39)
   local sflat
   sflat="$(tr '\n' ' ' <"$sup" | tr -s ' ')"
-  [[ "$sflat" == *'- Progress that needs nothing from the user -- a message routed, a run partway, a wait -- goes in your summary line, which the bar of your pane shows; write it there with the shell, in the same reply as the work, in a call of its own, and do not reply with it.'* ]]
+  # at a wake, on the re-arm (T45); otherwise with the shell, in a call of its own
+  [[ "$sflat" == *'- Progress that needs nothing from the user -- a message routed, a run partway, a wait -- goes in your summary line, which the bar of your pane shows; at a wake, on your watcher'"'"'s re-arm (`-n`, above), and otherwise with the shell, in the same reply as the work, in a call of its own; do not reply with it.'* ]]
   # a report that ends a step with nothing for the user goes to the summary line; none is
   # reported in one line in the chat any more (P1's ruling)
   [[ "$sflat" == *'- Put each relayed message in your summary line -- what went where, the revision count,'* ]]
@@ -615,16 +633,16 @@ teardown() {
   init -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
   local sup="$PROJ/.asb/roles/supervisor.md"
-  grep -qxF ".asb/bin/inbox-wait -f -1 -i '^ack [0-9]+\$' \\" "$sup"
+  grep -qxF ".asb/bin/inbox-wait -f -1 -d 2 -i '^ack [0-9]+\$' \\" "$sup"
   grep -qxF "  -s .asb/coord/supervisor/inbox-wait.state \\" "$sup"
-  grep -qxF "  -a .asb/coord/supervisor/alive .agent-sandbox \\" "$sup"
+  grep -qxF "  -a .asb/coord/supervisor/alive -n SUMMARY 'TEXT' .agent-sandbox \\" "$sup"
   grep -qxF -- "- Watch \`.agent-sandbox\` too: add it to your watcher's files, and keep a copy in your" "$sup"
   # the bullet closes **Sending a message.**, before the Gate's turn
   [ "$(grep -B2 -xF "**The Gate's turn.** Publishing -- push, pull request, comment, issue, mail -- is the" "$sup" | head -1)" = "    user relaunches you." ]
   grep -qF 'line from the index with `--resume`' "$sup"
   grep -qF "not when it joins one still running" "$sup"
   grep -qF '(a served role: `asb --role R --shutdown`)' "$sup"
-  [ "$(sed -n '/^- Watch `.agent-sandbox` too/,/relaunches you\.$/p' "$sup" | wc -l)" -eq 52 ] # 30 before #482, which adds 2 and its own bullet of 20
+  [ "$(sed -n '/^- Watch `.agent-sandbox` too/,/relaunches you\.$/p' "$sup" | wc -l)" -eq 54 ] # 30 before #482, which adds 2 and its own bullet of 20; T45 adds 2
   [ "$(sed -n '/^- Watch `.agent-sandbox` too/,/relaunches you\.$/p' "$sup" | awk 'length > 88' | wc -l)" -eq 0 ]
 }
 
@@ -798,7 +816,7 @@ effort_of() {
   [[ "$output" == *"[briefing:gate] asking, for the roles gate: their agent's profile keeps .asb/coord/gate/asking there"* ]]
   [[ "$output" != *"unknown [briefing] key"* ]]
   # the Supervisor's stream: every role's asking file but its own, last
-  grep -qxF "  \`asking\` file but yours (a file not written yet is fine). \`-i '^ack [0-9]+\$'\` drops" "$sup"
+  grep -qxF "  file but yours (a file not written yet is fine). Your own level changes only in your" "$sup"
   run ! grep -qF '.asb/coord/supervisor/asking' "$sup"
   # an asking event: read it; there, the chat line once per since, in local time; gone, no chat
   w="$(sed -n '/^- Watch every role'"'"'s messages with one watcher/,/^\*\*Where things are/p' "$sup" | tr '\n' ' ' | tr -s ' ')"
@@ -956,7 +974,9 @@ effort_of() {
   [[ "$flat" == *'Then as for any restart: gone means relaunched; a reason means refused: tell the user, then remove the marker.'* ]]
   [[ "$flat" == *'A reason naming `[agent] accounts` is the user'"'"'s to fix, with the `asb --apply` line it gives;'* ]]
   [[ "$flat" == *'"not logged in" or "expired", with the login line it gives.'* ]]
-  [[ "$flat" == *'Check that the move took: the role'"'"'s line in its messages, `launched on the account '"'"'NAME'"'"'`, names it; a served role writes none, so ask it which account its briefing names.'* ]]
+  [[ "$flat" == *'Check that the move took: the role'"'"'s line in its messages, `launched on the account '"'"'NAME'"'"'`, names it.'* ]]
+  # the watcher shows it only with its -i left out; one armed before the marker drops it (T45)
+  [[ "$flat" == *'Your watcher shows it while you leave its `-i` out (above), but one armed before the marker drops it: look in the role'"'"'s messages too, at your next wake. A served role writes none, so ask it which account its briefing names.'* ]]
   [[ "$flat" == *'A move lasts for this `asb --roles` session; for a lasting one, the user puts the account on the line or in the file.'* ]]
   # among the restart's bullets, before "never your own", which stands for a move too
   [[ "$flat" == *'**Moving a role to another account:**'*'Never your own `.restart`'* ]]
@@ -1315,7 +1335,7 @@ effort_of() {
   [[ "$ctx" == *'- A clear always needs the user'"'"'s word, the relay notwithstanding: the message that restarts a Task from `state.md` is asked about as any that opens a Task.'* ]]
   [[ "$ctx" == *'When waiting would block the work, the user may hand you the decision: then act, and tell them.'* ]]
   [[ "$ctx" == *'- Never `/compact`, and never propose it: compaction is no remedy here.'* ]]
-  [[ "$ctx" == *'- Your own, `.asb/coord/supervisor/context`: at `plan`, at a quiet moment -- no step of a round in flight, nothing awaiting the user'"'"'s word -- and at once at `rescue` (your Stop hook says so too), bring `.asb/scratch/reminders.md` up to date: the round'"'"'s state, the open Tasks and their steps, the user'"'"'s standing words, and what you wait on.'* ]]
+  [[ "$ctx" == *'- Your own, `.asb/coord/supervisor/context`, its level read at each wake (above): at `plan`, at a quiet moment -- no step of a round in flight, nothing awaiting the user'"'"'s word -- and at once at `rescue` (your Stop hook says so too), bring `.asb/scratch/reminders.md` up to date: the round'"'"'s state, the open Tasks and their steps, the user'"'"'s standing words, and what you wait on.'* ]]
   [[ "$ctx" == *'Then suggest a `/clear` of your session; the user types it.'* ]]
   # /compact only where it is refused
   [ "$(grep -c '/compact' "$sup")" -eq 1 ]
@@ -1392,7 +1412,7 @@ effort_of() {
   local f docs
   f="$(dirname "$ENGINE")/docs/roles.md"
   docs="$(tr '\n' ' ' <"$f" | tr -s ' ')"
-  [[ "$docs" == *'### What the levels set off The Supervisor watches every role'"'"'s `context.level`, its own included, beside the messages, and reads each change with the role'"'"'s `context` line (#456):'* ]]
+  [[ "$docs" == *'### What the levels set off The Supervisor watches every other role'"'"'s `context.level` beside the messages, and reads its own at each wake, since it changes only in its own turns; it reads each change with the role'"'"'s `context` line (#456):'* ]]
   [[ "$docs" == *'- **`plan`, at a Task boundary.** Before the role'"'"'s next Task, the Supervisor brings you three choices, with the Planner'"'"'s view when the Task is long: keep the context, save what matters and then clear, or clear outright.'* ]]
   [[ "$docs" == *'At 85 % of the stop this comes late, when it matters; where every Implementer and Reviewer Task opens fresh anyway, it matters most for long Tasks and for the single roles, the Planner, the Gate and the Supervisor.'* ]]
   [[ "$docs" == *'- **`rescue`, at once.** The role saves its working state for the Task in `.asb/coord/<role>/state.md`, rewritten at each save: the Task (its inbox N) and its base, the step it is in, what is done and where, what is pending and the next action, and the decisions not yet in any artefact.'* ]]
