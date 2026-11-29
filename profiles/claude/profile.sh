@@ -291,26 +291,46 @@ _claude_config_prepare() {
 }
 
 # profile_before_join [AGENT ARGS...] -- engine hook, called just before an agent
-# command is joined into the role's launch. A `--bg` cannot answer Claude Code's
-# workspace-trust prompt, and its worker waits on it (measured, 2.1.283); the user
-# running `claude --bg` in this folder is the consent the prompt would ask for. So
-# the trust is recorded in the role's own config file when it is not there -- an
-# `isolated` role, or a project never trusted natively (under `inherit` the seed
-# carries the native entry's trust). Only in a store the role owns: never the native
-# file, which `read-write` and `native` bind.
+# command is joined into the role's launch, at a cold start and at a join. Claude Code's
+# workspace-trust prompt asks for a consent the user has given in two cases, and in
+# those the trust is recorded in the role's own config file when it is not there:
+# - a role's session (not `default`, not a management verb) in a project whose
+#   .agent-sandbox is approved as it is (#448): writing or approving the file and
+#   launching the role in this folder is that consent, and roles are the launches that
+#   are many, unattended or served. A plain launch keeps the prompt: its user is at
+#   the terminal and answers once.
+#   Never inside a sandbox, where _as_dotfile_trusted takes any file as approved
+#   (the engine runs the agent there before this hook, too: no second sandbox, #197);
+# - a `--bg`, in any role: it cannot answer the prompt, and its worker waits on it
+#   (measured, 2.1.283); the user running `claude --bg` in this folder is the consent.
+# One line when it writes; both cases at once say the approval. Under `inherit` the
+# seed carries the native entry's trust, so a project trusted natively needs nothing.
+# Only in a store the role owns (`own`, `seed-only`, `copy`, `copy-on-write`, which on
+# a file is `copy`): never the native file, which `read-write` and `native` bind --
+# the way to keep Claude Code's prompt.
 # shellcheck disable=SC2154
 profile_before_join() {
-  local a is_bg=0 mode store proj
+  local a is_bg=0 is_role=0 why="" mode store proj
   for a in "$@"; do [[ "$a" == --bg ]] && is_bg=1; done
-  ((is_bg)) || return 0
+  # A management verb (`claude agents`, ...) is no session, and shows no prompt.
+  [[ "${_role:-default}" != default ]] && ((! ${_do_verb:-0})) && is_role=1
+  ((is_role || is_bg)) || return 0
   mode="${_connect_mode[config]:-}"
-  case "$mode" in own | seed-only | copy) ;; *) return 0 ;; esac
+  case "$mode" in own | seed-only | copy | copy-on-write) ;; *) return 0 ;; esac
   proj="$(_as_project_dir)"
   store="$(_as_channel_store config "$profile_base/.claude.json" "$mode")"
   [[ -f "$store" ]] || return 0
+  # Recorded already, as at every launch after a role's first: before the approval's
+  # digest, which reads the dot-file and every purpose file it names (#411).
   _claude_py trust-recorded "$store" --project "$proj" 2>/dev/null && return 0
+  if ((is_role)) && ! _as_inside_sandbox && _as_dotfile_trusted "$proj" "$proj/.agent-sandbox"; then
+    why="its .agent-sandbox is approved"
+  elif ((is_bg)); then
+    why="a --bg cannot ask"
+  fi
+  [[ -n "$why" ]] || return 0
   if _claude_py mark-trust "$store" --project "$proj" 2>/dev/null; then
-    _as_msg "recorded workspace trust for $proj in role '${_role:-default}' (a --bg cannot ask)"
+    _as_msg "recorded workspace trust for $proj in role '${_role:-default}' ($why)"
   else
     _as_msg "could not record workspace trust for '$proj' in $store"
   fi

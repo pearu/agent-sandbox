@@ -90,10 +90,21 @@ nothing of it is left once the role's launch ends.
   0; the others refuse. A verb needs the project's `.agent-sandbox` only to find the
   role: when an unapproved edit keeps the file from being read and exactly one role
   of the project is running, that one is meant.
-- **Workspace trust.** A `--bg` worker cannot answer Claude Code's trust prompt, so
-  the engine records the project as trusted in the role's own config file when it is
-  not there already, and says so; the user running `asb claude --bg` in the folder is
-  the consent the prompt would ask for. Never in the native file.
+- **Workspace trust.** Claude Code's trust prompt asks for a consent the user has
+  given in two cases, and in those the claude profile records the project as trusted in
+  the role's own config file when it is not there already, and says so, at a cold start
+  and at a join. A role's session (not `default`, not a management verb) in a project
+  whose `.agent-sandbox` is approved as it is (#448): writing or approving the file and
+  launching the role in the folder is the consent, and roles are the launches that are
+  many, unattended or served. A plain `asb claude` keeps the prompt: its user is at the
+  terminal and answers once. And a `--bg`, in any role: its worker cannot answer the
+  prompt, and the user running `asb claude --bg` in the folder is the consent. Never in
+  the native file, and never inside a sandbox, where any file counts as approved. With
+  the trust recorded, the project's own `.claude/settings.json` hooks, the `.mcp.json`
+  servers that file enables, and plugins load without Claude Code's prompt, inside the
+  sandbox whose policy the approval covers; `.agent-sandbox`'s review does not show
+  them. No key turns it off: to keep Claude Code's prompt, run the role with `config =
+  read-write` or `--preset native`, where nothing is written.
 - **What went.** The wrapper machinery that sandboxed each worker from a daemon on
   the host: `--wrap`, `CLAUDE_CODE_PROCESS_WRAPPER`, the per-`--bg` project record,
   the pool reap and the daemon restart, and the `sandbox` scope that made it opt-in

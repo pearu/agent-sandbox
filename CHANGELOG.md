@@ -153,6 +153,22 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **A role's first launch no longer stops at Claude Code's workspace-trust prompt (#448).**
+  Each role keeps its own config file, so the prompt ("Is this a project you created or
+  one you trust?") came once per role and per project, asking for a consent already
+  given: the user wrote or approved the project's `.agent-sandbox` and launched the role
+  in that folder. Now a session of a role (not `default`, not a management verb) in a
+  project whose `.agent-sandbox` is approved as it is records the trust in the role's
+  own config file (`own`, `seed-only`, `copy` or `copy-on-write`) when it is not there,
+  at a cold start or a join, and says it once: `recorded workspace trust for PROJECT in
+  role 'R' (its .agent-sandbox is approved)`. The project's own `.claude/settings.json`
+  hooks, the `.mcp.json` servers that file enables, and plugins then load without Claude
+  Code's prompt, inside the sandbox. A `--bg` keeps its own rule, in any role (`(a --bg
+  cannot ask)`); both at once say the approval. Under `config = copy-on-write`, where
+  the store is the role's own copy, a `--bg` now records the trust too: it was left out
+  before. A plain `asb claude` keeps the prompt, as do a project with no approved file
+  and a launch inside a sandbox. No key turns it off: under `config = read-write` or
+  `--preset native` nothing is written, and the prompt stays Claude Code's.
 - **The Supervisor tells you when a role has asked you something in its pane (#485).** A
   role at a terminal stopped at a permission dialog, a question dialog or a turn that
   ends on a question, and nothing outside its pane said so: the Supervisor's stream saw

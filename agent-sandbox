@@ -2933,7 +2933,7 @@ _as_connect_bind_all() {
 # _as_channel_store CHANNEL PATH [MODE] -- where the role keeps CHANNEL's store for PATH
 # under MODE (own, seed-only or copy; default: the channel's mode this launch, with
 # copy-on-write on a file being copy). The one place the layout is named, so a profile
-# that must reach into a store (claude: the --bg workspace trust) asks here instead of
+# that must reach into a store (claude: the workspace trust) asks here instead of
 # rebuilding the path -- with its own project slug, which is not the engine's past 200
 # characters.
 _as_channel_store() {
