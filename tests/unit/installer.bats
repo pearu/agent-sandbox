@@ -1009,7 +1009,7 @@ STUB
 
 @test "tools env: gh and tmux by default (#317), built into a slot whose bin/ holds the listed packages' executables only; current names it" {
   stub_tools_micromamba
-  local tools="$T/home/.local/share/agent-sandbox/tools"
+  local tools="$T/home/.local/share/agent-sandbox/tools" section
   mkdir -p "$T/home/.conda" && echo /my/env >"$T/home/.conda/environments.txt"
   tools_step
   [ "$status" -eq 0 ]
@@ -1027,7 +1027,12 @@ STUB
   grep -qF "create -q -y -r $tools -p $tools/a/env --override-channels -c conda-forge gh tmux gnupg | CONDA_PKGS_DIRS=$tools/pkgs" "$T/mm-called"
   [ "$(readlink "$tools/a/engine-bin/gnupg")" = ../env/bin/gnupg ]
   [ "$(find "$tools/a/engine-bin" -mindepth 1 -printf '%f\n')" = gnupg ]
-  [[ "$output" != *gnupg* ]]
+  # the section names gh and tmux, and nothing else: its two lines whole, not a search of
+  # the output, whose paths hold whatever $TMPDIR holds (#486)
+  section="$(awk '/^==> / { f = ($0 == "==> Tools env (on PATH inside every sandbox)"); next } f' <<<"$output")"
+  [ "$section" = "$(printf '    %s\n' \
+    "building the tools env gh tmux (the default; list your own in $T/home/.config/agent-sandbox/tools.txt) from conda-forge" \
+    "[ok] tools env $tools/a (the default; list your own in $T/home/.config/agent-sandbox/tools.txt): gh 1.0 (gh); tmux 1.0 (tmux)")" ]
   [ ! -e "$T/home/.config/agent-sandbox/tools.txt" ] # the default is not written
   # micromamba's registration of the env is undone; the user's own envs stay listed
   [ "$(cat "$T/home/.conda/environments.txt")" = /my/env ]

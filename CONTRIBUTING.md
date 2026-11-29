@@ -11,6 +11,19 @@ Thank you. A few things make changes here easy to review.
   reports line coverage: coverage.py (in `environment.yml`) for the addon and
   kcov (built from source — <https://github.com/SimonKagstrom/kcov>) for the
   engine.
+- **A test asserts on the part of the output its rule is about** (a line, a
+  block, a field), not on the whole output, where paths, temp names and times
+  can match. When a test asserts an absence, run the suites once with a hostile
+  temporary directory, whose name holds short needles tests use (`l1`, `l6`,
+  `r9`, `login`, `EXT`, `evil`, `gnupg`) and a `.` and a `_`:
+
+  ```sh
+  mkdir -p /tmp/l1l6-r9-login-EXT-evil-gnupg.x_y
+  TMPDIR=/tmp/l1l6-r9-login-EXT-evil-gnupg.x_y tests/run.sh unit
+  ```
+
+  and likewise `integration`. A test that fails there and passes with a plain
+  `TMPDIR` depends on incidental text: a match, or a path's length.
 - **`install.sh` is generated.** Edit `install.sh.in` or a file under
   `components/`, then run `scripts/bundle.sh` and commit the result.
 - **The engine is security-sensitive.** A change to what the sandbox can see
