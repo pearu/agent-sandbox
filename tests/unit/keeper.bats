@@ -58,7 +58,8 @@ trust() {
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$H/sc" -- asb claude --version
   [ "$status" -eq 0 ]
   argv_has --seccomp 10
-  grep -A1 -x -- --seccomp "$H/join" | tail -1 | grep -qx "$H/sc/$(uname -m).bpf"
+  # the keeper's own copy of the installed filter (tests/unit/seccomp.bats)
+  grep -A1 -x -- --seccomp "$H/join" | tail -1 | grep -qx "$SBOX/keeper/seccomp.bpf"
 }
 
 @test "the terminal's variables are the join's own: set where they are set, unset where not" {

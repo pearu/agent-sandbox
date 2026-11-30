@@ -469,6 +469,25 @@ setenv_value() {
   return 1
 }
 
+# bound_over DIR... -- the sources of $H/argv's binds that are one of DIR, inside one, or a
+# directory that holds one, one per line: what would put DIR inside the sandbox
+bound_over() {
+  local -a a
+  local i src d
+  mapfile -t a <"$H/argv"
+  for ((i = 0; i + 1 < ${#a[@]}; i++)); do
+    case "${a[i]}" in
+      --bind | --bind-try | --dev-bind | --dev-bind-try | --ro-bind | --ro-bind-try | --overlay-src) ;;
+      *) continue ;;
+    esac
+    src="${a[i + 1]%/}/"
+    for d in "$@"; do
+      [[ "$d/" == "$src"* || "$src" == "$d/"* ]] && printf '%s\n' "${a[i + 1]}"
+    done
+  done
+  return 0
+}
+
 # 0-based index of the first occurrence of a token (for ordering assertions).
 argv_index() {
   local i
