@@ -135,7 +135,7 @@ trust() {
 }
 
 @test "an IDLE keeper whose policy differs is replaced, not refused: nothing is joined to keep it for" {
-  engine_bg AGENT_SANDBOX_KEEPER_GRACE=30 -- asb --preset isolated claude --version
+  engine_bg AGENT_SANDBOX_KEEPER_GRACE=600 -- asb --preset isolated claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   release_bg
   local spid
   read -r spid _ <"$SBOX/keeper/id" # still there, in its grace
@@ -147,7 +147,7 @@ trust() {
 }
 
 @test "an idle keeper of another policy is not stopped for a launch a bubblewrap below 0.12.0 refuses" {
-  engine_bg AGENT_SANDBOX_KEEPER_GRACE=30 -- asb --preset isolated claude --version
+  engine_bg AGENT_SANDBOX_KEEPER_GRACE=600 -- asb --preset isolated claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   release_bg
   local spid
   read -r spid _ <"$SBOX/keeper/id" # still there, in its grace
@@ -196,7 +196,7 @@ other_agent() { # a second claude, as an update or another install would give
 
 @test "an IDLE keeper is replaced by a launch with another agent binary: an update just works" {
   other_agent
-  engine_bg AGENT_SANDBOX_KEEPER_GRACE=30 -- asb claude --version
+  engine_bg AGENT_SANDBOX_KEEPER_GRACE=600 -- asb claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   release_bg
   local spid
   read -r spid _ <"$SBOX/keeper/id"
@@ -225,7 +225,7 @@ other_agent() { # a second claude, as an update or another install would give
 @test "an IDLE keeper started under a different dot-file is replaced too, without a warning" {
   printf '[connect]\nskills = read-only native\n' >"$PROJ/.agent-sandbox"
   trust
-  engine_bg AGENT_SANDBOX_KEEPER_GRACE=30 -- asb claude --version
+  engine_bg AGENT_SANDBOX_KEEPER_GRACE=600 -- asb claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   release_bg
   printf '[connect]\nskills = own native\n' >"$PROJ/.agent-sandbox"
   trust
@@ -236,7 +236,7 @@ other_agent() { # a second claude, as an update or another install would give
 }
 
 @test "an IDLE keeper with the same policy is joined within its grace" {
-  engine_bg AGENT_SANDBOX_KEEPER_GRACE=30 -- asb claude --version
+  engine_bg AGENT_SANDBOX_KEEPER_GRACE=600 -- asb claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   release_bg
   local spid
   read -r spid _ <"$SBOX/keeper/id"
@@ -247,11 +247,7 @@ other_agent() { # a second claude, as an update or another install would give
   # supervisor would orphan the stub's payload: only the real bwrap dies with it.)
   : >"$SBOX/keeper/stop"
   kill -USR1 "$spid"
-  local i
-  for ((i = 0; i < 200; i++)); do
-    [[ -d "/proc/$spid" ]] || break
-    sleep 0.05
-  done
+  wait_until -m "the supervisor ended" test ! -d "/proc/$spid"
   [ ! -d "/proc/$spid" ]
 }
 

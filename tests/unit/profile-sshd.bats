@@ -61,7 +61,7 @@ case "$mode" in
   sleep)
     s="$(cat /proc/$$/stat)" && s="${s##*) }" && set -- $s
     echo "$$ ${20}" >"$d/mitm.pid"
-    exec sleep 60
+    exec sleep 60 # wait-ok: a process that only has to live
     ;;
 esac
 exec python3 -c '
@@ -291,15 +291,12 @@ EOF
   grep -qx -- "$PORT" "$H/pasta_argv" # the wrapper's port argument, which the nft rule takes
   # its log is the keeper's, and it ended with the keeper
   grep -q "proxy of its own: $H/bin/fake-mitmdump on 127.0.0.1:$PORT" "$(role_dir)/keeper.log"
-  local i
-  for ((i = 0; i < 100; i++)); do
-    _listening "$PORT" || break
-    sleep 0.05
-  done
+  wait_until -m "the proxy's port closed" _closed "$PORT"
   run ! _listening "$PORT"
 }
 
 _listening() { (echo >"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+_closed() { ! _listening "$1"; }
 
 # _proc_is PID START -- is PID still the process that started at START (field 22 of
 # /proc/PID/stat)? A pid that is gone, or reused by another process, is not.
@@ -317,13 +314,9 @@ _proc_is() {
   python3 -c '
 import socket, sys, time
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(60)' "$PORT" &
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(600)' "$PORT" & # wait-ok: a process that only has to live
   LISTENER=$!
-  local i
-  for ((i = 0; i < 100; i++)); do
-    _listening "$PORT" && break
-    sleep 0.05
-  done
+  wait_until -m "the listener on the account's port" _listening "$PORT"
   sshd_launch -- --agent-port 40123
   [ "$status" -eq 0 ]
   local got
@@ -343,7 +336,7 @@ s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(60)' "$PORT" &
   [ ! -s "$H/join" ]
   # one that runs and never listens: refused once the wait is over
   echo sleep >"$H/bin/mitm.mode"
-  sshd_launch -- --agent-port 40123
+  sshd_launch -- --agent-port 40123 # wait-ok: the engine's own timeout (10 s) is the rule under test; the launch returns at its outcome
   [ "$status" -ne 0 ]
   [[ "$output" == *"its proxy of its own did not come up on 127.0.0.1:$PORT"* ]]
   # ...and ended: that one process, by its pid and start time. Never by its name: a

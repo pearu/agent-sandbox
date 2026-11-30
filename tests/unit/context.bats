@@ -33,6 +33,13 @@ level() { cat "$C.level"; }
 # fp FILE -- the file's inode and modification time: what a rewrite changes
 fp() { stat -c '%i %Y.%y' -- "$1"; }
 
+# clock_past_at -- the UTC second (as context.sh stamps it) is not the context line's at=
+clock_past_at() {
+  local l
+  IFS= read -r l <"$C"
+  [ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" != "${l##* at=}" ]
+}
+
 # transcript FILE TOKENS... -- a transcript with one assistant record per TOKENS (its
 # usage: input 3, cache-creation 1000, cache-read the rest; its text "earlier.", the
 # last one's $TXT, default "done.", the reply a Stop below ends on; each after a user
@@ -84,7 +91,7 @@ prompt() {
   sl 100000
   local a b
   a="$(fp "$C")" b="$(fp "$C.level")"
-  sleep 1.1
+  wait_until -m "the clock past the line's at= second" clock_past_at # a rewrite now would stamp another time
   sl 100000
   [ "$(fp "$C")" = "$a" ]
   [ "$(fp "$C.level")" = "$b" ]
@@ -210,11 +217,21 @@ prompt() {
   sl 100000
   prompt s1
   PID=p0 transcript "$t" 100000 # the previous turn's record only, with the same reply
-  (
-    sleep 0.5
-    transcript "$t.new" 100000 170000
-    mv "$t.new" "$t"
-  ) 3>&- &
+  transcript "$t.new" 100000 170000
+  # the record lands once the hook has opened the transcript twice (inotify's IN_OPEN):
+  # it has found no record of the turn, and looks again -- it waits
+  python3 - "$t" "$BATS_TEST_TMPDIR/watching" <<'PY' 3>&- &
+import ctypes, os, select, sys
+libc = ctypes.CDLL(None, use_errno=True)
+fd = libc.inotify_init()
+assert fd >= 0 and libc.inotify_add_watch(fd, sys.argv[1].encode(), 0x20) >= 0  # IN_OPEN
+open(sys.argv[2], "w").close()
+opens = 0
+while opens < 2 and select.select([fd], [], [], 120)[0]:  # 120 s: a guard, for a hook that never looks
+    opens += len(os.read(fd, 4096)) // 16  # an event on a watched file has no name: 16 bytes
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+PY
+  wait_until -m "the watch on the transcript" test -e "$BATS_TEST_TMPDIR/watching"
   stop s1 "$t"
   [ "$(line)" = "level=ok tokens=170000 window=1000000 stop=977000 left=807000 used=17% turn=+70000 maxturn=70000 session=s1" ]
   # a record that never comes: after 2 s, the last one there

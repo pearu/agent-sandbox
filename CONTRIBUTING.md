@@ -24,6 +24,28 @@ Thank you. A few things make changes here easy to review.
 
   and likewise `integration`. A test that fails there and passes with a plain
   `TMPDIR` depends on incidental text: a match, or a path's length.
+- **A test waits for the event, never for a time** (#502). Under kcov or a
+  loaded host every event comes later: a fixed sleep before a check fails
+  falsely, and a fixed sleep before a check that something did *not* happen
+  passes falsely. Wait for a sync point the code under test makes observable
+  (a file, its content, a log line, a process's state or end) with the helpers
+  in `tests/helpers/common.bash`:
+  - `wait_until [-t SECS] [-m MSG] CMD…` polls CMD until it succeeds. The
+    deadline (30 s by default) is only how long it waits before it calls the
+    event missing; a passing test leaves at the event.
+  - `quiet_for SECS`, a quiet period, only where the code offers no sync
+    point; say why.
+  - `within SECS CMD…`, for a rule that is itself about time.
+
+  All three scale their times by `AGENT_SANDBOX_TEST_WAIT_FACTOR`, which only
+  the harness sets (`scripts/coverage.sh`, `scripts/stress.sh`), never a test.
+  Before acting on a process you started, wait until it is ready, never for a
+  while. `scripts/check.sh` refuses any other fixed wait in `tests/` unless its
+  line says why: `# wait-ok: REASON` (a process that only has to live, a margin
+  the test never waits out). A change to timing-sensitive tests is checked
+  under load with `scripts/stress.sh crowded` (many tests at once; the counted
+  fallbacks aside, it must pass) and `scripts/stress.sh slow` (under kcov,
+  CPUs pinned); CI runs both nightly.
 - **`install.sh` is generated.** Edit `install.sh.in` or a file under
   `components/`, then run `scripts/bundle.sh` and commit the result.
 - **The engine is security-sensitive.** A change to what the sandbox can see

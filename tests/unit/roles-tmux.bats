@@ -975,9 +975,11 @@ resets() {
 # display-message prints $PANE_PID (when set); capture-pane two lines of an old screen.
 # respawn-pane writes its argv to
 # $CALLS.respawn, the children $PANE_PID has then to $CALLS.kids, exits $RESPAWN_RC, and
-# with $LIVE set makes a live keeper record there after 0.5 s (its sleeper's pid in
-# $KEEPERS), noting in $CALLS.live whether the marker $MARK was still there just before
-# (with $AGAIN set, it then writes $MARK again once, as soon as it has gone).
+# with $LIVE set hands the engine a live keeper record there (its sleeper's pid in
+# $KEEPERS) at its first look for one, noting in $CALLS.live whether the marker $MARK was
+# still there just before. With $AGAIN set, has-session writes $MARK again once, when the
+# first restart has removed it; with $ANSWERED set, it writes an empty $MARK once, when
+# the marker holds an answer (not empty, not account=...).
 stub_tmux_restart() {
   cat >"$H/bin/tmux" <<'STUB'
 #!/usr/bin/env bash
@@ -986,8 +988,18 @@ case "$1" in
   has-session)
     n=$(($(cat "$CALLS.n" 2>/dev/null || echo 0) + 1))
     echo "$n" >"$CALLS.n"
-    ((n <= HAS_N))
-    exit
+    ((n <= HAS_N)) || exit 1
+    # AGAIN: a new marker for this look, the first one having gone once its keeper was live
+    if [[ -n "${AGAIN:-}" && -e "$CALLS.live" && ! -e "$MARK" && ! -e "$CALLS.again" ]]; then
+      : >"$CALLS.again"
+      : >"$MARK"
+    fi
+    # ANSWERED: an empty marker for this look, once the marker holds an answer
+    if [[ -n "${ANSWERED:-}" && -s "$MARK" && "$(cat "$MARK")" != account=* && ! -e "$CALLS.answered" ]]; then
+      : >"$CALLS.answered"
+      : >"$MARK"
+    fi
+    exit 0
     ;;
   list-panes) cat "$PANES" ;;
   display-message) [[ -z "${PANE_PID:-}" ]] || printf '%s\n' "$PANE_PID" ;;
@@ -997,25 +1009,24 @@ case "$1" in
     [[ -z "${PANE_PID:-}" ]] || cat "/proc/$PANE_PID/task/$PANE_PID/children" >"$CALLS.kids"
     ((${RESPAWN_RC:-0} == 0)) || exit "$RESPAWN_RC"
     if [[ -n "${LIVE:-}" ]]; then
-      sleep 60 </dev/null >/dev/null 2>&1 3>&- &
+      sleep 60 </dev/null >/dev/null 2>&1 3>&- & # wait-ok: a process that only has to live
       p=$!
       echo "$p" >>"$KEEPERS"
       read -r st <"/proc/$p/stat"
       read -r -a f <<<"${st##*) }"
+      # the record, through a FIFO in its place: the engine's first look for a live
+      # keeper opens it, and only then is the marker noted (a marker removed before the
+      # keeper is live is gone by then) and the record handed over; the later looks read
+      # the file that replaces the FIFO
+      mkdir -p "$LIVE/keeper"
+      rm -f "$LIVE/keeper/id"
+      printf '%s %s %s %s\n' "$p" "${f[19]}" "$p" "${f[19]}" >"$LIVE/keeper/id.new"
+      mkfifo "$LIVE/keeper/id"
       (
-        sleep 0.5
+        exec 4>"$LIVE/keeper/id"
         if [[ -e "$MARK" ]]; then echo there >"$CALLS.live"; else echo gone >"$CALLS.live"; fi
-        mkdir -p "$LIVE/keeper"
-        printf '%s %s %s %s\n' "$p" "${f[19]}" "$p" "${f[19]}" >"$LIVE/keeper/id"
-        # AGAIN: a new marker as soon as this one has gone, before the watcher's next look
-        if [[ -n "${AGAIN:-}" && ! -e "$CALLS.again" ]]; then
-          for ((i = 0; i < 250; i++)); do
-            [[ -e "$MARK" ]] || break
-            sleep 0.02
-          done
-          : >"$CALLS.again"
-          : >"$MARK"
-        fi
+        cat "$LIVE/keeper/id.new" >&4
+        mv -f "$LIVE/keeper/id.new" "$LIVE/keeper/id"
       ) </dev/null >/dev/null 2>&1 3>&- &
     fi
     ;;
@@ -1053,9 +1064,16 @@ teardown() {
 # (its relaunch line is $RL); the profile directory is $PDIR when set
 restarts() {
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" CALLS="$H/calls" PANES="$H/panes" HAS_N="${HAS_N:-1}" \
-    MARK="$TO/a.restart" KEEPERS="$H/keepers" AGENT_SANDBOX_RESTART_WAIT="${WAIT:-5}" \
+    MARK="$TO/a.restart" KEEPERS="$H/keepers" ${WAIT:+AGENT_SANDBOX_RESTART_WAIT="$WAIT"} \
     ${PDIR:+AGENT_SANDBOX_PROFILE_DIR="$PDIR"} "$@" \
     "$ENGINE" __roles-resets "$H/bin/tmux" sess "$PROJ" "a"$'\t'"/clear"$'\t'"$H/shutdown --role a"$'\t'"$RL_PARTS" </dev/null
+}
+
+# forked PID -- PID has a child, or has ended (its child then too: nothing to wait for)
+forked() {
+  local k=""
+  { read -r k <"/proc/$1/task/$1/children"; } 2>/dev/null || return 0
+  [[ -n "$k" ]]
 }
 
 # calls_are LINE... -- the tmux calls, in order, are these
@@ -1071,9 +1089,23 @@ calls_are() {
 @test "the host side of --roles takes a restart marker: the approval, then the role's --shutdown from the project, the pane's own process let finish, its last screen saved in the log, respawn-pane -k on the role's pane in the project with its relaunch line, and the marker removed only once a keeper of the role is live (#416)" {
   stub_tmux_restart
   : >"$TO/a.restart"
-  # the pane's process still has the old launch as its child for a moment
-  bash -c 'sleep 0.5; :' 3>&- &
+  # the pane's process still has the old launch as its child, until the engine has looked
+  # and seen it several times: its 5th pause after it asked for the pane's pid (a stub
+  # sleep) ends it. A restart that respawns without waiting, or after fewer than 5 looks,
+  # respawns while it lives.
+  bash -c 'sleep 60; :' 3>&- & # wait-ok: the old launch, a process that only has to live until the stub sleep ends it
   local pp=$!
+  wait_until -m "the pane's process forked its child" forked "$pp"
+  cat >"$H/bin/sleep" <<'STUB'
+#!/usr/bin/env bash
+if [[ -n "${PANE_PID:-}" ]] && grep -q '^display-message' "$CALLS" 2>/dev/null; then
+  n=$(($(cat "$CALLS.pauses" 2>/dev/null || echo 0) + 1))
+  echo "$n" >"$CALLS.pauses"
+  ((n != 5)) || kill $(cat "/proc/$PANE_PID/task/$PANE_PID/children") 2>/dev/null
+fi
+exec /usr/bin/sleep "$@"
+STUB
+  chmod +x "$H/bin/sleep"
   restarts LIVE="$LIVE_A" PANE_PID="$pp"
   [ "$status" -eq 0 ]
   calls_are "has-session -t =sess" "list-panes -s -t =sess -F #{pane_id} #{@role}" \
@@ -1228,7 +1260,7 @@ calls_are() {
   : >"$TO/a.restart"
   : >"$TO/a.reset"
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" CALLS="$H/calls" PANES="$H/panes" HAS_N=2 \
-    MARK="$TO/a.restart" KEEPERS="$H/keepers" LIVE="$LIVE_A" AGENT_SANDBOX_RESTART_WAIT=5 \
+    MARK="$TO/a.restart" KEEPERS="$H/keepers" LIVE="$LIVE_A" \
     "$ENGINE" __roles-resets "$H/bin/tmux" sess "$PROJ" "a"$'\t\t'"$H/shutdown --role a"$'\t'"$RL_PARTS" </dev/null
   [ "$status" -eq 0 ]
   [ ! -e "$TO/a.restart" ]
@@ -1504,16 +1536,8 @@ printf '%s\n' "$*" >>"$CALLS.shutdowns"
 exit 3
 STUB
   mark 'account=team-b'
-  # once the move is answered, an empty marker
-  (
-    for ((i = 0; i < 200; i++)); do
-      [[ ! -s "$TO/a.restart" || "$(cat "$TO/a.restart")" == account=* ]] || break
-      sleep 0.05
-    done
-    : >"$TO/a.restart"
-  ) &
-  RL_PARTS="$(parts team-a team-a)" HAS_N=4 restarts LIVE="$LIVE_A"
-  wait "$!"
+  # once the move is answered, an empty marker (ANSWERED: the next look's has-session)
+  RL_PARTS="$(parts team-a team-a)" HAS_N=4 restarts LIVE="$LIVE_A" ANSWERED=1
   [ "$status" -eq 0 ]
   [[ "$output" == *"role 'a': a restart marker -- not relaunched: its shutdown failed (status 3; see the log), so its pane was left as it was"* ]]
   [ "$(wc -l <"$H/calls.shutdowns")" -eq 2 ]

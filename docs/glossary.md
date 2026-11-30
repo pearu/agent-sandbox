@@ -289,7 +289,8 @@ value for a knob the join set is refused, naming it), and a join under a changed
 dot-file warns and joins, parsing the keeper's copy of the approved dot-file; an idle
 keeper, in its grace, is replaced instead. A file bound on its own shows it as of the
 keeper's start. It mounts the channel overlays at their real paths. Its host side, the
-supervisor, owns the launch's exit and writes `<sandbox>/keeper.log`.
+supervisor, owns the launch's exit and writes `<sandbox>/keeper.log`, where it says what
+it decided: a join keeps it, a grace, a daemon's hold, its end (#502).
 
 **Join.** *shipped* (#121): running a command inside the keeper as its equal — same
 mounts, working directory, uid and gid, capabilities, `no_new_privs` and seccomp filter,

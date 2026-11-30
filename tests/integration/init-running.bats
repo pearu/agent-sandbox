@@ -71,21 +71,22 @@ approve() {
 # teardown (or stop), its marker in DIR (default out/, a directory the role can write);
 # returns once it is inside
 start() {
-  local i m="${2:-out}"
+  local m="${2:-out}"
   engine_cmd
   (cd "$IWORK" && exec env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm \
     AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" AGENT_SANDBOX_SESSION_BASE="$I/base" AGENT_SANDBOX_KEEPER_GRACE=0 \
     AGENT_SANDBOX_PRESET=shared "${BASE[@]}" "${ENGINE_CMD[@]}" --role "$1" --profile probe --exec sh -c \
-    "touch $m/$1.in; until [ -e out/release.all ]; do sleep 0.05; done") </dev/null >"$I/$1.out" 2>&1 3>&- &
+    "touch $m/$1.in; until [ -e out/release.all ]; do sleep 0.05; done") </dev/null >"$I/$1.out" 2>&1 3>&- & # wait-ok: a process that only has to live
   BGS+=($!)
-  for ((i = 0; i < 300; i++)); do
-    [[ -e "$IWORK/$m/$1.in" ]] && return 0
-    sleep 0.05
-  done
+  wait_until -m "start $1: its marker, or the launch's end" in_or_ended "$IWORK/$m/$1.in" "$!" \
+    && [[ -e "$IWORK/$m/$1.in" ]] && return 0
   echo "start $1: did not join:" >&2
   cat "$I/$1.out" >&2
   return 1
 }
+
+# in_or_ended FILE PID -- FILE is there, or PID has ended (a launch that ended never will)
+in_or_ended() { [[ -e "$1" ]] || ! kill -0 "$2" 2>/dev/null; }
 
 # inside ROLE FILE -- a join into the running ROLE: FILE's text as it sees it, whether
 # it can write it, and whether FILE is still a mount point of its own there
@@ -337,13 +338,9 @@ MODEL
   (cd "$B" && exec env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm \
     AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" AGENT_SANDBOX_SESSION_BASE="$I/base" AGENT_SANDBOX_KEEPER_GRACE=0 \
     AGENT_SANDBOX_PRESET=shared "${BASE[@]}" "${ENGINE_CMD[@]}" --profile probe --exec sh -c \
-    "touch held; until [ -e $a/out/release.all ]; do sleep 0.05; done") </dev/null >"$I/b.out" 2>&1 3>&- &
+    "touch held; until [ -e $a/out/release.all ]; do sleep 0.05; done") </dev/null >"$I/b.out" 2>&1 3>&- & # wait-ok: a process that only has to live
   BGS+=($!)
-  local i
-  for ((i = 0; i < 300; i++)); do
-    [[ -e "$B/held" ]] && break
-    sleep 0.05
-  done
+  wait_until -m "project B's command held" in_or_ended "$B/held" "$!"
   [ -e "$B/held" ]
   printf 'Now also this.\n' >>"$M/roles/writer.md"
   asb_host --init tiny

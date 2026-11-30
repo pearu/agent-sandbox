@@ -19,6 +19,9 @@ teardown() {
   return 0
 }
 
+# gone PID -- PID has ended (and been reaped)
+gone() { ! kill -0 "$1" 2>/dev/null; }
+
 # trust -- record approval of the project's dot-file the way --trust would.
 trust() {
   local t="$CFG/trust"
@@ -389,7 +392,7 @@ STUB
   source_engine
   local sb="$H/sb" mine other
   mkdir -p "$sb/keeper/joined"
-  sleep 30 &
+  sleep 30 & # wait-ok: a process that only has to live
   mine=$!
   KILL="$mine"
   _as_proc_start "$mine"
@@ -397,7 +400,7 @@ STUB
   printf '%s %s\n' "$mine" "$_ps_start" >"$sb/keeper/joined/$mine"
   run ! _as_serve_foreign "$sb" "$$" # the loop's own: its child
   (
-    sleep 30 &
+    sleep 30 & # wait-ok: a process that only has to live
     echo $! >"$H/other"
   )
   other="$(cat "$H/other")"
@@ -409,10 +412,7 @@ STUB
   [ "$output" = "$other" ]
   kill "$mine" "$other"
   wait "$mine" 2>/dev/null || true
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    kill -0 "$other" 2>/dev/null || break
-    sleep 0.1
-  done
+  wait_until -m "the orphan reaped by its new parent" gone "$other"
   run ! _as_serve_foreign "$sb" "$$" # gone: no longer counted
 }
 

@@ -153,6 +153,47 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **The tests wait for events, and a stress check runs them under load (#502).** A test
+  that waited a fixed time for an event failed when the event came late, under kcov or
+  on a loaded host (#421, #449, #470, and `serve.bats`' reset-marker test in #501's
+  coverage job). A quiet period before a negative check passed falsely the same way.
+  - `tests/helpers/common.bash` has `wait_until`, which polls a condition against a
+    deadline by the clock, and `quiet_for`, `within` and `scaled`.
+    `AGENT_SANDBOX_TEST_WAIT_FACTOR` scales their times. Only the harness sets it:
+    `scripts/coverage.sh` sets 5, and `scripts/stress.sh slow` sets 10.
+  - `scripts/stress.sh crowded|slow` runs the suites K times under load and names every
+    test that failed, with its runs:
+    - `crowded`: many tests at once beside busy processes, at factor 1;
+    - `slow`: the engine under kcov, CPUs pinned, at factor 10.
+  - On main before this change, crowded mode failed every run: 15 and 32 failures in
+    two runs on the test account, 27 of them the launch helpers' count deadlines
+    running out. The tree before #449's fix failed its test in 13 of 20 slow runs.
+  - CI runs both modes nightly (`.github/workflows/stress.yml`, informational).
+    CONTRIBUTING.md has the rule.
+  - `scripts/check.sh` refuses a fixed wait in `tests/` (`scripts/lint-waits.sh`): a
+    `sleep` with a number, or a count-poll loop, unless its line says why
+    (`# wait-ok: REASON`).
+
+- **The keeper's log says what its supervisor decided (#502).** `<sandbox>/keeper.log`
+  has one line per decision, each with what ended its last wait (`woken by USR1`, `its
+  5 s turn ran out`, `its grace ran out`), never one per turn:
+  - `agent-sandbox: keeper: 1 joined: staying (woken by USR1)`;
+  - `agent-sandbox: keeper: idle: ending in 2 s unless something joins (...)`;
+  - `agent-sandbox: keeper: a join came during the grace: staying (...)`;
+  - `agent-sandbox: keeper: nothing joined: held by a daemon (...)`, once per hold;
+  - `agent-sandbox: keeper: ending: nothing joined (...)`, or `ending: --shutdown`,
+    `ending: nothing joined, and it was told to stop`, `ending: the sandbox ended from
+    inside`.
+
+  A user learns why a keeper stayed or went, and the tests wait for these lines
+  instead of for a time.
+
+- **A signal held while a sandbox starts is said on the terminal (#502).** A Ctrl-C (or
+  a TERM or HUP) during a keeper's start is acted on once the start is done, up to its
+  15 s, and until now nothing showed it had come. The launch now says each one as it
+  comes: `agent-sandbox: SIGINT received while the sandbox starts; it is acted on once
+  the start is done` (SIGTERM, SIGHUP for those).
+
 - **A role's first launch no longer stops at Claude Code's workspace-trust prompt (#448).**
   Each role keeps its own config file, so the prompt ("Is this a project you created or
   one you trust?") came once per role and per project, asking for a consent already

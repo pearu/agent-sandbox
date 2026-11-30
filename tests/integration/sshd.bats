@@ -18,7 +18,7 @@ setup() {
   for t in /usr/sbin/sshd ssh ssh-keygen sftp pasta nft curl; do
     command -v "$t" >/dev/null || [[ -x "$t" ]] || skip "$t is not installed (openssh-server, openssh-client, passt, nftables, curl)"
   done
-  if ! timeout -k 1 8 pasta --config-net --quiet -- true >/dev/null 2>&1 3>&-; then
+  if ! timeout -k 1 "$(scaled 8)" pasta --config-net --quiet -- true >/dev/null 2>&1 3>&-; then
     skip "pasta cannot create a namespace here (needs passt + its AppArmor profile, or the userns sysctl relaxed)"
   fi
   make_integration </dev/null
@@ -85,6 +85,39 @@ listening() { (echo >"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 # shellcheck disable=SC2016 # the inner shell's $1
 banner() { timeout 2 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1" && head -c 4 <&3' _ "$PORT" 2>/dev/null; }
 
+# sshd_up -- sshd answers with its banner (kept in BANNER, for the check after the wait),
+# or the launch has ended (then it never will)
+sshd_up() {
+  BANNER="$(banner)"
+  [[ "$BANNER" == SSH-* ]] || ! kill -0 "$LAUNCH_PID" 2>/dev/null
+}
+
+# launch_ended -- the launch in the background has returned
+launch_ended() { ! kill -0 "$LAUNCH_PID" 2>/dev/null; }
+
+# beat [OLD] -- the detached job has written a timestamp (kept in BEAT) other than OLD
+beat() {
+  BEAT="$(cat "$PROJ/beat" 2>/dev/null)"
+  [ -n "$BEAT" ] && [ "$BEAT" != "${1-}" ]
+}
+
+# sshd_pid -- the sandbox's sshd, the listener: an sshd among the launch's descendants
+# whose parent is not one (found by parent pid: a name alone is not this test's own)
+sshd_pid() {
+  ps -e -o pid=,ppid=,comm= | awk -v root="$LAUNCH_PID" '
+    { p[$1] = $2; c[$1] = $3 }
+    END {
+      for (x in p) {
+        y = x
+        while ((y in p) && y != root) y = p[y]
+        if (y == root && c[x] == "sshd" && c[p[x]] != "sshd") print x
+      }
+    }'
+}
+
+# no_session PID -- the sshd PID has no child: no session's server side runs
+no_session() { ! pgrep -P "$1" >/dev/null; }
+
 # asb_sshd ARGS... -- the engine as the profile's owner runs it, from the project.
 asb_sshd() {
   engine_cmd
@@ -107,15 +140,10 @@ s() {
     -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10)
   asb_sshd </dev/null >"$I/launch.out" 2>&1 3>&- &
   LAUNCH_PID=$!
-  local i
   # pasta accepts on the host at once; sshd inside answers with its banner once it runs
-  for ((i = 0; i < 150; i++)); do
-    [[ "$(banner)" == SSH-* ]] && break
-    kill -0 "$LAUNCH_PID" 2>/dev/null || break
-    sleep 0.1
-  done
+  wait_until -m "sshd's banner, or the launch's end" sshd_up
   echo "launch: $(cat "$I/launch.out")"
-  [[ "$(banner)" == SSH-* ]]
+  [[ "$BANNER" == SSH-* ]]
   grep -q "sshd: proxy of its own at 127.0.0.1:$PROXY_PORT" "$I/launch.out"
 
   # a command
@@ -162,14 +190,18 @@ EOF
   fi
 
   # a detached job outlives its session: it keeps writing after the session ended
-  run s "setsid nohup bash -c 'while :; do date +%s%N >$PROJ/beat; sleep 0.2; done' >/dev/null 2>&1 </dev/null & echo started"
+  run s "setsid nohup bash -c 'while :; do date +%s%N >$PROJ/beat; sleep 0.2; done' >/dev/null 2>&1 </dev/null & echo started" # wait-ok: a process that only has to live
   [ "$status" -eq 0 ]
   [ "$output" = started ]
-  sleep 1
-  local b1 b2
+  wait_until -m "the job's first beat" beat
+  # the session's end on the server is the sync point: the job beats after it
+  local sp b1 b2
+  sp="$(sshd_pid)"
+  [ -n "$sp" ]
+  wait_until -m "the session's end on the server" no_session "$sp"
   b1="$(cat "$PROJ/beat")"
-  sleep 1
-  b2="$(cat "$PROJ/beat")"
+  wait_until -m "a beat after the session's end" beat "$b1"
+  b2="$BEAT"
   [ "$b1" != "$b2" ]
 
   # a pty session
@@ -188,17 +220,13 @@ EOF
   # --shutdown: the launch returns, nothing listens on either port, the job is gone
   run asb_sshd --shutdown
   [ "$status" -eq 0 ]
-  for ((i = 0; i < 100; i++)); do
-    kill -0 "$LAUNCH_PID" 2>/dev/null || break
-    sleep 0.1
-  done
+  wait_until -m "the launch's end" launch_ended
   run ! kill -0 "$LAUNCH_PID"
   LAUNCH_PID=""
   run ! listening "$PORT"
   run ! listening "$PROXY_PORT"
-  b1="$(cat "$PROJ/beat")"
-  sleep 1
-  [ "$(cat "$PROJ/beat")" = "$b1" ]
+  # the launch's end is the sync point: the job ended with it, nothing writes the beat
+  run ! pgrep -f "$PROJ/beat"
 }
 
 @test "sshd: [sshd] home = project -- HOME is the project and every session starts there: a command, a login shell on a pty, sftp, scp and rsync (#344)" {
@@ -209,14 +237,9 @@ EOF
   sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1 >"$tr/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
   asb_sshd </dev/null >"$I/launch.out" 2>&1 3>&- &
   LAUNCH_PID=$!
-  local i
-  for ((i = 0; i < 150; i++)); do
-    [[ "$(banner)" == SSH-* ]] && break
-    kill -0 "$LAUNCH_PID" 2>/dev/null || break
-    sleep 0.1
-  done
+  wait_until -m "sshd's banner, or the launch's end" sshd_up
   echo "launch: $(cat "$I/launch.out")"
-  [[ "$(banner)" == SSH-* ]]
+  [[ "$BANNER" == SSH-* ]]
 
   # a command: HOME and the working directory are the project
   # shellcheck disable=SC2016 # the remote shell's
@@ -250,9 +273,6 @@ EOS
 
   run asb_sshd --shutdown
   [ "$status" -eq 0 ]
-  for ((i = 0; i < 100; i++)); do
-    kill -0 "$LAUNCH_PID" 2>/dev/null || break
-    sleep 0.1
-  done
+  wait_until -m "the launch's end" launch_ended
   LAUNCH_PID=""
 }

@@ -30,7 +30,7 @@ setup() {
   # The agent: a script named ssh-agent, which a process started from it is called
   # (not a copy of sleep: a multi-call coreutils reads its own name and refuses this
   # one), its pid written where the test reads it.
-  printf '#!%s\nimport time\ntime.sleep(300)\n' "$(command -v python3)" >"$H/libexec/ssh-agent"
+  printf '#!%s\nimport time\ntime.sleep(300)\n' "$(command -v python3)" >"$H/libexec/ssh-agent" # wait-ok: a process that only has to live
   chmod +x "$H/libexec/ssh-agent"
   cat >"$H/bin/ssh-agent" <<X
 #!/usr/bin/env bash
@@ -53,6 +53,7 @@ teardown() {
   # a keeper a hand-over test left (one that failed): its start let go, then it and its
   # supervisor ended
   : >"$H/bwrap-go"
+  : >"$H/sup-rm-go"
   local f s t
   for f in "$STATE"/claude/*/*/keeper/id; do
     [[ -s "$f" ]] || continue
@@ -65,6 +66,8 @@ teardown() {
   local b=""
   [[ -s "$H/bwrap.pid" ]] && read -r b <"$H/bwrap.pid"
   [[ -n "$b" ]] && grep -qa agent-sandbox-keeper "/proc/$b/cmdline" 2>/dev/null && kill -KILL "$b"
+  # ...and the feeder of a record held in a FIFO (record_held), still waiting
+  [[ -s "$H/feeder.pid" ]] && kill -KILL "$(cat "$H/feeder.pid")" 2>/dev/null
   return 0
 }
 
@@ -72,16 +75,13 @@ teardown() {
 # held (tests/integration/profile-claude/accounts.bats does the same); release_lock lets
 # go of it.
 hold_lock() {
-  local i
   HOLD_RELEASE="$H/lock-release"
+  # The holder polls for the test's own release file. The launch waits for the lock with
+  # the engine's `flock -w 10`, which no test waits out: each signals it at once.
   # shellcheck disable=SC2016 # $1/$2 are for the inner bash -c, not this shell
-  flock "$STATE/placeholders.lock" bash -c ': >"$1"; while [[ ! -e "$2" ]]; do sleep 0.05; done' \
-    _ "$H/lock-held" "$HOLD_RELEASE" 3>&- &
+  flock "$STATE/placeholders.lock" bash -c ': >"$1"; while [[ ! -e "$2" ]]; do sleep 0.05; done' _ "$H/lock-held" "$HOLD_RELEASE" 3>&- & # wait-ok: a holder until the test's word (an event wait)
   HOLD_PID=$!
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$H/lock-held" ]] && return 0
-    sleep 0.05
-  done
+  wait_until -m "the list's lock held" test -e "$H/lock-held" && return 0
   echo "hold_lock: not held" >&2
   return 1
 }
@@ -114,7 +114,6 @@ descendants() {
 # OWNER, the launch's process that holds the session (its owner.id) and the trap, and
 # SESS, its session directory.
 launch_held() {
-  local i d c
   local -a trace=(SHELLOPTS=xtrace BASH_XTRACEFD=6)
   [[ -z "${AGENT_SANDBOX_KCOV:-}" ]] || trace=()
   : >"$H/home/.ssh/id_ed25519.pub"
@@ -129,24 +128,32 @@ launch_held() {
       AGENT_SANDBOX_PRESET=shared AGENT_SANDBOX_VERBOSE=on ${trace[@]+"${trace[@]}"} "${ENGINE_CMD[@]}" --ssh example.test claude --version
   ) </dev/null >"$H/out" 2>&1 3>&- 6>"$H/trace" &
   LAUNCH_PID=$!
-  OWNER="" SESS=""
-  for ((i = 0; i < 600; i++)); do
-    if [[ -z "$OWNER" ]]; then
-      for d in "$H"/base/session.*; do
-        [[ -s "$d/owner.id" ]] && read -r OWNER _ <"$d/owner.id" && SESS="$d"
-      done
-    fi
-    if [[ -n "$OWNER" ]]; then
-      for c in $(descendants "$OWNER"); do
-        [[ "$({ tr '\0' ' ' <"/proc/$c/cmdline"; } 2>/dev/null)" == "flock -w 10 7 " ]] && return 0
-      done
-    fi
-    kill -0 "$LAUNCH_PID" 2>/dev/null || break
-    sleep 0.05
-  done
+  OWNER="" SESS="" AT_LOCK=0
+  wait_until -m "the launch at the list's lock" at_lock && ((AT_LOCK)) && return 0
   echo "launch_held: the launch did not reach the list's lock:" >&2
   cat "$H/out" >&2
   return 1
+}
+
+# at_lock -- AT_LOCK=1 once the launch waits at the list's lock (a `flock -w 10 7` below
+# OWNER, its owner.id's process, setting OWNER and SESS); true then, or once the launch
+# has ended.
+at_lock() {
+  local d c
+  if [[ -z "$OWNER" ]]; then
+    for d in "$H"/base/session.*; do
+      [[ -s "$d/owner.id" ]] && read -r OWNER _ <"$d/owner.id" && SESS="$d"
+    done
+  fi
+  if [[ -n "$OWNER" ]]; then
+    for c in $(descendants "$OWNER"); do
+      if [[ "$({ tr '\0' ' ' <"/proc/$c/cmdline"; } 2>/dev/null)" == "flock -w 10 7 " ]]; then
+        AT_LOCK=1
+        return 0
+      fi
+    done
+  fi
+  if kill -0 "$LAUNCH_PID" 2>/dev/null; then return 1; fi
 }
 
 # launch_free [VAR=value...] -- ARGS... -- a launch of ARGS in the background, not held:
@@ -186,7 +193,8 @@ owner_of() {
 }
 
 # fire_in FUNCTION COMMAND -- COMMAND, ahead of the real one on the harness's PATH, sends
-# the launch's owner one TERM and then takes 0.5 s, once: when it runs under a
+# the launch's owner one TERM and waits until the owner has taken it (out of its pending
+# set, /proc's ShdPnd), once: when it runs under a
 # substitution whose child called FUNCTION (that child's traced command, launch_free),
 # however deep below the owner, so that the TERM arrives while the owner waits on its
 # own substitution around it. The first such call after the session is stamped decides,
@@ -211,7 +219,12 @@ if [[ ! -e "$H/fired" ]]; then
   if [[ -n "\$o" && "\$p" == "\$o" && -n "\$hit" ]]; then
     : >"$H/fired"
     kill -TERM "\$o"
-    sleep 0.5
+    while :; do
+      m=0
+      while read -r k v; do [[ "\$k" == ShdPnd: ]] && m="\$v"; done 2>/dev/null </proc/\$o/status
+      (((16#\$m & 0x4000) == 0)) && break
+      sleep 0.01 # wait-ok: a stub's poll for the TERM's delivery (an event wait)
+    done
   fi
 fi
 exec "$real" "\$@"
@@ -235,15 +248,14 @@ launch_end() {
   cat "$H/out"
 }
 
-# gone PID -- PID has ended (or is a zombie no one has reaped yet), within 5 s.
-gone() {
-  local i s
-  for ((i = 0; i < 100; i++)); do
-    s="$(awk '{print $3}' "/proc/$1/stat" 2>/dev/null)" || return 0
-    [[ -z "$s" || "$s" == Z ]] && return 0
-    sleep 0.05
-  done
-  return 1
+# gone PID -- PID ends (or is a zombie no one has reaped yet).
+gone() { wait_until -m "process $1 gone" ended "$1"; }
+
+# ended PID -- PID has ended (or is a zombie no one has reaped yet).
+ended() {
+  local s
+  s="$(awk '{print $3}' "/proc/$1/stat" 2>/dev/null)" || return 0
+  [[ -z "$s" || "$s" == Z ]]
 }
 
 # cleanups -- how many times the launch ran _as_session_cleanup, from its xtrace.
@@ -400,22 +412,19 @@ fired_clean() {
 set +x
 if [[ "\$1 \$2" == "-rf --" && "\$3" == "$H/base/session."* ]]; then
   : >"$H/in-rm"
-  while [[ ! -e "$H/rm-go" ]]; do sleep 0.05; done
+  while [[ ! -e "$H/rm-go" ]]; do sleep 0.05; done # wait-ok: a stub held until the test's word (an event wait)
 fi
 exec "$rm" "\$@"
 X
   chmod +x "$H/bin/rm"
   OWNER=""
   launch_free AGENT_SANDBOX_NET=none -- --connect './w/l/f.md = read-only' claude --version
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$H/in-rm" ]] && break
-    sleep 0.05
-  done
+  wait_until -m "the cleanup at its rm" test -e "$H/in-rm"
   [ -e "$H/in-rm" ]
   owner_of
+  # back to back: the three are ignored once the cleanup runs (in-rm), so each is dropped
   for ((i = 0; i < 5; i++)); do
     kill -TERM "$OWNER"
-    sleep 0.05
   done
   : >"$H/rm-go"
   launch_end
@@ -427,7 +436,10 @@ X
 # handover_stub -- a bwrap that holds a keeper's start: it records its argv, says it is
 # there ($H/in-bwrap), and waits for $H/bwrap-go; then it runs the payload, or, with
 # $H/bwrap-fail, exits 1, a start that failed. The supervisor has taken the session
-# (owner.id) by then: the launch waits for the keeper, in the hand-over.
+# (owner.id) by then: the launch waits for the keeper, in the hand-over. The hold must end
+# before the engine's own bounds on the start run out (the supervisor's wait for its
+# payload, 10 s at least; the launch's, 15 s): the tests let it go as soon as the launch
+# has said the signal it holds.
 handover_stub() {
   cat >"$H/bin/bwrap" <<'STUB'
 #!/usr/bin/env bash
@@ -438,7 +450,7 @@ for a in "$@"; do printf '%s\n' "$a" >>"$BWRAP_DUMP"; done
 if [[ "${!#}" == agent-sandbox-keeper ]]; then
   echo "$$" >"${BWRAP_DUMP%/*}/bwrap.pid"
   : >"${BWRAP_DUMP%/*}/in-bwrap"
-  while [[ ! -e "${BWRAP_DUMP%/*}/bwrap-go" ]]; do sleep 0.02; done
+  while [[ ! -e "${BWRAP_DUMP%/*}/bwrap-go" ]]; do sleep 0.02; done # wait-ok: a stub held until the test's word (an event wait)
   [[ ! -e "${BWRAP_DUMP%/*}/bwrap-fail" ]] || exit 1
 fi
 . "${0%/*}/keeper-tail"
@@ -450,15 +462,10 @@ STUB
 # SUP, the supervisor (owner.id's process now), OWNER, the launch's process that held the
 # session before it (the supervisor's parent, which has the handlers), and SESS.
 launch_in_handover() {
-  local i
   handover_stub
   : >"$H/home/.ssh/id_ed25519.pub"
   launch_free "$@" -- --ssh example.test claude --version
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$H/in-bwrap" ]] && break
-    kill -0 "$LAUNCH_PID" 2>/dev/null || break
-    sleep 0.05
-  done
+  wait_until -m "the keeper's start held in bwrap" in_bwrap
   [ -e "$H/in-bwrap" ]
   OWNER=""
   owner_of
@@ -469,8 +476,21 @@ launch_in_handover() {
   [ "$(cat "/proc/$(cat "$H/agent.pid")/comm")" = ssh-agent ]
 }
 
-# _us EPOCHREALTIME -- that time in microseconds.
-_us() { echo "$((10#${1/./}))"; }
+# in_bwrap -- the keeper's start is held in the stub bwrap, or the launch has ended
+in_bwrap() { [[ -e "$H/in-bwrap" ]] || ! kill -0 "$LAUNCH_PID" 2>/dev/null; }
+
+# deferred SIG -- the launch has said, on its terminal, the SIG it holds while its keeper
+# starts: the handler took it, recorded and nothing else (_as_handover_defer)
+deferred() { grep -qxF "agent-sandbox: SIG$1 received while the sandbox starts; it is acted on once the start is done" "$H/out"; }
+
+# deferrals SIG -- how many times the launch said it holds SIG
+deferrals() { grep -cxF "agent-sandbox: SIG$1 received while the sandbox starts; it is acted on once the start is done" "$H/out" || :; }
+
+# told_to_stop -- the launch has told its keeper to stop: it writes keeper/stop, then
+# wakes the supervisor until it is gone, 1000 turns at least (agent-sandbox, the hand-over's
+# check after _as_handover_resume). The supervisor removes keeper/ last, after the cleanup
+# this test holds.
+told_to_stop() { compgen -G "$STATE/claude/*/*/keeper/stop" >/dev/null; }
 
 # launch_cleanups -- how many times the launch itself (not its supervisor) ran
 # _as_session_cleanup, from its xtrace.
@@ -479,36 +499,51 @@ launch_cleanups() { grep -c "^+*$OWNER: _as_session_cleanup\$" "$H/trace" || :; 
 # handover_live SIG STATUS -- SIG to a launch in the hand-over, whose keeper then comes
 # up: the session is the supervisor's. Until the start is over the launch waits and
 # the session is whole (on main the launch's cleanup removed it from under the starting
-# keeper); then the launch ends with STATUS without joining, never cleaning up itself,
-# and the keeper, joined by no one, ends at once, its cleanup with it (slowed here), before
-# the launch does: woken (not after the supervisor's five-second wait) and told to stop
-# (keeper/stop; not after the grace, which is long here).
+# keeper), and it says the signal it holds; then the launch ends with STATUS without
+# joining, never cleaning up itself, and the keeper, joined by no one, ends at once, its
+# cleanup with it (held here), before the launch does: woken (not after the supervisor's
+# five-second wait) and told to stop (keeper/stop; not after the grace, which is long
+# here).
 handover_live() {
-  local rm
-  # the supervisor's removal of the session directory takes 0.5 s, so that a launch that
-  # ended before its keeper had would be seen
+  local rm k
+  # the supervisor's removal of the session directory, once the start is let go, is held
+  # until the test has seen the launch still waiting for it (a launch that ended before
+  # its keeper had is then seen)
   rm="$(command -v rm)"
   cat >"$H/bin/rm" <<X
 #!/bin/bash
 set +x
-[[ "\$1 \$2" == "-rf --" && "\$3" == "$H/base/session."* ]] && sleep 0.5
+if [[ "\$1 \$2" == "-rf --" && "\$3" == "$H/base/session."* && -e "$H/bwrap-go" ]]; then
+  : >"$H/in-sup-rm"
+  while [[ ! -e "$H/sup-rm-go" ]]; do sleep 0.02; done # wait-ok: a stub held until the test's word (an event wait)
+fi
 exec "$rm" "\$@"
 X
   chmod +x "$H/bin/rm"
   launch_in_handover AGENT_SANDBOX_KEEPER_GRACE=60
   kill -s "$1" "$OWNER"
-  sleep 0.5
+  # the launch says it holds the signal: its handler only recorded it
+  wait_until -m "the launch saying it holds $1" deferred "$1"
   [ -d "$SESS" ]
   kill -0 "$OWNER" # still waiting for the start
   [ "$(cat "/proc/$(cat "$H/agent.pid")/comm")" = ssh-agent ]
-  local t0=$EPOCHREALTIME
   : >"$H/bwrap-go"
+  # the keeper ended, its supervisor held in its cleanup: the launch is still there,
+  # waking it until it is gone. Its wake loop gives up after 1000 turns (10 s at least),
+  # which this hold never nears.
+  wait_until -m "the supervisor's cleanup at its rm" test -e "$H/in-sup-rm"
+  wait_until -m "the launch telling its keeper to stop" told_to_stop
+  kill -0 "$OWNER" # waking it, while it is held: it has not ended before its keeper
+  : >"$H/sup-rm-go"
   launch_end
   [ "$LAUNCH_STATUS" -eq "$2" ]
+  [ "$(deferrals "$1")" -eq 1 ]
   [ ! -s "$H/join" ]
   [ ! -d "/proc/$SUP" ] # ended before the launch did
-  # ...within 3 s: well before the supervisor's own five-second wait would end it
-  (($(_us "$EPOCHREALTIME") - $(_us "$t0") < 3000000))
+  # ...woken, not after the supervisor's five-second wait: its log says what ended its
+  # last wait
+  k="$(echo "$STATE"/claude/*/*/keeper.log)"
+  grep -qxF "agent-sandbox: keeper: ending: nothing joined, and it was told to stop (woken by USR1)" "$k"
   [ ! -e "$SESS" ]
   gone "$(cat "$H/agent.pid")"
   [ -z "$(find "$STATE" -path '*/keeper/id' -print -quit)" ]
@@ -523,20 +558,77 @@ X
   handover_live INT 130
 }
 
+@test "a launch sent HUP while its keeper starts leaves the session to the keeper, which ends at once with its cleanup; the launch ends 129 (#422)" {
+  handover_live HUP 129
+}
+
 @test "a launch sent TERM while its keeper starts, which then fails, keeps the session and cleans it up once; it ends 143 (#422)" {
   launch_in_handover
   : >"$H/bwrap-fail"
   kill -TERM "$OWNER"
-  sleep 0.5
+  # the launch says it holds the signal: its handler only recorded it
+  wait_until -m "the launch saying it holds TERM" deferred TERM
   [ -d "$SESS" ]
   kill -0 "$OWNER" # still waiting for the start
   : >"$H/bwrap-go"
   launch_end
   [ "$LAUNCH_STATUS" -eq 143 ]
+  [ "$(deferrals TERM)" -eq 1 ]
   grep -q "the sandbox did not start" "$H/out"
   [ ! -s "$H/join" ]
   [ ! -d "/proc/$SUP" ]
   [ ! -e "$SESS" ]
   gone "$(cat "$H/agent.pid")"
   [[ -n "${AGENT_SANDBOX_KCOV:-}" ]] || [ "$(launch_cleanups)" -eq 1 ]
+}
+
+# record_held SIG -- a mv that, at the supervisor's record of its keeper (keeper/id), puts
+# a FIFO in its place, once. The launch's wait for its start reads the record on each turn
+# after it has said the signal it holds (_as_handover_tell, then _as_keeper_live): the
+# turn that finds the record is held in that read, the start's last turn, after its tell.
+# The feeder (its pid in $H/feeder.pid) opens the FIFO once the launch has, puts the record
+# back as a file for any later reader, sends the launch SIG, sees it taken (out of the
+# launch's pending set), and only then gives the read the record ($H/fed once it has).
+record_held() {
+  local mv bit
+  mv="$(command -v mv)"
+  case "$1" in HUP) bit=1 ;; INT) bit=2 ;; TERM) bit=15 ;; *) return 1 ;; esac
+  cat >"$H/bin/mv" <<X
+#!/bin/bash
+set +x
+if [[ \$# == 4 && "\$3" == */keeper/id.new && "\$4" == */keeper/id && ! -e "$H/fifo" ]]; then
+  : >"$H/fifo"
+  rec="\$(cat -- "\$3")"
+  own="\$(awk '\$1 == "PPid:" {print \$2}' "/proc/\$PPID/status")"
+  mkfifo -- "\$4.fifo"
+  "$mv" -f -- "\$4.fifo" "\$4"
+  (
+    exec 3>"\$4"
+    "$mv" -f -- "\$3" "\$4"
+    kill -$1 "\$own"
+    while :; do
+      m=0
+      while read -r k v; do [[ "\$k" == ShdPnd: ]] && m="\$v"; done 2>/dev/null </proc/\$own/status
+      (((16#\$m >> ($bit - 1) & 1) == 0)) && break
+      sleep 0.01 # wait-ok: a stub's poll for the signal's delivery (an event wait)
+    done
+    printf '%s\n' "\$rec" >&3
+    : >"$H/fed"
+  ) </dev/null >/dev/null 2>&1 &
+  echo "\$!" >"$H/feeder.pid"
+  exit 0
+fi
+exec "$mv" "\$@"
+X
+  chmod +x "$H/bin/mv"
+}
+
+@test "a signal that comes in the start's last turn, after that turn has said what it holds, is said once when the start is done (#502)" {
+  record_held TERM
+  : >"$H/home/.ssh/id_ed25519.pub"
+  launch_free -- --ssh example.test claude --version
+  launch_end
+  [ -e "$H/fed" ]
+  [ "$LAUNCH_STATUS" -eq 143 ]
+  [ "$(deferrals TERM)" -eq 1 ]
 }

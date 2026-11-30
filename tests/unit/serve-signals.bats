@@ -29,7 +29,7 @@ if "-p" not in a:
             os.kill(t, 0)
         except OSError:
             break
-        time.sleep(0.05)
+        time.sleep(0.05)  # wait-ok: a process that only has to live (until the payload ends)
 PY
   SERVE_PID="" HOLDER="" ME=""
 }
@@ -50,7 +50,7 @@ teardown() {
 # process, the first word of its record) and HOLDER (its holder, the engine again with
 # --serve, a child of the loop).
 serve_start() {
-  local i f k
+  local f k
   engine_cmd "$H/bin/asb"
   (
     cd "$PROJ" || exit 1
@@ -61,11 +61,7 @@ serve_start() {
       AGENT_SANDBOX_PRESET=shared AGENT_SANDBOX_VERBOSE=on "${ENGINE_CMD[@]}" --role worker --serve claude
   ) </dev/null >"$H/out" 2>&1 3>&- &
   SERVE_PID=$!
-  for ((i = 0; i < 600; i++)); do
-    grep -q "serving" "$H/out" && break
-    sleep 0.05
-  done
-  grep -q "serving" "$H/out"
+  wait_until -m "the loop serving" grep -q "serving" "$H/out"
   SB="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/worker)"
   read -r ME _ <"$SB/serve"
   local -a kids=()
@@ -78,14 +74,22 @@ serve_start() {
   [ -n "$HOLDER" ]
 }
 
-# flood SIG -- SIG to the loop every 10 ms until it is gone (at most 4 s), then wait for
-# the engine; sets STATUS.
+# gone PID -- PID has ended
+gone() { ! kill -0 "$1" 2>/dev/null; }
+
+# flood SIG -- SIG to the loop every 10 ms until it is gone, then wait for the engine;
+# sets STATUS.
 flood() {
-  local i
-  for ((i = 0; i < 400; i++)); do
-    kill -s "$1" "$ME" 2>/dev/null || break
-    sleep 0.01
-  done
+  local flooder
+  while kill -s "$1" "$ME" 2>/dev/null; do
+    sleep 0.01 # wait-ok: the flood's spacing is the stimulus (signals back to back merge)
+  done 3>&- &
+  flooder=$!
+  wait_until -m "the loop gone under a flood of $1" gone "$ME" || {
+    kill "$flooder"
+    return 1
+  }
+  wait "$flooder" || :
   STATUS=0
   wait "$SERVE_PID" || STATUS=$?
   SERVE_PID=""
@@ -97,15 +101,11 @@ flood() {
 # ended_clean -- the loop ended as a signal ends it: status 0, the launch shut down (no
 # keeper record, the holder gone), its record removed, and no parse error.
 ended_clean() {
-  local i
   [ "$STATUS" -eq 0 ]
   [[ "$(cat "$H/out")" == *"role 'worker': ended, with everything that ran in it"* ]]
   [ ! -e "$SB/serve" ]
   [ ! -e "$SB/keeper/id" ]
-  for ((i = 0; i < 100; i++)); do
-    kill -0 "$HOLDER" 2>/dev/null || break
-    sleep 0.05
-  done
+  wait_until -m "the holder gone" gone "$HOLDER"
   run ! kill -0 "$HOLDER"
   HOLDER="" ME=""
   run ! grep -q "unexpected EOF" "$H/out"

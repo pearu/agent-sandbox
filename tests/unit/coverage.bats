@@ -47,12 +47,12 @@ timed() {
 }
 
 @test "coverage: a test that hangs fails after the per-test timeout (COVERAGE_TEST_TIMEOUT), and the stage fails" {
-  printf '@test "hangs" {\n  sleep 60\n}\n' >"$T/b/hang.bats"
-  local t0=$SECONDS
-  TIMEOUT=2 timed st b/hang.bats
+  # the stimulus: a test that hangs, far past the timeout under test and past within's
+  # bound at the harness's factors (30 s x 10), so that a stage that waits it out fails
+  printf '@test "hangs" {\n  sleep 600\n}\n' >"$T/b/hang.bats" # wait-ok: the stimulus, a test that hangs
+  TIMEOUT=2 within 30 timed st b/hang.bats
   echo "$output"
   [ "$status" -eq 1 ]
-  [ $((SECONDS - t0)) -lt 30 ]
   [[ "$output" == *$'\n   not ok 1 hangs # in '*' ms # timeout after 2 s'* ]]
 }
 
@@ -176,6 +176,18 @@ STUB
   run --separate-stderr env PATH="$T/bin:$PATH" COVERAGE_OUT="$T/out" COVERAGE_JOBS=1 COVERAGE_TEST_TIMEOUT= bash -c \
     'source "$1/scripts/coverage.sh" && run_engine_suite engine-unit "$2/u"' _ "$REPO_ROOT" "$T"
   echo "$output"
+  [ "$status" -eq 0 ]
+}
+
+@test "coverage: an engine stage runs its tests with the wait factor 5 (#502)" {
+  mkdir -p "$T/bin" "$T/u"
+  printf '#!/bin/sh\nexit 0\n' >"$T/bin/kcov"
+  chmod +x "$T/bin/kcov"
+  # shellcheck disable=SC2016 # the inner test's own
+  printf '@test "factor" {\n  [ "$AGENT_SANDBOX_TEST_WAIT_FACTOR" = 5 ]\n}\n' >"$T/u/u.bats"
+  # shellcheck disable=SC2016 # the script's own $1 and $2
+  run --separate-stderr env -u AGENT_SANDBOX_TEST_WAIT_FACTOR PATH="$T/bin:$PATH" COVERAGE_OUT="$T/out" COVERAGE_JOBS=1 COVERAGE_TEST_TIMEOUT= bash -c \
+    'source "$1/scripts/coverage.sh" && run_engine_suite engine-unit "$2/u"' _ "$REPO_ROOT" "$T"
   [ "$status" -eq 0 ]
 }
 

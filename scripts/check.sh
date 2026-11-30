@@ -43,6 +43,8 @@ if grep -nE '^[[:space:]]*![[:space:]]' "${bats_files[@]}"; then
   echo "a bare negation in a bats suite (above) asserts nothing: write \`run ! cmd\`" >&2
   exit 1
 fi
+step "no fixed wait in the tests (a test waits for the event, never for a time: #502)"
+scripts/lint-waits.sh
 
 step "shfmt -d (tracked files, formatting per .editorconfig)"
 shfmt -d "${fmt_files[@]}"

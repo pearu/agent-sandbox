@@ -25,8 +25,7 @@ seen=no
 { cat "$HOME/.probe-base/.login" 2>/dev/null || echo none; } >>logins
 [[ -e "${SHARED:?}/flag" ]] && seen=yes
 printf 'args=%s seen=%s\n' "$*" "$seen" >>launches
-date +%s.%N >>started
-until [ -e release ]; do sleep 0.1; done
+until [ -e release ]; do sleep 0.1; done # wait-ok: a process that only has to live
 PROBE
   # the probe's profile, saying how it resumes a session
   printf '\nprofile_resume=(--resumed)\n' >>"$IPROFILES/probe/profile.sh"
@@ -36,6 +35,8 @@ PROBE
   # the probe reads SHARED from its environment: a launch passes [env] through
   WD="$(cd "$IWORK" && pwd -P)"
   REC="$IHOME/.config/agent-sandbox/trust/$(printf '%s' "$WD" | sha256sum | cut -d' ' -f1)"
+  # the host side's log: a line for each restart marker it answered
+  log="$IHOME/.local/state/agent-sandbox/.roles-resets/$(state_slug "$WD").log"
   export TMUX_TMPDIR="$I/tmux"
   mkdir -p "$TMUX_TMPDIR"
 }
@@ -62,27 +63,37 @@ approve() {
 
 # asb ARGS... -- the engine, from the project, with the harness's clean environment (and
 # the tmux socket's directory, which the panes' launches inherit from the tmux server).
-# A keeper's grace of 10 s: a launch that ends leaves its keeper running a while, as the
-# default 2 s does, so a respawn alone would join it under the old policy, and only the
-# restart's shutdown ends it.
+# A keeper's grace that never runs out in a test: a launch that ends leaves its keeper
+# running, as the default 2 s does for a while, so a respawn alone would join it under the
+# old policy, and only the restart's shutdown (or teardown) ends it.
 asb() {
   engine_cmd
   (cd "$IWORK" && env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm \
     AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" AGENT_SANDBOX_SESSION_BASE="$I/base" \
-    AGENT_SANDBOX_KEEPER_GRACE=10 AGENT_SANDBOX_PRESET=shared TMUX_TMPDIR="$TMUX_TMPDIR" \
+    AGENT_SANDBOX_KEEPER_GRACE=600 AGENT_SANDBOX_PRESET=shared TMUX_TMPDIR="$TMUX_TMPDIR" \
     SHARED="$SHARED" SHELL=/bin/sh "${ENGINE_CMD[@]}" "$@") </dev/null 3>&-
 }
 
-# lines N -- wait (up to 30 s) until the probe has run N times
+# lines N -- wait until the probe has run N times
 lines() {
-  local i
-  for ((i = 0; i < 300; i++)); do
-    [[ -e "$IWORK/launches" ]] && (($(wc -l <"$IWORK/launches") >= $1)) && return 0
-    sleep 0.1
-  done
+  wait_until -m "the probe did not run $1 times" ran "$1" && return 0
   echo "the probe ran $(wc -l <"$IWORK/launches" 2>/dev/null || echo 0) times, not $1" >&2
   return 1
 }
+ran() { [ -e "$IWORK/launches" ] && [ "$(wc -l <"$IWORK/launches")" -ge "$1" ]; }
+
+# answered N -- wait until the host side has answered N restart markers: its log's line
+# for each, written once it removed the marker, or once it wrote its reason into it. The
+# deadline is over the engine's own wait for the relaunched keeper (30 s).
+answered() {
+  wait_until -t 60 -m "the host side did not answer restart marker $1" has_answered "$1"
+}
+has_answered() {
+  local n
+  n="$(grep -cE "role 'a': a restart marker -- (not |ended|relaunched)" "$log" 2>/dev/null)" || :
+  [ "${n:-0}" -ge "$1" ]
+}
+gone() { ! kill -0 "$1" 2>/dev/null; } # PID, a child of this shell, has exited
 
 @test "a restart marker relaunches a role of asb --roles under the policy approved since it started, resumed, and goes (#416)" {
   # kcov reads its trace pipe until every process holding it has ended, and the tmux server
@@ -97,39 +108,23 @@ lines() {
   [ "$(sed -n 1p "$IWORK/launches")" = "args= seen=no" ]
   # another session joined into the role's launch, as a terminal of yours may be: a
   # respawn alone would join the keeper it holds, under the old policy
-  asb --role a --profile probe --exec sh -c 'touch other.in; until [ -e release ]; do sleep 0.1; done' \
-    >"$I/other.out" 2>&1 &
-  local other=$! i
-  for ((i = 0; i < 300; i++)); do
-    [[ -e "$IWORK/other.in" ]] && break
-    sleep 0.1
-  done
-  [ -e "$IWORK/other.in" ]
+  local hold='touch other.in; until [ -e release ]; do sleep 0.1; done' # wait-ok: a process that only has to live
+  asb --role a --profile probe --exec sh -c "$hold" >"$I/other.out" 2>&1 &
+  local other=$!
+  wait_until -m "the other session's command did not start" [ -e "$IWORK/other.in" ]
   # the change, approved: the shared directory, read-only
   approve '[agent]' 'command = probe' '[env]' 'SHARED' '[connect]' "$SHARED/ = read-only"
-  local t0 t1
-  t0=$EPOCHREALTIME
   : >"$IWORK/.asb/coord/to/a.restart"
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$IWORK/.asb/coord/to/a.restart" ]] || break
-    sleep 0.1
-  done
-  t1=$EPOCHREALTIME
+  answered 1
   [ ! -e "$IWORK/.asb/coord/to/a.restart" ] || {
     echo "marker: $(cat "$IWORK/.asb/coord/to/a.restart")" >&2
+    cat "$log" >&2 # its reason: the line is written before the marker is
     return 1
   }
-  echo "# restart: $(echo "$t1 - $t0" | bc) s from marker to gone" >&3
   lines 2
   [ "$(sed -n 2p "$IWORK/launches")" = "args=--resumed seen=yes" ]
-  # when the relaunched agent started, from the marker's going: a reset taken at the
-  # watcher's next look (a second after) types into an agent that has started by then
-  echo "# relaunch: the agent started $(echo "$(sed -n 2p "$IWORK/started") - $t1" | bc) s after the marker went" >&3
-  # the shutdown ended everything joined, the other session too
-  for ((i = 0; i < 100; i++)); do
-    kill -0 "$other" 2>/dev/null || break
-    sleep 0.1
-  done
+  # the shutdown ended everything joined, the other session too: its engine returns
+  wait_until -m "the other session did not end" gone "$other"
   run kill -0 "$other"
   [ "$status" -ne 0 ]
 }
@@ -138,7 +133,7 @@ lines() {
   [[ -z "${AGENT_SANDBOX_KCOV:-}" ]] || skip "under kcov, asb --roles returns only once the tmux server and the watcher it starts have ended: they hold kcov's trace pipe (#469)"
   # the probe's accounts: ~/.probe-base is its base, .login its login
   printf '[agent]\nbase = ~/.probe-base\naccount-paths = .login\n' >>"$IPROFILES/probe/agent-sandbox"
-  local acct="$IHOME/.local/state/agent-sandbox/probe/accounts/work" i
+  local acct="$IHOME/.local/state/agent-sandbox/probe/accounts/work"
   mkdir -p "$IHOME/.probe-base" "$acct"
   echo base >"$IHOME/.probe-base/.login"
   echo work >"$acct/.login"
@@ -149,27 +144,20 @@ lines() {
   [ "$(sed -n 1p "$IWORK/logins")" = base ]
   printf 'account=%s\n' work >"$IWORK/.asb/coord/to/a.restart.new"
   mv -T "$IWORK/.asb/coord/to/a.restart.new" "$IWORK/.asb/coord/to/a.restart"
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$IWORK/.asb/coord/to/a.restart" ]] || break
-    sleep 0.1
-  done
+  answered 1
   [ ! -e "$IWORK/.asb/coord/to/a.restart" ] || {
     echo "marker: $(cat "$IWORK/.asb/coord/to/a.restart")" >&2
+    cat "$log" >&2 # its reason: the line is written before the marker is
     return 1
   }
   lines 2
   [ "$(sed -n 2p "$IWORK/launches")" = "args=--resumed seen=no" ]
   [ "$(sed -n 2p "$IWORK/logins")" = work ]
-  local log
-  log="$IHOME/.local/state/agent-sandbox/.roles-resets/$(state_slug "$WD").log"
   grep -qF "role 'a': a restart marker -- ended it, relaunched it in pane " "$log"
   grep -qF " on the account 'work', its keeper is live, and removed the marker" "$log"
   # an empty marker: still on work
   : >"$IWORK/.asb/coord/to/a.restart"
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$IWORK/.asb/coord/to/a.restart" ]] || break
-    sleep 0.1
-  done
+  answered 2
   [ ! -e "$IWORK/.asb/coord/to/a.restart" ]
   lines 3
   [ "$(sed -n 3p "$IWORK/logins")" = work ]

@@ -29,7 +29,7 @@ setup() {
   # Confirm pasta can create a namespace here. When blocked it can leave a stray
   # forwarder; closing fd 3 (bats's pipe) for the probe keeps such a stray from
   # holding the suite open, and the timeout bounds a hang.
-  if ! timeout -k 1 8 pasta --config-net --quiet -- true >/dev/null 2>&1 3>&-; then
+  if ! timeout -k 1 "$(scaled 8)" pasta --config-net --quiet -- true >/dev/null 2>&1 3>&-; then
     skip "pasta cannot create a namespace here (needs passt + its AppArmor profile, or the userns sysctl relaxed)"
   fi
   local p
@@ -45,8 +45,10 @@ try:
 except Exception as e:
     print("blocked")' "$1" "$2"; }
 # pasta's default -T auto (the regression guarded against) rescans the host's
-# listening ports every second; give it time to show.
-sleep 1.5
+# listening ports every second; give it time to show. Nothing marks a rescan, so this is
+# a counted fallback: quiet_for's quiet period, scaled on the host (launch_strict's
+# RESCAN_QUIET), since the helpers do not load in here.
+sleep "${RESCAN_QUIET:-1.5}"
 # strict runs bwrap inside pasta's user namespace, where the caller is mapped to
 # root; the sandbox must still present the invoking user, as every other mode does
 say uid "$(id -u)"
@@ -59,10 +61,13 @@ say net_ifaces "$(ip -brief addr show 2>/dev/null | awk '{printf "%s ", $1}')"
 # Listen inside (on PROBE_BIND), tell the test, and hold the sandbox open while
 # the test looks for the port on the host; it releases us by creating $PWD/done.
 python3 -m http.server 8877 --bind "${PROBE_BIND:-0.0.0.0}" >/dev/null 2>&1 &
-sleep 0.5
-say inside_listener "$(conn 127.0.0.1 8877)"
+# its readiness: until it accepts, by the clock (DEADLINE s, scaled on the host); each
+# try is a python start, which paces the poll
+end=$((SECONDS + DEADLINE))
+while r="$(conn 127.0.0.1 8877)" && [ "$r" != REACHED ] && [ "$SECONDS" -lt "$end" ]; do :; done
+say inside_listener "$r"
 : >"$PWD/listening"
-for _ in $(seq 1 75); do [ -e "$PWD/done" ] && break; sleep 0.2; done
+until [ -e "$PWD/done" ]; do sleep 0.2; done # wait-ok: a process that only has to live
 PROBE
   # Host side. The probe only ever TCP-connects to the proxy's port, so the
   # installed proxy serves when this host has one; otherwise a fake that accepts
@@ -86,7 +91,7 @@ class H(socketserver.BaseRequestHandler):
 socketserver.ThreadingTCPServer.allow_reuse_address=True
 socketserver.ThreadingTCPServer(("127.0.0.1",8899),H).serve_forever()' &
   HOSTONLY_PID=$!
-  sleep 0.5
+  wait_until -m "the proxy's port and 8899 accepting" host_listeners
 }
 
 teardown() {
@@ -95,6 +100,12 @@ teardown() {
   [ -n "${HOSTONLY_PID:-}" ] && kill "$HOSTONLY_PID" 2>/dev/null
   return 0
 }
+
+# host_listeners -- the proxy's port and the host-only 8899 both accept a connect
+host_listeners() { (echo >"/dev/tcp/127.0.0.1/$PP") 2>/dev/null && (echo >/dev/tcp/127.0.0.1/8899) 2>/dev/null; }
+
+# listening_or_ended PID -- the probe is listening inside, or the launch (PID) has ended
+listening_or_ended() { [ -e "$IWORK/listening" ] || ! kill -0 "$1" 2>/dev/null; }
 
 # conn_host HOST PORT: a TCP connect from the host side -> REACHED | blocked
 conn_host() {
@@ -126,23 +137,29 @@ except Exception:
 # HTTP GET of HTTP_ADDR:8877 from the host (http_host).
 launch_strict() {
   rm -f "$IWORK/report" "$IWORK/listening" "$IWORK/done"
+  local quiet deadline
+  quiet="$(scaled 1.5)"
+  deadline="$(scaled 30)"
   engine_cmd
   (
     cd "$IWORK" && exec env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm AGENT_SANDBOX_KEEPER_GRACE=0 \
       AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" \
       AGENT_SANDBOX_SESSION_BASE="$I/base" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_PORT="$PP" \
-      AGENT_SANDBOX_FORWARD="GW PROBE_BIND PP" GW="$GW" PROBE_BIND="${PROBE_BIND:-0.0.0.0}" PP="$PP" \
+      AGENT_SANDBOX_FORWARD="GW PROBE_BIND PP RESCAN_QUIET DEADLINE" GW="$GW" PROBE_BIND="${PROBE_BIND:-0.0.0.0}" PP="$PP" \
+      RESCAN_QUIET="$quiet" DEADLINE="${deadline%.*}" \
       "${ENGINE_CMD[@]}" "$@" probe run
   ) >"$I/engine.out" 2>&1 3>&- &
   local pid=$!
-  for _ in $(seq 1 100); do
-    [ -e "$IWORK/listening" ] && break
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 0.2
-  done
+  # the probe's own waits come first: the rescan quiet and its listener's readiness
+  if ! wait_until -t 60 -m "the probe listening inside, or the launch's end" listening_or_ended "$pid"; then
+    echo "engine output so far: $(cat "$I/engine.out")"
+    return 1
+  fi
   # pasta's default -t auto (the other half of the regression) publishes a port
-  # bound inside within a second; wait that long so it would show.
-  sleep 1.5
+  # bound inside within a second; wait that long so it would show. Only where no agent
+  # port is published and PUBLISHED is to be blocked: an explicit -t is in place from
+  # pasta's start. Nothing marks a pasta scan, so a counted fallback.
+  [[ " $* " == *" --agent-port "* ]] || quiet_for 1.5
   PUBLISHED=$(conn_host 127.0.0.1 8877)
   # shellcheck disable=SC2034 # read by the test that sets HTTP_ADDR
   [ -n "${HTTP_ADDR:-}" ] && HTTP_PUBLISHED=$(http_host "$HTTP_ADDR" 8877)

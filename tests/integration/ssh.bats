@@ -29,6 +29,9 @@ PROBE
 
 teardown() { rm -rf "${SHORT_BASE:-}"; }
 
+# agent_gone -- no ssh-agent of this test's session base runs
+agent_gone() { ! pgrep -f "ssh-agent -s -a $SHORT_BASE" >/dev/null; }
+
 @test "--ssh HOST: the constrained key is in the agent inside, known_hosts read-only, the private key invisible; clean teardown" {
   run_sandboxed AGENT_SANDBOX_NET=none -- --ssh example.test --ssh-key "$IHOME/.ssh/id_ed25519" probe run
   [ "$status" -eq 0 ]
@@ -41,7 +44,8 @@ teardown() { rm -rf "${SHORT_BASE:-}"; }
   [ "$(report private_key_visible)" = no ]
   [ "$(report config_visible)" = no ]
   [ -z "$(ls -A "$SHORT_BASE")" ]
-  run ! pgrep -f "ssh-agent -s -a $SHORT_BASE" >/dev/null
+  # the cleanup TERMs the agent and does not wait for it: its end is the event
+  wait_until -m "the ssh-agent's end" agent_gone
 }
 
 @test "--ssh to a host without a trusted key is refused before any session exists" {
@@ -53,7 +57,7 @@ teardown() { rm -rf "${SHORT_BASE:-}"; }
 }
 
 @test "the janitor reaps dead and recycled-pid sessions and keeps live ones at launch" {
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   mkdir -p "$SHORT_BASE/session.dead" "$SHORT_BASE/session.live"
   echo "999999 1" >"$SHORT_BASE/session.dead/owner.id"

@@ -28,7 +28,7 @@ if "-p" not in a:
             os.kill(t, 0)
         except OSError:
             break
-        time.sleep(0.05)
+        time.sleep(0.05)  # wait-ok: a process that only has to live (until the payload ends)
     sys.exit(0)
 with open(os.path.join(h, "turns"), "a") as f:
     f.write(" ".join(a) + "\n")
@@ -57,7 +57,6 @@ teardown() {
 # serve_start -- `asb --role worker --serve claude` in the background, returning once it
 # serves; SERVE_PID, SB, ME (the loop's process).
 serve_start() {
-  local i
   engine_cmd "$H/bin/asb"
   (
     cd "$PROJ" || exit 1
@@ -68,11 +67,7 @@ serve_start() {
       AGENT_SANDBOX_PRESET=shared "${ENGINE_CMD[@]}" --role worker --serve claude
   ) </dev/null >"$H/out" 2>&1 3>&- &
   SERVE_PID=$!
-  for ((i = 0; i < 600; i++)); do
-    grep -q "serving" "$H/out" && break
-    sleep 0.05
-  done
-  grep -q "serving" "$H/out"
+  wait_until -m "the loop serving" grep -q "serving" "$H/out"
   SB="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/worker)"
   read -r ME _ <"$SB/serve"
 }
@@ -81,36 +76,38 @@ serve_start() {
 # holds TEXT: its waiting line, which comes once the turn is over, or the result's text,
 # which comes before the context file's update (settled waits for that)
 turn() {
-  local i
   echo "message $1" >>"$PROJ/inbox.md"
-  for ((i = 0; i < 400; i++)); do
-    [[ "$({ wc -l <"$H/turns"; } 2>/dev/null)" -ge "$1" ]] && grep -qF -- "$2" "$H/out" && return 0
-    sleep 0.05
-  done
+  wait_until -m "turn $1 over, its output holding '$2'" turned "$1" "$2" && return 0
   cat "$H/out"
   return 1
 }
 
-# settled -- wait (up to 20 s) until the role's session file holds the first turn's
+# turned N TEXT -- the loop has run N turns, and its output holds TEXT
+turned() { [[ "$({ wc -l <"$H/turns"; } 2>/dev/null)" -ge "$1" ]] && grep -qF -- "$2" "$H/out"; }
+
+# settled -- wait until the role's session file holds the first turn's
 # session, the id of its --session-id. The loop prints the turn's text from inside
 # profile_serve_result, before that hook updates the context file, so the text alone is
 # no sign that the update is over; the loop writes the session file after the hook has
 # returned (a new session whose turn ended with 0). From here the context file is as the
 # turn left it: updated, or left alone for good.
 settled() {
-  local i id s=""
+  local id
   id="$(sed -n '1s/.* --session-id \([^ ]*\) .*/\1/p' "$H/turns")"
   if [[ -z "$id" ]]; then
     cat "$H/turns"
     return 1
   fi
-  for ((i = 0; i < 400; i++)); do
-    { IFS= read -r s <"$PROJ/.asb/coord/worker/session"; } 2>/dev/null || :
-    [[ "$s" == "$id" ]] && return 0
-    sleep 0.05
-  done
+  wait_until -m "the session file holding the first turn's session" session_is "$id" && return 0
   cat "$H/out"
   return 1
+}
+
+# session_is ID -- the role's session file holds ID
+session_is() {
+  local s=""
+  { IFS= read -r s <"$PROJ/.asb/coord/worker/session"; } 2>/dev/null || :
+  [[ "$s" == "$1" ]]
 }
 
 # ended -- TERM the loop, as teardown does, and wait for the launch to end: the loop
@@ -122,14 +119,10 @@ ended() {
   ME=""
 }
 
-# messages ERE -- wait (up to 20 s) for a line of the role's messages that matches ERE:
+# messages ERE -- wait for a line of the role's messages that matches ERE:
 # the loop says the turn's end on its output before it appends that line
 messages() {
-  local i
-  for ((i = 0; i < 400; i++)); do
-    grep -qE -- "$1" "$PROJ/.asb/coord/worker/messages.md" 2>/dev/null && return 0
-    sleep 0.05
-  done
+  wait_until -m "a line of the role's messages matching $1" grep -qE -- "$1" "$PROJ/.asb/coord/worker/messages.md" && return 0
   cat "$PROJ/.asb/coord/worker/messages.md"
   return 1
 }

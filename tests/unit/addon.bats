@@ -40,7 +40,7 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
 }
 
 @test "a session's --allow counts only with that session's token, only while its owner is alive; a recycled pid never counts" {
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   local st
   st=$(awk '{print $22}' "/proc/$live/stat")
@@ -78,7 +78,7 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
 }
 
 @test "--allow is isolated between concurrent sessions; the token rides CONNECT and inner tunnel requests inherit it" {
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   local st
   st=$(awk '{print $22}' "/proc/$live/stat")
@@ -114,7 +114,7 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
 }
 
 @test "a session's [deny] takes hosts out of the global list and its own grant, for that session only (#221)" {
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   local st
   st=$(awk '{print $22}' "/proc/$live/stat")
@@ -142,7 +142,7 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
 }
 
 @test "a retrieve-only session: GET and HEAD pass, every other method is refused, but to the profile's own hosts (#223)" {
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   local st
   st=$(awk '{print $22}' "/proc/$live/stat")
@@ -171,7 +171,7 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
 }
 
 @test "a retrieve-only session: a GraphQL query to api.github.com passes, a mutation is refused, by the body (#223)" {
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   local st
   st=$(awk '{print $22}' "/proc/$live/stat")
@@ -215,7 +215,7 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
 }
 
 @test "a session with git = refuse: git's smart-HTTP transport is refused to any host, everything else passes (#224)" {
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   local st
   st=$(awk '{print $22}' "/proc/$live/stat")

@@ -78,10 +78,10 @@ rec() { awk -F'\t' -v p="$1" '$6==p{print $1, $2, $3, $4, $5}' "$2"; }
 
 @test "record fields: a content save changes sha+mtime(+size) not atime; same-length still 'content'; a read changes only atime" {
   printf 'aaaa' >"$T/f.txt"
+  touch -m -d '2020-01-01T00:00:00' "$T/f.txt" # so that the save below moves mtime, however soon
   manifest_to "$BATS_TEST_TMPDIR/m0"
 
   # (1) content save, different length -> sha, size, mtime change; atime UNCHANGED (a write is not a read)
-  sleep 0.05
   printf 'aaaaaa' >"$T/f.txt"
   manifest_to "$BATS_TEST_TMPDIR/m1"
   read -r -a r0 < <(rec "$T/f.txt" "$BATS_TEST_TMPDIR/m0")
@@ -92,7 +92,6 @@ rec() { awk -F'\t' -v p="$1" '$6==p{print $1, $2, $3, $4, $5}' "$2"; }
   [ "${r1[3]}" = "${r0[3]}" ]  # atime unchanged
 
   # (2) same-length content change -> size same, sha differs; still classified 'content'
-  sleep 0.05
   printf 'bbbbbb' >"$T/f.txt"
   manifest_to "$BATS_TEST_TMPDIR/m2"
   read -r -a r2 < <(rec "$T/f.txt" "$BATS_TEST_TMPDIR/m2")
@@ -119,10 +118,9 @@ rec() { awk -F'\t' -v p="$1" '$6==p{print $1, $2, $3, $4, $5}' "$2"; }
 atime_policy() {
   local f="$BATS_TEST_TMPDIR/atime-probe" a1 a2 m
   printf x >"$f"
-  sleep 1.1
-  cat "$f" >/dev/null # a first read a full second after the write is always recorded
+  touch -a -d "@$(($(date +%s) + 3600))" "$f" # an atime ahead of mtime and ctime, as a read leaves it
   a1=$(stat -c %.9X "$f")
-  cat "$f" >/dev/null # a second one is not, under relatime
+  cat "$f" >/dev/null # a read is then recorded only under strictatime
   a2=$(stat -c %.9X "$f")
   if [ "$a1" != "$a2" ]; then
     printf strictatime
@@ -134,6 +132,18 @@ atime_policy() {
   cat "$f" >/dev/null
   a2=$(stat -c %.9X "$f")
   if [ "$a1" = "$a2" ]; then printf noatime; else printf relatime; fi
+}
+
+# read_leads FILE... -- read each FILE, and succeed once that has left its atime past its
+# mtime and ctime: from then on, under relatime, a read of it is not recorded. The
+# relatime rule itself, at nanoseconds, rather than a wait for the clock to move.
+read_leads() {
+  local f a m c
+  for f in "$@"; do
+    cat "$f" >/dev/null
+    a=$(stat -c %.9X "$f") m=$(stat -c %.9Y "$f") c=$(stat -c %.9Z "$f")
+    ((${a/./} > ${m/./} && ${a/./} > ${c/./})) || return 1
+  done
 }
 
 require_relatime() {
@@ -156,7 +166,7 @@ read_is_recorded() {
 @test "--arm makes an otherwise invisible read observable" {
   require_relatime
   printf 'canary' >"$T/f.txt"
-  sleep 1.1
+  wait_until -m "a read leaving the atime past mtime and ctime" read_leads "$T/f.txt"
   cat "$T/f.txt" >/dev/null # atime now leads mtime: further reads leave no trace
   run ! read_is_recorded "$T/f.txt"
 
@@ -192,13 +202,13 @@ read_is_recorded() {
 @test "--arm changes atime only: content, size and mtime survive exactly" {
   require_relatime
   printf 'payload' >"$T/f.txt"
-  sleep 1.1
+  wait_until -m "a read leaving the atime past mtime and ctime" read_leads "$T/f.txt"
   cat "$T/f.txt" >/dev/null
   local m s h
   m=$(stat -c %y "$T/f.txt") # nanosecond precision
   s=$(stat -c %s "$T/f.txt")
   h=$(sha256sum "$T/f.txt" | cut -d' ' -f1)
-  sleep 1.1 # the sha256sum above re-read it; make it need arming again
+  # the sha256sum above re-read it, unrecorded: it still needs arming
 
   run python3 "$SNAP" manifest --arm "$T"
   [[ "$output" == *"armed 1 file"* ]]
@@ -214,7 +224,7 @@ read_is_recorded() {
   mkdir -p "$T/inside" "$T/outside"
   printf 'target' >"$T/outside/real.txt"
   ln -s ../outside/real.txt "$T/inside/link"
-  sleep 1.1
+  wait_until -m "a read leaving the atime past mtime and ctime" read_leads "$T/outside/real.txt"
   cat "$T/outside/real.txt" >/dev/null
   local a c
   a=$(stat -c %.9X "$T/outside/real.txt")
@@ -229,7 +239,7 @@ read_is_recorded() {
   require_relatime
   printf 'a' >"$T/read-me.txt"
   printf 'b' >"$T/leave-me.txt"
-  sleep 1.1
+  wait_until -m "reads leaving the atimes past mtime and ctime" read_leads "$T/read-me.txt" "$T/leave-me.txt"
   cat "$T/read-me.txt" >/dev/null # both start invisible to further reads
   cat "$T/leave-me.txt" >/dev/null
 

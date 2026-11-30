@@ -28,11 +28,50 @@ teardown() {
 # ShellCheck, that is a change made in a subshell, and every later read is suspect)
 track() { FAKES+=("$1"); }
 
+# is_keeper PID -- PID's argv[0] is agent-sandbox-keeper: it has exec'd, and the check
+# sees a keeper in it (keeper-leaks.sh matches argv[0])
+is_keeper() {
+  local a0=""
+  { IFS= read -r -d '' a0 <"/proc/$1/cmdline"; } 2>/dev/null || :
+  [[ "$a0" == agent-sandbox-keeper ]]
+}
+
 fake_keeper() { # fake_keeper SECONDS HOME
   (HOME="$2" exec -a agent-sandbox-keeper sleep "$1") </dev/null >/dev/null 2>&1 3>&- &
   FAKES+=("$!")
   disown "$!"
-  sleep 0.3
+  wait_until -m "the fake keeper exec'd" is_keeper "${FAKES[-1]}"
+}
+
+# stub_sleep -- a `sleep` for the check's PATH that leaves $SLEPT, then sleeps: the check
+# sleeps only in its settle window, so $SLEPT says it counted a new keeper and is waiting
+stub_sleep() {
+  local d="$BATS_TEST_TMPDIR/stub"
+  SLEPT="$BATS_TEST_TMPDIR/slept"
+  mkdir -p "$d"
+  printf '#!/bin/sh\n: >"%s"\nexec %s "$@"\n' "$SLEPT" "$(command -v sleep)" >"$d/sleep"
+  chmod +x "$d/sleep"
+  STUB_PATH="$d:$PATH"
+}
+
+# grace_check KPID PID... -- the check (PID... the snapshot) with a settle window it never
+# reaches, the keeper KPID ended by the test once the check is waiting in that window:
+# a keeper that ends within the window, the window's length aside. Sets status and output,
+# as `run` does.
+grace_check() {
+  local k="$1" o="$BATS_TEST_TMPDIR/grace"
+  shift
+  stub_sleep
+  (
+    rc=0
+    AS_KEEPER_SETTLE=600 PATH="$STUB_PATH" "$KL" check "$@" >"$o.out" 2>&1 || rc=$? # wait-ok: a margin, never waited out; the test ends the keeper itself
+    echo "$rc" >"$o.rc"
+  ) 3>&- &
+  wait_until -m "the check is in its settle window" [ -e "$SLEPT" ]
+  kill -KILL "$k"
+  wait_until -m "the check ended" [ -s "$o.rc" ]
+  status="$(cat "$o.rc")"
+  output="$(cat "$o.out")"
 }
 
 @test "a keeper the suite leaves running fails the check, is named, and is killed" {
@@ -45,16 +84,15 @@ fake_keeper() { # fake_keeper SECONDS HOME
   [ "$status" -eq 1 ]
   [[ "$output" == *"pid $pid"* ]]
   [[ "$output" == *"testhome"* ]]
-  sleep 0.5
-  [ ! -d "/proc/$pid" ]
+  wait_until -m "the leaked keeper ended" [ ! -d "/proc/$pid" ]
 }
 
 @test "a keeper that ends within the settle window passes: that is the grace working" {
   local before
   before="$("$KL" snapshot)"
-  fake_keeper 1 "$BATS_TEST_TMPDIR/testhome"
+  fake_keeper 60 "$BATS_TEST_TMPDIR/testhome"
   # shellcheck disable=SC2086
-  run "$KL" check $before
+  grace_check "${FAKES[0]}" $before
   [ "$status" -eq 0 ]
 }
 
@@ -80,13 +118,13 @@ fake_keeper() { # fake_keeper SECONDS HOME
 }
 
 @test "nothing new running means no wait at all" {
-  local before t0
+  local before
   before="$("$KL" snapshot)"
-  t0=$SECONDS
+  stub_sleep
   # shellcheck disable=SC2086
-  run "$KL" check $before
+  PATH="$STUB_PATH" run "$KL" check $before
   [ "$status" -eq 0 ]
-  [ $((SECONDS - t0)) -lt 2 ]
+  [ ! -e "$SLEPT" ] # it never slept
 }
 
 # What a leak's report says of where it came from (keeper-leaks.sh describe).
@@ -105,7 +143,6 @@ start_of() { # start_of PID -- field 22 of its stat
 # that starts the keeper and waits for it; its script has a newline, as pasta's has.
 # Sets SUP and KPID.
 fake_supervised() {
-  local i
   rm -f "$BATS_TEST_TMPDIR/kpid"
   # shellcheck disable=SC2016 # expanded by the fake supervisor
   (cd "$3" && HOME="$2" XDG_STATE_HOME="$2/state" exec -a fake-supervisor \
@@ -115,13 +152,10 @@ echo "$!" >"$2.new" && mv "$2.new" "$2"; wait' _ "$1" "$BATS_TEST_TMPDIR/kpid") 
   SUP=$!
   FAKES+=("$SUP")
   disown "$SUP"
-  for ((i = 0; i < 100; i++)); do
-    [[ -s "$BATS_TEST_TMPDIR/kpid" ]] && break
-    sleep 0.05
-  done
+  wait_until -m "the fake supervisor wrote kpid" [ -s "$BATS_TEST_TMPDIR/kpid" ]
   KPID="$(cat "$BATS_TEST_TMPDIR/kpid")"
   FAKES+=("$KPID")
-  sleep 0.2
+  wait_until -m "the fake keeper exec'd" is_keeper "$KPID"
 }
 
 @test "a leak's report says when it started, under which processes, and where its record is" {
@@ -136,19 +170,22 @@ echo "$!" >"$2.new" && mv "$2.new" "$2"; wait' _ "$1" "$BATS_TEST_TMPDIR/kpid") 
   mkdir -p "$rec/keeper" "$home/state/agent-sandbox/probe/-work/other/keeper"
   printf '%s %s %s %s 0 0\n' "$SUP" "$(start_of "$SUP")" "$KPID" "$(start_of "$KPID")" >"$rec/keeper/id"
   printf '%s %s %s %s 0 0\n' "$SUP" 1 "$KPID" 1 >"$home/state/agent-sandbox/probe/-work/other/keeper/id"
+  # The run started 100 s before the keeper did, by the clock the report reads (the boot
+  # time plus the keeper's start in clock ticks), so the report says exactly 100 s.
+  local started
+  started=$(($(awk '$1 == "btime" {print $2}' /proc/stat) + $(start_of "$KPID") / $(getconf CLK_TCK)))
   # shellcheck disable=SC2086 # a list of pids
-  AS_RUN_START="$(($(date +%s) - 100))" run "$KL" check $before
+  AS_RUN_START="$((started - 100))" run "$KL" check $before
   [ "$status" -eq 1 ]
   [[ "$output" == *"pid $KPID: HOME=$home"$'\n'* ]]
-  [[ "$output" =~ started:\ [0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}[^,]*,\ (9[5-9]|10[0-5])\ s\ into\ the\ run ]]
+  [[ "$output" =~ started:\ [0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}[^,]*,\ 100\ s\ into\ the\ run ]]
   # one line each, its script's newline included
   [[ "$output" == *$'\n'"      $SUP fake-supervisor -c exec -a agent-sandbox-keeper sleep \"\$1\" & echo "* ]]
   [[ "$output" == *"supervisor: pid $SUP, the first above bwrap and pasta; cwd $work; HOME=$home; XDG_STATE_HOME=$home/state"* ]]
   [[ "$output" == *"keeper record: $rec"$'\n'* ]]
   [[ "$output" != *"/other"* ]]
   [[ "$output" == *"test: none of its mounts is from a bats test's directory"* ]] # no mounts of its own
-  sleep 0.5
-  [ ! -d "/proc/$KPID" ] # and it is killed as before
+  wait_until -m "the leaked keeper ended, killed as before" [ ! -d "/proc/$KPID" ]
 }
 
 # fake_chain HOME DIR [reaper] -- a fake keeper as a real one runs: under bwrap, under
@@ -157,7 +194,7 @@ echo "$!" >"$2.new" && mv "$2.new" "$2"; wait' _ "$1" "$BATS_TEST_TMPDIR/kpid") 
 # supervisor is started by a subreaper (prctl PR_SET_CHILD_SUBREAPER) whose HOME is the
 # real one, as systemd --user is. Sets SUP, KPID and REAPER.
 fake_chain() {
-  local d="$BATS_TEST_TMPDIR/chain" i
+  local d="$BATS_TEST_TMPDIR/chain"
   mkdir -p "$d"
   ln -sf "$(command -v bash)" "$d/bwrap"
   ln -sf "$(command -v bash)" "$d/pasta"
@@ -166,7 +203,7 @@ fake_chain() {
   {
     printf '%s\n' 'echo "$$" >"$CHAIN/sup"; "$CHAIN/pasta" "$CHAIN/pasta.sh" & wait' >"$d/sup.sh"
     printf '%s\n' '"$CHAIN/bwrap" "$CHAIN/bwrap.sh" & wait' >"$d/pasta.sh"
-    printf '%s\n' 'exec -a agent-sandbox-keeper sleep 60 & echo "$!" >"$CHAIN/kpid"; wait' >"$d/bwrap.sh"
+    printf '%s\n' 'exec -a agent-sandbox-keeper sleep 60 & echo "$!" >"$CHAIN/kpid"; wait' >"$d/bwrap.sh" # wait-ok: a process that only has to live
   }
   local start="cd \"\$1\" && HOME=\"\$2\" CHAIN=\"\$3\" exec -a fake-supervisor bash \"\$3/sup.sh\""
   REAPER=""
@@ -182,7 +219,7 @@ while time.time() < end:
         os.waitpid(-1, os.WNOHANG)
     except ChildProcessError:
         pass
-    time.sleep(0.1)
+    time.sleep(0.1)  # wait-ok: a process that only has to live, reaping as it does
 ' "$start" _ "$2" "$1" "$d") </dev/null >/dev/null 2>&1 3>&- &
     REAPER=$!
     FAKES+=("$REAPER")
@@ -191,14 +228,24 @@ while time.time() < end:
     bash -c "$start" _ "$2" "$1" "$d" </dev/null >/dev/null 2>&1 3>&- &
     disown "$!"
   fi
-  for ((i = 0; i < 100; i++)); do
-    [[ -s "$d/sup" && -s "$d/kpid" ]] && break
-    sleep 0.05
-  done
+  wait_until -m "the fake supervisor wrote sup" [ -s "$d/sup" ]
+  wait_until -m "the fake bwrap wrote kpid" [ -s "$d/kpid" ]
   SUP="$(cat "$d/sup")" KPID="$(cat "$d/kpid")"
   FAKES+=("$SUP" "$KPID")
-  sleep 0.2
+  wait_until -m "the fake keeper exec'd" is_keeper "$KPID"
 }
+
+# ppid PID -- PID's parent
+ppid() {
+  local k v
+  while read -r k v; do
+    [[ "$k" == PPid: ]] && echo "$v" && return 0
+  done <"/proc/$1/status"
+  return 1
+}
+
+# parent_is PID PARENT -- PID's parent is PARENT
+parent_is() { [ "$(ppid "$1")" = "$2" ]; }
 
 @test "under bwrap and pasta, as a real keeper runs, the supervisor is the first process above them" {
   local home="$BATS_TEST_TMPDIR/testhome" work="$BATS_TEST_TMPDIR/work" before
@@ -226,8 +273,10 @@ while time.time() < end:
   mkdir -p "$home" "$AS_REAL_HOME"
   before="$("$KL" snapshot)"
   fake_chain "$home" "$BATS_TEST_TMPDIR" reaper
+  local pasta
+  pasta="$(ppid "$(ppid "$KPID")")" # the keeper's parent is bwrap, and bwrap's pasta
   kill -KILL "$SUP"
-  sleep 0.5 # pasta is the reaper's now
+  wait_until -m "pasta is the reaper's" parent_is "$pasta" "$REAPER"
   # shellcheck disable=SC2086 # a list of pids
   run "$KL" check $before
   [ "$status" -eq 1 ]
@@ -257,14 +306,15 @@ while time.time() < end:
   # Not dumpable: its environ (and cwd) are refused to its own user, as pasta's are.
   # The check cannot count it under a scope (its HOME is unreadable, and so is
   # outside every scope), so it is described directly; HOME=? is the check's line.
-  local p
+  local p ready="$BATS_TEST_TMPDIR/ready"
+  # It says it is not dumpable by its ready file, written after the prctl.
   (HOME="$BATS_TEST_TMPDIR/testhome" exec -a agent-sandbox-keeper python3 -c \
-    'import ctypes, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); time.sleep(60)') \
+    'import ctypes, sys, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); open(sys.argv[1], "w").close(); time.sleep(60)  # wait-ok: a process that only has to live' "$ready") \
     </dev/null >/dev/null 2>&1 3>&- &
   p=$!
   track "$p"
   disown "$p"
-  sleep 0.5
+  wait_until -m "the fake is not dumpable" [ -e "$ready" ]
   run cat "/proc/$p/environ"
   [ "$status" -ne 0 ] || skip "a process that is not dumpable is readable here"
   AS_KEEPER_SCOPE="" run "$KL" snapshot
@@ -281,9 +331,9 @@ while time.time() < end:
 @test "with no leak the check prints nothing, the grace included" {
   local before
   before="$("$KL" snapshot)"
-  fake_supervised 1 "$BATS_TEST_TMPDIR/testhome" "$BATS_TEST_TMPDIR"
+  fake_supervised 60 "$BATS_TEST_TMPDIR/testhome" "$BATS_TEST_TMPDIR"
   # shellcheck disable=SC2086 # a list of pids
-  AS_RUN_START=1 run "$KL" check $before
+  AS_RUN_START=1 grace_check "$KPID" $before
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
@@ -291,11 +341,11 @@ while time.time() < end:
 @test "a keeper that has exited but is not yet reaped is said to have ended" {
   command -v python3 >/dev/null || skip "python3 not installed"
   run python3 -c '
-import os, subprocess, sys, time
+import os, subprocess, sys
 pid = os.fork()
 if pid == 0:
     os.execvp("sleep", ["agent-sandbox-keeper", "0.1"])
-time.sleep(0.5)  # it has exited; nothing reaps it yet
+os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)  # it has exited; nothing reaps it yet
 sys.stdout.flush()
 subprocess.run([sys.argv[1], "describe", str(pid)])
 os.waitpid(pid, 0)
@@ -340,8 +390,7 @@ os.waitpid(pid, 0)
   [ "$status" -eq 1 ]
   [[ "$output" == *"pid ${FAKES[2]}: HOME=$scope/test/1/home"* ]]
   [[ "$output" != *"pid ${FAKES[0]}"* && "$output" != *"pid ${FAKES[1]}"* ]]
-  sleep 0.5
-  [ ! -d "/proc/${FAKES[2]}" ]
+  wait_until -m "the leaked keeper ended" [ ! -d "/proc/${FAKES[2]}" ]
   [ -d "/proc/${FAKES[0]}" ]
   [ -d "/proc/${FAKES[1]}" ]
 }
@@ -359,10 +408,18 @@ run_suite() {
 # The inner test's keeper: HOME is its first argument, and its pid goes to $OUTER/kpid.
 # Its parent is a shell that waits for it and outlives the inner test: an orphaned keeper
 # (parent pid 1) is what orphans.bats' `probes/orphans.sh --kill` ends, on the host,
-# while this file runs beside it under --jobs.
+# while this file runs beside it under --jobs. The inner test ends once the keeper has
+# exec'd, so the run's check finds it, and once its pid is in $OUTER/kpid.
 # shellcheck disable=SC2016 # expanded by the inner test
-INNER_KEEPER='HOME="$1" bash -c "exec -a agent-sandbox-keeper sleep 60 & echo \$! >\"\$OUTER/kpid\"; wait" \
-  </dev/null >/dev/null 2>&1 3>&- &'
+INNER_KEEPER='load "$REPO_ROOT/tests/helpers/common"
+started() {
+  local p a0=""
+  p="$(cat "$OUTER/kpid" 2>/dev/null)" && [ -n "$p" ] || return 1
+  { IFS= read -r -d "" a0 <"/proc/$p/cmdline"; } 2>/dev/null || :
+  [ "$a0" = agent-sandbox-keeper ]
+}
+HOME="$1" bash -c "exec -a agent-sandbox-keeper sleep 60 & echo \$! >\"\$OUTER/kpid\"; wait" </dev/null >/dev/null 2>&1 3>&- & # wait-ok: a process that only has to live
+wait_until -m "the inner keeper started" started'
 
 @test "tests/run.sh: a keeper its run leaves running fails the run, named under the run's own directory, which is then removed (#444)" {
   # shellcheck disable=SC2016 # expanded by the inner test
@@ -373,8 +430,7 @@ $INNER_KEEPER"
   [[ "$output" == *"ok 1 leak"* ]]
   # bats ran in the run's directory: the HOME is under it
   [[ "$output" =~ "pid ${FAKES[0]}: HOME=$BATS_TEST_TMPDIR/t/asb-run-"[^/]+/bats-run-[^/]+/test/1/home ]]
-  sleep 0.5
-  [ ! -d "/proc/${FAKES[0]}" ]
+  wait_until -m "the leaked keeper ended" [ ! -d "/proc/${FAKES[0]}" ]
   [ -z "$(ls -A "$BATS_TEST_TMPDIR/t")" ] # the run's directory is gone
 }
 

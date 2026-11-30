@@ -11,7 +11,7 @@ setup() {
   command -v pasta >/dev/null || skip "pasta (passt) not installed"
   command -v nft >/dev/null || skip "nft (nftables) not installed"
   ip route show default 2>/dev/null | grep -q . || skip "no default-route gateway"
-  timeout -k 1 8 pasta --config-net --quiet -- true >/dev/null 2>&1 3>&- \
+  timeout -k 1 "$(scaled 8)" pasta --config-net --quiet -- true >/dev/null 2>&1 3>&- \
     || skip "pasta cannot create a namespace here"
   ssh-keygen -F github.com >/dev/null 2>&1 || skip "github.com not in ~/.ssh/known_hosts"
   ls "$HOME"/.ssh/id_* >/dev/null 2>&1 || skip "no ssh key under ~/.ssh"

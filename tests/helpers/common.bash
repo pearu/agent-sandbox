@@ -12,6 +12,11 @@ REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENGINE="${AGENT_SANDBOX_TEST_ENGINE:-$REPO_ROOT/agent-sandbox}"
 export REPO_ROOT ENGINE
 
+# Waiting: wait_until, quiet_for, within, scaled, and the factor that scales them
+# (tests/helpers/wait.bash, which a suite that does not load this file loads alone).
+# shellcheck source=tests/helpers/wait.bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/wait.bash" || return 1
+
 # engine_cmd [CMD] -- set ENGINE_CMD to the words that start the engine (CMD, default
 # $ENGINE) inside a test's own `env -i`, the one definition of how a launch is traced:
 #
@@ -179,7 +184,7 @@ with open(os.environ["JOIN_DUMP"], "w") as fh:
 hold = os.environ.get("JOIN_HOLD")
 while hold and os.path.exists(hold):
     import time
-    time.sleep(0.02)
+    time.sleep(0.02)  # wait-ok: an event wait on a file the test removes (release_bg)
 sys.exit(int(os.environ.get("JOIN_EXIT", "0")))
 STUB
   printf '#!/usr/bin/env bash\necho "stub-agent argv: $*"\n' >"$H/home/.local/state/agent-sandbox/claude/install/2.1.300/claude"
@@ -357,7 +362,7 @@ engine_bg() {
     shift
   done
   [[ "${1:-}" == "--" ]] && shift
-  local cmd=$1 i
+  local cmd=$1
   shift
   [[ "$cmd" == */* ]] || cmd="$H/bin/$cmd"
   : >"$H/hold"
@@ -371,15 +376,15 @@ engine_bg() {
       AGENT_SANDBOX_PRESET="${TEST_PRESET-shared}" AGENT_SANDBOX_VERBOSE=on ${TZ+"TZ=$TZ"} "${envs[@]}" "${ENGINE_CMD[@]}" "$@"
   ) </dev/null >"$H/bg.out" 2>&1 3>&- &
   BG_PID=$!
-  for ((i = 0; i < 500; i++)); do
-    [[ -s "$H/join.bg" ]] && return 0
-    kill -0 "$BG_PID" 2>/dev/null || break
-    sleep 0.02
-  done
+  # the join on the record, or the launch's end before it
+  wait_until -m "the background launch joined, or ended" _engine_bg_settled && [[ -s "$H/join.bg" ]] && return 0
   echo "engine_bg: the background launch did not join:" >&2
   cat "$H/bg.out" >&2
   return 1
 }
+
+# _engine_bg_settled -- engine_bg's launch has joined, or has ended without
+_engine_bg_settled() { [[ -s "$H/join.bg" ]] || ! kill -0 "$BG_PID" 2>/dev/null; }
 
 # release_bg -- let the engine_bg launch's join end, and wait for it; sets BG_STATUS.
 # shellcheck disable=SC2034 # BG_STATUS is for the suites
