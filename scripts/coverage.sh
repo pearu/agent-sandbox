@@ -207,7 +207,10 @@ run_engine_suite() {
   # $covdir/py as .coverage.<pid>.<random>.dump (why not `coverage run`: see that file).
   py_setup
   mkdir -p "$covdir/py"
-  AGENT_SANDBOX_KCOV="$kcov_bin" AGENT_SANDBOX_KCOV_DIR="$covdir" \
+  # kcov slows every launch several times over (measured, #502: 2.9x a plain run's median
+  # test on a 4-CPU machine, 4.6x its worst): the tests' wait helpers scale their
+  # deadlines and fallbacks by 5 (tests/helpers/common.bash).
+  AGENT_SANDBOX_TEST_WAIT_FACTOR="${AGENT_SANDBOX_TEST_WAIT_FACTOR:-5}" AGENT_SANDBOX_KCOV="$kcov_bin" AGENT_SANDBOX_KCOV_DIR="$covdir" \
     AGENT_SANDBOX_TEST_PYTHON="$(command -v python3) $PWD/tests/helpers/coverage_run.py $covdir/py $OUT/coveragerc" \
     AGENT_SANDBOX_KCOV_LIBS="${LD_LIBRARY_PATH:-${CONDA_PREFIX:+$CONDA_PREFIX/lib}}" \
     timed_bats "$stage" "${files[@]}" || rc=$?

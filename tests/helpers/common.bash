@@ -12,6 +12,11 @@ REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENGINE="${AGENT_SANDBOX_TEST_ENGINE:-$REPO_ROOT/agent-sandbox}"
 export REPO_ROOT ENGINE
 
+# Waiting: wait_until, quiet_for, within, scaled, and the factor that scales them
+# (tests/helpers/wait.bash, which a suite that does not load this file loads alone).
+# shellcheck source=tests/helpers/wait.bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/wait.bash" || return 1
+
 # engine_cmd [CMD] -- set ENGINE_CMD to the words that start the engine (CMD, default
 # $ENGINE) inside a test's own `env -i`, the one definition of how a launch is traced:
 #

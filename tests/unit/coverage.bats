@@ -179,6 +179,18 @@ STUB
   [ "$status" -eq 0 ]
 }
 
+@test "coverage: an engine stage runs its tests with the wait factor 5 (#502)" {
+  mkdir -p "$T/bin" "$T/u"
+  printf '#!/bin/sh\nexit 0\n' >"$T/bin/kcov"
+  chmod +x "$T/bin/kcov"
+  # shellcheck disable=SC2016 # the inner test's own
+  printf '@test "factor" {\n  [ "$AGENT_SANDBOX_TEST_WAIT_FACTOR" = 5 ]\n}\n' >"$T/u/u.bats"
+  # shellcheck disable=SC2016 # the script's own $1 and $2
+  run --separate-stderr env -u AGENT_SANDBOX_TEST_WAIT_FACTOR PATH="$T/bin:$PATH" COVERAGE_OUT="$T/out" COVERAGE_JOBS=1 COVERAGE_TEST_TIMEOUT= bash -c \
+    'source "$1/scripts/coverage.sh" && run_engine_suite engine-unit "$2/u"' _ "$REPO_ROOT" "$T"
+  [ "$status" -eq 0 ]
+}
+
 @test "coverage: engine runs both stages and the merge, then fails if a stage's test failed; a missing tool ends it at once" {
   # shellcheck disable=SC2016 # the script's own text
   local stubs='run_engine_suite() { echo "ran $1"; [[ "$1" != "$FAIL" ]] || return "$RC"; }; run_engine_merge() { echo merged; }'
