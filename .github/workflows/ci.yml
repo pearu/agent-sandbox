@@ -332,4 +332,8 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage-out/addon-coverage.xml,coverage-out/engine-cobertura.xml,coverage-out/components-coverage.xml
+          # only these: the uploader also searches the tree for coverage files, and
+          # kcov's own merges (coverage-out/engine*/**/cobertura.xml) keep the heredoc
+          # lines that engine-cobertura.xml leaves out (scripts/cobertura-heredocs.py)
+          disable_search: true
           fail_ci_if_error: false

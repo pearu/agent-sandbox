@@ -1,0 +1,150 @@
+# The readable engine: the program (#504)
+
+`agent-sandbox` is 23,195 lines of bash in one file. This program makes it readable by a
+software engineer: one module per feature, a low line count, and Python, in an
+`agent_sandbox` package, where it serves that. It runs in stages, each its own pull
+request, each measured before and after. This file is kept current by every stage.
+
+## The target
+
+**Decide, check, execute.**
+- **Decide (Python):** one process per launch reads the flags, the project's
+  `.agent-sandbox`, the profile and the host's state, makes every decision and every
+  check, and produces a **plan**: the bwrap arguments, the environment, the steps before
+  and after, and every message to print.
+- **Check:** at a launch, the plan compiled at `asb --trust` is valid as long as the facts
+  it was decided on are unchanged; a changed fact recompiles (Stage 5b).
+- **Execute (bash, small):** carries the plan out: the keeper, bwrap, the terminal and
+  the signals.
+
+**One feature per module; a module's inputs are its arguments.** No module imports
+another feature's module: they share only `core` and the data types. Where one feature's
+output gathers what others say, each feature offers its part and the gatherer takes it
+without importing them: the review's notes are each feature's own (`_as_serve_notes`,
+`_as_remote_notes`, the briefing's), collected through a registry in `core` or by the
+composer in `launch`, never by `trust` importing the features.
+
+| Module | The feature | Lines today | After (estimate) |
+|---|---|---:|---:|
+| `cli` | flags, the usage, which modes exclude which (and the file's header) | 1,290 | 520 |
+| `dotfile` | `.agent-sandbox`: parse, read, write | 871 | 350 |
+| `profile` | the profile contract, agents, accounts, effort, the context levels | 1,816 | 820 |
+| `trust` | the record, the review, `--trust`, `--check` | 1,760 | 830 |
+| `links` | the #401 link rules and records | 1,089 | 510 |
+| `connect` | channels and modes, binds, pins, placeholders' paths | 3,379 | 1,550 |
+| `briefing` | what the sandbox tells the agent: the purpose files, the briefing, every `[briefing]` key | 1,056 | 490 |
+| `launch` | the order of a launch, which role it is; the plan | 626 | 300 |
+| `init` | `--init` and the models | 2,449 | 1,130 |
+| `roles` | `--roles`, restarts, `--list`, `--status`, the role verbs | 1,489 | 740 |
+| `serve` | `--serve` and `--summarize` | 791 | 470 |
+| `remote` | remote hosts, `--setup-remote` | 1,814 | 850 |
+| `install` | `--install`, `--login`, agent versions, the tools | 826 | 510 |
+| `net` | proxy, ports, ssh, gpu, conda, the CA, seccomp | 1,771 | 1,060 |
+| `keeper` | the supervisor, joins, sessions, signals, placeholders' list | 1,843 | 1,570 (bash) |
+| `core` | messages, paths, the state directory | 325 | 160 |
+| **all** | | **23,195** | **about 11,900** |
+
+"Lines today" is the map's count (below), at main fec9209. "After" applies the plan's
+ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bash about
+0.85) to it; each stage corrects it with what it measures.
+
+## The rules (the user's, for every stage)
+
+- **The tests rule.** Existing tests don't change until the last stage, but for two routes,
+  each taken by a later stage's first step, for the code that stage moves ("the pins, just
+  in time"):
+  - a test that calls an internal function is rewritten to drive `asb` once the kcov
+    coverage of that function is equal or better (`scripts/func-coverage.py --compare`);
+    or the function moves to Python at once, its bash function calling the Python;
+  - a test that pins the mechanism (`tests/mechanism-pins.tsv`) is replaced, by name, with
+    a Python test of the same behaviour, in that stage's pull request.
+- **Python runs from asb's own environment** (Stage 1 builds it: `install.sh`), Python
+  3.13 or newer, isolated (`-I`), the standard library only at runtime. Until Stage 1
+  lands, the Python the engine runs on the host's `python3` stays there, and stays Python
+  3.9 compatible.
+- **Every stage is measured before and after:** the line count by module, with the
+  transitional lines apart; the launch time per preset; the processes a launch starts, and
+  how many are `python3`; the suite's result and wall time.
+- **A launch never starts more `python3` processes at a stage's end than before it.**
+- **Messages stay word for word.** The tests read them.
+- **The transitional mark.** A comment line `# transitional: STAGE` (the stage that removes
+  it) marks code that exists only for the transition: in a function's header comment (or
+  right above a Python `def`/`class`), the whole function; anywhere else, the lines to the
+  next `# end transitional`. Every wrapper and bridge carries it, and
+  `scripts/engine-size.py` counts the marked lines apart.
+
+## The stages
+
+| Stage | What | Bash lines | Python lines | Transitional | Engine time, ms (shared / inherit / default) | Whole launch, ms | Processes started | `python3` | Suite |
+|---|---|---:|---:|---:|---|---|---|---|---|
+| 0 | the tools, the baselines, the map, the pins (main fec9209) | 23,195 | 0 | 0 | 571 / 908 / 914 | 404 / 698 / 697 | 255 / 338 / 336 | 3 / 13 / 13 | 2,010 tests, 237 s |
+| 1 | the bootstrap of asb's own Python environment | | | | | | | | |
+| 2 | the bash regrouped in place; the package's plumbing | | | | | | | | |
+| 3a-3d | the verbs off the launch path: `--init`, remote, install, roles | | | | | | | | |
+| 4 | the project's file: dotfile, profile, trust, the links' record | | | | | | | | |
+| 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
+| 6 | what runs processes: measured, then decided | | | | | | | | |
+| last | the bridges, the leaf helpers and the duplicated tests removed | | | | | | | | |
+
+How each column is measured:
+- **Bash lines, Python lines, transitional:** `scripts/engine-size.py`.
+- **Engine time, processes, `python3`:** `scripts/launch-probe.sh`, in a role's sandbox: the
+  median of 9 cold launches through the unit harness's stub bwrap, and one under
+  `strace -ff` (each process to its own file, so no exec is split across lines). The
+  processes are the execs that succeeded; they vary by about 3 from launch to launch (the
+  engine's polling waits). The `python3` count includes the join (the harness's stub
+  stands in for `join.py`).
+- **Whole launch:** `scripts/launch-probe.sh --whole` on the test account: #411's
+  reproducer, a stub agent under the real bwrap, median of 9.
+- **Suite:** `.asb/host-tests.sh` (unit and integration) on the test account; the wall
+  time as seen from the role.
+
+Stage 0's measurements are in its pull request; the Python the engine runs on the host's
+`python3` (Stage 1 takes it to zero): `components/join.py` 331 lines,
+`components/connect-sync.py` 514, `profiles/claude/profile.py` 337, and 7 inline
+`python3 -` blocks of 310: 1,492 lines. The host's `python3` (3.14.4 here) starts in 5 to
+6 ms, with `-I` or without.
+
+## The tables
+
+- **`scripts/engine-modules.tsv`, the map:** every function of the engine, every phase of
+  `agent_sandbox()` and `_as_init`, and the file's header and top-level glue, each
+  assigned to a module, with a note where the assignment isn't obvious. Its items are
+  anchored to names and text, so moving whole functions changes no row.
+  `scripts/engine_parse.py` says how each item is found.
+- **`tests/pins.tsv`:** every engine function a test uses by name, per test file: its
+  kind, its module, the stage that moves it and its route. `tests/unit/pins-table.bats`
+  fails when a use has no row, or a row no use.
+- **`tests/mechanism-pins.tsv`:** every test that pins how the engine does something
+  rather than what it does, with the behaviour a Python test would assert instead, and
+  the stage whose pull request replaces it.
+
+## The tools
+
+```
+scripts/engine-size.py                 # lines: the file, by module, the largest functions
+scripts/engine-size.py --tsv           # the same as records, for a baseline file
+scripts/engine-size.py --functions     # every function, with its module
+scripts/engine-size.py --state         # per module, the shared state it reads and writes
+scripts/engine-size.py --check-map     # what the map gets wrong (--counts: its lines too)
+
+scripts/launch-probe.sh                # the engine's own launch, per preset, here
+scripts/launch-probe.sh --whole        # the whole launch, on the test account
+
+scripts/coverage.sh engine             # kcov over the unit and integration suites, merged
+scripts/func-coverage.py coverage-out FUNC...                # its coverage, per function
+scripts/func-coverage.py --compare BEFORE AFTER FUNC...      # the gate: two such outputs
+
+scripts/pins-used.py                   # the engine functions the tests use by name
+```
+
+**The coverage gate counts only what kcov counts.** kcov reads the script itself to
+choose the lines it counts. Its default bash parser loses its place at a quoted command
+substitution that spans lines (`x="$(` ... `)"`) and counts no line after it until it
+finds its place again: at fec9209 it counted 7,590 lines of the engine, 43 of them in
+`agent_sandbox()`'s 3,234, all from its line 3,166 on. Its basic parser counts 13,793, every
+line the default one counts among them, with the same verdict. So `scripts/coverage.sh`
+runs kcov with the basic parser (`COVERAGE_KCOV_PARSER=kcov` gives the default one), and
+leaves the engine's heredoc bodies (742 lines, never run) out of the merged report, as
+`func-coverage.py` leaves them out of its counts. A function whose code kcov counts no
+line of is `blind`, and `--compare` fails it.

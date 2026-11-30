@@ -4,6 +4,10 @@ How to set up agent-sandbox's own repository for the [roles model](roles.md): th
 development environment the roles work in, and a test account where the full test suite
 runs. It was first done on Ubuntu 26.04, with the test account on the same machine.
 
+The engine is being split into modules and moved to Python, stage by stage (#504): see
+[engine-refactor.md](engine-refactor.md) for the rules every change to it follows, the map
+of its functions to modules, the tests that pin it, and the tools that measure each stage.
+
 ## Why a test account
 
 The roles work in sandboxes, and a sandbox can't create the user namespaces that real
