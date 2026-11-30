@@ -47,7 +47,12 @@ For such a change:
 4. **Verify claims empirically, in this repo's own tooling.** Do not assume a
    tool honours an environment variable or that a proxy option is safe: test it
    against a local mitmdump, a nested bwrap, or a stub. Several facts below were
-   found only that way.
+   found only that way. The same holds for every claim about the user's host, setup
+   or install: check it before you state it or act on it, and say what you cannot
+   check from inside the sandbox as a condition, never as a fact. A claim is its
+   author's until it is marked verified, with how: "(verified: what was run or
+   read)". Build on a marked claim; check an unmarked one, or pass it on as its
+   author's.
 5. **Do not bypass the sandbox you are working in.** If you are running inside
    agent-sandbox, the egress allowlist is the user's control. Never reach a
    non-allowed host with `curl --noproxy`, raw sockets, or similar, even to

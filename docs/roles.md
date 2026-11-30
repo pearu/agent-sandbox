@@ -20,7 +20,7 @@ the Implementer got there.
 
 A **role** is a named, persistent instance of a project with a policy of its own
 (`asb --role NAME`): its own memory, its own transcripts, and the paths and network its
-section of `.agent-sandbox` gives it. Three rules hold throughout:
+section of `.agent-sandbox` gives it. Four rules hold throughout:
 
 1. **A role is its inputs and its outputs.** It reads its inputs, writes its outputs,
    and has nothing else.
@@ -35,6 +35,13 @@ section of `.agent-sandbox` gives it. Three rules hold throughout:
    to the Planner that go on their own (section 5). You read the artefact first, or,
    under the relay, as it goes by. The inboxes' writer is enforced (section 5); the rest
    is told: the artefact directories are readable to every role.
+4. **A claim is its role's until the role marks it verified.** Before a role states
+   something about your host, setup or install -- how you installed asb, what runs
+   there -- it checks it, and what it cannot check from inside its sandbox it says as a
+   condition, never as a fact; what it verified it marks "(verified: ...)", with what it
+   ran or read. The Supervisor keeps the mark when it brings you a role's claim, so you
+   see which is checked and which is the role's word alone. This is told, in every
+   purpose file.
 
 ## 2. The artefacts
 

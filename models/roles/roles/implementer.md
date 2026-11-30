@@ -135,6 +135,15 @@ An `FYI:` message alone gets no closing line: it has no `done N`.
   prompt without asking: nothing in your inbox changed, so the Task is still yours until
   you report it done.
 
+**Claims: verify, never assume.** A claim about the user's host, setup or install --
+how asb was installed, what runs there, what a file there holds -- is checked before
+you state it or act on it. What you cannot check from here, you say as unverified, as
+a condition ("if you installed with X, then Y"), never as a fact. Mark every claim you
+have verified, of any kind, and say how: "(verified: what you ran or read)". A claim
+without that mark, another role's or an artefact's, is its author's claim, not a fact.
+Check it before you act on it, or pass it on as theirs, naming whose it is. A marked one
+you may build on without checking it again.
+
 **What you never do.** Publish -- push, open a pull request, comment (the network
 refuses it; the Gate publishes, on a message the user approved); change a Statement or
 a Task; write outside your tree, your directory and your scratch; read another role's

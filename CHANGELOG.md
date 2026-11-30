@@ -1182,6 +1182,23 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **Every role's purpose text carries the rule "Claims: verify, never assume."** A claim
+  about the user's host, setup or install is checked before a role states it or acts on
+  it, and what a role cannot check is said as a condition, never as a fact; a verified
+  claim is marked "(verified: what was run or read)", and an unmarked one, another
+  role's or an artefact's, is its author's, not a fact. The Supervisor keeps the mark
+  when it presents a claim to you. The same paragraph is in all 11 purpose files of the
+  roles, github and market models, `AGENTS.md` rule 4 says the same for this
+  repository's maintainers, and [roles.md](docs/roles.md) lists it as section 1's
+  fourth rule. An existing project takes the new text when `asb --init MODEL` is re-run
+  for its model (`roles`, `github`, `market`): a purpose file `--init` wrote and nobody
+  changed takes the model's current text, and one you changed is kept, and `--init` says
+  so. Checked in a test project made from the previous models, then `--init roles`
+  re-run with these: the five unchanged purpose files were updated and carry the
+  paragraph, the one changed by hand was kept and named. The updated files need
+  `asb --trust` again, as any change to a purpose file does; a running role takes the
+  new text at its next relaunch.
+
 - **asb's Python runs from asb's own environment; after this update, run `install.sh`
   once (#504).** Until you do, every `asb` refuses, naming it: run `./install.sh` (with
   `--dev` if that is how asb is installed) right after updating, and
