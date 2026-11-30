@@ -44,7 +44,7 @@ strict_available() {
   command -v pasta >/dev/null || skip "pasta (passt) not installed"
   command -v nft >/dev/null || skip "nft (nftables) not installed"
   ip route show default 2>/dev/null | grep -q . || skip "no default-route gateway"
-  timeout -k 1 8 pasta --config-net --quiet -- true >/dev/null 2>&1 3>&- \
+  timeout -k 1 "$(scaled 8)" pasta --config-net --quiet -- true >/dev/null 2>&1 3>&- \
     || skip "pasta cannot create a namespace here (needs passt + its AppArmor profile, or the userns sysctl relaxed)"
 }
 

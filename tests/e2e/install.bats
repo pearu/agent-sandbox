@@ -26,6 +26,10 @@
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 load "$BATS_TEST_DIRNAME/../helpers/proxy-port"
 load "$BATS_TEST_DIRNAME/../helpers/adapters"
+load "$BATS_TEST_DIRNAME/../helpers/wait"
+
+# accepting PORT -- something listens on 127.0.0.1:PORT
+accepting() { (echo >"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 # run_install OUT: the installer against the throwaway HOME, shim first on PATH;
 # stdout+stderr to OUT, exit code to OUT.rc
@@ -87,7 +91,8 @@ setup_file() {
   # the port the install chose, as the installed engine reads it
   PP="$(test_proxy_port "$H")"
   export PP
-  sleep 1 # let the shim-started proxy come up before the tests probe it
+  # the shim-started proxy is up before the tests probe it
+  wait_until -m "the installed proxy on 127.0.0.1:$PP" accepting "$PP"
 }
 
 teardown_file() {
@@ -220,11 +225,8 @@ probe_session() {
   printf 'spoof.example
 127.0.0.1
 ' >>"$allow"
-  # give the listener a moment
-  for _ in $(seq 1 25); do
-    (echo >/dev/tcp/127.0.0.1/8099) 2>/dev/null && break
-    sleep 0.2
-  done
+  # the listener is up: a refusal below is the gates', not a dead port's
+  wait_until -m "the loopback listener on 8099" accepting 8099
 
   # asked as a live session, so these reach the gates under test rather than the 407
   probe_session
@@ -305,7 +307,9 @@ done
   # the port is kept, not moved because its own proxy now holds it (#335)
   [[ "$out" == *"proxy port $PP (recorded by an earlier run)"* ]]
   [[ "$out" != *"[warn] 127.0.0.1:$PP"* ]]
-  sleep 1
+  # the restarted proxy listens (the shim's restart waited for the old one's end), and
+  # stays up
+  wait_until -m "the restarted proxy on 127.0.0.1:$PP" accepting "$PP"
   "$B/systemctl" --user is-active --quiet agent-sandbox-mitmproxy.service
 }
 
@@ -346,11 +350,12 @@ agent_bg() {
   mapfile -t daemon < <(HOME="$H" profile_get "$1" profile_daemon_argv)
   mapfile -t verb < <(HOME="$H" profile_get "$1" profile_status_argv)
   ((${#daemon[@]} && ${#verb[@]})) || skip "the $1 profile has no background daemon ([agent] daemon and status)"
-  run launch "$TEST_CMD" --bg 'do a thing'
+  # with no idle grace, the --bg launch returns once its keeper has ended or a daemon
+  # holds it (the engine's join, agent-sandbox _as_keeper_join): no grace to wait out
+  AGENT_SANDBOX_KEEPER_GRACE=0 run launch "$TEST_CMD" --bg 'do a thing'
   [ "$status" -eq 0 ]
   [[ "$output" == *"backgrounded"*"SANDBOXED, wrapper=none"* ]]
   # the daemon the --bg left behind holds the role's launch, and a verb joins it
-  sleep 3 # past the keeper's idle grace
   run launch "$TEST_CMD" "${verb[@]}"
   [ "$status" -eq 0 ]
   [[ "$output" == *"${verb[0]}: daemon running"* ]]
