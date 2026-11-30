@@ -153,6 +153,11 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **The readable-engine program's tools and document (#504, Stage 0):**
+  `docs/engine-refactor.md`, the map `scripts/engine-modules.tsv`,
+  `scripts/engine-size.py`, `scripts/launch-probe.sh`, the coverage gate
+  `scripts/func-coverage.py`, `tests/pins.tsv` and `tests/mechanism-pins.tsv`.
+
 - **The tests wait for events, and a stress check runs them under load (#502).** A test
   that waited a fixed time for an event failed when the event came late, under kcov or
   on a loaded host (#421, #449, #470, and `serve.bats`' reset-marker test in #501's
@@ -1176,6 +1181,14 @@ names are gone; there are no aliases for removed names before 1.0.
   addon's.
 
 ### Changed
+
+- **The engine's coverage is counted over every line of it (#504).** kcov's default bash
+  parser lost its place at a quoted command substitution spanning lines and counted
+  nothing until it found it again: 7,590 of the engine's 23,195 lines, 43 of them in
+  `agent_sandbox()`. `scripts/coverage.sh` now runs kcov with its basic parser, which
+  counts about 13,800, less the 742 lines of heredoc bodies that the report leaves out.
+  So the coverage percentage moves, and the old one is not comparable with it.
+  `COVERAGE_KCOV_PARSER=kcov` gives the old parser.
 
 - **A message that asks for no work wakes nobody, and a quiet wake says what it was.**
   In a round, the Supervisor woke for a `done N` that only said "noted", one that

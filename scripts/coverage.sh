@@ -8,6 +8,10 @@
 #   scripts/coverage.sh engine-integration  the integration suites under kcov
 #   scripts/coverage.sh engine-merge        merge what the two collected, and report
 #
+# kcov reads the engine with its basic bash parser; COVERAGE_KCOV_PARSER=kcov gives it its
+# own default parser instead, which counts no line of a third of the engine (see
+# run_engine_suite). The merge leaves the engine's heredoc bodies out of the report.
+#
 # COVERAGE_SHARD=K/N runs only shard K of N of a stage's files (tests/shard.sh), into
 # engine-runs/<stage>-K, for a CI matrix: each shard merges its own runs (engine-merge)
 # and passes on that merged directory, a few MB rather than a GB of per-launch runs, and
@@ -200,6 +204,27 @@ run_engine_suite() {
   # available", #469's CI run).
   local kcov_bin
   kcov_bin="$(command -v kcov)"
+  # kcov reads the engine with its basic bash parser (--configure=bash-use-basic-parser=1).
+  # Its default one, COVERAGE_KCOV_PARSER=kcov, counts no line after a quoted command
+  # substitution that spans lines (`x="$(` ... `)"`) until it finds its place again: at
+  # fec9209 it counted 7,590 of the engine's 23,195 lines and none of lines 16,800 to
+  # 23,121, 12,296 to 13,281 and 13,392 to 14,114: 43 of agent_sandbox()'s 3,234 lines,
+  # all after 23,121 (#504). The basic one counts every line the default one does, with the same
+  # verdict, and those too; it also counts heredoc bodies, which never run, and the merge
+  # leaves them out (run_engine_merge). The words kcov is run with are
+  # AGENT_SANDBOX_KCOV's one word, so a wrapper in $OUT carries the option.
+  case "${COVERAGE_KCOV_PARSER:-basic}" in
+    basic)
+      printf '#!/usr/bin/env bash\nexec %q --configure=bash-use-basic-parser=1 "$@"\n' "$kcov_bin" >"$OUT/kcov-basic"
+      chmod +x "$OUT/kcov-basic"
+      kcov_bin="$OUT/kcov-basic"
+      ;;
+    kcov) ;;
+    *)
+      echo "COVERAGE_KCOV_PARSER=$COVERAGE_KCOV_PARSER: basic (the default) or kcov (kcov's own parser)" >&2
+      return 2
+      ;;
+  esac
   # The Python components run through coverage.py wherever they run (the engine's
   # _as_python, the harness's python_cmd): AGENT_SANDBOX_TEST_PYTHON is
   # tests/helpers/coverage_run.py under this python3 -- by absolute path, since the
@@ -237,18 +262,16 @@ run_engine_merge() {
   rm -rf "$OUT/engine"
   kcov --merge "$OUT/engine" "${runs[@]}" >/dev/null 2>&1 || true
   echo "   merged ${#runs[@]} runs in $(($(date +%s) - t0)) s"
-  local j x
-  j="$(find "$OUT/engine" -name 'coverage.json' 2>/dev/null | head -1)"
+  local x
   x="$(find "$OUT/engine" -name 'cobertura.xml' 2>/dev/null | head -1)"
-  if [[ -n "$j" ]]; then
-    python3 - "$j" <<'PYJSON'
-import json, sys
-d = json.load(open(sys.argv[1]))
-f = d.get("files", [{}])[0]
-print(f"   agent-sandbox: {d.get('percent_covered','?')}% ({f.get('covered_lines','?')}/{f.get('total_lines','?')} instrumented lines)")
-PYJSON
+  # The report, without the engine's heredoc bodies: kcov's basic parser counts them as
+  # code, and they never run (scripts/cobertura-heredocs.py). kcov's own HTML and JSON
+  # under engine/ keep them.
+  if [[ -n "$x" ]]; then
+    printf '   '
+    python3 scripts/cobertura-heredocs.py "$PWD/agent-sandbox" "$x" "$OUT/engine-cobertura.xml" \
+      && echo "   xml:  $OUT/engine-cobertura.xml"
   fi
-  [[ -n "$x" ]] && cp -f "$x" "$OUT/engine-cobertura.xml" && echo "   xml:  $OUT/engine-cobertura.xml"
   echo "   html: $OUT/engine/index.html"
   run_py_merge
 }

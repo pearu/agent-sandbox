@@ -1,0 +1,116 @@
+# The engine functions the tests use by name (docs/engine-refactor.md), one row per
+# function and test file: scripts/pins-used.py finds the uses, and
+# tests/unit/pins-table.bats fails when a test file calls an engine function after
+# sourcing the engine and this table has no row for it. Rows are added, never left out;
+# each later stage's first step frees the pins of the code it moves, by the routes below.
+#
+# Columns, tab-separated:
+#   FUNCTION  the engine function
+#   FILE      the test file
+#   TESTS     how many of its tests use it (0: a helper file, used by the suites loading it)
+#   USE       how (scripts/pins-used.py): call, define (the test replaces it), text
+#             (declare -f), source (reads the engine's text), trace (reads an xtrace)
+#   KIND      pure logic; binds and pins (data in bash arrays); process machinery; leaf (a
+#             small helper); entry (agent_sandbox(), the launch itself)
+#   MODULE    from scripts/engine-modules.tsv
+#   STAGE     the stage that moves it: 1, 3a-3d, 4, 5a, 6 (the plan's Stage 6, which
+#             recommends the keeper and serve stay bash), last (the last stage)
+#   ROUTE     stays (process machinery: no change); Python at once (coarse pure logic: the
+#             bash function calls the Python); drive asb (binds and pins: the test is
+#             rewritten to drive asb once the coverage gate says equal or better); leaf,
+#             until the last stage
+#   NOTE      where the route differs from the plan's rule for its kind, why; and what else
+#             the test pins
+#
+# FUNCTION	FILE	TESTS	USE	KIND	MODULE	STAGE	ROUTE	NOTE
+_as_base_bind	tests/unit/accounts.bats	3	call	binds and pins	connect	5a	drive asb	
+_as_briefing_pins	tests/unit/briefing.bats	1	call	binds and pins	briefing	5a	drive asb	
+_as_bwrap_check	tests/unit/installer.bats	1	call	leaf	launch	5a	leaf, until the last stage	asks bwrap its version: execute side
+_as_bwrap_nargs	tests/unit/ro-pins.bats	1	call	binds and pins	launch	5a	drive asb	reads _as_bwrap_table; its one caller is _as_ro_pins
+_as_bwrap_options	tests/unit/init-mounts.bats	3	call,define,text	binds and pins	launch	5a	drive asb	replaced by init-mounts.bats (define, declare -f) to see each option the launch passes: also in mechanism-pins
+_as_ca_bind	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last stage	
+_as_ca_check	tests/unit/helpers.bats	3	call	leaf	net	last	leaf, until the last stage	
+_as_ca_env	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
+_as_channel_store	tests/unit/routing.bats	1	define	leaf	connect	last	leaf, until the last stage	replaced by the test (define): also in mechanism-pins
+_as_connect_bind_path	tests/unit/accounts.bats	1	call	binds and pins	connect	5a	drive asb	
+_as_dotfile_line	tests/unit/docs.bats	1	source	pure logic	dotfile	4	Python at once	docs.bats reads its source for the keys it knows: also in mechanism-pins
+_as_dotfile_link_note	tests/unit/init-mounts.bats	1	call	leaf	dotfile	last	leaf, until the last stage	also shipped to a remote host by declare -f (_as_remote_*_script): bash while the remote side is
+_as_dotfile_parse	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	sets its caller's _df_* variables: the wrapper needs the bridge (plan section 7.1)
+_as_dotfile_read	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
+_as_dotfile_read	tests/unit/init-paths.bats	2	define,text	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
+_as_dotfile_trusted	tests/integration/dotfile.bats	1	call	pure logic	trust	4	Python at once	called inside a real sandbox (no trust store there) after sourcing a copy of the engine
+_as_dotfile_write	tests/unit/dotfile.bats	2	call	pure logic	dotfile	4	Python at once	also shipped to a remote host by declare -f
+_as_gpu_spec	tests/unit/argv.bats	1	call	binds and pins	net	5a	drive asb	the plan lists it as pure logic, but its inputs are set by dynamic scope (_gpu_devices_from, _knob_gpu_devices) and its output is bwrap arguments: also in mechanism-pins
+_as_host_path_of	tests/unit/accounts.bats	1	call	leaf	connect	last	leaf, until the last stage	a path mapping the account tests compute expectations with
+_as_inside_sandbox	tests/integration/dotfile.bats	1	call	leaf	core	last	leaf, until the last stage	called inside a real sandbox after sourcing a copy of the engine
+_as_inside_sandbox	tests/unit/dotfile.bats	3	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
+_as_inside_sandbox	tests/unit/roles-tmux.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
+_as_inside_sandbox	tests/unit/routing.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
+_as_keeper_binds	tests/unit/init-mounts.bats	2	call	binds and pins	keeper	6	stays	data in bash arrays, but the keeper stays bash (the plan's Stage 6 recommendation)
+_as_keeper_binds	tests/unit/ro-pins.bats	1	call	binds and pins	keeper	6	stays	data in bash arrays, but the keeper stays bash (the plan's Stage 6 recommendation)
+_as_keeper_live	tests/unit/placeholders.bats	6	define	process machinery	keeper	6	stays	replaced by the test (define)
+_as_keeper_tie	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	
+_as_keeper_untie	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	
+_as_links_locked	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	ro-pins.bats writes link-record fixtures with it; called at every launch, so not Python at once
+_as_links_pending_update	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	a fixture writer for the tests; as above
+_as_links_rec	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	a fixture path for the tests; as above
+_as_links_record	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	a fixture writer for the tests; as above
+_as_ln_acct_base	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	reads _as_ro_pins' _ln_* maps by dynamic scope
+_as_ln_acct_mount	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	as above
+_as_login_clean	tests/unit/accounts.bats	1	call	pure logic	install	3c	Python at once	a verb's (--login): called once
+_as_maybe_inside	tests/helpers/common.bash	0	call	leaf	core	last	leaf, until the last stage	the harness's require_host and inside_sandbox call it: the harness, not a test, depends on it
+_as_msg	tests/helpers/adapters.bash	0	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
+_as_msg	tests/unit/dotfile-review.bats	1	source	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
+_as_msg	tests/unit/profile-contract.bats	1	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
+_as_one	tests/unit/traps.bats	5	call	leaf	core	last	leaf, until the last stage	named in traps.bats' probe text as a form the trap lint accepts: a word of the lint, not a call
+_as_path_protected	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
+_as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
+_as_path_slug	tests/unit/init-mounts.bats	17	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
+_as_path_tools	tests/unit/tools.bats	1	call	leaf	install	3c	leaf, until the last stage	edits the launch's _inner_path by dynamic scope; on the launch path, so not Python at once (one python3 more per launch)
+_as_pid1_bwrap	tests/unit/ro-pins.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
+_as_placeholder_register	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
+_as_placeholder_release	tests/unit/session-signals.bats	1	trace	process machinery	keeper	6	stays	read in an xtrace: also in mechanism-pins
+_as_placeholders_in_use	tests/unit/placeholders.bats	6	call	process machinery	keeper	6	stays	
+_as_proc_is	tests/unit/placeholders.bats	6	define	process machinery	keeper	6	stays	replaced by the test (define)
+_as_proc_start	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	
+_as_proc_start	tests/unit/serve.bats	1	call	process machinery	keeper	6	stays	
+_as_profile_dotfile	tests/helpers/adapters.bash	0	call	pure logic	profile	4	Python at once	
+_as_profile_dotfile	tests/unit/dotfile.bats	1	call	pure logic	profile	4	Python at once	
+_as_profile_dotfile	tests/unit/install-recipe.bats	1	call	pure logic	profile	4	Python at once	
+_as_profile_dotfile	tests/unit/profile-claude/profile-claude.bats	2	call	pure logic	profile	4	Python at once	
+_as_profile_dotfile	tests/unit/profile-contract.bats	1	call	pure logic	profile	4	Python at once	
+_as_profile_dotfile	tests/unit/serve.bats	1	call	pure logic	profile	4	Python at once	
+_as_profile_facts	tests/helpers/adapters.bash	0	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
+_as_profile_facts	tests/unit/install-recipe.bats	1	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
+_as_profile_facts	tests/unit/profile-claude/profile-claude.bats	4	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
+_as_profile_facts	tests/unit/profile-contract.bats	8	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
+_as_profile_versions	tests/unit/install-recipe.bats	3	call	pure logic	profile	4	Python at once	
+_as_profile_versions	tests/unit/profile-contract.bats	1	call	pure logic	profile	4	Python at once	
+_as_proxy_port	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last stage	
+_as_python	tests/unit/harness.bats	1	source	leaf	core	1	stays	harness.bats reads its source; Stage 1 changes which Python it runs: also in mechanism-pins
+_as_remote_say	tests/unit/dotfile-review.bats	1	source	leaf	remote	3b	leaf, until the last stage	dotfile-review.bats reads its source: also in mechanism-pins
+_as_ro_pins	tests/unit/briefing.bats	1	source	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
+_as_ro_pins	tests/unit/ro-pins.bats	64	call	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
+_as_serve_failed	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
+_as_serve_foreign	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
+_as_serve_put	tests/unit/serve.bats	2	call	process machinery	serve	6	stays	
+_as_serve_reset	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
+_as_serve_text	tests/unit/serve.bats	1	call	pure logic	serve	6	stays	the plan lists it as pure logic, but serve stays bash (its Stage 6 recommendation): it moves only if Stage 6 decides so
+_as_session_base	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
+_as_session_begin	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
+_as_session_cleanup	tests/unit/session-signals.bats	13	trace	process machinery	keeper	6	stays	read in an xtrace: also in mechanism-pins
+_as_session_exit	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays	
+_as_session_signal	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays	
+_as_session_sweep	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
+_as_split	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
+_as_ssh_pick_key	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
+_as_ssh_sysconfig_copies	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
+_as_state_dir	tests/unit/placeholders.bats	6	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
+_as_summarize_forget	tests/unit/role-verbs.bats	1	call	process machinery	serve	6	stays	runs an inline python3 block: Stage 1 moves that block to asb's environment, not the function
+_as_system_ca_bundle	tests/unit/helpers.bats	4	call	leaf	net	last	leaf, until the last stage	
+agent_sandbox	tests/unit/dotfile.bats	3	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
+agent_sandbox	tests/unit/flags.bats	1	call	entry	launch	5a	stays	sourced mode: bash -c "source '$ENGINE'; agent_sandbox ..." runs the launch as a shell function would
+agent_sandbox	tests/unit/init-mounts.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
+agent_sandbox	tests/unit/init-paths.bats	13	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
+agent_sandbox	tests/unit/roles-tmux.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
+agent_sandbox	tests/unit/routing.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
