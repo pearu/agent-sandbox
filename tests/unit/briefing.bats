@@ -1053,7 +1053,7 @@ if "SNAP" in os.environ:
 hold = os.environ.get("JOIN_HOLD")  # the harness's own: engine_bg stays joined while it exists
 while hold and os.path.exists(hold):
     import time
-    time.sleep(0.02)
+    time.sleep(0.02)  # wait-ok: an event wait on a file the test removes (release_bg)
 STUB
     rm -f "$H/snap.json" "$H/snap-user.json"
     run_engine SNAP="$H/snap.json" -- asb --role "$role" claude --continue

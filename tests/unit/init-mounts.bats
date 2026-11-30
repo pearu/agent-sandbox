@@ -52,7 +52,7 @@ running() {
   sb="$H/home/.local/state/agent-sandbox/${2:-claude}/$(source_engine && _as_path_slug "$p")/$1"
   mkdir -p "$sb/keeper"
   printf '%s\n' "$p" >"$sb/project" # as a keeper's start writes it
-  sleep 600 >/dev/null 2>&1 3>&- &
+  sleep 600 >/dev/null 2>&1 3>&- &  # wait-ok: a process that only has to live
   RUN_PID=$!
   RUN_SB="$sb"
   printf '%s\n' "$RUN_PID" >>"$H/sleeps"

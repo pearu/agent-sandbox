@@ -161,7 +161,10 @@ The engine's own handlers, and what each does with INT, TERM and HUP:
   does, so no grace), wakes its supervisor until it has ended, with its cleanup, and
   then ends with 128 + the signal. A start that failed leaves the session the launch's:
   its cleanup runs once and it ends with 128 + the signal. A Ctrl-C during a start that
-  hangs waits for the start's own bound (15 s) and is not lost. Before, the launch's
+  hangs waits for the start's own bound (15 s) and is not lost. The launch says each one
+  on its terminal as it comes, `agent-sandbox: SIGINT received while the sandbox starts;
+  it is acted on once the start is done` (or SIGTERM, SIGHUP), from its wait for the
+  start, not from the handler (#502). Before, the launch's
   cleanup ran on the session the starting keeper was given, and the supervisor's ran
   over it again (#422, R1's N3 on it).
 - **`--serve`.** A signal ends the loop at its next check, and the launch with it. From

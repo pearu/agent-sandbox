@@ -188,6 +188,12 @@ names are gone; there are no aliases for removed names before 1.0.
   A user learns why a keeper stayed or went, and the tests wait for these lines
   instead of for a time.
 
+- **A signal held while a sandbox starts is said on the terminal (#502).** A Ctrl-C (or
+  a TERM or HUP) during a keeper's start is acted on once the start is done, up to its
+  15 s, and until now nothing showed it had come. The launch now says each one as it
+  comes: `agent-sandbox: SIGINT received while the sandbox starts; it is acted on once
+  the start is done` (SIGTERM, SIGHUP for those).
+
 - **A role's first launch no longer stops at Claude Code's workspace-trust prompt (#448).**
   Each role keeps its own config file, so the prompt ("Is this a project you created or
   one you trust?") came once per role and per project, asking for a consent already

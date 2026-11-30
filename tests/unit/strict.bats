@@ -22,12 +22,13 @@ set +x
 if [ "$1" = --help ]; then
   echo "Usage: pasta [OPTION]... [COMMAND] [ARGS]..."
   [ -n "${PASTA_HELP_HOSTNAME:-}" ] && echo "  -H, --hostname NAME 	Hostname to configure client with"
-  # PASTA_HELP_MORE: the rest of the help in a later write, as a long help goes out in
-  # more than one; a reader that stopped at the match has gone, and this write dies of
-  # SIGPIPE. The pause makes that race lost every time.
+  # PASTA_HELP_MORE: the rest of the help in later writes, as a long help goes out in
+  # more than one; a reader that stops at the match has gone before they are all in, and
+  # they die of SIGPIPE. 4 MiB is more than a pipe holds (64 KiB, 1 MiB on 64 KiB pages)
+  # plus what a reader takes in its reads up to the match, so that race is lost every
+  # time, however slow the host: no pause.
   if [ -n "${PASTA_HELP_MORE:-}" ]; then
-    sleep 0.3
-    printf '%065536d\n' 0
+    printf '%065536d\n' {1..64}
   fi
   exit 0
 fi
@@ -428,17 +429,15 @@ live() {
   [[ "${st:0:1}" != Z ]]
 }
 
-# gone PID... -- every PID ends within 10 s
-gone() {
-  local i p left
-  for ((i = 0; i < 200; i++)); do
-    left=""
-    for p in "$@"; do live "$p" && left+=" $p"; done
-    [[ -z "$left" ]] && return 0
-    sleep 0.05
-  done
-  echo "still running:$left" >&2
-  return 1
+# gone PID... -- wait until every PID has ended
+gone() { wait_until -m "every one ended" none_live "$@"; }
+
+# none_live PID... -- no PID runs; else says which do
+none_live() {
+  local p left=""
+  for p in "$@"; do live "$p" && left+=" $p"; done
+  [[ -z "$left" ]] || echo "still running:$left"
+  [[ -z "$left" ]]
 }
 
 # tie_of PID -- the watcher among PID's children: the fourth word of its command line is
@@ -460,7 +459,7 @@ tie_of() {
 
 @test "strict: the supervisor killed with -9 takes the launch with it, through its watcher (#430)" {
   LEFT=()
-  engine_bg AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_KEEPER_GRACE=600 -- asb claude --version
+  engine_bg AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_KEEPER_GRACE=600 -- asb claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   local spid t w
   read -r spid _ t _ <"$(keeper_id)"
   LEFT+=("$t")

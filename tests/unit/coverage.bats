@@ -47,12 +47,12 @@ timed() {
 }
 
 @test "coverage: a test that hangs fails after the per-test timeout (COVERAGE_TEST_TIMEOUT), and the stage fails" {
-  printf '@test "hangs" {\n  sleep 60\n}\n' >"$T/b/hang.bats"
-  local t0=$SECONDS
-  TIMEOUT=2 timed st b/hang.bats
+  # the stimulus: a test that hangs, far past the timeout under test and past within's
+  # bound at the harness's factors (30 s x 10), so that a stage that waits it out fails
+  printf '@test "hangs" {\n  sleep 600\n}\n' >"$T/b/hang.bats" # wait-ok: the stimulus, a test that hangs
+  TIMEOUT=2 within 30 timed st b/hang.bats
   echo "$output"
   [ "$status" -eq 1 ]
-  [ $((SECONDS - t0)) -lt 30 ]
   [[ "$output" == *$'\n   not ok 1 hangs # in '*' ms # timeout after 2 s'* ]]
 }
 

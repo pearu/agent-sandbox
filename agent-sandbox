@@ -1304,11 +1304,37 @@ _as_session_exit() {
 # 15 s, and the launch would then join a session the user tried to stop. A recorded
 # signal is acted on as soon as the start's outcome is known, within a turn of its wait.
 # A later signal replaces an earlier one: the last is the status.
+# SAID AT ONCE, on the terminal, which is still the launch's (nothing is joined): one
+# line per signal recorded (_as_handover_tell), so a Ctrl-C held for the start is not
+# met with silence (#502).
 _as_handover_defer() {
-  _as_handover_sig=0
+  _as_handover_sig=0 _as_handover_said=0
   trap '_as_handover_sig=2' INT
   trap '_as_handover_sig=15' TERM
   trap '_as_handover_sig=1' HUP
+}
+
+# _as_handover_tell -- say a signal the handler has recorded since the start's wait
+# (_as_keeper_start) last looked: called on each turn of that wait, so the line comes
+# within a turn, once per signal. The handler's assignment is the flag; this takes it
+# (into _as_handover_said, the two assignments one simple command, between which no
+# handler runs), and _as_handover_kept gives back the last one when the wait is over.
+# Not said by the handler itself: it stays the one builtin assignment (#423), with
+# nothing that can fail or block, such as a write to a terminal that has hung up.
+_as_handover_tell() {
+  ((${_as_handover_sig:-0})) || return 0
+  _as_handover_said=$_as_handover_sig _as_handover_sig=0
+  local n=INT
+  ((_as_handover_said != 15)) || n=TERM
+  ((_as_handover_said != 1)) || n=HUP
+  _as_msg "SIG$n received while the sandbox starts; it is acted on once the start is done" || :
+}
+
+# _as_handover_kept -- the start's wait is over: a signal not yet said is said, and the
+# last one recorded is the one acted on (a later one, recorded since, wins).
+_as_handover_kept() {
+  _as_handover_tell
+  _as_handover_sig=$((_as_handover_sig ? _as_handover_sig : _as_handover_said))
 }
 
 # _as_handover_resume -- the start failed: the session's own handlers again, and a
@@ -4709,12 +4735,17 @@ _as_keeper_start() {
   (_as_keeper_supervise "$sb" -- "$@") &
   local sup=$!
   for ((i = 0; i < 1500; i++)); do
-    _as_keeper_live "$sb" && return 0
+    _as_handover_tell
+    if _as_keeper_live "$sb"; then
+      _as_handover_kept
+      return 0
+    fi
     kill -0 "$sup" 2>/dev/null || break
     sleep 0.01
   done
   # A recorded signal ends a wait early; the supervisor's own end is the one waited for.
-  until wait "$sup" 2>/dev/null || ! kill -0 "$sup" 2>/dev/null; do :; done
+  until wait "$sup" 2>/dev/null || ! kill -0 "$sup" 2>/dev/null; do _as_handover_tell; done
+  _as_handover_kept
   if [[ -e "$kd/failed-proxy" ]]; then
     _as_msg "role '${_role:-default}': its proxy of its own did not come up on 127.0.0.1:$_proxy_port; refusing to launch. Its output is in $sb/keeper.log"
     kill "$sup" 2>/dev/null

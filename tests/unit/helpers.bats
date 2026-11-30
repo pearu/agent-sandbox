@@ -114,7 +114,7 @@ setup() {
 @test "_as_session_sweep reaps dead and recycled-pid dirs, keeps live and unstamped" {
   local base="$BATS_TEST_TMPDIR/base"
   mkdir -p "$base/session.dead" "$base/session.live" "$base/session.unstamped" "$base/session.recycled"
-  sleep 300 &
+  sleep 300 & # wait-ok: a process that only has to live
   local live=$!
   echo "999999 1" >"$base/session.dead/owner.id"
   printf '%s %s\n' "$live" "$(awk '{print $22}' "/proc/$live/stat")" >"$base/session.live/owner.id"

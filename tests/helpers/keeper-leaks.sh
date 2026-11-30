@@ -51,7 +51,9 @@
 #   gone when the kill came -- a keeper that ended late rather than a leak.
 # Each detail it cannot read is marked so, and nothing in it fails the check.
 #   AS_RUN_START      the run's start, in seconds since the epoch (tests/run.sh)
-#   AS_KEEPER_SETTLE  seconds to wait before the recount (default 7)
+#   AS_KEEPER_SETTLE  seconds a new keeper has to end in (default 7), times the harness's
+#                     AGENT_SANDBOX_TEST_WAIT_FACTOR (default 1, as tests/helpers/common.bash's
+#                     waits): the check leaves as soon as none is left
 #   AS_REAL_HOME      the real home directory (default: $HOME)
 #   AS_KEEPER_SCOPE   count only keepers whose HOME is under this directory (default:
 #                     all). tests/run.sh sets it to its run's directory, and the check's
@@ -93,6 +95,22 @@ keepers() {
     printf '%s\t%s\n' "$p" "${home:-?}"
   done
 }
+
+# settle_us -- the settle window, AS_KEEPER_SETTLE times AGENT_SANDBOX_TEST_WAIT_FACTOR, in
+# microseconds
+settle_us() {
+  local f="${AGENT_SANDBOX_TEST_WAIT_FACTOR:-1}"
+  # the factor first: a match sets BASH_REMATCH, and the settle's groups are the ones read
+  [[ "$f" =~ ^[1-9][0-9]*$ && "${AS_KEEPER_SETTLE:-7}" =~ ^([0-9]+)(\.([0-9]{1,6}))?$ ]] || {
+    echo "keeper-leaks.sh: AS_KEEPER_SETTLE must be seconds and AGENT_SANDBOX_TEST_WAIT_FACTOR a positive integer" >&2
+    return 2
+  }
+  local frac="${BASH_REMATCH[3]}000000"
+  echo $(((10#${BASH_REMATCH[1]} * 1000000 + 10#${frac:0:6}) * f))
+}
+
+# now_us -- the clock in microseconds: EPOCHREALTIME's digits, whatever the locale's point
+now_us() { echo "${EPOCHREALTIME//[!0-9]/}"; }
 
 # new_keepers PID... -- the keepers not among PID...
 new_keepers() {
@@ -275,10 +293,17 @@ case "${1:-}" in
     ;;
   check)
     shift
-    [[ -n "$(new_keepers "$@")" ]] || exit 0
-    sleep "${AS_KEEPER_SETTLE:-7}"
-    left="$(new_keepers "$@")"
-    [[ -n "$left" ]] || exit 0
+    # The settle window: a new keeper still running when it is over is a leak; the check
+    # leaves as soon as none is left, with no wait at all when there is none. Its own poll,
+    # by the clock: this script runs on its own (tests/run.sh), without common.bash.
+    limit="$(settle_us)" || exit 2
+    t0="$(now_us)"
+    while :; do
+      left="$(new_keepers "$@")"
+      [[ -n "$left" ]] || exit 0
+      (($(now_us) - t0 < limit)) || break
+      sleep 0.1 # wait-ok: the settle window's poll, its deadline by the clock (common.bash is not loaded here)
+    done
     echo "tests/run.sh: the run left role keepers running (nothing is joined into them; they should have ended):" >&2
     while IFS=$'\t' read -r p what; do
       echo "  pid $p: HOME=$what" >&2

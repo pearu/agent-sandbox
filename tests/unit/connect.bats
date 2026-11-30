@@ -283,7 +283,7 @@ EOF
   # rather than refusing, since nothing is using them.
   local upper
   upper="$SBOX/instructions/upper/$(slugify "$C/rules")"
-  engine_bg AGENT_SANDBOX_KEEPER_GRACE=30 AGENT_SANDBOX_CONNECT='instructions=copy-on-write native' -- asb claude --version
+  engine_bg AGENT_SANDBOX_KEEPER_GRACE=600 AGENT_SANDBOX_CONNECT='instructions=copy-on-write native' -- asb claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   release_bg
   [ -e "$SBOX/keeper/id" ] # still there, waiting out its grace
   mkdir -p "$upper"

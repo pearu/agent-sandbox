@@ -353,7 +353,7 @@ slugify() {
 }
 
 @test "--delete ends an idle keeper first, as a reset does" {
-  engine_bg AGENT_SANDBOX_KEEPER_GRACE=30 -- asb claude --version
+  engine_bg AGENT_SANDBOX_KEEPER_GRACE=600 -- asb claude --version # wait-ok: a margin, never waited out; the test ends the keeper itself
   release_bg
   [ -e "$SBOX/keeper/id" ] # waiting out its grace
   run_engine -- asb --delete claude

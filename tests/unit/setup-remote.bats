@@ -39,13 +39,14 @@ if [[ "$1" == -G ]]; then
   fi
   [[ "$s" == *@* ]] && u="${s%@*}" s="${s#*@}"
   printf 'hostname %s.example.org\nuser %s\nport %s\nidentityfile ~/.ssh/id_rsa\nidentityfile ~/.ssh/id_ed25519\n' "$s" "$u" "$pt"
-  # SSH_G_MORE: the rest comes in a later write, as the real ssh's does (its output is
-  # over 4096 bytes, written in two): a reader that stops at the user line has gone by
-  # then, and the write dies of SIGPIPE -- under pipefail, the reader's pipeline fails.
-  # The pause makes that race, which CI lost now and then, lost every time.
+  # SSH_G_MORE: the rest comes in later writes, as the real ssh's does (its output is
+  # over 4096 bytes, written in two): a reader that stops at the user line has gone
+  # before they are all in, and they die of SIGPIPE -- under pipefail, the reader's
+  # pipeline fails. 4 MiB is more than a pipe holds (64 KiB, 1 MiB on 64 KiB pages) plus
+  # what a reader takes in its reads up to the user line, so that race, which CI lost now
+  # and then, is lost every time, however slow the host: no pause.
   if [[ -n "${SSH_G_MORE:-}" ]]; then
-    sleep 0.3
-    printf 'setenv %065536d\n' 0
+    printf 'setenv %065536d\n' {1..64}
   fi
   exit 0
 fi

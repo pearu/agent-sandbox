@@ -28,7 +28,8 @@ Three limits, measured rather than assumed:
   - Watches are per-directory and NOT recursive. Directories created mid-run are
     picked up via IN_CREATE|IN_ISDIR and rescanned immediately, which narrows but
     cannot close the window in which a file is created AND read inside a directory
-    before its watch lands.
+    before its watch lands. Each is said on stderr once watched:
+    "watch-reads: watching DIR (created mid-run)".
   - The queue holds one pending event per distinct (wd, mask, name) -- identical
     events coalesce while unread -- so IN_Q_OVERFLOW needs more than
     fs.inotify.max_queued_events DISTINCT files touched before the reader drains.
@@ -107,8 +108,12 @@ class Watcher:
 
     def _rescan_new_dir(self, path):
         """A directory can be created, filled and read before its watch lands. Add
-        the watch, then walk it, so at least anything still present is covered."""
-        self.add_dir(path)
+        the watch, then walk it, so at least anything still present is covered.
+        Each one watched is said on stderr as it lands: a harness learns which late
+        directories were covered, and from when."""
+        if self.add_dir(path) is not None:
+            sys.stderr.write("watch-reads: watching %s (created mid-run)\n" % path)
+            sys.stderr.flush()
         try:
             for entry in os.scandir(path):
                 if entry.is_dir(follow_symlinks=False):

@@ -18,15 +18,14 @@ setup() {
 start_watch() {
   python3 "$W" "$@" "$T" >"$OUT" 2>"$ERR" &
   WPID=$!
-  for _ in $(seq 1 200); do
-    grep -q '^READY' "$OUT" && return 0
-    sleep 0.05
-  done
+  wait_until -m "the watcher READY" grep -q '^READY' "$OUT" && return 0
   echo "watcher never became READY: $(cat "$ERR")" >&2
   return 1
 }
 
-# Signal the watcher, wait for it, and leave its exit status in $WSTATUS.
+# Signal the watcher, wait for it, and leave its exit status in $WSTATUS. A read made
+# before the signal is reported: the kernel queued its event at the read, and the watcher
+# drains its queue once signalled, before it reports.
 stop_watch() {
   kill -INT "$WPID" 2>/dev/null || true
   WSTATUS=0
@@ -41,7 +40,6 @@ reported() { tail -n +2 "$OUT"; }
   printf 'b' >"$T/leave-me"
   start_watch
   cat "$T/read-me" >/dev/null
-  sleep 0.2
   stop_watch
   [ "$WSTATUS" -eq 0 ]
   grep -qxF "$T/read-me" <(reported)
@@ -62,7 +60,6 @@ reported() { tail -n +2 "$OUT"; }
   start_watch --out "$BATS_TEST_TMPDIR/events"
   cat "$T/read-me" >/dev/null
   python3 -c "open('$T/open-only')"
-  sleep 0.2
   stop_watch
   # only the genuinely-read file is reported as read
   grep -qxF "$T/read-me" <(reported)
@@ -75,10 +72,10 @@ reported() { tail -n +2 "$OUT"; }
 @test "picks up a directory created after the watch started" {
   start_watch
   mkdir "$T/late-dir"
-  sleep 0.3 # let the IN_CREATE land and its watch be added
+  # the IN_CREATE handled and the new directory's watch added: the watcher says so
+  wait_until -m "the watch on late-dir" grep -qxF "watch-reads: watching $T/late-dir (created mid-run)" "$ERR"
   printf 'z' >"$T/late-dir/f"
   cat "$T/late-dir/f" >/dev/null
-  sleep 0.2
   stop_watch
   grep -qxF "$T/late-dir/f" <(reported)
 }
@@ -88,8 +85,8 @@ reported() { tail -n +2 "$OUT"; }
   local a m
   a=$(stat -c %.9X "$T/f")
   m=$(stat -c %.9Y "$T/f")
+  # the watcher's whole run lies between READY (its walk of the tree done) and its exit
   start_watch
-  sleep 0.2
   stop_watch
   # unlike snapshot.py --arm, this instrument writes nothing at all
   [ "$(stat -c %.9X "$T/f")" = "$a" ]
@@ -129,7 +126,6 @@ for n in os.listdir(d):
         open(p).read()
 " "$T"
   kill -CONT "$WPID"
-  sleep 0.5
   stop_watch
   [ "$WSTATUS" -eq 1 ] # a dropped-event run must not look successful
   grep -q 'IN_Q_OVERFLOW' "$ERR"
@@ -152,7 +148,6 @@ for n in os.listdir(d):
   cat "$T/inside/link-to-file" >/dev/null
   cat "$T/inside/link-to-dir/f" >/dev/null
   cat "$T/inside/real-local" >/dev/null
-  sleep 0.2
   stop_watch
   # the read that stayed inside the tree is seen
   grep -qxF "$T/inside/real-local" <(reported)
@@ -169,7 +164,9 @@ for n in os.listdir(d):
   mkdir -p "$T/fresh/nested"
   printf 'a' >"$T/fresh/unread"
   printf 'b' >"$T/fresh/nested/also-unread"
-  sleep 0.4 # long enough for IN_CREATE, the added watch and the rescan
+  # the IN_CREATE handled, the watches added and the rescan run: the watcher says each
+  wait_until -m "the watch on fresh" grep -qxF "watch-reads: watching $T/fresh (created mid-run)" "$ERR"
+  wait_until -m "the watch on fresh/nested" grep -qxF "watch-reads: watching $T/fresh/nested (created mid-run)" "$ERR"
   stop_watch
   [ "$WSTATUS" -eq 0 ]
   # nothing at all, not merely "no file": the scan also touches the new directory,

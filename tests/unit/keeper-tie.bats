@@ -8,8 +8,9 @@ setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
   D="$BATS_TEST_TMPDIR/driver.sh"
   # The caller: sources the engine, starts a tree (a bash and its two sleeps) and a sleep
-  # beside it that nobody names, ties the tree, writes `ROOT OTHER WATCHER` to $1 and
-  # waits. $2 is the supervisor the watcher is told of (default: the caller itself), $3
+  # beside it that nobody names, ties the tree once its root has forked both sleeps (the
+  # root says so through $1.ready, a fifo), writes `ROOT OTHER WATCHER SLEEP SLEEP` to $1
+  # and waits. $2 is the supervisor the watcher is told of (default: the caller itself), $3
   # the start time it is told the root has (default: the root's own). With UNTIE set, it
   # unties once $1.go is there (the test's word), having waited for the root first when
   # UNTIE=ended, as the supervisor waits for the launch, and then writes $1.untied.
@@ -17,18 +18,18 @@ setup() {
 #!/usr/bin/env bash
 source "$ENGINE"
 out=$1
-bash -c 'sleep 300 & sleep 300 & wait' &
+mkfifo "$out.ready"
+bash -c 'sleep 300 & a=$!; sleep 300 & echo "$a $!" >"$1"; wait' _ "$out.ready" & # wait-ok: a process that only has to live
 r=$!
-sleep 300 &
+read -r k1 k2 <"$out.ready"
+sleep 300 & # wait-ok: a process that only has to live
 other=$!
 _as_proc_start "$r"
 _as_keeper_tie "${2:-$$}" "$r" "${3:-$_ps_start}"
-printf '%s %s %s\n' "$r" "$other" "$_kt_pid" >"$out.new" && mv "$out.new" "$out"
+printf '%s %s %s %s %s\n' "$r" "$other" "$_kt_pid" "$k1" "$k2" >"$out.new" && mv "$out.new" "$out"
 if [[ -n "${UNTIE:-}" ]]; then
-  for ((i = 0; i < 500; i++)); do
-    [[ -e "$out.go" ]] && break
-    sleep 0.02
-  done
+  # the test's word; the test's own deadline bounds it
+  until [[ -e "$out.go" ]]; do sleep 0.02; done # wait-ok: a stub's poll with no count deadline, for a file the test makes
   [[ "$UNTIE" != ended ]] || wait "$r"
   _as_keeper_untie "$_kt_pid"
   : >"$out.untied"
@@ -67,49 +68,49 @@ kids() {
   return 0
 }
 
-# gone PID... -- every PID ends within 5 s
-gone() {
-  local i p left
-  for ((i = 0; i < 100; i++)); do
-    left=""
-    for p in "$@"; do live "$p" && left+=" $p"; done
-    [[ -z "$left" ]] && return 0
-    sleep 0.05
-  done
-  echo "still running:$left" >&2
-  return 1
+# ended PID... -- no PID runs
+ended() {
+  local p left=""
+  for p in "$@"; do live "$p" && left+=" $p"; done
+  [[ -z "$left" ]] || {
+    echo "still running:$left"
+    return 1
+  }
+}
+
+# gone PID... -- wait until every PID has ended
+gone() { wait_until -m "the processes ended" ended "$@"; }
+
+# watcher_sleeps -- set WSLEEP to the watcher's sleep once it is the sleep (setpriv has
+# set its death signal before the exec, #449: one killed before that outlives the
+# watcher), or to nothing once the watcher has ended without one
+watcher_sleeps() {
+  local c=""
+  WSLEEP="$(kids "$WATCHER" | head -1)"
+  if [[ -n "$WSLEEP" ]]; then
+    { read -r c <"/proc/$WSLEEP/comm"; } 2>/dev/null || :
+    [[ "$c" == sleep ]]
+  else
+    if live "$WATCHER"; then return 1; fi
+  fi
 }
 
 # start_driver [SUP [START]] -- run the caller in the background; sets DRV, ROOT, OTHER,
 # WATCHER, TREE (the root and its two sleeps) and WSLEEP (the watcher's sleep), once each
 # is there.
 start_driver() {
-  local out="$BATS_TEST_TMPDIR/pids" i
-  rm -f "$out"
+  local out="$BATS_TEST_TMPDIR/pids" k1 k2
+  rm -f "$out" "$out.ready"
   ENGINE="$ENGINE" "$D" "$out" "$@" 3>&- &
   DRV=$!
   PIDS+=("$DRV")
-  for ((i = 0; i < 200; i++)); do
-    [[ -s "$out" ]] && break
-    sleep 0.02
-  done
-  read -r ROOT OTHER WATCHER <"$out"
+  wait_until -m "the caller tied the tree" [ -s "$out" ]
+  read -r ROOT OTHER WATCHER k1 k2 <"$out"
   PIDS+=("$ROOT" "$OTHER" "$WATCHER")
-  local -a k=()
-  for ((i = 0; i < 200; i++)); do
-    mapfile -t k < <(kids "$ROOT")
-    ((${#k[@]} == 2)) && break
-    sleep 0.02
-  done
-  TREE=("$ROOT" "${k[@]}")
-  PIDS+=("${k[@]}")
+  TREE=("$ROOT" "$k1" "$k2")
+  PIDS+=("$k1" "$k2")
   WSLEEP=""
-  for ((i = 0; i < 200; i++)); do
-    WSLEEP="$(kids "$WATCHER" | head -1)"
-    [[ -n "$WSLEEP" ]] && break
-    live "$WATCHER" || break
-    sleep 0.02
-  done
+  wait_until -m "the watcher sleeps, or has ended" watcher_sleeps
   [[ -z "$WSLEEP" ]] || PIDS+=("$WSLEEP")
   return 0
 }
@@ -152,13 +153,28 @@ untie() {
 }
 
 # untied -- wait until the caller's untie has returned
-untied() {
-  local i
-  for ((i = 0; i < 200; i++)); do
-    [[ -e "$BATS_TEST_TMPDIR/pids.untied" ]] && break
-    sleep 0.02
-  done
-  [ -e "$BATS_TEST_TMPDIR/pids.untied" ]
+untied() { wait_until -m "the caller untied" [ -e "$BATS_TEST_TMPDIR/pids.untied" ]; }
+
+# stopped -- the watcher is stopped (State T)
+stopped() {
+  local k v
+  while read -r k v; do
+    [[ "$k" == State: ]] && break
+  done <"/proc/$WATCHER/status"
+  [[ "$v" == T* ]]
+}
+
+# held -- the TERM is pending on the stopped watcher, and the caller waits for it
+held() {
+  local k v st="" pnd=""
+  { read -r st <"/proc/$DRV/stat"; } 2>/dev/null || st=""
+  st=${st##*) }
+  while read -r k v; do
+    [[ "$k" == ShdPnd: ]] && pnd=$v && break
+  done <"/proc/$WATCHER/status"
+  # SIGTERM is pending (bit 15), and the caller sleeps: after its kill it blocks only
+  # in a wait (State S, which any kernel shows; /proc/PID/wchan can read 0)
+  (((16#${pnd:-0} & 0x4000) != 0)) && [[ "${st:0:1}" == S ]]
 }
 
 # The untie is a TERM, whose handler ends what is named and still runs. Both tests untie
@@ -195,29 +211,10 @@ untied() {
   UNTIE=running start_driver
   [ -n "$WSLEEP" ]
   kill -STOP "$WATCHER"
-  local i k v pnd="" st="" stopped="" held=""
   # Stopped before the TERM: one that comes first is taken first (the lower number)
-  for ((i = 0; i < 250; i++)); do
-    while read -r k v; do
-      [[ "$k" == State: ]] && break
-    done <"/proc/$WATCHER/status"
-    [[ "$v" == T* ]] && stopped=1 && break
-    sleep 0.02
-  done
-  [ -n "$stopped" ]
+  wait_until -m "the watcher stopped" stopped
   : >"$BATS_TEST_TMPDIR/pids.go"
-  for ((i = 0; i < 250; i++)); do
-    { read -r st <"/proc/$DRV/stat"; } 2>/dev/null || st=""
-    st=${st##*) }
-    while read -r k v; do
-      [[ "$k" == ShdPnd: ]] && pnd=$v && break
-    done <"/proc/$WATCHER/status"
-    # SIGTERM is pending (bit 15), and the caller sleeps: after its kill it blocks only
-    # in a wait (State S, which any kernel shows; /proc/PID/wchan can read 0)
-    (((16#${pnd:-0} & 0x4000) != 0)) && [[ "${st:0:1}" == S ]] && held=1 && break
-    sleep 0.02
-  done
-  [ -n "$held" ]
+  wait_until -m "the TERM held on the watcher, the caller in its wait" held
   [ ! -e "$BATS_TEST_TMPDIR/pids.untied" ]
   live "$ROOT" # killed by nothing yet
   kill -CONT "$WATCHER"

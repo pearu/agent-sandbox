@@ -23,17 +23,21 @@ hook() {
 # model's is) under this test; its pid in W.
 watcher() {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
-  printf '#!/bin/sh\nwhile :; do sleep 1; done\n' >"$BATS_TEST_TMPDIR/bin/inbox-wait"
+  printf '#!/bin/sh\nwhile :; do sleep 1; done\n' >"$BATS_TEST_TMPDIR/bin/inbox-wait" # wait-ok: a process that only has to live
   chmod +x "$BATS_TEST_TMPDIR/bin/inbox-wait"
   "$BATS_TEST_TMPDIR/bin/inbox-wait" 3>&- &
   W=$!
-  local _
-  for _ in $(seq 50); do
-    [ "$(cat "/proc/$W/comm" 2>/dev/null)" = inbox-wait ] && return 0
-    sleep 0.1
-  done
-  return 1
+  wait_until -m "the watcher named inbox-wait" named "$W" inbox-wait
 }
+
+# named PID NAME -- PID's comm is NAME (it has exec'd)
+named() { [ "$(cat "/proc/$1/comm" 2>/dev/null)" = "$2" ]; }
+
+# cmdline_has PID TEXT -- PID's command line, its words joined by spaces, holds TEXT
+cmdline_has() { tr '\0' ' ' <"/proc/$1/cmdline" | grep -qF -- "$2"; }
+
+# stdout_is PID FILE -- PID's stdout is FILE (its redirect is done)
+stdout_is() { [ "/proc/$1/fd/1" -ef "$2" ]; }
 
 # bar COLOUR NAME STATE COLUMNS -- the status line statusline.sh prints for a state
 bar() {
@@ -60,18 +64,22 @@ except OSError as exc:
     print(f"NO-PTY {exc}")
     sys.exit(0)
 holder = subprocess.Popen(["sleep", "30"], stdin=subprocess.DEVNULL, stdout=s, stderr=subprocess.DEVNULL)
-os.close(s)
 try:
     env = dict(os.environ, CLAUDE_PID=str(holder.pid))
     r = subprocess.run(["bash", hook, event, bg, statef], input=stdin, env=env, capture_output=True, timeout=10)
     assert r.returncode == 0 and r.stdout == b"" and r.stderr == b"", r
+    # a sentinel after the hook's end: a pty keeps the order of what is written to it,
+    # so what comes before the sentinel is all the hook wrote
+    end = b"\x00END"
+    os.write(s, end)
+    os.close(s)
     got = b""
-    while select.select([m], [], [], 0.3)[0]:
+    while end not in got and select.select([m], [], [], 30)[0]:  # 30 s: a guard
         chunk = os.read(m, 1024)
         if not chunk:
             break
         got += chunk
-    print(got.hex())
+    print(got.split(end)[0].hex() if end in got else "NO-SENTINEL " + got.hex())
 finally:
     holder.kill()
     holder.wait()
@@ -169,11 +177,9 @@ hex() { printf '%b' "$1" | od -An -tx1 | tr -d ' \n'; }
   # a long reply reads fast (bash's own regex took 13 s on 64 KiB)
   m="$(head -c 1000000 /dev/zero | tr '\0' a)"
   printf '{"last_assistant_message":"%s?","background_tasks":[]}' "$m" >"$BATS_TEST_TMPDIR/long.json"
-  local t0=$SECONDS
-  CLAUDE_PID=$$ run bash "$P/state-hook.sh" Stop off "$S" <"$BATS_TEST_TMPDIR/long.json"
+  CLAUDE_PID=$$ within 5 run bash "$P/state-hook.sh" Stop off "$S" <"$BATS_TEST_TMPDIR/long.json"
   [ "$status" -eq 0 ]
   [ "$(cat "$S")" = "asks you" ]
-  ((SECONDS - t0 < 5))
 }
 
 @test "state-hook.sh: without last_assistant_message, Stop reads the last assistant text in the transcript's tail" {
@@ -214,7 +220,7 @@ hex() { printf '%b' "$1" | od -An -tx1 | tr -d ' \n'; }
   [ "$(cat "$S")" = "asks you" ]
   # another session's watcher -- one that is not Claude Code's descendant -- does not count
   local other
-  sleep 30 3>&- &
+  sleep 30 3>&- & # wait-ok: a process that only has to live
   other=$!
   CLAUDE_PID=$other run bash "$P/state-hook.sh" Stop off "$S" <<<'{}'
   kill "$other"
@@ -237,7 +243,7 @@ tasks() {
 # the entries a live Stop input carried (2.1.300): the roles model's watcher, and a
 # command the session ran in the background
 WT='{"id":"b01uoyluy","type":"shell","status":"running","description":"Arm inbox watcher for planner-1","command":".asb/bin/inbox-wait -a .asb/coord/planner-1/alive .asb/coord/to/planner-1.md"}'
-ST='{"id":"bsy1vrv0j","type":"shell","status":"running","description":"Sleep 90 seconds in background","command":"sleep 90"}'
+ST='{"id":"bsy1vrv0j","type":"shell","status":"running","description":"Sleep 90 seconds in background","command":"sleep 90"}' # wait-ok: not a wait, a command named in the hook's input
 
 @test "state-hook.sh: a background command of the session's own other than the watcher makes Stop say running, from background_tasks" {
   watcher
@@ -273,7 +279,7 @@ ST='{"id":"bsy1vrv0j","type":"shell","status":"running","description":"Sleep 90 
   # the field's name in the reply is not the field; an array that never ends is no answer
   hook Stop off '{"last_assistant_message":"\"background_tasks\":[{}]"}'
   [ "$(cat "$S")" = idle ]
-  hook Stop off '{"background_tasks":[{"command":"sleep 9"}'
+  hook Stop off '{"background_tasks":[{"command":"sleep 9"}' # wait-ok: not a wait, a command named in the hook's input
   [ "$(cat "$S")" = idle ]
   # SessionStart is unchanged
   hook SessionStart off "$(tasks "$ST")"
@@ -284,8 +290,9 @@ ST='{"id":"bsy1vrv0j","type":"shell","status":"running","description":"Sleep 90 
   # Claude Code runs a Bash call as `bash -c '... eval '\''CMD'\'' < /dev/null && pwd -P >| F'`
   # (measured, 2.1.300); CLAUDE_PID is this shell, whose child the wrapper is
   local me=$BASHPID x
-  bash -c "true && eval 'sleep 30' < /dev/null && pwd -P >| /dev/null" 3>&- &
+  bash -c "true && eval 'sleep 30' < /dev/null && pwd -P >| /dev/null" 3>&- & # wait-ok: a process that only has to live
   x=$!
+  wait_until -m "the wrapper exec'd" cmdline_has "$x" "true && eval '"
   CLAUDE_PID=$me run bash "$P/state-hook.sh" Stop off "$S" <<<'{"last_assistant_message":"ok"}'
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -295,7 +302,7 @@ ST='{"id":"bsy1vrv0j","type":"shell","status":"running","description":"Sleep 90 
   [ "$(cat "$S")" = idle ]
   # not Claude Code's child, or no CLAUDE_PID: nothing
   local other
-  sleep 30 3>&- &
+  sleep 30 3>&- & # wait-ok: a process that only has to live
   other=$!
   CLAUDE_PID=$other run bash "$P/state-hook.sh" Stop off "$S" <<<'{}'
   kill "$other"
@@ -305,12 +312,14 @@ ST='{"id":"bsy1vrv0j","type":"shell","status":"running","description":"Sleep 90 
   kill "$x"
   wait "$x" 2>/dev/null || true
   # the watcher's own wrapper is the watcher; a bash that is not a -c wrapper is not one
-  bash -c "true && eval 'sleep 30; : inbox-wait' < /dev/null && pwd -P >| /dev/null" 3>&- &
+  bash -c "true && eval 'sleep 30; : inbox-wait' < /dev/null && pwd -P >| /dev/null" 3>&- & # wait-ok: a process that only has to live
   x=$!
-  printf 'sleep 30\n' >"$BATS_TEST_TMPDIR/s.sh"
+  printf 'sleep 30\n' >"$BATS_TEST_TMPDIR/s.sh" # wait-ok: a process that only has to live
   bash "$BATS_TEST_TMPDIR/s.sh" 3>&- &
   local y=$!
-  sleep 0.2
+  # both exec'd: a fork not yet exec'd is not counted either, which would pass vacuously
+  wait_until -m "the watcher's wrapper exec'd" cmdline_has "$x" "inbox-wait"
+  wait_until -m "bash s.sh exec'd" cmdline_has "$y" "$BATS_TEST_TMPDIR/s.sh"
   CLAUDE_PID=$me run bash "$P/state-hook.sh" Stop off "$S" <<<'{}'
   kill "$x" "$y"
   wait "$x" "$y" 2>/dev/null || true
@@ -595,8 +604,9 @@ sbar() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   local f="$BATS_TEST_TMPDIR/out" pid
-  sleep 30 >"$f" 3>&- &
+  sleep 30 >"$f" 3>&- & # wait-ok: a process that only has to live
   pid=$!
+  wait_until -m "its stdout redirected to the file" stdout_is "$pid" "$f"
   run env CLAUDE_PID="$pid" bash "$P/state-hook.sh" UserPromptSubmit on "$S" </dev/null
   kill "$pid"
   [ "$status" -eq 0 ]

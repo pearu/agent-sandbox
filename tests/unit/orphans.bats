@@ -30,21 +30,33 @@ teardown() {
   return 0
 }
 
+# cmdline PID -- PID's arguments, each followed by a space
+cmdline() { tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null; }
+
+# is_payload PID -- PID has exec'd as a keeper payload
+is_payload() { [[ "$(cmdline "$1")" == "agent-sandbox-keeper 300 " ]]; }
+
+# is_tie PID -- PID has exec'd as the watcher's stand-in
+is_tie() { [[ "$(cmdline "$1")" == *" agent-sandbox-tie 1 2 3 " ]]; }
+
+# ended PID... -- no PID is there to signal
+ended() {
+  local p
+  for p in "$@"; do
+    if kill -0 "$p" 2>/dev/null; then return 1; fi
+  done
+}
+
 # an orphaned keeper payload: started through a parent that exits at once, so it is
 # reparented, as one is when whatever launched it was killed
 orphan_keeper() {
   local f="$BATS_TEST_TMPDIR/kid"
   (
-    setsid bash -c 'exec -a agent-sandbox-keeper sleep 300' </dev/null >/dev/null 2>&1 &
+    setsid bash -c 'exec -a agent-sandbox-keeper sleep 300' </dev/null >/dev/null 2>&1 & # wait-ok: a process that only has to live
     echo $! >"$f"
   )
   KID="$(cat "$f")"
-  local i
-  for ((i = 0; i < 100; i++)); do
-    [[ "$(tr '\0' ' ' <"/proc/$KID/cmdline" 2>/dev/null)" == "agent-sandbox-keeper 300 " ]] && return 0
-    sleep 0.02
-  done
-  return 1
+  wait_until -m "the payload exec'd" is_payload "$KID"
 }
 
 @test "an orphaned keeper payload is listed, and left running without --kill" {
@@ -60,22 +72,15 @@ orphan_keeper() {
   run "$O" --kill
   [ "$status" -eq 0 ]
   [[ "$output" == *"pid $KID: keeper payload"*"killed"* ]]
-  local i
-  for ((i = 0; i < 100; i++)); do
-    kill -0 "$KID" 2>/dev/null || break
-    sleep 0.02
-  done
+  wait_until -m "the payload ended" ended "$KID"
   run ! kill -0 "$KID"
 }
 
 @test "a keeper payload that still has its parent is not an orphan" {
-  bash -c 'exec -a agent-sandbox-keeper sleep 300' &
+  bash -c 'exec -a agent-sandbox-keeper sleep 300' & # wait-ok: a process that only has to live
   LIVE=$!
-  local i
-  for ((i = 0; i < 100; i++)); do
-    [[ "$(tr '\0' ' ' <"/proc/$LIVE/cmdline" 2>/dev/null)" == "agent-sandbox-keeper 300 " ]] && break
-    sleep 0.02
-  done
+  # a payload, so that its absence from the list is the parent's doing
+  wait_until -m "the payload exec'd" is_payload "$LIVE"
   run "$O"
   [ "$status" -eq 0 ]
   [[ "$output" != *"pid $LIVE:"* ]]
@@ -90,26 +95,26 @@ orphan_keeper() {
 # that starts a keeper payload and waits, as pasta waits for bwrap.
 fake_pasta() {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
-  printf '#!/bin/bash\nbash -c "exec -a agent-sandbox-keeper sleep 300; :" &\nwait\n' >"$BATS_TEST_TMPDIR/bin/pasta"
+  printf '#!/bin/bash\nbash -c "exec -a agent-sandbox-keeper sleep 300; :" &\nwait\n' >"$BATS_TEST_TMPDIR/bin/pasta" # wait-ok: a process that only has to live
   chmod +x "$BATS_TEST_TMPDIR/bin/pasta"
 }
 
-# payload_below PID -- set KID to PID's child that is a keeper payload, once it is there
-payload_below() {
-  local i c f
+# has_payload PID -- set KID to PID's child that is a keeper payload, if there is one
+has_payload() {
+  local c f
   local -a k
-  for ((i = 0; i < 100; i++)); do
-    for f in /proc/"$1"/task/*/children; do
-      k=()
-      { read -r -a k <"$f"; } 2>/dev/null || :
-      for c in ${k[@]+"${k[@]}"}; do
-        [[ "$(tr '\0' ' ' <"/proc/$c/cmdline" 2>/dev/null)" == "agent-sandbox-keeper 300 " ]] && KID="$c" && return 0
-      done
+  for f in /proc/"$1"/task/*/children; do
+    k=()
+    { read -r -a k <"$f"; } 2>/dev/null || :
+    for c in ${k[@]+"${k[@]}"}; do
+      is_payload "$c" && KID="$c" && return 0
     done
-    sleep 0.02
   done
   return 1
 }
+
+# payload_below PID -- set KID to PID's child that is a keeper payload, once it is there
+payload_below() { wait_until -m "a keeper payload below $1" has_payload "$1"; }
 
 # orphan_strict -- a strict keeper whose supervisor is gone: the pasta reparented, the
 # payload below it still its child. Sets PASTA and KID.
@@ -138,11 +143,7 @@ orphan_strict() {
   run "$O" --kill
   [ "$status" -eq 0 ]
   [[ "$output" == *"pid $KID: strict keeper payload"*"killed"* ]]
-  local i
-  for ((i = 0; i < 100; i++)); do
-    kill -0 "$PASTA" 2>/dev/null || kill -0 "$KID" 2>/dev/null || break
-    sleep 0.02
-  done
+  wait_until -m "the pasta and the payload ended" ended "$PASTA" "$KID"
   run ! kill -0 "$PASTA"
   run ! kill -0 "$KID"
 }
@@ -158,28 +159,24 @@ orphan_strict() {
 }
 
 @test "a strict keeper's watcher whose supervisor is gone is listed, and --kill ends it; one with its parent is not" {
-  local f="$BATS_TEST_TMPDIR/tie.pid" i
+  local f="$BATS_TEST_TMPDIR/tie.pid"
   (
-    setsid bash -c 'sleep 300; :' agent-sandbox-tie 1 2 3 </dev/null >/dev/null 2>&1 &
+    setsid bash -c 'sleep 300; :' agent-sandbox-tie 1 2 3 </dev/null >/dev/null 2>&1 & # wait-ok: a process that only has to live
     echo $! >"$f"
   )
   TIE="$(cat "$f")"
-  bash -c 'sleep 300; :' agent-sandbox-tie 1 2 3 3>&- &
+  bash -c 'sleep 300; :' agent-sandbox-tie 1 2 3 3>&- & # wait-ok: a process that only has to live
   LIVE=$!
-  for ((i = 0; i < 100; i++)); do
-    [[ "$(tr '\0' ' ' <"/proc/$TIE/cmdline" 2>/dev/null)" == *" agent-sandbox-tie 1 2 3 " ]] && break
-    sleep 0.02
-  done
+  wait_until -m "the orphaned stand-in exec'd" is_tie "$TIE"
+  # the one with its parent too, so that its absence from the list is the parent's doing
+  wait_until -m "the stand-in with its parent exec'd" is_tie "$LIVE"
   run "$O"
   [ "$status" -eq 0 ]
   [[ "$output" == *"pid $TIE: strict keeper's watcher, its supervisor gone"* ]]
   [[ "$output" != *"pid $LIVE:"* ]]
   run "$O" --kill
   [[ "$output" == *"pid $TIE: strict keeper's watcher"*"killed"* ]]
-  for ((i = 0; i < 100; i++)); do
-    kill -0 "$TIE" 2>/dev/null || break
-    sleep 0.02
-  done
+  wait_until -m "the watcher's stand-in ended" ended "$TIE"
   run ! kill -0 "$TIE"
   kill -0 "$LIVE"
 }
