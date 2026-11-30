@@ -305,6 +305,41 @@ keeper_said() { awk -v p="agent-sandbox: keeper: $1 (" 'index($0, p) == 1 {f = 1
   release a
 }
 
+# seccomp_install -- install.sh's seccomp step alone (AGENT_SANDBOX_INSTALL_STEP=seccomp),
+# for real, in this test's home, with the proxy environment's python as the test made it
+seccomp_install() {
+  run env -i HOME="$IHOME" PATH="/usr/bin:/bin" AGENT_SANDBOX_INSTALL_STEP=seccomp "$REPO_ROOT/install.sh"
+}
+
+@test "a failed seccomp compile keeps the filter: a join into a running keeper still runs, under it" {
+  # The keeper hands every join the filter's path, and the join opens it then: a compile
+  # that removed the filter cut the running sandbox off from new joins.
+  python3 -c 'import pyseccomp' 2>/dev/null || skip "pyseccomp not installed"
+  local st="$IHOME/.local/share/agent-sandbox" bpf
+  bpf="$st/seccomp/$(uname -m).bpf"
+  mkdir -p "$st/proxy-env/bin"
+  printf '#!/bin/sh\nexit 0\n' >"$st/proxy-env/bin/pip"
+  # the proxy environment's python: this one, with pyseccomp (installing it does nothing)
+  printf '#!/bin/sh\n[ "$1" = -m ] && exit 0\nexec %q "$@"\n' "$(command -v python3)" >"$st/proxy-env/bin/python"
+  chmod +x "$st/proxy-env/bin/pip" "$st/proxy-env/bin/python"
+  seccomp_install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[ok] compiled $bpf"* ]]
+  bg_sandboxed a "${BASE[@]}" AGENT_SANDBOX_SECCOMP=on -- --profile probe --exec sh -c "$(hold a)"
+  grep -q '^Seccomp:[[:space:]]*2$' "/proc/$(keeper_payload)/status"
+  # now the compile fails, as without pyseccomp
+  printf '#!/bin/sh\n[ "$1" = -m ] && exit 0\necho "ModuleNotFoundError: No module named pyseccomp" >&2\nexit 1\n' >"$st/proxy-env/bin/python"
+  seccomp_install
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"The previous one, $bpf of "*", is kept"* ]]
+  # and a join still runs its command, under the filter (=on: no filter refuses)
+  run_sandboxed "${BASE[@]}" AGENT_SANDBOX_SECCOMP=on -- --profile probe --exec sh -c 'grep "^Seccomp:" /proc/self/status >seccomp.b; unshare -U true 2>/dev/null && echo yes >unshare.b || echo no >unshare.b'
+  [ "$status" -eq 0 ]
+  grep -q '^Seccomp:[[:space:]]*2$' "$IWORK/seccomp.b"
+  [ "$(cat "$IWORK/unshare.b")" = no ]
+  release a
+}
+
 @test "a join's environment is the keeper's, except the terminal it came from" {
   bg_sandboxed a "${BASE[@]}" AGENT_SANDBOX_FORWARD=MINE MINE=from-keeper -- --profile probe --exec sh -c "$(hold a)"
   local t

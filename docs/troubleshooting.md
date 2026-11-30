@@ -278,6 +278,9 @@ The filter is compiled per machine by `install.sh` into
 `install.sh`. It needs `libseccomp2` (present on any Ubuntu) and installs
 `pyseccomp` into the proxy's private Python environment; if that step reported
 "seccomp filter NOT compiled", read `~/.local/share/agent-sandbox/seccomp/gen.log`.
+A failed compile keeps a filter an earlier run compiled ("the new seccomp filter was NOT
+compiled ... The previous one ... is kept"), so this message means none was ever
+compiled on this machine, or it was removed.
 The filter is on by default, so a launch says this and continues without it,
 warning each time. `AGENT_SANDBOX_SECCOMP=on` turns the same situation into a
 refusal, which is what you want in a script that must not run unfiltered; and
