@@ -1652,11 +1652,20 @@ names are gone; there are no aliases for removed names before 1.0.
   running sandbox's keeper hands that path to every join, so a role's second terminal,
   `--status` and the Supervisor's work in a pane all failed until the next good compile.
   Now the filter is compiled into a temporary file beside it and renamed over it only on
-  success, so a launch or a join reads the old filter or the new one, whole, never part
-  of one. A failed compile keeps the previous filter, and the step says so, with its
-  date: new launches and joins go on using it, and re-running `install.sh` retries.
-  With no previous filter the step says, as before, that sessions warn and run without
-  one.
+  success, so a launch reads the old filter or the new one, whole, never part of one. A
+  failed compile keeps the previous filter, and the step says so, with its date: new
+  launches go on using it, and re-running `install.sh` retries. With no previous filter
+  the step says, as before, that sessions warn and run without one.
+- **A running sandbox keeps the seccomp filter it was launched with.** Its keeper
+  recorded the installed filter's path, and each join opened that file when it ran, so
+  what a join got was whatever `install.sh` had last left there: a failed run that
+  removed it failed every join into a running sandbox, and a successful one (a newer
+  libseccomp, a new kernel, a changed profile) put new joins under another filter than
+  the processes already inside. Now the keeper copies the installed filter into its own
+  directory (`<sandbox>/keeper/seccomp.bpf`) at its start, before bwrap runs; bwrap's
+  fd 10, the strict wrapper's and every join read that copy, and it goes with the
+  keeper. An `install.sh` run applies to new launches only. A copy that cannot be taken
+  refuses the launch, saying so. The launch's line still names the installed filter.
 - **Claude Code's `/doctor` and `/usage` reported a broken install inside a sandbox.**
   They said "install method is 'not set'" and, twice, "claude command at
   ~/.local/bin/claude missing or broken": checks of a native install under `~/.local`,

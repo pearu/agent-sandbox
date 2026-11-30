@@ -312,8 +312,8 @@ seccomp_install() {
 }
 
 @test "a failed seccomp compile keeps the filter: a join into a running keeper still runs, under it" {
-  # The keeper hands every join the filter's path, and the join opens it then: a compile
-  # that removed the filter cut the running sandbox off from new joins.
+  # A compile that removed the filter cut the running sandbox off from new joins while
+  # each join opened the installed file; a join now reads the keeper's own copy (below).
   python3 -c 'import pyseccomp' 2>/dev/null || skip "pyseccomp not installed"
   local st="$IHOME/.local/share/agent-sandbox" bpf
   bpf="$st/seccomp/$(uname -m).bpf"
@@ -337,6 +337,43 @@ seccomp_install() {
   [ "$status" -eq 0 ]
   grep -q '^Seccomp:[[:space:]]*2$' "$IWORK/seccomp.b"
   [ "$(cat "$IWORK/unshare.b")" = no ]
+  release a
+}
+
+# ran_filtered -- the join just run (filtered_join) ran its command under the filter: its
+# Seccomp mode is 2 and a new user namespace is refused
+filtered_join=(--profile probe --exec sh -c 'grep "^Seccomp:" /proc/self/status >seccomp.b; unshare -U true 2>/dev/null && echo yes >unshare.b || echo no >unshare.b')
+ran_filtered() {
+  grep -q '^Seccomp:[[:space:]]*2$' "$IWORK/seccomp.b"
+  [ "$(cat "$IWORK/unshare.b")" = no ]
+  rm -f "$IWORK/seccomp.b" "$IWORK/unshare.b"
+}
+
+@test "a running sandbox keeps the filter it was launched with: with the installed one removed, then replaced, a join runs under it" {
+  # The keeper copies the installed filter at its start, and every join reads that copy:
+  # no install.sh run, failed or successful, changes what a running sandbox's joins get.
+  python3 -c 'import pyseccomp' 2>/dev/null || skip "pyseccomp not importable"
+  local sc="$I/seccomp" bpf
+  bpf="$sc/$(uname -m).bpf"
+  mkdir -p "$sc"
+  python3 "$REPO_ROOT/components/seccomp/gen-seccomp.py" "$REPO_ROOT/components/seccomp/moby-default.json" \
+    "$(uname -m)" "$bpf"
+  cp "$bpf" "$I/launched.bpf"
+  local -a base=("${BASE[@]}" AGENT_SANDBOX_SECCOMP=on AGENT_SANDBOX_SECCOMP_DIR="$sc")
+  bg_sandboxed a "${base[@]}" -- --profile probe --exec sh -c "$(hold a)"
+  grep -q '^Seccomp:[[:space:]]*2$' "/proc/$(keeper_payload)/status"
+  # removed, as a failed compile did before T54
+  rm -f "$bpf"
+  run_sandboxed "${base[@]}" -- "${filtered_join[@]}"
+  [ "$status" -eq 0 ]
+  ran_filtered
+  # replaced, by bytes no kernel takes as a filter
+  printf 'not-a-filter' >"$bpf"
+  run_sandboxed "${base[@]}" -- "${filtered_join[@]}"
+  [ "$status" -eq 0 ]
+  ran_filtered
+  # what the joins applied: the keeper's copy, the launch's bytes
+  cmp "$I/launched.bpf" "$SB/keeper/seccomp.bpf"
   release a
 }
 

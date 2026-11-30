@@ -27,12 +27,22 @@ committed; the blob always matches the libseccomp that will interpret it.
 Regenerate by re-running `install.sh`.
 
 The generator writes a temporary file beside the filter, `.<arch>.bpf.XXXXXX`, which
-`install.sh` renames over `<arch>.bpf` only when the compile succeeded: a launch, or a
-join into a running sandbox (it opens the filter by its path), reads the old filter or
-the new one, whole. A failed compile keeps the previous filter and says so, with its
-date, and new launches go on using it; `seccomp/gen.log` says why it failed, and
-re-running `install.sh` retries. Only with no previous filter do sessions warn and run
+`install.sh` renames over `<arch>.bpf` only when the compile succeeded: a launch reads
+the old filter or the new one, whole. A failed compile keeps the previous filter and says
+so, with its date, and new launches go on using it; `seccomp/gen.log` says why it failed,
+and re-running `install.sh` retries. Only with no previous filter do sessions warn and run
 without one.
+
+A running sandbox keeps the filter it was launched with. Its keeper copies `<arch>.bpf`
+into its own directory,
+`~/.local/state/agent-sandbox/<profile>/<project slug>/<role>/keeper/seccomp.bpf`, once, at
+its start and before bwrap runs; bwrap reads that copy, and so does every join into the
+sandbox (a second terminal, `--status`, a role's work in a pane). A re-run of
+`install.sh`, failed or successful, applies to new launches only: to put a running role
+on a new filter, end it (`asb --role ROLE --shutdown`) and launch it again. A copy that
+cannot be taken refuses the launch, and the copy goes with the keeper. The keeper's
+directory is bound into no sandbox, except under `--preset native`, which binds the
+host's `$HOME` whole: there the copy is inside and writable, as the installed filter is.
 
 To inspect by hand from the dev env:
 

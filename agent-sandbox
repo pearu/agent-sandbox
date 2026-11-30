@@ -3776,7 +3776,8 @@ _as_connect_placeholder() {
 #   <sandbox>/keeper/policy     what the keeper was started with (_as_keeper_policy)
 #   <sandbox>/keeper/dotfile    the approved dot-file's hash then, or -
 #   <sandbox>/keeper/session    its session directory
-#   <sandbox>/keeper/seccomp    its syscall filter file, or empty
+#   <sandbox>/keeper/seccomp    its syscall filter file, seccomp.bpf, or empty
+#   <sandbox>/keeper/seccomp.bpf  its own copy of the installed filter, taken at its start
 #   <sandbox>/keeper/ca         the system CA bundle's path and SHA-256 as the proxy
 #                               modes bound it (_as_ca_bind), absent otherwise
 #   <sandbox>/keeper/joined/N   one per join: the joining engine's PID and start time
@@ -4789,6 +4790,15 @@ _as_keeper_start() {
   printf '%s\n' "${_session_dir:-}" >"$kd/session"
   # A proxy of its own (#335): its port, for --status.
   [[ -z "${_own_proxy:-}" ]] || printf '%s\n' "$_proxy_port" >"$kd/own-proxy"
+  # Its own copy of the syscall filter, the one _seccomp_bpf names (in $kd: see the
+  # seccomp section of agent_sandbox): taken here, once, before the exec, so bwrap's fd 10
+  # and every join read it, and no install.sh run changes it. One that cannot be taken
+  # refuses the launch: never a sandbox without the filter it was asked to have.
+  if [[ -n "${_seccomp_bpf:-}" ]] && ! cp -- "$_seccomp_src" "$_seccomp_bpf"; then
+    _as_msg "role '${_role:-default}': could not copy the seccomp filter $_seccomp_src to $_seccomp_bpf; refusing to launch"
+    rm -rf -- "$kd"
+    return 1
+  fi
   printf '%s\n' "${_seccomp_bpf:-}" >"$kd/seccomp"
   [[ -z "${_ca_record:-}" ]] || printf '%s\n' "$_ca_record" >"$kd/ca"
   # The join-scoped paths, for each join to make its own stores for.
@@ -22957,7 +22967,7 @@ agent_sandbox() (
   # ----- per-session state: SSH agent, --allow include -----
   # Both run on the HOST, before the sandbox exists. See docs/ssh.md and
   # docs/network.md.
-  local _ssh_agent_pid="" _proxy_auth="" _seccomp_bpf=""
+  local _ssh_agent_pid="" _proxy_auth="" _seccomp_bpf="" _seccomp_src=""
   local -a _ssh_endpoints=()
   # In strict mode --ssh opens a firewall pinhole to each NAMED host (resolved
   # and pinned below); --ssh-unrestricted has no host to pin, so refuse it here,
@@ -23012,6 +23022,13 @@ agent_sandbox() (
   # profile as for a container with no capabilities; components/seccomp/README.md),
   # compiled by install.sh for this machine into $(_as_seccomp_dir). bwrap reads it
   # from fd 10, which _as_launch / the strict wrapper open at exec time.
+  # THE SANDBOX RUNS ON ITS OWN COPY. The keeper copies the installed filter into its
+  # directory once, before the exec (_as_keeper_start), and _seccomp_bpf names that
+  # copy: bwrap's fd 10, the strict wrapper's and the keeper's record, which every join
+  # hands join.py, all read the same bytes, the ones the sandbox was launched with. An
+  # install.sh run, failed or successful, changes what new launches get, never what a
+  # running sandbox's joins get. The keeper's directory is under the state directory,
+  # bound into no sandbox but native's, whose $HOME is the host's whole.
   # The value says on or off, never which profile: there is one, and if a second
   # ever ships it can be named by a value that is not a boolean. It deliberately
   # does not spell the state as `default`, which would say nothing about whether
@@ -23025,9 +23042,10 @@ agent_sandbox() (
       local _sc_cand
       _sc_cand="$(_as_one "$(_as_seccomp_dir)/$(uname -m).bpf")"
       if [[ -r "$_sc_cand" ]]; then
-        _seccomp_bpf="$_sc_cand"
+        _seccomp_src="$_sc_cand"
+        _seccomp_bpf="$_keeper_sb/keeper/seccomp.bpf"
         args+=(--seccomp 10)
-        _as_info "seccomp: default-deny syscall filter on ($_seccomp_bpf)"
+        _as_info "seccomp: default-deny syscall filter on ($_seccomp_src)"
       elif [[ -n "${_knob_seccomp:-}" ]]; then
         # Asked for explicitly and not available: refuse, rather than run
         # something weaker than what was requested.

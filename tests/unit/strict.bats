@@ -298,6 +298,7 @@ set +x
 : >"${BWRAP_DUMP:?}"
 for a in "$@"; do printf '%s\n' "$a" >>"$BWRAP_DUMP"; done
 readlink /proc/self/fd/10 >"$BWRAP_DUMP.fd10" 2>/dev/null || echo "(no fd 10)" >"$BWRAP_DUMP.fd10"
+cat <&10 >"$BWRAP_DUMP.fd10.bytes" 2>/dev/null || :
 . "${0%/*}/keeper-tail"
 S
   chmod +x "$H/bin/pasta" "$H/bin/ip" "$H/bin/bwrap"
@@ -308,8 +309,12 @@ S
   [ "$status" -eq 0 ]
   local -a ARGV
   mapfile -t ARGV <"$H/argv"
-  argv_has --seccomp 10                                      # the flag reached bwrap through pasta
-  [ "$(cat "$H/argv.fd10")" = "$H/seccomp/$(uname -m).bpf" ] # and the wrapper opened the filter on fd 10
+  argv_has --seccomp 10 # the flag reached bwrap through pasta
+  # and the wrapper opened the filter on fd 10: the keeper's copy of it (seccomp.bats)
+  local proj
+  proj="$(cd "$H/proj" && pwd -P)"
+  [ "$(cat "$H/argv.fd10")" = "$H/home/.local/state/agent-sandbox/claude/${proj//[^A-Za-z0-9-]/-}/default/keeper/seccomp.bpf" ]
+  [ "$(cat "$H/argv.fd10.bytes")" = not-a-real-bpf ]
 }
 
 @test "strict: the nft rule and the proxy URL carry the proxy's port: 8888, install.sh's recorded one, the knob's (#335)" {
