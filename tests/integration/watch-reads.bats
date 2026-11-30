@@ -18,11 +18,7 @@ setup() {
 start_watch() {
   python3 "$W" "$T" >"$OUT" 2>"$BATS_TEST_TMPDIR/err" &
   WPID=$!
-  for _ in $(seq 1 200); do
-    grep -q '^READY' "$OUT" && return 0
-    sleep 0.05
-  done
-  return 1
+  wait_until -m "the watch's READY" grep -q '^READY' "$OUT"
 }
 
 stop_watch() {
@@ -38,7 +34,8 @@ reported() { tail -n +2 "$OUT"; }
   start_watch
   bwrap --ro-bind / / --bind "$T" "$T" --dev /dev --proc /proc --unshare-all \
     --chdir "$T" /bin/cat rw-file >/dev/null
-  sleep 0.3
+  # the read's events are queued before bwrap returns, and the watch drains its queue
+  # after the signal
   stop_watch
   grep -qxF "$T/rw-file" <(reported)
   run ! grep -qxF "$T/untouched" <(reported)
@@ -50,7 +47,6 @@ reported() { tail -n +2 "$OUT"; }
   start_watch
   bwrap --ro-bind / / --ro-bind "$T" "$T" --dev /dev --proc /proc --unshare-all \
     --chdir "$T" /bin/cat ro-file >/dev/null
-  sleep 0.3
   stop_watch
   grep -qxF "$T/ro-file" <(reported)
 }

@@ -18,7 +18,10 @@ PROBE
 }
 
 # on_pty PYTHON-BODY -- run the engine's --exec on a pty; the body drives it. It gets
-# `fd`, `pid`, `read_until(marker)` and `out()` in scope, and prints what it measured.
+# `fd`, `pid`, `read_until(marker[, limit][, count])` (until the count-th marker, by the
+# clock: limit s times the harness's factor), `out()`, `release()` (creates `release` in
+# the command's directory, which a command held until it ends on) and `quiet_for(secs)`
+# (the helper's quiet period, scaled the same) in scope, and prints what it measured.
 on_pty() {
   cat >"$I/drive.py" <<EOF
 import os, pty, select, signal, struct, sys, termios, fcntl, time
@@ -32,10 +35,11 @@ if pid == 0:
     os.chdir("$IWORK")
     os.execve(argv[0], argv, env)
 buf = b""
-def read_until(marker, limit=30):
+factor = $(scaled 1)  # AGENT_SANDBOX_TEST_WAIT_FACTOR, as the helpers read it
+def read_until(marker, limit=30, count=1):
     global buf
     t0 = time.time()
-    while marker.encode() not in buf and time.time() - t0 < limit:
+    while buf.count(marker.encode()) < count and time.time() - t0 < limit * factor:
         r, _, _ = select.select([fd], [], [], 0.1)
         if r:
             try:
@@ -45,20 +49,27 @@ def read_until(marker, limit=30):
             if not c:
                 return False
             buf += c
-    return marker.encode() in buf
+    return buf.count(marker.encode()) >= count
 def out():
     return buf.decode(errors="replace")
+def release():
+    open(os.path.join("$IWORK", "release"), "w").close()
+def quiet_for(secs):
+    time.sleep(secs * factor)
 $(cat)
 os.waitpid(pid, 0)
 EOF
-  run timeout 90 python3 "$I/drive.py" "$@"
+  run timeout "$(scaled 90)" python3 "$I/drive.py" "$@"
 }
 
 @test "a resize of the terminal reaches the joined command as SIGWINCH" {
-  on_pty sh -c "trap 'echo GOT-WINCH' WINCH; echo READY; i=0; while [ \$i -lt 40 ]; do sleep 0.1; i=\$((i+1)); done; echo END" <<'PY'
+  # READY comes after the trap is set, from a process already in the terminal's foreground
+  # group; the command holds until the driver has seen its GOT-WINCH (or given up on it)
+  on_pty sh -c "trap 'echo GOT-WINCH' WINCH; echo READY; until [ -e release ]; do sleep 0.05; done; echo END" <<'PY' # wait-ok: a process that only has to live
 read_until("READY")
-time.sleep(0.3)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+read_until("GOT-WINCH")
+release()
 read_until("END")
 print("winch" if "GOT-WINCH" in out() else "no-winch")
 PY
@@ -68,11 +79,10 @@ PY
 
 @test "an interactive shell under --exec has job control" {
   on_pty env "PS1=PROMPT$ " bash --norc --noprofile -i <<'PY'
-for line in ("sleep 2 &\n", "jobs\n", "exit\n"):
-    read_until("PROMPT$ ")
+for k, line in enumerate(("sleep 2 &\n", "jobs\n", "exit\n")):  # wait-ok: a process that only has to live
+    read_until("PROMPT$ ", count=k + 1)  # the line's own prompt: the one after the last line's
     os.write(fd, line.encode())
-    time.sleep(0.2)
-read_until("NEVER", limit=5)
+read_until("NEVER")  # to EOF, the shell's end: its job-control warnings come before its first prompt
 print("no-job-control" if ("no job control" in out() or "cannot set terminal process group" in out()) else "job-control")
 PY
   [ "$status" -eq 0 ]
@@ -80,10 +90,14 @@ PY
 }
 
 @test "one Ctrl-C at the terminal is one SIGINT to the joined command" {
-  on_pty sh -c "n=0; trap 'n=\$((n+1))' INT; echo READY; i=0; while [ \$i -lt 30 ]; do sleep 0.1; i=\$((i+1)); done; echo END-\$n" <<'PY'
+  on_pty sh -c "n=0; trap 'n=\$((n+1)); echo GOT-INT' INT; echo READY; until [ -e release ]; do sleep 0.05; done; echo END-\$n" <<'PY' # wait-ok: a process that only has to live
 read_until("READY")
-time.sleep(0.3)
 os.write(fd, b"\x03")
+read_until("GOT-INT")
+# A duplicate SIGINT has no event of its own: a counted fallback, a quiet period after
+# the first one for a second to show.
+quiet_for(1)
+release()
 read_until("END-")
 import re
 m = re.search(r"END-(\d+)", out())  # the terminal echoes ^C right before it

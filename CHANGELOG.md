@@ -174,6 +174,20 @@ names are gone; there are no aliases for removed names before 1.0.
     `sleep` with a number, or a count-poll loop, unless its line says why
     (`# wait-ok: REASON`).
 
+- **The keeper's log says what its supervisor decided (#502).** `<sandbox>/keeper.log`
+  has one line per decision, each with what ended its last wait (`woken by USR1`, `its
+  5 s turn ran out`, `its grace ran out`), never one per turn:
+  - `agent-sandbox: keeper: 1 joined: staying (woken by USR1)`;
+  - `agent-sandbox: keeper: idle: ending in 2 s unless something joins (...)`;
+  - `agent-sandbox: keeper: a join came during the grace: staying (...)`;
+  - `agent-sandbox: keeper: nothing joined: held by a daemon (...)`, once per hold;
+  - `agent-sandbox: keeper: ending: nothing joined (...)`, or `ending: --shutdown`,
+    `ending: nothing joined, and it was told to stop`, `ending: the sandbox ended from
+    inside`.
+
+  A user learns why a keeper stayed or went, and the tests wait for these lines
+  instead of for a time.
+
 - **A role's first launch no longer stops at Claude Code's workspace-trust prompt (#448).**
   Each role keeps its own config file, so the prompt ("Is this a project you created or
   one you trust?") came once per role and per project, asking for a consent already

@@ -53,6 +53,9 @@ link_refused() {
   }
 }
 
+# in_or_ended FILE PID -- FILE is there, or PID has ended (a launch that ended never will)
+in_or_ended() { [[ -e "$1" ]] || ! kill -0 "$2" 2>/dev/null; }
+
 teardown() {
   local p f spid
   : >"$IWORK/release.all" 2>/dev/null
@@ -829,7 +832,7 @@ part_in_place() {
 # nothing behind.
 
 @test "source guard, a join's seed: a join-scoped copy or seed-only source missing at launch, made a link by the role meanwhile, is not copied at the next join; one to what the role sees is (#401)" {
-  local m i tgt
+  local m tgt
   for m in copy seed-only copy:in-view; do
     tgt='"$HOME/secret"'
     [[ "$m" == *:in-view ]] && tgt='"$HOME/store/inview"' m="${m%:*}"
@@ -843,12 +846,9 @@ part_in_place() {
     (cd "$IWORK" && exec env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm \
       AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" AGENT_SANDBOX_SESSION_BASE="$I/base" AGENT_SANDBOX_KEEPER_GRACE=0 \
       AGENT_SANDBOX_PRESET=shared "${BASE[@]}" "${ENGINE_CMD[@]}" "${D[@]}" --profile probe --exec sh -c \
-      'ln -s '"$tgt"' "$HOME/store/sub"; touch a.in; until [ -e release.all ]; do sleep 0.05; done') </dev/null >"$I/a.out" 2>&1 3>&- &
+      'ln -s '"$tgt"' "$HOME/store/sub"; touch a.in; until [ -e release.all ]; do sleep 0.05; done') </dev/null >"$I/a.out" 2>&1 3>&- & # wait-ok: a process that only has to live
     local bg=$!
-    for ((i = 0; i < 300; i++)); do
-      [[ -e "$W/a.in" ]] && break
-      sleep 0.05
-    done
+    wait_until -m "the held command in" in_or_ended "$W/a.in" "$bg"
     [ -e "$W/a.in" ]
     run_sandboxed "${BASE[@]}" AGENT_SANDBOX_PRESET=shared -- "${D[@]}" --profile probe --exec bash -c 'echo "seen=$(cat x/d/s 2>/dev/null)" >>report'
     if [[ "$tgt" == *inview* ]]; then
@@ -1260,17 +1260,13 @@ hide_link() {
 }
 
 @test "a join sees the same pins" {
-  local i
   engine_cmd
   (cd "$IWORK" && exec env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm \
     AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" AGENT_SANDBOX_SESSION_BASE="$I/base" AGENT_SANDBOX_KEEPER_GRACE=0 \
     AGENT_SANDBOX_PRESET=shared "${BASE[@]}" "${ENGINE_CMD[@]}" "${RO[@]}" --profile probe --exec sh -c \
-    'touch a.in; until [ -e release.all ]; do sleep 0.05; done') </dev/null >"$I/a.out" 2>&1 3>&- &
+    'touch a.in; until [ -e release.all ]; do sleep 0.05; done') </dev/null >"$I/a.out" 2>&1 3>&- & # wait-ok: a process that only has to live
   BGS+=("$!")
-  for ((i = 0; i < 300; i++)); do
-    [[ -e "$W/a.in" ]] && break
-    sleep 0.05
-  done
+  wait_until -m "the held command in" in_or_ended "$W/a.in" "$!"
   [ -e "$W/a.in" ]
   run_sandboxed "${BASE[@]}" -- "${RO[@]}" --profile probe --exec bash -c '
     python3 ops.py mv_a:rename:a:a.moved mv_b:rename:a/b:a/b.moved

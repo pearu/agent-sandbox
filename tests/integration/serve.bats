@@ -17,8 +17,8 @@ setup() {
 printf '%s\n' "$*" >>"$PWD/turns"
 # a turn that fails: the last message asks for it
 [ "$(tail -n 1 "$PWD/inbox.md")" != FAIL ] || exit 3
-# a turn still running when the launch ends
-[ "$(tail -n 1 "$PWD/inbox.md")" != SLOW ] || sleep 30
+# a turn still running when the launch ends: it holds until --shutdown ends it (or teardown)
+[ "$(tail -n 1 "$PWD/inbox.md")" != SLOW ] || until [ -e "$PWD/release" ]; do sleep 0.1; done # wait-ok: a process that only has to live
 PROBE
   W="$(cd "$IWORK" && pwd -P)"
   SB="$IHOME/.local/state/agent-sandbox/probe/$(state_slug "$W")/worker"
@@ -59,53 +59,42 @@ engine() {
 # serve [-] -- start `--role worker --serve probe` (with `-`: no command, the role's agent);
 # return once it serves. Sets SERVE_PID.
 serve() {
-  local i
   if [[ "${1:-}" == - ]]; then set --; else set -- probe; fi
   engine serve --role worker --serve "$@"
   SERVE_PID=$BG_PID
-  for ((i = 0; i < 600; i++)); do
-    grep -q "serving --" "$I/serve.out" 2>/dev/null && return 0
-    kill -0 "$SERVE_PID" 2>/dev/null || break
-    sleep 0.05
-  done
+  if wait_until -m "--serve neither served nor ended" serving_or_ended && grep -q "serving --" "$I/serve.out"; then
+    return 0
+  fi
   echo "serve: did not start serving:" >&2
   cat "$I/serve.out" >&2
   return 1
 }
 
-# turns N -- wait (up to 30 s) until the probe has run N turns.
+serving_or_ended() { # the loop's line, or the loop gone
+  grep -q "serving --" "$I/serve.out" 2>/dev/null || ! kill -0 "$SERVE_PID" 2>/dev/null
+}
+
+# turns N -- wait until the probe has run N turns.
 turns() {
-  local i
-  for ((i = 0; i < 600; i++)); do
-    [[ "$(cat "$W/turns" 2>/dev/null | wc -l)" -ge "$1" ]] && return 0
-    sleep 0.05
-  done
-  echo "turns: expected $1, got:" >&2
+  wait_until -m "the probe did not run $1 turns" has_turns "$1" && return 0
   cat "$W/turns" >&2 2>/dev/null
   cat "$I/serve.out" >&2
   return 1
 }
+has_turns() { [ "$(cat "$W/turns" 2>/dev/null | wc -l)" -ge "$1" ]; }
 
-# recorded -- wait (up to 10 s) for the session file the first turn writes after it ends.
+# recorded -- wait for the session file the first turn writes after it ends.
 recorded() {
-  local i
-  for ((i = 0; i < 200; i++)); do
-    [[ -s "$W/.asb/coord/worker/session" ]] && return 0
-    sleep 0.05
-  done
-  return 1
+  wait_until -m "no session recorded" [ -s "$W/.asb/coord/worker/session" ]
 }
 
-# stopped PID -- wait (up to 20 s) for PID to exit; its status in $STOPPED.
+# stopped PID -- wait for PID (a child of this shell) to exit; its status in $STOPPED.
 stopped() {
-  local i
-  for ((i = 0; i < 400; i++)); do
-    kill -0 "$1" 2>/dev/null || break
-    sleep 0.05
-  done
+  wait_until -m "pid $1 did not exit" exited "$1"
   STOPPED=0
   wait "$1" || STOPPED=$?
 }
+exited() { ! kill -0 "$1" 2>/dev/null; }
 
 # ended -- TERM the loop (the pid its record names) and wait for --serve to end. The loop
 # notes a TERM and ends between turns, so the iteration of a turn that has returned has
@@ -184,15 +173,12 @@ status_of() { # --status of the role, in $output
 @test "--serve: a turn waits while something else is joined into the role's launch, then runs" {
   serve
   # a terminal, played by an --exec joined into the same launch until released
-  engine term --role worker --profile probe --exec bash -c 'touch term.in; until [ -e release ]; do sleep 0.05; done'
-  local i
-  for ((i = 0; i < 300; i++)); do
-    [[ -e "$W/term.in" ]] && break
-    sleep 0.05
-  done
-  [ -e "$W/term.in" ]
+  engine term --role worker --profile probe --exec bash -c 'touch term.in; until [ -e release ]; do sleep 0.05; done' # wait-ok: a process that only has to live
+  wait_until -m "the terminal's command did not start" [ -e "$W/term.in" ]
   printf '## 1\nwhile a terminal is on\n' >>"$W/inbox.md"
-  sleep 3
+  # the loop says it once it has seen the change, and before any turn can start: from
+  # then on the turn waits for the terminal
+  wait_until -m "the loop did not see the terminal" grep -qF "something else is joined (pid " "$I/serve.out"
   [ ! -s "$W/turns" ] # held back
   [[ "$(cat "$I/serve.out")" == *"something else is joined (pid "*"the turn waits until it has gone"* ]]
   : >"$W/release"
@@ -203,11 +189,8 @@ status_of() { # --status of the role, in $output
   serve
   [ -e "$SB/keeper/id" ]
   kill -TERM "$SERVE_PID"
-  local i
-  for ((i = 0; i < 400; i++)); do
-    [[ -e "$SB/keeper/id" || -e "$SB/serve" ]] || break
-    sleep 0.05
-  done
+  # the loop removes its record last, once the launch it shut down has ended
+  wait_until -m "the loop did not end after the TERM" [ ! -e "$SB/serve" ]
   [ ! -e "$SB/keeper/id" ]
   [ ! -e "$SB/serve" ]
 }
@@ -218,11 +201,7 @@ status_of() { # --status of the role, in $output
   serve
   printf '## 1\nFAIL\n' >>"$W/inbox.md"
   turns 1
-  local i
-  for ((i = 0; i < 200; i++)); do
-    grep -q '^turn failed' "$W/.asb/coord/worker/messages.md" && break
-    sleep 0.05
-  done
+  wait_until -m "no failed turn in the messages" grep -q '^turn failed' "$W/.asb/coord/worker/messages.md"
   [ "$(sed -n 1p "$W/.asb/coord/worker/messages.md")" = "ack 0" ] # what was there stays
   [[ "$(sed -n 2p "$W/.asb/coord/worker/messages.md")" =~ ^turn\ failed\ \(exit\ 3\)\ for\ a\ change\ to\ inbox\.md\ at\ [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+[-+][0-9:]+\;\ the\ loop\ waits\ for\ the\ next\ message$ ]]
   [ ! -s "$W/.asb/coord/worker/session" ] # no session made: the next turn starts one
@@ -279,26 +258,29 @@ status_of() { # --status of the role, in $output
   local old new
   old="$(cat "$W/.asb/coord/worker/session")"
   mkdir -p "$W/.asb/coord/to"
+  : >"$I/before-reset"
   : >"$W/.asb/coord/to/worker.reset"
-  # taken within a second or so, with no message: the Supervisor waits for it to go
-  local i
-  for ((i = 0; i < 60; i++)); do
-    [[ -e "$W/.asb/coord/to/worker.reset" ]] || break
-    sleep 0.05
-  done
+  # taken on sight, with no message: the Supervisor waits for it to go. The loop says so
+  # once it has removed it.
+  wait_until -m "the reset marker was not taken" grep -qF "a reset marker -- the next turn starts a new session" "$I/serve.out"
   [ ! -e "$W/.asb/coord/to/worker.reset" ]
   [[ "$(cat "$I/serve.out")" == *"a reset marker -- the next turn starts a new session; the last one, $old, stays on disk, resumable by its id"* ]]
-  sleep 1.5 # a marker alone is no turn
+  # a marker alone is no turn: two more looks after the line (the loop touches alive as
+  # each look starts, and every half second while a turn runs), and no turn started since
+  # the marker (the loop writes serve.seen just before it starts one)
+  local m
+  for m in 1 2; do
+    : >"$I/look.$m"
+    wait_until -m "the loop did not look again after the reset" [ "$W/.asb/coord/worker/alive" -nt "$I/look.$m" ]
+  done
+  [ ! "$SB/serve.seen" -nt "$I/before-reset" ]
   [ "$(wc -l <"$W/turns")" -eq 1 ]
   printf '## 2\nsecond\n' >>"$W/inbox.md"
   turns 2
   new="$(sed -n 's/^-p --session-id \([0-9a-f-]*\) .*/\1/p' "$W/turns" | sed -n 2p)"
   [[ "$new" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ && "$new" != "$old" ]]
   [ "$(sed -n 2p "$W/turns")" = "-p --session-id $new --permission-mode bypassPermissions Read your inbox and act on it." ]
-  for ((i = 0; i < 200; i++)); do
-    [[ "$(cat "$W/.asb/coord/worker/session")" == "$new" ]] && break
-    sleep 0.05
-  done
+  wait_until -m "the new session was not recorded" grep -qxF "$new" "$W/.asb/coord/worker/session"
   [ "$(cat "$W/.asb/coord/worker/session")" = "$new" ]
   [ "$(grep -c 'a reset marker' "$I/serve.out")" -eq 1 ] # said once
   # no marker: the next turn resumes the new session

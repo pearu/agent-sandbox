@@ -17,9 +17,21 @@ unit=""
 unit_file="$HOME/.config/systemd/user/$unit"
 pidfile="$SYSTEMCTL_SHIM_STATE/$unit.pid"
 
+# stop_unit -- TERM the unit's process and wait for its end, as systemd's stop does (so a
+# restart's new process finds the port free), KILLing it after systemd's default
+# TimeoutStopSec, 90 s.
 stop_unit() {
   [[ -f $pidfile ]] || return 0
-  kill "$(cat "$pidfile")" 2>/dev/null || true
+  local pid t0=$SECONDS
+  pid=$(cat "$pidfile")
+  kill "$pid" 2>/dev/null || true
+  while kill -0 "$pid" 2>/dev/null; do
+    if ((SECONDS - t0 >= 90)); then
+      kill -KILL "$pid" 2>/dev/null
+      break
+    fi
+    sleep 0.05 # wait-ok: an event wait (the process's end), by the clock: systemd's stop
+  done
   rm -f "$pidfile"
 }
 

@@ -32,7 +32,7 @@ if [ "$#" -ge 2 ] && [ "${@: -2:1}" = hold ]; then
   n="${@: -1}"
   R="$PWD/report-$n"; : >"$R"; say() { printf '%s=%s\n' "$1" "$2" >>"$R"; }
   say cfg0 "$([ -e "$c/.claude.json" ] && echo yes || echo no)"
-  for i in $(seq 1 600); do [ -e "$PWD/go-$n" ] && break; sleep 0.05; done
+  until [ -e "$PWD/go-$n" ]; do sleep 0.05; done # wait-ok: a process that only has to live
   say cfg1 "$([ -e "$c/.claude.json" ] && echo yes || echo no)"
   say hist1 "$([ -e "$c/history.jsonl" ] && echo yes || echo no)"
   exit 0
@@ -74,11 +74,14 @@ teardown() {
   return 0
 }
 
+# in_or_ended FILE PID -- FILE is there, or PID has ended (a launch that ended never will)
+in_or_ended() { [[ -e "$1" ]] || ! kill -0 "$2" 2>/dev/null; }
+
 # bg_claude NAME ROLE [ENGINE ARGS...] -- launch role ROLE in the background, its probe
-# holding until go-NAME; return once it is inside (report-NAME exists). Sets BG_PID_NAME.
-# BG_ENV: extra VAR=value words for the launch.
+# holding until go-NAME; return once it is inside (report-NAME exists). Sets BG_PID_NAME
+# and BG_ROLE_NAME. BG_ENV: extra VAR=value words for the launch.
 bg_claude() {
-  local name="$1" role="$2" i
+  local name="$1" role="$2"
   shift 2
   engine_cmd
   # shellcheck disable=SC2016 # $1/$@ are for the inner bash -c, not this shell
@@ -88,11 +91,12 @@ bg_claude() {
     bash -c 'cd "$1" && shift && exec env "$@"' _ "$IWORK" "${ENGINE_CMD[@]}" --role "$role" "$@" \
     "$IHOME/.local/share/claude/versions/9.9.9/claude" hold "$name" </dev/null >"$I/out-$name" 2>&1 3>&- &
   printf -v "BG_PID_$name" '%s' "$!"
+  printf -v "BG_ROLE_$name" '%s' "$role"
   BGS+=("$name")
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$IWORK/report-$name" ]] && return 0
-    sleep 0.05
-  done
+  # A launch's deadline, plus the engine's own 10 s wait for the mount-point list's lock,
+  # which one caller makes it wait out (hold_lock)
+  wait_until -t 40 -m "bg_claude $name: inside, or its launch's end" in_or_ended "$IWORK/report-$name" "$!" \
+    && [[ -e "$IWORK/report-$name" ]] && return 0
   echo "bg_claude $name: not inside:" >&2
   cat "$I/out-$name" >&2
   return 1
@@ -101,16 +105,14 @@ bg_claude() {
 # hold_lock FILE -- take FILE's flock in the background and return once it is held; it
 # stays held until release_lock (or teardown), however long that takes. Sets HOLD_PID.
 hold_lock() {
-  local held="$I/lock-held" i
+  local held="$I/lock-held"
   HOLD_RELEASE="$I/lock-release"
   rm -f "$held" "$HOLD_RELEASE"
   # shellcheck disable=SC2016 # $1/$2 are for the inner bash -c, not this shell
-  flock "$1" bash -c ': >"$1"; while [[ ! -e "$2" ]]; do sleep 0.05; done' _ "$held" "$HOLD_RELEASE" 3>&- &
+  flock "$1" bash -c ': >"$1"; while [[ ! -e "$2" ]]; do sleep 0.05; done' _ "$held" "$HOLD_RELEASE" 3>&- & # wait-ok: a process that only has to live
   HOLD_PID=$!
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$held" ]] && return 0
-    sleep 0.05
-  done
+  wait_until -m "hold_lock $1: held, or its holder's end" in_or_ended "$held" "$HOLD_PID" \
+    && [[ -e "$held" ]] && return 0
   echo "hold_lock $1: not held" >&2
   return 1
 }
@@ -122,11 +124,23 @@ release_lock() {
   HOLD_PID=""
 }
 
-# finish NAME -- release NAME's probe and wait for its launch to end.
+# finish NAME -- release NAME's probe and wait for its launch to end, and for its
+# supervisor's cleanup to be done: its keeper directory, which it removes last. The
+# launch's own wait for that end is a count that load can outlast, and what a test does
+# next takes the cleanup as done.
 finish() {
-  local pid="BG_PID_$1"
+  local pid="BG_PID_$1" role="BG_ROLE_$1"
   : >"$IWORK/go-$1"
   wait "${!pid}"
+  wait_until -m "$1's supervisor's end (its keeper directory gone)" keeper_gone "${!role}"
+}
+
+# keeper_gone ROLE -- ROLE has no keeper directory, under either state home a test uses
+keeper_gone() {
+  local d
+  for d in "$IHOME"/.local/state/agent-sandbox/claude/*/"$1"/keeper "$I"/xs/agent-sandbox/claude/*/"$1"/keeper; do
+    [[ ! -e "$d" ]] || return 1
+  done
 }
 
 # empty_files DIR -- the empty files directly in DIR (mount points left behind).
@@ -415,7 +429,7 @@ two_roles_first_out() {
 # now and then (CI, 2026-11-19). Held here at the list's lock, inside the release, it
 # must take no USR1 there -- ignored, not caught.
 @test "a supervisor releasing the mount points takes no USR1: the join signalling it cannot stop the release" {
-  local state="$IHOME/.local/state/agent-sandbox" spid s sess="" i st ign cgt fd
+  local state="$IHOME/.local/state/agent-sandbox" spid s sess="" st ign cgt fd
   bg_claude a ra --account work
   read -r spid _ <"$(echo "$state"/claude/*/ra/keeper/id)"
   for s in "$I"/base/session.*; do
@@ -425,11 +439,9 @@ two_roles_first_out() {
   exec {fd}>"$state/placeholders.lock"
   flock "$fd"
   : >"$IWORK/go-a"
-  # its session directory gone: the supervisor is in its cleanup, at the lock
-  for ((i = 0; i < 600; i++)); do
-    [[ -e "$sess" ]] || break
-    sleep 0.05
-  done
+  # its session directory gone: the supervisor is in its cleanup, at the lock (which it
+  # waits for 10 s, the engine's own, long past the two commands until the unlock below)
+  wait_until -m "a's session directory gone" test ! -e "$sess"
   [ ! -e "$sess" ]
   st="$(cat "/proc/$spid/status")"
   flock -u "$fd"
@@ -460,6 +472,8 @@ two_roles_first_out() {
   for s in "$I"/base/session.*; do
     [[ "$(cut -d' ' -f1 "$s/owner.id")" == "$spid" ]] && rec="$s/keeper"
   done
+  # its supervisor writes it after keeper/id, which is all the join waits for
+  wait_until -m "b's session record of its keeper" test -e "$rec"
   [ -e "$rec" ]
   mv "$rec" "$rec.hidden"
   finish a

@@ -4146,7 +4146,10 @@ _as_keeper_supervise() {
   [[ -n "${_session_dir:-}" ]] && printf '%s %s\n' "$t" "$tstart" >"$_session_dir/keeper.new" \
     && mv -f -- "$_session_dir/keeper.new" "$_session_dir/keeper"
   exec 8>"$sb/keeper.lock"
-  local again=0
+  # What ended its last wait, said with each decision (_as_keeper_say); ingrace: that the
+  # grace has begun since its last turn's wait.
+  local again=0 why="" ingrace=0
+  _ks_key="" _ks_line=""
   while :; do
     # Woken by a join's exit (USR1), or every five seconds to notice one that died
     # without saying so. A wake that came since this turn's checks began (_as_woke) is
@@ -4156,8 +4159,16 @@ _as_keeper_supervise() {
     if ((! again)); then
       sleep 5 8>&- &
       sl=$!
-      ((_as_woke)) || wait "$sl" 2>/dev/null
+      why="woken by USR1"
+      if ((! _as_woke)); then
+        if wait "$sl" 2>/dev/null; then
+          why="its 5 s turn ran out"
+        elif ((! _as_woke)); then
+          why="its wait was cut short" # its sleep ended by something else
+        fi
+      fi
       kill -KILL "$sl" 2>/dev/null
+      ingrace=0
     fi
     again=0
     # Cleared BEFORE any state is read, never after: a wake during the checks below is
@@ -4165,22 +4176,40 @@ _as_keeper_supervise() {
     # is the gap between `((_as_woke))` and `wait` taking the signal: one test, not a
     # whole turn.
     _as_woke=0
-    _as_proc_is "$t" "$tstart" || break # the launch ended from inside
-    if [[ -e "$kd/force" ]]; then       # --shutdown: whatever is joined or running
+    if ! _as_proc_is "$t" "$tstart"; then
+      _as_keeper_say end "ending: the sandbox ended from inside" "$why"
+      break
+    fi
+    if [[ -e "$kd/force" ]]; then # --shutdown: whatever is joined or running
       flock 8
       rm -f -- "$kd/id"
+      _as_keeper_say end "ending: --shutdown" "$why"
       break
     fi
     flock 8
     _as_keeper_count "$kd"
     flock -u 8
-    ((_kc_n == 0)) || continue
-    _as_keeper_daemon "$kd" && continue
+    if ((_kc_n > 0)); then
+      # The turn after a grace a wake cut short: nothing was joined when that grace
+      # began, so this join came during it.
+      if ((ingrace)); then
+        _as_keeper_say "joined-$_kc_n" "a join came during the grace: staying" "$why"
+      else
+        _as_keeper_say "joined-$_kc_n" "$_kc_n joined: staying" "$why"
+      fi
+      continue
+    fi
+    if _as_keeper_daemon "$kd"; then
+      _as_keeper_say held "nothing joined: held by a daemon" "$why"
+      continue
+    fi
     # The grace, interruptible: a reset that ends an idle keeper signals it here. Any
     # other signal is a join that came and went meanwhile, and the grace starts over.
     # A wake already recorded in this turn's checks is that interruption too (138, as
     # wait's own for USR1).
     if [[ ! -e "$kd/stop" && "$grace" != 0 ]]; then
+      _as_keeper_say idle "idle: ending in $grace s unless something joins" "$why"
+      ingrace=1
       sleep "$grace" 8>&- &
       sl=$!
       local wrc=0
@@ -4190,6 +4219,13 @@ _as_keeper_supervise() {
         wait "$sl" 2>/dev/null || wrc=$?
       fi
       kill -KILL "$sl" 2>/dev/null
+      if ((wrc == 0)); then
+        why="its grace ran out"
+      elif ((_as_woke)); then
+        why="woken by USR1"
+      else
+        why="its wait was cut short"
+      fi
       if ((wrc > 128)) && [[ ! -e "$kd/stop" ]]; then
         again=1
         continue
@@ -4199,9 +4235,25 @@ _as_keeper_supervise() {
     _as_keeper_count "$kd"
     if ((_kc_n == 0)) && { [[ -e "$kd/force" ]] || ! _as_keeper_daemon "$kd"; }; then
       rm -f -- "$kd/id"
+      if [[ -e "$kd/force" ]]; then
+        _as_keeper_say end "ending: --shutdown" "$why"
+      elif [[ -e "$kd/stop" ]]; then
+        _as_keeper_say end "ending: nothing joined, and it was told to stop" "$why"
+      else
+        _as_keeper_say end "ending: nothing joined" "$why"
+      fi
       break # the lock stays held until the launch is gone and cleaned up
     fi
     flock -u 8
+    if ((_kc_n > 0)); then
+      if ((ingrace)); then
+        _as_keeper_say "joined-$_kc_n" "a join came during the grace: staying" "$why"
+      else
+        _as_keeper_say "joined-$_kc_n" "$_kc_n joined: staying" "$why"
+      fi
+    else
+      _as_keeper_say held "nothing joined: held by a daemon" "$why"
+    fi
   done
   # Nothing to wake from any more, and the cleanup below runs command substitutions; a
   # join that ends with the sandbox still signals (see the USR1 trap above).
@@ -4223,6 +4275,24 @@ _as_keeper_supervise() {
   rm -rf -- "$kd"
   flock -u 8
   exit 0
+}
+
+# _as_keeper_say KEY DECISION WHY -- the supervisor's line in its log (keeper.log): what
+# it decided, and what ended its last wait. One line per decision, never one per turn: a
+# turn whose five seconds ran out says nothing when its decision is the one said last
+# (KEY: joined-N, held, idle, end), a daemon's hold is said once however it is woken, and
+# a line the same as the last one is not repeated (a burst of wakes with one outcome: a
+# join with no grace wakes it in a loop). Builtins only: it runs in the supervisor's loop
+# (see its USR1 trap).
+_as_keeper_say() {
+  local line="agent-sandbox: keeper: $2 ($3)"
+  [[ "$line" != "$_ks_line" ]] || return 0
+  if [[ "$1" == "$_ks_key" ]] && [[ "$1" == held || "$3" == "its 5 s turn ran out" ]]; then
+    return 0
+  fi
+  _ks_key="$1" _ks_line="$line"
+  printf '%s\n' "$line" || :
+  return 0
 }
 
 # _as_keeper_count KEEPERDIR -- set _kc_n to how many joins are live, forgetting the

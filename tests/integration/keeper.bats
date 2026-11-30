@@ -26,9 +26,12 @@ PROBE
   SB="$IHOME/.local/state/agent-sandbox/probe/$(state_slug "$(cd "$IWORK" && pwd -P)")/default"
   printf 'YOURS\n' >"$IHOME/.probe/docs/a.md"
   BASE=(AGENT_SANDBOX_NET=none XDG_STATE_HOME="$IHOME/.local/state")
-  # The keeper's grace in the grace tests: kcov's start-up (coverage) outlasts 2 s.
-  G=2
-  [[ -z "${AGENT_SANDBOX_KCOV:-}" ]] || G=5
+  # The keeper's grace in the grace tests, scaled: a counted fallback. Those tests are
+  # about the grace's own end (the keeper ends on its own; a join is counted again at
+  # its end), so it has to run out, and a second launch has to join before it does:
+  # nothing but time orders that join before the grace's end. kcov's start-up outlasts
+  # 2 s; coverage's factor covers it.
+  G="$(scaled 2)"
   BGS=()
 }
 
@@ -49,13 +52,13 @@ teardown() {
 
 # hold NAME -- a command line that marks NAME as joined, then waits to be released.
 hold() {
-  printf 'touch %s.in; until [ -e release.%s ] || [ -e release.all ]; do sleep 0.05; done' "$1" "$1"
+  printf 'touch %s.in; until [ -e release.%s ] || [ -e release.all ]; do sleep 0.05; done' "$1" "$1" # wait-ok: a process that only has to live
 }
 
 # bg_sandboxed NAME [VAR=value ...] -- engine args: start a launch in the background
 # and return once NAME's command is inside (the marker exists). Sets BG_PID.
 bg_sandboxed() {
-  local name="$1" i
+  local name="$1"
   shift
   local -a envs=()
   while [[ $# -gt 0 && "$1" != "--" ]]; do
@@ -73,15 +76,14 @@ bg_sandboxed() {
     </dev/null >"$I/$name.out" 2>&1 3>&- &
   BG_PID=$!
   BGS+=("$BG_PID")
-  for ((i = 0; i < 300; i++)); do
-    [[ -e "$IWORK/$name.in" ]] && return 0
-    kill -0 "$BG_PID" 2>/dev/null || break
-    sleep 0.05
-  done
+  wait_until -m "$name joined, or its launch ended" bg_settled "$name" && [[ -e "$IWORK/$name.in" ]] && return 0
   echo "bg_sandboxed $name: did not join:" >&2
   cat "$I/$name.out" >&2
   return 1
 }
+
+# bg_settled NAME -- NAME's command is inside (its marker), or bg_sandboxed's launch has ended
+bg_settled() { [[ -e "$IWORK/$1.in" ]] || ! kill -0 "$BG_PID" 2>/dev/null; }
 
 release() { : >"$IWORK/release.$1"; }
 
@@ -160,16 +162,46 @@ alive_of() {
 
 # none_left_in SECS LINE... -- every process listed (subtree's lines) ends within SECS
 none_left_in() {
-  local secs=$1 i left
+  local secs=$1
   shift
-  for ((i = 0; i < secs * 20; i++)); do
-    left="$(alive_of "$@")"
-    [[ -z "$left" ]] && return 0
-    sleep 0.05
-  done
-  echo "still running after ${secs} s:" >&2
-  printf '%s\n' "$left" >&2
+  wait_until -t "$secs" -m "still running after ${secs} s" none_alive "$@"
+}
+
+# none_alive LINE... -- none of the processes listed (subtree's lines) is alive; else
+# say which are
+none_alive() {
+  local still
+  still="$(alive_of "$@")"
+  [[ -z "$still" ]] && return 0
+  printf '%s\n' "$still"
   return 1
+}
+
+# join_stores_are N -- the role has N join-scoped stores (@join/j*)
+join_stores_are() { [ "$(compgen -G "$SB/@join/j*" | wc -l)" -eq "$1" ]; }
+
+# bg_ended -- bg_sandboxed's launch has ended
+bg_ended() { ! kill -0 "$BG_PID" 2>/dev/null; }
+
+# ns_empty NS -- no live process (a zombie is not) is in the pid namespace NS (its
+# readlink, pid:[N]); else the caller's array `left` names each, "PID(COMM, ppid PPID)"
+ns_empty() {
+  local q c st pp
+  local -a f
+  left=()
+  for q in /proc/[0-9]*; do
+    [[ "$(readlink "$q/ns/pid" 2>/dev/null)" == "$1" ]] || continue
+    st=""
+    { read -r st <"$q/stat"; } 2>/dev/null || continue
+    st="${st##*) }"
+    [[ "${st:0:1}" != Z ]] || continue
+    c="" pp=""
+    { read -r c <"$q/comm"; } 2>/dev/null || :
+    read -r -a f <<<"$st"
+    pp="${f[1]:-?}"
+    left+=("${q#/proc/}($c, ppid $pp)")
+  done
+  ((${#left[@]} == 0))
 }
 
 # strict_here -- can this host run a strict launch (pasta and nft)?
@@ -181,13 +213,15 @@ strict_here() { { command -v pasta && { command -v nft || [ -x /usr/sbin/nft ]; 
 # taken just before the kill (subtree's lines); KILLS, for teardown.
 killed_supervisor() {
   local mode="$1" spid p w
-  KEEPER_GRACE=600 bg_sandboxed "k$mode" AGENT_SANDBOX_NET="$mode" XDG_STATE_HOME="$IHOME/.local/state" -- --profile probe --exec sh -c "$(hold "k$mode")"
+  KEEPER_GRACE=600 bg_sandboxed "k$mode" AGENT_SANDBOX_NET="$mode" XDG_STATE_HOME="$IHOME/.local/state" -- --profile probe --exec sh -c "$(hold "k$mode")" # wait-ok: a margin, never waited out; the test ends the keeper itself
   WATCH=("$(keeper_payload)")
   read -r spid _ <"$SB/keeper/id"
   TREE=()
   if [[ "$mode" == strict ]]; then
     p="$(child_of "$spid" pasta)"
     WATCH=("$p" "${WATCH[@]}")
+    # the watcher is found by its argv, there once setpriv has exec'd its bash
+    wait_until -m "the strict keeper's watcher" child_of "$spid" tie
     w="$(child_of "$spid" tie)" && WATCH+=("$w")
     mapfile -t TREE < <(subtree "$p")
   fi
@@ -198,30 +232,31 @@ killed_supervisor() {
 
 # gone_in_5 PID... -- every PID ends within 5 s; otherwise say which did not
 gone_in_5() {
-  local i p left n
-  for ((i = 0; i < 100; i++)); do
-    left=""
-    for p in "$@"; do
-      live "$p" || continue
-      n=""
-      { read -r n <"/proc/$p/comm"; } 2>/dev/null || : # it may end meanwhile
-      left+=" $p ($n)"
-    done
-    [[ -z "$left" ]] && return 0
-    sleep 0.05
+  wait_until -t 5 -m "still running 5 s after the supervisor's -9" none_live "$@"
+}
+
+# none_live PID... -- none of PIDs is live; else say which are
+none_live() {
+  local p still="" n
+  for p in "$@"; do
+    live "$p" || continue
+    n=""
+    { read -r n <"/proc/$p/comm"; } 2>/dev/null || : # it may end meanwhile
+    still+=" $p ($n)"
   done
-  echo "still running 5 s after the supervisor's -9:$left" >&2
+  [[ -z "$still" ]] && return 0
+  printf 'still running:%s\n' "$still"
   return 1
 }
 
-wait_gone() { # wait_gone PID -- up to 10 s
-  local i
-  for ((i = 0; i < 200; i++)); do
-    [[ -d "/proc/$1" ]] || return 0
-    sleep 0.05
-  done
-  return 1
+wait_gone() { # wait_gone PID -- the process has ended
+  wait_until -m "process $1 has not ended" test ! -d "/proc/$1"
 }
+
+# keeper_said DECISION -- the keeper's supervisor has said DECISION in its log, whatever
+# ended its wait before it ("agent-sandbox: keeper: DECISION (WHY)")
+# (a line that begins so: under kcov the supervisor's trace, in the same log, holds the text)
+keeper_said() { awk -v p="agent-sandbox: keeper: $1 (" 'index($0, p) == 1 {f = 1} END {exit !f}' "$SB/keeper.log"; }
 
 @test "two launches of one role at once are ONE launch: one mount namespace, one overlay" {
   bg_sandboxed a "${BASE[@]}" AGENT_SANDBOX_CONNECT='docs=copy-on-write native' -- \
@@ -305,7 +340,8 @@ wait_gone() { # wait_gone PID -- up to 10 s
   read -r spid _ <"$SB/keeper/id"
   run_sandboxed "${BASE[@]}" -- --profile probe --exec true
   [ "$status" -eq 0 ]
-  sleep 0.3
+  # the supervisor's decision on b's exit: it was woken, and stays for a
+  wait_until -m "the supervisor's line for b's exit" grep -qxF "agent-sandbox: keeper: 1 joined: staying (woken by USR1)" "$SB/keeper.log"
   [ -d "/proc/$t" ] # a still joined: the keeper stays
   release a
   wait "$BG_PID"
@@ -331,10 +367,13 @@ wait_gone() { # wait_gone PID -- up to 10 s
   local t
   t="$(keeper_payload)"
   release a
-  wait "$BG_PID" # the keeper is idle now, inside its grace
+  wait "$BG_PID"
+  # the keeper is idle now, inside its grace: b joins after the grace has begun
+  wait_until -m "the supervisor's line for its grace" grep -qF "agent-sandbox: keeper: idle: ending in $G s unless something joins (" "$SB/keeper.log"
   KEEPER_GRACE="$G" bg_sandboxed b "${BASE[@]}" -- --profile probe --exec sh -c "$(hold b)"
   [ "$(keeper_payload)" = "$t" ]
-  sleep $((G + 1)) # past the grace that began before b joined
+  # past the grace that began before b joined: the supervisor's recount at its end
+  wait_until -m "the supervisor's line for the grace's end" keeper_said "a join came during the grace: staying"
   [ -d "/proc/$t" ]
   [ -e "$IWORK/b.in" ]
   release b
@@ -372,6 +411,7 @@ wait_gone() { # wait_gone PID -- up to 10 s
   [ "$(cat "$IWORK/w.b")" = refused ] # still read-only: the keeper's policy
   release a
   wait "$BG_PID"
+  wait_until -m "the keeper ended" test ! -e "$SB/keeper" # the next launch starts a new one
   run_sandboxed "${BASE[@]}" -- --profile probe --exec sh -c 'echo X >"$HOME/.probe/docs/new.md" 2>/dev/null && echo wrote >w.c || echo refused >w.c'
   [ "$status" -eq 0 ]
   [ "$(cat "$IWORK/w.c")" = wrote ] # the next keeper has the new policy
@@ -380,21 +420,18 @@ wait_gone() { # wait_gone PID -- up to 10 s
 
 @test "Ctrl-C at one join ends that join's command, not the launch" {
   bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c "$(hold a)"
-  local t
+  local t bcmd='touch b.in; exec sleep 60' # wait-ok: a process that only has to live
   t="$(keeper_payload)"
   engine_cmd
   (cd "$IWORK" && exec setsid env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm \
     AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" \
     AGENT_SANDBOX_SESSION_BASE="$I/base" AGENT_SANDBOX_KEEPER_GRACE=0 AGENT_SANDBOX_PRESET=shared \
-    "${BASE[@]}" "${ENGINE_CMD[@]}" --profile probe --exec sh -c 'touch b.in; exec sleep 60') \
+    "${BASE[@]}" "${ENGINE_CMD[@]}" --profile probe --exec sh -c "$bcmd") \
     </dev/null >"$I/b.out" 2>&1 3>&- &
-  local b=$! i rc=0
+  local b=$! rc=0
   BGS+=("$b")
-  for ((i = 0; i < 200; i++)); do
-    [[ -e "$IWORK/b.in" ]] && break
-    sleep 0.05
-  done
-  sleep 0.2
+  # b's command is inside, past the engine's INT trap and the join's forwarders
+  wait_until -m "b joined" test -e "$IWORK/b.in"
   kill -INT -- "-$b" # the terminal's SIGINT goes to the foreground process group
   wait "$b" || rc=$?
   [ "$rc" -eq 130 ]
@@ -415,6 +452,7 @@ wait_gone() { # wait_gone PID -- up to 10 s
     read -r spid _ <"$SB/keeper/id"
     # strict's keeper has a watcher (#430); the other modes have none
     if [[ "$mode" == strict ]]; then
+      wait_until -m "the strict keeper's watcher" child_of "$spid" tie
       w="$(child_of "$spid" tie)"
     else
       run ! child_of "$spid" tie
@@ -463,7 +501,7 @@ wait_gone() { # wait_gone PID -- up to 10 s
 if [ "\$1" = --args ]; then
   /usr/bin/readlink /proc/self/ns/pid >"$I/slow.ns"
   : >"$IWORK/rd.in"
-  /usr/bin/sleep 60
+  /usr/bin/sleep $(scaled 60) # wait-ok: a process that only has to live, past the engine's 10 s payload wait and the check's scaled 10 s
 fi
 exec /usr/bin/bwrap "\$@"
 S
@@ -493,31 +531,13 @@ S
   [ "$(readlink "/proc/$me/fd/$nsfd")" = "$ns" ]
   [ "$(readlink "/proc/$p/ns/pid")" = "$ns" ]
   local rc=0
+  wait_until -m "the launch's failure exit" bg_ended # wait-ok: the engine's own timeout (10 s, its wait for the payload) is the rule under test
   wait "$BG_PID" || rc=$?
   [ "$rc" -ne 0 ]
   # Nothing left in it: polled for up to 10 s after the launch's failure exit, by the
   # clock (one look through /proc takes about 1 s on a busy host).
-  local -a left
-  local t0="$SECONDS" c st pp
-  local -a f
-  while :; do
-    left=()
-    for q in /proc/[0-9]*; do
-      [[ "$(readlink "$q/ns/pid" 2>/dev/null)" == "$ns" ]] || continue
-      st=""
-      { read -r st <"$q/stat"; } 2>/dev/null || continue
-      st="${st##*) }"
-      [[ "${st:0:1}" != Z ]] || continue
-      c="" pp=""
-      { read -r c <"$q/comm"; } 2>/dev/null || :
-      read -r -a f <<<"$st"
-      pp="${f[1]:-?}"
-      left+=("${q#/proc/}($c, ppid $pp)")
-    done
-    ((${#left[@]})) || break
-    ((SECONDS - t0 < 10)) || break
-    sleep 0.1
-  done
+  local -a left=()
+  wait_until -t 10 -m "nothing left in pasta's pid namespace" ns_empty "$ns" || :
   exec {nsfd}<&-
   if ((${#left[@]})); then
     for q in "${left[@]}"; do KILLS+=("${q%%(*}"); done
@@ -546,6 +566,7 @@ S
   [[ "$output" == *"is running"* ]]
   release a
   wait "$BG_PID"
+  wait_until -m "the keeper ended" test ! -e "$SB/keeper"
   run_sandboxed "${BASE[@]}" AGENT_SANDBOX_CONNECT='docs=copy-on-write native' -- --reset docs probe
   [ "$status" -eq 0 ]
   run_sandboxed "${BASE[@]}" AGENT_SANDBOX_CONNECT='docs=copy-on-write native' -- --profile probe --exec sh -c 'cat "$HOME/.probe/docs/a.md" >seen'
@@ -578,14 +599,13 @@ S
   # every traced descendant -- which is when the daemon dies; a launch in the
   # foreground would wait out the daemon, and find the keeper gone when it came back.
   # So the 300 s here is an upper bound this test never reaches, traced or not.
-  bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c 'setsid python3 -c "import time; time.sleep(300)" daemon run </dev/null >/dev/null 2>&1 & touch a.in'
-  local t i
-  for ((i = 0; i < 100; i++)); do
-    t="$(keeper_payload 2>/dev/null)" && [ -n "$t" ] && break
-    sleep 0.05
-  done
+  # The join ends only once the daemon runs (d.up), so the supervisor finds it by its argv.
+  bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c 'setsid python3 -c "import time; open(\"d.up\", \"w\").close(); time.sleep(300)" daemon run </dev/null >/dev/null 2>&1 & until [ -e d.up ]; do sleep 0.05; done; touch a.in' # wait-ok: a process that only has to live (the daemon), and a poll for the file it writes
+  local t
+  t="$(keeper_payload)"
   [ -n "$t" ]
-  sleep 1.5 # the join is long gone; with no grace an unheld keeper would be too
+  # the join is gone; with no grace an unheld keeper would be too: the supervisor says so
+  wait_until -m "the supervisor's line for the daemon's hold" keeper_said "nothing joined: held by a daemon"
   [ -d "/proc/$t" ]
   run_sandboxed "${BASE[@]}" -- --shutdown probe
   [ "$status" -eq 0 ]
@@ -598,16 +618,15 @@ S
 @test "once the daemon exits, the keeper ends on its own" {
   # In the background for the same reason as above: traced, the launch returns only
   # once the daemon has gone.
-  bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c 'setsid python3 -c "import time; time.sleep(2)" daemon run </dev/null >/dev/null 2>&1 & touch a.in'
-  local t i
-  for ((i = 0; i < 100; i++)); do
-    t="$(keeper_payload 2>/dev/null)" && [ -n "$t" ] && break
-    sleep 0.05
-  done
+  # The daemon runs (d.up) until the test releases it (release.d).
+  bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c 'setsid sh -c ": >d.up; until [ -e release.d ] || [ -e release.all ]; do sleep 0.05; done" daemon run </dev/null >/dev/null 2>&1 & until [ -e d.up ]; do sleep 0.05; done; touch a.in' # wait-ok: polls for files the daemon and the test write
+  local t
+  t="$(keeper_payload)"
   [ -n "$t" ]
-  sleep 1
+  wait_until -m "the supervisor's line for the daemon's hold" keeper_said "nothing joined: held by a daemon"
   [ -d "/proc/$t" ] # held
-  wait_gone "$t"    # the daemon is gone after 2 s, and the supervisor notices within 5
+  release d
+  wait_gone "$t" # the daemon is gone, and the supervisor's next turn (within 5 s) notices
   wait "$BG_PID"
 }
 
@@ -622,6 +641,19 @@ S
   wait_gone "$t"
 }
 
+@test "with no grace, a launch returns once its keeper has ended: at its return the keeper's directory, its run and its process are gone" {
+  local cow=(AGENT_SANDBOX_CONNECT='docs=copy-on-write native run-scoped') t
+  bg_sandboxed a "${BASE[@]}" "${cow[@]}" -- --profile probe --exec sh -c "$(hold a)"
+  t="$(keeper_payload)"
+  [ -e "$SB/@run" ]
+  release a
+  # no wait after it: the launch's own bounded wait for its keeper is the rule under test
+  wait "$BG_PID" # wait-ok: the engine's own timeout (its grace-0 join wait) is the rule under test
+  [ ! -e "$SB/keeper" ]
+  [ ! -e "$SB/@run" ]
+  [ ! -d "/proc/$t" ]
+}
+
 @test "run-scoped copy-on-write: a write lasts the run, a join sees it, the next run starts from the source" {
   local cow=(AGENT_SANDBOX_CONNECT='docs=copy-on-write native run-scoped')
   bg_sandboxed a "${BASE[@]}" "${cow[@]}" -- --profile probe --exec sh -c "echo MINE >\"\$HOME/.probe/docs/a.md\"; $(hold a)"
@@ -631,6 +663,7 @@ S
   [ "$(cat "$IHOME/.probe/docs/a.md")" = YOURS ] # the source never saw it
   release a
   wait "$BG_PID"
+  wait_until -m "the keeper ended" test ! -e "$SB/keeper"
   [ ! -e "$SB/@run" ] # gone with the run, overlay layers and all
   run_sandboxed "${BASE[@]}" "${cow[@]}" -- --profile probe --exec sh -c 'cat "$HOME/.probe/docs/a.md" >seen.c'
   [ "$status" -eq 0 ]
@@ -657,6 +690,7 @@ S
   [ -z "$(ls -A "$SB/@join-stage")" ]
   release a
   wait "$BG_PID"
+  wait_until -m "the keeper ended" test ! -e "$SB/keeper"
   [ ! -e "$SB/@join" ] # gone with the join, and with the launch
 }
 
@@ -673,6 +707,7 @@ S
   [ "$(cat "$IWORK/data/f")" = SRC ] # and the source never written
   release a
   wait "$BG_PID"
+  wait_until -m "the keeper ended" test ! -e "$SB/keeper"
   [ ! -e "$SB/@join" ]
 }
 
@@ -689,6 +724,7 @@ S
   printf 'G2\n' >"$IWORK/data/g" # the source changes while A runs
   release a
   wait "$BG_PID"
+  wait_until -m "the keeper ended" test ! -e "$SB/keeper"
   [ "$(cat "$IWORK/a.saw")" = SRC ]
   [ "$(cat "$IWORK/a.f")" = from-a ] # A keeps its own write
   # and reads through, live, what it has not written -- an overlay
@@ -706,6 +742,7 @@ S
   printf 'NEW\n' >"$IWORK/data/h" # created after A joined
   release a
   wait "$BG_PID"
+  wait_until -m "the keeper ended" test ! -e "$SB/keeper"
   [ "$(cat "$IWORK/a.g")" = from-a ] # its own write
   run ! grep -qx h "$IWORK/a.ls"     # a snapshot: nothing created later reaches it
   [ "$(cat "$IWORK/data/g")" = G2 ]  # and the source is the host's alone
@@ -729,13 +766,9 @@ S
   done
   [ -n "$rec" ]
   kill -KILL "$rec"
-  local i n=2
-  for ((i = 0; i < 160; i++)); do # the sweep runs at least every five seconds
-    n="$(compgen -G "$SB/@join/j*" | wc -l)"
-    ((n == 1)) && break
-    sleep 0.05
-  done
-  [ "$n" -eq 1 ] # b's store is gone, a's is still there
+  # the sweep runs at least every five seconds
+  wait_until -m "b's store swept" join_stores_are 1
+  [ "$(compgen -G "$SB/@join/j*" | wc -l)" -eq 1 ] # b's store is gone, a's is still there
   release a
   wait "$first"
 }

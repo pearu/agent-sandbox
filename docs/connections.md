@@ -827,6 +827,15 @@ foreground/background scope axis and the `<scope>` key segment it planned are wi
   and writes `<sandbox>/keeper.log`, which a launch that fails to start prints. A
   supervisor killed with -9 takes the sandbox with it; under `strict` that takes a
   watcher process beside pasta (#430, [design.md](design.md#residual-risks)).
+- The keeper's log says what the supervisor decided, one line per decision, never one
+  per turn of its five-second poll, each with what ended its last wait: `woken by USR1`
+  (a join's exit, a reset, `--shutdown`), `its 5 s turn ran out`, `its grace ran out`,
+  or `its wait was cut short` when something else ended it (#502). The decisions:
+  `agent-sandbox: keeper: 1 joined: staying (woken by USR1)`, `idle: ending in 2 s
+  unless something joins`, `a join came during the grace: staying`, `nothing joined:
+  held by a daemon` (once per hold), and `ending: nothing joined` (or `ending:
+  --shutdown`, `ending: nothing joined, and it was told to stop`, `ending: the sandbox
+  ended from inside`).
 
 ### Background sessions (#123)
 

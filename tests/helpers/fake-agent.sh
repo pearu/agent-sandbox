@@ -49,7 +49,7 @@ if [ "$*" = "${FAKE_DAEMON[*]}" ]; then # the supervisor: it stays, as the real 
   # Not `exec sleep`: this process's argv is what marks it as the daemon, and exec would
   # replace it with sleep's.
   echo $$ >"$pidf"
-  sleep 600 &
+  sleep 600 & # wait-ok: a process that only has to live
   wait
   exit 0
 fi
@@ -80,6 +80,12 @@ case ${1-} in
     [ -n "${AGENT_SANDBOX-}" ] && where=SANDBOXED || where=UNSANDBOXED
     if ! { [ -r "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; }; then
       setsid "$0" "${FAKE_DAEMON[@]}" </dev/null >/dev/null 2>&1 &
+      d=$!
+      # Started, as the real one is once this returns: its pidfile names it (a stale one
+      # named a dead pid), or it has ended. The keeper counts it from then on.
+      until { [ -r "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; } || ! kill -0 "$d" 2>/dev/null; do
+        sleep 0.05 # wait-ok: an event wait with no count deadline: the daemon's pidfile, or its end
+      done
     fi
     printf 'backgrounded · f00dcafe (%s, wrapper=%s)\n' "$where" "${CLAUDE_CODE_PROCESS_WRAPPER-none}"
     ;;
