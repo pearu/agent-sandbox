@@ -127,29 +127,31 @@ PY
   [ "$(json_get "$s" 'd["a"]')" = 9 ]
 }
 
-@test "without python3 nothing is seeded: the launch is refused first, since every app is joined by python3" {
-  # /usr/bin without python3, as symlinks made in one process rather than one each.
-  mkdir -p "$H/nopy"
-  cp -s /usr/bin/* "$H/nopy/" 2>/dev/null || true
-  rm -f "$H/nopy"/python3*
-  run_engine PATH="$H/bin:$H/nopy" -- asb --connect 'config=seed-only native' claude --version
+@test "without asb's Python environment nothing is seeded: the launch is refused first, naming install.sh (#504)" {
+  # Replaces "without python3 nothing is seeded ..." (a Stage 1 mechanism pin): the
+  # engine's Python is asb's own environment now, never the python3 on PATH, so the same
+  # behaviour -- no Python for the engine, the launch refused before anything is made --
+  # is pinned on the environment's absence.
+  rm -rf "$H/home/.local/share/agent-sandbox/python-env"
+  run_engine -- asb --connect 'config=seed-only native' claude --version
   [ "$status" -ne 0 ]
-  [[ "$output" == *"needs python3"* ]]
+  [[ "$output" == *"asb's Python environment is missing"*"Run install.sh"* ]]
   [ ! -e "$(store seed-only)" ]
   [ ! -s "$H/argv" ]
 }
 
 @test "a config view that cannot be made refuses the launch: the whole native file is never the seed" {
-  # It fails the view (profile.py config-view) only: the join into the keeper is
-  # python3 too. Seeding the whole file instead would hand this project every other
-  # project's entry (leak study row 10).
+  # It fails the view (profile.py config-view) only: everything else runs in the harness's
+  # Python environment, as the engine would run it. Seeding the whole file instead would
+  # hand this project every other project's entry (leak study row 10). The stub is the
+  # engine's interpreter by AGENT_SANDBOX_TEST_PYTHON alone, the only way to replace it
+  # (#504; under coverage too, where profile.py then runs past coverage, unmeasured here).
   # shellcheck disable=SC2016 # the stub's own $2 and $@
-  printf '#!/usr/bin/env bash\n[ "$2" = config-view ] && exit 3\nexec /usr/bin/python3 "$@"\n' >"$H/bin/python3"
-  chmod +x "$H/bin/python3"
-  # The stub is the interpreter under coverage too, where AGENT_SANDBOX_TEST_PYTHON
-  # would otherwise run profile.py past it (unmeasured here, then).
+  printf '#!/usr/bin/env bash\n[ "$2" = config-view ] && exit 3\nexec "%s" -I "$@"\n' \
+    "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py-stub"
+  chmod +x "$H/py-stub"
   # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
-  AGENT_SANDBOX_TEST_PYTHON="$H/bin/python3"
+  AGENT_SANDBOX_TEST_PYTHON="$H/py-stub"
   run_engine -- asb --connect 'config=seed-only native' claude --version
   [ "$status" -ne 0 ]
   [[ "$output" == *"could not make this project's view"*"refusing rather than seeding the whole file"* ]]

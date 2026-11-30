@@ -141,10 +141,12 @@ system-wide mode; the installer refuses to run through `sudo`. See
 Requirements: Linux with unprivileged user namespaces, `bubblewrap` 0.12.0 or newer
 (required: the installer stops and `asb` refuses to launch below it;
 [troubleshooting.md](docs/troubleshooting.md#bubblewrap-older-than-0120-ubuntu-2404-and-2604)
-has the recipe for Ubuntu 24.04 and 26.04), `curl`, `git`, `python3` on `PATH` when you
-launch (every session is joined into its role's running sandbox by a small
-standard-library helper). The proxy runtime needs neither conda nor `python3-venv`: the
-installer builds it with a micromamba it fetches itself. On Ubuntu 24.04+ the installer
+has the recipe for Ubuntu 24.04 and 26.04), `curl` and `git`. No Python: what asb runs in
+Python (joining each session into its role's sandbox, among others) runs from an
+environment of its own, Python 3.13 or newer, which the installer builds with a
+micromamba it fetches itself, as it builds the proxy runtime; neither needs conda or
+`python3-venv`. After updating agent-sandbox, run `./install.sh` again: until then `asb`
+refuses, naming it ([updating.md](docs/updating.md)). On Ubuntu 24.04+ the installer
 needs `sudo` once, to install an AppArmor profile allowing bwrap to use user namespaces
 (and, if you use the strict network mode, one for pasta); nothing else needs root.
 
@@ -358,8 +360,8 @@ commands run one after another share it, and `AGENT_SANDBOX_RESTART_WAIT`, how m
 seconds the host side of `asb --roles` waits for a restarted role to run again (30,
 [roles.md](docs/roles.md) section 9). `--engine-help` prints each with its default.
 And two are the test suite's: `AGENT_SANDBOX_TEST_PYTHON`, the command the engine runs
-those two helpers with instead of `python3`, which the coverage stages point at
-coverage.py, and `AGENT_SANDBOX_INSTALL_BASE`, the source `asb --install` has the
+its Python with instead of its environment's interpreter (the environment is still
+checked at the start), which the coverage stages point at coverage.py, and `AGENT_SANDBOX_INSTALL_BASE`, the source `asb --install` has the
 profile's resolver read in place of the vendor's (the SHA-256 still enforced).
 `AGENT_SANDBOX_TEST_PROBE_ROOT` and `AGENT_SANDBOX_TEST_PROBE_NET` are read by
 `--setup-remote`'s probe where it runs, on the remote host: a throwaway root for the

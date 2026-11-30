@@ -1182,6 +1182,25 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **asb's Python runs from asb's own environment; after this update, run `install.sh`
+  once (#504).** Until you do, every `asb` refuses, naming it: run `./install.sh` (with
+  `--dev` if that is how asb is installed) right after updating, and
+  `asb --setup-remote ALIAS` again for each remote host. All of the engine's Python
+  (the join into a role's sandbox, the `copy` mode's sync, the claude profile's
+  `profile.py`, the role listings: 1,492 lines) ran on the host's `python3`; it now runs
+  from a conda-forge environment of asb's own, Python 3.13 or newer, under
+  `~/.local/share/agent-sandbox/python-env`, which `install.sh` builds with its own
+  micromamba, reuses while it is whole and new enough, and rebuilds aside when it is not.
+  A host needs no Python. `asb` checks the environment at its start and refuses when it
+  is missing, fails its integrity check, or is older than the engine needs, saying which
+  and naming `install.sh` ([updating.md](docs/updating.md)); the help and `--version`
+  need none, and an `asb` inside a sandbox does not check. The join now imports
+  everything it needs before it enters the sandbox: under Python 3.15 its PATH search
+  imported a module there, and every join of a command found on PATH failed with a
+  traceback. An older `proxy-venv` (a venv of the host's `python3`) is replaced by
+  `proxy-env` and removed once the proxy runs from it. `profiles/` may run a helper with
+  `_as_python` ([profiles.md](docs/profiles.md)).
+
 - **The engine's coverage is counted over every line of it (#504).** kcov's default bash
   parser lost its place at a quoted command substitution spanning lines and counted
   nothing until it found it again: 7,590 of the engine's 23,195 lines, 43 of them in

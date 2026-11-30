@@ -11,7 +11,7 @@ setup() {
   mkdir -p "$CFG" "$BASE" "$BATS_TEST_TMPDIR/stub/mitmproxy"
   cp "$BATS_TEST_DIRNAME/../helpers/mitmproxy_stub.py" "$BATS_TEST_TMPDIR/stub/mitmproxy/http.py"
   : >"$BATS_TEST_TMPDIR/stub/mitmproxy/__init__.py"
-  export PYTHONPATH="$BATS_TEST_TMPDIR/stub" AGENT_SANDBOX_SESSION_BASE="$BASE"
+  export ADDON_STUB_DIR="$BATS_TEST_TMPDIR/stub" AGENT_SANDBOX_SESSION_BASE="$BASE"
   printf '# comment\napi.github.com   # trailing\n\n.example.org\n' >"$CFG/allowlist.txt"
   # The proxy serves live sessions only: the plain scenarios speak for this one, owned
   # by the test itself; DRIVE_TOKEN= makes a client anonymous.

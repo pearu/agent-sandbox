@@ -81,9 +81,11 @@ setup_file() {
   done
   cp "$BATS_TEST_DIRNAME/../helpers/systemctl-shim.sh" "$B/systemctl"
   chmod +x "$B/systemctl"
+  # planted as the proxy's environment install.sh reuses, proxy-env: a proxy-venv would
+  # be replaced (#504)
   if [[ -n "${AGENT_SANDBOX_E2E_MITMDUMP:-}" ]]; then
-    mkdir -p "$H/.local/share/agent-sandbox/proxy-venv/bin"
-    ln -s "$AGENT_SANDBOX_E2E_MITMDUMP" "$H/.local/share/agent-sandbox/proxy-venv/bin/mitmdump"
+    mkdir -p "$H/.local/share/agent-sandbox/proxy-env/bin"
+    ln -s "$AGENT_SANDBOX_E2E_MITMDUMP" "$H/.local/share/agent-sandbox/proxy-env/bin/mitmdump"
   fi
   export E H B
   export SYSTEMCTL_SHIM_LOG="$E/systemctl.log" SYSTEMCTL_SHIM_STATE="$E/state"
@@ -134,6 +136,14 @@ teardown_file() {
   "$H/.local/share/agent-sandbox/micromamba/bin/micromamba" --version
   [ -d "$H/.local/share/agent-sandbox/conda" ]
   grep -qxE 'host|sandbox' "$H/.config/agent-sandbox/conda" # no terminal: host if it has conda, else sandbox
+  # asb's Python environment (#504): none here before, so built from conda-forge with that
+  # micromamba, deep-checked, recorded, then current; the package copied beside the engine
+  local pe="$H/.local/share/agent-sandbox/python-env" v
+  [ "$(readlink "$pe/current")" = a ]
+  v="$(sed -n 's/^python //p' "$pe/a/record")"
+  [[ "$out" == *"[ok] built $pe/a: Python $v, now $pe/current"* ]]
+  "$pe/current/env/bin/python3" -I -c 'import sys; sys.exit(sys.version_info < (3, 13))'
+  "$pe/current/env/bin/python3" -I "$H/.local/share/agent-sandbox/app/agent_sandbox/__main__.py" self-check
   # the tools env, built from conda-forge with that micromamba: conda-forge's gh
   [[ "$out" == *"tools env $H/.local/share/agent-sandbox/tools/a (the default; "*"): gh "*" (gh)"* ]]
   "$H/.local/share/agent-sandbox/tools/current/bin/gh" --version
@@ -170,6 +180,7 @@ teardown_file() {
   # Nothing else here would notice: this is the assertion that does.
   cmp -s "$H/.local/share/agent-sandbox/app/components/connect-sync.py" \
     "$REPO_ROOT/components/connect-sync.py"
+  diff -r -x __pycache__ "$H/.local/share/agent-sandbox/app/agent_sandbox" "$REPO_ROOT/agent_sandbox"
   [[ "$out" == *"bwrap can create user+pid namespaces"* ]]
   [[ "$out" == *"kernel does not restrict unprivileged userns"* ||
     "$out" == *"/etc/apparmor.d/bwrap already present"* ||
@@ -343,6 +354,72 @@ X
   [ -x "$md" ]
   "$md" --version 2>/dev/null | grep -q '^Mitmproxy: 12'
 }
+
+# a launch that runs the engine's Python: --list runs an inline block, after the start's
+# check of asb's Python environment
+python_runs() {
+  run launch --list
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"asb's Python environment"* ]]
+}
+
+@test "re-running install.sh reuses asb's Python environment: verified, not rebuilt (#504)" {
+  local pe="$H/.local/share/agent-sandbox/python-env"
+  : >"$pe/a/kept" # a rebuild would remove the slot, and this with it
+  run_install "$E/install-py.out"
+  [ "$(cat "$E/install-py.out.rc")" -eq 0 ] || {
+    cat "$E/install-py.out"
+    false
+  }
+  [[ "$(cat "$E/install-py.out")" == *"[ok] reusing $pe/a: Python "* ]]
+  [ -e "$pe/a/kept" ]
+  [ "$(readlink "$pe/current")" = a ]
+  python_runs
+}
+
+# broken_python HOW -- asb's Python environment broken one way, as found on a host
+broken_python() {
+  local pe="$H/.local/share/agent-sandbox/python-env" cur
+  cur="$(readlink "$pe/current")"
+  case "$1" in
+    interpreter) rm -f "$pe/$cur/env/bin/python3" ;;
+    record-missing) rm -f "$pe/$cur/record" ;;
+    record-unreadable) chmod 000 "$pe/$cur/record" ;;
+    half-built) # an interrupted build: no current, and a slot with no record
+      rm -f "$pe/current" "$pe/$cur/record"
+      rm -rf "$pe/$cur/env/lib"
+      ;;
+  esac
+}
+
+python_rebuilt() {
+  local how=$1 pe="$H/.local/share/agent-sandbox/python-env" before after out
+  before="$(readlink "$pe/current")"
+  # the engine refuses until install.sh has run again
+  broken_python "$how"
+  run launch --list
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"asb's Python environment "*"Run install.sh"* ]]
+  run_install "$E/install-py-$how.out"
+  [ "$(cat "$E/install-py-$how.out.rc")" -eq 0 ] || {
+    cat "$E/install-py-$how.out"
+    false
+  }
+  out="$(cat "$E/install-py-$how.out")"
+  after="$(readlink "$pe/current")"
+  if [[ "$how" == half-built ]]; then
+    [ "$after" = a ] # nothing named a slot: a, built again from scratch
+  else
+    [[ "$out" == *"[warn] $pe/current ($before) fails its check: "*" -- building another"* ]]
+    [ "$after" != "$before" ]
+  fi
+  [ "$(sed -n 's/^python //p' "$pe/$after/record")" != "" ]
+  python_runs
+}
+
+for how in interpreter record-missing record-unreadable half-built; do
+  bats_test_function --description "re-running install.sh rebuilds asb's Python environment when it is broken ($how), and the engine runs again (#504)" -- python_rebuilt "$how"
+done
 
 agent_bg() {
   agent_setup "$1"

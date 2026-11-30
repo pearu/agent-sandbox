@@ -63,7 +63,36 @@ installed copy of the engine and profiles with the current ones. A plain `git pu
 alone does not take effect: the command runs from the copy under
 `~/.local/share/agent-sandbox`, not from the checkout, so the re-run is what promotes
 your pull. (If you installed with `--dev`, `asb` points at the checkout and a pull is
-live immediately.)
+live immediately, but run `./install.sh --dev` after it anyway: see the next section.)
+
+**asb's Python environment (#504).** Everything of asb's that is written in Python --
+the join into a role's sandbox, the `copy` mode's sync, the claude profile's file
+formats, the role listings -- runs from an environment of asb's own, never from the
+host's `python3`: Python 3.13 or newer from conda-forge, under
+`~/.local/share/agent-sandbox/python-env`, built by `install.sh` with its own
+micromamba. A host needs no Python. `install.sh` reuses the environment while it is
+whole and new enough, and otherwise builds a new one beside it and switches to it only
+once it has been checked, so a launch running meanwhile keeps a complete one.
+
+`asb` checks the environment at its start, before it starts or changes anything, and
+refuses in three cases, each naming `install.sh`:
+
+- **missing**: there is nothing at `python-env/current` -- install.sh has not been run
+  since the update that brought the environment;
+- **failing its integrity check**: `current` names a slot that is not there, its record
+  does not say which Python it holds, or its interpreter or standard library is gone --
+  something removed or damaged part of it;
+- **older than this engine needs**: the message gives both versions (`asb's Python
+  environment has Python 3.12.9, and this engine needs 3.13 or newer`) -- an update that
+  raised the minimum.
+
+In each case `./install.sh` (with `--dev` if that is how asb is installed) puts it
+right. The check reads files only, so one case is met later: an interpreter that is
+there but cannot start (a library it needs gone, say) is found at the first Python call
+of that invocation, which then says so with the same integrity refusal -- by then the
+launch may already have started something, such as its sandbox. The help (`--help`,
+`--engine-help`) and `--version` need no environment, and an `asb` inside a sandbox does
+not check: it runs what it names.
 
 The same re-run updates the tools environment sandboxes find on PATH (`gh` by
 default): `./install.sh` rebuilds it from conda-forge every time, so its packages are

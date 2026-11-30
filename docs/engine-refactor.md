@@ -58,10 +58,10 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
     or the function moves to Python at once, its bash function calling the Python;
   - a test that pins the mechanism (`tests/mechanism-pins.tsv`) is replaced, by name, with
     a Python test of the same behaviour, in that stage's pull request.
-- **Python runs from asb's own environment** (Stage 1 builds it: `install.sh`), Python
-  3.13 or newer, isolated (`-I`), the standard library only at runtime. Until Stage 1
-  lands, the Python the engine runs on the host's `python3` stays there, and stays Python
-  3.9 compatible.
+- **Python runs from asb's own environment** (Stage 1 built it: `install.sh`), Python
+  3.13 or newer, isolated (`-I`), the standard library only at runtime, through the
+  engine's `_as_python` alone. Nothing of asb's runs on the host's `python3` since
+  Stage 1, so its Python may use 3.13.
 - **Every stage is measured before and after:** the line count by module, with the
   transitional lines apart; the launch time per preset; the processes a launch starts, and
   how many are `python3`; the suite's result and wall time.
@@ -78,7 +78,7 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | Stage | What | Bash lines | Python lines | Transitional | Engine time, ms (shared / inherit / default) | Whole launch, ms | Processes started | `python3` | Suite |
 |---|---|---:|---:|---:|---|---|---|---|---|
 | 0 | the tools, the baselines, the map, the pins (main fec9209) | 23,195 | 0 | 0 | 571 / 908 / 914 | 404 / 698 / 697 | 255 / 338 / 336 | 3 / 13 / 13 | 2,010 tests, 237 s |
-| 1 | the bootstrap of asb's own Python environment | | | | | | | | |
+| 1 | the bootstrap of asb's own Python environment, all of the engine's Python moved to it | 23,261 | 85 | 0 | 572 / 911 / 904 | 401 / 701 / 704 | 258 / 338 / 341 | 3 / 13 / 13 | 2,107 tests, 249 s |
 | 2 | the bash regrouped in place; the package's plumbing | | | | | | | | |
 | 3a-3d | the verbs off the launch path: `--init`, remote, install, roles | | | | | | | | |
 | 4 | the project's file: dotfile, profile, trust, the links' record | | | | | | | | |
@@ -99,11 +99,17 @@ How each column is measured:
 - **Suite:** `.asb/host-tests.sh` (unit and integration) on the test account; the wall
   time as seen from the role.
 
-Stage 0's measurements are in its pull request; the Python the engine runs on the host's
-`python3` (Stage 1 takes it to zero): `components/join.py` 331 lines,
-`components/connect-sync.py` 514, `profiles/claude/profile.py` 337, and 7 inline
-`python3 -` blocks of 310: 1,492 lines. The host's `python3` (3.14.4 here) starts in 5 to
-6 ms, with `-I` or without.
+Stage 0's measurements are in its pull request; the Python the engine ran on the host's
+`python3` then: `components/join.py` 331 lines, `components/connect-sync.py` 514,
+`profiles/claude/profile.py` 337, and 7 inline `python3 -` blocks of 310: 1,492 lines.
+The host's `python3` (3.14.4 here) starts in 5 to 6 ms, with `-I` or without.
+
+Stage 1 moved all of it to asb's own environment (`_as_python`): 0 lines on the host's
+`python3`. conda-forge's Python starts as fast (3.13.18 and 3.15.2: 5.4 to 5.6 ms with
+`-I`, in a role's sandbox and on the test account), and the Python starts per launch are
+the same count, so the `python3` column counts the environment's interpreter from Stage
+1 on. The launch now also checks the environment at its start: files only, no process,
+50 to 60 µs.
 
 ## The tables
 

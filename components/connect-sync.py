@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The `copy` mode's three-way sync, for one channel path.
 
 `copy` seeds a sandbox from a source once and, at every later launch, brings

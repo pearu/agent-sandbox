@@ -20,8 +20,11 @@
 (header)	cli	451	the file's usage-style header: flags, knobs, layout; the reference a reader of cli needs
 _as_msg	core	10	
 _as_msg_warning	core	8	
-_as_msg_refused	core	5	
-_as_python	core	10	
+_as_msg_refused	core	4	
+(after _as_msg_refused)	core	12	asb's Python environment (#504): the section's comment and _AS_PY_NEED, the oldest Python the engine needs
+_as_py_dir	core	4	
+_as_py_check	core	42	the start's check of asb's Python environment, before any verb or launch
+_as_python	core	26	
 _as_one	core	12	
 (after _as_one)	core	14	_as_quiet=1 and its comment: the verbosity state _as_info reads
 _as_info	core	2	
@@ -106,8 +109,8 @@ _as_connect_bind_channel	connect	231
 _as_connect_bind_path	connect	210	
 _as_bwrap_fixed	launch	16	the bubblewrap floor; also used by remote's preflight (_as_setup_remote_alias)
 _as_bwrap_check	launch	34	asked by the launch, roles, login, serve, summarize before a keeper starts
-_as_connect_sync	connect	54	
-_as_connect_shadows	connect	26	
+_as_connect_sync	connect	50	
+_as_connect_shadows	connect	25	
 _as_connect_placeholder	connect	25	appends to _as_placeholder_files/_maybe, which keeper's register/release own
 (after _as_connect_placeholder)	keeper	41	the keeper's introduction, _as_keeper_marker, _as_keeper_tie_name
 _as_proc_start	keeper	16	process machinery; also used by serve and roles
@@ -141,7 +144,7 @@ _as_run_scoped_clear	keeper	13	removes connect's @run stores at a keeper's cold 
 _as_bwrap_options	launch	2	
 _as_keeper_binds	keeper	91	the keeper's binds record (written at its start, read by --init #389); reads launch's _as_bwrap_options table
 _as_keeper_start	keeper	95	also writes <sb>/project, agent, account, version that roles' --list/--status read (state: the role store's records)
-_as_keeper_join	keeper	95	
+_as_keeper_join	keeper	90	
 _as_keeper_stop_idle	keeper	25	
 _as_holder_legacy_stop	keeper	19	
 _as_connect_reset	connect	105	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
@@ -545,10 +548,10 @@ _as_roles_account_now	roles	18
 _as_roles_approved	roles	13	trust's question (approved as it is now) restated; same test as the head of _as_roles_open, could be one trust helper
 _as_roles_restart_answer	roles	18	writes through serve's _as_serve_put
 agent_sandbox	launch	22	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard, lines 19957-19975.
-agent_sandbox:# ---- internal: the host side of `asb --roles` (#329)	roles	9	
+agent_sandbox:# ---- internal: the host side of `asb --roles` (#329)	roles	10	
 agent_sandbox:# ---- engine flags (must precede the agent's own arguments)	cli	31	Declares the flag locals every later phase reads (_do_*, _ssh_*, _init_*, _roles*, _install, _setup_remote*).
 agent_sandbox:# Connections: the resolved channel -> mode map	connect	37	Declarations only: the _connect_* maps, _connect_project_mode, _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
-agent_sandbox:local _role=default _reset_connection=	cli	442	The rest of the flag locals (_role, _preset_flag, _agent_flag, _account_flag, _acct_*) and the parse loop to the end of the flags.
+agent_sandbox:local _role=default _reset_connection=	cli	450	The rest of the flag locals (_role, _preset_flag, _agent_flag, _account_flag, _acct_*) and the parse loop to the end of the flags.
 agent_sandbox:# ---- --all (#491): the whole review	cli	5	A mode exclusion: --all needs --trust, --check or --apply.
 agent_sandbox:# ---- [--agent AGENT] --account NAME --login (#355)	install	30	--login's own line check, then _as_login and exit.
 agent_sandbox:# ---- --set-default-agent [AGENT] (#6)	profile	5	The default agent, then exit.
@@ -612,7 +615,7 @@ agent_sandbox:# ---- the first turn: `[briefing] start`	briefing	24	_start_text;
 agent_sandbox:# ---- strict-mode ports: flags, knobs and the dot-file	net	19	Also _keeper_join_*_ports, which _as_keeper_policy reads.
 agent_sandbox:# ---- the keeper: join this role's running launch	keeper	13	The bwrap version check before anything.
 agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	6	
-agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	148	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
+agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	142	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
 agent_sandbox:A COLD START: no keeper is live	keeper	38	Account check, the version said, _acct_switched, the run/join-scoped stores cleared.
 agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	6	profile_role_dir, profile_prepare.
 agent_sandbox:# ----- git identity hint -----	launch	45	The git identity hint, then the CWD refusals and bind_cwd.

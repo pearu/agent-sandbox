@@ -149,8 +149,10 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     funcs = parse(read_lines(args.engine))
     names = {f.name for f in funcs}
-    name_re = re.compile(r"(?<![A-Za-z0-9_-])(" + "|".join(
-        sorted((re.escape(n) for n in names), key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
+    # Not a part of a longer word, nor of a path (`agent_sandbox/`, the package's
+    # directory, is not the function), nor the name a message starts with (`NAME:`).
+    name_re = re.compile(r"(?<![A-Za-z0-9_/-])(" + "|".join(
+        sorted((re.escape(n) for n in names), key=len, reverse=True)) + r")(?![A-Za-z0-9_/:])")
     root = os.path.dirname(os.path.abspath(args.tests))
     for d, dirs, files in os.walk(args.tests):
         dirs.sort()

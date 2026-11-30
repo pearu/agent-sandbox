@@ -16,6 +16,7 @@ it as one.
 | `agent-sandbox` | The engine (bash). Provider-agnostic: bwrap layout, network modes, CA handling, SSH broker + janitor, conda passthrough, launch. Security-sensitive. |
 | `profiles/<name>/profile.sh`, `profiles/<name>/agent-sandbox` | One provider profile per agent: its script and its own dot-file (#181). `profiles/claude/` is the flagship; `profile.sh` documents the profile contract in its header. |
 | `components/` | The files the installer places on a host: the mitmproxy allowlist addon, the starter allowlist, the systemd unit template, AppArmor profiles. **Source of truth.** |
+| `agent_sandbox/` | The engine's Python package (#504): run by its path with asb's own Python environment (install.sh builds it), standard library only. Stage 1 holds its skeleton: the version and the self-check install.sh's deep check runs. |
 | `install.sh.in` | The installer template, with `@@INCLUDE components/...@@` markers. **Source of truth.** |
 | `install.sh` | **Generated** by `scripts/bundle.sh` from the two above. Never edit it by hand; edit the template or a component and rebundle. It is committed so `curl -fsSL .../install.sh | bash` works from one self-contained file. A normal run copies the engine + profiles under `~/.local/share/agent-sandbox/app` and points the launcher there (a true install, source-independent); `--dev` symlinks the launcher at the checkout for development. |
 | `scripts/bundle.sh` | Regenerates `install.sh`. Idempotent. |
@@ -235,10 +236,18 @@ If you are an agent running inside this sandbox while maintaining it:
   generic `command` profile for arbitrary workers.
 - **Proxy runtime**: mitmproxy 12+ in a private conda-forge environment under
   `~/.local/share/agent-sandbox`, built with install.sh's own pinned micromamba as the
-  tools env is, never with the host's conda or python (#335); a working `proxy-venv` an
-  earlier install made is still used. Distro packages are too old (Ubuntu 24.04 and
-  26.04 ship 8.1.1, whose leaf certificates lack an Authority Key Identifier and fail
-  Python 3.13's strict verification).
+  tools env is, never with the host's conda or python (#335); a `proxy-venv` an earlier
+  install made (on the host's `python3`) is replaced by it and removed (#504). Distro
+  packages are too old (Ubuntu 24.04 and 26.04 ship 8.1.1, whose leaf certificates lack
+  an Authority Key Identifier and fail Python 3.13's strict verification).
+- **asb's Python** (#504): all of the engine's Python (join.py, connect-sync.py, the
+  inline blocks, a profile's helper) runs through `_as_python`, from asb's own
+  conda-forge environment under `~/.local/share/agent-sandbox/python-env` (Python 3.13+,
+  standard library only), isolated (`-I`), never the host's `python3`. install.sh is the
+  only thing that builds it; the engine checks it at its start and refuses, naming
+  install.sh. It is never bound into a sandbox, in any preset but `native`, which binds
+  the host's `$HOME` whole, the engine's own copy with it; so code running after
+  join.py's setns imports nothing new (tests/unit/join-imports.bats).
 - **No standalone mitmproxy binary route.** `downloads.mitmproxy.org`
   serves `mitmproxy-<ver>-linux-<arch>.tar.gz` (~119 MB) but publishes no
   checksums or signatures, so a secure route must pin a SHA256 per version and

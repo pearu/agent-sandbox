@@ -54,6 +54,7 @@ fake_tools() {
   # AGENT_SANDBOX_HOME relocates it, as it does micromamba
   mkdir -p "$H/elsewhere"
   mv "$TOOLS" "$H/elsewhere/tools"
+  python_env_at "$H/elsewhere" # asb's Python environment is relocated with it (#504)
   run_engine AGENT_SANDBOX_HOME="$H/elsewhere" -- asb claude --version
   [ "$(setenv_value PATH)" = "$H/bin:$H/elsewhere/tools/a/bin:/usr/bin:/bin" ]
   argv_has --ro-bind "$H/elsewhere/tools/a" "$H/elsewhere/tools/a"

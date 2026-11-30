@@ -510,10 +510,14 @@ result() {
 }
 
 # serve_result FILE [CONTEXT] -- the profile's hook, as the engine calls it: profile.sh
-# sourced, profile_home its directory; prints its output, then END=profile_serve_end
+# sourced beside the engine's functions (its profile.py runs by the engine's _as_python,
+# in asb's Python environment, #504: a home with one), profile_home its directory; prints
+# its output, then END=profile_serve_end
 serve_result() {
-  run bash -c 'profile_home="$1"; _context_plan=60 _context_rescue=25000
-    source "$1/profile.sh"; profile_serve_result "$2" "$3"; printf "END=%s\n" "$profile_serve_end"' _ "$P" "$1" "${2:-}"
+  python_env_in "$BATS_TEST_TMPDIR/home"
+  # shellcheck disable=SC2016 # the inner bash's
+  run env HOME="$BATS_TEST_TMPDIR/home" bash -c 'source "$4"; profile_home="$1"; _context_plan=60 _context_rescue=25000
+    source "$1/profile.sh"; profile_serve_result "$2" "$3"; printf "END=%s\n" "$profile_serve_end"' _ "$P" "$1" "${2:-}" "$ENGINE"
 }
 
 @test "profile.py serve-result: the main model's window and max output, the terminal reason, then the result's text" {

@@ -16,6 +16,9 @@ export REPO_ROOT ENGINE
 # (tests/helpers/wait.bash, which a suite that does not load this file loads alone).
 # shellcheck source=tests/helpers/wait.bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/wait.bash" || return 1
+# asb's Python environment in a fake home (#504): python_env_in.
+# shellcheck source=tests/helpers/python-env.bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/python-env.bash" || return 1
 
 # engine_cmd [CMD] -- set ENGINE_CMD to the words that start the engine (CMD, default
 # $ENGINE) inside a test's own `env -i`, the one definition of how a launch is traced:
@@ -192,6 +195,8 @@ STUB
   ln -s "$H/home/.local/state/agent-sandbox/claude/install/2.1.300/claude" "$H/bin/claude"
   ln -s "$ENGINE" "$H/bin/asb"
   ln -s "$ENGINE" "$H/bin/agent-sandbox"
+  # asb's Python environment, as install.sh leaves it, pointing at the development Python
+  python_env_in "$H/home"
   export H STUB_AGENT_DIR
 }
 

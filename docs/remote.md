@@ -96,7 +96,9 @@ After a ready preflight, as the account (`ssh -l ACCOUNT HOST`, `BatchMode`):
 1. Makes the roles' key `~/.ssh/asb-ALIAS` here, once (ed25519, no passphrase).
 2. Carries the checkout (`git archive` of HEAD) and your micromamba into the account's
    `~/.local/share/agent-sandbox` and runs `install.sh` there, when the account's
-   install is missing or of another commit. Uncommitted changes are not carried.
+   install is missing or of another commit; it builds the account's own Python
+   environment there too (#504), so the remote host needs no Python either. Uncommitted
+   changes are not carried.
 3. Writes the login's policy into `SCRATCH/.agent-sandbox`, generated from the section:
    `strict`, the port, `[allow]`, `[gpu]`, `[env]`, the keys file
    `~/.config/agent-sandbox/asb-ALIAS-keys` there (outside the scratch, holding the

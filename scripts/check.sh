@@ -50,11 +50,11 @@ step "shfmt -d (tracked files, formatting per .editorconfig)"
 shfmt -d "${fmt_files[@]}"
 
 step "python components compile"
-python3 -m py_compile components/*.py profiles/*/*.py probes/*.py probes/*/*.py scripts/*.py
-rm -rf components/__pycache__ profiles/*/__pycache__ probes/__pycache__ probes/*/__pycache__ scripts/__pycache__
+python3 -m py_compile agent_sandbox/*.py components/*.py profiles/*/*.py probes/*.py probes/*/*.py scripts/*.py
+rm -rf agent_sandbox/__pycache__ components/__pycache__ profiles/*/__pycache__ probes/__pycache__ probes/*/__pycache__ scripts/__pycache__
 
 step "ruff (Python lint, rules pinned in ruff.toml)"
-ruff check --no-cache components/ profiles/ probes/ scripts/
+ruff check --no-cache agent_sandbox/ components/ profiles/ probes/ scripts/
 
 step "seccomp generator compiles a filter for x86_64 and aarch64 (pyseccomp)"
 if python3 -c 'import pyseccomp' 2>/dev/null; then
