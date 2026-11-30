@@ -227,16 +227,17 @@ run_engine_suite() {
   esac
   # The Python components run through coverage.py wherever they run (the engine's
   # _as_python, the harness's python_cmd): AGENT_SANDBOX_TEST_PYTHON is
-  # tests/helpers/coverage_run.py under this python3 -- by absolute path, since the
-  # harness's PATH under env -i has no coverage.py -- and each run's data lands in
-  # $covdir/py as .coverage.<pid>.<random>.dump (why not `coverage run`: see that file).
+  # tests/helpers/coverage_run.py under this python3, isolated (-I) as the engine runs its
+  # own (#504) -- by absolute path, since the harness's PATH under env -i has no
+  # coverage.py -- and each run's data lands in $covdir/py as
+  # .coverage.<pid>.<random>.dump (why not `coverage run`: see that file).
   py_setup
   mkdir -p "$covdir/py"
   # kcov slows every launch several times over (measured, #502: 2.9x a plain run's median
   # test on a 4-CPU machine, 4.6x its worst): the tests' wait helpers scale their
   # deadlines and fallbacks by 5 (tests/helpers/common.bash).
   AGENT_SANDBOX_TEST_WAIT_FACTOR="${AGENT_SANDBOX_TEST_WAIT_FACTOR:-5}" AGENT_SANDBOX_KCOV="$kcov_bin" AGENT_SANDBOX_KCOV_DIR="$covdir" \
-    AGENT_SANDBOX_TEST_PYTHON="$(command -v python3) $PWD/tests/helpers/coverage_run.py $covdir/py $OUT/coveragerc" \
+    AGENT_SANDBOX_TEST_PYTHON="$(command -v python3) -I $PWD/tests/helpers/coverage_run.py $covdir/py $OUT/coveragerc" \
     AGENT_SANDBOX_KCOV_LIBS="${LD_LIBRARY_PATH:-${CONDA_PREFIX:+$CONDA_PREFIX/lib}}" \
     timed_bats "$stage" "${files[@]}" || rc=$?
   shopt -s nullglob

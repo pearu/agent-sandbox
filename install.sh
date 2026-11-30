@@ -490,6 +490,7 @@ uninstall_plan_and_run() {
   for p in "${remove_cmds[@]}"; do info "remove $p"; done
   [[ -e "$STATE_DIR/micromamba" ]] && info "remove agent-sandbox's micromamba, $STATE_DIR/micromamba/bin/micromamba"
   [[ -e "$STATE_DIR/tools" ]] && info "remove the sandboxes' tools env, $STATE_DIR/tools"
+  [[ -e "$PYENV_DIR" ]] && info "remove asb's Python environment, $PYENV_DIR"
   for p in "${to_remove[@]}"; do info "remove $p$( ((keep_root)) && [[ "$p" == "$STATE_DIR" ]] && printf ', all but %s (asked below)' "$root")"; done
   for p in ${agent_installs[@]+"${agent_installs[@]}"}; do
     info "remove the agent asb installed, $p ($(agent_versions "$p"); asb --install puts it back)"
@@ -755,7 +756,7 @@ rebuild_bwrap() {
 # pinned here are the trust anchor; the release's own .sha256 asset is a cross-check.
 # Where the host has conda too, the user picks which one sandboxes use, once
 # (~/.config/agent-sandbox/conda); a project's dot-file can pick per role ([conda] base).
-# install.sh builds the proxy's environment and the tools env with it too.
+# install.sh builds asb's Python environment, the proxy's and the tools env with it too.
 MICROMAMBA_VERSION=2.9.0-0
 MICROMAMBA_URL="https://github.com/mamba-org/micromamba-releases/releases/download/$MICROMAMBA_VERSION"
 # Where GitHub's release download fails: micro.mamba.pm serves the same build as a conda
@@ -783,7 +784,7 @@ micromamba_sum() { awk -v f="$1" '$2 == f {print $1}' <<<"$MICROMAMBA_SUMS"; }
 micromamba_ok() { [[ -f "$1" ]] && sha256sum -c --status - <<<"$(micromamba_sum "$2")  $1" 2>/dev/null; }
 
 install_micromamba() {
-  section "micromamba (the proxy env, the tools env, conda inside sandboxes)"
+  section "micromamba (asb's Python, the proxy env, the tools env, conda inside sandboxes)"
   local asset sum part check fallback tmp
   asset="$(micromamba_asset)" || err "no micromamba build for $(uname -m) (agent-sandbox installs micromamba-linux-64 or micromamba-linux-aarch64)"
   sum="$(micromamba_sum "$asset")"
@@ -900,6 +901,118 @@ choose_conda() {
   printf '%s\n' "$word" >"$CONDA_CHOICE"
   ok "sandboxes use $([[ "$word" == host ]] && echo "the host's conda at $base" || echo "agent-sandbox's micromamba") ($why): wrote '$word' to $CONDA_CHOICE"
   info "change it there (host or sandbox); a project picks its own with [conda] base in .agent-sandbox"
+}
+
+# ----- asb's Python: the environment the engine runs all its Python in (#504) -----
+# The engine's Python (components/join.py, connect-sync.py, the claude profile's
+# profile.py, its inline blocks, the agent_sandbox package) runs from this environment,
+# isolated (-I), never from the host's python3: a host needs no Python. It is Python
+# PYENV_SPEC from conda-forge and nothing else, made with agent-sandbox's own micromamba
+# (the tools env's root and package cache, from any shell state). install.sh is the only
+# thing that builds it; the engine checks it at its start and refuses, naming install.sh,
+# when it is missing, fails its integrity check or is older than the engine needs.
+#
+# Layout, under $PYENV_DIR (in $STATE_DIR, never bound into a sandbox, in any preset but
+# native, which binds the host's $HOME whole, the engine's own copy with it; not under
+# conda/, which is bound): the tools env's two slots, a/ and b/, each an env/ (the conda prefix) and a
+# record (`python X.Y.Z`, what the deep check found); `current` names the slot in use.
+#   - A current slot that passes the deep check, with a record that agrees, is reused.
+#   - Anything else (none yet, a dangling `current`, an interpreter gone, a half-built
+#     tree, no record) is built aside: the slot `current` does not name is removed and
+#     created, deep-checked, its record written, and only then is `current` switched. A
+#     failed build stops the install and leaves `current` as it was.
+#   - The engine runs current/env/bin/python3 at each call, so every call sees a complete
+#     slot, the old one until the switch and the new one after it; a slot is removed only
+#     at the next build after it stopped being current.
+# The deep check: the slot's Python runs isolated and runs the agent_sandbox package's
+# self-check from where the engine will run it (the install's copy, or the checkout for
+# --dev): Python PYENV_NEED or newer, and the package imports.
+PYENV_DIR="$STATE_DIR/python-env"
+# The engine's _AS_PY_NEED and the package's PYTHON_NEED say the same (a test checks).
+PYENV_NEED=3.13
+PYENV_SPEC="python>=$PYENV_NEED"
+PYENV_PROBE="" PYENV_VERSION=""
+
+# pyenv_check SLOT ROOT [record] -- the deep check of SLOT's Python, with the package
+# under ROOT; with `record`, SLOT's record must say the version found. Sets
+# PYENV_VERSION, and PYENV_PROBE (why it failed, one line).
+pyenv_check() {
+  local py="$1/env/bin/python3" out v rec=""
+  PYENV_VERSION=""
+  [[ -d "$1" ]] || {
+    PYENV_PROBE="no slot $1"
+    return 1
+  }
+  [[ -x "$py" ]] || {
+    PYENV_PROBE="no executable $py"
+    return 1
+  }
+  if ! out=$(cd / && "$py" -I "$2/agent_sandbox/__main__.py" self-check 2>&1); then
+    PYENV_PROBE="its self-check failed: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 1)"
+    return 1
+  fi
+  v=$(sed -n 's/^python \([0-9][0-9.]*\)$/\1/p' <<<"$out")
+  [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+    PYENV_PROBE="its self-check printed no version: $(head -n 1 <<<"$out")"
+    return 1
+  }
+  if [[ "${3:-}" == record ]]; then
+    [[ -r "$1/record" ]] && rec=$(cat -- "$1/record")
+    if [[ -z "$rec" ]]; then
+      PYENV_PROBE="its record ($1/record) is missing or unreadable"
+      return 1
+    elif [[ "$rec" != "python $v" ]]; then
+      PYENV_PROBE="its record ($1/record) says '$rec', and its Python is $v"
+      return 1
+    fi
+  fi
+  PYENV_VERSION="$v"
+}
+
+# install_python_env ROOT -- build or reuse asb's Python environment; ROOT is where the
+# agent_sandbox package is (the app dir, or the checkout under --dev).
+install_python_env() {
+  section "asb's Python environment (all of asb's Python runs here, on the host)"
+  local root="$1" cur next log
+  cur="$(readlink -- "$PYENV_DIR/current" 2>/dev/null || true)"
+  if [[ -n "$cur" ]] && pyenv_check "$PYENV_DIR/$cur" "$root" record; then
+    ok "reusing $PYENV_DIR/$cur: Python $PYENV_VERSION ($PYENV_DIR/current)"
+    return 0
+  fi
+  local why="there is none yet"
+  [[ -n "$cur" ]] && why="$PYENV_DIR/current ($cur) fails its check: $PYENV_PROBE"
+  next=a
+  [[ "$cur" == a ]] && next=b
+  if ((DRY_RUN)); then
+    info "(dry-run) $why"
+    info "(dry-run) would build $PYENV_DIR/$next with micromamba ($MICROMAMBA) from conda-forge: '$PYENV_SPEC', check it, then point $PYENV_DIR/current at it"
+    return 0
+  fi
+  [[ -n "$cur" ]] && warn "$why -- building another"
+  [[ -x "$MICROMAMBA" ]] || err "no micromamba at $MICROMAMBA to build $PYENV_DIR with"
+  rm -rf -- "${PYENV_DIR:?}/$next"
+  mkdir -p "$PYENV_DIR/$next"
+  log="$PYENV_DIR/$next.log"
+  info "building $PYENV_DIR/$next with micromamba from conda-forge: '$PYENV_SPEC'"
+  # The host's conda variables name the host's conda, not this root.
+  if ! env -u CONDA_PREFIX -u CONDA_DEFAULT_ENV -u CONDA_SHLVL -u MAMBA_ROOT_PREFIX \
+    CONDA_PKGS_DIRS="$TOOLS_DIR/pkgs" "$MICROMAMBA" create -q -y -r "$TOOLS_DIR" \
+    -p "$PYENV_DIR/$next/env" --override-channels -c conda-forge "$PYENV_SPEC" >"$log" 2>&1; then
+    micromamba_unregister "$PYENV_DIR"
+    rm -rf -- "${PYENV_DIR:?}/$next"
+    err "building $PYENV_DIR/$next with micromamba failed ($(grep -v '^[[:space:]]*$' "$log" | tail -n 1)); the log is $log"
+  fi
+  micromamba_unregister "$PYENV_DIR"
+  rm -f -- "$log"
+  if ! pyenv_check "$PYENV_DIR/$next" "$root"; then
+    rm -rf -- "${PYENV_DIR:?}/$next"
+    err "the Python environment just built fails its check ($PYENV_PROBE); $PYENV_DIR/current is as it was"
+  fi
+  printf 'python %s\n' "$PYENV_VERSION" >"$PYENV_DIR/$next/record.new"
+  mv -f -- "$PYENV_DIR/$next/record.new" "$PYENV_DIR/$next/record"
+  ln -sfn "$next" "$PYENV_DIR/current.new"
+  mv -T -- "$PYENV_DIR/current.new" "$PYENV_DIR/current"
+  ok "built $PYENV_DIR/$next: Python $PYENV_VERSION, now $PYENV_DIR/current"
 }
 
 # ----- the tools env: current CLI tools on PATH inside every sandbox -----
@@ -1073,15 +1186,18 @@ install_tools() {
 # $STATE_DIR. It is made as the tools env is, from conda-forge with agent-sandbox's
 # own micromamba, never with the host's conda or python, so it builds the same from
 # ANY shell state (a conda env active or not, whatever python3 is on PATH, or none):
-#   1. an existing environment is reused only if it still runs (`mitmdump --version`):
-#      $PROXY_CONDA, or a $PROXY_VENV an earlier install.sh made; a broken one is
-#      installer-owned and is removed;
+#   1. an existing $PROXY_CONDA is reused only if it still runs (`mitmdump --version`);
+#      a broken one is installer-owned and is removed;
 #   2. otherwise $PROXY_CONDA is created, its own interpreter and binary packages,
 #      untouched by dev-env updates; the root and package cache are the tools env's.
+# A $PROXY_VENV an earlier install.sh made (a venv of the host's python3, so mitmdump and
+# asb's addon ran on the host's Python) is no longer used (#504): once $PROXY_CONDA is
+# built and verified, the unit runs from it and is restarted (section 8), and only then
+# is the venv removed (proxy_venv_retire). A failed build leaves it where it is.
 MITMPROXY_SPEC='mitmproxy>=12,<13'
 PROXY_VENV="$STATE_DIR/proxy-venv"
 PROXY_CONDA="$STATE_DIR/proxy-env"
-PROXY_PROBE="" PROXY_VERSION="" MITMDUMP=""
+PROXY_PROBE="" PROXY_VERSION="" MITMDUMP="" PROXY_VENV_OLD=0
 # proxy_env_ok DIR: DIR/bin/mitmdump runs and reports >= 12. Sets PROXY_PROBE
 # (the probe's output, for messages) and PROXY_VERSION.
 proxy_env_ok() {
@@ -1113,21 +1229,21 @@ install_proxy() {
   section "Egress proxy (mitmproxy)"
   local d log="$PROXY_CONDA.log"
   mkdir -p "$STATE_DIR"
+  # an older proxy-venv is replaced, whatever its state: removed after the unit has moved
+  [[ -e "$PROXY_VENV" ]] && PROXY_VENV_OLD=1
   # 1. reuse a working environment; a broken one gets recreated
-  for d in "$PROXY_VENV" "$PROXY_CONDA"; do
-    [[ -e "$d" ]] || continue
+  d="$PROXY_CONDA"
+  if [[ -e "$d" ]]; then
     if proxy_env_ok "$d"; then
       MITMDUMP="$d/bin/mitmdump"
       ok "reusing $d"
-      break
-    fi
-    if ((DRY_RUN)); then
+    elif ((DRY_RUN)); then
       info "(dry-run) $d is broken (${PROXY_PROBE##*$'\n'}); would recreate it"
     else
-      warn "$d is broken: ${PROXY_PROBE##*$'\n'} -- recreating it (a conda env update can swap the interpreter under a venv)"
+      warn "$d is broken: ${PROXY_PROBE##*$'\n'} -- recreating it"
       rm -rf -- "$d"
     fi
-  done
+  fi
   # 2. create when nothing usable exists
   if [[ -z "$MITMDUMP" ]]; then
     MITMDUMP="$PROXY_CONDA/bin/mitmdump"
@@ -1148,10 +1264,27 @@ install_proxy() {
     fi
   fi
   ((DRY_RUN)) || ok "mitmdump $PROXY_VERSION at $MITMDUMP"
+  if ((PROXY_VENV_OLD)); then
+    if ((DRY_RUN)); then
+      info "(dry-run) would remove the older $PROXY_VENV (on the host's python3) once the proxy runs from $PROXY_CONDA"
+    else
+      info "the older $PROXY_VENV (on the host's python3) is replaced by $PROXY_CONDA; it is removed once the proxy runs from it"
+    fi
+  fi
   if command -v mitmdump >/dev/null && [[ "$(command -v mitmdump)" != "$MITMDUMP" ]]; then
     info "another mitmdump on PATH, $(command -v mitmdump) ($(mitmdump --version 2>/dev/null | awk '/^Mitmproxy:/ {print $2}')), is not the one the proxy runs"
   fi
   return 0
+}
+
+# proxy_venv_retire -- remove an older proxy-venv, now that the proxy runs from proxy-env
+# (after section 8, or at the end of the proxy step alone).
+proxy_venv_retire() {
+  ((PROXY_VENV_OLD && ! DRY_RUN)) || return 0
+  [[ -e "$PROXY_VENV" ]] || return 0
+  rm -rf -- "$PROXY_VENV"
+  micromamba_unregister "$PROXY_VENV"
+  ok "removed the older $PROXY_VENV: the proxy runs from $PROXY_CONDA"
 }
 
 # ----- packages: what a real run needs, checked before anything is written -----
@@ -1238,7 +1371,7 @@ if ((REBUILD_BWRAP)); then
 fi
 
 case "${AGENT_SANDBOX_INSTALL_STEP:-}" in
-  micromamba | tools | proxy | agents) ;;
+  micromamba | tools | python | proxy | agents) ;;
   *) ((UNINSTALL)) || packages_section ;;
 esac
 # The tests run the Packages section alone: AGENT_SANDBOX_INSTALL_STEP=packages.
@@ -1270,6 +1403,11 @@ shopt -u nullglob
 ((${#profiles[@]} > 0)) || err "no profiles found under $SCRIPT_DIR/profiles/"
 ok "engine: $ENGINE"
 ok "profiles: $(for f in "${profiles[@]}"; do basename -- "$(dirname -- "$f")"; done | tr '\n' ' ')"
+if [[ -f "$SCRIPT_DIR/agent_sandbox/__main__.py" ]]; then
+  ok "the agent_sandbox package: $SCRIPT_DIR/agent_sandbox (run by asb's Python environment, $PYENV_DIR)"
+else
+  warn "no agent_sandbox package at $SCRIPT_DIR/agent_sandbox: asb's Python environment will fail its check"
+fi
 # The tests run the micromamba step alone, for real, against a fake HOME and a stubbed
 # curl: AGENT_SANDBOX_INSTALL_STEP=micromamba.
 if [[ "${AGENT_SANDBOX_INSTALL_STEP:-}" == micromamba ]]; then
@@ -1282,9 +1420,16 @@ if [[ "${AGENT_SANDBOX_INSTALL_STEP:-}" == tools ]]; then
   install_tools
   exit 0
 fi
+# ... and asb's Python environment alone, likewise, with the checkout's package:
+# AGENT_SANDBOX_INSTALL_STEP=python.
+if [[ "${AGENT_SANDBOX_INSTALL_STEP:-}" == python ]]; then
+  install_python_env "$SCRIPT_DIR"
+  exit 0
+fi
 # ... and the proxy's environment alone, likewise: AGENT_SANDBOX_INSTALL_STEP=proxy.
 if [[ "${AGENT_SANDBOX_INSTALL_STEP:-}" == proxy ]]; then
   install_proxy
+  proxy_venv_retire
   exit 0
 fi
 
@@ -1310,6 +1455,7 @@ fi
 APP_DIR="$STATE_DIR/app"
 if ((DEV)); then
   LAUNCH_TARGET="$ENGINE"
+  PKG_ROOT="$SCRIPT_DIR"
   section "Engine (--dev: launcher points at the checkout)"
   warn "edits to $SCRIPT_DIR/agent-sandbox and profiles/ will run on the host at the next launch"
   info "including any made from inside the sandbox; drop --dev for a copy that is independent of this checkout"
@@ -1318,8 +1464,13 @@ else
   mkdir -p "$APP_DIR"
   cp -f "$ENGINE" "$APP_DIR/agent-sandbox"
   chmod 755 "$APP_DIR/agent-sandbox"
-  rm -rf "$APP_DIR/profiles" "$APP_DIR/models"
+  rm -rf "$APP_DIR/profiles" "$APP_DIR/models" "$APP_DIR/agent_sandbox"
   cp -a "$SCRIPT_DIR/profiles" "$APP_DIR/profiles"
+  # The engine's Python package, run by its path with asb's Python environment; its
+  # bytecode caches are not copied.
+  [[ -d "$SCRIPT_DIR/agent_sandbox" ]] && cp -a "$SCRIPT_DIR/agent_sandbox" "$APP_DIR/agent_sandbox"
+  rm -rf "$APP_DIR/agent_sandbox/__pycache__"
+  PKG_ROOT="$APP_DIR"
   # A profile's test adapter is the test suites' (profiles/<name>/test.bash); nothing
   # installed reads it.
   rm -f "$APP_DIR"/profiles/*/test.bash
@@ -1330,7 +1481,6 @@ else
   # rather than copied from $SCRIPT_DIR, because a piped install has no checkout.
   mkdir -p "$APP_DIR/components"
   cat >"$APP_DIR/components/connect-sync.py" <<'CONNECT_SYNC_EOF'
-#!/usr/bin/env python3
 """The `copy` mode's three-way sync, for one channel path.
 
 `copy` seeds a sandbox from a source once and, at every later launch, brings
@@ -1847,7 +1997,6 @@ if __name__ == "__main__":
 CONNECT_SYNC_EOF
   chmod 644 "$APP_DIR/components/connect-sync.py"
   cat >"$APP_DIR/components/join.py" <<'JOIN_EOF'
-#!/usr/bin/env python3
 """Join a running keeper: run a command inside a role's launch as its equal.
 
     join.py [--seccomp FILE] [--env NAME=VALUE]... [--unset NAME]...
@@ -1916,6 +2065,14 @@ import fcntl
 import os
 import signal
 import sys
+
+# Imported here, on the host, before the first setns: after it the interpreter's own
+# directory is not there (asb's Python environment is never inside a sandbox, in any
+# preset but native, which binds the host's $HOME whole), so a module not yet loaded
+# cannot be. os.execvpe's PATH search (os.get_exec_path) imports warnings
+# lazily, and Python 3.15 has not loaded it by then (#504; measured: every join of a
+# command found on PATH failed with "No module named 'warnings'").
+import warnings  # noqa: F401
 
 NS_GET_USERNS, NS_GET_PARENT = 0xB701, 0xB702
 PR_SET_NO_NEW_PRIVS, PR_SET_SECCOMP, PR_CAPBSET_DROP = 38, 22, 24
@@ -2167,8 +2324,9 @@ def tiocsti_blocked():
 def exit_status(st):
     """The shell's exit status for a waitpid() status: the code, or 128 + the signal.
     Spelled with the W* macros rather than os.waitstatus_to_exitcode, which needs Python
-    3.9: the join runs under whatever python3 is first on PATH, an old conda env's
-    included (measured: an AttributeError there, after the command had already run)."""
+    3.9: the join ran under whatever python3 was first on PATH, an old conda env's
+    included (measured: an AttributeError there, after the command had already run). It
+    runs in asb's own environment now (#504), and this is kept as it was."""
     if os.WIFSIGNALED(st):
         return 128 + os.WTERMSIG(st)
     if os.WIFEXITED(st):
@@ -2189,7 +2347,7 @@ JOIN_EOF
     rm -f "$APP_DIR/.build"
   fi
   LAUNCH_TARGET="$APP_DIR/agent-sandbox"
-  ok "engine + profiles copied to $APP_DIR (agent-sandbox $(cat "$SCRIPT_DIR/VERSION" 2>/dev/null || echo '?'), independent of $SCRIPT_DIR)"
+  ok "engine, profiles and the agent_sandbox package copied to $APP_DIR (agent-sandbox $(cat "$SCRIPT_DIR/VERSION" 2>/dev/null || echo '?'), independent of $SCRIPT_DIR)"
 fi
 # The tests run the Agents section alone (its report and the default agent's question),
 # with the engine copied as above: AGENT_SANDBOX_INSTALL_STEP=agents.
@@ -2199,6 +2357,14 @@ if [[ "${AGENT_SANDBOX_INSTALL_STEP:-}" == agents ]]; then
   choose_default_agent
   exit 0
 fi
+
+# ----- 2. micromamba and asb's Python environment: before anything runs the engine -----
+# The Agents section below runs the installed engine (asb --set-default-agent), and the
+# engine refuses to start without asb's Python environment (#504): so it is built here,
+# with agent-sandbox's own micromamba, and a failed build stops the install here.
+install_micromamba
+choose_conda
+install_python_env "$PKG_ROOT"
 
 # ----- 3. the agents themselves, one per profile -----
 # What `asb <cmd>` will run (agents_report), and the default agent (choose_default_agent).
@@ -2255,9 +2421,7 @@ else
   ok "kernel does not restrict unprivileged userns; no profiles needed"
 fi
 
-# ----- 5. micromamba, and which conda sandboxes use (defined above) -----
-install_micromamba
-choose_conda
+# ----- 5. micromamba, which conda sandboxes use, and asb's Python: section 2 -----
 # ----- 5b. the egress proxy's environment, with that micromamba (defined above) -----
 install_proxy
 # ----- 5c. the tools env, with that micromamba (defined above) -----
@@ -3286,10 +3450,7 @@ if ((DRY_RUN)); then
   info "(dry-run) would compile $SECCOMP_DIR/$SC_ARCH.bpf with pyseccomp"
 else
   SC_PY=""
-  if [[ -x "$PROXY_VENV/bin/python" ]]; then
-    "$PROXY_VENV/bin/pip" install -q --disable-pip-version-check pyseccomp >/dev/null 2>&1 || true
-    SC_PY="$PROXY_VENV/bin/python"
-  elif [[ -x "$PROXY_CONDA/bin/python" ]]; then
+  if [[ -x "$PROXY_CONDA/bin/python" ]]; then
     # An env an earlier install.sh made need not include pip; pyseccomp is PyPI-only.
     [[ -x "$PROXY_CONDA/bin/pip" ]] || proxy_micromamba install pip >/dev/null 2>&1 || true
     "$PROXY_CONDA/bin/python" -m pip install -q pyseccomp >/dev/null 2>&1 || true
@@ -4094,6 +4255,10 @@ else
   fi
 fi
 
+# The unit runs from proxy-env now (or there is no user manager to run it): an older
+# proxy-venv goes.
+proxy_venv_retire
+
 # ----- 9. the commands: `asb` and `agent-sandbox`, pointing at the engine -----
 # The sandbox is asked for by name (#151): `asb claude`. Nothing is put at the
 # agent's own name any more, so `claude` stays Claude Code, installed however it
@@ -4364,6 +4529,8 @@ Next steps:
   - Tail blocked requests:  tail -f $CONFIG_DIR/blocked.log
   - Edit the allowlist:     \$EDITOR $CONFIG_DIR/allowlist.txt
   - Bypass proxy one-shot:  AGENT_SANDBOX_NET=open asb claude
+  - asb's Python:           $PYENV_DIR/current (Python ${PYENV_VERSION:-?, not built in a dry run});
+                            after updating agent-sandbox, run install.sh again
 SUMMARY
 [[ "$PROXY_PORT" == 8888 ]] \
   || printf '  - The proxy listens on 127.0.0.1:%s, not 8888 (%s).\n' "$PROXY_PORT" "$PROXY_PORT_WHY"

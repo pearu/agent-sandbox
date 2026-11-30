@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Join a running keeper: run a command inside a role's launch as its equal.
 
     join.py [--seccomp FILE] [--env NAME=VALUE]... [--unset NAME]...
@@ -67,6 +66,14 @@ import fcntl
 import os
 import signal
 import sys
+
+# Imported here, on the host, before the first setns: after it the interpreter's own
+# directory is not there (asb's Python environment is never inside a sandbox, in any
+# preset but native, which binds the host's $HOME whole), so a module not yet loaded
+# cannot be. os.execvpe's PATH search (os.get_exec_path) imports warnings
+# lazily, and Python 3.15 has not loaded it by then (#504; measured: every join of a
+# command found on PATH failed with "No module named 'warnings'").
+import warnings  # noqa: F401
 
 NS_GET_USERNS, NS_GET_PARENT = 0xB701, 0xB702
 PR_SET_NO_NEW_PRIVS, PR_SET_SECCOMP, PR_CAPBSET_DROP = 38, 22, 24
@@ -318,8 +325,9 @@ def tiocsti_blocked():
 def exit_status(st):
     """The shell's exit status for a waitpid() status: the code, or 128 + the signal.
     Spelled with the W* macros rather than os.waitstatus_to_exitcode, which needs Python
-    3.9: the join runs under whatever python3 is first on PATH, an old conda env's
-    included (measured: an AttributeError there, after the command had already run)."""
+    3.9: the join ran under whatever python3 was first on PATH, an old conda env's
+    included (measured: an AttributeError there, after the command had already run). It
+    runs in asb's own environment now (#504), and this is kept as it was."""
     if os.WIFSIGNALED(st):
         return 128 + os.WTERMSIG(st)
     if os.WIFEXITED(st):

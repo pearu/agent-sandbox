@@ -268,14 +268,15 @@ CHECK
 @test "when the merge cannot be done the USER's settings are kept and the loss is said out loud" {
   # A merge that fails keeps the user's settings: losing a hint must never cost
   # someone their settings. The stub fails the merge (profile.py merge-settings) only:
-  # the join into the keeper is python3 too.
+  # everything else runs in the harness's Python environment, as the engine would run it.
+  # The stub is the engine's interpreter by AGENT_SANDBOX_TEST_PYTHON alone, the only way
+  # to replace it (#504; under coverage too, where profile.py then runs past coverage).
   # shellcheck disable=SC2016 # the stub's own $2 and $@
-  printf '#!/bin/sh\n[ "$2" = merge-settings ] && exit 3\nexec /usr/bin/python3 "$@"\n' >"$H/bin/python3"
-  chmod +x "$H/bin/python3"
-  # The stub is the interpreter under coverage too, where AGENT_SANDBOX_TEST_PYTHON
-  # would otherwise run profile.py past it (unmeasured here, then).
+  printf '#!/bin/sh\n[ "$2" = merge-settings ] && exit 3\nexec "%s" -I "$@"\n' \
+    "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py-stub"
+  chmod +x "$H/py-stub"
   # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
-  AGENT_SANDBOX_TEST_PYTHON="$H/bin/python3"
+  AGENT_SANDBOX_TEST_PYTHON="$H/py-stub"
   run_engine BWRAP_COPY="$OUT" -- asb claude --settings '{"a":1}' --version
   [ "$status" -eq 0 ]           # the launch goes on
   join_has --settings '{"a":1}' # theirs, untouched

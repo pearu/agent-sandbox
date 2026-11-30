@@ -13,6 +13,7 @@ setup() {
   require_bwrap
   I="$(mkdir -p "$BATS_TEST_TMPDIR/i" && cd "$BATS_TEST_TMPDIR/i" && pwd -P)"
   IHOME="$I/home"
+  python_env_in "$IHOME" # asb's Python environment, as make_integration plants it (#504)
   IWORK="$I/work"
   ACC="$IHOME/.local/state/agent-sandbox/claude/accounts/work"
   mkdir -p "$IHOME/.local/share/claude/versions/9.9.9" "$IWORK" "$IHOME/.claude/skills" "$ACC"

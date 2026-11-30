@@ -74,8 +74,9 @@ proxy, a tunnel), the sandbox's egress control ends there.
 `install.sh` puts mitmproxy 12 or newer into a private environment,
 `~/.local/share/agent-sandbox/proxy-env`, built from conda-forge with the installer's
 own micromamba, as the tools environment is, never with the host's conda or python (a
-working environment an earlier run made is kept, `proxy-venv` included; a broken one is
-recreated on the next `install.sh`) and runs it as the systemd user service
+working environment an earlier run made is kept; a broken one is recreated on the next
+`install.sh`; a `proxy-venv` an older installer made, on the host's `python3`, is
+replaced by `proxy-env` and removed, #504) and runs it as the systemd user service
 `agent-sandbox-mitmproxy.service`:
 
 ```

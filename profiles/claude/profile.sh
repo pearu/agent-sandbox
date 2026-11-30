@@ -254,13 +254,14 @@ profile_prepare() {
 # wrote reached every other session. It is now the `config` channel (see
 # profile_channels above), and this is the profile's half of it.
 # _claude_py SUBCOMMAND ARGS... -- run this profile's helper, profile.py beside this file:
-# Claude Code's file formats, one subcommand each (see its docstring). python3 is there:
-# the engine refuses a launch without it, since every command is joined by python3
-# (components/join.py), so nothing here is written twice, once in bash for its absence.
-# Through AGENT_SANDBOX_TEST_PYTHON when set, so the coverage stage can trace it.
+# Claude Code's file formats, one subcommand each (see its docstring). Run by the
+# engine's _as_python (docs/profiles.md): asb's own Python environment, isolated, which
+# the engine checks at its start, so nothing here is written twice, once in bash for its
+# absence; and AGENT_SANDBOX_TEST_PYTHON's words when set, so the coverage stage can
+# trace it.
 _claude_py() {
   # shellcheck disable=SC2154 # profile_home: the engine's, by dynamic scope ({profile})
-  ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$profile_home/profile.py" "$@"
+  _as_python "$profile_home/profile.py" "$@"
 }
 
 # _claude_config_filter SOURCE VIEW -- the seed the seeding modes read: every top-level

@@ -214,8 +214,8 @@
 #                                       <role>/sessions)
 #   AGENT_SANDBOX_MITMDUMP=/path        the mitmdump a self-contained profile's
 #                                       proxy of its own runs (default: install.sh's,
-#                                       ~/.local/share/agent-sandbox/proxy-venv or
-#                                       proxy-env, bin/mitmdump)
+#                                       ~/.local/share/agent-sandbox/proxy-env/bin/
+#                                       mitmdump)
 #   AGENT_SANDBOX_JOIN=/path            the join helper (default:
 #                                       components/join.py next to this file)
 #   AGENT_SANDBOX_KEEPER_GRACE=SECONDS  how long a role's keeper waits once
@@ -472,14 +472,94 @@ _as_msg_refused() {
   _as_msg "$@"
 }
 
-# _as_python COMPONENT ARGS... -- run one of the engine's Python components (join.py,
-# connect-sync.py) with python3, or with the words of AGENT_SANDBOX_TEST_PYTHON when set:
-# scripts/coverage.sh sets it to coverage.py's `run`, so a component is measured where it
-# runs. Every component goes through here (tests/unit/harness.bats checks that none
-# bypasses it); the claude profile's profile.py honours the same variable.
+# ---- asb's Python (#504): its own environment, never the host's python3 ----
+# All of the engine's Python -- join.py, connect-sync.py, the inline blocks, a profile's
+# helper (the claude profile's profile.py) -- runs in the environment install.sh builds
+# under $(_as_conda_home)/python-env: current/ names the slot in use, whose env/ is the
+# conda prefix and whose record says `python X.Y.Z`. install.sh is the only thing that
+# builds it; the engine checks it at its start (_as_py_check) and refuses, naming
+# install.sh. It is never bound into a sandbox, in any preset but native, which binds the
+# host's $HOME whole, the engine's own copy with it: an asb inside one runs what it names.
+# The oldest Python the engine's code runs on; install.sh.in's PYENV_NEED and the
+# package's PYTHON_NEED say the same (tests/unit/installer.bats checks that they agree).
+_AS_PY_NEED=3.13
+
+# _as_py_dir -- the environment's `current`, without a fork (no $(_as_conda_home)): the
+# check runs at every start.
+_as_py_dir() { _as_py_cur="${AGENT_SANDBOX_HOME:-$HOME/.local/share/agent-sandbox}/python-env/current"; }
+
+# _as_py_check -- is asb's Python environment there, whole, and new enough? Files only,
+# no process started: what install.sh recorded, and that the interpreter and its standard
+# library are there. Refuses in this order, each naming install.sh: missing (nothing at
+# current, not even a link), its integrity (a current naming no slot, no record that
+# reads `python X.Y.Z`, no interpreter, no standard library), older than this engine
+# needs (both versions, read off the record the integrity step parsed). A Python that
+# passes this and still cannot start is met at its first call (_as_python).
+_as_py_check() {
+  local _as_py_cur k v ver="" mm
+  _as_py_dir
+  if [[ ! -e "$_as_py_cur" && ! -L "$_as_py_cur" ]]; then
+    _as_msg_refused "asb's Python environment is missing: there is nothing at $_as_py_cur. Run install.sh (from your agent-sandbox checkout; with --dev if that is how asb is installed), which builds it."
+    return 1
+  fi
+  if [[ ! -d "$_as_py_cur" ]]; then
+    _as_msg_refused "asb's Python environment fails its integrity check: $_as_py_cur names $(readlink -- "$_as_py_cur"), which is not there. Run install.sh, which rebuilds it."
+    return 1
+  fi
+  if [[ -r "$_as_py_cur/record" ]]; then
+    while read -r k v; do
+      [[ "$k" == python ]] && ver="$v"
+    done <"$_as_py_cur/record"
+  fi
+  if [[ ! "$ver" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+    _as_msg_refused "asb's Python environment fails its integrity check: $_as_py_cur/record does not say which Python it holds (python X.Y.Z). Run install.sh, which rebuilds it."
+    return 1
+  fi
+  mm="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+  if [[ ! -x "$_as_py_cur/env/bin/python3" ]]; then
+    _as_msg_refused "asb's Python environment fails its integrity check: there is no executable $_as_py_cur/env/bin/python3. Run install.sh, which rebuilds it."
+    return 1
+  fi
+  if [[ ! -f "$_as_py_cur/env/lib/python$mm/os.py" ]]; then
+    _as_msg_refused "asb's Python environment fails its integrity check: its standard library is not at $_as_py_cur/env/lib/python$mm. Run install.sh, which rebuilds it."
+    return 1
+  fi
+  if ((BASH_REMATCH[1] * 1000 + BASH_REMATCH[2] < ${_AS_PY_NEED%.*} * 1000 + ${_AS_PY_NEED#*.})); then
+    _as_msg_refused "asb's Python environment has Python $ver, and this engine needs $_AS_PY_NEED or newer. Run install.sh, which builds a newer one."
+    return 1
+  fi
+}
+
+# _as_python ARGS... -- the only way the engine runs Python: asb's environment's
+# interpreter by its absolute path, isolated (-I: nothing from the working directory, the
+# user's site or PYTHON* variables), or the words of AGENT_SANDBOX_TEST_PYTHON when set
+# (scripts/coverage.sh sets coverage_run.py there, so the code is measured where it runs;
+# a test sets a failing stand-in). The override changes the words only: the environment
+# is still checked at the start. Every caller goes through here (tests/unit/harness.bats
+# and python-env.bats check that nothing runs python3 itself). When the run fails, one
+# start of the interpreter alone says whether the environment itself cannot start, and if
+# so the integrity refusal is said here: the caller fails as it does for any failed run.
 _as_python() {
-  # shellcheck disable=SC2086 # the override is words: an interpreter and its options
-  ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$@"
+  local _as_py_cur rc=0
+  _as_py_dir
+  # Inside a sandbox asb's environment, the host's, is not there, and install.sh can't
+  # put it there: say that, never "Run install.sh", and start nothing (#504).
+  if [[ -z "${AGENT_SANDBOX_TEST_PYTHON:-}" && ! -x "$_as_py_cur/env/bin/python3" ]] && _as_inside_sandbox; then
+    _as_msg_refused "asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host"
+    return 1
+  fi
+  if [[ -n "${AGENT_SANDBOX_TEST_PYTHON:-}" ]]; then
+    # shellcheck disable=SC2086 # the override is words: an interpreter and its options
+    $AGENT_SANDBOX_TEST_PYTHON "$@" || rc=$?
+  else
+    "$_as_py_cur/env/bin/python3" -I "$@" || rc=$?
+  fi
+  ((rc)) || return 0
+  local _as_py_err
+  if ! _as_py_err="$("$_as_py_cur/env/bin/python3" -I -S -c '' 2>&1 </dev/null)"; then
+    _as_msg_refused "asb's Python environment fails its integrity check: $_as_py_cur/env/bin/python3 does not start (${_as_py_err%%$'\n'*}). Run install.sh, which rebuilds it."
+  fi
+  return "$rc"
 }
 
 # _as_one STRING -- print STRING and return the status the shell had on entry: that of
@@ -3569,15 +3649,11 @@ _as_bwrap_check() {
 # _as_connect_sync VERB CHANNEL KIND SOURCE COPY MANIFEST -- run the three-way
 # sync (or a reset) for one path, and relay what it says.
 #
-# REFUSES WITHOUT python3 rather than binding an unsynced copy. An out-of-date
-# copy is not a smaller version of `copy`; it is a channel the user believes is
-# tracking their edits and is not.
+# REFUSES when the sync cannot run (asb's Python environment is checked at the start,
+# #504) rather than binding an unsynced copy. An out-of-date copy is not a smaller
+# version of `copy`; it is a channel the user believes is tracking their edits and is not.
 _as_connect_sync() {
   local verb="$1" ch="$2" kind="$3" src="$4" copy="$5" manifest="$6" out rc=0
-  command -v python3 >/dev/null 2>&1 || {
-    _as_msg "connect: '$ch' asks for mode copy, which needs python3 to work out what changed. Refusing rather than binding a copy that silently stops tracking your edits."
-    return 1
-  }
   [[ -r "$connect_sync" ]] || {
     _as_msg "connect: cannot find the sync helper at $connect_sync (re-run install.sh, or set AGENT_SANDBOX_CONNECT_SYNC)"
     return 1
@@ -3628,7 +3704,6 @@ _as_connect_sync() {
 # sandbox would go on using a file the user believes they have updated.
 _as_connect_shadows() {
   local ch="$1" src="$2" upper="$3" seen="$4" out rc=0
-  command -v python3 >/dev/null 2>&1 || return 0 # nothing to warn WITH; the mount still works
   [[ -r "$connect_sync" ]] || return 0
   out="$(_as_python "$connect_sync" shadows --source "$src" --upper "$upper" \
     --seen "$seen" 2>&1)" || rc=$?
@@ -4784,11 +4859,6 @@ _as_keeper_join() {
     _as_msg "the keeper's join is missing ($join); re-run install.sh"
     return 1
   }
-  command -v python3 >/dev/null 2>&1 || {
-    _as_keeper_unlock
-    _as_msg "joining the sandbox needs python3, which is not on PATH"
-    return 1
-  }
   rec="$kd/joined/$BASHPID"
   _as_proc_start "$BASHPID"
   printf '%s %s\n' "$BASHPID" "$_ps_start" >"$rec"
@@ -5091,7 +5161,7 @@ _as_role_status() {
     printf '  serving: pid %s, a turn of session %s per change to %s\n' "$_sv_pid" "${sid:-(none yet: the first turn makes it)}" "$sw"
   fi
   printf '  processes:\n'
-  python3 - "$_keeper_target" <<'PY'
+  _as_python - "$_keeper_target" <<'PY'
 import os, sys
 t = sys.argv[1]
 ns = os.readlink(f"/proc/{t}/ns/pid")
@@ -5227,7 +5297,7 @@ _as_names_profile() {
 # prompt. Under it, the description --summarize wrote (<store>/summary/description.md):
 # for --list its first 5 non-blank lines, and its path when it has more; for --list-all
 # its path. The project's line is bold, as role names are cyan, on a terminal.
-# The engine finds the stores and asks whether each keeper is live; one python3
+# The engine finds the stores and asks whether each keeper is live; one Python
 # run reads the transcripts of all of them. Role names are cyan on a terminal, unless
 # NO_COLOR is set (no-color.org: to a non-empty value); nothing else is coloured. One
 # line at the end names the command that resumes a role.
@@ -5314,7 +5384,7 @@ _as_role_list() {
       rows+=("$p" "$sb" "$st" "") vers+=("$vv")
     done
   done
-  # Every expiry in one python3 run, then each role line's agent and account.
+  # Every expiry in one Python run, then each role line's agent and account.
   ((${#xpairs[@]} == 0)) || mapfile -t xms < <(_as_login_expiry "${xpairs[@]}" || :)
   for ((i = 0; i < ${#acct[@]}; i++)); do
     [[ -n "${acct[i]}" ]] || continue
@@ -5337,7 +5407,7 @@ _as_role_list() {
     esac
     rows[i * 4 + 3]="$f"
   done
-  python3 - "$scope" "$word" "$invoked" "$color" ${rows[@]+"${rows[@]}"} <<'PY' || rc=$?
+  _as_python - "$scope" "$word" "$invoked" "$color" ${rows[@]+"${rows[@]}"} <<'PY' || rc=$?
 import glob, json, os, stat, sys, time
 from datetime import datetime
 
@@ -5539,7 +5609,7 @@ PY
 # _as_role_has_conversation STORE -- has the role a conversation to summarize? --list's
 # test (_as_role_list): a transcript of its own with a user record in it.
 _as_role_has_conversation() {
-  python3 - "$1" <<'PY'
+  _as_python - "$1" <<'PY'
 import glob, json, os, sys
 for f in glob.glob(os.path.join(sys.argv[1], "transcripts", "*", "*_projects_*", "*.jsonl")):
     try:
@@ -5567,7 +5637,7 @@ PY
 # <ID>.jsonl in the project's conversations directory; the history is filtered all the
 # same, should a later version write one. ID is a fresh uuid, so nothing else has it.
 _as_summarize_forget() {
-  python3 - "$1" "$2" <<'PY'
+  _as_python - "$1" "$2" <<'PY'
 import glob, json, os, shutil, sys, tempfile
 sb, sid = sys.argv[1], sys.argv[2]
 places = set()
@@ -5625,7 +5695,7 @@ PY
 # (the epoch, a fraction allowed) or later, less a second for the clock's tick; else
 # nothing.
 _as_summary_line_since() {
-  python3 - "$1" "$2" <<'PY'
+  _as_python - "$1" "$2" <<'PY'
 import os, stat, sys
 try:
     fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -6950,8 +7020,9 @@ _as_proxy_port() {
 # login. It is the installed mitmdump with the installed addon and the unit's options.
 
 # _as_mitmdump -- the mitmdump a proxy of its own runs: AGENT_SANDBOX_MITMDUMP, else the
-# proxy environment install.sh built, found where its MITMDUMP ends up (the venv first,
-# then the conda env, as install.sh reuses them). Prints nothing and fails without one.
+# proxy environment install.sh built, proxy-env (an older proxy-venv, on the host's
+# python3, is no longer used: install.sh replaces it, #504). Prints nothing and fails
+# without one.
 _as_mitmdump() {
   local c
   if [[ -n "${AGENT_SANDBOX_MITMDUMP:-}" ]]; then
@@ -6961,9 +7032,8 @@ _as_mitmdump() {
   fi
   local ch
   ch="$(_as_conda_home)" || :
-  for c in "$ch/proxy-venv/bin/mitmdump" "$ch/proxy-env/bin/mitmdump"; do
-    [[ -f "$c" && -x "$c" ]] && printf '%s' "$c" && return 0
-  done
+  c="$ch/proxy-env/bin/mitmdump"
+  [[ -f "$c" && -x "$c" ]] && printf '%s' "$c" && return 0
   return 1
 }
 
@@ -7014,7 +7084,7 @@ _as_own_proxy_plan() {
     if [[ -n "${AGENT_SANDBOX_MITMDUMP:-}" ]]; then
       _as_msg "profile '$profile' runs a proxy of its own, and AGENT_SANDBOX_MITMDUMP=$AGENT_SANDBOX_MITMDUMP is not an executable file"
     else
-      _as_msg "profile '$profile' runs a proxy of its own, and there is no mitmdump in $(_as_conda_home)/proxy-venv or proxy-env: run install.sh, which builds it, or set AGENT_SANDBOX_MITMDUMP"
+      _as_msg "profile '$profile' runs a proxy of its own, and there is no mitmdump in $(_as_conda_home)/proxy-env: run install.sh, which builds it, or set AGENT_SANDBOX_MITMDUMP"
     fi
     return 1
   }
@@ -9540,7 +9610,7 @@ _as_account_dir() {
 # printed, logged or kept.
 _as_login_expiry() {
   (($#)) || return 0
-  python3 - "$@" <<'PY'
+  _as_python - "$@" <<'PY'
 import json, os, stat, sys
 
 args = sys.argv[1:]
@@ -19670,7 +19740,7 @@ _as_roles_restart_kind() {
     return 0
   fi
   out="$(
-    python3 - "$1" <<'PY'
+    _as_python - "$1" <<'PY'
 import errno, os, re, stat, sys
 
 try:
@@ -19978,6 +20048,7 @@ agent_sandbox() (
   # starts beside the tmux session it opens; nobody types it. See _as_roles_resets.
   if [[ "${1:-}" == __roles-resets ]]; then
     shift
+    _as_py_check || return 1
     _as_roles_resets "$@"
     return
   fi
@@ -20492,6 +20563,14 @@ agent_sandbox() (
       *) break ;;
     esac
   done
+  # ---- asb's Python environment (#504): checked at the start ----
+  # Before any verb, review or launch, so a refusal changes nothing. Not for the engine's
+  # own usage (`asb --help`, --engine-help; --version returned above), and not inside a
+  # sandbox, where an asb runs what it names and there is no environment.
+  if ((! _do_engine_help)) && ! [[ -z "$profile" && ("${1:-}" == -h || "${1:-}" == --help) ]] \
+    && ! _as_inside_sandbox; then
+    _as_py_check || return 1
+  fi
   # ---- --all (#491): the whole review, where there is a review ----
   if ((_review_all)) && ! ((_do_trust || _do_check || ${#_apply_words[@]})); then
     _as_msg "--all shows the whole review of the .agent-sandbox; it goes with --trust, --check or --apply (before --apply's words), not on its own or with another verb: $invoked --trust --all"
@@ -20876,6 +20955,13 @@ agent_sandbox() (
       [[ "$_do_list" == all ]] && _lv=--list-all
       _as_msg "$_lv takes one search word at most, then the command, which it ignores: $invoked $_lv [WORD] [CMD]"
       return 2
+    fi
+    # Inside a sandbox there are no role stores to read, and no asb Python (#504).
+    if _as_inside_sandbox; then
+      local _lv=--list
+      [[ "$_do_list" == all ]] && _lv=--list-all
+      _as_msg "$_lv runs on the host: it reads the roles' stores, which are not inside a sandbox"
+      return 1
     fi
     _as_role_list "$_do_list" "$_list_word"
     return $?
@@ -22070,12 +22156,6 @@ agent_sandbox() (
   local _keeper_sb="" _keeper_target="" _keeper_spid="" _join_brief="" _keeper_dotfile_changed=0 _ca_record="" _ca_note=""
   local _acct_was="" _acct_switched=0
   if :; then
-    # Checked before anything is built: without python3 there is no join, and a
-    # keeper started for nothing would have seeded its stores for nothing too.
-    command -v python3 >/dev/null 2>&1 || {
-      _as_msg "the sandbox needs python3 on PATH: every app is joined into its role's launch by a python3 helper (components/join.py)"
-      return 1
-    }
     _keeper_sb="$(_as_sandbox_dir)"
     # AN IDLE KEEPER IS REPLACED, NOT REFUSED. Within its grace nothing is joined, so
     # there is nothing whose policy a different one would change: it is ended, and this

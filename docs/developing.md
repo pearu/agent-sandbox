@@ -63,8 +63,19 @@ section 6).
 `asb --role setup claude`, or with `asb --roles`, which opens the setup role first while
 the environment isn't built yet.
 
-There's nothing to compile. The engine is bash, plus a small Python addon, and the test
-suites run the checkout's own `./agent-sandbox`, so the checkout itself is the build.
+There's nothing to compile. The engine is bash, plus its Python (the components, the
+`agent_sandbox` package, a profile's helper), and the test suites run the checkout's own
+`./agent-sandbox`, so the checkout itself is the build.
+
+The engine runs its Python from asb's own environment, never the host's `python3`
+(#504): `install.sh` builds it for a real install. The tests don't run `install.sh`:
+each test's fake home gets an environment laid out as `install.sh` lays it out, whose
+interpreter is the development environment's own Python, the `python3` first on `PATH`
+(`environment.yml` pins it to 3.13 or newer), so every test runs the engine's real
+lookup and check (`tests/helpers/python-env.bash`, `python_env_in`; `make_harness` and
+the integration harness call it). `AGENT_SANDBOX_TEST_PYTHON` replaces only the words the
+engine runs its Python with (coverage puts `coverage_run.py` there, under the
+development Python with `-I`); the environment is checked all the same.
 The environment provides only the tooling, from `environment.yml`, as CI's
 `setup-micromamba` installs it:
 

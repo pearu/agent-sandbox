@@ -67,6 +67,7 @@ _as_path_protected	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the
 _as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
 _as_path_slug	tests/unit/init-mounts.bats	17	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
 _as_path_tools	tests/unit/tools.bats	1	call	leaf	install	3c	leaf, until the last stage	edits the launch's _inner_path by dynamic scope; on the launch path, so not Python at once (one python3 more per launch)
+_as_pid1_bwrap	tests/unit/python-env.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define): "inside a sandbox" faked, and its absence, for the start's check of asb's Python environment (#504)
 _as_pid1_bwrap	tests/unit/ro-pins.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
 _as_placeholder_register	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
 _as_placeholder_release	tests/unit/session-signals.bats	1	trace	process machinery	keeper	6	stays	read in an xtrace: also in mechanism-pins
@@ -88,6 +89,7 @@ _as_profile_versions	tests/unit/install-recipe.bats	3	call	pure logic	profile	4	
 _as_profile_versions	tests/unit/profile-contract.bats	1	call	pure logic	profile	4	Python at once	
 _as_proxy_port	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last stage	
 _as_python	tests/unit/harness.bats	1	source	leaf	core	1	stays	harness.bats reads its source; Stage 1 changes which Python it runs: also in mechanism-pins
+_as_python	tests/unit/python-env.bats	1	call	leaf	core	last	leaf, until the last stage	inside a sandbox (the engine sourced, _as_pid1_bwrap replaced) it says the environment is the host's, with no probe (#504, R1's F4)
 _as_remote_say	tests/unit/dotfile-review.bats	1	source	leaf	remote	3b	leaf, until the last stage	dotfile-review.bats reads its source: also in mechanism-pins
 _as_ro_pins	tests/unit/briefing.bats	1	source	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
 _as_ro_pins	tests/unit/ro-pins.bats	64	call	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
@@ -112,5 +114,6 @@ agent_sandbox	tests/unit/dotfile.bats	3	call	entry	launch	5a	stays	the entry poi
 agent_sandbox	tests/unit/flags.bats	1	call	entry	launch	5a	stays	sourced mode: bash -c "source '$ENGINE'; agent_sandbox ..." runs the launch as a shell function would
 agent_sandbox	tests/unit/init-mounts.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/init-paths.bats	13	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
+agent_sandbox	tests/unit/python-env.bats	2	call	entry	launch	5a	stays	sourced mode, with _as_pid1_bwrap replaced: an asb inside a sandbox runs what it names, with no check of asb's Python environment (#504)
 agent_sandbox	tests/unit/roles-tmux.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/routing.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash

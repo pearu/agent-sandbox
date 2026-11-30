@@ -296,9 +296,9 @@ it decided: a join keeps it, a grace, a daemon's hold, its end (#502).
 mounts, working directory, uid and gid, capabilities, `no_new_privs` and seccomp filter,
 and the keeper's environment but for the terminal's variables (`TERM`, the locale),
 which are the join's own. `components/join.py`, from the recipe measured in
-`probes/join-launch.py`: it is `setns` from `python3`, because bwrap nests a
-capability-less user namespace when given `--dev /dev` and `nsenter` cannot reach the
-namespace that owns the mounts. A foreground `claude` and `--exec` are joins; `--bg` and
+`probes/join-launch.py`: it is `setns` from Python (asb's own environment, #504),
+because bwrap nests a capability-less user namespace when given `--dev /dev` and
+`nsenter` cannot reach the namespace that owns the mounts. A foreground `claude` and `--exec` are joins; `--bg` and
 the management verbs will be (#123, #126).
 
 **Overlay.** overlayfs: a merged view of a read-only lower layer (the source) and a

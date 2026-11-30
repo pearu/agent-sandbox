@@ -749,11 +749,12 @@ foreground/background scope axis and the `<scope>` key segment it planned are wi
   (`AGENT_SANDBOX_KEEPER_GRACE`), under a lock, so a join in progress is never cut off
   and commands run one after another share one launch.
 - A joined app is the keeper's equal: the same mounts, working directory, uid and gid,
-  capabilities, `no_new_privs` and seccomp filter. The join is `setns` from `python3`
-  (`components/join.py`): bwrap nests a capability-less user namespace when it is given
-  `--dev /dev`, so no process inside lives in the namespace that owns the mounts and
-  `nsenter` has nothing to target. `python3` is therefore needed on `PATH` to launch at
-  all, and the engine says so before it builds anything.
+  capabilities, `no_new_privs` and seccomp filter. The join is `setns` from Python
+  (`components/join.py`, run in asb's own Python environment, #504): bwrap nests a
+  capability-less user namespace when it is given `--dev /dev`, so no process inside
+  lives in the namespace that owns the mounts and `nsenter` has nothing to target. The
+  engine checks that environment at its start, before it builds anything, and refuses
+  without it, naming `install.sh`.
 - **The environment is the keeper's**, except what describes the terminal the join came
   from: `TERM` and the locale group (`LANG`, `LC_*`, `TZ`, `COLORTERM`, `NO_COLOR`,
   `FORCE_COLOR`), set or unset as in the joining shell. Everything else — `HOME`,

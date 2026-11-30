@@ -215,37 +215,82 @@ STUB
   [ "$(cat "$T/home/.conda/environments.txt")" = /my/env ]
 }
 
-@test "proxy env: a working one is kept, proxy-env or an older proxy-venv; nothing is created" {
+@test "proxy env: a working proxy-env is kept; nothing is created" {
   stub_proxy_micromamba
-  local st="$T/home/.local/share/agent-sandbox" d
-  for d in proxy-env proxy-venv; do
+  local st="$T/home/.local/share/agent-sandbox"
+  mkdir -p "$st/proxy-env/bin"
+  printf '#!/bin/sh\necho "Mitmproxy: 12.1.2"\n' >"$st/proxy-env/bin/mitmdump"
+  chmod +x "$st/proxy-env/bin/mitmdump"
+  proxy_step
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"reusing $st/proxy-env"* ]]
+  [[ "$output" == *"mitmdump 12.1.2 at $st/proxy-env/bin/mitmdump"* ]]
+  [ ! -e "$T/mm-called" ]
+}
+
+# an older proxy-venv as an earlier install.sh made it: a venv of the host's python3,
+# its mitmdump working (12.1.2) or not
+old_proxy_venv() {
+  local st="$T/home/.local/share/agent-sandbox"
+  mkdir -p "$st/proxy-venv/bin"
+  if [[ "${1:-}" == broken ]]; then
+    printf '#!/bin/sh\necho "ModuleNotFoundError: No module named mitmproxy" >&2\nexit 1\n' >"$st/proxy-venv/bin/mitmdump"
+  else
+    printf '#!/bin/sh\necho "Mitmproxy: 12.1.2"\n' >"$st/proxy-venv/bin/mitmdump"
+  fi
+  chmod +x "$st/proxy-venv/bin/mitmdump"
+  ln -s /usr/bin/python3 "$st/proxy-venv/bin/python"
+}
+
+@test "proxy env: an older proxy-venv, working or broken, is replaced: proxy-env is built and runs the proxy, then the venv is removed (#504)" {
+  stub_proxy_micromamba
+  local st="$T/home/.local/share/agent-sandbox" state
+  for state in working broken; do
     rm -rf "${st:?}/proxy-env" "$st/proxy-venv" "$T/mm-called"
-    mkdir -p "$st/$d/bin"
-    printf '#!/bin/sh\necho "Mitmproxy: 12.1.2"\n' >"$st/$d/bin/mitmdump"
-    chmod +x "$st/$d/bin/mitmdump"
+    old_proxy_venv "$state"
     proxy_step
     [ "$status" -eq 0 ]
-    [[ "$output" == *"reusing $st/$d"* ]]
-    [[ "$output" == *"mitmdump 12.1.2 at $st/$d/bin/mitmdump"* ]]
-    [ ! -e "$T/mm-called" ]
+    grep -q "^create -q -y -r $st/tools -p $st/proxy-env --override-channels -c conda-forge mitmproxy>=12,<13 pip |" "$T/mm-called"
+    [[ "$output" == *"mitmdump 12.3.1 at $st/proxy-env/bin/mitmdump"* ]]
+    [[ "$output" == *"the older $st/proxy-venv (on the host's python3) is replaced by $st/proxy-env; it is removed once the proxy runs from it"* ]]
+    [[ "$output" == *"[ok] removed the older $st/proxy-venv: the proxy runs from $st/proxy-env"* ]]
+    [[ "$output" != *"reusing $st/proxy-venv"* ]]
+    [ ! -e "$st/proxy-venv" ]
   done
+}
+
+@test "proxy env: with an older proxy-venv, --dry-run says it would be removed, and the unit would run proxy-env's mitmdump" {
+  old_proxy_venv
+  local st="$T/home/.local/share/agent-sandbox"
+  dry
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(dry-run) would remove the older $st/proxy-venv (on the host's python3) once the proxy runs from $st/proxy-env"* ]]
+  grep -q "^ExecStart=$st/proxy-env/bin/mitmdump" "$T/home/.config/systemd/user/agent-sandbox-mitmproxy.service"
+  [ -x "$st/proxy-venv/bin/mitmdump" ]
+}
+
+@test "proxy env: when proxy-env cannot be built, an older proxy-venv stays where it is" {
+  stub_proxy_micromamba
+  local st="$T/home/.local/share/agent-sandbox"
+  old_proxy_venv
+  : >"$T/mm-fail"
+  proxy_step
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"[err] creating $st/proxy-env with micromamba failed"* ]]
+  [ -x "$st/proxy-venv/bin/mitmdump" ]
 }
 
 @test "proxy env: a broken one is removed and the proxy env recreated with micromamba" {
   stub_proxy_micromamba
-  local st="$T/home/.local/share/agent-sandbox" d
-  for d in proxy-venv proxy-env; do
-    rm -rf "${st:?}/proxy-env" "$st/proxy-venv" "$T/mm-called"
-    mkdir -p "$st/$d/bin"
-    printf '#!/bin/sh\necho "ModuleNotFoundError: No module named mitmproxy" >&2\nexit 1\n' >"$st/$d/bin/mitmdump"
-    chmod +x "$st/$d/bin/mitmdump"
-    proxy_step
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"[warn] $st/$d is broken: ModuleNotFoundError: No module named mitmproxy -- recreating it"* ]]
-    grep -q "^create -q -y -r $st/tools -p $st/proxy-env --override-channels -c conda-forge mitmproxy>=12,<13 pip |" "$T/mm-called"
-    [[ "$output" == *"mitmdump 12.3.1 at $st/proxy-env/bin/mitmdump"* ]]
-    if [ "$d" = proxy-venv ]; then [ ! -e "$st/$d" ]; fi
-  done
+  local st="$T/home/.local/share/agent-sandbox"
+  mkdir -p "$st/proxy-env/bin"
+  printf '#!/bin/sh\necho "ModuleNotFoundError: No module named mitmproxy" >&2\nexit 1\n' >"$st/proxy-env/bin/mitmdump"
+  chmod +x "$st/proxy-env/bin/mitmdump"
+  proxy_step
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[warn] $st/proxy-env is broken: ModuleNotFoundError: No module named mitmproxy -- recreating it"* ]]
+  grep -q "^create -q -y -r $st/tools -p $st/proxy-env --override-channels -c conda-forge mitmproxy>=12,<13 pip |" "$T/mm-called"
+  [[ "$output" == *"mitmdump 12.3.1 at $st/proxy-env/bin/mitmdump"* ]]
 }
 
 @test "proxy env: a failed create stops the install with micromamba's last line and the log; no half-made env is left" {
@@ -261,6 +306,205 @@ STUB
 }
 
 # a bwrap that only knows its version; any other invocation succeeds (the smoke test)
+# ---- asb's Python environment (#504) ----------------------------------------
+# python_step [ENV=VAL ...] -- install.sh's Python environment step alone, for real,
+# against a stub micromamba at the installed path; $T/bin (host_conda_stubs: conda,
+# mamba and python3 that only record a call) first on PATH. A bubblewrap below 0.12.0
+# there too, as on a host that has not rebuilt it (CI's unit runners): the Packages
+# section, which would stop on it, is not this step's.
+python_step() {
+  mkdir -p "$T/bin"
+  stub_bwrap 0.9.0
+  run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" "$@" \
+    AGENT_SANDBOX_INSTALL_STEP=python "$REPO_ROOT/install.sh"
+}
+
+# a micromamba that "creates" -p PREFIX with a bin/python3 that is the development
+# environment's own (so the deep check really runs Python and the package's self-check),
+# registers it as micromamba does, and records its argv, CONDA_PKGS_DIRS and
+# MAMBA_ROOT_PREFIX in $T/mm-called. $T/mm-fail present: it fails, after a partial env;
+# $T/mm-bad present: its python3 fails the self-check (as an older Python does).
+stub_python_micromamba() {
+  local mm="$T/home/.local/share/agent-sandbox/micromamba/bin" py
+  py="$(command -v python3)"
+  mkdir -p "$mm"
+  cat >"$mm/micromamba" <<STUB
+#!/usr/bin/env bash
+echo "\$* | CONDA_PKGS_DIRS=\${CONDA_PKGS_DIRS:-} MAMBA_ROOT_PREFIX=\${MAMBA_ROOT_PREFIX:-}" >>"$T/mm-called"
+prefix=""
+while [[ \$# -gt 0 ]]; do
+  [[ "\$1" == -p ]] && prefix="\$2"
+  shift
+done
+mkdir -p "\$prefix/bin" "\$prefix/conda-meta" "\$HOME/.conda"
+echo "\$prefix" >>"\$HOME/.conda/environments.txt"
+[[ -e "$T/mm-fail" ]] && { echo "critical libmamba nothing provides python >=3.13" >&2; exit 1; }
+if [[ -e "$T/mm-bad" ]]; then
+  printf '#!/bin/sh\necho "agent_sandbox: python 3.12.9 is older than 3.13" >&2\nexit 1\n' >"\$prefix/bin/python3"
+  chmod +x "\$prefix/bin/python3"
+else
+  ln -s "$py" "\$prefix/bin/python3"
+fi
+STUB
+  chmod +x "$mm/micromamba"
+}
+
+# the development Python's version, as the record holds it
+dev_python_version() { python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])'; }
+
+@test "--dry-run: asb's Python environment would be built with agent-sandbox's micromamba, after micromamba's section and before the Agents section, which runs the engine" {
+  local st="$T/home/.local/share/agent-sandbox"
+  dry
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(dry-run) there is none yet"* ]]
+  [[ "$output" == *"(dry-run) would build $st/python-env/a with micromamba ($st/micromamba/bin/micromamba) from conda-forge: 'python>=3.13', check it, then point $st/python-env/current at it"* ]]
+  [[ "$output" == *"==> micromamba ("*"==> asb's Python environment ("*"==> Agents"*"==> Egress proxy (mitmproxy)"* ]]
+  [ ! -e "$st/python-env" ]
+}
+
+@test "python env: built into a slot with agent-sandbox's micromamba from conda-forge, deep-checked, its record written, then current; the host's conda and python untouched" {
+  stub_python_micromamba
+  host_conda_stubs
+  local st="$T/home/.local/share/agent-sandbox" v
+  v="$(dev_python_version)"
+  mkdir -p "$T/home/.conda" && echo /my/env >"$T/home/.conda/environments.txt"
+  python_step MAMBA_EXE="$T/bin/mamba" CONDA_EXE="$T/bin/conda" MAMBA_ROOT_PREFIX=/host/conda CONDA_PREFIX=/host/conda
+  [ "$status" -eq 0 ]
+  [ "$(cat "$T/mm-called")" = "create -q -y -r $st/tools -p $st/python-env/a/env --override-channels -c conda-forge python>=3.13 | CONDA_PKGS_DIRS=$st/tools/pkgs MAMBA_ROOT_PREFIX=" ]
+  [ "$(readlink "$st/python-env/current")" = a ]
+  [ "$(cat "$st/python-env/a/record")" = "python $v" ]
+  [[ "$output" == *"[ok] built $st/python-env/a: Python $v, now $st/python-env/current"* ]]
+  [ ! -e "$T/host-called" ] # neither conda, mamba nor the host's python3 was asked
+  [ ! -e "$st/python-env/a.log" ]
+  [ ! -e "$st/python-env/current.new" ]
+  [ "$(cat "$T/home/.conda/environments.txt")" = /my/env ]
+}
+
+@test "python env: a current one that passes the deep check is reused, not rebuilt" {
+  stub_python_micromamba
+  local st="$T/home/.local/share/agent-sandbox" v
+  v="$(dev_python_version)"
+  python_step
+  [ "$status" -eq 0 ]
+  : >"$st/python-env/a/kept" # a marker a rebuild would remove
+  rm -f "$T/mm-called"
+  python_step
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[ok] reusing $st/python-env/a: Python $v ($st/python-env/current)"* ]]
+  [ ! -e "$T/mm-called" ]
+  [ -e "$st/python-env/a/kept" ]
+  [ "$(readlink "$st/python-env/current")" = a ]
+  # --dry-run says the same, and builds nothing
+  dry
+  [[ "$output" == *"[ok] reusing $st/python-env/a: Python $v"* ]]
+  [ ! -e "$T/mm-called" ]
+}
+
+# break_slot HOW -- a built slot a, broken one way
+break_slot() {
+  local pe="$T/home/.local/share/agent-sandbox/python-env"
+  case "$1" in
+    interpreter) rm -f "$pe/a/env/bin/python3" ;;
+    unrunnable)
+      rm -f "$pe/a/env/bin/python3"
+      printf '#!/bin/sh\necho "python3: error while loading shared libraries: libpython3.so" >&2\nexit 127\n' >"$pe/a/env/bin/python3"
+      chmod +x "$pe/a/env/bin/python3"
+      ;;
+    record-missing) rm -f "$pe/a/record" ;;
+    record-unreadable) chmod 000 "$pe/a/record" ;;
+    record-wrong) echo "python 3.0.0" >"$pe/a/record" ;;
+    dangling) rm -rf "$pe/a" && ln -sfn a "$pe/current" ;;
+    half-built) rm -f "$pe/current" "$pe/a/record" && rm -rf "$pe/a/env/bin" ;;
+  esac
+}
+
+@test "python env: a broken one is rebuilt aside and current switched: the interpreter gone or not running, the record missing, unreadable or wrong, a dangling current" {
+  stub_python_micromamba
+  local st="$T/home/.local/share/agent-sandbox" v how
+  v="$(dev_python_version)"
+  local -A why=(
+    [interpreter]="no executable $st/python-env/a/env/bin/python3"
+    [unrunnable]="its self-check failed: python3: error while loading shared libraries: libpython3.so"
+    ["record-missing"]="its record ($st/python-env/a/record) is missing or unreadable"
+    ["record-unreadable"]="its record ($st/python-env/a/record) is missing or unreadable"
+    ["record-wrong"]="its record ($st/python-env/a/record) says 'python 3.0.0', and its Python is $v"
+    [dangling]="no slot $st/python-env/a"
+  )
+  for how in interpreter unrunnable record-missing record-unreadable record-wrong dangling; do
+    if [[ "$how" == record-unreadable && "$(id -u)" == 0 ]]; then continue; fi # root reads it anyway
+    rm -rf "${st:?}/python-env" "$T/mm-called"
+    python_step
+    [ "$(readlink "$st/python-env/current")" = a ]
+    break_slot "$how"
+    python_step
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[warn] $st/python-env/current (a) fails its check: ${why[$how]} -- building another"* ]]
+    grep -q "^create -q -y -r $st/tools -p $st/python-env/b/env " "$T/mm-called"
+    [ "$(readlink "$st/python-env/current")" = b ]
+    [ "$(cat "$st/python-env/b/record")" = "python $v" ]
+  done
+}
+
+@test "python env: a half-built tree (no current, a slot with no record) is never used: it is removed and built again" {
+  stub_python_micromamba
+  local st="$T/home/.local/share/agent-sandbox" v
+  v="$(dev_python_version)"
+  python_step
+  break_slot half-built
+  : >"$st/python-env/a/leftover"
+  rm -f "$T/mm-called"
+  python_step
+  [ "$status" -eq 0 ]
+  grep -q "^create -q -y -r $st/tools -p $st/python-env/a/env " "$T/mm-called"
+  [ ! -e "$st/python-env/a/leftover" ]
+  [ "$(readlink "$st/python-env/current")" = a ]
+  [ "$(cat "$st/python-env/a/record")" = "python $v" ]
+}
+
+@test "python env: a failed build stops the install with micromamba's last line and the log; current is as it was, the slot is gone" {
+  stub_python_micromamba
+  local st="$T/home/.local/share/agent-sandbox"
+  python_step
+  break_slot interpreter
+  : >"$T/mm-fail"
+  python_step
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"[err] building $st/python-env/b with micromamba failed (critical libmamba nothing provides python >=3.13); the log is $st/python-env/b.log"* ]]
+  [ "$(readlink "$st/python-env/current")" = a ]
+  [ ! -e "$st/python-env/b" ]
+  [ -s "$st/python-env/b.log" ]
+}
+
+@test "python env: a build whose Python fails the deep check is not put in use" {
+  stub_python_micromamba
+  local st="$T/home/.local/share/agent-sandbox"
+  : >"$T/mm-bad"
+  python_step
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"[err] the Python environment just built fails its check (its self-check failed: agent_sandbox: python 3.12.9 is older than 3.13); $st/python-env/current is as it was"* ]]
+  [ ! -L "$st/python-env/current" ] # not even a link to the removed slot
+  [ ! -e "$st/python-env/a" ]
+  # with one in use, it stays in use
+  rm -f "$T/mm-bad"
+  python_step
+  break_slot interpreter
+  : >"$T/mm-bad"
+  python_step
+  [ "$status" -eq 1 ]
+  [ "$(readlink "$st/python-env/current")" = a ]
+  [ ! -e "$st/python-env/b" ]
+}
+
+@test "python env: the installer, the engine and the package need the same Python" {
+  local inst eng pkg
+  inst="$(sed -n 's/^PYENV_NEED=\([0-9.]*\)$/\1/p' "$REPO_ROOT/install.sh.in")"
+  eng="$(sed -n 's/^_AS_PY_NEED=\([0-9.]*\)$/\1/p' "$REPO_ROOT/agent-sandbox")"
+  pkg="$(sed -n 's/^PYTHON_NEED = (\([0-9]*\), \([0-9]*\))$/\1.\2/p' "$REPO_ROOT/agent_sandbox/__init__.py")"
+  [ -n "$inst" ]
+  [ "$inst" = "$eng" ]
+  [ "$inst" = "$pkg" ]
+}
+
 stub_bwrap() {
   cat >"$T/bin/bwrap" <<STUB
 #!/usr/bin/env bash
@@ -593,6 +837,21 @@ fake_install() {
   # and the engine was NOT copied in on the way past: the uninstall must run
   # before the install work, or it installs what it is about to delete
   [ ! -d "$T/home/.local/share/agent-sandbox/app/profiles" ]
+}
+
+@test "--uninstall removes asb's Python environment, and --dry-run says it would (#504)" {
+  fake_install
+  local st="$T/home/.local/share/agent-sandbox"
+  mkdir -p "$st/python-env/a/env/bin"
+  ln -sfn a "$st/python-env/current"
+  run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} HOME="$T/home" PATH="$T/home/.local/bin:/usr/bin:/bin" \
+    "$REPO_ROOT/install.sh" --uninstall --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"remove asb's Python environment, $st/python-env"* ]]
+  [ -d "$st/python-env/a" ]
+  uninst
+  [ "$status" -eq 0 ]
+  [ ! -e "$st/python-env" ]
 }
 
 @test "--uninstall removes the asb and agent-sandbox it added, and only while they are as it left them" {
@@ -1235,6 +1494,9 @@ agents_step() {
   done
   [[ "${1:-}" == "--" ]] && shift
   mkdir -p "$T/bin"
+  # the installed engine runs here (asb --set-default-agent), and needs asb's Python
+  # environment, which a whole install builds before this section (#504)
+  python_env_in "$T/home"
   run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" \
     AGENT_SANDBOX_INSTALL_STEP=agents AGENT_SANDBOX_TTY="$T/answers" "${envs[@]}" "${SRC:-$REPO_ROOT}/install.sh" "$@"
 }
@@ -1374,6 +1636,7 @@ two_agents() {
   require_host "asb --set-default-agent is the host's; the engine refuses it inside a sandbox"
   command -v script >/dev/null || skip "script(1) is needed for a pty"
   two_agents
+  python_env_in "$T/home" # the installed engine runs here: asb's Python environment (#504)
   local df="$T/home/.config/agent-sandbox/default-agent"
   printf 'cd %q && exec env -i HOME=%q PATH=%q AGENT_SANDBOX_INSTALL_STEP=agents %q\n' \
     "$T" "$T/home" "$T/bin:/usr/bin:/bin" "$SRC/install.sh" >"$T/tty.sh"

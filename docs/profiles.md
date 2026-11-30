@@ -29,7 +29,7 @@ Variables a profile declares (all optional unless marked):
 | `profile_env_set=(...)` | `NAME=VALUE` pairs always set inside. The dot-file's `[env] NAME = VALUE` adds to it. |
 | `profile_env_refuse=(...)` | Names a user may not forward with `[env]` or `AGENT_SANDBOX_FORWARD`: refused with a message. Names in `profile_env_set` are refused the same way, so a forward cannot override what the profile pins. |
 | `profile_ro_binds=(...)` | Host paths bound **read-only** into the sandbox (#335), in the grammar of `profile_config_binds` (a path bound at itself, or `SRC<TAB>DEST`), applied right after them, so after the system's `/etc` and the blank `$HOME`: a `DEST` there lands over them. `SRC` must exist; create it in `profile_prepare()`. sshd: the role's sshd directory at itself, and its `/etc/group` without the `tty` line over `/etc/group`. |
-| `profile_self_contained=1` | The profile needs nothing of the account but its install (#335). Every launch in the `proxy` or `strict` mode runs **a proxy of its own**, a child of the keeper's supervisor for the sandbox's lifetime: the installed mitmdump (`AGENT_SANDBOX_MITMDUMP`, else install.sh's `proxy-venv/` or `proxy-env/` under `~/.local/share/agent-sandbox`) with the installed addon and the unit's options, `--listen-host 127.0.0.1`, on the account's port (`~/.config/agent-sandbox/proxy-port`, `AGENT_SANDBOX_PROXY_PORT`) when nothing listens there, else on the next free port above it; that port is the proxy URL's and the strict chain's. The launch says `PROFILE: proxy of its own at 127.0.0.1:PORT` (and, on another port, why); the supervisor starts it before the sandbox, waits until it listens there (10 s at most), ends it when the keeper ends, and one that does not come up refuses the launch, naming the keeper's log, which has its output. And **the session directory lives in the role's store**, `<state>/<profile>/<slug>/<role>/sessions/`, not under `$XDG_RUNTIME_DIR`, which logind removes at the account's last logout (pam_systemd(8)); the proxy is told that base (`AGENT_SANDBOX_SESSION_BASE`), and an explicit `AGENT_SANDBOX_SESSION_BASE` still wins. A self-contained launch needs no user manager, linger or unit. |
+| `profile_self_contained=1` | The profile needs nothing of the account but its install (#335). Every launch in the `proxy` or `strict` mode runs **a proxy of its own**, a child of the keeper's supervisor for the sandbox's lifetime: the installed mitmdump (`AGENT_SANDBOX_MITMDUMP`, else install.sh's `proxy-env/` under `~/.local/share/agent-sandbox`) with the installed addon and the unit's options, `--listen-host 127.0.0.1`, on the account's port (`~/.config/agent-sandbox/proxy-port`, `AGENT_SANDBOX_PROXY_PORT`) when nothing listens there, else on the next free port above it; that port is the proxy URL's and the strict chain's. The launch says `PROFILE: proxy of its own at 127.0.0.1:PORT` (and, on another port, why); the supervisor starts it before the sandbox, waits until it listens there (10 s at most), ends it when the keeper ends, and one that does not come up refuses the launch, naming the keeper's log, which has its output. And **the session directory lives in the role's store**, `<state>/<profile>/<slug>/<role>/sessions/`, not under `$XDG_RUNTIME_DIR`, which logind removes at the account's last logout (pam_systemd(8)); the proxy is told that base (`AGENT_SANDBOX_SESSION_BASE`), and an explicit `AGENT_SANDBOX_SESSION_BASE` still wins. A self-contained launch needs no user manager, linger or unit. |
 | `profile_project_env_set=1` | A project's `[env] NAME = VALUE` (and `[env:<role>]`'s) is set inside (#335), after everything forwarded; without it such a line is the profile's alone and ignored in a project's file. A name the profile pins (`profile_env_set`) or refuses, or one the engine pins (`HOME`, `USER`, `AGENT_SANDBOX`), is said and not set; the network mode's proxy and CA variables come later and win. The review says what each line sets, for which roles, and under which profiles it is ignored. |
 | `profile_by_name_only=1` | The profile is chosen by `--profile NAME` alone (#335): a verb or `--check` with no command never picks it, even with its command on PATH (see [the default agent](#the-default-agent)). sshd sets it. |
 | `profile_verbs=(...)` | (Or `[agent] verbs` in the dot-file.) Agent verbs that observe or manage a background service. The engine joins them into the role's running launch, where the service is, and never starts a launch for one: with none running, a verb in `profile_verbs_observe` answers that the role is not running (exit 0) and any other is refused. They get no briefing arguments. |
@@ -65,7 +65,9 @@ Functions a profile defines:
 
 What the engine provides to a profile: `AGENT_SANDBOX_ENGINE` (real path of the
 engine file), `AGENT_SANDBOX_PROFILE` (this profile's name),
-`AGENT_SANDBOX_PROFILE_DIR`, `_as_msg` for prefixed stderr messages,
+`AGENT_SANDBOX_PROFILE_DIR`, `_as_msg` for prefixed stderr messages, `_as_python` to run
+a profile's Python helper (`_as_python "$profile_home/helper.py" ARGS...`: asb's own
+Python environment, isolated, never the host's `python3`; #504),
 `profile_role_dir` in `profile_prepare()` (the role's store on the host, never bound
 into a sandbox, #335), and, by dynamic scope there, the launch's resolved `_knob_net`
 (the network mode), `_preset` in `profile_session_args()` and `profile_briefing_args()`
@@ -187,9 +189,9 @@ would hold a served or unwatched role, and its result goes to the account's shar
 `~/.claude/settings.json`, past the reviewed `.agent-sandbox`; an entry of the user's
 own `--settings` for that key decides it. The contract is still the bash hooks, and the
 policy stays in them: the helper does one thing and exits nonzero when it cannot, and
-the hook decides what a launch then does. `python3` is always there -- the engine
-refuses a launch without it, since every command is joined by it -- so a hook needs no
-second, bash version of what the helper does. The engine gives the hook its directory as
+the hook decides what a launch then does. The helper runs with `_as_python`, asb's own
+Python environment, which is always there -- the engine refuses to start without it
+(#504) -- so a hook needs no second, bash version of what the helper does. The engine gives the hook its directory as
 `profile_home` (what `{profile}` expands to), and the installer copies the profile's
 directory whole.
 

@@ -2,13 +2,17 @@
 scenario named on the command line, print results as key=value lines.
 
 usage: addon_driver.py ADDON CONFIG_DIR SCENARIO [args...]
-The mitmproxy stub must be importable as `mitmproxy.http` (PYTHONPATH)."""
+The mitmproxy stub must be importable as `mitmproxy.http`: its directory is
+ADDON_STUB_DIR, put on sys.path here, since PYTHONPATH is ignored under -I (the coverage
+stage's interpreter words, #504)."""
 import base64
 import importlib.util
 import os
 import sys
 from pathlib import Path
 
+if os.environ.get("ADDON_STUB_DIR"):
+    sys.path.insert(0, os.environ["ADDON_STUB_DIR"])
 addon_path, config_dir, scenario, *args = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("addon", addon_path)
 m = importlib.util.module_from_spec(spec)

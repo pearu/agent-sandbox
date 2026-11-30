@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a Python script under coverage.py, for scripts that leave the host's mounts.
 
-    python3 coverage_run.py DATADIR RCFILE SCRIPT [ARG]...
+    python3 coverage_run.py DATADIR RCFILE SCRIPT|- [ARG]...
 
 scripts/coverage.sh sets AGENT_SANDBOX_TEST_PYTHON to this (with the python3 that has
 coverage.py), so the engine's Python components are measured where they run. Each run
@@ -68,10 +68,18 @@ def main():
     # os.execvpe and the rest of the exec family end in os.execv or os.execve.
     os.execv, os.execve, os._exit = hook(os.execv), hook(os.execve), hook(os._exit)
     sys.argv = sys.argv[3:]
-    sys.path[0] = os.path.dirname(os.path.abspath(script))
+    # As python would put it there for the script itself; not under -I (the engine's own
+    # runs, #504), where no script's directory is on sys.path.
+    if not sys.flags.isolated:
+        sys.path[0] = os.path.dirname(os.path.abspath(script))
     cov.start()
     try:
-        runpy.run_path(script, run_name="__main__")
+        if script == "-":
+            # the engine's inline blocks (`_as_python - ARGS <<'PY'`): the program on stdin
+            code = compile(sys.stdin.read(), "<stdin>", "exec")
+            exec(code, {"__name__": "__main__", "__builtins__": __builtins__})
+        else:
+            runpy.run_path(script, run_name="__main__")
     finally:
         save()
 

@@ -135,6 +135,17 @@ whole_setup() {
   echo '{}' >"$W/home/.claude/settings.json"
   echo '{}' >"$W/home/.claude.json"
   echo FAKE >"$W/home/.claude/.credentials.json"
+  # asb's Python environment (#504): the one install.sh built for this account, else one
+  # pointing at the development Python, as the test harness makes it
+  local pe="${AGENT_SANDBOX_HOME:-$HOME/.local/share/agent-sandbox}/python-env"
+  if [[ -e "$pe/current" ]]; then
+    mkdir -p "$W/home/.local/share/agent-sandbox"
+    ln -s "$pe" "$W/home/.local/share/agent-sandbox/python-env"
+  else
+    # shellcheck source=tests/helpers/python-env.bash
+    source "$here/tests/helpers/python-env.bash"
+    python_env_in "$W/home"
+  fi
 }
 
 # whole_launch PRESET -- one launch, timed; sets took and status

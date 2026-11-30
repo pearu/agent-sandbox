@@ -34,8 +34,9 @@ BATS
 # a site that ran python3 itself would leave its component unmeasured, and silently.
 
 @test "the engine runs no Python component with python3 itself: every one goes through _as_python" {
-  # Only inline heredocs (`python3 - ... <<`) are the engine's own python3; a component
-  # is a file, run as `python3 "$file"` -- which must not appear.
+  # The engine runs no python3 of its own any more, its inline blocks included (#504;
+  # tests/unit/python-env.bats); here, a component is a file, run as `python3 "$file"`
+  # -- which must not appear.
   run grep -nE '(^|[^-_a-z])python3 +["$]' "$ENGINE"
   [ "$status" -eq 1 ]
   [ -z "$output" ]
@@ -66,6 +67,16 @@ STUB
   [[ "$log" == *"join-stub.py "* ]]                    # the join (_as_keeper_join)
   [[ "$log" == *"connect-sync.py sync --kind dir "* ]] # the copy sync (_as_connect_sync)
   [[ "$log" == *"connect-sync.py shadows "* ]]         # the shadow check (_as_connect_shadows)
+}
+
+@test "coverage_run.py runs a program given on stdin, as the engine's inline blocks give theirs (_as_python -)" {
+  local d="$BATS_TEST_TMPDIR/cov"
+  mkdir -p "$d"
+  printf '[run]\ninclude = %s/components/*\ndisable_warnings = no-data-collected\n' "$REPO_ROOT" >"$d/rc"
+  # scripts/coverage.sh's words, with the program on stdin and its arguments after the -
+  run python3 -I "$REPO_ROOT/tests/helpers/coverage_run.py" "$d" "$d/rc" - a b <<<'import sys; print(sys.argv)'
+  [ "$status" -eq 0 ]
+  [ "$output" = "['-', 'a', 'b']" ]
 }
 
 @test "python_cmd: python3, or the override's words, as the engine splits them" {

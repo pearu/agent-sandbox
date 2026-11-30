@@ -291,13 +291,12 @@ creating one and regaining capabilities.
 
 ## `install.sh` says the proxy environment "is broken ... recreating it"
 
-The proxy runtime (`~/.local/share/agent-sandbox/proxy-env` or `proxy-venv`) is probed
-with `mitmdump --version` on every run and rebuilt if it no longer works. The usual
-cause is a `proxy-venv` an earlier `install.sh` built from a conda env's interpreter
-that a later `mamba env update` swapped (for example to a free-threaded build, whose
-`lib/python3.Xt` layout hides the venv's packages). Nothing to do: the rebuild is
-automatic, and it is `proxy-env`, a conda-forge environment built with the installer's
-own micromamba, which does not have this failure mode. Note that the running proxy
+The proxy runtime (`~/.local/share/agent-sandbox/proxy-env`) is probed with
+`mitmdump --version` on every run and rebuilt if it no longer works. Nothing to do: the
+rebuild is automatic. A `proxy-venv` an earlier `install.sh` built (a venv of the host's
+`python3`, which a later `mamba env update` could swap under it) is no longer used: the
+installer builds `proxy-env`, a conda-forge environment made with its own micromamba,
+moves the proxy to it, and then removes the venv, saying so (#504). Note that the running proxy
 service keeps working until its next restart, so a broken environment is a latent
 outage; the rebuild (and the restart the installer performs) is what removes it.
 
