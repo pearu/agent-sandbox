@@ -24,6 +24,16 @@ capabilities.
 proxy's private Python environment against the host's own `libseccomp`, and
 writes `~/.local/share/agent-sandbox/seccomp/<arch>.bpf`. Nothing binary is
 committed; the blob always matches the libseccomp that will interpret it.
-Regenerate by re-running `install.sh`. To inspect by hand from the dev env:
+Regenerate by re-running `install.sh`.
+
+The generator writes a temporary file beside the filter, `.<arch>.bpf.XXXXXX`, which
+`install.sh` renames over `<arch>.bpf` only when the compile succeeded: a launch, or a
+join into a running sandbox (it opens the filter by its path), reads the old filter or
+the new one, whole. A failed compile keeps the previous filter and says so, with its
+date, and new launches go on using it; `seccomp/gen.log` says why it failed, and
+re-running `install.sh` retries. Only with no previous filter do sessions warn and run
+without one.
+
+To inspect by hand from the dev env:
 
     python3 components/seccomp/gen-seccomp.py components/seccomp/moby-default.json "$(uname -m)" /tmp/f.bpf

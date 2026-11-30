@@ -57,6 +57,8 @@ systemctl_stub() {
   [ "$(cat "$T/home/.local/share/agent-sandbox/app/VERSION")" = "$(cat "$REPO_ROOT/VERSION")" ] # version copied with the engine
   [[ "$output" == *"(dry-run) would run: systemctl --user daemon-reload"* ]]
   [[ "$output" == *"(dry-run) proxy request skipped"* ]]
+  # the seccomp step runs in the full install where section 6b was: after the CA, before the config files
+  [[ "$output" == *"==> mitmproxy CA"*"==> seccomp filter (on by default)"*"(dry-run) would compile $T/home/.local/share/agent-sandbox/seccomp/$(uname -m).bpf "*"==> Config files"* ]]
   [[ "$output" != *"sudo "* ]] || [[ "$output" == *"(dry-run)"*"sudo"* ]]
   run ! grep -q '@' "$unit"
   cmp -s "$T/home/.config/agent-sandbox/allowlist_addon.py" "$REPO_ROOT/components/allowlist_addon.py"
@@ -303,6 +305,121 @@ old_proxy_venv() {
   [ ! -e "$st/proxy-env" ]
   [ -s "$st/proxy-env.log" ]
   [ ! -s "$T/home/.conda/environments.txt" ]
+}
+
+# ---- the seccomp filter: a failed compile keeps the filter running sandboxes use -----
+# seccomp_step [ARGS...] -- install.sh's seccomp step alone, for real, with a stub
+# python in proxy-env that runs the generator as $T/sc-mode says: `ok` (the default)
+# writes NEW-FILTER to its target; `fail` writes nothing and fails; `partial` writes PART
+# to its target, then fails. Each call is recorded in $T/py-called. A bubblewrap below
+# 0.12.0 first on PATH, as on CI's unit runners: the Packages section is not this step's.
+# TZ passes through, so the step dates the previous filter in the test's time zone.
+seccomp_step() {
+  local env="$T/home/.local/share/agent-sandbox/proxy-env/bin"
+  mkdir -p "$T/bin" "$env"
+  stub_bwrap 0.9.0
+  cat >"$env/python" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >>"$T/py-called"
+[[ "\$1" == -m ]] && exit 0
+case "\$(cat "$T/sc-mode" 2>/dev/null || echo ok)" in
+  ok) echo NEW-FILTER >"\$4" ;;
+  partial) echo PART >"\$4"; echo "seccomp_export_bpf failed" >&2; exit 1 ;;
+  *) echo "ModuleNotFoundError: No module named 'pyseccomp'" >&2; exit 1 ;;
+esac
+STUB
+  printf '#!/bin/sh\nexit 0\n' >"$env/pip"
+  chmod +x "$env/python" "$env/pip"
+  run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} ${TZ+"TZ=$TZ"} HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" \
+    AGENT_SANDBOX_INSTALL_STEP=seccomp "$REPO_ROOT/install.sh" "$@"
+}
+
+# a previous filter, OLD-FILTER, dated 2025-11-24 (local time), with a hard link to it
+# at $T/old-link: a write into the old file shows there
+previous_filter() {
+  local sc="$T/home/.local/share/agent-sandbox/seccomp"
+  mkdir -p "$sc"
+  echo OLD-FILTER >"$sc/$(uname -m).bpf"
+  touch -d @1764000000 "$sc/$(uname -m).bpf"
+  ln "$sc/$(uname -m).bpf" "$T/old-link"
+}
+
+# no temporary file of the step's is left in the seccomp directory
+no_seccomp_temp() {
+  local sc="$T/home/.local/share/agent-sandbox/seccomp" left
+  left="$(find "$sc" -name '.*' -print)"
+  [ -z "$left" ] || {
+    echo "left: $left"
+    return 1
+  }
+}
+
+@test "seccomp: a compile replaces the previous filter by a rename, from a temporary file beside it; the old file is not written to" {
+  previous_filter
+  local sc="$T/home/.local/share/agent-sandbox/seccomp" a
+  a="$(uname -m)"
+  seccomp_step
+  [ "$status" -eq 0 ]
+  [ "$(cat "$sc/$a.bpf")" = NEW-FILTER ]
+  [ "$(cat "$T/old-link")" = OLD-FILTER ]
+  [ "$(stat -c %a "$sc/$a.bpf")" = 644 ]
+  [[ "$output" == *"[ok] compiled $sc/$a.bpf (11 bytes); on by default"* ]]
+  # the generator wrote a temporary file in the same directory, the one renamed
+  grep -qE "^$sc/gen-seccomp.py $sc/moby-default.json $a $sc/\.$a\.bpf\.[A-Za-z0-9]{6} " "$T/py-called"
+  no_seccomp_temp
+}
+
+@test "seccomp: a failed compile keeps the previous filter untouched, and says so, with its date" {
+  previous_filter
+  local sc="$T/home/.local/share/agent-sandbox/seccomp" a ino
+  a="$(uname -m)"
+  ino="$(stat -c %i "$sc/$a.bpf")"
+  echo fail >"$T/sc-mode"
+  seccomp_step
+  [ "$status" -eq 0 ]
+  [ "$(cat "$sc/$a.bpf")" = OLD-FILTER ]
+  [ "$(stat -c %i "$sc/$a.bpf")" = "$ino" ]
+  [[ "$output" == *"the new seccomp filter was NOT compiled (needs libseccomp2 and pyseccomp in the proxy env; see $sc/gen.log). The previous one, $sc/$a.bpf of $(date -d @1764000000 '+%Y-%m-%d %H:%M'), is kept, and sessions use it; re-running install.sh retries."* ]]
+  [[ "$output" != *"WITHOUT it"* ]]
+  grep -q "No module named 'pyseccomp'" "$sc/gen.log"
+  no_seccomp_temp
+}
+
+@test "seccomp: a failed compile with no previous filter leaves none, and sessions run without one, as before" {
+  local sc="$T/home/.local/share/agent-sandbox/seccomp"
+  echo fail >"$T/sc-mode"
+  seccomp_step
+  [ "$status" -eq 0 ]
+  [ ! -e "$sc/$(uname -m).bpf" ]
+  [[ "$output" == *"seccomp filter NOT compiled (needs libseccomp2 and pyseccomp in the proxy env; see $sc/gen.log). Sessions will WARN and run WITHOUT it until install.sh is re-run; AGENT_SANDBOX_SECCOMP=on refuses instead, =off silences the warning."* ]]
+  no_seccomp_temp
+}
+
+@test "seccomp: a generator that writes part of the filter and then fails leaves the previous one whole" {
+  previous_filter
+  local sc="$T/home/.local/share/agent-sandbox/seccomp" a
+  a="$(uname -m)"
+  echo partial >"$T/sc-mode"
+  seccomp_step
+  [ "$status" -eq 0 ]
+  [ "$(cat "$sc/$a.bpf")" = OLD-FILTER ]
+  [ "$(cat "$T/old-link")" = OLD-FILTER ]
+  [[ "$output" == *"The previous one, $sc/$a.bpf of "*", is kept"* ]]
+  no_seccomp_temp
+}
+
+@test "seccomp: --dry-run says it would compile to a temporary file and keep the current filter on failure; nothing is compiled" {
+  previous_filter
+  local sc="$T/home/.local/share/agent-sandbox/seccomp" a ino
+  a="$(uname -m)"
+  ino="$(stat -c %i "$sc/$a.bpf")"
+  seccomp_step --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(dry-run) would compile $sc/$a.bpf with pyseccomp, into a temporary file beside it that replaces it only when the compile succeeds; a failed compile would keep the current one"* ]]
+  [ ! -e "$T/py-called" ]
+  [ "$(cat "$sc/$a.bpf")" = OLD-FILTER ]
+  [ "$(stat -c %i "$sc/$a.bpf")" = "$ino" ]
+  no_seccomp_temp
 }
 
 # a bwrap that only knows its version; any other invocation succeeds (the smoke test)

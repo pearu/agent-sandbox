@@ -1646,6 +1646,17 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **A failed seccomp compile no longer removes the filter, which broke joins into running
+  sandboxes.** When `install.sh` could not compile `seccomp/<arch>.bpf` (pyseccomp not
+  fetched, libseccomp changed, the generator failing), it removed the filter: each
+  running sandbox's keeper hands that path to every join, so a role's second terminal,
+  `--status` and the Supervisor's work in a pane all failed until the next good compile.
+  Now the filter is compiled into a temporary file beside it and renamed over it only on
+  success, so a launch or a join reads the old filter or the new one, whole, never part
+  of one. A failed compile keeps the previous filter, and the step says so, with its
+  date: new launches and joins go on using it, and re-running `install.sh` retries.
+  With no previous filter the step says, as before, that sessions warn and run without
+  one.
 - **Claude Code's `/doctor` and `/usage` reported a broken install inside a sandbox.**
   They said "install method is 'not set'" and, twice, "claude command at
   ~/.local/bin/claude missing or broken": checks of a native install under `~/.local`,
