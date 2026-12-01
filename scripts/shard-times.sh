@@ -4,7 +4,7 @@
 # FILE.
 #
 #   scripts/shard-times.sh coverage-out >tests/shard-times.tsv          a local run
-#   gh run download RUN -p 'tests-engine-unit-*' -D runs/RUN            for each of several
+#   gh run download RUN -p 'tests-engine-*' -D runs/RUN                 for each of several
 #   scripts/shard-times.sh runs/RUN1 runs/RUN2 ... >tests/shard-times.tsv      CI runs
 #
 # scripts/coverage.sh writes $OUT/timing-<stage>.tsv, `seconds<TAB>file` (the sum of the
@@ -34,7 +34,9 @@
 # Given only such runs, each shard's jobs are a group of their own: a group's speed stays
 # in its files' weights, and --factors compares the jobs of one group only. Two groups or
 # more of several jobs each are said on stderr; add a run of another deal (the table's
-# header names the last ones).
+# header names the last ones). The two stages, engine-unit and engine-integration, share
+# no file, so runs of both make two groups at least: one per stage, which no run ties,
+# and none is needed (tests/shard.sh deals each stage's files on their own).
 #
 # Refresh it, over three runs or more, after a Task that adds many slow tests, or when
 # the speed-free sums of CI's coverage shards (--factors) drift apart: tests/shard.sh
