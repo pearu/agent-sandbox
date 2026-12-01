@@ -175,7 +175,11 @@ Sections:
   the model's roles launch with, this key included (the host's `<base>/envs/NAME`, your
   environments, shared by name; the sandbox's `<root>/envs/<project>-<hash>/NAME`; a
   name is refused where a role-scoped `base` gives the model's roles two bases,
-  [roles.md](roles.md)). Another project's environment under the sandbox's root is named
+  [roles.md](roles.md)). `--init` records the base it resolved the environment under
+  as this key, beside the environment's `prefix` in each of the model's `[conda...]`
+  sections (`--init --conda-base host|sandbox` names it; [roles.md](roles.md)), and
+  refuses a base it is given that a `base` line for the model's roles contradicts.
+  Another project's environment under the sandbox's root is named
   by its path (`--init --shared-env PATH`, a `prefix`): a bare name is this project's.
   Under either base, a prefix longer than 255 bytes is refused, by `--init --env` (an
   Implementer's clone too) and at launch: conda packages' binaries are relocated through

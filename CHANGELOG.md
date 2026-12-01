@@ -1182,6 +1182,27 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` records the conda base it resolved the environment under; `--init
+  --conda-base host|sandbox` chooses it.** `AGENT_SANDBOX_CONDA_BASE=sandbox asb --init
+  roles --env NAME` resolved NAME under agent-sandbox's conda root but wrote no `[conda]
+  base`, so every later launch, without the variable, took the next base in the chain
+  (`~/.config/agent-sandbox/conda`, say: `host`), and the roles launched under another
+  base than their environment's. Now, whenever `--init` resolves a bare name, or is
+  given a base (the flag, or the variable), it writes `base = X` beside the
+  environment's prefix in each of the model's `[conda...]` sections, says where X came
+  from, and refuses (exit 2, nothing written) a flag and a variable that disagree, a
+  base line for the model's roles with the other base (it never changes one), and an
+  environment under the other base's `envs/`. An existing project mends itself with
+  `asb --init MODEL --conda-base X`: the lines are added through `--apply`'s code and
+  `--trust`'s review, in the same run. The variable no longer overrides a file's `base`
+  line during `--init` (that is refused now), and the two-bases refusal advises making
+  the base lines agree, not setting the variable; it now also reads a later instance's
+  own section (`[conda:implementer-2] base = host`), which it missed (#432), and so does
+  the refusal of a given base. "Next, yours:" names the Implementers
+  left without an environment that is not built yet, and the `asb --init MODEL` that
+  clones it once the setup role has built it; the setup role's report ends with that
+  step, and that re-run, taking the environment from the file, clones it with the conda
+  of the base the file records.
 - **Every role's purpose text carries the rule "Claims: verify, never assume."** A claim
   about the user's host, setup or install is checked before a role states it or acts on
   it, and what a role cannot check is said as a condition, never as a fact; a verified

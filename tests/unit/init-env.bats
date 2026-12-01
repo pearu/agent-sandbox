@@ -68,10 +68,13 @@ teardown() {
   [[ "$output" == *"    [connect:gh-*] $ep/ = copy-on-write"* && "$output" == *"    [conda:gh-*] prefix = $ep"* ]]
   [[ "$output" == *"--trust            the review, then the approval"* ]] # the file changed: a new review
   [[ "$output" != *"still commented out"* && "$output" != *"--apply"* && "$output" != *"no --env"* ]]
-  # only the four environment lines changed, each from its commented-out form
+  [[ "$output" == *"    [conda:gh-*] base = host"$'\n'* && "$output" != *"already in"* ]] # written with its prefix (T57)
+  # only the four environment lines changed, each from its commented-out form, and the
+  # base the environment was resolved under written beside its prefix (T57)
   diff "$H/noenv" "$df" >"$H/diff" || true
   [ "$(grep -c '^<' "$H/diff")" -eq 4 ]
-  [ "$(grep -c '^>' "$H/diff")" -eq 4 ]
+  [ "$(grep -c '^>' "$H/diff")" -eq 5 ]
+  [ "$(grep -A1 "^prefix = $ep " "$df" | tail -1)" = "base = host" ]
   [ "$(grep '^<' "$H/diff" | sed 's/^< //' | sed 's/  *#.*//' | paste -sd'|')" = '# ENVPATH/ = copy-on-write|# [conda:gh-*]|# prefix = ENVPATH|# ENVPATH/ = read-write' ]
   # the same file a first --init with --env writes
   cp "$df" "$H/rerun"

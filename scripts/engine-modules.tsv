@@ -420,6 +420,7 @@ _as_init_envfile/_ief_norm	init	6
 _as_init_envfile/_ief_ere	init	8	
 _as_init_envfile/_ief_names	init	7	
 _as_init_conda_base	init	61	holds one of the 12 copies of the _df_* local block (state: _df_*); calls _as_dotfile_parse/_apply_role and net's _as_conda_mode
+_as_init_cbase_other	init	23	the file's base lines a base given to --init disagrees with (T57); reads the text itself (awk), as _as_init_conda_base's listing does
 _as_init	init	10	the preamble: args, refused inside a sandbox
 _as_init:# A sandbox with the project read-write can make .agent-sandbox a link	init	15	refuse a symlinked dot-file; find the model's template
 _as_init:# A re-run with neither --env nor --shared-env takes the environment, and its kind, from	init	10	the environment from the file (#427)

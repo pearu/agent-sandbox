@@ -46,6 +46,13 @@ own) -- e.g. `micromamba create -p {envpath} ...` -- install the build requireme
 smoke-test: the project imports from the checkout, not from site-packages, and one
 short test the project documents passes. This project's addendum may say how otherwise.
 
+**When it is built.** End your report to the user with the step that follows. Each
+Implementer's environment is a clone of this one, which `asb --init roles` makes on the
+host, and it could make none before this one was built. So when `.agent-sandbox` has
+`[conda:implementer-<n>]` sections (read it, and name those Implementers), ask the user
+to run `asb --init roles` again on the host, with no flags: the file has them, and it
+clones the environment for each Implementer that has none.
+
 **What you cannot retrieve.** A dependency that CI builds from a git checkout (a pinned
 commit) or fetches from a host the sandbox refuses is never replaced by a near version
 from PyPI or conda. Stop and ask for it, exactly: the repository and the commit, which
