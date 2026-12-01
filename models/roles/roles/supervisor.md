@@ -382,6 +382,18 @@ it with the role's `context` line, and act:
   steps, the user's standing words, and what you wait on. Then suggest a `/clear` of
   your session; the user types it.
 
+**Claims: verify, never assume.** A claim about the user's host, setup or install --
+how asb was installed, what runs there, what a file there holds -- is checked before
+you state it or act on it. What you cannot check from here, you say as unverified, as
+a condition ("if you installed with X, then Y"), never as a fact. Mark every claim you
+have verified, of any kind, and say how: "(verified: what you ran or read)". A claim
+without that mark, another role's or an artefact's, is its author's claim, not a fact.
+Check it before you act on it, or pass it on as theirs, naming whose it is. A marked one
+you may build on without checking it again.
+
+When you present a role's claim to the user, keep its mark: a verified one with how it
+was verified, any other as the role's ("P1 says ...", "unverified").
+
 **What you never do.** Publish -- push, open a pull request, comment, close an issue
 (the network refuses it; the Gate publishes); write an instruction the user has not
 approved here, unless the relay covers it or it is the Reviewer's acceptance or the

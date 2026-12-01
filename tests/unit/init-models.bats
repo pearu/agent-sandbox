@@ -264,6 +264,61 @@ teardown() {
   [ "$seen" -ge 20 ]
 }
 
+# the "**Claims: verify, never assume.**" paragraph of a purpose file, its lines as they are
+claims_para() { awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1 } p && /^$/ { exit } p' "$1"; }
+
+@test "every model: every purpose file carries the **Claims: verify, never assume.** paragraph, once, just before **What you never do.**, the same in all (T55)" {
+  local f first="" para n=0 bad=""
+  for f in "$(dirname "$ENGINE")"/models/*/roles/*.md; do
+    n=$((n + 1))
+    para="$(claims_para "$f")"
+    [ -n "$para" ] || {
+      bad+="$f: no paragraph"$'\n'
+      continue
+    }
+    [ "$(grep -c '^\*\*Claims: verify, never assume\.\*\*' "$f")" -eq 1 ] || bad+="$f: more than one"$'\n'
+    # just before it: the next bold-led paragraph is **What you never do.** (the Supervisor's
+    # one sentence between them leads with no bold)
+    [ "$(awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1; next } p && /^\*\*/ { print substr($0, 1, 22); exit }' "$f")" = "**What you never do.**" ] \
+      || bad+="$f: not just before **What you never do.**"$'\n'
+    [ -n "$first" ] || first="$para"
+    [ "$para" = "$first" ] || bad+="$f: differs"$'\n'
+  done
+  printf '%s' "$bad" >&2
+  [ -z "$bad" ]
+  [ "$n" -ge 11 ] # the roles model's 6, github's 4, market's 1
+  # the user's words, and the mark a verified claim carries
+  [[ "$first" == *"never as a fact"* ]]
+  [[ "$first" == *'"(verified: what you ran or read)"'* ]]
+  [[ "$first" == *"is its author's claim, not a fact"* ]]
+  # the Supervisor, where a claim reaches the user, keeps its mark
+  grep -qF "When you present a role's claim to the user, keep its mark" "$(dirname "$ENGINE")/models/roles/roles/supervisor.md"
+}
+
+@test "every model: --init writes the **Claims: verify, never assume.** paragraph into every purpose file it renders, as the model has it; the Reviewer's own sentence beside it (T55)" {
+  init -- roles
+  [ "$status" -eq 0 ]
+  init -- github
+  [ "$status" -eq 0 ]
+  init -- market
+  [ "$status" -eq 0 ]
+  local f model para n=0
+  model="$(claims_para "$(dirname "$ENGINE")/models/roles/roles/gate.md")"
+  [ -n "$model" ]
+  for f in "$PROJ"/.asb/roles/*.md; do
+    [[ "$f" != *.addendum.md ]] || continue
+    n=$((n + 1))
+    para="$(claims_para "$f")"
+    [ "$para" = "$model" ] || {
+      echo "$f" >&2
+      false
+    }
+  done
+  [ "$n" -eq 11 ]
+  # the Reviewer's own sentence beside it: a Handoff's claims are reviewed whatever their mark
+  tr '\n' ' ' <"$PROJ/.asb/roles/reviewer-1.md" | grep -qF "A Handoff's claims, marked or not, are what you review: check those your acceptance rests on, whatever their mark. What lies outside the change -- a measurement the Task cites, another role's marked finding -- you may build on."
+}
+
 @test "the github model takes an --env not built yet: its prefix made empty, gh-setup to build it, the others to check it" {
   mkdir -p "$H/base/envs"
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env missing
