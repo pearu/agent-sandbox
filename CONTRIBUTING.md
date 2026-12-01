@@ -5,7 +5,8 @@ Thank you. A few things make changes here easy to review.
 - **Run `scripts/check.sh` before committing.** It runs what CI runs: syntax,
   shellcheck, shfmt (style from `.editorconfig`; fix with `shfmt -w .`), the
   Python components compile, `install.sh` in sync with its sources, the
-  installer's dry run, and the bats suites (`tests/run.sh`; `AGENTS.md`
+  installer's dry run, the roles' environment sync on a clone of the active
+  environment (it needs conda-forge), and the bats suites (`tests/run.sh`; `AGENTS.md`
   explains the harness). The development tooling, bats included, comes from
   `environment.yml` (`mamba env create -f environment.yml`). `scripts/coverage.sh`
   reports line coverage: coverage.py (in `environment.yml`) for the addon and

@@ -846,9 +846,15 @@ when a clone is the wrong size: a venv per clone (`--system-site-packages`) when
 Python packages are installed; `<env>/ = copy-on-write` in a role's section (measured:
 an overlay over the env, writes in the role's layer), when installs must reach nobody
 and the base changes only between rounds. Environment changes travel as text -- the
-specification's diff -- and each clone is re-derived in place (`conda env update
---prune`), which costs the delta and is idempotent; no environment is copied between
-roles.
+specification's diff -- and each clone is updated in place from it (`conda env update
+--prune`, or `micromamba env update` without `--prune`), which costs the delta; no
+environment is copied between roles. The update adds and changes what the file names;
+under micromamba it does not remove what the file no longer names. micromamba's
+`--prune` takes every request in an environment's history as explicit and removes those
+the file does not name, even one a package the file names needs. A clone's history
+requests every package, so that solve fails on every clone (measured 2026-12-01,
+micromamba 2.9.0; conda 26.10.0's `--prune` works on a clone). A clone sheds such a
+package only when it is rebuilt: removed, and cloned again by `asb --init`.
 
 **Messages.** Per-role message files are the method concurrent Claude Code sessions use
 (`COORDINATION.md`): each writes only its own, an index names them, no shared file means

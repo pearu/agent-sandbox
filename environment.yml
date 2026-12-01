@@ -33,3 +33,4 @@ dependencies:
   # with scripts/install-kcov.sh -- its build deps ARE on conda-forge:
   #   mamba install -c conda-forge cmake make pkg-config cxx-compiler openssl \
   #                                libcurl elfutils zlib
+  # so never update this environment with --prune: it fails to solve, or removes kcov's libraries (T58)

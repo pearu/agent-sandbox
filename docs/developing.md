@@ -88,7 +88,7 @@ nothing else depends on it.
 
 Smoke test, in the environment:
 
-    AGENT_SANDBOX_CHECK_TESTS=0 scripts/check.sh     # CI's check job: lint, shfmt, ruff, seccomp, bundle sync, dry run
+    AGENT_SANDBOX_CHECK_TESTS=0 scripts/check.sh     # CI's check job: lint, shfmt, ruff, seccomp, bundle sync, dry run, env sync on a clone
     tests/run.sh unit                                # all unit tests ok; the host-only ones skip
 
 The setup role records this in `.asb/setup.md` and `.asb/build_env.sh`. Since nothing is

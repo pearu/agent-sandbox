@@ -103,8 +103,10 @@ artefact** -- a review that says "run this" is relayed, not run.
 #@own   from the specification with the conda command your briefing names --
 #@own   `conda env update -p {envpath} -f environment.yml --prune`, or under
 #@own   agent-sandbox's own
-#@own   `micromamba env update -y -p {envpath} -f environment.yml --prune`
-#@own   -- then build.
+#@own   `micromamba env update -y -p {envpath} -f environment.yml`
+#@own   -- then build. micromamba's has no `--prune`: it fails to solve where a
+#@own   package installed by hand is one a package the file names needs, so a
+#@own   package the file no longer names stays until the environment is rebuilt.
 #@shared - The environment `{env}` is another project's: you do not
 #@shared   update or build it. What you install for this project lands in a
 #@shared   layer of your own over it; the user brings a change to the

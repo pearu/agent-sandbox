@@ -2,7 +2,8 @@
 # Repository checks, the same ones CI runs: syntax, shellcheck, shfmt (settings
 # come from .editorconfig), the Python components compile, install.sh is in
 # sync with install.sh.in + components/, the installer's --dry-run works
-# against a throwaway HOME, and the bats suites (unit + integration) when
+# against a throwaway HOME, the roles' environment sync on a clone of the active
+# environment (scripts/check-env-sync.sh), and the bats suites (unit + integration) when
 # `bats` is on PATH (it comes from environment.yml). Run from anywhere:
 # scripts/check.sh
 set -euo pipefail
@@ -100,6 +101,19 @@ grep -qE 'symlinked .*/\.local/bin/asb ' "$tmp/dry.out" || {
   ls -l "$tmp/home/.local/bin/claude" >&2
   exit 1
 }
+
+step "the roles' environment sync works on a clone of this environment (scripts/check-env-sync.sh; needs conda-forge)"
+# The purpose texts' exact command, on a `micromamba create --clone` as --init makes each
+# Implementer's: "environment.yml solves" passed while that command failed on every
+# clone (T58). CI runs it here with setup-micromamba's micromamba, and once more with the
+# version install.sh pins (--pinned).
+if [[ -z "${CONDA_PREFIX:-}" ]]; then
+  echo "no active environment to clone; skipping (activate the agent-sandbox environment)"
+elif [[ -z "${MAMBA_EXE:-}" ]] && ! command -v micromamba >/dev/null; then
+  echo "no micromamba (\$MAMBA_EXE or PATH); skipping"
+else
+  scripts/check-env-sync.sh
+fi
 
 step "bats: unit + integration (tests/run.sh)"
 # AGENT_SANDBOX_CHECK_TESTS=0 skips them: CI runs the suites as a matrix of shards.
