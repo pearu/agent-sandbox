@@ -768,11 +768,11 @@ hinit() {
   [ "$status" -eq 0 ]
   ep="$H/conda/envs/E"
   grep -qF "\`conda env update -p $ep -f environment.yml --prune\`" "$sup"
-  grep -qF "\`micromamba env update -y -p $ep -f environment.yml --prune\`" "$sup"
+  grep -qF "\`micromamba env update -y -p $ep -f environment.yml\`" "$sup"
   run ! grep -qF -- '-n E' "$sup"
   section '[permissions:supervisor]' "$df" | grep -qx 'Bash(conda env update:\*)'
   section '[permissions:supervisor]' "$df" | grep -qx 'Bash(micromamba env update:\*)'
-  grep -qF 'micromamba env update -y -p .asb/impl/1/.env -f environment.yml --prune' "$PROJ/.asb/roles/implementer-1.md"
+  grep -qF "\`micromamba env update -y -p .asb/impl/1/.env -f environment.yml\`" "$PROJ/.asb/roles/implementer-1.md"
   # agent-sandbox's conda root: the project's own directory there
   rm -rf "$df" "$PROJ/.asb"
   sandbox_base
@@ -780,10 +780,25 @@ hinit() {
   [ "$status" -eq 0 ]
   ep="$ROOT/envs/$PDIR/dev"
   grep -qF "\`conda env update -p $ep -f environment.yml --prune\`" "$sup"
-  grep -qF "\`micromamba env update -y -p $ep -f environment.yml --prune\`" "$sup"
+  grep -qF "\`micromamba env update -y -p $ep -f environment.yml\`" "$sup"
   run ! grep -qF -- '-n dev' "$sup"
   run ! grep -qE '\{(env|envpath)\}' "$sup"
   section '[permissions:supervisor]' "$df" | grep -qx 'Bash(micromamba env update:\*)'
+}
+
+@test "the environment sync is one command in the Implementer's text, the Supervisor's and docs/roles.md: conda's with --prune, micromamba's without, which fails on a clone (T58)" {
+  local roles="$PROJ/.asb/roles" doc impl sup
+  mkdir -p "$H/conda/envs/E/conda-meta"
+  init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env E
+  [ "$status" -eq 0 ]
+  # each text's backquoted sync commands, joined across its lines, the prefix as `...`
+  syncs() { tr '\n' ' ' <"$1" | tr -s ' ' | grep -oE "\`(conda|micromamba) env update [^\`]*\`" | sed -E 's| -p [^ ]+ | -p ... |'; }
+  impl="$(syncs "$roles/implementer-1.md")"
+  sup="$(syncs "$roles/supervisor.md")"
+  doc="$(syncs "$(dirname "$ENGINE")/docs/roles.md")"
+  [ "$impl" = "\`conda env update -p ... -f environment.yml --prune\`"$'\n'"\`micromamba env update -y -p ... -f environment.yml\`" ]
+  [ "$sup" = "$impl" ]
+  [ "$doc" = "$impl" ]
 }
 
 @test "under agent-sandbox's conda root, a model whose Implementers clone the environment but whose file has no {envpath} line clones this project's environment, by its path" {

@@ -35,6 +35,11 @@ jobs:
         env:
           AGENT_SANDBOX_CHECK_TESTS: 0
         run: micromamba run -n agent-sandbox scripts/check.sh
+      # check.sh has run the roles' environment sync on a clone of this environment with
+      # setup-micromamba's micromamba (the latest); the roles run the version install.sh
+      # pins, so it runs again with that one (T58).
+      - name: The roles' environment sync on a clone, with install.sh's micromamba
+        run: micromamba run -n agent-sandbox scripts/check-env-sync.sh --pinned
 
   # The unit suites, as shards (tests/shard.sh deals the files out by their time under
   # kcov, tests/shard-times.tsv; within a shard they run in parallel).

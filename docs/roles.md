@@ -286,8 +286,13 @@ Every role launches from the repository itself:
   Implementer gets a clone of it in its tree, `.asb/impl/N/.env`, and installs there --
   `conda install -p .asb/impl/1/.env ...`. A package a change needs goes into the
   specification (`environment.yml`), so it travels in the diff; each role updates its
-  own environment from it (`conda env update -p ... -f environment.yml --prune`). A
-  Reviewer runs an Implementer's build with that environment, by path.
+  own environment from it (`conda env update -p ... -f environment.yml --prune`; under
+  agent-sandbox's own micromamba `micromamba env update -y -p ... -f environment.yml`,
+  without `--prune`, which fails to solve on a clone: a clone's history records every
+  package as a request, and micromamba's prune removes every request the file does not
+  name, even one a package the file names needs). So under micromamba a package the file no longer names stays in a clone until
+  it is rebuilt: remove `.asb/impl/N/.env` and re-run `asb --init roles`, which clones
+  it again. A Reviewer runs an Implementer's build with that environment, by path.
 - **An Implementer's build.** Its environment is a clone of `x-dev`, and a clone copies
   the editable install too: the project in it points at the parent checkout, not at
   `.asb/impl/N/`. A Python-only change is seen once the clone's environment imports from

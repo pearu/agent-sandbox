@@ -1663,6 +1663,25 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **The roles model's environment sync failed on every Implementer's environment.** The
+  Implementer's and the Supervisor's purpose texts said to run `micromamba env update -y
+  -p PREFIX -f environment.yml --prune` at every start (or after a merge), under
+  agent-sandbox's own micromamba. micromamba's `--prune` takes every request in an
+  environment's history as explicit and removes those the file does not name, even one
+  a package the file names needs. `asb --init` makes each Implementer's environment with
+  `micromamba create --clone`, whose history requests every package, so the solve failed
+  on every clone ("Could not solve for environment specs") and changed nothing. It also
+  failed on the dev environment, where packages installed into it by hand include ones
+  a package the file names needs (kcov's build dependencies openssl and libcurl, which
+  git needs). The micromamba command is now the same without
+  `--prune`. The cost: a package the file no longer names stays in an environment until
+  it is rebuilt (an Implementer's: remove `.asb/impl/N/.env` and re-run `asb --init
+  roles`, which clones it again). conda's `conda env update --prune` works on a clone
+  (conda 26.10.0) and keeps it. CI's `check` job and `scripts/check.sh` now run the
+  purpose text's exact command on a clone of the environment (`scripts/check-env-sync.sh`),
+  with setup-micromamba's micromamba and with the version `install.sh` pins. An existing
+  project takes the new text on a re-run of `asb --init roles` (unchanged purpose files
+  are updated, changed ones kept and named); the updated files need `asb --trust` again.
 - **A failed seccomp compile no longer removes the filter, which broke joins into running
   sandboxes.** When `install.sh` could not compile `seccomp/<arch>.bpf` (pyseccomp not
   fetched, libseccomp changed, the generator failing), it removed the filter: each

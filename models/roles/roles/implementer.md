@@ -13,8 +13,11 @@ address what holds, and object, with reasons, to what does not.
 #@own   sync it with the conda command your briefing names:
 #@own   `conda env update -p .asb/impl/{n}/{envdir} -f environment.yml --prune`,
 #@own   or under agent-sandbox's own
-#@own   `micromamba env update -y -p .asb/impl/{n}/{envdir} -f environment.yml --prune`
-#@own   (or the project's lock file). A package you need is a change to the
+#@own   `micromamba env update -y -p .asb/impl/{n}/{envdir} -f environment.yml`
+#@own   (or the project's lock file). micromamba's has no `--prune`: on a clone it
+#@own   fails to solve, so a package the file no longer names stays until the
+#@own   environment is rebuilt -- the user removes it and re-runs `asb --init roles`,
+#@own   which clones it again. A package you need is a change to the
 #@own   specification, in the diff like any other.
 #@shared - Your environment: `{env}`, another project's, read-only to
 #@shared   it; what you install lands in a layer of your own over it and
