@@ -79,7 +79,8 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 |---|---|---:|---:|---:|---|---|---|---|---|
 | 0 | the tools, the baselines, the map, the pins (main fec9209) | 23,195 | 0 | 0 | 571 / 908 / 914 | 404 / 698 / 697 | 255 / 338 / 336 | 3 / 13 / 13 | 2,010 tests, 237 s |
 | 1 | the bootstrap of asb's own Python environment, all of the engine's Python moved to it | 23,261 | 85 | 0 | 572 / 911 / 904 | 401 / 701 / 704 | 258 / 338 / 341 | 3 / 13 / 13 | 2,107 tests, 249 s |
-| 2 | the bash regrouped in place; the package's plumbing | | | | | | | | |
+| 2a | the bash regrouped in place, a section per module | 23,584 | 85 | 0 | 577 / 922 / 923 | not measured: no command changes | 258 / 340 / 341 | 3 / 13 / 13 | 2,150 tests, 260 s |
+| 2b | the package's plumbing | | | | | | | | |
 | 3a-3d | the verbs off the launch path: `--init`, remote, install, roles | | | | | | | | |
 | 4 | the project's file: dotfile, profile, trust, the links' record | | | | | | | | |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
@@ -111,12 +112,39 @@ the same count, so the `python3` column counts the environment's interpreter fro
 1 on. The launch now also checks the environment at its start: files only, no process,
 50 to 60 µs.
 
+Stage 2a regrouped the file in place, a section per module, and moved no code to Python,
+so it frees no pin. `scripts/engine-regroup-check.py` proves that only the order changed
+(`declare -f` and `declare -p` after sourcing, the lines as a multiset but for the
+banners, the dispatch byte-identical). Every module's code lines are the same count, and
+its comment lines grow by its banner's; the launch's time and processes are the same.
+
+**The sections.** Each module's section opens with a banner, `# ===== MODULE NAME
+=====`, and a line on what the module does and the stage that moves it: search for
+`MODULE connect` to find connect. They run `cli core dotfile profile trust links connect
+briefing init roles serve remote install net keeper launch`: the header first, `core`
+after it since every module calls it, and `launch`, whose `agent_sandbox()` composes
+every feature, last, right above the lines that run the engine. A function's phases and
+nested functions stay inside it, whatever their module. A new function goes in its
+module's section, and its row in the map at the same place: `scripts/check.sh` runs
+`engine-size.py --check-map --check-sections`, which fails on an item outside its section.
+
+**shellcheck's ceiling (transitional: 5a).** Five of shellcheck's checks read a file in
+order (SC2030, SC2031: a variable changed in a subshell and read after it; SC2128, SC2178,
+SC2179: a name an array in one place and a string later). The new order gave them 73
+findings, artefacts of it all, in 19 functions of 9 modules. They are capped, not turned
+off: `scripts/check.sh` runs shellcheck on the engine without these codes, which must
+find nothing, and `scripts/shellcheck-ceiling.py`, which fails on a finding
+`scripts/shellcheck-ceiling.tsv` lacks, naming it, even where another has gone. Each
+stage that moves a module out of bash lowers the record (`--record`, said in its
+commit); by 5a it is about empty, and the ceiling goes.
+
 ## The tables
 
 - **`scripts/engine-modules.tsv`, the map:** every function of the engine, every phase of
   `agent_sandbox()` and `_as_init`, and the file's header and top-level glue, each
   assigned to a module, with a note where the assignment isn't obvious. Its items are
-  anchored to names and text, so moving whole functions changes no row.
+  anchored to names and text, so moving whole functions changes no row but a glue block's,
+  `(after FUNC)`, named by the function before it. Its rows are in the file's order.
   `scripts/engine_parse.py` says how each item is found.
 - **`tests/pins.tsv`:** every engine function a test uses by name, per test file: its
   kind, its module, the stage that moves it and its route. `tests/unit/pins-table.bats`
@@ -133,6 +161,9 @@ scripts/engine-size.py --tsv           # the same as records, for a baseline fil
 scripts/engine-size.py --functions     # every function, with its module
 scripts/engine-size.py --state         # per module, the shared state it reads and writes
 scripts/engine-size.py --check-map     # what the map gets wrong (--counts: its lines too)
+scripts/engine-size.py --check-sections  # what sits outside its module's section
+scripts/engine-regroup-check.py OLD NEW  # the proof that a regroup changed only the order
+scripts/shellcheck-ceiling.py          # the engine's shellcheck ceiling (transitional: 5a)
 
 scripts/launch-probe.sh                # the engine's own launch, per preset, here
 scripts/launch-probe.sh --whole        # the whole launch, on the test account

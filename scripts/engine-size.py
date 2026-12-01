@@ -3,6 +3,7 @@
 
     scripts/engine-size.py [--engine FILE] [--map TSV] [--package DIR]
                            [--tsv] [--functions] [--state] [--check-map [--counts]]
+                           [--check-sections]
 
 The bash engine (default: agent-sandbox) is counted three ways:
 - the whole file: lines, and of them code, comment and blank. A comment line is one
@@ -42,6 +43,14 @@ through `eval` or a nameref. With --tsv:
 --check-map prints what the map gets wrong (a function it lacks, a row naming nothing
 or listed twice, rows that overlap, lines no row covers) and exits 1 if anything is;
 with --counts, also a row whose lines column differs from what it counts.
+--check-sections prints what sits outside its module's section and exits 1 if anything
+does: the file is regrouped by module (Stage 2), each section opened by a banner,
+`# ===== MODULE NAME =====`. Every module of the map has one; a top-level function and a
+block of top-level glue sit in their row's module's section (a function's phases and
+nested functions stay inside it, whatever their module); the header comes first and the
+dispatch, the lines after the last function, last. A new function goes in its module's
+section, and its row in the map at the same place. scripts/check.sh runs it with
+--check-map on the engine.
 """
 
 from __future__ import annotations
@@ -53,7 +62,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from engine_parse import (  # noqa: E402
-    UNMAPPED, heredoc_lines, kind, parse, read_lines, read_map, resolve,
+    UNMAPPED, heredoc_lines, kind, parse, read_lines, read_map, resolve, sections,
 )
 
 MARK = re.compile(r"^\s*#\s*transitional:\s*(\S.*?)\s*$")
@@ -248,9 +257,9 @@ def run(args) -> int:
     got = resolve(lines, funcs, rows)
     owner = got.owner
 
-    if args.check_map:
-        problems = list(got.problems)
-        if args.counts:
+    if args.check_map or args.check_sections:
+        problems = list(got.problems) if args.check_map else []
+        if args.check_map and args.counts:
             own: dict[str, int] = {}
             for ln in range(1, n + 1):
                 if got.item[ln]:
@@ -259,6 +268,8 @@ def run(args) -> int:
                 if row.item in own and row.lines != str(own[row.item]):
                     problems.append(f"map line {row.lineno}: {row.item} has {own[row.item]} "
                                     f"lines, the map says {row.lines or 'nothing'}")
+        if args.check_sections:
+            problems += sections(lines, funcs, rows)
         for p in problems:
             print(p)
         return 1 if problems else 0
@@ -353,6 +364,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--state", action="store_true", help="the shared state per module")
     ap.add_argument("--check-map", action="store_true", help="report what the map gets wrong")
     ap.add_argument("--counts", action="store_true", help="with --check-map: the lines column too")
+    ap.add_argument("--check-sections", action="store_true",
+                    help="report what sits outside its module's section")
     args = ap.parse_args(argv)
     try:
         return run(args)

@@ -3,7 +3,8 @@
 # come from .editorconfig), the Python components compile, install.sh is in
 # sync with install.sh.in + components/, the installer's --dry-run works
 # against a throwaway HOME, the roles' environment sync on a clone of the active
-# environment (scripts/check-env-sync.sh), and the bats suites (unit + integration) when
+# environment (scripts/check-env-sync.sh), the engine's map and module sections
+# (scripts/engine-size.py), and the bats suites (unit + integration) when
 # `bats` is on PATH (it comes from environment.yml). Run from anywhere:
 # scripts/check.sh
 set -euo pipefail
@@ -31,7 +32,16 @@ step "bash -n"
 for f in "${shell_files[@]}"; do bash -n "$f"; done
 
 step "shellcheck"
-shellcheck -x "${shell_files[@]}"
+# transitional: 5a
+# The engine is in module order since Stage 2 (#504), not the order of its calls, and the
+# five checks that read a file in order found 73 artefacts of it there (no function's text
+# changed). They are capped, not turned off (scripts/shellcheck-ceiling.py): the engine
+# without those codes must find nothing, and with only them nothing the record lacks.
+mapfile -t sc_rest < <(printf '%s\n' "${shell_files[@]}" | grep -vx agent-sandbox)
+shellcheck -x "${sc_rest[@]}"
+shellcheck -x -e "$(scripts/shellcheck-ceiling.py --codes)" agent-sandbox
+scripts/shellcheck-ceiling.py
+# end transitional
 step "shellcheck (bats suites)"
 shellcheck -x "${bats_files[@]}"
 step "no bare negation in the bats suites (\`! cmd\` asserts nothing; use \`run ! cmd\`)"
@@ -53,6 +63,9 @@ shfmt -d "${fmt_files[@]}"
 step "python components compile"
 python3 -m py_compile agent_sandbox/*.py components/*.py profiles/*/*.py probes/*.py probes/*/*.py scripts/*.py
 rm -rf agent_sandbox/__pycache__ components/__pycache__ profiles/*/__pycache__ probes/__pycache__ probes/*/__pycache__ scripts/__pycache__
+
+step "the engine's map, and every item in its module's section (scripts/engine-size.py)"
+scripts/engine-size.py --check-map --check-sections
 
 step "ruff (Python lint, rules pinned in ruff.toml)"
 ruff check --no-cache agent_sandbox/ components/ profiles/ probes/ scripts/
