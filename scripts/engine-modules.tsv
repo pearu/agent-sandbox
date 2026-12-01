@@ -1,8 +1,9 @@
 # The map of the engine (docs/engine-refactor.md): every function of agent-sandbox, every
 # phase of agent_sandbox() and _as_init, and the file's header and top-level glue, each
-# assigned to one of the program's 16 modules. Stage 2 regroups the file by it; every
-# stage keeps it current. scripts/engine-size.py counts by it and checks it
-# (--check-map; --counts checks the lines column too).
+# assigned to one of the program's 16 modules. Stage 2 regrouped the file by it, a section
+# per module opened by a banner; every stage keeps it current. scripts/engine-size.py counts
+# by it and checks it (--check-map; --counts checks the lines column too; --check-sections,
+# that every item sits in its module's section).
 #
 # Columns, tab-separated: ITEM, MODULE, LINES, NOTE.
 #   ITEM   NAME (a top-level function, with its header comment), PARENT/NAME (one
@@ -13,11 +14,15 @@
 #          inside it, plus the blank lines after it.
 #   NOTE   why, where the assignment is not obvious from the code; "state:" names what ties
 #          a function that serves two features to the one it is in.
-# Rows are in the engine's order. The modules: cli dotfile profile trust links connect
-# briefing launch init roles serve remote install net keeper core.
+# Rows are in the engine's order, which is the sections' order: cli core dotfile profile
+# trust links connect briefing init roles serve remote install net keeper launch. A new
+# function goes in its module's section, and its row here at the same place.
 #
 # ITEM	MODULE	LINES	NOTE
-(header)	cli	451	the file's usage-style header: flags, knobs, layout; the reference a reader of cli needs
+(header)	cli	455	the file's usage-style header: flags, knobs, layout; the reference a reader of cli needs
+_as_usage	cli	271	
+_as_engine_help_footer	cli	12	the engine-help pointer; state: _help_footer, profile_command, invoked
+(after _as_engine_help_footer)	core	5	the core section's banner
 _as_msg	core	10	
 _as_msg_warning	core	8	
 _as_msg_refused	core	4	
@@ -28,181 +33,54 @@ _as_python	core	26
 _as_one	core	12	
 (after _as_one)	core	14	_as_quiet=1 and its comment: the verbosity state _as_info reads
 _as_info	core	2	
-_as_version	core	17	used by --version (cli), --status (roles), the launch and trust; reads engine by dynamic scope
-_as_usage	cli	270	
-(after _as_usage)	core	4	_as_hostre: the --allow/[allow] host regex, used by profile, trust, remote and launch
-_as_list_profiles	profile	10	
+_as_version	core	16	used by --version (cli), --status (roles), the launch and trust; reads engine by dynamic scope
+(after _as_version)	core	4	_as_hostre: the --allow/[allow] host regex, used by profile, trust, remote and launch
 _as_split	core	11	
 _as_secret_paths	core	25	the protected-path blocklist; called indirectly (_as_path_protected's "_as_${kind}_paths")
 _as_control_paths	core	5	called indirectly by _as_path_protected
 _as_state_dir	core	7	
 _as_path_protected	core	37	used by connect, profile (_as_profile_dotfile base), links, the launch's CWD check
-_as_session_base	keeper	16	also read by net (_as_own_proxy_start, _as_ca_bind); state: the session base the proxy addon shares
-_as_session_sweep	keeper	32	
-_as_session_begin	keeper	29	state: _session_dir (owner.id stamp, the traps)
-_as_session_traps	keeper	9	
-_as_placeholders_in_use	keeper	120	brief lists placeholders under connect; this reads live sessions' records and keepers' mountinfo -- process machinery
-_as_placeholder_list	keeper	14	the <state>/placeholders list, read and written only by register/release under its flock
-_as_placeholder_register	keeper	64	state _as_placeholder_files/_maybe, filled by connect's _as_connect_placeholder, consumed here (from _as_launch) and at session cleanup
-_as_placeholder_release	keeper	50	run by _as_session_cleanup; state _as_placeholder_files
-_as_session_cleanup	keeper	18	
-_as_session_signal	keeper	17	
-_as_session_exit	keeper	12	
-_as_handover_defer	keeper	37	
-_as_handover_tell	keeper	16	
-_as_handover_kept	keeper	7	
-_as_handover_resume	keeper	8	
-_as_ssh_pick_key	net	15	
-_as_ssh_spec_ok	net	9	the [ssh] line's shape; used by trust notes, remote (_as_remote_eval, _as_setup_remote) and the launch
-_as_ssh_sources	net	19	state: _ssh_hosts, _ssh_df, _ssh_flag_hosts; printed by the briefing and --check (trust)
-_as_perm_rule_ok	profile	9	a [permissions] rule's shape; the rules go to _permission_rules, which profiles/claude/profile.sh reads; also used by trust notes
-_as_perm_section	profile	5	used by trust notes and --check plan
-_as_ssh_setup	net	125	
-_as_ssh_sysconfig_copies	net	26	
-_as_deny_takes	net	7	[deny] vs the profile's hosts; also used by trust notes
-_as_allow_setup	net	86	the proxy's per-session files (token, allow, deny, retrieve-only, git)
-_as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_profile_kv; consumed by connect's _as_connect_bind_all and --check
-_as_iso_slug	core	13	
-(after _as_iso_slug)	connect	31	comment only: the connections and modes introduction
+_as_iso_slug	core	14	
 _as_path_slug	core	18	
 _as_project_dir	core	10	
 _as_sandbox_dir	core	17	the role's state directory key; reads $profile and $_role by dynamic scope
-_as_role_resolve	launch	43	which role a launch is: every launch decides it and every later phase reads _role (P1 295: the launch's identity, not the roles verbs)
-_as_role_name_ok	roles	5	the role-name rule; 11 callers (roles, serve, remote, trust)
-_as_preset_mode	connect	21	
-_as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
-_as_connect_parse	connect	235	
-_as_sandbox_spec	connect	53	
-_as_share_memory_sugar	connect	63	state: _df_share; [share-memory] turned into connections
-_as_base_refused	connect	33	the base/account (#355) rule for [connect] paths; also used by trust notes
-_as_connect_parse_path	connect	105	
-_as_outside_ok	connect	26	also the check of a link's implied source (links' _as_links_outside_ok)
-_as_connect_channels	connect	9	
-_as_channel_source	connect	34	
-_as_channel_login_notes	connect	22	printed by the briefing and the launch
-_as_channel_vendor_file	connect	13	
-_as_channel_seed_plain	connect	17	
-_as_channel_hook	connect	11	
-_as_channel_start	connect	10	
-_as_channel_preset_mode	connect	13	
-_as_connect_view	connect	19	
-_as_connect_seed	connect	26	
-_as_src_guard	connect	29	state: _reads/_reads_chk (the locals of _as_connect_bind_all); outside a launch defers to links' _as_src_strict
-_as_src_strict	links	27	the #401 rule for a join: the links record (_as_links_rec) and the keeper's links.view; called by _as_src_guard and _as_keeper_start
-_as_links_chain	links	9	
-_as_links_resolve	links	42	
-_as_links_below_root	links	12	
-_as_links_none_on	links	11	
-_as_make_source_dir	connect	6	
-_as_read_hidden	connect	29	
-_as_read_copy	connect	11	
-_as_read_seed	connect	14	
-_as_read_dsync	connect	8	
-_as_connect_bind_all	connect	190	also feeds links (_decl_src, _ln_mode, _ln_chan) and runs _as_ro_pins on the queued reads
-_as_channel_store	connect	14	
-_as_sandbox_record_write	connect	19	
-_as_sandbox_src_engine	connect	13	
-_as_sandbox_store	connect	48	
-_as_conda_mount	net	17	the conda block's bind; called only from agent_sandbox's conda section
-_as_path_depth	connect	8	bind order; also used by --check (_as_check_binds)
-_as_connect_bind_channel	connect	231	
-_as_connect_bind_path	connect	210	
-_as_bwrap_fixed	launch	16	the bubblewrap floor; also used by remote's preflight (_as_setup_remote_alias)
-_as_bwrap_check	launch	34	asked by the launch, roles, login, serve, summarize before a keeper starts
-_as_connect_sync	connect	50	
-_as_connect_shadows	connect	25	
-_as_connect_placeholder	connect	25	appends to _as_placeholder_files/_maybe, which keeper's register/release own
-(after _as_connect_placeholder)	keeper	41	the keeper's introduction, _as_keeper_marker, _as_keeper_tie_name
-_as_proc_start	keeper	16	process machinery; also used by serve and roles
-_as_proc_is	keeper	6	process machinery; also used by serve and roles
-_as_keeper_live	keeper	12	
-_as_keeper_lock	keeper	21	
-_as_keeper_unlock	keeper	4	
-_as_keeper_grace	keeper	11	
-_as_keeper_policy	keeper	104	state: agent_sandbox's resolved locals (_preset, _connect_*, _knob_*, _ssh_*, ports, profile_bin) by dynamic scope
-_as_keeper_policy/_kp	keeper	1	
-_as_keeper_admit	keeper	50	
-_as_keeper_dotfile_hash	keeper	11	uses trust's _as_dotfile_trusted; also read by --status
-_as_keeper_find	keeper	23	
-_as_keeper_tie	keeper	68	
-_as_keeper_tie/start	keeper	11	defined inside the watcher's bash -c string
-_as_keeper_tie/end	keeper	25	defined inside the watcher's bash -c string
-_as_keeper_untie	keeper	8	
-_as_keeper_supervise	keeper	220	
-_as_keeper_say	keeper	18	
-_as_keeper_count	keeper	19	
-_as_keeper_daemon	keeper	35	reads profile_daemon_argv (profile contract)
-_as_keeper_busy	keeper	8	
-_as_keeper_shutdown	keeper	27	
-_as_join_stage_inside	keeper	11	the join helper's staging path; used by connect's _as_join_scoped_bind and _as_keeper_join
-_as_join_lower_inside	keeper	6	used by connect's _as_join_scoped_bind and _as_keeper_join
-_as_join_scoped_overlay_ok	connect	7	only the connect binds call it
-_as_join_scoped_bind	connect	40	the launch's side of a join-scoped bind (args, mount points); state _join_scoped, read by keeper's _as_keeper_start/_as_keeper_join
-_as_join_scoped_clear	keeper	11	called by the supervisor, _as_keeper_count, _as_keeper_join and a reset
-_as_run_scoped_clear	keeper	13	removes connect's @run stores at a keeper's cold start and end (supervisor, agent_sandbox)
-(after _as_run_scoped_clear)	launch	78	_as_bwrap_table, the bwrap option table; read by keeper's _as_keeper_binds and _as_bwrap_nargs (ro pins)
-_as_bwrap_options	launch	2	
-_as_keeper_binds	keeper	91	the keeper's binds record (written at its start, read by --init #389); reads launch's _as_bwrap_options table
-_as_keeper_start	keeper	95	also writes <sb>/project, agent, account, version that roles' --list/--status read (state: the role store's records)
-_as_keeper_join	keeper	90	
-_as_keeper_stop_idle	keeper	25	
-_as_holder_legacy_stop	keeper	19	
-_as_connect_reset	connect	105	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
-_as_role_delete	roles	29	
-_as_role_status	roles	82	
-_as_agent_record	roles	15	--status line; state: <sb>/agent written by _as_keeper_start
-_as_version_record	roles	19	--status line; uses install's _as_version_said
-_as_account_record	roles	44	--status line; uses _as_login_expiry/_due/_renew and profile_account_expiry (state: <sb>/account, keeper policy)
+_as_serve_path_ok	core	6	shared predicate (path in project, no ..): serve, [briefing] start/context/asking resolve and notes
+_as_config_dir	core	19	~/.config/agent-sandbox, 20+ callers; its 18-line header is the dot-file/trust banner, which belongs with trust
+_as_sha256_file	core	1	
+_as_sha256_str	core	2	
+_as_conda_home	core	7	AGENT_SANDBOX_HOME: proxy venv (net), tools env (install), conda (net), remote
+_as_inside_sandbox	core	10	17 callers
+_as_pid1_bwrap	core	7	
+_as_maybe_inside	core	7	
+_as_has_terminal	core	4	
+_as_tilde	core	12	generic path display helper, 31 callers
+_as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
+_as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
+(after _as_ro_pins_norm)	dotfile	4	the dotfile section's banner
+_as_dotfile_agent	dotfile	16	a quiet parse returning _df_role and _df_agent; callers launch, roles, --check feed _as_agent_resolve; state: _df_*
+_as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
+_as_dotfile_kv	dotfile	10	
+_as_dotfile_parse	dotfile	113	
+_as_dotfile_line	dotfile	297	
+_as_dotfile_profile_line	dotfile	19	
+_as_gpu_devices_line	dotfile	22	a [gpu] devices line form: called only by _as_dotfile_line; state: _df_gpu_devices
+_as_dotfile_apply_role	dotfile	15	state: _df_role_lines
+_as_dotfile_is_profile	dotfile	12	state: _df_profile_names and the launch's profile
+_as_dotfile_clean	dotfile	14	the file's plain-text rule; used by trust review, --check, the launch and --init
+_as_dotfile_write	dotfile	80	its header comment block sits after _as_apply's (16914-16920 is _as_apply's header, misplaced above it)
+_as_dotfile_link_note	dotfile	16	
+_as_dotfile_read	dotfile	19	
+_as_apply	dotfile	141	--apply's writing of lines; it ends in the trust review and a note per live keeper. state: profile_dir (section names), _ap_from_setup (remote's --setup-remote)
+_as_apply/_ap_in	dotfile	6	
+_as_apply/_ap_norm	dotfile	6	writes its caller's n by dynamic scope
+(after _as_apply)	profile	5	the profile section's banner
+_as_list_profiles	profile	10	
+_as_perm_rule_ok	profile	9	a [permissions] rule's shape; the rules go to _permission_rules, which profiles/claude/profile.sh reads; also used by trust notes
+_as_perm_section	profile	5	used by trust notes and --check plan
+_as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_profile_kv; consumed by connect's _as_connect_bind_all and --check
 _as_agent_example	profile	9	default profile for refusal text (callers: --roles, agent_sandbox)
 _as_names_profile	profile	9	
-_as_role_list	roles	321	
-_as_role_has_conversation	serve	21	only caller _as_role_summarize, despite its header naming --list
-_as_summarize_forget	serve	63	
-_as_summary_line_since	serve	19	
-_as_role_summarize	serve	89	
-(after _as_role_summarize)	serve	26	the --serve banner
-_as_serve_resolve	serve	18	state: _df_serve; also read by _as_check_plan
-_as_watch_resolve	serve	12	sets _watch_path for a terminal launch (agent_sandbox); state: _df_serve
-_as_serve_path_ok	core	6	shared predicate (path in project, no ..): serve, [briefing] start/context/asking resolve and notes
-_as_serve_notes	serve	42	review lines for [serve] (called by _as_trust_notes); the rules are serve's
-_as_proc_ppid	keeper	6	process machinery; callers serve only today
-_as_proc_parent	keeper	10	process machinery
-_as_proc_descends	keeper	10	process machinery
-_as_serve_record	serve	12	also read by _as_role_status (state: <sb>/serve)
-_as_serve_foreign	serve	18	
-_as_serve_put	serve	17	
-_as_serve_reset	serve	29	also the host side of --roles (_as_roles_resets, _as_roles_restart; kind restart); state: .asb/coord/to/ROLE.KIND markers
-_as_serve_context	serve	14	
-_as_serve_failed	serve	13	
-_as_serve_text	serve	35	also reads [briefing] start's file for agent_sandbox
-_as_serve_check	serve	47	
-_as_serve	serve	157	
-_as_serve/_sv_live	serve	15	
-_as_serve/_sv_alive	serve	9	
-_as_serve/_sv_reset	serve	13	
-_as_serve/_sv_output	serve	14	
-_as_connect_report	connect	24	
-_as_briefing_inside	briefing	38	its 36-line header is the briefing banner
-_as_no_proxy	net	9	
 _as_session_args	profile	13	wraps the profile hook profile_session_args
-_as_summary_inside	briefing	2	the briefing's summary dir; also used by agent_sandbox
-_as_summarize_prompt	serve	32	
-_as_json_str	briefing	11	generic, but one caller (_as_briefing_write); core if more appear
-_as_briefing_handing	briefing	69	
-_as_purpose_record	briefing	25	
-_as_briefing_agent	briefing	36	briefing section; uses _as_login_expiry/_due and profile_account_expiry, _acct_name (profile state)
-_as_briefing_write	briefing	342	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
-_as_briefing_pins	briefing	42	
-_as_config_dir	core	19	~/.config/agent-sandbox, 20+ callers; its 18-line header is the dot-file/trust banner, which belongs with trust
-_as_proxy_port_ok	net	7	
-_as_proxy_port	net	22	
-(after _as_proxy_port)	net	7	the proxy-of-its-own banner
-_as_mitmdump	net	18	
-_as_port_listening	net	9	
-_as_port_owned	net	26	
-_as_own_proxy_plan	net	36	
-_as_own_proxy_start	net	27	runs in _as_keeper_supervise; state: _own_proxy, _proxy_port
-_as_own_proxy_stop	net	12	called by _as_keeper_supervise
 _as_default_candidates	profile	37	the default agent
 _as_default_found	profile	9	
 _as_default_agent_file	profile	4	
@@ -211,64 +89,86 @@ _as_default_profile	profile	7
 _as_default_pick	profile	21	
 _as_default_refusal	profile	40	
 _as_set_default_agent	profile	48	the --set-default-agent verb; state: the default-agent file
-_as_seccomp_dir	net	2	
-_as_sha256_file	core	1	
-_as_sha256_str	core	2	
-_as_port_ok	net	18	
-_as_agent_port_norm	net	35	
-_as_agent_port_say	net	17	
-_as_ports_merge	net	38	
-_as_path_swap_conda	net	23	conda; caller agent_sandbox's conda block
-_as_env_editable_sources	net	32	conda; callers _as_check_editable, _as_init
-_as_git_ssh_host	briefing	15	ssh-flavoured (net), but its only caller is _as_briefing_write
-_as_conda_base	net	20	
-_as_conda_home	core	7	AGENT_SANDBOX_HOME: proxy venv (net), tools env (install), conda (net), remote
-_as_micromamba_bin	net	1	
-_as_conda_root	net	1	
-_as_sandbox_env_prefix	net	6	
-_as_project_env_dir	net	10	
-_as_conda_prefix_ok	net	15	
-_as_tools_slot	install	15	the tools env install.sh builds; callers launch, --install, --roles
-_as_tools_telemetry	install	16	the tools env's table; read by the briefing, --check and the launch's env
-_as_path_tools	install	21	places the tools slot on launch's _inner_path; could be launch
-_as_conda_mode	net	41	
-_as_path_drop	net	12	conda (PATH without the active env); state: launch's _inner_path
-_as_conda_base_only	net	14	state: launch's _conda_base_only, _inner_path
-(after _as_conda_base_only)	briefing	17	the purpose banner; its first 6 lines are _as_dotfile_trusted's orphaned header (trust)
-_as_briefing_pattern	briefing	11	purpose files; state: _df_briefing_files
-_as_briefing_abs	briefing	9	
-_as_briefing_resolve	briefing	40	
-_as_briefing_role_of	briefing	12	
-_as_purpose_text	briefing	10	
-(after _as_purpose_text)	briefing	14	the [briefing] start banner
-_as_briefing_start_resolve	briefing	14	
-_as_briefing_start_notes	briefing	16	review lines (called by _as_trust_notes); feature's rules
-(after _as_briefing_start_notes)	briefing	14	the context-file banner
-_as_briefing_context_resolve	briefing	15	the context file is handed to the profile (_context_path); state: _df_briefing_context
-_as_briefing_context_notes	briefing	17	review lines (called by _as_trust_notes)
-_as_context_mode	briefing	19	reads connect's maps (_connect_paths, _connect_mode, _connect_project_mode) and writes none; used by the context and asking resolvers
 _as_context_plan_ok	profile	3	
 _as_context_rescue_ok	profile	3	
 _as_context_plan_default	profile	3	
 _as_context_rescue_default	profile	2	
 _as_context_levels_resolve	profile	17	[agent] context-plan/rescue, as effort
 _as_context_where	profile	8	
-_as_context_resolve	briefing	34	the [briefing] context file for a launch; the role's context levels come through profile's _as_context_levels_resolve
-(after _as_context_resolve)	briefing	14	the asking-file banner
-_as_briefing_asking_resolve	briefing	15	[briefing] key, but like context it only names a file for the profile (_asking_path)
-_as_briefing_asking_notes	briefing	17	as _as_briefing_asking_resolve
-_as_asking_resolve	briefing	23	as _as_briefing_asking_resolve
-_as_briefing_files	briefing	41	every purpose file the dot-file can name; read by trust's digest (_as_trust_digest) and record
+_as_profile_dotfile	profile	286	
+_as_slug_expand	profile	63	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
+_as_profile_versions	profile	39	reads profiles/*/versions into profile_versions/_pin; callers _as_profile_facts and install (_as_agent_install, _as_version_said)
+_as_profile_facts_dotfile	profile	18	
+_as_profile_facts	profile	69	
+_as_profile_facts/_as_msg	profile	2	
+_as_profile_trust_notes	profile	20	runs the profile_trust_notes hook in a subshell, as _as_profile_facts does; sole caller _as_trust_notes
+_as_profile_trust_notes/_as_msg	profile	2	
+_as_agent_sect	profile	5	formats an [agent] line's section; callers _as_agent_notes, _as_check_plan, _as_check_noeffect
+_as_agent_flag_split	profile	18	the --agent value grammar; callers agent_sandbox's flag parse, _as_login, _as_roles_open
+_as_account_flag_split	profile	21	the --account value grammar; callers agent_sandbox's flag parse, _as_login, _as_roles_open
+_as_role_form_pick	profile	49	
+_as_dotfile_pick	profile	28	picks a key from _df_agent lines for a role; callers agent/account/effort/auto-compact/context resolvers and roles' account checks
+_as_agent_resolve	profile	24	
+_as_account_resolve	profile	25	
+_as_effort_levels	profile	6	
+_as_effort_ok	profile	5	
+_as_effort_resolve	profile	13	
+_as_effort_apply	profile	24	
+_as_auto_compact_values	profile	8	
+_as_auto_compact_ok	profile	5	
+_as_auto_compact_resolve	profile	19	
+_as_auto_compact_where	profile	9	
+_as_auto_compact_apply	profile	27	
+_as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_auto_compact_apply; 7 call sites in agent_sandbox
+_as_account_where	profile	11	
+_as_account_dir	profile	36	
+_as_login_expiry	profile	32	an account's login state (profile_account_expiry), read by --list, --status, the briefing and roles' account checks, never by --login (could be install)
+_as_login_due	profile	22	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
+_as_login_renew	profile	12	as _as_login_expiry; prints the --login line or the profile's login-renew text
+_as_account_check	profile	16	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
+_as_agent_notes	profile	123	the review's lines for [agent] (could be trust); kept with the feature, as _as_remote_notes is with remote; state: _df_agent
+_as_accounts_said	profile	10	
+_as_resolve_bin	profile	74	the one place a word becomes the agent's binary (PATH lookup, engine shadow); the installed case delegates to install. state: profile_bin, profile_bin_dir, profile
+(after _as_resolve_bin)	trust	5	the trust section's banner
 _as_trust_digest	trust	36	
-_as_dotfile_trusted	trust	11	the gate; its header sits orphaned at 7618-7623
-_as_inside_sandbox	core	10	17 callers
-_as_pid1_bwrap	core	7	
-_as_maybe_inside	core	7	
-_as_has_terminal	core	3	
-(after _as_has_terminal)	trust	15	_as_trust_record's header and its _tr_fail/_tr_kept globals
+_as_dotfile_trusted	trust	10	the gate; its header sits orphaned at 7618-7623
+(after _as_dotfile_trusted)	trust	15	_as_trust_record's header and its _tr_fail/_tr_kept globals
 _as_trust_record	trust	13	
 _as_trust_record_in	trust	29	
 _as_trust_forget	trust	8	
+_as_dotfile_briefing_files	trust	13	parses the dot-file (the _df_* local block) for _as_trust_record and _as_trust_show_review
+_as_trust_show	trust	8	
+_as_trust_notes	trust	330	
+(after _as_trust_notes)	trust	20	_as_trust_prompt's header and _tp_wfail=0
+_as_trust_prompt	trust	15	
+(after _as_trust_prompt)	trust	5	_tp_no=0
+_as_trust_prompt_file	trust	71	
+_as_trust_show_review	trust	151	
+_as_trust_unchanged	trust	10	
+(after _as_trust_unchanged)	trust	7	_tn_notes=() _tn_rc=0
+_as_trust_notes_kept	trust	26	
+_as_review_line	trust	20	
+_as_check_name	trust	21	--check's path names; reads cwd and profile_slug
+_as_check_row	trust	10	
+_as_check_plan	trust	251	--check's POLICY table; state: agent_sandbox's locals (_connect_*, _acct_*, _knob_*, _conda_*, _context_*, _role) by dynamic scope; calls profile/serve/net resolvers
+_as_check_editable	trust	28	--check's conda editable-install warning; state: _connect_paths/_connect_mode
+_as_check_actas	trust	75	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
+_as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
+_as_check_unclassified	trust	52	state: profile_* contract arrays (profile_base, profile_channels, profile_hide)
+_as_check_noeffect	trust	71	reads _df_connect/_df_agent and _connect_*; --check's report
+_as_check_source	trust	12	
+_as_check_reach	trust	91	state: profile_channel_reach, profile_channels, _connect_*
+_as_check_reach/_rank	trust	1	
+_as_check_reach/_show	trust	15	
+_as_check_binds	trust	103	mirrors _as_connect_bind_all's bind order (depth sort) for display: hidden coupling to connect
+_as_trust_check	trust	44	the --check entry
+_as_trust_review	trust	56	--trust's review: the prompt, then the offer of a git exclude line; also the gate that ends --apply
+(after _as_trust_review)	links	5	the links section's banner
+_as_src_strict	links	27	the #401 rule for a join: the links record (_as_links_rec) and the keeper's links.view; called by _as_src_guard and _as_keeper_start
+_as_links_chain	links	9	
+_as_links_resolve	links	42	
+_as_links_below_root	links	12	
+_as_links_none_on	links	11	
 _as_links_rec	links	16	its header is the #401 banner
 _as_links_approved	links	7	
 (after _as_links_approved)	links	9	_as_links_covered's header and _lc_by
@@ -290,129 +190,109 @@ _as_links_pending_update	links	33
 _as_links_found	links	16	
 (after _as_links_found)	links	13	_as_links_ask's header and _la_* globals
 _as_links_ask	links	42	
-_as_dotfile_briefing_files	trust	13	parses the dot-file (the _df_* local block) for _as_trust_record and _as_trust_show_review
-_as_trust_show	trust	8	
-_as_profile_dotfile	profile	286	
-_as_slug_expand	profile	63	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
-_as_profile_versions	profile	39	reads profiles/*/versions into profile_versions/_pin; callers _as_profile_facts and install (_as_agent_install, _as_version_said)
-_as_profile_facts_dotfile	profile	18	
-_as_profile_facts	profile	69	
-_as_profile_facts/_as_msg	profile	2	
-_as_profile_trust_notes	profile	20	runs the profile_trust_notes hook in a subshell, as _as_profile_facts does; sole caller _as_trust_notes
-_as_profile_trust_notes/_as_msg	profile	2	
+_as_ro_pins_layer	links	27	named for the pins, but all it does is record a link in the role's overlay layer as covered (_ln_cover); its header says "refuse", the code does not
+_as_ln_root	links	12	
+_as_ln_unroot	links	21	state: _ln_rroot (declared in _as_ro_pins)
+_as_ln_acct_base	links	23	accounts' base links (#409) seen by the link rules; state: _acct_dir, _as_base_real, _as_base_links (profile accounts)
+_as_ln_acct_mount	links	9	state: _as_ro_pins' _od/_ms, _acct_dir, profile_base
+_as_ln_inview	links	18	state: _as_ro_pins' _vis/_od/_ms/_mk
+_as_ln_scan_mode	links	35	state: _ln_mode (connect paths' modes), _as_ro_pins' _od/_ms/_mk
+_as_links_view_write	links	54	the view file; state: _as_ro_pins' parsed list (_on/_od/_mk/_ms)
+_as_ln_recorded	links	63	state: _ln_extra, _ln_syms, _ln_scanpend in _as_ro_pins
+_as_ln_prepass	links	23	re-enters _as_ro_pins in a subshell with _ln_prepass=1
+_as_ln_late_lines	links	30	lists the mounts that net (CA bundle, strict /etc/hosts, ssh copies) and the briefing add after the binds; state: _knob_net, _ssh_want
+_as_ln_view_pass	links	10	re-enters _as_ro_pins with _ln_viewonly=1
+_as_ln_insert	links	23	generic bwrap-list insertion (state: _as_ro_pins' _nargs), used only for the links' rewrite
+_as_ln_met	links	137	the #401 rule; state: _as_ro_pins_chain's _ch_links/_ch_cur, _as_ro_pins' _k/_ms/_mk/_on, _ln_* maps
+_as_links_where	links	31	state: profile_channels, profile_channel_sources
+_as_links_unsupported	links	6	
+_as_links_outside_ok	links	6	wraps connect's _as_outside_ok
+(after _as_links_outside_ok)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
+_as_preset_mode	connect	21	
+_as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
+_as_connect_parse	connect	235	
+_as_sandbox_spec	connect	53	
+_as_share_memory_sugar	connect	63	state: _df_share; [share-memory] turned into connections
+_as_base_refused	connect	33	the base/account (#355) rule for [connect] paths; also used by trust notes
+_as_connect_parse_path	connect	105	
+_as_outside_ok	connect	26	also the check of a link's implied source (links' _as_links_outside_ok)
+_as_connect_channels	connect	9	
+_as_channel_source	connect	34	
+_as_channel_login_notes	connect	22	printed by the briefing and the launch
+_as_channel_vendor_file	connect	13	
+_as_channel_seed_plain	connect	17	
+_as_channel_hook	connect	11	
+_as_channel_start	connect	10	
+_as_channel_preset_mode	connect	13	
+_as_connect_view	connect	19	
+_as_connect_seed	connect	26	
+_as_src_guard	connect	29	state: _reads/_reads_chk (the locals of _as_connect_bind_all); outside a launch defers to links' _as_src_strict
+_as_make_source_dir	connect	6	
+_as_read_hidden	connect	29	
+_as_read_copy	connect	11	
+_as_read_seed	connect	14	
+_as_read_dsync	connect	8	
+_as_connect_bind_all	connect	190	also feeds links (_decl_src, _ln_mode, _ln_chan) and runs _as_ro_pins on the queued reads
+_as_channel_store	connect	14	
+_as_sandbox_record_write	connect	19	
+_as_sandbox_src_engine	connect	13	
+_as_sandbox_store	connect	48	
+_as_path_depth	connect	8	bind order; also used by --check (_as_check_binds)
+_as_connect_bind_channel	connect	231	
+_as_connect_bind_path	connect	210	
+_as_connect_sync	connect	50	
+_as_connect_shadows	connect	25	
+_as_connect_placeholder	connect	26	appends to _as_placeholder_files/_maybe, which keeper's register/release own
+_as_join_scoped_overlay_ok	connect	7	only the connect binds call it
+_as_join_scoped_bind	connect	40	the launch's side of a join-scoped bind (args, mount points); state _join_scoped, read by keeper's _as_keeper_start/_as_keeper_join
+_as_connect_reset	connect	105	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
+_as_connect_report	connect	24	
 _as_instruction_channel	connect	8	classifies a channel name (instructions, settings, ...); sole caller _as_trust_notes' [connect] notes
-_as_agent_sect	profile	5	formats an [agent] line's section; callers _as_agent_notes, _as_check_plan, _as_check_noeffect
-_as_agent_flag_split	profile	18	the --agent value grammar; callers agent_sandbox's flag parse, _as_login, _as_roles_open
-_as_dotfile_agent	dotfile	16	a quiet parse returning _df_role and _df_agent; callers launch, roles, --check feed _as_agent_resolve; state: _df_*
-_as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
-_as_dotfile_role_envpath	net	28	conda env path of a role (_df_conda_*, _as_conda_mode, _as_sandbox_env_prefix); sole caller _as_roles_open's setup check (could be roles)
-_as_account_flag_split	profile	21	the --account value grammar; callers agent_sandbox's flag parse, _as_login, _as_roles_open
-_as_role_form_pick	profile	49	
-_as_dotfile_pick	profile	28	picks a key from _df_agent lines for a role; callers agent/account/effort/auto-compact/context resolvers and roles' account checks
-_as_agent_resolve	profile	24	
-_as_account_resolve	profile	25	
-_as_effort_levels	profile	6	
-_as_effort_ok	profile	5	
-_as_effort_resolve	profile	13	
-_as_effort_apply	profile	24	
-_as_auto_compact_values	profile	8	
-_as_auto_compact_ok	profile	5	
-_as_auto_compact_resolve	profile	19	
-_as_auto_compact_where	profile	9	
-_as_auto_compact_apply	profile	27	
-_as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_auto_compact_apply; 7 call sites in agent_sandbox
-_as_account_where	profile	11	
-_as_account_dir	profile	36	
-_as_login_expiry	profile	32	an account's login state (profile_account_expiry), read by --list, --status, the briefing and roles' account checks, never by --login (could be install)
-_as_login_due	profile	22	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
-_as_login_renew	profile	12	as _as_login_expiry; prints the --login line or the profile's login-renew text
-_as_account_check	profile	15	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
-(after _as_account_check)	install	10	the --login section banner
-_as_login_scratch	install	5	also read by _as_role_list (to name the login's project)
-_as_login_clean	install	29	
-_as_login	install	152	
-(after _as_login)	install	23	the --install banner and _as_install_max
-_as_install_platform	install	15	
-_as_install_unpack	install	54	
-_as_install_fetch	install	41	
-_as_install_listed	install	12	
-_as_agent_install	install	160	
-_as_install_yes	install	11	
-_as_install_offer	install	17	
-_as_install_deferred	install	17	
-_as_install_now	install	19	
-_as_version_said	install	27	
-_as_version_said/_as_msg	install	1	
 _as_host_path_of	connect	31	the host path of a placeholder's mount point; state: _acct_dir, _as_base_entries, _as_base_real set by _as_base_entry_binds; callers _as_connect_placeholder, agent_sandbox
 _as_base_bind	connect	57	the base as the first read-write bind under the channels; state: agent_sandbox's args[], profile_base, _acct_dir
 _as_base_rw_sources	connect	43	reads _connect_mode/_connect_src/_connect_sandbox; callers _as_base_bind, _as_connect_bind_channel
 _as_base_entry_binds	connect	119	account's base entries bound into args[]; sets _as_base_entries/_as_base_links read by _as_host_path_of and the links' _as_ln_acct_base
-_as_agent_notes	profile	123	the review's lines for [agent] (could be trust); kept with the feature, as _as_remote_notes is with remote; state: _df_agent
-_as_accounts_said	profile	10	
-_as_trust_notes	trust	330	
-(after _as_trust_notes)	trust	20	_as_trust_prompt's header and _tp_wfail=0
-_as_trust_prompt	trust	15	
-(after _as_trust_prompt)	trust	5	_tp_no=0
-_as_trust_prompt_file	trust	71	
-_as_trust_show_review	trust	151	
-_as_trust_unchanged	trust	10	
-(after _as_trust_unchanged)	trust	7	_tn_notes=() _tn_rc=0
-_as_trust_notes_kept	trust	26	
-_as_review_line	trust	20	
-_as_dotfile_kv	dotfile	10	
-_as_dotfile_parse	dotfile	113	
-_as_dotfile_line	dotfile	297	
-_as_dotfile_profile_line	dotfile	18	
-(after _as_dotfile_profile_line)	remote	17	the [remote:ALIAS] banner
-_as_remote_names	remote	20	
-_as_remote_say	remote	6	
-_as_remote_say_warning	remote	7	
-_as_remote_eval	remote	165	
-_as_remote_notes	remote	29	the review's lines for [remote:*], called by _as_trust_notes; state: _df_remote, _rm_*
-_as_check_remotes	remote	26	--check's lines for [remote:*]; callers agent_sandbox's --check paths; state: _rm_*
-(after _as_check_remotes)	remote	10	the --setup-remote banner
-_as_remote_probe	remote	135	
-_as_remote_checkout	remote	23	
-_as_remote_pubkey	remote	22	
-_as_remote_same_host	remote	11	
-_as_remote_pkg	remote	10	
-_as_ssh_user	remote	20	callers only _as_setup_remote and _as_remote_verb
-_as_setup_remote	remote	133	
-_as_setup_remote_alias	remote	317	
-_as_remote_verb	remote	64	state: _as_setup_remote_alias's locals (_rm_*, alias, p) by dynamic scope
-_as_remote_admin_script	remote	113	state: _as_setup_remote's locals (pkgs, prof_*, rebuild, adduser, co) by dynamic scope
-(after _as_remote_admin_script)	remote	16	banner comment of --setup-remote's account part
-_as_remote_state_script	remote	48	ships core's _as_path_slug and _as_sha256_str to the remote host with declare -f: those must stay bash
-_as_remote_apply_script	remote	82	ships _as_msg, _as_path_slug, _as_sha256_str, _as_dotfile_write, _as_dotfile_link_note to the remote with declare -f: those must stay bash
-_as_remote_policy	remote	30	writes a dot-file text from [remote:*] (_rm_*); state: _as_remote_account's locals
-_as_remote_ssh_config	remote	53	
-_as_remote_known_hosts	remote	18	
-_as_remote_account	remote	265	state: _as_setup_remote's locals (_rm_*, sp, spo, ruser, same) and the parsed _df_ssh/_df_role_lines
-_as_remote_same_host_roles	remote	49	reads _df_ssh, _df_role_lines, _df_net_host_port (dot-file state) to suggest [net] host-port lines; the message is remote's
-_as_remote_checks	remote	119	state: _as_remote_account's locals (acct, dallow, gids)
-_as_gpu_devices_line	dotfile	21	a [gpu] devices line form: called only by _as_dotfile_line; state: _df_gpu_devices
-(after _as_gpu_devices_line)	net	5	_as_gpu_default, the GPUs' default device globs; read by _as_gpu_spec
-_as_gpu_spec	net	11	reads the launch's _gpu_devices_from/_knob_gpu_devices by dynamic scope; callers: keeper policy, briefing, --check, agent_sandbox
-_as_gpu_nodes	net	19	
-_as_gpu_cuda_note	net	24	gpu knowledge, no state; its only caller is _as_trust_notes
-_as_dotfile_apply_role	dotfile	15	state: _df_role_lines
-_as_dotfile_is_profile	dotfile	12	state: _df_profile_names and the launch's profile
-_as_dotfile_clean	dotfile	14	the file's plain-text rule; used by trust review, --check, the launch and --init
-_as_tilde	core	12	generic path display helper, 31 callers
-_as_check_name	trust	21	--check's path names; reads cwd and profile_slug
-_as_check_row	trust	10	
-_as_check_plan	trust	251	--check's POLICY table; state: agent_sandbox's locals (_connect_*, _acct_*, _knob_*, _conda_*, _context_*, _role) by dynamic scope; calls profile/serve/net resolvers
-_as_check_editable	trust	28	--check's conda editable-install warning; state: _connect_paths/_connect_mode
-_as_check_actas	trust	75	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
-_as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
-_as_check_unclassified	trust	52	state: profile_* contract arrays (profile_base, profile_channels, profile_hide)
-_as_check_noeffect	trust	71	reads _df_connect/_df_agent and _connect_*; --check's report
-_as_check_source	trust	12	
-_as_check_reach	trust	91	state: profile_channel_reach, profile_channels, _connect_*
-_as_check_reach/_rank	trust	1	
-_as_check_reach/_show	trust	15	
-_as_check_binds	trust	103	mirrors _as_connect_bind_all's bind order (depth sort) for display: hidden coupling to connect
-_as_trust_check	trust	44	the --check entry
+_as_ro_pins_latest	connect	16	state: _as_ro_pins' locals (_vis); links helpers call it too
+_as_ro_pins_host_at	connect	15	state: _as_ro_pins' locals (_od, _ms); links helpers call it too
+_as_ro_pins_comps	connect	13	
+_as_ro_pins_shows	connect	29	
+_as_ro_pins_resolve	connect	36	state: _as_ro_pins' link cache _rlc
+_as_ro_pins_readlink	connect	12	state: _rlc; 4 of its 5 call sites are _as_ln_met's
+_as_ro_pins_chain	connect	81	resolves link by link and pins; hands each link met to links' _as_ln_met
+_as_ro_pins_apart	connect	29	
+_as_ro_pins_hardlink	connect	19	
+_as_ro_pins_walk	connect	83	
+_as_ro_pins	connect	456	lines 18779-18851 are links' (the list rewritten for the links met, the gate, the covers made) and 18511-18516 declare the _ln_* state; a candidate for a split
+(after _as_ro_pins)	briefing	5	the briefing section's banner
+_as_briefing_inside	briefing	38	its 36-line header is the briefing banner
+_as_summary_inside	briefing	2	the briefing's summary dir; also used by agent_sandbox
+_as_json_str	briefing	11	generic, but one caller (_as_briefing_write); core if more appear
+_as_briefing_handing	briefing	69	
+_as_purpose_record	briefing	25	
+_as_briefing_agent	briefing	36	briefing section; uses _as_login_expiry/_due and profile_account_expiry, _acct_name (profile state)
+_as_briefing_write	briefing	342	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
+_as_briefing_pins	briefing	42	
+_as_git_ssh_host	briefing	14	ssh-flavoured (net), but its only caller is _as_briefing_write
+(after _as_git_ssh_host)	briefing	17	the purpose banner; its first 6 lines are _as_dotfile_trusted's orphaned header (trust)
+_as_briefing_pattern	briefing	11	purpose files; state: _df_briefing_files
+_as_briefing_abs	briefing	9	
+_as_briefing_resolve	briefing	40	
+_as_briefing_role_of	briefing	12	
+_as_purpose_text	briefing	10	
+(after _as_purpose_text)	briefing	14	the [briefing] start banner
+_as_briefing_start_resolve	briefing	14	
+_as_briefing_start_notes	briefing	16	review lines (called by _as_trust_notes); feature's rules
+(after _as_briefing_start_notes)	briefing	14	the context-file banner
+_as_briefing_context_resolve	briefing	15	the context file is handed to the profile (_context_path); state: _df_briefing_context
+_as_briefing_context_notes	briefing	17	review lines (called by _as_trust_notes)
+_as_context_mode	briefing	19	reads connect's maps (_connect_paths, _connect_mode, _connect_project_mode) and writes none; used by the context and asking resolvers
+_as_context_resolve	briefing	34	the [briefing] context file for a launch; the role's context levels come through profile's _as_context_levels_resolve
+(after _as_context_resolve)	briefing	14	the asking-file banner
+_as_briefing_asking_resolve	briefing	15	[briefing] key, but like context it only names a file for the profile (_asking_path)
+_as_briefing_asking_notes	briefing	17	as _as_briefing_asking_resolve
+_as_asking_resolve	briefing	23	as _as_briefing_asking_resolve
+_as_briefing_files	briefing	40	every purpose file the dot-file can name; read by trust's digest (_as_trust_digest) and record
+(after _as_briefing_files)	init	4	the init section's banner
 _as_models_dir	init	20	its header comment is the --init banner (#225)
 _as_models_list	init	8	also used in agent_sandbox's --init usage message
 _as_init_envfile	init	131	reads .agent-sandbox text itself (awk over the model's regions), not via _as_dotfile_parse
@@ -451,7 +331,7 @@ _as_init:# Every path the written file declares under .asb/ must exist	init	30	d
 _as_init:# The coord index: a row per instance	init	47	COORDINATION.md rows added and removed
 _as_init:# .asb/ is the roles' working state, never the project's history	init	32	.asb/.gitignore; shared-env notes; an unbuilt env made empty
 _as_init:# --init never changes a section that exists	init	40	lines the model gained: --apply suggestions (_init_missing)
-_as_init:printf '\nNext, yours:\n'	init	26	the next steps
+_as_init:printf '\nNext, yours:\n'	init	25	the next steps
 _as_init/_init_ere	init	1	
 _as_init/_init_role_of	init	11	
 _as_init/_init_render	init	60	
@@ -482,60 +362,14 @@ _as_init/_init_purpose	init	66
 _as_init/_init_unpurpose	init	32	
 _as_init/_init_missing	init	39	
 _as_init/_init_q	init	1	
-_as_trust_review	trust	57	--trust's review: the prompt, then the offer of a git exclude line; also the gate that ends --apply
-_as_dotfile_write	dotfile	80	its header comment block sits after _as_apply's (16914-16920 is _as_apply's header, misplaced above it)
-_as_dotfile_link_note	dotfile	16	
-_as_dotfile_read	dotfile	19	
-_as_apply	dotfile	142	--apply's writing of lines; it ends in the trust review and a note per live keeper. state: profile_dir (section names), _ap_from_setup (remote's --setup-remote)
-_as_apply/_ap_in	dotfile	6	
-_as_apply/_ap_norm	dotfile	6	writes its caller's n by dynamic scope
-_as_system_ca_bundle	net	12	
-_as_ca_bind	net	41	state: launch's args[], _ca_record (the keeper records it as keeper/ca)
-_as_ca_check	net	46	callers are --status and a join (roles, launch), but the state is the CA bind's keeper/ca record and its message is the CA's
-_as_ca_env	net	24	state: launch's args[]
-_as_engine_help_footer	cli	13	the engine-help pointer; state: _help_footer, profile_command, invoked
-_as_strict_ssh_rules	net	45	state: _ssh_endpoints, _ssh_nftrules, launch's args[], _session_dir
-_as_install_binary	install	11	
-_as_profile_recipe	install	23	reads the profile's facts, but only its [agent] install recipe; state: _as_recipe_memo, _recipe_bin/_recipe_cmd
-_as_recipe_note	install	10	state: _as_recipe_memo (filled by agent_sandbox from the loaded profile)
-_as_not_installed	install	10	
-_as_installed_bin	install	40	state: profile_bin/profile_bin_dir set from <state>/PROFILE/install/current
-_as_resolve_bin	profile	75	the one place a word becomes the agent's binary (PATH lookup, engine shadow); the installed case delegates to install. state: profile_bin, profile_bin_dir, profile
-_as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
-_as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_launch only)
-_as_bwrap_nargs	launch	27	only caller is _as_ro_pins (connect); state: _as_bwrap_table, the engine's one bwrap option table: should follow _as_bwrap_options wherever it goes
-_as_ro_pins_norm	core	11	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_ro_pins_latest	connect	16	state: _as_ro_pins' locals (_vis); links helpers call it too
-_as_ro_pins_layer	links	27	named for the pins, but all it does is record a link in the role's overlay layer as covered (_ln_cover); its header says "refuse", the code does not
-_as_ro_pins_host_at	connect	15	state: _as_ro_pins' locals (_od, _ms); links helpers call it too
-_as_ro_pins_comps	connect	13	
-_as_ro_pins_shows	connect	29	
-_as_ro_pins_resolve	connect	36	state: _as_ro_pins' link cache _rlc
-_as_ro_pins_readlink	connect	12	state: _rlc; 4 of its 5 call sites are _as_ln_met's
-_as_ln_root	links	12	
-_as_ln_unroot	links	21	state: _ln_rroot (declared in _as_ro_pins)
-_as_ln_acct_base	links	23	accounts' base links (#409) seen by the link rules; state: _acct_dir, _as_base_real, _as_base_links (profile accounts)
-_as_ln_acct_mount	links	9	state: _as_ro_pins' _od/_ms, _acct_dir, profile_base
-_as_ln_inview	links	18	state: _as_ro_pins' _vis/_od/_ms/_mk
-_as_ln_scan_mode	links	35	state: _ln_mode (connect paths' modes), _as_ro_pins' _od/_ms/_mk
-_as_links_view_write	links	54	the view file; state: _as_ro_pins' parsed list (_on/_od/_mk/_ms)
-_as_ln_recorded	links	63	state: _ln_extra, _ln_syms, _ln_scanpend in _as_ro_pins
-_as_ln_prepass	links	23	re-enters _as_ro_pins in a subshell with _ln_prepass=1
-_as_ln_late_lines	links	30	lists the mounts that net (CA bundle, strict /etc/hosts, ssh copies) and the briefing add after the binds; state: _knob_net, _ssh_want
-_as_ln_view_pass	links	10	re-enters _as_ro_pins with _ln_viewonly=1
-_as_ln_insert	links	23	generic bwrap-list insertion (state: _as_ro_pins' _nargs), used only for the links' rewrite
-_as_ln_met	links	137	the #401 rule; state: _as_ro_pins_chain's _ch_links/_ch_cur, _as_ro_pins' _k/_ms/_mk/_on, _ln_* maps
-_as_links_where	links	31	state: profile_channels, profile_channel_sources
-_as_links_unsupported	links	6	
-_as_links_outside_ok	links	7	wraps connect's _as_outside_ok
-_as_ro_pins_chain	connect	81	resolves link by link and pins; hands each link met to links' _as_ln_met
-_as_ro_pins_apart	connect	29	
-_as_ro_pins_hardlink	connect	19	
-_as_ro_pins_walk	connect	83	
-_as_ro_pins	connect	457	lines 18779-18851 are links' (the list rewritten for the links met, the gate, the covers made) and 18511-18516 declare the _ln_* state; a candidate for a split
-_as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
-_as_keeper_exec	keeper	25	the supervisor's exec of the launch; state: _session_dir/bwrap.args, _seccomp_bpf
-_as_launch_pasta	net	97	strict mode's pasta wrapper; state: sets the launch's _launch[] and _launch_tie
+(after _as_init)	roles	4	the roles section's banner
+_as_role_name_ok	roles	5	the role-name rule; 11 callers (roles, serve, remote, trust)
+_as_role_delete	roles	29	
+_as_role_status	roles	82	
+_as_agent_record	roles	15	--status line; state: <sb>/agent written by _as_keeper_start
+_as_version_record	roles	19	--status line; uses install's _as_version_said
+_as_account_record	roles	44	--status line; uses _as_login_expiry/_due/_renew and profile_account_expiry (state: <sb>/account, keeper policy)
+_as_role_list	roles	321	
 _as_roles_open	roles	382	reads the trust review, links ask, agent/account resolution, tmux; state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag, _do_resume
 _as_roles_served	roles	11	
 _as_roles_line	roles	11	
@@ -547,7 +381,188 @@ _as_roles_account_ok	roles	91	checks profile facts, account dirs and login expir
 _as_roles_restart	roles	92	
 _as_roles_account_now	roles	18	
 _as_roles_approved	roles	13	trust's question (approved as it is now) restated; same test as the head of _as_roles_open, could be one trust helper
-_as_roles_restart_answer	roles	18	writes through serve's _as_serve_put
+_as_roles_restart_answer	roles	17	writes through serve's _as_serve_put
+(after _as_roles_restart_answer)	serve	4	the serve section's banner
+_as_role_has_conversation	serve	21	only caller _as_role_summarize, despite its header naming --list
+_as_summarize_forget	serve	63	
+_as_summary_line_since	serve	19	
+_as_role_summarize	serve	89	
+(after _as_role_summarize)	serve	26	the --serve banner
+_as_serve_resolve	serve	18	state: _df_serve; also read by _as_check_plan
+_as_watch_resolve	serve	12	sets _watch_path for a terminal launch (agent_sandbox); state: _df_serve
+_as_serve_notes	serve	42	review lines for [serve] (called by _as_trust_notes); the rules are serve's
+_as_serve_record	serve	12	also read by _as_role_status (state: <sb>/serve)
+_as_serve_foreign	serve	18	
+_as_serve_put	serve	17	
+_as_serve_reset	serve	29	also the host side of --roles (_as_roles_resets, _as_roles_restart; kind restart); state: .asb/coord/to/ROLE.KIND markers
+_as_serve_context	serve	14	
+_as_serve_failed	serve	13	
+_as_serve_text	serve	35	also reads [briefing] start's file for agent_sandbox
+_as_serve_check	serve	47	
+_as_serve	serve	157	
+_as_serve/_sv_live	serve	15	
+_as_serve/_sv_alive	serve	9	
+_as_serve/_sv_reset	serve	13	
+_as_serve/_sv_output	serve	14	
+_as_summarize_prompt	serve	31	
+(after _as_summarize_prompt)	remote	20	the remote section's banner, then the [remote:ALIAS] banner
+_as_remote_names	remote	20	
+_as_remote_say	remote	6	
+_as_remote_say_warning	remote	7	
+_as_remote_eval	remote	165	
+_as_remote_notes	remote	29	the review's lines for [remote:*], called by _as_trust_notes; state: _df_remote, _rm_*
+_as_check_remotes	remote	26	--check's lines for [remote:*]; callers agent_sandbox's --check paths; state: _rm_*
+(after _as_check_remotes)	remote	10	the --setup-remote banner
+_as_remote_probe	remote	135	
+_as_remote_checkout	remote	23	
+_as_remote_pubkey	remote	22	
+_as_remote_same_host	remote	11	
+_as_remote_pkg	remote	10	
+_as_ssh_user	remote	20	callers only _as_setup_remote and _as_remote_verb
+_as_setup_remote	remote	133	
+_as_setup_remote_alias	remote	317	
+_as_remote_verb	remote	64	state: _as_setup_remote_alias's locals (_rm_*, alias, p) by dynamic scope
+_as_remote_admin_script	remote	113	state: _as_setup_remote's locals (pkgs, prof_*, rebuild, adduser, co) by dynamic scope
+(after _as_remote_admin_script)	remote	16	banner comment of --setup-remote's account part
+_as_remote_state_script	remote	48	ships core's _as_path_slug and _as_sha256_str to the remote host with declare -f: those must stay bash
+_as_remote_apply_script	remote	82	ships _as_msg, _as_path_slug, _as_sha256_str, _as_dotfile_write, _as_dotfile_link_note to the remote with declare -f: those must stay bash
+_as_remote_policy	remote	30	writes a dot-file text from [remote:*] (_rm_*); state: _as_remote_account's locals
+_as_remote_ssh_config	remote	53	
+_as_remote_known_hosts	remote	18	
+_as_remote_account	remote	265	state: _as_setup_remote's locals (_rm_*, sp, spo, ruser, same) and the parsed _df_ssh/_df_role_lines
+_as_remote_same_host_roles	remote	49	reads _df_ssh, _df_role_lines, _df_net_host_port (dot-file state) to suggest [net] host-port lines; the message is remote's
+_as_remote_checks	remote	118	state: _as_remote_account's locals (acct, dallow, gids)
+(after _as_remote_checks)	install	4	the install section's banner
+_as_tools_slot	install	15	the tools env install.sh builds; callers launch, --install, --roles
+_as_tools_telemetry	install	16	the tools env's table; read by the briefing, --check and the launch's env
+_as_path_tools	install	20	places the tools slot on launch's _inner_path; could be launch
+(after _as_path_tools)	install	10	the --login section banner
+_as_login_scratch	install	5	also read by _as_role_list (to name the login's project)
+_as_login_clean	install	29	
+_as_login	install	152	
+(after _as_login)	install	23	the --install banner and _as_install_max
+_as_install_platform	install	15	
+_as_install_unpack	install	54	
+_as_install_fetch	install	41	
+_as_install_listed	install	12	
+_as_agent_install	install	160	
+_as_install_yes	install	11	
+_as_install_offer	install	17	
+_as_install_deferred	install	17	
+_as_install_now	install	19	
+_as_version_said	install	27	
+_as_version_said/_as_msg	install	1	
+_as_install_binary	install	11	
+_as_profile_recipe	install	23	reads the profile's facts, but only its [agent] install recipe; state: _as_recipe_memo, _recipe_bin/_recipe_cmd
+_as_recipe_note	install	10	state: _as_recipe_memo (filled by agent_sandbox from the loaded profile)
+_as_not_installed	install	10	
+_as_installed_bin	install	39	state: profile_bin/profile_bin_dir set from <state>/PROFILE/install/current
+(after _as_installed_bin)	net	5	the net section's banner
+_as_ssh_pick_key	net	15	
+_as_ssh_spec_ok	net	9	the [ssh] line's shape; used by trust notes, remote (_as_remote_eval, _as_setup_remote) and the launch
+_as_ssh_sources	net	19	state: _ssh_hosts, _ssh_df, _ssh_flag_hosts; printed by the briefing and --check (trust)
+_as_ssh_setup	net	125	
+_as_ssh_sysconfig_copies	net	26	
+_as_deny_takes	net	7	[deny] vs the profile's hosts; also used by trust notes
+_as_allow_setup	net	86	the proxy's per-session files (token, allow, deny, retrieve-only, git)
+_as_conda_mount	net	17	the conda block's bind; called only from agent_sandbox's conda section
+_as_no_proxy	net	9	
+_as_proxy_port_ok	net	7	
+_as_proxy_port	net	22	
+(after _as_proxy_port)	net	7	the proxy-of-its-own banner
+_as_mitmdump	net	18	
+_as_port_listening	net	9	
+_as_port_owned	net	26	
+_as_own_proxy_plan	net	36	
+_as_own_proxy_start	net	27	runs in _as_keeper_supervise; state: _own_proxy, _proxy_port
+_as_own_proxy_stop	net	12	called by _as_keeper_supervise
+_as_seccomp_dir	net	2	
+_as_port_ok	net	18	
+_as_agent_port_norm	net	35	
+_as_agent_port_say	net	17	
+_as_ports_merge	net	38	
+_as_path_swap_conda	net	23	conda; caller agent_sandbox's conda block
+_as_env_editable_sources	net	32	conda; callers _as_check_editable, _as_init
+_as_conda_base	net	20	
+_as_micromamba_bin	net	1	
+_as_conda_root	net	1	
+_as_sandbox_env_prefix	net	6	
+_as_project_env_dir	net	10	
+_as_conda_prefix_ok	net	15	
+_as_conda_mode	net	41	
+_as_path_drop	net	12	conda (PATH without the active env); state: launch's _inner_path
+_as_conda_base_only	net	15	state: launch's _conda_base_only, _inner_path
+_as_dotfile_role_envpath	net	27	conda env path of a role (_df_conda_*, _as_conda_mode, _as_sandbox_env_prefix); sole caller _as_roles_open's setup check (could be roles)
+(after _as_dotfile_role_envpath)	net	5	_as_gpu_default, the GPUs' default device globs; read by _as_gpu_spec
+_as_gpu_spec	net	11	reads the launch's _gpu_devices_from/_knob_gpu_devices by dynamic scope; callers: keeper policy, briefing, --check, agent_sandbox
+_as_gpu_nodes	net	19	
+_as_gpu_cuda_note	net	24	gpu knowledge, no state; its only caller is _as_trust_notes
+_as_system_ca_bundle	net	12	
+_as_ca_bind	net	41	state: launch's args[], _ca_record (the keeper records it as keeper/ca)
+_as_ca_check	net	46	callers are --status and a join (roles, launch), but the state is the CA bind's keeper/ca record and its message is the CA's
+_as_ca_env	net	24	state: launch's args[]
+_as_strict_ssh_rules	net	45	state: _ssh_endpoints, _ssh_nftrules, launch's args[], _session_dir
+_as_launch_pasta	net	96	strict mode's pasta wrapper; state: sets the launch's _launch[] and _launch_tie
+(after _as_launch_pasta)	keeper	5	the keeper section's banner
+_as_session_base	keeper	16	also read by net (_as_own_proxy_start, _as_ca_bind); state: the session base the proxy addon shares
+_as_session_sweep	keeper	32	
+_as_session_begin	keeper	29	state: _session_dir (owner.id stamp, the traps)
+_as_session_traps	keeper	9	
+_as_placeholders_in_use	keeper	120	brief lists placeholders under connect; this reads live sessions' records and keepers' mountinfo -- process machinery
+_as_placeholder_list	keeper	14	the <state>/placeholders list, read and written only by register/release under its flock
+_as_placeholder_register	keeper	64	state _as_placeholder_files/_maybe, filled by connect's _as_connect_placeholder, consumed here (from _as_launch) and at session cleanup
+_as_placeholder_release	keeper	50	run by _as_session_cleanup; state _as_placeholder_files
+_as_session_cleanup	keeper	18	
+_as_session_signal	keeper	17	
+_as_session_exit	keeper	12	
+_as_handover_defer	keeper	37	
+_as_handover_tell	keeper	16	
+_as_handover_kept	keeper	7	
+_as_handover_resume	keeper	7	
+(after _as_handover_resume)	keeper	41	the keeper's introduction, _as_keeper_marker, _as_keeper_tie_name
+_as_proc_start	keeper	16	process machinery; also used by serve and roles
+_as_proc_is	keeper	6	process machinery; also used by serve and roles
+_as_keeper_live	keeper	12	
+_as_keeper_lock	keeper	21	
+_as_keeper_unlock	keeper	4	
+_as_keeper_grace	keeper	11	
+_as_keeper_policy	keeper	104	state: agent_sandbox's resolved locals (_preset, _connect_*, _knob_*, _ssh_*, ports, profile_bin) by dynamic scope
+_as_keeper_policy/_kp	keeper	1	
+_as_keeper_admit	keeper	50	
+_as_keeper_dotfile_hash	keeper	11	uses trust's _as_dotfile_trusted; also read by --status
+_as_keeper_find	keeper	23	
+_as_keeper_tie	keeper	68	
+_as_keeper_tie/start	keeper	11	defined inside the watcher's bash -c string
+_as_keeper_tie/end	keeper	25	defined inside the watcher's bash -c string
+_as_keeper_untie	keeper	8	
+_as_keeper_supervise	keeper	220	
+_as_keeper_say	keeper	18	
+_as_keeper_count	keeper	19	
+_as_keeper_daemon	keeper	35	reads profile_daemon_argv (profile contract)
+_as_keeper_busy	keeper	8	
+_as_keeper_shutdown	keeper	27	
+_as_join_stage_inside	keeper	11	the join helper's staging path; used by connect's _as_join_scoped_bind and _as_keeper_join
+_as_join_lower_inside	keeper	6	used by connect's _as_join_scoped_bind and _as_keeper_join
+_as_join_scoped_clear	keeper	11	called by the supervisor, _as_keeper_count, _as_keeper_join and a reset
+_as_run_scoped_clear	keeper	14	removes connect's @run stores at a keeper's cold start and end (supervisor, agent_sandbox)
+_as_keeper_binds	keeper	91	the keeper's binds record (written at its start, read by --init #389); reads launch's _as_bwrap_options table
+_as_keeper_start	keeper	95	also writes <sb>/project, agent, account, version that roles' --list/--status read (state: the role store's records)
+_as_keeper_join	keeper	90	
+_as_keeper_stop_idle	keeper	25	
+_as_holder_legacy_stop	keeper	19	
+_as_proc_ppid	keeper	6	process machinery; callers serve only today
+_as_proc_parent	keeper	10	process machinery
+_as_proc_descends	keeper	10	process machinery
+_as_keeper_exec	keeper	24	the supervisor's exec of the launch; state: _session_dir/bwrap.args, _seccomp_bpf
+(after _as_keeper_exec)	launch	5	the launch section's banner
+_as_role_resolve	launch	43	which role a launch is: every launch decides it and every later phase reads _role (P1 295: the launch's identity, not the roles verbs)
+_as_bwrap_fixed	launch	16	the bubblewrap floor; also used by remote's preflight (_as_setup_remote_alias)
+_as_bwrap_check	launch	33	asked by the launch, roles, login, serve, summarize before a keeper starts
+(after _as_bwrap_check)	launch	78	_as_bwrap_table, the bwrap option table; read by keeper's _as_keeper_binds and _as_bwrap_nargs (ro pins)
+_as_bwrap_options	launch	2	
+_as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_launch only)
+_as_bwrap_nargs	launch	27	only caller is _as_ro_pins (connect); state: _as_bwrap_table, the engine's one bwrap option table: should follow _as_bwrap_options wherever it goes
+_as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	22	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard, lines 19957-19975.
 agent_sandbox:# ---- internal: the host side of `asb --roles` (#329)	roles	10	
 agent_sandbox:# ---- engine flags (must precede the agent's own arguments)	cli	31	Declares the flag locals every later phase reads (_do_*, _ssh_*, _init_*, _roles*, _install, _setup_remote*).

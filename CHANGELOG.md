@@ -1247,6 +1247,15 @@ names are gone; there are no aliases for removed names before 1.0.
   So the coverage percentage moves, and the old one is not comparable with it.
   `COVERAGE_KCOV_PARSER=kcov` gives the old parser.
 
+- **The engine is regrouped by module (#504, Stage 2).** `agent-sandbox` is one file in
+  16 sections, one per module of `scripts/engine-modules.tsv`, each opened by a
+  `# ===== MODULE NAME` banner; whole functions and glue blocks moved, nothing in them
+  changed, and nothing a launch does changes (`scripts/engine-regroup-check.py` proves
+  it). `scripts/check.sh` fails on a function outside its module's section
+  (`engine-size.py --check-sections`), and caps the five shellcheck checks that read the
+  file in order at what the new order gave them (`scripts/shellcheck-ceiling.py`), rather
+  than turning them off.
+
 - **A message that asks for no work wakes nobody, and a quiet wake says what it was.**
   In a round, the Supervisor woke for a `done N` that only said "noted", one that
   recorded your answer, and a role's progress note in the middle of its turn, and each

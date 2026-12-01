@@ -316,3 +316,90 @@ def heredoc_lines(lines: list[str]) -> set[int]:
             k = j + 1
         i = k if k > i + 1 else i + 1
     return out
+
+
+# The module sections (Stage 2): each module's items sit after its banner, a top-level
+# `# ===== MODULE NAME =====...` line, with its comment lines and the blank line after.
+BANNER = re.compile(r"^# ===== MODULE (?P<module>[a-z]+) =+$")
+
+
+@dataclass
+class Banner:
+    module: str
+    start: int  # the banner's line, 1-based
+    end: int  # its last line: the blank line after its comment lines, when there is one
+
+
+def banners(lines: list[str], funcs: list[Func]) -> list[Banner]:
+    """The section banners: BANNER lines outside every function, in the file's order."""
+    inside = {ln for f in funcs for ln in range(f.head, f.end + 1)}
+    out = []
+    n = len(lines)
+    for ln in range(1, n + 1):
+        m = BANNER.match(lines[ln - 1])
+        if not m or ln in inside:
+            continue
+        e = ln
+        while e < n and lines[e].startswith("#") and not BANNER.match(lines[e]):
+            e += 1
+        if e < n and not lines[e].strip():
+            e += 1
+        out.append(Banner(m["module"], ln, e))
+    return out
+
+
+def sections(lines: list[str], funcs: list[Func], rows: list[Row]) -> list[str]:
+    """What sits outside its module's section. Each module of the map has one banner, and
+    its section runs from there to the next banner. A top-level function sits in its own
+    row's module's section, whatever its phases' and nested functions' modules (they stay
+    inside it); so do the lines of a top-level glue block, (header) and (after FUNC),
+    banners left out. (header) starts the file, before its first banner; the dispatch --
+    the top-level lines after the last function, which run the engine -- ends it, after
+    the last section."""
+    problems: list[str] = []
+    mod = {r.item: r.module for r in rows}
+    bans = banners(lines, funcs)
+    seen: dict[str, int] = {}
+    for b in bans:
+        if b.module in seen:
+            problems.append(f"engine line {b.start}: a second banner of {b.module} "
+                            f"(the first: line {seen[b.module]})")
+        seen.setdefault(b.module, b.start)
+    for m in sorted({r.module for r in rows if r.module} - set(seen)):
+        problems.append(f"module {m} has no section banner")
+    for m in sorted(set(seen) - {r.module for r in rows}):
+        problems.append(f"engine line {seen[m]}: a banner of {m}, a module no row names")
+    banner_lines = {ln for b in bans for ln in range(b.start, b.end + 1)}
+    section: list = [None] * (len(lines) + 1)
+    cur = None
+    starts = {b.start: b.module for b in bans}
+    for ln in range(1, len(lines) + 1):
+        cur = starts.get(ln, cur)
+        section[ln] = cur
+
+    def check(item: str, a: int, b: int, ok_none: bool = False):
+        want = mod.get(item)
+        if want is None:
+            return  # --check-map names it
+        for ln in range(a, b + 1):
+            if ln in banner_lines or not lines[ln - 1].strip():
+                continue
+            have = section[ln]
+            if have is None and ok_none:
+                continue
+            if have != want:
+                where = f"the {have} section" if have else "no section"
+                problems.append(f"engine line {ln}: {item} ({want}) sits in {where}")
+                return
+
+    first = funcs[0].head if funcs else len(lines) + 1
+    check(HEADER, 1, first - 1, ok_none=True)
+    for k, f in enumerate(funcs):
+        check(f.name, f.head, f.end)
+        nxt = funcs[k + 1].head if k + 1 < len(funcs) else None
+        if nxt is not None and nxt > f.end + 1:
+            check(f"(after {f.name})", f.end + 1, nxt - 1)
+    if funcs and bans and bans[-1].start > funcs[-1].end:
+        problems.append(f"engine line {bans[-1].start}: a banner after the last function: "
+                        "the dispatch must end the file")
+    return problems
