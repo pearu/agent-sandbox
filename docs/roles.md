@@ -692,13 +692,42 @@ conda root, this project's own `<root>/envs/<project>-<hash>/x-dev`, so another 
 is the one the model's roles launch with ([config.md](config.md), `[conda]`):
 `AGENT_SANDBOX_CONDA_BASE`, then the file's `[conda] base` (a role's `[conda:<role>]`
 over the file's, wherever in the file the line is, another model's lines included), then
-`~/.config/agent-sandbox/conda`, then the default. When a role-scoped `base` gives some
+`~/.config/agent-sandbox/conda`, then the default; `--init --conda-base host|sandbox`
+names it for the run, in place of that chain. When a role-scoped `base` gives some
 of the model's roles another base than the rest, one name cannot name one environment
 under both, and `--init --env NAME` (or `--shared-env NAME`) is refused (exit 2,
-nothing written), naming the `base` lines: give the environment by its path, or set
-`AGENT_SANDBOX_CONDA_BASE` for that run. The Implementers' environments
-are clones of it, so until it is built there is nothing to clone: `--init` says so and
-skips them, and run again once setup is done (with `--env` or without), it makes them.
+nothing written), naming the `base` lines: give the environment by its path, or make
+the `base` lines agree.
+
+`--init` records the base the environment lives under, so that every launch takes it:
+`base = host` or `base = sandbox` beside the environment's prefix, in each of the
+model's `[conda...]` sections that has one (`[conda:planner-*]`, `[conda:gh-*]`, ...),
+and it says where the base came from (the flag, the variable, the file's `[conda]
+base`, install.sh's answer or the default). It does so whenever it resolves a bare
+name, and whenever it is given a base, by `--conda-base` or `AGENT_SANDBOX_CONDA_BASE`,
+for an environment given or the file's. A first `--init`, or one completing the
+environment's lines an `--init` wrote commented out, writes the line with the prefix,
+for the `asb --trust` it names after. In a file whose environment's lines are there
+already, the line is added through `--apply`'s code, each one said `added to` or
+`already in`, then `--trust`'s review of the file, in the same run: a no leaves the
+lines in the file, unapproved, as `--apply` does. So a project written before the base
+was recorded, or under the other base than its launches take, is mended with `asb
+--init MODEL --conda-base X`, the environment taken from the file. A re-run naming no
+base writes nothing about it.
+
+`--init` never changes a base line, and refuses (exit 2, nothing written), naming both
+sides and the way out, when: `--conda-base` and `AGENT_SANDBOX_CONDA_BASE` name two
+bases; the base given is not that of a `base` line for the model's roles already in the
+file (`[conda]`, or a `[conda:GLOB]` matching one of them: edit it or remove it, then
+`--trust`); or the environment, by its path or the file's, lies under the other base's
+environments (agent-sandbox's `<root>/envs/` for `host`, the host's `<base>/envs/` for
+`sandbox`). `--conda-base` with no environment, given or the file's, is refused too.
+
+The Implementers' environments are clones of it, so until it is built there is nothing
+to clone: `--init` says so for each, and its "Next, yours:" names them with the step,
+`asb --role setup claude` to build it, then `asb --init MODEL` again, with no flags (the
+file has them), which clones it for each; the setup role ends its report with the same
+step.
 
 An Implementer's environment is `.asb/impl/N/.env` in its clone. A project that tracks a
 `.env` of its own (a file of settings, say) has it in every clone, so `--init --env`

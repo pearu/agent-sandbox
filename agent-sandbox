@@ -667,6 +667,7 @@ Engine flags (before CMD):
                         (its own asb --status/--shutdown); --shutdown removes
                         nothing, and --setup-remote ALIAS starts it again
   --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME] [--env-dir DIR]
+        [--conda-base host|sandbox]
                         write this project's .agent-sandbox, .asb/ and the
                         roles' purpose files from a development model
                         (models/, e.g. `roles`), with N instances of a role
@@ -690,7 +691,16 @@ Engine flags (before CMD):
                         names apart. --env-dir names the environment's
                         directory in each clone (default .env), for a
                         project that tracks a .env of its own.
-                        Approves nothing: run --trust after
+                        A NAME is resolved under the conda base that
+                        applies, or --conda-base's (with an environment,
+                        given or the file's); --init records that base
+                        beside the environment's prefix (base = X), in a
+                        file it already has through --apply's review, and
+                        refuses a base line, flag or variable that
+                        disagrees with it, writing nothing.
+                        Approves nothing, but where --apply's review of
+                        those base lines runs: its yes approves the
+                        file, all of it; else run --trust after
   --check               the same review, asking nothing and recording
                         nothing, then the plan for CMD's profile, else for
                         each available one (an agent asb installs, installed
@@ -14510,7 +14520,8 @@ _as_trust_check() {
 # (moved to .asb/backup/, never read: _init_stale_clone). It adds
 # a missing single role, updates a purpose file it wrote that nobody changed since, and,
 # with an environment, completes the environment's lines an --init without one wrote
-# commented out; nothing else that exists is touched. It approves nothing.
+# commented out; nothing else that exists is touched. It approves nothing, but through
+# the review it runs after adding the environment's base lines to a file's sections (T57).
 # Models compose in one file (#267): a model's common block (`#@ scope = roles`) is
 # written per role pattern of the model, never unsuffixed, and a model whose role
 # patterns meet another's already in the file is refused.
@@ -14715,7 +14726,7 @@ _as_init_conda_base() {
   ((${#ms[@]} > 1)) || return 0
   local flag=--env
   ((${_init_shared:-0})) && flag=--shared-env
-  _as_msg "--init: $flag $env: .agent-sandbox gives the roles of model '$(basename -- "$model")' two conda bases -- ${ms[0]} for${roles_of[${ms[0]}]}, ${ms[1]} for${roles_of[${ms[1]}]} -- and one name cannot name one environment under both; nothing was written -- give the environment by its path, $flag PATH, or set AGENT_SANDBOX_CONDA_BASE (host or sandbox) for this --init. The [conda] base lines:"
+  _as_msg "--init: $flag $env: .agent-sandbox gives the roles of model '$(basename -- "$model")' two conda bases -- ${ms[0]} for${roles_of[${ms[0]}]}, ${ms[1]} for${roles_of[${ms[1]}]} -- and one name cannot name one environment under both; nothing was written -- give the environment by its path, $flag PATH, or make the base lines agree. The [conda] base lines:"
   # the lines: each [conda] or [conda:GLOB] base line, read as _as_dotfile_parse reads it,
   # whose section applies to one of the ROLEs
   while IFS=$'\t' read -r l m r; do
@@ -14734,6 +14745,29 @@ _as_init_conda_base() {
       print g "\t-\tline " NR ", in [" s "]: " x
     }' "$file")
   return 2
+}
+
+# _as_init_cbase_other FILE BASE ROLE... -- FILE's base lines ([conda], and [conda:GLOB]
+# whose GLOB matches one of the ROLEs), read as _as_dotfile_parse reads them, whose value
+# is not BASE (T57): `line N, in [conda:GLOB]: base = VALUE`, one per line.
+_as_init_cbase_other() {
+  local file="$1" b="$2" g d r
+  shift 2
+  while IFS=$'\t' read -r g d; do
+    for r; do
+      # shellcheck disable=SC2053 # the glob is the pattern
+      [[ "$r" == $g ]] || continue
+      printf '%s\n' "$d"
+      break
+    done
+  done < <(awk -v b="$b" '
+    { x = $0; sub(/\r$/, "", x); sub(/#.*/, "", x); gsub(/^[ \t]+|[ \t]+$/, "", x) }
+    x == "" { next }
+    x ~ /^\[.*\]$/ { s = x; gsub(/[ \t]/, "", s); s = substr(s, 2, length(s) - 2); next }
+    (s == "conda" || s ~ /^conda:/) && x ~ /^base[ \t]*=/ {
+      v = x; sub(/^base[ \t]*=[ \t]*/, "", v)
+      if (v != b) print ((s == "conda") ? "*" : substr(s, 7)) "\tline " NR ", in [" s "]: " x
+    }' "$file")
 }
 
 _as_init() {
@@ -14770,6 +14804,33 @@ _as_init() {
       env="$_ief_env" envfile="$_ief_path" _init_shared="$_ief_shared"
       (_as_msg "--init: the environment from .agent-sandbox's model '$(basename -- "$model")' lines: $( ((_init_shared)) && printf -- --shared-env || printf -- --env) $env$([[ "$env" == "$envfile" ]] || printf ' (%s)' "$envfile")")
     fi
+  fi
+  # --conda-base X (T57): the conda base this --init resolves the environment under, in
+  # place of the chain (_as_conda_mode), as AGENT_SANDBOX_CONDA_BASE makes it; the base is
+  # then recorded beside the environment's prefix (cbrec, below). It needs an environment,
+  # given or the file's. The flag and the variable naming two bases are refused. cbx: the
+  # base this run is given (the flag's, else the variable's), cbsay: what gave it.
+  local cbx="" cbsay=""
+  if ((${_init_cbase_set:-0})); then
+    case "$_init_cbase" in
+      host | sandbox) ;;
+      *)
+        _as_msg "--init: --conda-base '$_init_cbase': the base is host or sandbox"
+        return 2
+        ;;
+    esac
+    if [[ -z "$env" ]]; then
+      _as_msg "--init: --conda-base $_init_cbase: no environment for it to apply to -- give one with --env NAME or --shared-env NAME; nothing was written"
+      return 2
+    fi
+    if [[ -n "${AGENT_SANDBOX_CONDA_BASE:-}" && "$AGENT_SANDBOX_CONDA_BASE" != "$_init_cbase" ]]; then
+      _as_msg "--init: --conda-base $_init_cbase and AGENT_SANDBOX_CONDA_BASE=$AGENT_SANDBOX_CONDA_BASE name two conda bases for one environment; nothing was written -- unset the variable, or give both the same base"
+      return 2
+    fi
+    cbx="$_init_cbase" cbsay="--conda-base $_init_cbase"
+    local AGENT_SANDBOX_CONDA_BASE="$cbx"
+  elif [[ -n "$env" && ("${AGENT_SANDBOX_CONDA_BASE:-}" == host || "${AGENT_SANDBOX_CONDA_BASE:-}" == sandbox) ]]; then
+    cbx="$AGENT_SANDBOX_CONDA_BASE" cbsay="AGENT_SANDBOX_CONDA_BASE=$AGENT_SANDBOX_CONDA_BASE"
   fi
   # The template's text for this --init (#268): a line `#@own LINE` belongs to an
   # environment of the project's own (--env, or none), `#@shared LINE` to one another
@@ -15027,9 +15088,10 @@ _as_init() {
   # is made empty, for conda to create into and for the role's declaration to bind (a
   # declared path that does not exist is skipped at launch).
   local envpath="" base="/" _conda_mode="" _conda_mode_src="" _conda_hbase="" _icb_base=""
-  if [[ -n "$env" && "$env" != */* && -z "$envfile" && -f "$proj/.agent-sandbox" ]]; then
-    local cg ci cof=0 cw
-    local -a cglobs=() cinst=()
+  local -a cinst=() call=()
+  if [[ -n "$env" && -f "$proj/.agent-sandbox" ]]; then
+    local cg ci cof=0 cw cn
+    local -a cglobs=()
     for i in "${!heads[@]}"; do
       case "${heads[i]%%]*}" in
         "[conda") cof=1 ;;
@@ -15049,11 +15111,53 @@ _as_init() {
         # shellcheck disable=SC2053 # the glob is the pattern
         [[ "$ci" == $cg ]] && cw=1 && break
       done
-      ((cw)) && cinst+=("$ci")
+      ((cw)) || continue
+      cinst+=("$ci")
+      # and every instance the file has a section of, for a base line of its own there
+      # (--init writes [conda:implementer-2] too): the two-bases refusal (#432) and the
+      # given base's (T57) read each -- but one a given count removes (ROLE=N, N below it)
+      call+=("$ci")
+      if [[ "${kind[$rn]}" == multi ]]; then
+        while IFS= read -r cn; do
+          [[ "$cn" == "$ci" ]] && continue
+          [[ -n "${cgiven[$rn]:-}" ]] && ((${cn##*-} > ${count[$rn]})) && continue
+          call+=("$cn")
+        done < <(sed -n "s/^[[:space:]]*\[[[:space:]]*conda[[:space:]]*:[[:space:]]*\($rn-[0-9][0-9]*\)[[:space:]]*\].*/\1/p" "$proj/.agent-sandbox" | sort -u)
+      fi
     done
-    _as_init_conda_base "$proj/.agent-sandbox" "$model" "$env" ${cinst[@]+"${cinst[@]}"} || return $?
+    if [[ "$env" != */* && -z "$envfile" ]]; then
+      _as_init_conda_base "$proj/.agent-sandbox" "$model" "$env" ${call[@]+"${call[@]}"} || return $?
+    else
+      # a path, or the file's environment (#427): no name to resolve, but a missing
+      # Implementer's environment is cloned with the conda of the base the file gives the
+      # model's roles (the one --init records, T57), not the chain's past it
+      _as_init_conda_base "$proj/.agent-sandbox" "$model" "$env" ${call[@]+"${call[@]}"} 2>/dev/null || :
+    fi
   fi
   [[ -n "$env" ]] && _as_conda_mode "$_icb_base"
+  # The base recorded (T57): whenever this --init resolves a bare name, or is given a base
+  # (cbx), `base = X` goes beside the environment's prefix, in each of the model's
+  # [conda...] sections that has one (_init_render; _init_envpairs for a completion; and
+  # through --apply's code, _as_apply, in a section the file has already), X the base the
+  # environment is resolved under. So no later launch, which reads the file, can take
+  # another. Given a base, a role-scoped base line for one of the model's roles with the
+  # other one refuses the run, nothing written: --init never changes a base line, and
+  # that role's launch would take it.
+  local cbrec="" cbl
+  if [[ -n "$env" && (-n "$cbx" || ("$env" != */* && -z "$envfile")) ]] \
+    && awk '/^\[/ { c = ($0 ~ /^\[conda(\]|:)/) } c && /^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]/ { f = 1 } END { exit !f }' <<<"$tpltext"; then
+    cbrec="$_conda_mode"
+  fi
+  if [[ -n "$cbx" && -n "$cbrec" && -f "$proj/.agent-sandbox" ]]; then
+    cbl="$(_as_init_cbase_other "$proj/.agent-sandbox" "$cbrec" ${call[@]+"${call[@]}"})"
+    if [[ -n "$cbl" ]]; then
+      local cbs=""
+      [[ "$cbl" != *$'\n'* ]] || cbs=s
+      _as_msg "--init: $cbsay: .agent-sandbox has a base line that gives roles of model '$(basename -- "$model")' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then $invoked --trust, or run --init with that base. The line$cbs:"
+      printf '    %s\n' "${cbl//$'\n'/$'\n'    }" >&2
+      return 2
+    fi
+  fi
   if [[ -n "$env" ]] && grep -qF '{envpath}' <<<"$tpltext"; then
     case "$env" in
       */*) envpath="$(realpath -m -s -- "$env")" ;;
@@ -15072,6 +15176,24 @@ _as_init() {
     # the file's own prefix (#427), as the file has it: the name read from it may say it
     # under the other base than the one that applies now
     [[ -z "$envfile" ]] || envpath="$envfile" base=/
+    # Recorded under a base, an environment of the other base's -- a path given, or the
+    # file's -- refuses the run, nothing written: the base would not be the one it lives
+    # under. A bare name is resolved under the base, and so is one of its own.
+    if [[ -n "$cbrec" ]]; then
+      local cbroot cbo=""
+      cbroot="$(_as_conda_root)" || :
+      if [[ "$cbrec" == host && -n "$cbroot" && "$envpath" == "$cbroot/envs/"* ]]; then
+        cbo="agent-sandbox's conda root, $(_as_tilde "$cbroot")/envs/, where the sandbox base keeps its environments"
+      elif [[ "$cbrec" == sandbox && -n "$_conda_hbase" && "$envpath" == "$_conda_hbase/envs/"* ]]; then
+        cbo="the host's conda base, $(_as_tilde "$_conda_hbase")/envs/"
+      fi
+      if [[ -n "$cbo" ]]; then
+        local cbother=host
+        [[ "$cbrec" != host ]] || cbother=sandbox
+        _as_msg "--init: ${cbsay:-conda base $cbrec}: the environment's prefix, $(_as_tilde "$envpath"), is under $cbo -- not an environment of the $cbrec base, which every role would launch under; nothing was written -- run --init with --conda-base $cbother, or give an environment of the $cbrec base"
+        return 2
+      fi
+    fi
     _as_conda_prefix_ok "$envpath" "--init: --env $env" || return 1
     if ((${_init_shared:-0})) && [[ ! -d "$envpath/conda-meta" ]]; then
       _as_msg "--init: --shared-env $env: no conda environment at $envpath -- an environment another project owns is built there, by that project, not here"
@@ -15126,6 +15248,10 @@ _as_init() {
       edk="$envcommon" # every other role's
     fi
     txt="${txt//\{envdir\}/$edk}"
+    # the conda base the environment is resolved under (cbrec, T57), beside its prefix
+    if [[ -n "$env" && -n "${cbrec:-}" && ("$h" == "[conda" || "$h" == "[conda:"*) ]]; then
+      txt="$(printf '%s' "$txt" | awk -v b="base = $cbrec" '{ print } /^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]/ { print b }')"$'\n'
+    fi
     txt="$(printf '%s' "$txt" | grep -v '^#@')"$'\n'
     if [[ -z "$env" && ("$h" == "[conda" || "$h" == "[conda:"*) ]]; then
       txt="$(printf '%s' "$txt" | sed 's/^\(.\)/# \1/')"$'\n'
@@ -15197,7 +15323,7 @@ _as_init() {
   # one (a line per source, none without an environment) is a pair. ep_s: the line with a
   # placeholder for the prefix, to tell a line naming another environment.
   local -a ep_k=()
-  local -A ep_1=() ep_s=()
+  local -A ep_1=() ep_s=() ep_b=()
   local epshared=""
   ((${_init_shared:-0})) && epshared="$(sed -n 's/^#@shared //p' -- "$tpl")"
   _init_envpairs() { # HEADER BODY INSTANCE N HANDLE
@@ -15228,6 +15354,10 @@ _as_init() {
       k="$sec"$'\t'"$r0"
       [[ -z "${ep_1[$k]+x}" ]] || continue
       ep_k+=("$k") ep_1[$k]="$r1" ep_s[$k]="$rs"
+      # the prefix line's base (cbrec), written after it where it is completed (T57)
+      if ((conda)) && [[ -n "${cbrec:-}" && "$l" =~ ^[[:space:]]*prefix[[:space:]]*=[[:space:]]*\{envpath\} ]]; then
+        ep_b[$k]="base = $cbrec"
+      fi
     done
   }
   # A numbered role's instances: with no region of the model's in the file (a first
@@ -15759,6 +15889,10 @@ _as_init() {
         continue # active as this --init renders it already
       elif [[ -n "${ep_has0[$k]:-}" ]]; then
         ep_do[$k]=1
+        # a section with an active base line of its own takes none beside its prefix
+        if [[ -n "${ep_b[$k]:-}" ]] && grep -qE '^base[[:space:]]*=' <<<"${ep_act["$sec"]:-}"; then
+          unset 'ep_b[$k]'
+        fi
         continue
       fi
       # Not there as written: a `KEY = VALUE` line whose value is the prefix, active with
@@ -15776,6 +15910,8 @@ _as_init() {
       ((${#ep_has0[@]})) || continue # written with an environment: _init_missing says it
       if [[ "$x" == "$sec" ]]; then ep_left+=("$sec"); else ep_left+=("$sec $x"); fi
       ep_skip["$sec"$'\t'"$x"]=1
+      # and its base, with it: not said as a line the section lacks
+      [[ -z "${ep_b[$k]:-}" ]] || ep_skip["$sec"$'\t'"${ep_b[$k]}"]=1
     done
   fi
 
@@ -16425,6 +16561,7 @@ _as_init() {
     wrote=1
     _as_msg "--init: renamed in .agent-sandbox the environment's directory of $(printf '%s\n' "${!edren[@]}" | sort -t- -k2 -n | paste -sd' ') to $envdir (--env-dir; none was built at the old name)"
   fi
+  local -A cbdone=() # the sections given their base by the completion
   if ((${#ep_do[@]})); then
     reg=0 sec=""
     local nl=1 li eptmp
@@ -16440,9 +16577,15 @@ _as_init() {
         sec="${BASH_REMATCH[2]}"
       fi
       if ((reg)) && ! ((ep_hl[li])) && [[ -n "${ep_do["$sec"$'\t'"$l"]:-}" ]]; then
+        x="${ep_b["$sec"$'\t'"$l"]:-}"
         l="${ep_1["$sec"$'\t'"$l"]}"
-        x="$(_init_norm "$l")"
-        [[ "$x" == "$sec" ]] && ep_did+=("$sec") || ep_did+=("$sec ${x:-$l}")
+        if [[ -n "$x" ]]; then
+          l+=$'\n'"$x" cbdone[$sec]=1
+          ep_did+=("$sec $(_init_norm "${l%$'\n'*}")" "$sec $x")
+        else
+          x="$(_init_norm "$l")"
+          [[ "$x" == "$sec" ]] && ep_did+=("$sec") || ep_did+=("$sec ${x:-$l}")
+        fi
       fi
       if ((li + 1 < ${#ep_lines[@]} || nl)); then printf '%s\n' "$l"; else printf '%s' "$l"; fi
     done >"$eptmp" || {
@@ -16511,7 +16654,7 @@ _as_init() {
   fi
 
   # ---- purpose files, clones, environments, the declared paths, the index ----
-  local -a globs=()
+  local -a globs=() nbuilt=()
   _init_mkdir .asb/roles || return $?
   # A purpose file is the model's until the user changes it: .asb/init.sums records the
   # hash of what --init last wrote at each path, and a file that still has it is replaced
@@ -16697,6 +16840,7 @@ _as_init() {
     fi
     if [[ -n "$env" && -n "$prefix" && ! -e "$proj/$prefix" && -n "$envpath" && ! -d "$envpath/conda-meta" ]]; then
       _as_msg "--init: no environment for $inst yet: $env is not built, so there is nothing to clone into $prefix; once $invoked --role $setup claude has built it, run --init again and it clones it"
+      nbuilt+=("$inst")
     elif [[ -n "$env" && -n "$prefix" && ! -e "$proj/$prefix" && ! -L "$proj/$prefix" ]]; then
       _as_conda_prefix_ok "$proj/$prefix" "--init: $inst's environment" || return 1
       _as_msg "cloning conda env '$env' into $prefix (for $inst)"
@@ -16828,6 +16972,58 @@ _as_init() {
     _as_msg "--init: environment $env is not built yet ($a at $envpath$([[ "$_conda_mode" == sandbox ]] && printf ", under agent-sandbox's conda root")): $invoked --role $setup claude builds it"
   fi
 
+  # The base recorded (T57, cbrec): where it came from, said; and beside a prefix the file
+  # had already, active, added through --apply's code (_as_apply), each line said added or
+  # already there, then --trust's review of the file, in this run. A no leaves the lines in
+  # the file, unapproved, as --apply leaves its own. A section without an active prefix
+  # line gets none: _init_missing says the two together.
+  local cbadd=0 cbrev=0
+  if [[ -n "$cbrec" ]]; then
+    local cbsrc="$_conda_mode_src" cbsuf="" st
+    local -a cbh=()
+    local -A cbseen=()
+    [[ "$cbsrc" != *", but no conda on this host" ]] || cbsuf=", but no conda on this host" cbsrc="${cbsrc%", but no conda on this host"}"
+    case "$cbsrc" in
+      AGENT_SANDBOX_CONDA_BASE) ((${_init_cbase_set:-0})) && cbsrc=--conda-base ;;
+      "[conda] base") cbsrc=".agent-sandbox's [conda] base" ;;
+      default:*) cbsrc="the default, ${cbsrc#default: }" ;;
+      *) cbsrc="$cbsrc, install.sh's answer" ;;
+    esac
+    _as_msg "--init: the environment's conda base is $cbrec (from $cbsrc$cbsuf), recorded beside its prefix as 'base = $cbrec': every launch takes it"
+    for i in ${chk_h[@]+"${!chk_h[@]}"}; do
+      hd="${chk_h[i]%%]*}]"
+      hd="${hd#\# }"
+      [[ "$hd" == "[conda"* ]] || continue
+      grep -qxF -- "base = $cbrec" <<<"${chk_a[i]}" || continue
+      [[ -z "${cbseen[$hd]:-}" && -z "${cbdone[$hd]:-}" ]] || continue
+      cbseen[$hd]=1
+      cbh+=("$hd")
+    done
+    for hd in ${cbh[@]+"${cbh[@]}"}; do
+      # the section as the parser reads it: there active, with an active prefix line; its base
+      st="$(awk -v w="$hd" '
+        { x = $0; sub(/\r$/, "", x); sub(/#.*/, "", x); gsub(/^[ \t]+|[ \t]+$/, "", x) }
+        x ~ /^\[.*\]$/ { s = x; gsub(/[ \t]/, "", s); on = (s == w); if (on) h = 1; next }
+        on && x ~ /^prefix[ \t]*=/ { p = 1 }
+        on && x ~ /^base[ \t]*=/ { b = x; sub(/^base[ \t]*=[ \t]*/, "", b) }
+        END { print h + 0, p + 0, b }' "$df")"
+      read -r a k v <<<"$st"
+      ((a && k)) || continue
+      if [[ -n "${v:-}" ]]; then
+        [[ "$v" == "$cbrec" ]] && _as_msg "already in $hd: base = $cbrec"
+        continue
+      fi
+      _ap_noreview=1 _ap_beside=prefix _as_apply "$proj" "$hd" "base = $cbrec" || return $?
+      cbadd=1
+    done
+    if ((cbadd)); then
+      cbrev=1
+      _as_trust_review "$proj" || return $?
+      _as_dotfile_trusted "$proj" "$df" \
+        || _as_msg "the change stays in .agent-sandbox, unapproved, for you to look at: $invoked --trust reviews it again."
+    fi
+  fi
+
   # --init never changes a section that exists (but for the environment's lines, above),
   # so a line the model gained since the file was written (a key whose KEY the file's
   # section lacks, or a bare line -- a host, a rule -- it lacks verbatim) would be
@@ -16925,7 +17121,22 @@ _as_init() {
     if grep -qE '^[[:space:]]*gh[[:space:]]*=[[:space:]]*read-(only|write)' "$df" && [[ ! -f "$HOME/.config/gh/hosts.yml" ]]; then
       printf '  - gh auth login            the roles read GitHub with your gh login, and you have none yet\n'
     fi
-    ((wrote)) && printf '  - %s --trust            the review, then the approval\n' "$invoked"
+    # the review this run ran (T57) leaves nothing to say once it approved
+    if ((cbrev)); then
+      _as_dotfile_trusted "$proj" "$df" || printf '  - %s --trust            the review, then the approval\n' "$invoked"
+    elif ((wrote)); then
+      printf '  - %s --trust            the review, then the approval\n' "$invoked"
+    fi
+    # the Implementers' environments, cloned from one not built yet (T57): the step after the build
+    if ((${#nbuilt[@]})); then
+      local nbl nbv=have nbf=each
+      nbl="$(printf '%s, ' "${nbuilt[@]}" | sed 's/, $//')"
+      ((${#nbuilt[@]} != 1)) || nbv=has nbf=it
+      printf '  - the environment %s is not built yet, so %s %s none: %s --role %s claude builds it,\n' \
+        "$env" "$nbl" "$nbv" "$invoked" "$setup"
+      printf '    then %s --init %s again (no flags needed: the file has them) clones it for %s\n' \
+        "$invoked" "$model" "$nbf"
+    fi
     ((${#insts[@]})) && printf '  - %s --check --role NAME  what a role has (%s)\n' "$invoked" "$(for a in "${insts[@]}"; do printf '%s ' "${a%%$'\t'*}"; done | sed 's/ $//')"
     for a in ${globs[@]+"${globs[@]}"}; do
       printf '  - %s --role %s-<N> claude  an instance for each <N> you choose; --check --role %s-<N> shows what it has\n' "$invoked" "$a" "$a"
@@ -17180,7 +17391,9 @@ _as_apply() {
     done
   fi
   # The section's last occurrence, and its last line that is not blank or a comment:
-  # a comment just above the next header is that header's.
+  # a comment just above the next header is that header's. With _ap_beside=KEY (--init's
+  # base, T57), the lines go after the section's last KEY line instead, where it has one.
+  local bes=-1
   for i in "${!lines[@]}"; do
     _ap_norm "${lines[i]}"
     if [[ "$n" == '['*']' ]]; then
@@ -17191,7 +17404,9 @@ _as_apply() {
     [[ "$cur" == "$head" && -n "$n" ]] || continue
     have+=("$n")
     ins="$i"
+    if [[ -n "${_ap_beside:-}" && "$n" =~ ^${_ap_beside}[[:space:]]*= ]]; then bes="$i"; fi
   done
+  ((bes < 0)) || ins="$bes"
   for l in "$@"; do
     _ap_norm "$l"
     [[ -n "$n" ]] || {
@@ -17232,6 +17447,8 @@ _as_apply() {
     # said once the file has them, never before a write that fails
     for n in "${addn[@]}"; do _as_msg "added to $head: $n"; done
   fi
+  # --init (T57) adds to several sections, then runs the review once, itself
+  [[ -z "${_ap_noreview:-}" ]] || return 0
   _as_trust_review "$cwd" || return $?
   # --setup-remote DEST (#344) appends its section through this, and says what follows
   [[ -z "${_ap_from_setup:-}" ]] || return 0
@@ -20070,7 +20287,7 @@ agent_sandbox() (
   local profile=""
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _do_trust=0 _do_check=0 _do_engine_help=0 _review_all=0
-  local _do_init=0 _init_model="" _init_env="" _init_gpu="" _init_shared=0 _init_nenv=0 _init_envdir="" _init_envdir_set=0
+  local _do_init=0 _init_model="" _init_env="" _init_gpu="" _init_shared=0 _init_nenv=0 _init_envdir="" _init_envdir_set=0 _init_cbase="" _init_cbase_set=0
   local -a _init_counts=() _apply_words=()
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" # --setup-remote ALIAS|DEST [--port PORT | --status | --shutdown] (#344)
   # [--agent AGENT] --account NAME --login (#355): the verb; its agent and account are
@@ -20332,7 +20549,7 @@ agent_sandbox() (
         fi
         ;;
       --init)
-        # --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME] [--env-dir DIR] (#225): the words after it are its own.
+        # --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME] [--env-dir DIR] [--conda-base host|sandbox] (#225): the words after it are its own.
         _do_init=1
         shift
         [[ $# -gt 0 && "$1" != -* ]] || {
@@ -20389,6 +20606,22 @@ agent_sandbox() (
                 shift
               fi
               _init_envdir_set=1
+              ;;
+            --conda-base | --conda-base=*)
+              # the conda base the environment is resolved under, and recorded beside its
+              # prefix: host or sandbox (_as_init)
+              if [[ "$1" == --conda-base ]]; then
+                [[ $# -ge 2 ]] || {
+                  _as_msg "--init: --conda-base needs a base: host or sandbox"
+                  return 2
+                }
+                _init_cbase="$2"
+                shift 2
+              else
+                _init_cbase="${1#--conda-base=}"
+                shift
+              fi
+              _init_cbase_set=1
               ;;
             [a-z]*=*)
               _init_counts+=("$1")

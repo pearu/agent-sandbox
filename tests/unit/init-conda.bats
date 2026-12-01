@@ -171,12 +171,19 @@ same() {
   run ! grep -qF "$gp" "$PROJ/.asb/roles/setup.md"
   grep -qF "$gp" "$PROJ/.asb/roles/gh-setup.md"
   run ! grep -qF "$rp" "$PROJ/.asb/roles/gh-setup.md"
-  # the base that applies now is the host's: the name the file has is still the root's
-  # environment, as the file declares it, not the host base's of that name; and so is the
-  # one a missing Implementer's is cloned from
+  # the variable naming the host's base, which the file's base line and the root's
+  # environment contradict: refused, nothing written (T57)
   mkdir -p "$H/base/envs/dev/conda-meta"
   rm -rf "$PROJ/.asb/impl/1/.env"
   init CONDA_LOG="$H/conda.log" CONDA_EXE="$H/bin/conda-stub" MAMBA_ROOT_PREFIX="$H/base" AGENT_SANDBOX_CONDA_BASE=host -- roles
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--init: AGENT_SANDBOX_CONDA_BASE=host: .agent-sandbox has a base line that gives roles of model 'roles' the other conda base"*"in [conda]: base = sandbox" ]]
+  [ ! -e "$H/conda.log" ] && [ ! -e "$PROJ/.asb/impl/1/.env" ]
+  same first
+  # with no base named for the run, the host's conda found: the name the file has is
+  # still the root's environment, as the file declares it, not the host base's of that
+  # name; and so is the one a missing Implementer's is cloned from
+  init CONDA_LOG="$H/conda.log" CONDA_EXE="$H/bin/conda-stub" MAMBA_ROOT_PREFIX="$H/base" -- roles
   [ "$status" -eq 0 ]
   [[ "$output" == *"--init: the environment from .agent-sandbox's model 'roles' lines: --env dev ($rp)"* ]]
   [[ "$output" != *"updated .asb/roles/"* ]]
@@ -319,15 +326,17 @@ hinit() {
   grep -qF "$RP" "$PROJ/.asb/roles/setup.md"
 }
 
-@test "--env NAME: AGENT_SANDBOX_CONDA_BASE over the file's [conda] base, and the file's base over install.sh's answer (#432)" {
+@test "--env NAME: AGENT_SANDBOX_CONDA_BASE against the file's [conda] base refused (T57; it was taken over it), and the file's base over install.sh's answer (#432)" {
   two_bases
   local df="$PROJ/.agent-sandbox"
   mkdir -p "$HP/conda-meta"
   printf '[conda]\nbase = sandbox\n' >"$df"
+  cp "$df" "$H/dot"
   hinit AGENT_SANDBOX_CONDA_BASE=host -- github --env dev
-  [ "$status" -eq 0 ]
-  grep -q "^prefix = $HP " "$df"
-  run ! grep -qF "$RP" "$df"
+  [ "$status" -eq 2 ]
+  [[ "$output" == "agent-sandbox: --init: AGENT_SANDBOX_CONDA_BASE=host: .agent-sandbox has a base line that gives roles of model 'github' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then agent-sandbox --trust, or run --init with that base. The line:"$'\n'"    line 2, in [conda]: base = sandbox" ]]
+  cmp "$df" "$H/dot"
+  [ ! -e "$PROJ/.asb" ]
   rm -rf "$df" "$PROJ/.asb"
   mkdir -p "$H/home/.config/agent-sandbox"
   echo sandbox >"$H/home/.config/agent-sandbox/conda"
@@ -378,12 +387,13 @@ hinit() {
   snap first
   hinit -- roles --env dev
   [ "$status" -eq 2 ]
-  [[ "$output" == "agent-sandbox: --init: --env dev: .agent-sandbox gives the roles of model 'roles' two conda bases -- sandbox for planner-1 implementer-1 "*", host for reviewer-1 -- and one name cannot name one environment under both; nothing was written -- give the environment by its path, --env PATH, or set AGENT_SANDBOX_CONDA_BASE (host or sandbox) for this --init. The [conda] base lines:"$'\n'"    line $((n - 4)), in [conda]: base = sandbox"$'\n'"    line $((n - 2)), in [conda:reviewer-*]: base = host" ]]
+  # (the base lines the first --init recorded, T57, listed with the user's)
+  [[ "$output" == "agent-sandbox: --init: --env dev: .agent-sandbox gives the roles of model 'roles' two conda bases -- sandbox for planner-1 implementer-1 "*", host for reviewer-1 -- and one name cannot name one environment under both; nothing was written -- give the environment by its path, --env PATH, or make the base lines agree. The [conda] base lines:"$'\n'"    line "*", in [conda:planner-*]: base = sandbox"$'\n'*"    line $((n - 4)), in [conda]: base = sandbox"$'\n'"    line $((n - 2)), in [conda:reviewer-*]: base = host" ]]
   same first
   [ ! -e "$HP" ] && [ ! -e "$H/conda.log" ]
   hinit -- roles --shared-env dev
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--init: --shared-env dev: "*"give the environment by its path, --shared-env PATH, or set AGENT_SANDBOX_CONDA_BASE"* ]]
+  [[ "$output" == *"--init: --shared-env dev: "*"give the environment by its path, --shared-env PATH, or make the base lines agree"* ]]
   same first
   # a plain re-run takes the file's prefix (#427) and resolves no name: not refused
   hinit -- roles
@@ -408,9 +418,12 @@ hinit() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"--init: --env dev: .agent-sandbox gives the roles of model 'github' two conda bases -- sandbox for "*", host for gh-fix-1 -- "*"    line $((n - 2)), in [conda]: base = sandbox"$'\n'"    line $n, in [conda:gh-fix-*]: base = host" ]]
   same first
-  # the ways out: the variable, or the path
+  # the variable is no way out now (T57): it would be recorded for every role, and the
+  # line keeps gh-fix-1 under the other base -- refused, nothing written; the path is
   hinit AGENT_SANDBOX_CONDA_BASE=sandbox -- github --env dev
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--init: AGENT_SANDBOX_CONDA_BASE=sandbox: .agent-sandbox has a base line that gives roles of model 'github' the other conda base, "*"The line:"$'\n'"    line $n, in [conda:gh-fix-*]: base = host" ]]
+  same first
   hinit -- github --env "$RP"
   [ "$status" -eq 0 ]
   same first
@@ -467,6 +480,375 @@ hinit() {
   [[ "$output" == *"--init: --shared-env dev: under agent-sandbox's conda root each project's environments are its own,"*"give the other project's environment by its path, --shared-env ~/.local/share/agent-sandbox/conda/envs/<project>-<hash>/dev"* ]]
   cmp "$df" "$H/dot"
   [ ! -e "$PROJ/.asb" ]
+}
+
+# yinit ANSWERS [VAR=value ...] -- ARGS: hinit with ANSWERS (printf's format) on stdin, for
+# the review an --init with a base line to add to an existing file runs (T57)
+yinit() {
+  local a="$1"
+  shift
+  local -a envs=(MAMBA_ROOT_PREFIX="$H/base" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log")
+  while [[ $# -gt 0 && "$1" != -- ]]; do
+    envs+=("$1")
+    shift
+  done
+  shift
+  engine_cmd
+  run bash -c 'a="$1" proj="$2" home="$3" path="$4" n="$5"; shift 5; eng=("${@:1:n}"); shift "$n"; n="$1"; shift; envs=("${@:1:n}"); shift "$n"
+    cd "$proj" && printf "$a" | env -i HOME="$home" PATH="$path" "${envs[@]}" "${eng[@]}" --init "$@" 2>&1' \
+    _ "$a" "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${#ENGINE_CMD[@]}" "${ENGINE_CMD[@]}" "${#envs[@]}" "${envs[@]}" "$@"
+}
+# bases P B -- "PREFIXES BASES BAD" for the dot-file: the lines `prefix = P ...`, the base
+# lines, and those base lines that are not `base = B` right after a `prefix = P` line in a
+# [conda...] section
+bases() {
+  awk -v p="prefix = $1 " -v b="base = $2" '
+    /^\[/ { s = $0 }
+    index($0, p) == 1 { np++; after = 1; next }
+    /^[ \t]*base[ \t]*=/ { nb++; if (!after || $0 != b || s !~ /^\[conda[]:]/) bad++ }
+    { after = 0 }
+    END { print np + 0, nb + 0, bad + 0 }' "$PROJ/.agent-sandbox"
+}
+
+@test "--conda-base on a first --init, under each base: the environment resolved there, over install.sh's answer; base = X beside each prefix, in each of the model's [conda...] sections and nowhere else; the flag said (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox" b p m n
+  mkdir -p "$HP/conda-meta" "$H/home/.config/agent-sandbox"
+  for b in host sandbox; do
+    # install.sh's answer names the other base
+    if [[ "$b" == host ]]; then p="$HP" && echo sandbox; else p="$RP" && echo host; fi >"$H/home/.config/agent-sandbox/conda"
+    for m in roles github; do
+      n=1
+      [[ "$m" == roles ]] && n=6 # planner, implementer, reviewer, supervisor, gate, setup
+      rm -rf "$df" "$PROJ/.asb"
+      hinit -- "$m" --conda-base "$b" --env dev
+      [ "$status" -eq 0 ]
+      [[ "$output" == *"--init: the environment's conda base is $b (from --conda-base), recorded beside its prefix as 'base = $b': every launch takes it"* ]]
+      [ "$(bases "$p" "$b")" = "$n $n 0" ]
+      [[ "$output" != *"approve this"* && "$output" == *"--trust            the review, then the approval"* ]]
+    done
+  done
+  # the Implementer's environment: the prefix's, cloned by the base's own conda
+  grep -qF -- "--clone $RP -p $PROJ/.asb/impl/1/.env" "$H/conda.log"
+}
+
+@test "--init records the base a bare name was resolved under, whatever named it, and says where it came from; a path, or the file's environment with no base named, records none (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox"
+  mkdir -p "$HP/conda-meta"
+  # the variable
+  hinit AGENT_SANDBOX_CONDA_BASE=sandbox -- github --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"conda base is sandbox (from AGENT_SANDBOX_CONDA_BASE), recorded"* ]]
+  [ "$(bases "$RP" sandbox)" = "1 1 0" ]
+  # the file's [conda] base, the user's
+  rm -rf "$df" "$PROJ/.asb"
+  printf '[conda]\nbase = sandbox\n' >"$df"
+  hinit -- github --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"conda base is sandbox (from .agent-sandbox's [conda] base), recorded"* ]]
+  [ "$(sed -n 2p "$df")" = "base = sandbox" ]
+  [ "$(bases "$RP" sandbox)" = "1 2 1" ] # the user's own line, and the recorded one
+  [ "$(grep -A1 "^prefix = $RP " "$df" | tail -1)" = "base = sandbox" ]
+  # install.sh's answer
+  rm -rf "$df" "$PROJ/.asb"
+  mkdir -p "$H/home/.config/agent-sandbox"
+  echo sandbox >"$H/home/.config/agent-sandbox/conda"
+  hinit -- github --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"conda base is sandbox (from ~/.config/agent-sandbox/conda, install.sh's answer), recorded"* ]]
+  [ "$(bases "$RP" sandbox)" = "1 1 0" ]
+  # the default: the host has conda
+  rm -rf "$df" "$PROJ/.asb" "$H/home/.config/agent-sandbox/conda"
+  hinit -- github --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"conda base is host (from the default, this host has conda), recorded"* ]]
+  [ "$(bases "$HP" host)" = "1 1 0" ]
+  # a path: no name resolved, so no base recorded, and none said
+  rm -rf "$df" "$PROJ/.asb"
+  hinit -- github --env "$HP"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conda base is"* ]]
+  [ "$(bases "$HP" host)" = "1 0 0" ]
+  # the file's environment, with no base named: none either
+  hinit -- github
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conda base is"* && "$output" != *"base = "* ]]
+  [ "$(bases "$HP" host)" = "1 0 0" ]
+}
+
+@test "--conda-base on a file whose environment's lines are there already: the base added beside each prefix through --apply's review -- yes approves, no leaves it in the file, unapproved; a second run finds it already there (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox" s
+  hinit AGENT_SANDBOX_CONDA_BASE=sandbox -- roles --env dev
+  [ "$status" -eq 0 ]
+  # the file as an --init before the base was recorded wrote it, approved
+  sed -i '/^base = sandbox$/d' "$df"
+  approve
+  [ "$status" -eq 0 ]
+  cp "$df" "$H/old"
+  # no: the lines stay in the file, unapproved, and --trust is the next step
+  yinit 'n\n' -- roles --conda-base sandbox
+  [ "$status" -eq 0 ]
+  for s in planner-\* implementer-\* reviewer-\* supervisor gate setup; do
+    [[ "$output" == *"added to [conda:$s]: base = sandbox"* ]]
+  done
+  [[ "$output" == *"added to [conda:setup]: base = sandbox"$'\n'*"approve this .agent-sandbox"*"not approved"* ]]
+  [[ "$output" == *"the change stays in .agent-sandbox, unapproved, for you to look at: agent-sandbox --trust reviews it again."* ]]
+  [[ "$output" == *"Next, yours:"*"--trust            the review, then the approval"* ]]
+  [ "$(bases "$RP" sandbox)" = "6 6 0" ]
+  [ "$(diff "$H/old" "$df" | grep -c '^>')" -eq 6 ] && [ "$(diff "$H/old" "$df" | grep -c '^<')" -eq 0 ]
+  # yes: approved in the run, and no --trust left to run
+  cp "$H/old" "$df"
+  yinit 'y\nn\n' -- roles --conda-base sandbox
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"approve this .agent-sandbox"*"approved."* && "$output" != *"unapproved"* ]]
+  [[ "$output" != *"--trust            the review"* ]]
+  [ "$(bases "$RP" sandbox)" = "6 6 0" ]
+  approve
+  [[ "$output" == *"this exact content is already approved."* ]]
+  # again: each already there, nothing written, nothing asked
+  cp "$df" "$H/new"
+  hinit -- roles --conda-base sandbox
+  [ "$status" -eq 0 ]
+  for s in planner-\* implementer-\* reviewer-\* supervisor gate setup; do
+    [[ "$output" == *"already in [conda:$s]: base = sandbox"* ]]
+  done
+  [[ "$output" != *"added to [conda"* && "$output" != *"approve this"* && "$output" != *"--trust            the review"* ]]
+  cmp "$df" "$H/new"
+}
+
+@test "--conda-base completing a no-env file: the base written with each prefix completed; none beside a prefix changed by hand, and not said as a line the section lacks; none where the section has one (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox"
+  mkdir -p "$HP/conda-meta"
+  init -- github
+  [ "$status" -eq 0 ]
+  # the user's prefix, by hand, commented out still
+  sed -i 's|^# prefix = ENVPATH|# prefix = /mine|' "$df"
+  hinit -- github --conda-base host --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"environment line not completed"*"    [conda:gh-*] prefix = $HP"* ]]
+  [[ "$output" != *"--apply"* && "$output" != *"added to [conda"* && "$output" != *"already in"* ]]
+  run ! grep -q '^base' "$df"
+  # the user's own active section, with a base line of its own and the prefix as written
+  rm -rf "$df" "$PROJ/.asb"
+  init -- github
+  [ "$status" -eq 0 ]
+  sed -i 's|^# \[conda:gh-\*\]$|[conda:gh-*]\nbase = host|' "$df"
+  hinit -- github --conda-base host --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"    [conda:gh-*] prefix = $HP"* && "$output" != *"[conda:gh-*] base = host"* ]]
+  [ "$(grep -c '^base' "$df")" -eq 1 ]
+  [ "$(bases "$HP" host)" = "1 1 1" ] # the user's line, before the prefix
+}
+
+@test "--conda-base and the variable naming two bases, either against a base line for the model's roles, or against the environment's place: refused, exit 2, nothing written (T57)" {
+  two_bases
+  # shellcheck disable=SC2088 # the ~ the engine writes for $HOME
+  local df="$PROJ/.agent-sandbox" root="~/.local/share/agent-sandbox/conda/envs"
+  mkdir -p "$HP/conda-meta"
+  # the flag and the variable
+  hinit AGENT_SANDBOX_CONDA_BASE=host -- github --conda-base sandbox --env dev
+  [ "$status" -eq 2 ]
+  [ "$output" = "agent-sandbox: --init: --conda-base sandbox and AGENT_SANDBOX_CONDA_BASE=host name two conda bases for one environment; nothing was written -- unset the variable, or give both the same base" ]
+  [ ! -e "$df" ] && [ ! -e "$PROJ/.asb" ]
+  # the flag against the base lines an --init recorded
+  hinit -- roles --conda-base sandbox --env dev
+  [ "$status" -eq 0 ]
+  snap first
+  hinit -- roles --conda-base host
+  [ "$status" -eq 2 ]
+  [[ "$output" == *$'\n'"agent-sandbox: --init: --conda-base host: .agent-sandbox has a base line that gives roles of model 'roles' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then agent-sandbox --trust, or run --init with that base. The lines:"$'\n'"    line "*", in [conda:planner-*]: base = sandbox"$'\n'* ]]
+  [ "$(grep -c '^    line [0-9]*, in \[conda:[a-z*-]*\]: base = sandbox$' <<<"$output")" -eq 6 ]
+  same first
+  hinit -- roles --conda-base host --env dev
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--init: --conda-base host: .agent-sandbox has a base line"* ]]
+  same first
+  # the file's environment under agent-sandbox's root, the flag naming the host's (a file
+  # with no base line yet, as an --init before them wrote it)
+  sed -i '/^base = sandbox$/d' "$df"
+  snap first
+  hinit -- roles --conda-base host
+  [ "$status" -eq 2 ]
+  [[ "$output" == *$'\n'"agent-sandbox: --init: --conda-base host: the environment's prefix, $root/$PDIR/dev, is under agent-sandbox's conda root, $root/, where the sandbox base keeps its environments -- not an environment of the host base, which every role would launch under; nothing was written -- run --init with --conda-base sandbox, or give an environment of the host base" ]]
+  same first
+  hinit AGENT_SANDBOX_CONDA_BASE=host -- roles
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--init: AGENT_SANDBOX_CONDA_BASE=host: the environment's prefix, $root/$PDIR/dev, is under agent-sandbox's conda root"* ]]
+  same first
+  # a path under the host's base, the flag naming agent-sandbox's
+  rm -rf "$df" "$PROJ/.asb"
+  hinit -- github --conda-base sandbox --env "$HP"
+  [ "$status" -eq 2 ]
+  [ "$output" = "agent-sandbox: --init: --conda-base sandbox: the environment's prefix, $HP, is under the host's conda base, $H/base/envs/ -- not an environment of the sandbox base, which every role would launch under; nothing was written -- run --init with --conda-base host, or give an environment of the sandbox base" ]
+  [ ! -e "$df" ] && [ ! -e "$PROJ/.asb" ]
+  # elsewhere, either base is the user's word: recorded
+  mkdir -p "$PROJ/envs/x/conda-meta"
+  hinit -- github --conda-base sandbox --env "$PROJ/envs/x"
+  [ "$status" -eq 0 ]
+  [ "$(bases "$PROJ/envs/x" sandbox)" = "1 1 0" ]
+  # a base line for another model's roles only has no say
+  printf '[conda:planner-*]\nbase = host\n' >>"$df"
+  hinit -- github --conda-base sandbox --env "$PROJ/envs/x"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already in [conda:gh-*]: base = sandbox"* ]]
+}
+
+@test "--conda-base against a base line of the user's in a later instance's own section, [conda:implementer-2]: refused as against implementer-1's, the counts given or the file's (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox" c
+  hinit -- roles implementer=2 --env "$RP"
+  [ "$status" -eq 0 ]
+  sed -i 's|^\[conda:implementer-2\].*|&\nbase = host|' "$df"
+  snap first
+  for c in implementer=2 ""; do
+    # shellcheck disable=SC2086 # the count, or none
+    hinit -- roles $c --conda-base sandbox
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"--init: --conda-base sandbox: .agent-sandbox has a base line that gives roles of model 'roles' the other conda base, "*"The line:"$'\n'"    line "*", in [conda:implementer-2]: base = host" ]]
+    same first
+  done
+}
+
+@test "a bare --env NAME where a later instance's own section, [conda:implementer-2], gives it another base than the rest: refused as two bases, the counts given or the file's (#432's refusal fixed in T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox" c
+  hinit -- roles implementer=2 --env "$RP"
+  [ "$status" -eq 0 ]
+  sed -i 's|^\[conda:implementer-2\].*|&\nbase = host|' "$df"
+  printf '[conda]\nbase = sandbox\n' >>"$df"
+  snap first
+  for c in implementer=2 ""; do
+    # shellcheck disable=SC2086 # the count, or none
+    hinit -- roles $c --env dev
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"--init: --env dev: .agent-sandbox gives the roles of model 'roles' two conda bases -- sandbox for planner-1 implementer-1 "*", host for implementer-2 -- "*"in [conda:implementer-2]: base = host"* ]]
+    [[ "$output" != *"conda base is"* ]]
+    same first
+  done
+}
+
+@test "a later instance's own base line in a section the run removes (implementer=1 over implementer-2) refuses nothing: neither as two bases, nor against a given base (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox" a
+  for a in "--env dev" "--conda-base sandbox"; do
+    rm -rf "$df" "$PROJ/.asb"
+    hinit -- roles implementer=2 --env "$RP"
+    [ "$status" -eq 0 ]
+    sed -i 's|^\[conda:implementer-2\].*|&\nbase = host|' "$df"
+    printf '[conda]\nbase = sandbox\n' >>"$df"
+    # shellcheck disable=SC2086 # the flag and its word
+    hinit -- roles implementer=1 $a
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [conda:implementer-2]"* ]]
+    run ! grep -q '^\[conda:implementer-2\]' "$df"
+  done
+}
+
+@test "--conda-base host where the host has no conda: the base agent-sandbox's micromamba is used under, sandbox, recorded, and said so; a base line that agrees, a comment after it, is no disagreement (T57)" {
+  sandbox_base
+  local df="$PROJ/.agent-sandbox"
+  mkdir -p "$ROOT/envs/$PDIR/dev/conda-meta"
+  init CONDA_LOG="$H/conda.log" -- github --conda-base host --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--init: the environment's conda base is sandbox (from --conda-base, but no conda on this host), recorded beside its prefix as 'base = sandbox': every launch takes it"* ]]
+  [ "$(grep -A1 "^prefix = $ROOT/envs/$PDIR/dev " "$df" | tail -1)" = "base = sandbox" ]
+  # the user's own line, agreeing, with a comment after it
+  printf '[conda]\nbase = sandbox   # mine\n' >>"$df"
+  snap first
+  init CONDA_LOG="$H/conda.log" -- github --conda-base sandbox
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already in [conda:gh-*]: base = sandbox"* ]]
+  same first
+}
+
+@test "a re-run without --conda-base, the variable unset or naming the file's base, leaves every base line as it is, and a bare name resolves under the file's base, not the default (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox"
+  mkdir -p "$HP/conda-meta"
+  # the host has conda, so host is the default; the file records sandbox
+  hinit -- roles --conda-base sandbox --env dev
+  [ "$status" -eq 0 ]
+  approve
+  snap first
+  hinit -- roles
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"conda base is"* && "$output" != *"base = "* ]]
+  same first
+  hinit AGENT_SANDBOX_CONDA_BASE=sandbox -- roles
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already in [conda:planner-*]: base = sandbox"* && "$output" != *"added to [conda"* ]]
+  same first
+  hinit -- roles --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"conda base is sandbox (from .agent-sandbox's [conda] base), recorded"* ]]
+  [[ "$output" != *"another environment"* && "$output" != *"added to [conda"* ]]
+  run ! grep -qF "$HP" "$df"
+  same first
+}
+
+@test "--conda-base with no environment, or with another word than host or sandbox: refused, exit 2, nothing written (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox"
+  hinit -- roles --conda-base sandbox
+  [ "$status" -eq 2 ]
+  [ "$output" = "agent-sandbox: --init: --conda-base sandbox: no environment for it to apply to -- give one with --env NAME or --shared-env NAME; nothing was written" ]
+  [ ! -e "$df" ] && [ ! -e "$PROJ/.asb" ]
+  # a file written without one: still none
+  hinit -- roles
+  [ "$status" -eq 0 ]
+  snap first
+  hinit -- roles --conda-base host
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--init: --conda-base host: no environment for it to apply to"* ]]
+  same first
+  hinit -- roles --conda-base Sandbox --env dev
+  [ "$status" -eq 2 ]
+  [ "$output" = "agent-sandbox: --init: --conda-base 'Sandbox': the base is host or sandbox" ]
+  hinit -- roles --env dev --conda-base
+  [ "$status" -eq 2 ]
+  [ "$output" = "agent-sandbox: --init: --conda-base needs a base: host or sandbox" ]
+  same first
+}
+
+@test "an environment not built yet: \"Next, yours:\" names the Implementers left without one, and the --init that clones it once the setup role has built it; the setup role's report ends with that step (T57)" {
+  two_bases
+  local df="$PROJ/.agent-sandbox"
+  hinit -- roles implementer=2 --conda-base host --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Next, yours:"*"--trust            the review, then the approval"$'\n'"  - the environment dev is not built yet, so implementer-1, implementer-2 have none: agent-sandbox --role setup claude builds it,"$'\n'"    then agent-sandbox --init roles again (no flags needed: the file has them) clones it for each"$'\n'* ]]
+  # shellcheck disable=SC2016 # the backticks are the purpose file's markdown
+  grep -qF 'ask the user
+to run `asb --init roles` again on the host, with no flags' "$PROJ/.asb/roles/setup.md"
+  # built: the re-run, with no flags, clones it, and the step is gone
+  mkdir -p "$HP/conda-meta"
+  hinit -- roles
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cloning conda env 'dev' into .asb/impl/2/.env (for implementer-2)"* && "$output" != *"is not built yet"* ]]
+  # one Implementer
+  rm -rf "$df" "$PROJ/.asb" "$HP"
+  hinit -- roles --conda-base host --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"  - the environment dev is not built yet, so implementer-1 has none: "*" clones it for it"$'\n'* ]]
+}
+
+@test "the no-flag re-run that clones an environment built since: by the conda of the base the file records, not the one install.sh's answer names (T57)" {
+  two_bases
+  rm -rf "$RP"
+  mkdir -p "$H/home/.config/agent-sandbox"
+  echo host >"$H/home/.config/agent-sandbox/conda"
+  hinit -- roles --conda-base sandbox --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no flags needed: the file has them"* ]]
+  # the setup role builds it, under agent-sandbox's root; then --init again, no flags
+  mkdir -p "$RP/conda-meta"
+  rm -f "$H/conda.log"
+  hinit -- roles
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"cloning conda env 'dev' into .asb/impl/1/.env (for implementer-1)"* ]]
+  [ "$(cat "$H/conda.log")" = "create -q -y -r $ROOT --clone $RP -p $PROJ/.asb/impl/1/.env" ]
 }
 
 @test "--shared-env on a file --init wrote without an environment: the shared lines completed, the own ones left commented out" {
