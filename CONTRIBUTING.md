@@ -59,7 +59,10 @@ Thank you. A few things make changes here easy to review.
   need to know about it. See `docs/profiles.md`.
 - **Commits**: one logical change each, an imperative subject, a body that says
   why and what was verified. If an AI agent authored the change, keep its
-  `Co-Authored-By` trailer and have a human review the message.
+  `Co-Authored-By` trailer and have a human review the message. A commit that
+  only moves code is listed in `.git-blame-ignore-revs`, which GitHub's blame
+  skips; for a local `git blame` to skip it too, run
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 - **Security issues**: please report them privately to the maintainer rather
   than in a public issue.
 
