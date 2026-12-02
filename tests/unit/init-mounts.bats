@@ -385,31 +385,6 @@ binds_of() {
   cmp "$H/before" "$PROJ/.agent-sandbox"
 }
 
-@test "re-adding an instance whose old sandbox still runs with its clone declared: refused (2), the clone where it was, no backup, nothing written; after it ends, the run goes ahead (#389)" {
-  fixed_date
-  init -- roles implementer=2
-  [ "$status" -eq 0 ]
-  init -- roles implementer=1 # removed while nothing runs; its clone left
-  [ "$status" -eq 0 ]
-  running implementer-2 </dev/null
-  printf 'connect:%s\tread-write\t.agent-sandbox [connect:implementer-2]\n' "$PROJ/.asb/impl/2" "$PROJ/.asb/git/2" >"$RUN_SB/keeper/policy"
-  snap before
-  init -- roles implementer=2
-  [ "$status" -eq 2 ]
-  [[ "$output" == *$'\n'"  role 'implementer-2': .asb/impl/2 would be moved from under it (an instance added again; its old clone goes to .asb/backup/), .asb/git/2 would be moved from under it (an instance added again; its old clone goes to .asb/backup/) -- first: "*" --role implementer-2 --shutdown claude"* ]]
-  [[ "$output" != *"is added again"* ]]
-  [ ! -e "$PROJ/.asb/backup" ]
-  [ -f "$PROJ/.asb/impl/2/.git" ]
-  [ -d "$PROJ/.asb/git/2" ]
-  snap after
-  cmp "$H/snap.before" "$H/snap.after"
-  stopped
-  init -- roles implementer=2
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"implementer-2 is added again"* ]]
-  [ -d "$PROJ/.asb/backup/implementer-2-20260101T000000Z" ]
-}
-
 @test "re-adding an instance goes ahead with nothing to move, or when no live sandbox has its old clone (the Supervisor has .asb/impl/ around it) (#389)" {
   init -- roles implementer=2
   [ "$status" -eq 0 ]

@@ -49,14 +49,15 @@ _as_config_dir	core	19	~/.config/agent-sandbox, 20+ callers; its 18-line header 
 _as_sha256_file	core	1	
 _as_sha256_str	core	2	
 _as_conda_home	core	7	AGENT_SANDBOX_HOME: proxy venv (net), tools env (install), conda (net), remote
-_as_inside_sandbox	core	10	17 callers
+_as_inside_sandbox	core	13	17 callers
 _as_pid1_bwrap	core	7	
 _as_maybe_inside	core	7	
 _as_has_terminal	core	4	
 _as_tilde	core	12	generic path display helper, 31 callers
 _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-(after _as_ro_pins_norm)	dotfile	4	the dotfile section's banner
+_as_query	core	85	the engine's answers to the package's queries (D1 of Stage 3a): conda, prefix (transitional: 5a), keeper-live
+(after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_agent	dotfile	16	a quiet parse returning _df_role and _df_agent; callers launch, roles, --check feed _as_agent_resolve; state: _df_*
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
 _as_dotfile_kv	dotfile	10	
@@ -293,76 +294,11 @@ _as_briefing_asking_notes	briefing	17	as _as_briefing_asking_resolve
 _as_asking_resolve	briefing	23	as _as_briefing_asking_resolve
 _as_briefing_files	briefing	40	every purpose file the dot-file can name; read by trust's digest (_as_trust_digest) and record
 (after _as_briefing_files)	init	4	the init section's banner
-_as_models_dir	init	20	its header comment is the --init banner (#225)
+_as_models_dir	init	21	its header comment is the --init banner (#225)
 _as_models_list	init	8	also used in agent_sandbox's --init usage message
-_as_init_envfile	init	131	reads .agent-sandbox text itself (awk over the model's regions), not via _as_dotfile_parse
-_as_init_envfile/_ief_norm	init	6	
-_as_init_envfile/_ief_ere	init	8	
-_as_init_envfile/_ief_names	init	7	
-_as_init_conda_base	init	61	holds one of the 12 copies of the _df_* local block (state: _df_*); calls _as_dotfile_parse/_apply_role and net's _as_conda_mode
-_as_init_cbase_other	init	23	the file's base lines a base given to --init disagrees with (T57); reads the text itself (awk), as _as_init_conda_base's listing does
-_as_init	init	10	the preamble: args, refused inside a sandbox
-_as_init:# A sandbox with the project read-write can make .agent-sandbox a link	init	15	refuse a symlinked dot-file; find the model's template
-_as_init:# A re-run with neither --env nor --shared-env takes the environment, and its kind, from	init	10	the environment from the file (#427)
-_as_init:# The template's text for this --init (#268)	init	17	own/shared tags; a cloning model needs the git top
-_as_init:# {envdir} (#389): the environment's directory in each clone	init	123	--env-dir: each instance's env directory, renames
-_as_init:# ---- the template's sections, and the roles they declare ----	init	92	parse the template: sections, roles, counts
-_as_init:# The environment's prefix, for {envpath}	init	77	resolve --env's prefix; uses net's conda helpers (_as_conda_mode, _as_sandbox_env_prefix)
-_as_init:# ---- rendering ----	init	2	defines _init_render
-_as_init:# The sections of the model's roles (an instance's, or the scoped common block's per	init	11	the file's existing headers (_init_hdrv/_init_hdrs/_init_has)
-_as_init:# A re-run with an environment of a file an --init of the model wrote without one	init	11	env line pairs (_init_envpairs)
-_as_init:# A numbered role's instances: with no region of the model's in the file	init	58	instances per numbered role on a re-run
-_as_init:# Models compose in one file (#267). The model's role patterns	init	53	role patterns; refuse an old unscoped common block
-_as_init:# Two models' role patterns must not overlap	init	28	overlap refusal; defines _init_norm/_init_key
-_as_init:# The sections a re-run with a count removes (rm_of, rezero)	init	5	defines _init_dropadd
-_as_init:# Walk the sections; a run of consecutive sections	init	167	render every section: new text, checks, clones, inboxes, prompts, removals
-_as_init:# --enable-gpu / --disable-gpu (_init_gpu	init	27	[gpu:PATTERN] mode lines for the model's roles
-_as_init:# Single roles are listed once even when their sections are several.	init	32	uniq instances; starts and one-file purpose files
-_as_init:# The environment's lines an --init of this model wrote commented out without an	init	78	which commented env lines to complete; refuse another prefix
-_as_init:# _init_drop < TEXT -- the file's TEXT without the sections	init	1	defines _init_drop only
-_as_init:# ---- what --init makes under .asb/ is static (#389) ----	init	97	every path to write checked up front (_init_static)
-_as_init:# ---- a running sandbox of this project is not broken by the run (#389) ----	init	5	_init_running reads every live sandbox's keeper records (keeper/binds, keeper/policy, _as_keeper_live); the walk over live sandboxes is keeper's
-_as_init:# The paths were checked above (_init_static); each write checks again	init	1	no-link writers _init_nolink/_init_put/_init_mkdir
-_as_init:# A clone left by an instance removed earlier, where a count adds the instance again	init	10	stale clones to .asb/backup/; the line before the next row (if edren) belongs to the next phase
-_as_init:printf '%s' "$edrentext" | _as_dotfile_write "$df"	init	89	write .agent-sandbox: env-dir renames, env completion, drops, new or appended sections (starts 1 line in: its if is line 16343)
-_as_init:# ---- purpose files, clones, environments, the declared paths, the index ----	init	51	purpose files, --serve prompts, starts, migration offer
-_as_init:# The files of the instances a re-run's count removes (rmfiles)	init	60	removed instances' files; also the clones and conda env clones (no comment marks that loop)
-_as_init:# Every path the written file declares under .asb/ must exist	init	30	declared .asb/ paths, inboxes, bin/ scripts, tests
-_as_init:# The coord index: a row per instance	init	47	COORDINATION.md rows added and removed
-_as_init:# .asb/ is the roles' working state, never the project's history	init	32	.asb/.gitignore; shared-env notes; an unbuilt env made empty
-_as_init:# --init never changes a section that exists	init	40	lines the model gained: --apply suggestions (_init_missing)
-_as_init:printf '\nNext, yours:\n'	init	25	the next steps
-_as_init/_init_ere	init	1	
-_as_init/_init_role_of	init	11	
-_as_init/_init_render	init	60	
-_as_init/_init_hdrv	init	10	re-reads a header as _as_dotfile_parse does; a dotfile helper could serve both
-_as_init/_init_hdrs	init	8	
-_as_init/_init_has	init	6	
-_as_init/_init_envpairs	init	30	
-_as_init/_init_own	init	8	
-_as_init/_init_scoped	init	19	
-_as_init/_init_oldblocks	init	55	awk that re-implements the parser's line normalisation (as _init_missing)
-_as_init/_init_norm	init	5	as the parser reads a line (dotfile rule, copied)
-_as_init/_init_key	init	4	a line's key, as the parser reads it (dotfile rule, copied)
-_as_init/_init_dropadd	init	10	
-_as_init/_init_drop	init	72	
-_as_init/_init_static	init	33	
-_as_init/_init_sum	init	23	
-_as_init/_init_targets	init	34	
-_as_init/_init_fate	init	26	
-_as_init/_init_gone	init	8	
-_as_init/_init_change	init	100	holds a third-level nested _init_sim (not in functions.tsv)
-_as_init/_init_running	init	101	reads keeper/binds, keeper/policy, project of every live sandbox (_as_keeper_live, _as_state_dir); state: the keeper's record files
-_as_init/_init_nolink	init	16	
-_as_init/_init_put	init	22	
-_as_init/_init_mkdir	init	4	
-_as_init/_init_kind	init	25	
-_as_init/_init_stale_clone	init	64	
-_as_init/_init_purpose	init	66	
-_as_init/_init_unpurpose	init	32	
-_as_init/_init_missing	init	39	
-_as_init/_init_q	init	1	
-(after _as_init)	roles	4	the roles section's banner
+_as_init_conda_base	init	62	transitional (5a): the Python --init asks it (_as_query conda-base); its one parse of the file is net's and dotfile's
+_as_init_py	init	19	the hand-over to the package (#504 Stage 3a): agent_sandbox/init/ is --init
+(after _as_init_py)	roles	4	the roles section's banner
 _as_role_name_ok	roles	5	the role-name rule; 11 callers (roles, serve, remote, trust)
 _as_role_delete	roles	29	
 _as_role_status	roles	82	

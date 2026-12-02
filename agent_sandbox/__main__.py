@@ -26,7 +26,27 @@ def _package():
     return pkg
 
 
+def _interrupted():
+    """A verb the user interrupted (Ctrl-C) ends as the engine did: by the signal, with
+    nothing said -- not with Python's traceback."""
+    import os
+    import signal
+
+    sys.stderr.flush()
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    os.kill(os.getpid(), signal.SIGINT)
+
+
 def main(argv):
+    # `init ARGS...`: --init, handed over by the engine (_as_init_py); its words are its own
+    if argv[:1] == ["init"]:
+        import importlib
+
+        verb = importlib.import_module(_package().__name__ + ".init").main
+        try:
+            return verb(argv[1:])
+        except KeyboardInterrupt:
+            _interrupted()
     if argv != ["self-check"]:
         sys.stderr.write("usage: python3 -I agent_sandbox/__main__.py self-check\n")
         return 2

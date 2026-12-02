@@ -33,16 +33,6 @@ sandbox_base() {
   cp "$H/bin/conda-stub" "$mm/micromamba"
 }
 
-# a date that says one time, for a backup's name
-fixed_date() {
-  cat >"$H/bin/date" <<'STUB'
-#!/usr/bin/env bash
-[[ "$*" == "-u +%Y%m%dT%H%M%SZ" ]] && { echo 20260101T000000Z; exit 0; }
-exec /usr/bin/date "$@"
-STUB
-  chmod +x "$H/bin/date"
-}
-
 # tree_of DIR -- every path under DIR but .git/, with a link's target and a file's hash: two
 # runs compare equal when nothing under DIR was written.
 tree_of() {

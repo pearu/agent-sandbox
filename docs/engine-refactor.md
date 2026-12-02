@@ -81,7 +81,8 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 1 | the bootstrap of asb's own Python environment, all of the engine's Python moved to it | 23,261 | 85 | 0 | 572 / 911 / 904 | 401 / 701 / 704 | 258 / 338 / 341 | 3 / 13 / 13 | 2,107 tests, 249 s |
 | 2a | the bash regrouped in place, a section per module | 23,584 | 85 | 0 | 577 / 922 / 923 | not measured: no command changes | 258 / 340 / 341 | 3 / 13 / 13 | 2,150 tests, 260 s |
 | 2b | the package's plumbing: pytest, its coverage, the boundary check | 23,584 | 85 | 0 | as 2a: the engine is untouched | not measured: no command changes | as 2a | as 2a | 2,154 tests, 255 s |
-| 3a-3d | the verbs off the launch path: `--init`, remote, install, roles | | | | | | | | |
+| 3a | `--init` in Python (`agent_sandbox/init/`), the engine call, the no-link file I/O in `core` | 21,149 | 3,539 | 110 | 566 / 912 / 911 | not measured: a launch runs no `--init` | 257 / 338 / 338 | 3 / 13 / 13 | 2,144 tests, 207 s |
+| 3b-3d | the verbs off the launch path: remote, install, roles | | | | | | | | |
 | 4 | the project's file: dotfile, profile, trust, the links' record | | | | | | | | |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
 | 6 | what runs processes: measured, then decided | | | | | | | | |
@@ -154,6 +155,29 @@ not in the columns. The bridge, the Python message function and the verb dispatc
 section 4 of the plan put in Stage 2, come with their first callers: the message function
 and the dispatch in Stage 3a, the bridge in Stage 4.
 
+Stage 3a moved the first verb, `--init`, to the package (its 2,653 lines of bash to 124, of
+them 61 transitional; 3,088 of Python, about 1.2 to 1 against the plan's 0.4 to 0.5,
+ruled to stay a faithful port, with a restructuring of its own to follow): `agent_sandbox/init/`, whose
+`go()` is the run, a call per phase in the engine's old order (the template, the
+environment, the plan of changes, the checks before any write, the writes, the report),
+with the no-link file I/O in `core` (`core/files.py`), which every feature that writes in
+a project will need. The engine keeps the flag parse and its refusals (cli) and hands the
+flags over as explicit arguments (`_as_init_py`). **What a bash module still owns, the
+Python asks the engine:** `ENGINE __query INVOKED NAME ARG...` (core.Engine), answered by
+`_as_query` in the engine's core, refused inside a sandbox, in no usage text. Each of its
+arms is a call of the function that owns the rule and nothing more, its answer fields on
+stdout ended by NULs, the function's own messages on stderr, stdin the caller's (the review
+asks on the user's terminal); each is marked with the stage that removes it: `conda`,
+`conda-base` (`_as_init_conda_base`, kept in bash behind it), `conda-names`, `prefix` and
+`editable` 5a; `apply`, `review` and `trusted` 4; `models` (cli's list) and `keeper-live`
+stay. The Python reads the keepers' records itself (`keeper/binds`, `keeper/policy`,
+`project`, as `_as_keeper_binds` and `_as_keeper_policy` write them) and asks only whether
+a keeper runs. Messages and files are byte for byte the engine's, with one difference,
+ruled: bash's own error for a missing `keeper/policy` is not said. The oracle (below)
+proved it on every `--init` of the unit suites. The tests that pinned the mechanism (a
+`date` stub for a backup's stamp, a wrapper of `_as_dotfile_read`) are pytest tests of the
+same behaviour now, the clock injected and the read hooked (`tests/python/`).
+
 **Two things the program keeps true.** The version has one source, `VERSION`: the
 engine's `--version`, the package's `__version__` and the installed copy's read the file
 beside them, and no code holds the release as a literal. `install.sh` installs from one
@@ -192,6 +216,8 @@ scripts/shellcheck-ceiling.py          # the engine's shellcheck ceiling (transi
 scripts/launch-probe.sh                # the engine's own launch, per preset, here
 scripts/launch-probe.sh --whole        # the whole launch, on the test account
 
+scripts/oracle/oracle.sh OLD NEW VERB OUT [BATS...]  # a verb's every run, OLD's engine against NEW's
+
 scripts/coverage.sh engine             # kcov over the unit and integration suites, merged
 scripts/func-coverage.py coverage-out FUNC...                # its coverage, per function
 scripts/func-coverage.py --compare BEFORE AFTER FUNC...      # the gate: two such outputs
@@ -209,3 +235,21 @@ runs kcov with the basic parser (`COVERAGE_KCOV_PARSER=kcov` gives the default o
 leaves the engine's heredoc bodies (742 lines, never run) out of the merged report, as
 `func-coverage.py` leaves them out of its counts. A function whose code kcov counts no
 line of is `blind`, and `--compare` fails it.
+
+## The oracle
+
+A verb that moves to Python must say and write what the engine did, byte for byte. The
+tests assert on parts; `scripts/oracle/oracle.sh OLD NEW VERB OUT` compares the whole. It
+runs NEW's bats files (default: the unit init suites) with an engine of its own: any call
+without VERB runs NEW's engine; a run of VERB in a test's harness runs twice on the same
+state, OLD's engine first, then the harness restored from a snapshot (`rsync`, content
+checked, in place) and NEW's, whose result the test gets. It compares the status, stdout,
+stderr and the harness's tree after each (every path's kind, mode, content and link
+target, and whether a file there before was written in place or replaced), and exits 1 on
+a difference, naming it (OUT/verdict). Its exceptions, applied to both runs alike: the
+engines' own directories; a backup's time stamp; a temporary file's name; a git
+directory's index and the times in its logs; bash's own diagnostic's line number; and the
+one ruled difference of Stage 3a. It is run by hand at a verb's move (OLD the base, NEW the
+branch) and at a later change to moved code (OLD the code before it), not in CI: after the
+move the old code is gone from the tree. A test that reads the engine's own text
+(`$(dirname "$ENGINE")/agent-sandbox`) cannot pass under it, and runs no verb.

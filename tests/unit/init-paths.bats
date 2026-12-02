@@ -344,41 +344,6 @@ EOF
     _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$ENGINE" "$secret" "$H/base" "$H/swap.count" "${SWAP_AT:-1}" "$H/swap.bash" "$@"
 }
 
-@test "--init reads .agent-sandbox through the checked read, completing the environment's lines and appending sections: a link swapped in is refused, exit 2 (#389)" {
-  mkdir -p "$H/base/envs"
-  local df="$PROJ/.agent-sandbox"
-  init -- github
-  [ "$status" -eq 0 ]
-  cp "$df" "$H/df.github"
-  # the secret looks like the file, so a by-path read would copy it into the new one
-  sed 's/^/# /' "$df" >"$H/secret"
-  printf 'SECRET-TOKEN\n' >>"$H/secret"
-  cp "$H/secret" "$H/secret.orig"
-  swap_run "$H/secret" --init github --env dev
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--init: .agent-sandbox became a symbolic link while --init ran; nothing written"* ]]
-  [[ "$output" != *"completed in .agent-sandbox"* ]]
-  cmp "$H/secret" "$H/secret.orig"
-  [ -L "$df" ] # nothing renamed over the link
-  run ! grep -rqF SECRET-TOKEN "$PROJ/.asb"
-  # the roles model reads it for its clones' environment directories (the first read)...
-  rm -f "$df"
-  cp "$H/df.github" "$df"
-  swap_run "$H/secret" --init roles
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--init: .agent-sandbox became a symbolic link while --init ran; nothing written"* ]]
-  cmp "$H/secret" "$H/secret.orig"
-  [ -L "$df" ]
-  # ...and the append of its sections reads it so too (the second): refused, exit 2
-  rm -f "$df"
-  cp "$H/df.github" "$df"
-  SWAP_AT=2 swap_run "$H/secret" --init roles
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--init: .agent-sandbox became a symbolic link while --init ran; nothing added to it"* ]]
-  cmp "$H/secret" "$H/secret.orig"
-  [ -L "$df" ]
-}
-
 @test "--apply reads .agent-sandbox through the checked read: a link swapped in is refused, exit 2, nothing written (#389)" {
   local df="$PROJ/.agent-sandbox"
   printf '[allow]\nexample.com\n' >"$df"

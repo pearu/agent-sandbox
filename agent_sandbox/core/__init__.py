@@ -1,0 +1,155 @@
+"""What every module of the package calls (the engine's `core` section): the message, the
+paths, the state directory, a file's hash, and the call into the engine for what a bash
+module still owns.
+
+Text is bytes on the way out: a path may hold any byte, so it is read with
+surrogateescape and written back as the same bytes, never as an escape."""
+
+import hashlib
+import os
+import subprocess
+import sys
+
+ENC = "utf-8"
+ERRS = "surrogateescape"
+
+
+class Refused(Exception):
+    """A refusal, its messages said by whoever catches it, and the status the verb exits
+    with: nothing past it is done."""
+
+    def __init__(self, status, *messages):
+        super().__init__(status)
+        self.status, self.messages = status, messages
+
+
+def write(stream, text):
+    """TEXT, as the bytes it was read from, to STREAM (sys.stderr or sys.stdout), flushed:
+    a child the caller starts next writes after it, as in the engine."""
+    stream.flush()
+    stream.buffer.write(text.encode(ENC, ERRS))
+    stream.buffer.flush()
+
+
+def say(text):
+    """TEXT to stderr as it is: the lines --init prints beside its messages."""
+    write(sys.stderr, text)
+
+
+def msg(text):
+    """`agent-sandbox: TEXT` on stderr, as the engine's _as_msg prints it outside the
+    review's capture."""
+    say("agent-sandbox: %s\n" % text)
+
+
+def tilde(path, home):
+    """PATH with HOME written `~`, for a reader (_as_tilde)."""
+    if path == home:
+        return "~"
+    if path.startswith(home + "/"):
+        return "~" + path[len(home):]
+    return path
+
+
+def sha256_file(path):
+    """The SHA-256 of the file at PATH, in hex; "" when it cannot be read."""
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 16), b""):
+                h.update(chunk)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
+def sha256_text(text):
+    return hashlib.sha256(text.encode(ENC, ERRS)).hexdigest()
+
+
+def state_dir(env):
+    """The engine's per-user state directory (_as_state_dir)."""
+    return (env.get("XDG_STATE_HOME") or env.get("HOME", "") + "/.local/state") + "/agent-sandbox"
+
+
+def path_slug(path, env=os.environ):
+    """A directory name for PATH in the state directory (_as_path_slug): each character but
+    a letter, a digit or `-` made a `-` -- each byte of one, in a locale that is not UTF-8,
+    as the shell's pattern has it -- and a long one cut, with its hash."""
+    units = path if _utf8_locale(env) else path.encode(ENC, ERRS).decode("latin-1")
+    conv = "".join(c if c.isascii() and (c.isalnum() or c == "-") else "-" for c in units)
+    if len(conv) <= 200:
+        return conv
+    return "%s-%s" % (conv[:200], sha256_text(path)[:16])
+
+
+_BACKSLASHED = set(" \t\n'\"\\|&;()<>!{}*[]?^$`,")
+
+
+def _utf8_locale(env):
+    for k in ("LC_ALL", "LC_CTYPE", "LANG"):
+        v = env.get(k)
+        if v:
+            return v.lower().replace("-", "").endswith("utf8")
+    return False
+
+
+def shell_quote(word, env=os.environ):
+    """WORD quoted as bash's `printf %q` quotes it: '' when empty; $'...' with escapes when
+    it holds a character the locale cannot print; else a backslash before each character
+    special to the shell (and before a leading `~` or `#`)."""
+    if word == "":
+        return "''"
+    utf8 = _utf8_locale(env)
+
+    def printable(c):
+        if utf8 and not ("\udc80" <= c <= "\udcff"):
+            return c.isprintable() or c == " "
+        return " " <= c <= "~"
+
+    if not all(printable(c) for c in word):
+        out = []
+        named = {"\a": "\\a", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t",
+                 "\v": "\\v", "\\": "\\\\", "'": "\\'", "\x1b": "\\E"}
+        for c in word:
+            if c in named:
+                out.append(named[c])
+            elif printable(c):
+                out.append(c)
+            else:
+                for b in c.encode(ENC, ERRS):
+                    out.append("\\%03o" % b)
+        return "$'" + "".join(out) + "'"
+    out = []
+    for i, c in enumerate(word):
+        if c in _BACKSLASHED or (i == 0 and c in "~#"):
+            out.append("\\" + c)
+        else:
+            out.append(c)
+    return "".join(out)
+
+
+class Engine:
+    """The call back into the engine (D1, #504): a question a bash module still owns,
+    asked of the engine by its internal verb, `ENGINE __query INVOKED NAME ARG...`. The
+    engine answers with fields on stdout, each ended by a NUL, and says its module's own
+    messages on stderr, as when bash called the function; the status is the function's.
+    stdin is inherited, so a question that asks the user (the review) asks on this
+    terminal."""
+
+    def __init__(self, path, invoked, env=None):
+        self.path, self.invoked, self.env = path, invoked, env
+        self.asked = []
+
+    def ask(self, name, *args, env=None, quiet=False):
+        """(status, fields) of the query NAME with ARGS; ENV adds to the environment; QUIET:
+        its messages not said (the engine's `2>/dev/null`)."""
+        sys.stdout.flush()
+        sys.stderr.flush()
+        full = dict(self.env if self.env is not None else os.environ)
+        full.update(env or {})
+        self.asked.append(name)
+        p = subprocess.run([self.path, "__query", self.invoked, name, *args], stdout=subprocess.PIPE, env=full,
+                           stderr=subprocess.DEVNULL if quiet else None)
+        fields = p.stdout.decode(ENC, ERRS).split("\0")
+        return p.returncode, fields[:-1] if fields and fields[-1] == "" else fields

@@ -1264,6 +1264,18 @@ names are gone; there are no aliases for removed names before 1.0.
   runs and the engine's. A test fails when a feature module of the package imports
   another's, or `core` or the data types import a feature.
 
+- **`asb --init` runs in Python (#504, Stage 3a).** The engine parses `--init`'s flags as
+  before and hands them to the `agent_sandbox` package, whose `init` modules do the rest: the
+  template, the environment, the plan of changes, the checks before any write, the writes
+  and what is left to you. Nothing you see changes: every message, its order and every file
+  it writes are as before (`scripts/oracle/` compared every `--init` the tests run with the
+  engine's before, whole), but for one line: bash's own error for a running sandbox's
+  missing `keeper/policy` record (`agent-sandbox: line N: ...: No such file or
+  directory`), which is not said any more. A rule another module still owns in bash (the
+  conda base, a prefix's length, `--apply` and the review, whether a keeper runs) is asked
+  of the engine, through an internal verb a sandbox refuses. A first `--init roles` takes
+  about 60 ms where it took about a second.
+
 - **A message that asks for no work wakes nobody, and a quiet wake says what it was.**
   In a round, the Supervisor woke for a `done N` that only said "noted", one that
   recorded your answer, and a role's progress note in the middle of its turn, and each

@@ -1,0 +1,212 @@
+"""Safe I/O on a path a sandbox can write (#389): no symbolic link followed, the inode
+checked. asb runs on the host, in a project a role may have read-write, where a role can
+replace a path with a link (to a secret, to a directory outside) between a check and a
+write. So:
+
+- first_link(ROOT, REL): the first component of ROOT/REL that is a link, checked again
+  before each write;
+- put(PATH, DATA): written to a temporary file beside PATH and renamed into place, which
+  replaces a link planted since, never follows it; the same text renames nothing (a
+  running sandbox's single-file mount on PATH holds);
+- read_checked(F) and write_checked(F, TEXT): a file read and written through a
+  descriptor shown to be F itself (the engine's _as_dotfile_read and _as_dotfile_write);
+  an existing file is written in place, same inode, so a bind of it holds.
+
+A failure is said as the engine says it (its own words, or the tool's: mkdir, mv,
+mktemp, in the C locale's quoting) and raised as core.Refused(1)."""
+
+import errno
+import os
+import random
+import string
+import subprocess
+
+from . import ERRS, ENC, Refused, msg, say, shell_quote
+
+
+def _temp(d, prefix, n=6, mode=0o666):
+    """A new file in D named PREFIX and N random characters, created with MODE, which the
+    umask narrows: a file renamed into place gets the umask's mode, as a new file the
+    shell writes does; a private temporary asks 0o600 (mktemp's)."""
+    for _ in range(100):
+        p = os.path.join(d, prefix + "".join(random.choice(string.ascii_letters + string.digits) for _ in range(n)))
+        try:
+            return os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), p
+        except FileExistsError:
+            continue
+    raise OSError(errno.EEXIST, "File exists")
+
+
+def first_link(root, rel):
+    """The first component of ROOT/REL, as REL's prefix, that is a symbolic link; None."""
+    rel = rel.rstrip("/") or rel
+    p, rest = root, rel
+    while rest:
+        part, _, rest = rest.partition("/")
+        p += "/" + part
+        if os.path.islink(p):
+            return p[len(root) + 1:]
+    return None
+
+
+# DEPRECATED (the user's ruling, T65): the restructuring of init replaces each use of this
+# with `os.makedirs(path, exist_ok=True)` and lets the standard exception (OSError)
+# propagate to one handler at the entry point, not a coreutils-style message per call;
+# its tests then expect that exception, and no `mkdir:` line. Until then it says mkdir's
+# message, as the engine's `mkdir -p` did, and the output stays the engine's.
+def deprecated_mkdir_p(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError as e:
+        say("mkdir: cannot create directory '%s': %s\n" % (getattr(e, "filename", None) or path, os.strerror(e.errno)))
+        raise Refused(1)
+
+
+def put(path, data):
+    """PATH with DATA (str), through a temporary file beside it renamed into place; the
+    same text writes nothing. Its directory is made."""
+    d = os.path.dirname(path)
+    deprecated_mkdir_p(d)
+    try:
+        fd, t = _temp(d, ".asb-init.")
+    except OSError as e:
+        say("mktemp: failed to create file via template '%s/.asb-init.XXXXXX': %s\n" % (d, os.strerror(e.errno)))
+        raise Refused(1)
+    raw = data.encode(ENC, ERRS)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(raw)
+    if os.path.isfile(path) and not os.path.islink(path):
+        try:
+            with open(path, "rb") as fh:
+                if fh.read() == raw:
+                    os.unlink(t)
+                    return
+        except OSError:
+            pass
+    try:
+        os.rename(t, path)
+    except OSError as e:
+        say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))
+        os.unlink(t)
+        raise Refused(1)
+
+
+def read_checked(f):
+    """F's text, read through a descriptor shown to be F itself; None when F is a link
+    or became one between the check and the open (its target is never read)."""
+    if os.path.islink(f):
+        return None
+    try:
+        fd = os.open(f, os.O_RDONLY)
+    except OSError:
+        return None
+    try:
+        a, b = os.fstat(fd), os.lstat(f)
+        if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino) or os.path.islink(f):
+            return None
+        with os.fdopen(os.dup(fd), "rb") as fh:
+            return fh.read().decode(ENC, ERRS)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def write_checked(f, text, environ=os.environ):
+    """F's new text; on failure said, Refused(1). An existing regular file is written in
+    place through a descriptor shown to be F (a reader at that moment may see the new
+    text with a tail of the old); its mode stays. A new file is written beside it and
+    renamed into place."""
+    raw = text.encode(ENC, ERRS)
+    if os.path.isfile(f) and not os.path.islink(f):
+        return _in_place(f, raw, environ)
+    d = os.path.dirname(f)
+    try:
+        fd, t = _temp(d, ".agent-sandbox.")
+    except OSError as e:
+        say("mktemp: failed to create file via template '%s/.agent-sandbox.XXXXXX': %s\n" % (d, os.strerror(e.errno)))
+        msg("%s could not be written: no temporary file beside it; nothing was written" % f)
+        raise Refused(1)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(raw)
+        if os.path.isdir(f) and not os.path.islink(f):
+            say("mv: cannot overwrite directory '%s' with non-directory '%s'\n" % (f, t))
+            raise OSError(errno.EISDIR, "")
+        os.rename(t, f)
+    except OSError:
+        if os.path.lexists(t):
+            os.unlink(t)
+        msg("%s could not be written; nothing was written" % f)
+        raise Refused(1)
+
+
+def _in_place(f, raw, environ):
+    if not os.access(f, os.W_OK):
+        msg("%s could not be written: it is not writable (mode %o); nothing was written" % (f, os.stat(f).st_mode & 0o7777))
+        raise Refused(1)
+    try:
+        tfd, t = _temp(environ.get("TMPDIR") or "/tmp", "tmp.", 10, 0o600)
+    except OSError:
+        msg("%s could not be written: no temporary file for its new text; nothing was written" % f)
+        raise Refused(1)
+    with os.fdopen(tfd, "wb") as fh:
+        fh.write(raw)
+    try:
+        fd = os.open(f, os.O_RDONLY)
+    except OSError:
+        os.unlink(t)
+        msg("%s could not be written; nothing was written" % f)
+        raise Refused(1)
+    try:
+        a = os.fstat(fd)
+        try:
+            b = os.lstat(f)
+            same = (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino) and not os.path.islink(f)
+        except OSError:
+            same = False
+        if not same:
+            os.unlink(t)
+            msg("%s became a symbolic link or another file while it was written; nothing was written" % f)
+            raise Refused(1)
+        try:
+            # the same file, opened for writing through its descriptor's /proc name: never
+            # through F's path, which may lead elsewhere by now
+            wfd = os.open("/proc/self/fd/%d" % fd, os.O_WRONLY)
+            try:
+                # all of it: a write may take fewer bytes than given and say no error (a
+                # full disk, the first time), as the engine's dd did not let pass
+                view = memoryview(raw)
+                while view:
+                    n = os.write(wfd, view)
+                    if not n:
+                        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+                    view = view[n:]
+                os.ftruncate(wfd, len(raw))
+            finally:
+                os.close(wfd)
+        except OSError:
+            msg("%s could not be written in full, and may be half-written now. The text it was to have is kept in %s: put it in place with  cat %s >%s  (or restore the file), then review it with --trust" % (
+                f, t, shell_quote(t, environ), shell_quote(f, environ)))
+            raise Refused(1)
+        links = os.fstat(fd).st_nlink
+        os.unlink(t)
+        if links > 1:
+            msg(_link_note(f, links, environ))
+    finally:
+        os.close(fd)
+
+
+def _link_note(f, n, environ):
+    """The warning for a file written in place that has other names (a hard link): they
+    show the new text too, and whoever can write one can change it (#389)."""
+    out = ("warning — %s has %d other name(s) (a hard link): written in place, each shows the new text too, and "
+           "anyone who can write one of them can change this file. asb cannot tell where they are") % (f, n - 1)
+    try:
+        m = subprocess.run(["stat", "-c", "%m", "--", f], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environ)
+        m = m.stdout.decode(ENC, ERRS).rstrip("\n")
+    except OSError:
+        m = ""
+    if m:
+        return out + "; this lists them: find %s -xdev -samefile %s 2>/dev/null" % (shell_quote(m, environ), shell_quote(f, environ))
+    return out + " (the mount point of its filesystem, where a search for them would start, could not be read)"
