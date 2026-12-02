@@ -33,8 +33,11 @@ def from_file(run):
     df, mb = run.df, T.basename(run.model)
     if not os.path.isfile(df) or os.path.islink(df):
         return
-    with open(df, "rb") as fh:
-        raw = fh.read().decode(core.ENC, core.ERRS)
+    try:
+        raw = core.read_text(df)
+    except OSError as e:  # the engine's awk said so, and the run went on with nothing read
+        core.say("awk: fatal: cannot open file `%s' for reading: %s\n" % (df, os.strerror(e.errno)))
+        return
     region, on = [], False
     for no, line in enumerate(T.lines(raw), 1):
         if line.endswith("\r"):
@@ -152,7 +155,7 @@ def _names(run, names):
 def _is(run, value, p, hb, under):
     """Does --env VALUE name the prefix P (a path, or a name under either base)?"""
     if "/" in value:
-        return os.path.normpath(os.path.join(run.cwd, value)) == p
+        return T.realpath_s(run.cwd, value) == p
     return bool(hb and hb + "/envs/" + value == p) or under.get(value) == p
 
 
@@ -335,8 +338,10 @@ def conda_base(run):
             cof = True
         elif h.startswith("[conda:"):
             cglobs.append(h[7:].replace("{n}", "1"))
-    with open(run.df, "rb") as fh:
-        dflines = T.lines(fh.read().decode(core.ENC, core.ERRS))
+    try:
+        dflines, unread = T.lines(core.read_text(run.df)), None
+    except OSError as e:  # each of the engine's sed reads said so, and found nothing
+        dflines, unread = [], os.strerror(e.errno)
     for rn in tpl.roles:
         if tpl.count[rn] <= 0:
             continue
@@ -345,6 +350,8 @@ def conda_base(run):
             continue
         run.call.append(ci)
         if tpl.kind[rn] == "multi":
+            if unread:
+                core.say("sed: can't read %s: %s\n" % (run.df, unread))
             pat = re.compile(r"^%s*\[%s*conda%s*:%s*(%s-[0-9][0-9]*)%s*\]" % (T.S, T.S, T.S, T.S, re.escape(rn), T.S))
             found = T.collated([m.group(1) for m in map(pat.match, dflines) if m], unique=True)
             for cn in found:
@@ -410,6 +417,8 @@ def section_lines(df, key):
             continue
         if x.startswith("[") and x.endswith("]"):
             s = re.sub("[ \t]", "", x)[1:-1]
+            if s.startswith("conda:"):
+                T.no_extglob(s[6:], ".agent-sandbox, line %d, section [%s]" % (no, s))
             continue
         if (s == "conda" or s.startswith("conda:")) and re.match(r"^%s[ \t]*=" % key, x):
             v = re.sub(r"^%s[ \t]*=[ \t]*" % key, "", x)
@@ -428,7 +437,7 @@ def prefix(run):
     run.envpath, run.base = "", "/"
     if env and "{envpath}" in run.tpl.text:
         if "/" in env:
-            run.envpath = os.path.normpath(os.path.join(run.cwd, env))
+            run.envpath = T.realpath_s(run.cwd, env)
         else:
             run.base, run.envpath = run.hbase, run.hbase + "/envs/" + env
             if run.mode == "sandbox":

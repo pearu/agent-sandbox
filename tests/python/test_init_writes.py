@@ -72,8 +72,8 @@ def test_a_migration_copy_is_not_removed_through_a_link(hs, monkeypatch):
     def unwrite(self, f):  # the link planted once the purpose file is gone, before its copy
         realrm = purpose._rm
 
-        def rm(path):
-            realrm(path)
+        def rm(path, *a, **kw):
+            realrm(path, *a, **kw)
             if "d" not in out:
                 out["d"] = planted(hs, ".asb/migrate")
         purpose._rm = rm

@@ -31,9 +31,14 @@ class Purpose:
         self._sums = {}
 
     def text(self, t):
-        """The text written from T's source (_init_purpose's rendering)."""
-        with open(t.src, encoding=core.ENC, errors=core.ERRS) as fh:
-            raw = fh.read()
+        """The text written from T's source (_init_purpose's rendering). A source that
+        cannot be read ends the run at 1, as the engine's sed did under errexit (the file
+        at its path kept)."""
+        try:
+            raw = core.read_text(t.src)
+        except OSError as e:
+            core.say("sed: can't read %s: %s\n" % (t.src, os.strerror(e.errno)))
+            raise core.Refused(1)
         src = "".join(template.own_shared(T.lines(raw), self.run.tpl.keep, self.run.tpl.drop))
         return self.run.render.file(src, t.inst, t.n, t.handle)
 
@@ -46,13 +51,13 @@ class Purpose:
         """The hash .asb/init.sums records for REL (its last line naming it), or ""."""
         out = ""
         try:
-            with open(self.run.proj + "/.asb/init.sums", encoding=core.ENC, errors=core.ERRS) as fh:
-                for line in fh:
-                    f = line.split()
-                    if len(f) >= 2 and f[1] == rel:
-                        out = f[0]
+            lns = T.lines(core.read_text(self.run.proj + "/.asb/init.sums"))
         except OSError:
-            pass
+            return out
+        for line in lns:  # awk '$2 == p { s = $1 } END { print s }'
+            f = T.awk_fields(line)
+            if len(f) >= 2 and f[1] == rel:
+                out = f[0]
         return out
 
     def collect(self):
@@ -133,10 +138,7 @@ class Purpose:
             core.msg("wrote " + rel)
         if t.addenda:
             w.nolink(mig)
-            try:
-                os.unlink(proj + "/" + mig)
-            except FileNotFoundError:
-                pass
+            _rm(proj + "/" + mig, fatal=False)
         w.nolink(".asb/init.sums")
         # its record replaced where it is, else appended: a record that did not change
         # leaves the file's text as it was, and put() then writes nothing (#389)
@@ -144,8 +146,7 @@ class Purpose:
 
     def sums_lines(self):
         try:
-            with open(self.run.proj + "/.asb/init.sums", encoding=core.ENC, errors=core.ERRS) as fh:
-                return T.lines(fh.read())
+            return T.lines(core.read_text(self.run.proj + "/.asb/init.sums"))
         except FileNotFoundError:
             return None
 
@@ -179,12 +180,12 @@ class Purpose:
             mig = ".asb/migrate/" + os.path.basename(f.rel)
             w.nolink(mig)
             if os.path.lexists(proj + "/" + mig):
-                _rm(proj + "/" + mig)
+                _rm(proj + "/" + mig, fatal=False)
         lns = self.sums_lines()
         if lns is None:
             return
         w.nolink(".asb/init.sums")
-        w.put(".asb/init.sums", "".join(x + "\n" for x in lns if (x.split() + ["", ""])[1] != f.rel))
+        w.put(".asb/init.sums", sums_drop(lns, f.rel))
 
     def offer(self):
         """The migration offer (#353): the steps, once, for every purpose file kept."""
@@ -211,7 +212,7 @@ def sums_put(lns, rel, s):
         return "%s  %s\n" % (s, rel)
     out, done = [], False
     for line in lns:
-        f = line.split()
+        f = T.awk_fields(line)
         if len(f) >= 2 and f[1] == rel:
             if not done:
                 out.append("%s  %s" % (s, rel))
@@ -223,12 +224,20 @@ def sums_put(lns, rel, s):
     return "".join(x + "\n" for x in out)
 
 
-def _rm(path):
-    """`rm -f PATH`, said as rm says a failure."""
+def sums_drop(lns, rel):
+    """.asb/init.sums's text without REL's records (the engine's `awk '$2 != p'`)."""
+    return "".join(x + "\n" for x in lns if (T.awk_fields(x) + ["", ""])[1] != rel)
+
+
+def _rm(path, fatal=True):
+    """`rm -f PATH`, said as rm says a failure; FATAL: the run stops there (the engine's
+    `rm -f ... || return 1`), else it goes on (a migration copy's, whose `rm -f` the engine
+    did not check)."""
     try:
         os.unlink(path)
     except FileNotFoundError:
         pass
     except OSError as e:
         core.say("rm: cannot remove '%s': %s\n" % (path, os.strerror(e.errno)))
-        raise core.Refused(1)
+        if fatal:
+            raise core.Refused(1)

@@ -31,8 +31,12 @@ def read_file(run):
     run.existing, run.regtxt, run.sufs, run.marks = [], "", [], []
     if not os.path.isfile(run.df):
         return
-    with open(run.df, "rb") as fh:
-        text = fh.read().decode(core.ENC, core.ERRS)
+    try:
+        text = core.read_text(run.df)
+    except OSError:
+        # the engine's `existing="$(_init_hdrs <"$df")"` failed: bash's own error (not
+        # said: ruling 6) and the end of the run, at 1
+        raise Refused(1)
     lns = T.lines(text)
     run.existing = T.headers(lns)
     on, seen, region = False, False, []
@@ -46,7 +50,10 @@ def read_file(run):
             region.append(line + "\n")
     run.regtxt = T.subst("".join(region)) if seen else ""
     # the role suffixes the file has, but `default` (the unnamed role's) and `*` (the user's)
-    sufs = [m.group(1) for m in (re.match(r"^\[[^]:]*:([^]]*)\]$", h) for h in run.existing) if m]
+    heads = [(h, m.group(1)) for h in run.existing if (m := re.match(r"^\[[^]:]*:([^]]*)\]$", h))]
+    for h, x in heads:
+        T.no_extglob(x, ".agent-sandbox, section %s" % h)
+    sufs = [x for _, x in heads]
     run.sufs = T.collated([x for x in sufs if x not in ("default", "*")], unique=True)
     run.marks = [m.group(2) for m in map(T.MARK.match, lns) if m]
 

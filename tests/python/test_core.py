@@ -213,11 +213,13 @@ def test_write_checked_says_a_hard_link_with_the_command_that_finds_it(tmp_path,
                          f, core.shell_quote(mnt, {}), core.shell_quote(str(f), {}))
 
 
-def test_deprecated_mkdir_p_says_mkdirs_failure(tmp_path, err):
+@pytest.mark.parametrize("rel", ["file/sub", "file/sub/deeper"])
+def test_deprecated_mkdir_p_says_mkdirs_failure(tmp_path, err, rel):
+    # GNU `mkdir -p` names the component that is not a directory (revision 2, A)
     (tmp_path / "file").write_text("")
     with pytest.raises(Refused):
-        files.deprecated_mkdir_p(str(tmp_path / "file/sub"))
-    assert err().startswith("mkdir: cannot create directory '%s/file/sub': " % tmp_path)
+        files.deprecated_mkdir_p(str(tmp_path / rel))
+    assert err() == "mkdir: cannot create directory '%s/file': Not a directory\n" % tmp_path
 
 
 def test_main_runs_init_by_its_verb(monkeypatch):
@@ -312,7 +314,10 @@ def test_write_checked_a_new_file_whose_rename_fails_leaves_no_temporary(tmp_pat
     monkeypatch.setattr(files.os, "rename", fail)
     with pytest.raises(Refused):
         files.write_checked(str(tmp_path / ".agent-sandbox"), "x\n", {})
-    assert err() == "agent-sandbox: %s/.agent-sandbox could not be written; nothing was written\n" % tmp_path
+    said = err()  # mv's own line first, as the engine's `mv -f -T` said it (revision 2, A)
+    assert said.startswith("mv: cannot move '%s/.agent-sandbox." % tmp_path)
+    assert said.endswith("' to '%s/.agent-sandbox': Permission denied\n"
+                         "agent-sandbox: %s/.agent-sandbox could not be written; nothing was written\n" % (tmp_path, tmp_path))
     assert os.listdir(tmp_path) == []
 
 
