@@ -35,6 +35,10 @@ component_management:
       paths:
         - '^components/join\.py$'
         - '^components/connect-sync\.py$'
+    - component_id: package
+      name: agent_sandbox package
+      paths:
+        - '^agent_sandbox/'
     - component_id: claude_profile
       name: claude profile
       paths:

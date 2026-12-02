@@ -25,13 +25,21 @@ dependencies:
   # 3.14.1 passes, on a CI rebuild, #518). A new version is a change of its own, with the
   # tree reformatted to it.
   - go-shfmt =3.14.1
-  - bats-core >=1.11   # test runner for tests/ (tests/run.sh); CI installs this file too
+  # test runner for tests/ (tests/run.sh); CI installs this file too. Pinned, as go-shfmt
+  # above: check.sh and CI's suites run with it, and a release that changes how a test runs
+  # or what it reports changes their verdict.
+  - bats-core =1.14.0
   - parallel          # GNU parallel: tests/run.sh runs the unit and integration suites in parallel
   - coverage          # Python line coverage of the addon (scripts/coverage.sh)
   # Python lint (scripts/check.sh), also run in CI. Pinned, as go-shfmt above: ruff.toml
   # fixes the rules, not how a release applies them, so a rebuild must not change the
   # verdict (a rebuild already took 0.17.6 where the development environment had 0.17.5).
   - ruff =0.17.6
+  # the agent_sandbox package's tests, tests/python/ (scripts/check.sh); development only:
+  # the package runs on the standard library alone. Pinned, as go-shfmt above: check.sh
+  # runs the tests with it, and a release that changes how it collects or reports them
+  # changes the verdict.
+  - pytest =9.2.0
   - pyyaml            # validates .github/workflows/*.yml locally before a push
   - pip               # for the pip-only dependencies below
   - pip:

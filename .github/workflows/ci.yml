@@ -20,9 +20,10 @@ env:
   COVERAGE_JOBS: 4
 
 jobs:
-  # Lint, format, the Python components, install.sh in sync with its sources, the
-  # installer's dry run -- scripts/check.sh, which is what a contributor runs locally,
-  # without its test suites: CI runs those as the shards below.
+  # Lint, format, the Python components, the agent_sandbox package's tests (pytest,
+  # tests/python/), install.sh in sync with its sources, the installer's dry run --
+  # scripts/check.sh, which is what a contributor runs locally, without its bats suites:
+  # CI runs those as the shards below.
   check:
     runs-on: ubuntu-24.04
     steps:
@@ -31,7 +32,7 @@ jobs:
         with:
           environment-file: environment.yml
           cache-environment: true
-      - name: scripts/check.sh (lint, shfmt, bundle-sync, dry-run)
+      - name: scripts/check.sh (lint, shfmt, pytest, bundle-sync, dry-run)
         env:
           AGENT_SANDBOX_CHECK_TESTS: 0
         run: micromamba run -n agent-sandbox scripts/check.sh
@@ -226,8 +227,9 @@ jobs:
           fi
           jq -r 'keys | join(", ") | "all success: " + .' <<<"$NEEDS"
 
-  # Line coverage: kcov (engine) + coverage.py (addon, and the components join.py and
-  # connect-sync.py), uploaded to Codecov for the README badge. The engine's stages run as
+  # Line coverage: kcov (engine) + coverage.py (addon, the components join.py and
+  # connect-sync.py, and the agent_sandbox package: its pytest run, in coverage-merge, and
+  # the engine's runs of it), uploaded to Codecov for the README badge. The engine's stages run as
   # shards (COVERAGE_SHARD, tests/shard.sh); each merges its own kcov runs and passes on
   # that merged directory -- a few MB, where the per-launch runs are over a GB -- with its
   # components' coverage.py data in py/, and coverage-merge merges the merges, which gives
@@ -328,6 +330,8 @@ jobs:
         with:
           pattern: cov-*
           path: coverage-out/engine-parts
+      - name: "Coverage: the agent_sandbox package (pytest), merged with the engine's runs of it below"
+        run: micromamba run -n agent-sandbox scripts/coverage.sh package | tee -a "$GITHUB_STEP_SUMMARY"
       - name: "Coverage: merge the shards"
         run: micromamba run -n agent-sandbox scripts/coverage.sh engine-merge | tee -a "$GITHUB_STEP_SUMMARY"
       - name: "Coverage: addon"
@@ -336,7 +340,7 @@ jobs:
         uses: codecov/codecov-action@v4
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: coverage-out/addon-coverage.xml,coverage-out/engine-cobertura.xml,coverage-out/components-coverage.xml
+          files: coverage-out/addon-coverage.xml,coverage-out/engine-cobertura.xml,coverage-out/python-coverage.xml
           # only these: the uploader also searches the tree for coverage files, and
           # kcov's own merges (coverage-out/engine*/**/cobertura.xml) keep the heredoc
           # lines that engine-cobertura.xml leaves out (scripts/cobertura-heredocs.py)

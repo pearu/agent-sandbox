@@ -127,6 +127,34 @@ systemctl_stub() {
   [[ "$output" == *"updating $T/home/.local/share/agent-sandbox/src"* ]]
 }
 
+@test "one unpacked tree, no git: a copy of the tracked tree without .git, with every git call failing, installs the same files, and its VERSION" {
+  # the tracked files as they are in the working tree, as a release's archive holds them
+  local src="$T/src" a="$T/home/.local/share/agent-sandbox/app" b="$T/nogit-home/.local/share/agent-sandbox/app"
+  mkdir -p "$src" "$T/nogit"
+  git -C "$REPO_ROOT" ls-files -z | tar -C "$REPO_ROOT" --null --ignore-failed-read -T - -cf - 2>/dev/null | tar -C "$src" -xf -
+  [ -f "$src/install.sh" ]
+  [ -f "$src/agent_sandbox/__main__.py" ]
+  [ ! -e "$src/.git" ]
+  echo 9.8.7-nogit >"$src/VERSION"
+  # git is on PATH, and fails whatever it is asked
+  printf '#!/bin/sh\necho "git: not here" >&2\nexit 127\n' >"$T/nogit/git"
+  chmod +x "$T/nogit/git"
+  run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} HOME="$T/nogit-home" PATH="$T/nogit:$T/nogit-home/.local/bin:/usr/bin:/bin" "$src/install.sh" --dry-run
+  [ "$status" -eq 0 ]
+  dry
+  [ "$status" -eq 0 ]
+  # the same files, but for the checkout's build marker, which needs git, and the VERSION
+  # the copy was given
+  run diff -r -x .build -x VERSION -x __pycache__ "$a" "$b"
+  [ "$status" -eq 0 ]
+  [ -f "$a/VERSION" ]
+  [ ! -e "$b/.build" ]
+  [ "$(cat "$b/VERSION")" = 9.8.7-nogit ]
+  run env -i HOME="$T/nogit-home" PATH="$T/nogit:/usr/bin:/bin" "$b/agent-sandbox" --version
+  [ "$status" -eq 0 ]
+  [ "$output" = "agent-sandbox 9.8.7-nogit" ]
+}
+
 @test "install.sh is what scripts/bundle.sh produces from install.sh.in and components/" {
   mkdir -p "$T/repo/scripts"
   cp -r "$REPO_ROOT/components" "$REPO_ROOT/install.sh.in" "$T/repo/"

@@ -1256,6 +1256,14 @@ names are gone; there are no aliases for removed names before 1.0.
   file in order at what the new order gave them (`scripts/shellcheck-ceiling.py`), rather
   than turning them off.
 
+- **The `agent_sandbox` package is tested with pytest and measured (#504, Stage 2).** Its
+  tests are in `tests/python/`, and `scripts/check.sh` runs them, as CI's check job does
+  (`environment.yml` adds pytest, for development only). `scripts/coverage.sh package` runs
+  them under coverage.py, and the merged report, now `coverage-out/python-coverage.xml`
+  (it was `components-coverage.xml`), has the package beside the components, from those
+  runs and the engine's. A test fails when a feature module of the package imports
+  another's, or `core` or the data types import a feature.
+
 - **A message that asks for no work wakes nobody, and a quiet wake says what it was.**
   In a round, the Supervisor woke for a `done N` that only said "noted", one that
   recorded your answer, and a role's progress note in the middle of its turn, and each

@@ -88,8 +88,21 @@ nothing else depends on it.
 
 Smoke test, in the environment:
 
-    AGENT_SANDBOX_CHECK_TESTS=0 scripts/check.sh     # CI's check job: lint, shfmt, ruff, seccomp, bundle sync, dry run, env sync on a clone
+    AGENT_SANDBOX_CHECK_TESTS=0 scripts/check.sh     # CI's check job: lint, shfmt, ruff, pytest, seccomp, bundle sync, dry run, env sync on a clone
     tests/run.sh unit                                # all unit tests ok; the host-only ones skip
+
+The `agent_sandbox` package's own tests are Python's, with pytest (`environment.yml`;
+development only: the package runs on the standard library alone), in `tests/python/`
+(`test_*.py`). They import the package from the checkout and need no sandbox, no account
+and no environment of asb's:
+
+    python3 -m pytest tests/python                   # all of them, a second or less
+    python3 -m pytest tests/python/test_boundaries.py -k forbidden    # some
+    scripts/coverage.sh package                      # under coverage.py, with its report
+
+`scripts/check.sh` runs them (so CI's check job does), with `-B -p no:cacheprovider`,
+which writes nothing into the tree. `test_boundaries.py` is the program's rule that no
+feature module imports another's ([engine-refactor.md](engine-refactor.md)).
 
 The setup role records this in `.asb/setup.md` and `.asb/build_env.sh`. Since nothing is
 compiled, `rebuild` needs to do something only when `environment.yml` changes: a
