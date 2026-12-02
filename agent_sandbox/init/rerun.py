@@ -9,6 +9,7 @@ older --init wrote unsuffixed. With an environment, a re-run completes the lines
 --init without one wrote commented out (`completion`), and nothing else that exists is
 touched."""
 
+import dataclasses
 import os
 import re
 
@@ -17,18 +18,23 @@ from ..core import Refused, files
 from . import text as T
 
 
+@dataclasses.dataclass(eq=False)
 class RmFile:
     """A file a re-run's count removes, as a purpose file is kept: SRC in the model, REL in
     the project, its placeholders, and the names its addenda may have."""
 
-    def __init__(self, src, rel, inst="", n="", handle="", addenda=""):
-        self.src, self.rel, self.inst, self.n, self.handle, self.addenda = src, rel, inst, n, handle, addenda
+    src: str
+    rel: str
+    inst: str = ""
+    n: str = ""
+    handle: str = ""
+    addenda: str = ""
 
 
 def read_file(run):
-    """The file's headers (every one, commented out or not), its region of this model,
-    its suffixes and its marks."""
-    run.existing, run.regtxt, run.sufs, run.marks = [], "", [], []
+    """The file's lines, its headers (every one, commented out or not), its region of this
+    model, its suffixes and its marks, and whether one of them names this model."""
+    run.existing, run.regtxt, run.sufs, run.marks, run.dflines, run.inmodel = [], "", [], [], [], False
     if not os.path.isfile(run.df):
         return
     try:
@@ -37,7 +43,7 @@ def read_file(run):
         # the engine's `existing="$(_init_hdrs <"$df")"` failed: bash's own error (not
         # said: ruling 6) and the end of the run, at 1
         raise Refused(1)
-    lns = T.lines(text)
+    run.dflines = lns = T.lines(text)
     run.existing = T.headers(lns)
     on, seen, region = False, False, []
     for line in lns:
@@ -55,7 +61,8 @@ def read_file(run):
         T.no_extglob(x, ".agent-sandbox, section %s" % h)
     sufs = [x for _, x in heads]
     run.sufs = T.collated([x for x in sufs if x not in ("default", "*")], unique=True)
-    run.marks = [m.group(2) for m in map(T.MARK.match, lns) if m]
+    run.marks = [m for x in lns if (m := T.mark_model(x)) is not None]
+    run.inmodel = any(q and T.basename(q) == T.basename(run.model) for q in run.marks)
 
 
 def instances(run):
@@ -65,42 +72,34 @@ def instances(run):
     set to 1..N (every one missing added, a gap filled, and every one above N removed)."""
     tpl, r = run.tpl, run.render
     run.insts_of, run.rm_of, run.readd, run.rezero = {}, {}, set(), []
-    reghd = None
+    if run.regtxt:
+        regl = T.herestring(run.regtxt)
+        regset, allhd, reghd = set(regl), T.headers(regl), set(T.headers(regl, active=True))
     for rn in tpl.roles:
         if rn not in tpl.numbered:
             continue
-        ns, top = [], 0
-        if run.regtxt:
-            if reghd is None:
-                reghd = T.headers(T.herestring(run.regtxt), active=True)
-            regl = T.herestring(run.regtxt)
-            found = []
-            for h in T.headers(T.herestring(run.regtxt)):
-                m = re.fullmatch(r"\[[a-z-]*:%s-([1-9][0-9]{0,5})\]" % re.escape(rn), h)
-                if m:
-                    found.append(int(m.group(1)))
-            for rq in sorted(set(found)):
-                for head in tpl.heads:
-                    if T.role_of(head) != (rn, "multi"):
-                        continue
+        if not run.regtxt:
+            ns = list(range(1, tpl.count[rn] + 1))
+        else:
+            pat = re.compile(r"\[[a-z-]*:%s-([1-9][0-9]{0,5})\]" % re.escape(rn))
+            multi = [hd for hd in tpl.heads if T.role_of(hd) == (rn, "multi")]
+            ns = []
+            for rq in sorted({int(m.group(1)) for h in allhd if (m := pat.fullmatch(h))}):
+                for head in multi:
                     hd = r.header(head, "%s-%d" % (rn, rq), str(rq))
-                    bare = hd[2:] if hd.startswith("# ") else hd
-                    if T.header(hd) in reghd or any(x in ("# " + hd, bare, "# " + bare) for x in regl):
+                    bare = hd.removeprefix("# ")
+                    if T.header(hd) in reghd or regset & {"# " + hd, bare, "# " + bare}:
                         ns.append(rq)
-                        top = rq
                         break
             if rn in tpl.given:
-                a, ns = ns, list(range(1, tpl.count[rn] + 1))
-                for n in ns:
-                    if n not in a:
-                        run.readd.add("%s-%d" % (rn, n))  # new to the file: a clone left there is stale
-                gone = [n for n in a if n > tpl.count[rn]]
-                if gone:
+                c = tpl.count[rn]
+                # new to the file: a clone left there is stale
+                run.readd.update("%s-%d" % (rn, n) for n in range(1, c + 1) if n not in ns)
+                if gone := [n for n in ns if n > c]:
                     run.rm_of[rn] = gone
-                if not tpl.count[rn]:
+                if not c:
                     run.rezero.append(rn)  # its glob sections and start go too
-            tpl.count[rn], top = 0, 0
-        ns += list(range(top + 1, tpl.count[rn] + 1))
+                ns = list(range(1, c + 1))
         run.insts_of[rn] = ns
         tpl.count[rn] = len(ns)
 
@@ -114,116 +113,94 @@ def old_blocks(run):
     its role patterns."""
     if not run.sufs:
         return
-    from . import models_dir
-    cands = [run.tpl_path] + T.collated([d + "/agent-sandbox" for d in T.glob(models_dir(run) + "/*")])
+    cands = [run.tpl_path] + T.collated([d + "/agent-sandbox" for d in T.glob(run.h.models_dir + "/*")])
     for mt in cands:
         if not os.path.isfile(mt):
             continue
-        pats, block = scoped(mt)
-        if not block:
-            continue
-        old = ["%s block at line %s" % (hd, q) for q, hd in blocks_in(mt, run.df)]
-        if not old:
-            continue
-        if not any(q == pt or (not re.search(r"[*?]", q) and T.fnmatch(q, pt)) for q in run.sufs for pt in pats):
-            continue
-        v = old[0]
-        for k in range(1, len(old)):
-            v += (" and " if k + 1 == len(old) else ", ") + old[k]
-        raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
-            T.basename(T.dirname(mt)), v))
+        pats, blk = template_blocks(_read(mt))
+        old = ["%s block at line %s" % (hd, q) for q, hd in blocks_in_lines(blk, run.dflines)]
+        if old and any(_owns(q, pats) for q in run.sufs):
+            raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
+                T.basename(T.dirname(mt)), and_list(old)))
+
+
+def and_list(xs):
+    """XS said as a list: `a`, `a and b`, `a, b and c`."""
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def _owns(q, pats):
+    """Is the file's suffix Q one of the patterns PATS, or a name (no * or ?) one matches?"""
+    return any(q == p or ("*" not in q and "?" not in q and T.fnmatch(q, p)) for p in pats)
 
 
 def _read(path):
-    with open(path, "rb") as fh:
-        return T.lines(fh.read().decode(core.ENC, core.ERRS))
+    return T.lines(core.read_text(path))
 
 
-def scoped(template):
-    """(PATTERNS, BLOCK HEADERS) of a template with `#@ scope` ([], [] without one)."""
-    on, ps, bs = False, [], []
-    for line in _read(template):
+_SCOPE = re.compile(r"^#@%s*scope%s*=" % (T.S, T.S))
+_HEAD = re.compile(r"^\[[^]]+\]")
+
+
+def template_blocks(lines):
+    """(PATTERNS, BLOCK) of a template's LINES, in one pass: its role patterns, and for each
+    common header under `#@ scope` its lines as patterns -- the block an old --init wrote
+    unsuffixed; BLOCK is empty for a template without `#@ scope`. A `#@shared` line is
+    never one of an old --init's (_init_oldblocks), its `#@ scope` line included."""
+    on, pats, blk, cur = False, {}, {}, ""
+    for line in lines:
+        skip = re.match(r"^#@shared [^[]", line) is not None
         line = re.sub(r"^#@(own|shared) ", "", line)
-        if re.match(r"^#@%s*scope%s*=" % (T.S, T.S), line):
-            on = True
+        if _SCOPE.match(line):
+            on = on or not skip
             continue
-        if re.match(r"^\[[^]]+\]", line):
-            h = line.split("]", 1)[0] + "]"
+        if m := _HEAD.match(line):
+            h = m.group(0)
             if ":" in h:
-                x = re.sub(r"-\{n\}$", "-*", h.split(":", 1)[1][:-1])
-                if x != "default" and x not in ps:
-                    ps.append(x)
-            elif on and h not in bs:
-                bs.append(h)
-    return (ps, bs) if on else ([], [])
+                pats.setdefault(re.sub(r"-\{n\}$", "-*", h.split(":", 1)[1][:-1]), None)
+            cur = h if on and ":" not in h else ""
+            continue
+        if skip or not cur or line.startswith("#"):
+            continue
+        if x := _bnorm(line):
+            blk.setdefault(cur, []).append(_like_re(x))
+    pats.pop("default", None)
+    return list(pats), blk
 
 
 def _bnorm(x):
-    x = re.sub(r"[ \t]+", " ", x.split("#", 1)[0])
-    x = x[1:] if x.startswith(" ") else x
-    x = x[:-1] if x.endswith(" ") else x
+    x = re.sub(r"[ \t]+", " ", x.split("#", 1)[0]).strip(" ")
     return re.sub(r" ?= ?", " = ", x, count=1)
 
 
 def _bhdr(x):
-    if x.startswith("# "):
-        x = x[2:]
-    x = x.split("#", 1)[0].strip(" \t")
-    if not re.fullmatch(r"\[.*\]", x, re.S):
-        return ""
-    return re.sub("[ \t]", "", x)
+    x = x.removeprefix("# ").split("#", 1)[0].strip(" \t")
+    return re.sub("[ \t]", "", x) if len(x) >= 2 and x[0] == "[" and x[-1] == "]" else ""
 
 
-def _like(x, t):
-    """X is T, each {placeholder} at least a character."""
-    p = re.split(r"\{[a-z]+\}", t)
-    if len(p) == 1:
-        return x == t
-    if not x.startswith(p[0]):
-        return False
-    pos = len(p[0]) + 1
-    for part in p[1:-1]:
-        k = x[pos:].find(part) + 1
-        if not k:
-            return False
-        pos += k + len(part)
-    return len(x) - len(p[-1]) >= pos and x.endswith(p[-1])
+def _like_re(t):
+    """T as a pattern: each {placeholder} at least a character."""
+    return re.compile(".+".join(map(re.escape, re.split(r"\{[a-z]+\}", t))), re.S)
 
 
-def blocks_in(template, df):
-    """(LINE, HEADER) for each of FILE's sections that is TEMPLATE's scoped block: its
+def _uncomment(x):
+    """X with every `#` that begins it gone, and the blanks before each."""
+    return re.sub(r"^(?:[ \t]*#)*", "", x)
+
+
+def blocks_in_lines(blk, lines):
+    """(LINE, HEADER) for each section of the file's LINES that is one of BLK's blocks: its
     header's line number. A line is compared as the parser reads it, the file's commented
-    out or not; a `#@shared` line is never one of an old --init's (_init_oldblocks)."""
-    on, cur, t = False, "", {}
-    for line in _read(template):
-        if re.match(r"^#@shared [^[]", line):
-            continue
-        line = re.sub(r"^#@(own|shared) ", "", line)
-        if re.match(r"^#@%s*scope%s*=" % (T.S, T.S), line):
-            on = True
-            continue
-        if re.match(r"^\[[^]]+\]", line):
-            h = line.split("]", 1)[0] + "]"
-            cur = h if on and ":" not in h else ""
-            continue
-        if not cur or line.startswith("#"):
-            continue
-        x = _bnorm(line)
-        if x:
-            t.setdefault(cur, []).append(x)
+    out or not."""
     out, sec, at, said = [], "", 0, False
-    for no, line in enumerate(_read(df), 1):
-        h = _bhdr(line)
-        if h:
-            sec, at, said = (h if h in t else ""), no, False
+    for no, line in enumerate(lines, 1):
+        if h := _bhdr(line):
+            sec, at, said = (h if h in blk else ""), no, False
             continue
         if not sec or said:
             continue
-        x = line
-        while re.match(r"^[ \t]*#", x):
-            x = re.sub(r"^[ \t]*#", "", x, count=1)
-        x = _bnorm(x)
-        if x and any(_like(x, y) for y in t[sec]):
+        x = _bnorm(_uncomment(line))
+        if x and any(p.fullmatch(x) for p in blk[sec]):
             out.append((at, sec))
             said = True
     return out
@@ -235,18 +212,11 @@ def overlap(run):
     the file names it in a mark, or -- a file from before the marks -- has none and a
     section of one of its single or launch-named roles."""
     tpl, r, model = run.tpl, run.render, run.model
-    inmodel = any(q and T.basename(q) == T.basename(model) for q in run.marks)
-    if not inmodel and not run.marks and run.sufs:
-        for head in tpl.heads:
-            rn, rk = T.role_of(head)
-            if rn and rn != "default" and rk != "multi" and run.has(r.header(head, rn)):
-                inmodel = True
-
-    def own(q):
-        return any(q == p or (not re.search(r"[*?]", q) and T.fnmatch(q, p)) for p in run.mpats)
-
+    inmodel = run.inmodel or (not run.marks and bool(run.sufs) and any(
+        rn and rn != "default" and rk != "multi" and run.has(r.header(head, rn))
+        for head in tpl.heads for rn, rk in [T.role_of(head)]))
     for q in run.sufs:
-        if inmodel and own(q):
+        if inmodel and _owns(q, run.mpats):
             continue
         for pt in run.mpats:
             if q == pt or T.fnmatch(q, pt) or T.fnmatch(pt, q):
@@ -260,19 +230,19 @@ class Completion:
 
     def __init__(self, run):
         self.run = run
-        self.keys, self.r1, self.rs, self.base = [], {}, {}, {}
+        self.r1, self.rs, self.base = {}, {}, {}  # r1 in the order the pairs were found
         self.do, self.did, self.left, self.skip = set(), [], [], set()
         self.lines, self.held, self.text = [], [], ""
-        self.shared = []
+        self.shared = set()
         if run.shared:
-            self.shared = [x[9:] for x in _read(run.tpl_path) if x.startswith("#@shared ")]
+            self.shared = {x.removeprefix("#@shared ") for x in _read(run.tpl_path) if x.startswith("#@shared ")}
 
     def pairs(self, hdr, body, inst, n, h):
         run, r = self.run, self.run.render
         if not run.env:
             return
-        conda = hdr.startswith("[conda]") or hdr.startswith("[conda:")
-        ls = [hdr] + T.herestring(body[:-1] if body.endswith("\n") else body)
+        conda = hdr.startswith(("[conda]", "[conda:"))
+        ls = [hdr] + T.herestring(body.removesuffix("\n"))
         sec = r.header(hdr, inst, n, h).split("]", 1)[0] + "]"
         for idx, line in enumerate(ls):
             if not line.strip(T.SPACE) or line.startswith("#@") or "{editable}" in line:
@@ -281,12 +251,13 @@ class Completion:
                 continue
             if line in self.shared:
                 continue
+            rs = ""
             if idx == 0:
                 r0 = r.header(hdr, inst, n, h, env="", envpath="")
-                r1, rs = r.header(hdr, inst, n, h), ""
+                r1 = r.header(hdr, inst, n, h)
             else:
                 r0 = r.line2(hdr, line, inst, n, h, env="", envpath="")
-                r1, rs = r.line2(hdr, line, inst, n, h), ""
+                r1 = r.line2(hdr, line, inst, n, h)
                 if run.envpath and "{envpath}" in line:
                     rs = r.line2(hdr, line, inst, n, h, envpath="@@ENVPATH@@")
             if r0 == r1:
@@ -294,14 +265,13 @@ class Completion:
             k = (sec, r0)
             if k in self.r1:
                 continue
-            self.keys.append(k)
             self.r1[k], self.rs[k] = r1, rs
             # the prefix line's base (T57), written after it where it is completed
             if conda and run.cbrec and re.match(r"^%s*prefix%s*=%s*\{envpath\}" % (T.S, T.S, T.S), line):
                 self.base[k] = "base = " + run.cbrec
 
     def mine(self):
-        return any(q and T.basename(q) == T.basename(self.run.model) for q in self.run.marks)
+        return self.run.inmodel
 
     def plan(self):
         """Which pairs are completed; refused, before anything is written, where an active
@@ -309,9 +279,9 @@ class Completion:
         prefix. A pair the file has neither as written then nor as rendered now was
         changed by hand: left, and said."""
         run = self.run
-        if not (self.keys and self.mine()):
+        if not (self.r1 and self.mine()):
             return
-        text = files.read_checked(run.df)
+        text = files.deprecated_read_checked(run.df)
         if text is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
         if run.edren:
@@ -336,7 +306,7 @@ class Completion:
             x = T.norm(line)
             if x:
                 act.setdefault(sec, []).append(x)
-        for k in self.keys:
+        for k in self.r1:
             sec, x = k[0], T.norm(self.r1[k])
             if x and x in act.get(sec, []):
                 continue  # active as this --init renders it already
@@ -400,7 +370,7 @@ class Completion:
         """The lines left as the user has them, or, in a file with no mark of the model,
         the lines to complete by hand."""
         run = self.run
-        if self.keys and self.mine():
+        if self.r1 and self.mine():
             n = len(self.left)
             if n:
                 one = n == 1
@@ -408,7 +378,7 @@ class Completion:
                     n, "" if one else "s", "it" if one else "them", "it" if one else "them", "it is" if one else "they are",
                     "it" if one else "them", run.model, "" if one else "s", run.env))
                 core.say("".join("    %s\n" % x for x in self.left))
-        elif self.keys:
+        elif self.r1:
             lns = _read(run.df)
             hits = ["line %d:%s" % (no, x.replace("\r", "")) for no, x in enumerate(lns, 1) if re.search(r"^# \[conda|ENVPATH", x)]
             if hits:
@@ -449,59 +419,43 @@ class Drop:
         model = T.basename(self.run.model)
         nl = text == "" or text.endswith("\n")
         L = T.lines(text)
-        keep, H, R, reg = [True] * len(L), [], [], False
+        n_ = len(L)
+        keep, H, MK, R, reg = [True] * n_, [], [], [], False
         for line in L:
-            m = T.MARK.match(line)
-            if m:
+            if m := T.MARK.match(line):
                 reg = T.basename(m.group(2)) == model
-                H.append(m.group(1) + "\n")
-            else:
-                H.append(T.header(line))
+            MK.append(m.group(1) if m else None)  # written, added, or None: no mark
+            H.append("" if m else T.header(line))
             R.append(reg)
-        for i in range(len(L)):
-            if not (R[i] and H[i] and not H[i].endswith("\n")):
+        bound = [bool(H[i]) or MK[i] is not None for i in range(n_)]
+        for i in range(n_):
+            if not (R[i] and H[i]) or H[i] not in self.heads:
                 continue
-            for d, hd in enumerate(self.heads):
-                if H[i] != hd:
-                    continue
-                j = i + 1
-                while j < len(L) and not H[j]:
-                    j += 1
-                e = j - 1
-                body = T.herestring(self.bodies[d])
-                while e > i:
-                    line = L[e]
-                    if line.strip(T.SPACE) and not re.match(r"^%s*#" % T.S, line):
-                        break
-                    if line in body:
-                        break
-                    e -= 1
-                for j in range(i, e + 1):
-                    keep[j] = False
-                lead = self.leads[d]
-                if lead:
-                    n = lead.count("\n")
-                    if i - n >= 0 and "".join(x + "\n" for x in L[i - n:i]) == lead:
-                        for j in range(i - n, i):
-                            keep[j] = False
-                break
-        for i in range(len(L)):
-            if not (R[i] and H[i] == "added\n"):
-                continue
-            nonempty = dropped = False
+            d = self.heads.index(H[i])
             j = i + 1
-            while j < len(L) and not H[j].endswith("\n"):
-                dropped = dropped or not keep[j]
-                nonempty = nonempty or (keep[j] and bool(L[j].strip(T.SPACE)))
+            while j < n_ and not bound[j]:
                 j += 1
-            if not dropped or nonempty:
+            e = j - 1
+            body = set(T.herestring(self.bodies[d]))
+            while e > i and not (L[e].strip(T.SPACE) and not L[e].lstrip(T.SPACE).startswith("#")) and L[e] not in body:
+                e -= 1
+            keep[i:e + 1] = [False] * (e + 1 - i)
+            lead = self.leads[d]
+            n = lead.count("\n")
+            if lead and i >= n and "".join(x + "\n" for x in L[i - n:i]) == lead:
+                keep[i - n:i] = [False] * n
+        for i in range(n_):
+            if not (R[i] and MK[i] == "added"):
                 continue
-            for e in range(i, j):
-                keep[e] = False
-            if i > 0 and keep[i - 1] and L[i - 1] == "":
-                keep[i - 1] = False
-        out = "".join(L[i] + "\n" for i in range(len(L)) if keep[i])
-        if not (nl or not L or not keep[-1]):
+            j = i + 1
+            while j < n_ and MK[j] is None:
+                j += 1
+            if any(not keep[k] for k in range(i + 1, j)) and not any(keep[k] and L[k].strip(T.SPACE) for k in range(i + 1, j)):
+                keep[i:j] = [False] * (j - i)
+                if i > 0 and keep[i - 1] and L[i - 1] == "":
+                    keep[i - 1] = False
+        out = "".join(L[i] + "\n" for i in range(n_) if keep[i])
+        if L and keep[-1] and not nl:
             out = out[:-1]
         return out
 
@@ -511,7 +465,7 @@ class Drop:
         run = self.run
         if not self.heads:
             return
-        a = files.read_checked(run.df)
+        a = files.deprecated_read_checked(run.df)
         if a is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing removed from it")
         v = self.apply(a)

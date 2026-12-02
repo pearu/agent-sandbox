@@ -147,14 +147,14 @@ def test_put_over_a_directory_says_mvs_words(tmp_path, err):
     assert [n for n in os.listdir(tmp_path)] == ["d"]
 
 
-def test_write_checked_in_place_on_a_full_tmpdir_says_cats_error_and_the_message(tmp_path, monkeypatch, err):
+def test_deprecated_write_checked_in_place_on_a_full_tmpdir_says_cats_error_and_the_message(tmp_path, monkeypatch, err):
     t = tmp_path / "tmp"
     t.mkdir()
     f = tmp_path / ".agent-sandbox"
     f.write_text("old\n")
     monkeypatch.setattr(files.os, "fdopen", lambda fd, mode: Full(fd))
     with pytest.raises(Refused):
-        files.write_checked(str(f), "new\n", {"TMPDIR": str(t)})
+        files.deprecated_write_checked(str(f), "new\n", {"TMPDIR": str(t)})
     assert err() == ("cat: write error: No space left on device\n"
                      "agent-sandbox: %s could not be written; nothing was written\n" % f)
     assert os.listdir(t) == [] and f.read_text() == "old\n"

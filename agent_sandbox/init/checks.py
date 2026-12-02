@@ -10,8 +10,11 @@ removal of a file a running sandbox has under a single-file mount detaches the m
 replace in a directory the role has read-write, or a removal in one it sees from the host,
 refuses the run; what each running sandbox has so is its keeper's record."""
 
+import glob
+import itertools
 import os
 import re
+import stat
 import subprocess
 
 from .. import core
@@ -20,36 +23,44 @@ from . import text as T
 from ..core import Refused
 
 
+_LINK_ANY = "--init: %s is a symbolic link, a path .agent-sandbox declares under .asb/, and --init never writes through a link there (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to), put what you want there -- or nothing, and --init makes an empty file -- and run --init again; nothing was written"
+_LINK = "--init: %s is a symbolic link, where --init makes a %s: what --init makes under .asb/ stays as it made it, and is never written through a link (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to) and run --init again, which makes the %s anew; nothing was written"
+_NOT_KIND = "--init: %s is not a %s, which --init makes there: what --init makes under .asb/ stays as it made it. Move it away and run --init again; nothing was written"
+
+
 def static(run, kind, rel):
     """KIND (d, f or a: any) at PROJ/REL is, or can be made, what --init makes there."""
-    proj = run.proj
-    rel = rel.rstrip("/") if rel != "/" else rel
-    p, rest = proj, rel
-    while rest:
-        part, _, rest = rest.partition("/")
-        p += "/" + part
-        k = "directory"
-        if not rest and kind == "f":
-            k = "file"
-        if not rest and kind == "a":
-            k = "any"
-        shown = p[len(proj) + 1:]
-        if os.path.islink(p) and k == "any":
-            raise Refused(2, "--init: %s is a symbolic link, a path .agent-sandbox declares under .asb/, and --init never writes through a link there (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to), put what you want there -- or nothing, and --init makes an empty file -- and run --init again; nothing was written" % shown)
-        if os.path.islink(p):
-            raise Refused(2, "--init: %s is a symbolic link, where --init makes a %s: what --init makes under .asb/ stays as it made it, and is never written through a link (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to) and run --init again, which makes the %s anew; nothing was written" % (shown, k, k))
-        if not os.path.exists(p):
+    # REL's components; "/" alone is one, empty: PROJ/ itself, as the port read it
+    parts = [""] if rel == "/" else rel.rstrip("/").split("/") if rel.rstrip("/") else []
+    for i, sub in enumerate(itertools.accumulate(parts, lambda a, b: a + "/" + b)):
+        k = {"f": "file", "a": "any"}.get(kind, "directory") if i == len(parts) - 1 else "directory"
+        try:
+            st = os.lstat(run.proj + "/" + sub)
+        except (OSError, ValueError):
             return
-        if (k == "directory" and not os.path.isdir(p)) or (k == "file" and not os.path.isfile(p)):
-            raise Refused(2, "--init: %s is not a %s, which --init makes there: what --init makes under .asb/ stays as it made it. Move it away and run --init again; nothing was written" % (shown, k))
+        if stat.S_ISLNK(st.st_mode):
+            raise Refused(2, _LINK_ANY % sub if k == "any" else _LINK % (sub, k, k))
+        if (k == "directory" and not stat.S_ISDIR(st.st_mode)) or (k == "file" and not stat.S_ISREG(st.st_mode)):
+            raise Refused(2, _NOT_KIND % (sub, k))
 
 
 DECL = re.compile(r"^%s*(\.asb/[^=%s]*)%s*=" % (T.S, T.SPACE, T.S))
+_ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# what a replace of a file bound into a running sandbox does to it, by its bind (DIR, then
+# SELF, then MODE: keeper/binds' fields)
+_REPLACED = {
+    ("?",): "%s may become writable for it",
+    ("rw", "n"): "its own copy over %s would be replaced by the host's new file, writable for it",
+    ("ro", "n"): "its own copy over %s would be replaced by the host's new file",
+    ("rw", "y", "ro"): "%s would become writable for it",
+    ("ro", "y", "rw"): "its read-write mount of %s would be replaced by the host's new file, read-only for it",
+    ("-", "y", "rw"): "its writes to %s would stop reaching the project's file (its mount keeps the file the host replaced)",
+}
 
 
 def decls(run):
-    """The lines of the file as written that declare a path under .asb/ (`.asb/X = ...`):
-    each made below; one with `..` in it is refused."""
+    """The paths the file as written declares under .asb/ (`.asb/X = ...`), each made
+    below; a line with `..` among one's components is refused."""
     plan = run.plan
     if os.path.isfile(run.df):
         with open(run.df, "rb") as fh:
@@ -59,11 +70,11 @@ def decls(run):
     else:
         base = "".join(x + "\n" for x in run.tpl.pre) or "\n"
     text = base + plan.new + "\n" + "".join(run.completion.completed())
-    out = [x for x in T.lines(text) if DECL.match(x)]
-    for x in out:
-        if re.match(r"^%s*\.asb/([^=%s]*/)?\.\.(/[^=%s]*)?%s*=" % (T.S, T.SPACE, T.SPACE, T.S), x):
-            raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % T.norm(x))
-    run.decls = T.collated([DECL.match(x).group(1) for x in out], unique=True)
+    ms = [m for x in T.lines(text) if (m := DECL.match(x))]
+    for m in ms:
+        if ".." in m.group(1).split("/"):
+            raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % T.norm(m.string))
+    return T.collated([m.group(1) for m in ms], unique=True)
 
 
 def paths(run):
@@ -104,9 +115,8 @@ def paths(run):
                 sk = p.rstrip("/").rsplit("/", 1)[-1]
                 if not tracked(run, sk):
                     continue
-                for alt in ("_env", ".env-asb", "_conda-env", "_env2", "_env3"):
-                    if not tracked(run, alt):
-                        break
+                alts = ("_env", ".env-asb", "_conda-env", "_env2", "_env3")
+                alt = next((a for a in alts if not tracked(run, a)), alts[-1])
                 raise Refused(2, "--init: the project tracks %s, where --init makes %s's environment (%s): run --init again with --env-dir OTHER, a name the project does not track (e.g. --env-dir %s); nothing was written" % (sk, inst, p, alt))
     if run.envpath and run.envpath.startswith(proj + "/.asb/") and not os.path.isdir(run.envpath + "/conda-meta"):
         sp.append(("d", run.envpath[len(proj) + 1:]))
@@ -114,15 +124,11 @@ def paths(run):
     idx = proj + "/.asb/coord/COORDINATION.md"
     if os.path.isfile(mdir + "/coord/COORDINATION.md") or os.path.lexists(idx):
         sp.append(("f", ".asb/coord/COORDINATION.md"))
-    decls(run)
+    run.decls = decls(run)
     sp += [("d", k) if k.endswith("/") else ("a", k) for k in run.decls]
     # a re-added instance's old clone is moved to a backup, not made anew in place: a path
     # at or under it is checked only for the directories above it
-    run.exroots = []
-    for inst, words in plan.clones:
-        if inst in run.readd:
-            tpath, gdir, _ = clone_words(words)
-            run.exroots += [tpath.rstrip("/"), gdir.rstrip("/")]
+    run.exroots = readd_roots(run)
     for kind, rel in sp:
         sk = rel.rstrip("/")
         for f in run.exroots:
@@ -132,9 +138,20 @@ def paths(run):
         static(run, kind, rel)
 
 
+def readd_roots(run):
+    """A re-added instance's old clone: its tree and its git directory, each moved to a
+    backup."""
+    out = []
+    for inst, words in run.plan.clones:
+        if inst in run.readd:
+            tpath, gdir, _ = clone_words(words)
+            out += [tpath.rstrip("/"), gdir.rstrip("/")]
+    return out
+
+
 def tracked(run, name):
     p = run.cmd(["git", "-C", run.proj, "ls-files", "--", ":(literal)" + name], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return bool(p.stdout.split(b"\n", 1)[0])
+    return bool(p.stdout)  # git quotes a name with a newline: its first line is never empty
 
 
 def clone_words(words):
@@ -153,19 +170,10 @@ def running(run):
     (_as_keeper_policy); project, the project's path and a newline (the keeper's start).
     Whether a keeper runs is the keeper's rule, asked (keeper-live)."""
     proj, sd = run.proj, core.state_dir(run.environ)
-    readds = []
-    for inst, words in run.plan.clones:
-        if inst in run.readd:
-            tpath, gdir, _ = clone_words(words)
-            readds += [tpath.rstrip("/"), gdir.rstrip("/")]
+    readds = readd_roots(run)
     # one glob, STATE/*/-*/*/, sorted whole as the shell sorts it
-    found = [sb + "/" for prof in T.glob(sd + "/*") for slug in T.glob(prof + "/-*") for sb in T.glob(slug + "/*")
-             if os.path.isdir(sb)]
-    cands = []
-    for sb in T.collated(found):
-        sb = sb[:-1]
-        if not os.path.islink(sb) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", os.path.basename(sb)):
-            cands.append(sb)
+    cands = [sb for sb in (x[:-1] for x in T.collated(glob.glob(glob.escape(sd) + "/*/-*/*/")))
+             if not os.path.islink(sb) and _ROLE.fullmatch(os.path.basename(sb))]
     if not cands:
         return
     st, live = run.engine.ask("keeper-live", *cands)
@@ -174,22 +182,18 @@ def running(run):
     for sb in cands:
         if sb not in live:
             continue
-        role = os.path.basename(sb)
-        prof = os.path.basename(os.path.dirname(os.path.dirname(sb)))
+        prof, slug, role = sb.rsplit("/", 3)[-3:]
         recs, old = [], ""
         if os.path.isfile(sb + "/keeper/binds"):
-            with open(sb + "/keeper/binds", "rb") as fh:
-                f = fh.read().decode(core.ENC, core.ERRS).split("\0")
-            for i in range(0, len(f) - 4, 4):
-                recs.append(tuple(f[i:i + 4]))
+            f = core.read_text(sb + "/keeper/binds").split("\0")
+            it = iter(f[:-1])
+            recs = list(zip(it, it, it, it))
         else:
             if os.path.lexists(sb + "/keeper/binds.unread"):
                 old = " (its mounts could not be recorded at its launch: its declared files taken as bound)"
             else:
                 old = " (started by an older asb, which records no binds: its declared files taken as bound)"
-            for key, mode, _ in policy(sb):
-                if key.startswith("connect:/") and os.path.isfile(key[8:]):
-                    recs.append(("?", "?", "?", key[8:]))
+            recs = [("?", "?", "?", key[8:]) for key in policy_keys(sb) if key.startswith("connect:/") and os.path.isfile(key[8:])]
         why = []
         for d, mode, self_, path in recs:
             if not path.startswith(proj + "/") or path == proj + "/.agent-sandbox" or (sb, path) in seen:
@@ -203,26 +207,13 @@ def running(run):
                 if (d, self_, mode) == ("-", "y", "rw"):
                     why.append("its writes to %s would stop reaching the project's file (its mount keeps the file the host removed)" % pt)
             elif ic == "replace":
-                say = {
-                    ("rw", "y", "ro"): "%s would become writable for it",
-                    ("ro", "y", "rw"): "its read-write mount of %s would be replaced by the host's new file, read-only for it",
-                    ("-", "y", "rw"): "its writes to %s would stop reaching the project's file (its mount keeps the file the host replaced)",
-                }.get((d, self_, mode))
-                if d == "?":
-                    say = "%s may become writable for it"
-                elif d == "rw" and self_ == "n":
-                    say = "its own copy over %s would be replaced by the host's new file, writable for it"
-                elif d == "ro" and self_ == "n":
-                    say = "its own copy over %s would be replaced by the host's new file"
+                say = _REPLACED.get((d,)) or _REPLACED.get((d, self_)) or _REPLACED.get((d, self_, mode))
                 if say:
                     why.append(say % pt)
         # a re-added instance's old clone moved from under a live sandbox's mount
         a = ""
         if os.path.isfile(sb + "/project"):
-            with open(sb + "/project", "rb") as fh:
-                a = fh.read().decode(core.ENC, core.ERRS)
-            if a.endswith("\n"):
-                a = a[:-1]
+            a = core.read_text(sb + "/project").removesuffix("\n")
         for r in readds:
             path = proj + "/" + r
             if not os.path.lexists(path):
@@ -230,19 +221,19 @@ def running(run):
             if a and (a == path or a.startswith(path + "/")):
                 why.append("%s would be moved from under it (its project; an instance added again, its old clone goes to .asb/backup/)" % r)
                 continue
-            for key, _, _ in policy(sb):
+            for key in policy_keys(sb):
                 if key == "connect:" + path or key.startswith("connect:" + path + "/"):
                     why.append("%s would be moved from under it (an instance added again; its old clone goes to .asb/backup/)" % r)
                     break
         if not why:
             continue
         who, cmd = "role '%s'" % role, "%s --role %s --shutdown %s" % (run.invoked, role, prof)
-        if os.path.basename(os.path.dirname(sb)) != core.path_slug(proj, run.environ):
+        if slug != core.path_slug(proj, run.environ):
             if a:
-                who += " of the project " + core.shell_quote(a, run.environ)
-                cmd = "cd %s && %s" % (core.shell_quote(a, run.environ), cmd)
+                who += " of the project " + core.deprecated_shell_quote(a, run.environ)
+                cmd = "cd %s && %s" % (core.deprecated_shell_quote(a, run.environ), cmd)
             else:
-                who += " of the project " + os.path.basename(os.path.dirname(sb))
+                who += " of the project " + slug
         hits.append("  %s: %s%s -- first: %s" % (who, ", ".join(why), old, cmd))
     if hits:
         core.msg("--init: nothing was written: this run would replace or remove a file bound into a running sandbox, which a host write breaks for it. End each role below, then run --init again:")
@@ -250,20 +241,14 @@ def running(run):
         raise Refused(2)
 
 
-def policy(sb):
-    """A keeper's policy record, (KEY, VALUE, WHERE) per line (keeper/policy, as
-    _as_keeper_policy writes it)."""
+def policy_keys(sb):
+    """The keys of a keeper's policy record (keeper/policy, a `KEY<TAB>VALUE<TAB>WHERE`
+    line each, as _as_keeper_policy writes it); none when it cannot be read."""
     try:
-        with open(sb + "/keeper/policy", "rb") as fh:
-            text = fh.read().decode(core.ENC, core.ERRS)
+        text = core.read_text(sb + "/keeper/policy")
     except OSError:
         return []
-    out = []
-    for line in T.lines(text):
-        f = line.split("\t", 2)
-        f += [""] * (3 - len(f))
-        out.append(tuple(f))
-    return out
+    return [x.split("\t", 1)[0] for x in T.lines(text)]
 
 
 def change(run, rel):
@@ -288,7 +273,7 @@ def change(run, rel):
                 fate, s = pur.fate(t)
                 if fate in ("new", "same", "update"):
                     return "remove"
-                if fate == "keptmig" and core.sha256_file(p) != s:
+                if fate == "keptmig" and core.deprecated_sha256_file(p) != s:
                     return "replace"
                 return ""
         return ""
@@ -309,16 +294,13 @@ def change(run, rel):
             fate, s = pur.fate(t)
             if fate in ("new", "same", "update"):
                 sl = T.lines(purpose.sums_put(sl, t, s))
-        if sl:
-            return "" if raw == "".join(x + "\n" for x in sl) else "replace"
-        return "replace" if raw else ""
+        return "" if raw == "".join(x + "\n" for x in sl) else "replace"
     if rel == ".asb/coord/COORDINATION.md":
         # a row added for an instance it lacks, a removed instance's row taken out; an
         # empty one written whole
         if os.path.getsize(p) == 0:
             return "replace" if os.path.isfile(run.mdir + "/coord/COORDINATION.md") else ""
-        with open(p, "rb") as fh:
-            rows = T.lines(fh.read().decode(core.ENC, core.ERRS))
+        rows = T.lines(core.read_text(p))
         for inst, h, rn, n in plan.insts:
             if rn == run.tpl.setup:
                 continue

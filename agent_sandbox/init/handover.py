@@ -7,6 +7,7 @@ engine (cli), as explicit arguments, and the engine's own path and the command a
 
 from dataclasses import dataclass, field
 
+_BOOLS = {"shared", "envdir_set", "cbase_set"}
 _FLAGS = {"--engine": "engine", "--invoked": "invoked", "--models-dir": "models_dir", "--model": "model", "--env": "env",
           "--shared": "shared", "--gpu": "gpu", "--env-dir": "envdir", "--env-dir-set": "envdir_set",
           "--conda-base": "cbase", "--conda-base-set": "cbase_set"}
@@ -29,15 +30,13 @@ class Handover:
 
     @classmethod
     def parse(cls, argv):
-        h, i = cls(), 0
-        while i < len(argv):
-            a = argv[i]
+        h, it = cls(), iter(argv)
+        for a in it:
             if a == "--":
-                h.counts = list(argv[i + 1:])
+                h.counts = list(it)
                 break
-            if a not in _FLAGS or i + 1 >= len(argv):
+            name, v = _FLAGS.get(a), next(it, None)
+            if name is None or v is None:
                 raise ValueError("init: unknown hand-over argument %r" % a)
-            name, v = _FLAGS[a], argv[i + 1]
-            setattr(h, name, v == "1" if name in ("shared", "envdir_set", "cbase_set") else v)
-            i += 2
+            setattr(h, name, v == "1" if name in _BOOLS else v)
         return h

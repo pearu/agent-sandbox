@@ -7,6 +7,7 @@ surrogateescape and written back as the same bytes, never as an escape."""
 
 import hashlib
 import os
+import re
 import subprocess
 import sys
 
@@ -15,14 +16,21 @@ ERRS = "surrogateescape"
 
 
 class Refused(Exception):
-    """A refusal, its messages said by whoever catches it, and the status the verb exits
-    with: nothing past it is done."""
+    """A refusal, its messages said by whoever catches it, then its BODY (text said as it
+    is: the lines a message introduces), and the status the verb exits with: nothing past
+    it is done."""
 
-    def __init__(self, status, *messages):
+    def __init__(self, status, *messages, body=""):
         super().__init__(status)
-        self.status, self.messages = status, messages
+        self.status, self.messages, self.body = status, messages, body
 
 
+# CHANGE PLANNED (the restructuring of init; the user's note 4): say and msg become
+# print(..., file=sys.stderr, flush=True), with stdout and stderr reconfigured once at
+# the entry point (encoding utf-8, errors surrogateescape) so that a path's bytes round-
+# trip. That changes behaviour where a stream is closed (fd 1 closed: None has no
+# reconfigure) or not set up first (a surrogate printed as an escape), and the
+# self-check and usage writes with it; it waits for the restructuring's entry point.
 def write(stream, text):
     """TEXT, as the bytes it was read from, to STREAM (sys.stderr or sys.stdout), flushed:
     a child the caller starts next writes after it, as in the engine."""
@@ -58,16 +66,19 @@ def tilde(path, home):
     return path
 
 
-def sha256_file(path):
+# DEPRECATED (the user's ruling, T65): the restructuring of init resolves an
+# unexpected path -- unreadable, a directory, a link -- where the path is first met, so
+# that this is `hashlib.file_digest` on a file known to be readable, with no "" for a
+# failure; a purpose file that cannot be read then no longer passes as unchanged (the
+# prior state). Until then "" stands for "cannot be read", as the engine's
+# _as_sha256_file printed nothing.
+def deprecated_sha256_file(path):
     """The SHA-256 of the file at PATH, in hex; "" when it cannot be read."""
-    h = hashlib.sha256()
     try:
         with open(path, "rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 16), b""):
-                h.update(chunk)
+            return hashlib.file_digest(fh, "sha256").hexdigest()
     except OSError:
         return ""
-    return h.hexdigest()
 
 
 def sha256_text(text):
@@ -84,7 +95,7 @@ def path_slug(path, env=os.environ):
     a letter, a digit or `-` made a `-` -- each byte of one, in a locale that is not UTF-8,
     as the shell's pattern has it -- and a long one cut, with its hash."""
     units = path if _utf8_locale(env) else path.encode(ENC, ERRS).decode("latin-1")
-    conv = "".join(c if c.isascii() and (c.isalnum() or c == "-") else "-" for c in units)
+    conv = re.sub(r"[^A-Za-z0-9-]", "-", units)
     if len(conv) <= 200:
         return conv
     return "%s-%s" % (conv[:200], sha256_text(path)[:16])
@@ -101,7 +112,12 @@ def _utf8_locale(env):
     return False
 
 
-def shell_quote(word, env=os.environ):
+# DEPRECATED (the user's ruling, T65): the restructuring of init replaces this with
+# `shlex.quote`, whose quoting differs from bash's `printf %q`: the messages that show a
+# quoted word change, and their tests with them; run.invoked and the basename fallback in
+# checks.running's message are then quoted as the rest. Until then it quotes as the
+# engine's printf %q did (its callers are messages only).
+def deprecated_shell_quote(word, env=os.environ):
     """WORD quoted as bash's `printf %q` quotes it: '' when empty; $'...' with escapes when
     it holds a character the locale cannot print; else a backslash before each character
     special to the shell (and before a leading `~` or `#`)."""
@@ -159,4 +175,4 @@ class Engine:
         p = subprocess.run([self.path, "__query", self.invoked, name, *args], stdout=subprocess.PIPE, env=full,
                            stderr=subprocess.DEVNULL if quiet else None)
         fields = p.stdout.decode(ENC, ERRS).split("\0")
-        return p.returncode, fields[:-1] if fields and fields[-1] == "" else fields
+        return p.returncode, fields[:-1] if fields[-1] == "" else fields

@@ -13,6 +13,9 @@ from .. import core
 from ..core import Refused
 from . import text as T
 
+# a line that ends a section and leads the next: a comment (not #@...) or a blank one
+_LEAD = re.compile(r"#[^@].*|#|[ \t\v\f\r]*", re.S)
+
 
 class Template:
     def __init__(self, model, path, shared):
@@ -60,14 +63,12 @@ class Template:
         move with it, so an appended section does not carry the next one's heading."""
         leads = [""] * len(self.heads)
         for i in range(len(self.heads) - 1):
-            body, tail = self.bodies[i], ""
-            while True:
-                m = re.search(r"(^|\n)((#[^@\n][^\n]*|#|%s*)\n)\Z" % T.S, body)
-                if not m:
-                    break
-                tail = m.group(2) + tail
-                body = body[: len(body) - len(m.group(2))]
-            self.bodies[i], leads[i + 1] = body, tail
+            ls = self.bodies[i].split("\n")[:-1]  # a body is "" or lines each ending "\n"
+            k = len(ls)
+            while k and _LEAD.fullmatch(ls[k - 1]):
+                k -= 1
+            self.bodies[i] = "".join(x + "\n" for x in ls[:k])
+            leads[i + 1] = "".join(x + "\n" for x in ls[k:])
         return leads
 
     def _roles(self):
@@ -110,30 +111,18 @@ class Template:
         """Each ROLE=N given: its count, refused when the role or the number is not one."""
         self.given = set()
         for a in given:
-            rn, v = a.split("=", 1)[0], a.split("=", 1)[1] if "=" in a else a
+            rn, sep, v = a.partition("=")
+            v = v if sep else a
             if not self.kind.get(rn):
                 raise Refused(1, "--init: model '%s' has no role '%s' (it has: %s)" % (self.model, rn, " ".join(self.roles)))
             # a count is decimal: 08 is 8; one too long for the arithmetic is refused
-            if re.fullmatch(r"[0-9]{1,6}", v):
-                v = str(int(v))
-            if not re.fullmatch(r"[0-9]{1,6}", v) or (self.kind[rn] == "single" and int(v) > 1):
-                single = ", 0 or 1 for %s, which is a single role" % rn if self.kind[rn] == "single" else ""
-                raise Refused(1, "--init: '%s' -- a count is a number%s" % (a, single))
+            single = self.kind[rn] == "single"
+            if not re.fullmatch(r"[0-9]{1,6}", v) or (single and int(v) > 1):
+                raise Refused(1, "--init: '%s' -- a count is a number%s" % (a, ", 0 or 1 for %s, which is a single role" % rn if single else ""))
             self.count[rn] = int(v)
             self.given.add(rn)
-
-    def has(self, pattern):
-        """Has the template's text a line matching PATTERN (grep -q)?"""
-        return any(re.search(pattern, x) for x in T.herestring(self.text))
 
 
 def own_shared(lns, keep, drop):
     """`sed -e "/^#@DROP /d" -e "s/^#@KEEP //"`: the lines, each with its newline."""
-    out = []
-    for x in lns:
-        if x.startswith("#@%s " % drop):
-            continue
-        if x.startswith("#@%s " % keep):
-            x = x[len(keep) + 3:]
-        out.append(x + "\n")
-    return out
+    return [x.removeprefix(f"#@{keep} ") + "\n" for x in lns if not x.startswith(f"#@{drop} ")]

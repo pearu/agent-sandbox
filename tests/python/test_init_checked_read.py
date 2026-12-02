@@ -1,4 +1,4 @@
-"""--init reads .agent-sandbox through the checked read (core.files.read_checked, #389).
+"""--init reads .agent-sandbox through the checked read (core.files.deprecated_read_checked, #389).
 This replaces, by name, the test of tests/unit/init-paths.bats that wrapped the engine's
 _as_dotfile_read (tests/mechanism-pins.tsv, Stage 3a): the read is hooked here to plant a
 link at its Nth call, at both reads -- the clones' environment directories and the
@@ -21,7 +21,7 @@ def hs(tmp_path, capfd):
 
 def swap(monkeypatch, hs, secret, at):
     """The checked read, with a link to SECRET swapped in for the file at its AT-th call."""
-    real, calls = files.read_checked, []
+    real, calls = files.deprecated_read_checked, []
 
     def hooked(f):
         calls.append(f)
@@ -30,7 +30,7 @@ def swap(monkeypatch, hs, secret, at):
             os.symlink(secret, f)
         return real(f)
 
-    monkeypatch.setattr(files, "read_checked", hooked)
+    monkeypatch.setattr(files, "deprecated_read_checked", hooked)
     return calls
 
 

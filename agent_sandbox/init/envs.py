@@ -15,6 +15,14 @@ from .. import core
 from ..core import Refused, files
 from . import text as T
 
+_HEAD = re.compile(r"\[([^]]*)\]")
+_PREFIX = re.compile(r"prefix ?= ?([^%s]+)" % T.SPACE)
+
+
+def _indented(lines):
+    """LINES as a refusal's body: each on its own line, indented."""
+    return "".join("    %s\n" % x for x in lines)
+
 
 def from_file(run):
     """A re-run with neither --env nor --shared-env takes the environment, and its kind,
@@ -40,56 +48,44 @@ def from_file(run):
         return
     region, on = [], False
     for no, line in enumerate(T.lines(raw), 1):
-        if line.endswith("\r"):
-            line = line[:-1]
+        line = line.removesuffix("\r")
         m = T.mark_model(line)
         if m is not None:
             on = m.rsplit("/", 1)[-1] == mb
-            continue
-        if on:
+        elif on:
             region.append((no, line.strip("\t")))
-    sec, tl, pfx = "", "", {}
-    lno, ltx, lall = [], [], []
+    sec, tilde, pfx = "", [], {}
+    lines, lall = [], []  # (no, an active line as the parser reads it); every line squeezed
     for no, line in region:
-        m = re.match(r"^\[([^]]*)\]", line)
-        if m:
+        if m := _HEAD.match(line):
             sec = m.group(1)
             lall.append(T.squeeze(line))
             continue
         x = _norm(line)
         if not x:
             continue
-        lno.append(no)
-        ltx.append(x)
+        lines.append((no, x))
         lall.append(T.squeeze(line))
-        m = re.fullmatch(r"prefix ?= ?([^%s]+)" % T.SPACE, x)
-        if (sec == "conda" or sec.startswith("conda:")) and m:
+        m = _PREFIX.fullmatch(x)
+        if m and (sec == "conda" or sec.startswith("conda:")):
             v = m.group(1)
             # --init writes {envpath} absolute and compares the prefix as written, so a `~`
             # is one it can neither read nor keep
             if v == "~" or v.startswith("~/"):
-                tl += "line %d: %s\n" % (no, x)
-                continue
-            if not v.startswith("/"):
-                continue
-            while v.endswith("/") and v != "/":
-                v = v[:-1]
-            pfx[v] = pfx.get(v, "") + "line %d: %s\n" % (no, x)
-    if tl:
-        core.msg("--init: .agent-sandbox's model '%s' lines spell the environment's prefix with '~', and --init writes and compares a prefix as the absolute path; nothing was written -- spell it as the absolute path, then run --init again:" % mb)
-        core.say("".join("    " + x + "\n" for x in T.lines(tl)))
-        raise Refused(2)
+                tilde.append("line %d: %s" % (no, x))
+            elif v.startswith("/"):
+                pfx.setdefault(v.rstrip("/") or "/", []).append("line %d: %s" % (no, x))
+    if tilde:
+        raise Refused(2, "--init: .agent-sandbox's model '%s' lines spell the environment's prefix with '~', and --init writes and compares a prefix as the absolute path; nothing was written -- spell it as the absolute path, then run --init again:" % mb,
+                      body=_indented(tilde))
     if not pfx:
         return
     if len(pfx) > 1:
-        core.msg("--init: .agent-sandbox's model '%s' lines name %d environments, and --init cannot tell which is this project's; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's):" % (mb, len(pfx)))
-        found = [x for v in pfx.values() for x in T.lines(v)]
-        found.sort(key=lambda x: (int(x.split(" ")[1].rstrip(":")), x))
-        core.say("".join("    " + x + "\n" for x in found))
-        raise Refused(2)
-    p = next(iter(pfx))
-    with open(run.tpl_path, "rb") as fh:
-        traw = T.lines(fh.read().decode(core.ENC, core.ERRS))
+        found = sorted((x for v in pfx.values() for x in v), key=lambda x: int(x.split(" ", 2)[1][:-1]))
+        raise Refused(2, "--init: .agent-sandbox's model '%s' lines name %d environments, and --init cannot tell which is this project's; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's):" % (mb, len(pfx)),
+                      body=_indented(found))
+    (p,) = pfx
+    traw = T.lines(core.read_text(run.tpl_path))
     # the kind: each tag's lines naming the environment, as the template has them
     tset = set()
     for line in traw:
@@ -100,44 +96,32 @@ def from_file(run):
             t, line = "s", line[9:]
         elif line.startswith("#@"):
             continue
-        if "{envpath}" not in line and "{envdir}" not in line:
-            continue
-        if re.match(r"^%s*(\[|#)" % T.S, line):
-            continue
-        tset.add((t, _norm(line)))
+        if ("{envpath}" in line or "{envdir}" in line) and line.lstrip(T.SPACE)[:1] not in ("[", "#"):
+            tset.add((t, _norm(line)))
     ores = [_pattern(x, p) for t, x in tset if t == "o" and ("s", x) not in tset and ("c", x) not in tset]
     sres = [_pattern(x, p) for t, x in tset if t == "s" and ("o", x) not in tset and ("c", x) not in tset]
-    oev = ["line %d: %s" % (n, x) for n, x in zip(lno, ltx) if any(r.fullmatch(x) for r in ores)]
-    sev = ["line %d: %s" % (n, x) for n, x in zip(lno, ltx) if any(r.fullmatch(x) for r in sres)]
+    oev = ["line %d: %s" % (n, x) for n, x in lines if any(r.fullmatch(x) for r in ores)]
+    sev = ["line %d: %s" % (n, x) for n, x in lines if any(r.fullmatch(x) for r in sres)]
     if oev and sev:
-        core.msg("--init: .agent-sandbox's model '%s' lines have both an environment of the project's own and one another project owns, at %s, and --init cannot tell which this is; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's). The project's own:" % (mb, p))
-        core.say("".join("    %s\n" % x for x in oev) + "  another project's:\n" + "".join("    %s\n" % x for x in sev))
-        raise Refused(2)
+        raise Refused(2, "--init: .agent-sandbox's model '%s' lines have both an environment of the project's own and one another project owns, at %s, and --init cannot tell which this is; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's). The project's own:" % (mb, p),
+                      body=_indented(oev) + "  another project's:\n" + _indented(sev))
     if oev or (not sev and not ores):
         shared = False
     elif sev or not sres:
         shared = True
     else:
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines name the environment %s, and nothing in them tells whether it is the project's own or another project's; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's)" % (mb, p))
-    # the name --env was given: as a line written with {env} has it, when that names it
+    # the name --env was given: as a line written with {env} has it, when that names it;
+    # else the prefix's basename, when that does; else the prefix
     cands = []
     for line in traw:
-        if line.startswith("#@own "):
-            line = line[6:]
-        if line.startswith("#@shared "):
-            line = line[9:]
-        if "{env}" not in line or line.startswith("#@"):
-            continue
-        r = _pattern(line, p)
-        for x in lall:
-            m = r.fullmatch(x)
-            if m:
-                cands.append(m.group(1))
+        line = line.removeprefix("#@own ").removeprefix("#@shared ")
+        if "{env}" in line and not line.startswith("#@"):
+            r = _pattern(line, p)
+            cands += [m.group(1) for m in map(r.fullmatch, lall) if m]
     cands.append(T.basename(p))
     hb, under = _names(run, [c for c in cands if "/" not in c])
-    env = next((c for c in cands[:-1] if _is(run, c, p, hb, under)), None)
-    if env is None:
-        env = cands[-1] if _is(run, cands[-1], p, hb, under) else p
+    env = next((c for c in cands if _is(run, c, p, hb, under)), p)
     run.env, run.envfile, run.shared = env, p, shared
     core.msg("--init: the environment from .agent-sandbox's model '%s' lines: %s %s%s" % (
         mb, "--shared-env" if shared else "--env", env, "" if env == p else " (%s)" % p))
@@ -161,10 +145,7 @@ def _is(run, value, p, hb, under):
 
 def _norm(line):
     """A line as the parser reads it, its blanks squeezed: no comment, none around it."""
-    y = T.squeeze(line.split("#", 1)[0])
-    if y.startswith(" "):
-        y = y[1:]
-    return y[:-1] if y.endswith(" ") else y
+    return T.squeeze(T.norm(line))
 
 
 def _pattern(line, p):
@@ -249,29 +230,30 @@ def env_dirs(run):
         r.edroles.add(edrole)
     if h.envdir_set and not res:
         raise Refused(2, "--init: --env-dir: model '%s' has no clone environments to name" % run.model)
-    edn, act, edall = {}, set(), {}
+    edn, edall = {}, {}  # each instance's name; every name its lines have
     run.edtext = None
     if res and os.path.isfile(run.df):
-        run.edtext = files.read_checked(run.df)
+        run.edtext = files.deprecated_read_checked(run.df)
         if run.edtext is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
+        act = set()
         for line in T.lines(run.edtext):
-            for pat, role in res:
-                m = pat.fullmatch(line)
-                if not m:
-                    continue
+            m, role = _first(res, line)
+            if m:
                 en = "%s-%s" % (role, m.group(4))
-                edall[en] = edall.get(en, "") + m.group(3) + m.group(5) + "\n"
+                edall.setdefault(en, []).append(m.group(3) + m.group(5))
                 if not m.group(2) and en not in act:
                     edn[en] = m.group(5)
                     act.add(en)
                 elif not edn.get(en):
                     edn[en] = m.group(5)
-                break
     if h.envdir_set:
         envdir = h.envdir
     elif edn:
-        envdir = edn[min(edn, key=lambda en: (int(en.rsplit("-", 1)[1]), "%s\t%s" % (en.rsplit("-", 1)[1], en)))]
+        def number(en):
+            n = en.rsplit("-", 1)[1]
+            return int(n), n, en
+        envdir = edn[min(edn, key=number)]
     else:
         envdir = ".env"
     run.edren = []
@@ -279,11 +261,8 @@ def env_dirs(run):
         r.envdir_of[en] = edn[en]
         if not h.envdir_set or edn[en] == envdir:
             continue
-        for q in T.herestring(edall[en]):
-            if not q:
-                continue
-            path = q if q.startswith("/") else run.proj + "/" + q
-            if os.path.isdir(path + "/conda-meta"):
+        for q in edall[en]:
+            if _built(os.path.join(run.proj, q)):
                 raise Refused(2, "--init: --env-dir %s: %s's environment is built at %s, a name .agent-sandbox has for it, and --init never moves an environment -- run it without --env-dir (each clone keeps its name), or move that environment and its lines yourself first" % (envdir, en, q))
         r.envdir_of[en] = envdir
         run.edren.append(en)
@@ -292,27 +271,27 @@ def env_dirs(run):
     # the file's text with the renamed instances' lines rewritten, written with the rest
     run.edrentext = None
     if run.edren:
-        out = []
-        for line in T.lines(run.edtext):
-            done = False
-            for pat, role in res:
-                m = pat.fullmatch(line)
-                if m:
-                    if "%s-%s" % (role, m.group(4)) in run.edren:
-                        line, done = m.group(1) + envdir + m.group(6), True
-                    break
-            if not done:
-                for pat, role in cres:
-                    m = pat.fullmatch(line)
-                    if m:
-                        if "%s-%s" % (role, m.group(4)) in run.edren:
-                            line = m.group(1) + envdir + m.group(6)
-                        break
-            out.append(line + "\n")
-        text = "".join(out)
-        if run.edtext and not run.edtext.endswith("\n"):
-            text = text[:-1]
-        run.edrentext = text
+        def renamed(line):
+            for pats in (res, cres):
+                m, role = _first(pats, line)
+                if m and "%s-%s" % (role, m.group(4)) in run.edren:
+                    return m.group(1) + envdir + m.group(6)
+            return line
+        out = "\n".join(map(renamed, T.lines(run.edtext)))
+        run.edrentext = out + "\n" if run.edtext.endswith("\n") else out
+
+
+def _first(pats, line):
+    """The first of PATS, (pattern, role) pairs, LINE matches: (match, role); (None, None)."""
+    for pat, role in pats:
+        if m := pat.fullmatch(line):
+            return m, role
+    return None, None
+
+
+def _built(path):
+    """Is a conda environment built at PATH?"""
+    return os.path.isdir(path + "/conda-meta")
 
 
 def _value(text):
@@ -388,7 +367,7 @@ def record_base(run):
     c = False
     for x in T.herestring(run.tpl.text):
         if x.startswith("["):
-            c = bool(re.match(r"^\[conda(\]|:)", x))
+            c = x.startswith(("[conda]", "[conda:"))
         if c and re.match(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]", x):
             run.cbrec = run.mode
             break
@@ -396,23 +375,18 @@ def record_base(run):
         return
     other = [d for g, (v, d) in section_lines(run.df, "base") if v != run.cbrec and any(T.fnmatch(r, g) for r in run.call)]
     if other:
-        core.msg("--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
-            run.cbsay, T.basename(run.model), run.invoked, "s" if len(other) > 1 else ""))
-        core.say("".join("    %s\n" % x for x in other))
-        raise Refused(2)
+        raise Refused(2, "--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
+            run.cbsay, T.basename(run.model), run.invoked, "s" if len(other) > 1 else ""), body=_indented(other))
 
 
 def section_lines(df, key):
     """(GLOB, (VALUE, `line N, in [S]: LINE`)) for each KEY line of FILE's [conda] and
     [conda:GLOB] sections (GLOB `*` for [conda]), each line read as the parser reads it
     (_as_init_cbase_other's reading)."""
-    with open(df, "rb") as fh:
-        text = fh.read().decode(core.ENC, core.ERRS)
     out, s = [], ""
-    for no, x in enumerate(T.lines(text), 1):
-        if x.endswith("\r"):
-            x = x[:-1]
-        x = x.split("#", 1)[0].strip(" \t")
+    head = re.compile(r"%s[ \t]*=[ \t]*" % re.escape(key))
+    for no, x in enumerate(T.lines(core.read_text(df)), 1):
+        x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
         if not x:
             continue
         if x.startswith("[") and x.endswith("]"):
@@ -420,9 +394,9 @@ def section_lines(df, key):
             if s.startswith("conda:"):
                 T.no_extglob(s[6:], ".agent-sandbox, line %d, section [%s]" % (no, s))
             continue
-        if (s == "conda" or s.startswith("conda:")) and re.match(r"^%s[ \t]*=" % key, x):
-            v = re.sub(r"^%s[ \t]*=[ \t]*" % key, "", x)
-            out.append(("*" if s == "conda" else s[6:], (v, "line %d, in [%s]: %s" % (no, s, x))))
+        m = head.match(x)
+        if m and (s == "conda" or s.startswith("conda:")):
+            out.append(("*" if s == "conda" else s[6:], (x[m.end():], "line %d, in [%s]: %s" % (no, s, x))))
     return out
 
 
@@ -459,15 +433,14 @@ def prefix(run):
                     run.cbsay or "conda base " + run.cbrec, run.tilde(run.envpath), cbo, run.cbrec, other, run.cbrec))
         if run.engine.ask("prefix", run.envpath, "--init: --env " + env)[0] != 0:
             raise Refused(1)
-        built = os.path.isdir(run.envpath + "/conda-meta")
+        built = _built(run.envpath)
         if run.shared and not built:
             raise Refused(1, "--init: --shared-env %s: no conda environment at %s -- an environment another project owns is built there, by that project, not here" % (env, run.envpath))
         if not built and (not run.tpl.setup or not run.base):
             raise Refused(1, "--init: --env %s: no conda environment at %s" % (env, run.envpath))
     # {editable} (#268): the sources of its editable installs outside this project
     run.render.editable = []
-    if os.path.isdir(run.envpath + "/conda-meta"):
+    if _built(run.envpath):
         proj = run.proj
         _, sources = run.engine.ask("editable", run.envpath)
-        run.render.editable = [s for s in sources if s and s != proj and not s.startswith(proj + "/")
-                               and not s.startswith(run.envpath + "/")]
+        run.render.editable = [s for s in sources if s and s != proj and not s.startswith((proj + "/", run.envpath + "/"))]

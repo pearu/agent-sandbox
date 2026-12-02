@@ -10,18 +10,30 @@ written per instance, so each instance's sections stay together."""
 
 import os
 import re
+from dataclasses import dataclass, field
 
 from . import text as T
 from .rerun import RmFile
 
 
+_HS = "[ \t\v\f\r]"  # [[:space:]] within one line
+
+
+@dataclass
 class Plan:
-    def __init__(self):
-        self.new = ""
-        self.chk = []  # (HEADER, RENDERED)
-        self.clones, self.inboxes, self.prefixes, self.prompts, self.insts = [], [], [], [], []
-        self.starts, self.gfiles = [], []
-        self.drops, self.rminsts, self.rmfiles, self.rmleft = [], [], [], []
+    new: str = ""
+    chk: list = field(default_factory=list)  # (HEADER, RENDERED)
+    clones: list = field(default_factory=list)
+    inboxes: list = field(default_factory=list)
+    prefixes: list = field(default_factory=list)
+    prompts: list = field(default_factory=list)
+    insts: list = field(default_factory=list)
+    starts: list = field(default_factory=list)
+    gfiles: list = field(default_factory=list)
+    drops: list = field(default_factory=list)
+    rminsts: list = field(default_factory=list)
+    rmfiles: list = field(default_factory=list)
+    rmleft: list = field(default_factory=list)
 
 
 def patterns(run):
@@ -42,10 +54,19 @@ def patterns(run):
             run.scoped.append(pt)
 
 
+def _names(rn, n):
+    """(INSTANCE, HANDLE, N) of a numbered role's instance N."""
+    return "%s-%d" % (rn, n), rn[0].upper() + str(n), str(n)
+
+
 def walk(run):
     tpl, r, plan = run.tpl, run.render, run.plan
     heads, bodies, leads = tpl.heads, tpl.bodies, tpl.leads
     has = run.has
+    # each section name's keys ("[conda:supervisor" -> {"prefix", ...}), for the copies
+    own = {}
+    for hq, bq in zip(heads, bodies):
+        own.setdefault(hq.partition("]")[0], set()).update(map(T.key, T.herestring(bq)))
     i = 0
     while i < len(heads):
         rn, rk = T.role_of(heads[i])
@@ -59,21 +80,15 @@ def walk(run):
             first = True
             for pt in run.scoped:
                 for k in range(i, j + 1):
-                    a, lead = heads[k].split("]", 1)[1] if "]" in heads[k] else heads[k], ""
+                    sec, _, a = heads[k].partition("]")
                     m = re.match(r"^(%s+)(#.*)$" % T.S, a, re.S)
                     if m and len(m.group(1)) > len(pt) + 2:
                         a = m.group(1)[len(pt) + 1:] + m.group(2)
-                    hd = heads[k].split("]", 1)[0] + ":" + pt + "]" + a
-                    if first:
-                        lead = leads[k]
-                    body = ""
-                    for line in T.herestring(bodies[k][:-1] if bodies[k].endswith("\n") else bodies[k]):
-                        key = T.key(line)
-                        if key and any(heads[q].split("]", 1)[0] == hd.split("]", 1)[0]
-                                       and any(T.key(v) == key for v in T.herestring(bodies[q]))
-                                       for q in range(len(heads))):
-                            continue
-                        body += line + "\n"
+                    hd = sec + ":" + pt + "]" + a
+                    lead = leads[k] if first else ""
+                    keys = own.get(sec + ":" + pt, ())
+                    body = "".join(line + "\n" for line in T.herestring(bodies[k].removesuffix("\n"))
+                                   if not (key := T.key(line)) or key not in keys)
                     if not re.search(r"^%s*[^#%s]" % (T.S, T.SPACE), body, re.M):
                         continue  # nothing left
                     a = r.kept(hd, body, "", "", "", lead)
@@ -87,7 +102,7 @@ def walk(run):
             # (the lead stays with the block, before the next pattern's copy)
             for rn2 in T.bash_order(run.rezero):
                 for k in range(i, j + 1):
-                    hd = heads[k].split("]", 1)[0] + ":" + rn2 + "-*]"
+                    hd = heads[k].partition("]")[0] + ":" + rn2 + "-*]"
                     run.drop.add(r.kept(hd, bodies[k]), "")
             i = j + 1
             continue
@@ -96,7 +111,7 @@ def walk(run):
             while j + 1 < len(heads) and T.role_of(heads[j + 1]) == (rn, "multi"):
                 j += 1
             for n in run.insts_of[rn]:
-                inst, h, ns = "%s-%d" % (rn, n), rn[0].upper() + str(n), str(n)
+                inst, h, ns = _names(rn, n)
                 plan.insts.append((inst, h, rn, ns))
                 for k in range(i, j + 1):
                     lead = leads[k] if n == 1 else ""
@@ -111,7 +126,7 @@ def walk(run):
             # the instances a re-run's count removes: their sections, inboxes (left: the
             # instructions to it are data) and per-turn prompts (removed as purpose files are)
             for n in run.rm_of.get(rn, []):
-                inst, h, ns = "%s-%d" % (rn, n), rn[0].upper() + str(n), str(n)
+                inst, h, ns = _names(rn, n)
                 plan.rminsts.append((inst, h, rn, ns))
                 for k in range(i, j + 1):
                     lead = leads[k] if n == 1 else ""
@@ -126,7 +141,7 @@ def walk(run):
                     plan.rmfiles.append(RmFile("%s/roles/%s.md" % (run.mdir, rn), ".asb/roles/%s.md" % inst, inst, ns, h, "%s %s" % (rn, inst)))
             i = j + 1
             continue
-        cmp = False
+        args = ("", "", "")
         if rn == "default":
             a = r.kept(heads[i], bodies[i], "", "", "", leads[i])
             hd = r.header(heads[i])
@@ -141,9 +156,7 @@ def walk(run):
                         plan.rmfiles.append(RmFile("%s/start/%s.md" % (run.mdir, rn), r.value(v, rn), rn))
                 i += 1
                 continue
-            h = rn[0].upper()
-            if rn == tpl.setup:
-                h = rn  # no handle: it is called by its name
+            h = rn if rn == tpl.setup else rn[0].upper()  # the setup role: called by its name
             if rk == "single":
                 plan.insts.append((rn, h, rn, ""))
             v = hash_value(bodies[i], "inbox")
@@ -153,9 +166,9 @@ def walk(run):
                 v = key_value(bodies[i], "prompt")
                 if v is not None:
                     plan.prompts.append((rn, h, rn, "", r.value(v, rn, "", h)))
-            a = r.kept(heads[i], bodies[i], rn, "", h, leads[i])
-            hd = r.header(heads[i], rn, "", h)
-            cmp = True
+            args = (rn, "", h)
+            a = r.kept(heads[i], bodies[i], *args, leads[i])
+            hd = r.header(heads[i], *args)
         else:
             a = r.kept(heads[i], bodies[i], "", "", "", leads[i])
             hd = r.header(heads[i])
@@ -165,23 +178,17 @@ def walk(run):
                 plan.chk.append((hd, a))
                 a = ""
         if has(hd):
-            if cmp:
-                run.completion.pairs(heads[i], bodies[i], rn, "", h)
-            else:
-                run.completion.pairs(heads[i], bodies[i], "", "", "")
-        if a and has(hd):
-            if cmp:
+            run.completion.pairs(heads[i], bodies[i], *args)
+            if a and rn and rn != "default":
                 plan.chk.append((hd, a))
         elif a:
             plan.new += a + "\n"
         i += 1
     gpu(run)
-    seen, uniq = set(), []
+    first = {}
     for x in plan.insts:  # single roles are listed once even when their sections are several
-        if x[0] not in seen:
-            seen.add(x[0])
-            uniq.append(x)
-    plan.insts = uniq
+        first.setdefault(x[0], x)
+    plan.insts = list(first.values())
     starts(run)
 
 
@@ -204,16 +211,20 @@ def collect(run, head, body, inst, n, h, rn):
             plan.prompts.append((inst, h, rn, n, r.value(v, inst, n, h)))
 
 
+# CHANGE PLANNED (the restructuring of init): hash_value, key_value and first_value become
+# one line-bound reader, value(body, name, hashed=False): no reader crosses a line (today
+# `#@ inbox =` then a newline reads the next line), a value may be indented and ends at a
+# blank, and an empty `NAME =` is absent in every one. No shipped model reads otherwise.
 def hash_value(body, name):
     """BODY's first `#@ NAME = VALUE` line's VALUE, or None."""
-    m = re.search(r"(^|\n)#@%s*%s%s*=%s*([^\n]*)" % (T.S, name, T.S, T.S), body)
-    return m.group(2) if m else None
+    m = re.search(r"^#@%s*%s%s*=%s*(.*)" % (T.S, name, T.S, T.S), body, re.M)
+    return m.group(1) if m else None
 
 
 def key_value(body, name):
     """BODY's first `NAME = VALUE` line's VALUE (a word, at the line's start), or None."""
-    m = re.search(r"(^|\n)%s%s*=%s*([^%s#\n]+)" % (name, T.S, T.S, T.SPACE), body)
-    return m.group(2) if m else None
+    m = re.search(r"^%s%s*=%s*([^%s#]+)" % (name, T.S, T.S, T.SPACE), body, re.M)
+    return m.group(1) if m else None
 
 
 def gpu(run):
@@ -242,11 +253,8 @@ def gpu(run):
 
 def first_value(body, name):
     """`sed -n 's/^[[:space:]]*NAME[[:space:]]*=[[:space:]]*\\([^ #]*\\).*/\\1/p' | head -1`."""
-    for x in T.lines(body):
-        m = re.match(r"^%s*%s%s*=%s*([^ #]*)" % (T.S, name, T.S, T.S), x)
-        if m:
-            return m.group(1)
-    return ""
+    m = re.search(r"^%s*%s%s*=%s*([^ #\n]*)" % (_HS, name, _HS, _HS), body, re.M)
+    return m.group(1) if m else ""
 
 
 def starts(run):

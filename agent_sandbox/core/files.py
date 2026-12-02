@@ -8,20 +8,23 @@ write. So:
 - put(PATH, DATA): written to a temporary file beside PATH and renamed into place, which
   replaces a link planted since, never follows it; the same text renames nothing (a
   running sandbox's single-file mount on PATH holds);
-- read_checked(F) and write_checked(F, TEXT): a file read and written through a
-  descriptor shown to be F itself (the engine's _as_dotfile_read and _as_dotfile_write);
-  an existing file is written in place, same inode, so a bind of it holds.
+- deprecated_read_checked(F) and deprecated_write_checked(F, TEXT): a file read and
+  written through a descriptor shown to be F itself (the engine's _as_dotfile_read and
+  _as_dotfile_write); an existing file is written in place, same inode, so a bind of it
+  holds.
 
 A failure is said as the engine says it (its own words, or the tool's: mkdir, mv,
 mktemp, in the C locale's quoting) and raised as core.Refused(1)."""
 
 import errno
+import itertools
 import os
-import random
+import secrets
 import string
-import subprocess
 
-from . import ERRS, ENC, Refused, msg, say, shell_quote
+from . import ERRS, ENC, Refused, deprecated_shell_quote, msg, say
+
+_CHARS = string.ascii_letters + string.digits
 
 
 def _temp(d, prefix, n=6, mode=0o666):
@@ -29,23 +32,20 @@ def _temp(d, prefix, n=6, mode=0o666):
     umask narrows: a file renamed into place gets the umask's mode, as a new file the
     shell writes does; a private temporary asks 0o600 (mktemp's)."""
     for _ in range(100):
-        p = os.path.join(d, prefix + "".join(random.choice(string.ascii_letters + string.digits) for _ in range(n)))
+        p = os.path.join(d, f"{prefix}{''.join(secrets.choice(_CHARS) for _ in range(n))}")
         try:
             return os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), p
         except FileExistsError:
-            continue
-    raise OSError(errno.EEXIST, "File exists")
+            pass
+    raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), d)
 
 
 def first_link(root, rel):
     """The first component of ROOT/REL, as REL's prefix, that is a symbolic link; None."""
-    rel = rel.rstrip("/") or rel
-    p, rest = root, rel
-    while rest:
-        part, _, rest = rest.partition("/")
-        p += "/" + part
-        if os.path.islink(p):
-            return p[len(root) + 1:]
+    parts = (rel.rstrip("/") or rel).split("/")
+    for sub in itertools.accumulate(parts, os.path.join):
+        if os.path.islink(os.path.join(root, sub)):
+            return sub
     return None
 
 
@@ -118,7 +118,13 @@ def _mv_says(t, path, e):
         say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))
 
 
-def read_checked(f):
+# DEPRECATED (the user's ruling, T65): the restructuring of init opens F once with
+# O_RDONLY | O_NOFOLLOW | O_NONBLOCK and checks S_ISREG on the descriptor (a FIFO or a
+# device refused there, never waited on), with no lstat to compare; None then means a link
+# (ELOOP) only, and any other failure raises OSError to the one handler at the entry point,
+# so the callers' "became a symbolic link" is true whenever it is said. Until then None
+# stands for every failure, as the engine's _as_dotfile_read returned 1.
+def deprecated_read_checked(f):
     """F's text, read through a descriptor shown to be F itself; None when F is a link
     or became one between the check and the open (its target is never read)."""
     if os.path.islink(f):
@@ -139,7 +145,14 @@ def read_checked(f):
         os.close(fd)
 
 
-def write_checked(f, text, environ=os.environ):
+# DEPRECATED (the user's ruling, T65): the restructuring of init lets one
+# open(F, O_WRONLY | O_NOFOLLOW | O_NONBLOCK) decide: ENOENT or ELOOP, a new file beside F
+# renamed into place; else F written in place after S_ISREG on that descriptor -- with no
+# os.access, no reopen through /proc, no lstat to compare, and _in_place's own checks gone
+# with it. A failure raises the standard exception to the one handler at the entry point,
+# in place of the mktemp:, mv: and cat: lines; the messages and their tests change with it.
+# Until then it says what the engine's _as_dotfile_write said.
+def deprecated_write_checked(f, text, environ=os.environ):
     """F's new text; on failure said, Refused(1). An existing regular file is written in
     place through a descriptor shown to be F (a reader at that moment may see the new
     text with a tail of the old); its mode stays. A new file is written beside it and
@@ -214,7 +227,7 @@ def _in_place(f, raw, environ):
                 os.close(wfd)
         except OSError:
             msg("%s could not be written in full, and may be half-written now. The text it was to have is kept in %s: put it in place with  cat %s >%s  (or restore the file), then review it with --trust" % (
-                f, t, shell_quote(t, environ), shell_quote(f, environ)))
+                f, t, deprecated_shell_quote(t, environ), deprecated_shell_quote(f, environ)))
             raise Refused(1)
         links = os.fstat(fd).st_nlink
         os.unlink(t)
@@ -230,10 +243,19 @@ def _link_note(f, n, environ):
     out = ("warning — %s has %d other name(s) (a hard link): written in place, each shows the new text too, and "
            "anyone who can write one of them can change this file. asb cannot tell where they are") % (f, n - 1)
     try:
-        m = subprocess.run(["stat", "-c", "%m", "--", f], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environ)
-        m = m.stdout.decode(ENC, ERRS).rstrip("\n")
+        os.lstat(f)  # as `stat -c %m -- F` failed for an F gone since the write: none
+        m = _mount_point(f)
     except OSError:
         m = ""
     if m:
-        return out + "; this lists them: find %s -xdev -samefile %s 2>/dev/null" % (shell_quote(m, environ), shell_quote(f, environ))
+        return out + "; this lists them: find %s -xdev -samefile %s 2>/dev/null" % (deprecated_shell_quote(m, environ), deprecated_shell_quote(f, environ))
     return out + " (the mount point of its filesystem, where a search for them would start, could not be read)"
+
+
+def _mount_point(f):
+    """The mount point of F's filesystem, as GNU's `stat -c %m -- F` says it: F's
+    directory resolved, F itself not followed."""
+    p = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(f))), os.path.basename(f))
+    while not os.path.ismount(p):
+        p = os.path.dirname(p)
+    return p

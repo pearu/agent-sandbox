@@ -17,6 +17,7 @@ The engine parses the flags (cli) and hands them over as explicit arguments (han
 a rule a bash module still owns is asked of the engine (core.Engine). go() is the run."""
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -70,6 +71,9 @@ class Run:
         return self.engine.ask("trusted", self.proj)[0] == 0
 
 
+# CHANGE PLANNED (the restructuring of init): main gets the one handler for an OSError that
+# no helper turned into a Refused -- one line and status 1, not a traceback -- and the
+# helpers then let theirs propagate (no coreutils-style line per call).
 def main(argv, environ=None, cwd=None, clock=time.gmtime):
     """--init with the engine's hand-over ARGV; its status. CLOCK gives the time a backup
     is named by (a test fixes it)."""
@@ -81,9 +85,16 @@ def main(argv, environ=None, cwd=None, clock=time.gmtime):
     except Refused as e:
         for m in e.messages:
             core.msg(m)
+        if e.body:
+            core.say(e.body)
         return e.status
 
 
+# CHANGE PLANNED (the restructuring of init): .agent-sandbox read once, here, after the
+# link refusal -- opened O_NOFOLLOW | O_NONBLOCK, S_ISREG on the descriptor, a directory
+# or FIFO refused -- into run.dftext; from_file, conda_base, env_dirs, section_lines,
+# rerun.read_file, checks.decls and the report take that text, and their own reads,
+# isfile checks and None sentinels go.
 def go(run, clock):
     h, proj = run.h, run.proj
     run.project = T.basename(proj)
@@ -91,7 +102,7 @@ def go(run, clock):
     # say) where there was none: asb never writes the policy through one.
     if os.path.islink(run.df):
         raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
-    run.mdir = h.model if "/" in h.model else models_dir(run) + "/" + h.model
+    run.mdir = h.model if "/" in h.model else h.models_dir + "/" + h.model
     run.tpl_path = run.mdir + "/agent-sandbox"
     if not os.path.isfile(run.tpl_path):
         raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, run.tpl_path, models(run)))
@@ -105,7 +116,7 @@ def go(run, clock):
     # A model that clones the project needs it to be a git repository, at its top; one
     # that does not runs in any directory, a repository's subdirectory included.
     top = git_top(run)
-    if top != proj and tpl.has(r"^#@ clone"):
+    if top != proj and re.search(r"^#@ clone", tpl.text, re.M):
         if top:
             raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))
         raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is not in one." % (h.model, proj))
@@ -139,11 +150,6 @@ def go(run, clock):
     writes.write(run, clock)
     report.missing(run)
     report.next_steps(run)
-
-
-def models_dir(run):
-    """The shipped models' directory, as the engine has it (_as_models_dir)."""
-    return run.h.models_dir
 
 
 def models(run):

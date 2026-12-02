@@ -62,12 +62,12 @@ WORDS = ["", "plain", "a b", "it's", "$HOME", "a\nb", "tab\there", "~home", "#x"
 
 @pytest.mark.parametrize("word", WORDS)
 @pytest.mark.parametrize("lang", ["", "C.UTF-8"])
-def test_shell_quote_is_bashs_printf_q(word, lang):
+def test_deprecated_shell_quote_is_bashs_printf_q(word, lang):
     env = {"PATH": "/usr/bin:/bin"}
     if lang:
         env["LC_ALL"] = lang
     want = bash('printf "%q" "$1"', word, env=env)
-    assert core.shell_quote(word, env) == want
+    assert core.deprecated_shell_quote(word, env) == want
 
 
 def test_state_dir():
@@ -129,14 +129,14 @@ def test_put_replaces_a_link_planted_at_the_path_never_follows_it(tmp_path):
     assert secret.read_text() == "mine\n"
 
 
-def test_read_checked_refuses_a_link_and_one_swapped_in_after_the_check(tmp_path, monkeypatch):
+def test_deprecated_read_checked_refuses_a_link_and_one_swapped_in_after_the_check(tmp_path, monkeypatch):
     f, secret = tmp_path / ".agent-sandbox", tmp_path / "secret"
     f.write_text("policy\n")
     secret.write_text("TOKEN\n")
-    assert files.read_checked(str(f)) == "policy\n"
+    assert files.deprecated_read_checked(str(f)) == "policy\n"
     os.unlink(f)
     os.symlink(secret, f)
-    assert files.read_checked(str(f)) is None
+    assert files.deprecated_read_checked(str(f)) is None
     os.unlink(f)
     f.write_text("policy\n")
     real = os.open
@@ -147,28 +147,28 @@ def test_read_checked_refuses_a_link_and_one_swapped_in_after_the_check(tmp_path
             os.symlink(secret, f)
         return real(path, flags, *a)
     monkeypatch.setattr(files.os, "open", swapping_open)
-    assert files.read_checked(str(f)) is None
+    assert files.deprecated_read_checked(str(f)) is None
 
 
-def test_write_checked_writes_an_existing_file_in_place(tmp_path, err):
+def test_deprecated_write_checked_writes_an_existing_file_in_place(tmp_path, err):
     f = tmp_path / ".agent-sandbox"
     f.write_text("old text, longer\n")
     f.chmod(0o640)
     ino = f.stat().st_ino
-    files.write_checked(str(f), "new\n", {})
+    files.deprecated_write_checked(str(f), "new\n", {})
     assert f.read_text() == "new\n" and f.stat().st_ino == ino and stat.S_IMODE(f.stat().st_mode) == 0o640
     assert err() == ""
 
 
-def test_write_checked_a_new_file_beside_replaces_a_link_never_follows_it(tmp_path):
+def test_deprecated_write_checked_a_new_file_beside_replaces_a_link_never_follows_it(tmp_path):
     f, secret = tmp_path / ".agent-sandbox", tmp_path / "secret"
     secret.write_text("mine\n")
     os.symlink(secret, f)
-    files.write_checked(str(f), "new\n", {})
+    files.deprecated_write_checked(str(f), "new\n", {})
     assert not os.path.islink(f) and f.read_text() == "new\n" and secret.read_text() == "mine\n"
 
 
-def test_write_checked_refuses_a_file_swapped_after_the_open(tmp_path, monkeypatch, err):
+def test_deprecated_write_checked_refuses_a_file_swapped_after_the_open(tmp_path, monkeypatch, err):
     f, secret = tmp_path / ".agent-sandbox", tmp_path / "secret"
     f.write_text("old\n")
     secret.write_text("mine\n")
@@ -181,7 +181,7 @@ def test_write_checked_refuses_a_file_swapped_after_the_open(tmp_path, monkeypat
         return real(fd)
     monkeypatch.setattr(files.os, "fstat", swapped)
     with pytest.raises(Refused) as e:
-        files.write_checked(str(f), "new\n", {"TMPDIR": str(tmp_path)})
+        files.deprecated_write_checked(str(f), "new\n", {"TMPDIR": str(tmp_path)})
     assert e.value.status == 1
     assert err() == "agent-sandbox: %s became a symbolic link or another file while it was written; nothing was written\n" % f
     assert secret.read_text() == "mine\n"
@@ -189,28 +189,28 @@ def test_write_checked_refuses_a_file_swapped_after_the_open(tmp_path, monkeypat
 
 
 @pytest.mark.skipif(os.getuid() == 0, reason="root writes a read-only file")
-def test_write_checked_refuses_a_file_it_may_not_write(tmp_path, err):
+def test_deprecated_write_checked_refuses_a_file_it_may_not_write(tmp_path, err):
     f = tmp_path / ".agent-sandbox"
     f.write_text("old\n")
     f.chmod(0o444)
     with pytest.raises(Refused):
-        files.write_checked(str(f), "new\n", {})
+        files.deprecated_write_checked(str(f), "new\n", {})
     assert err() == "agent-sandbox: %s could not be written: it is not writable (mode 444); nothing was written\n" % f
     assert f.read_text() == "old\n"
 
 
-def test_write_checked_says_a_hard_link_with_the_command_that_finds_it(tmp_path, err):
+def test_deprecated_write_checked_says_a_hard_link_with_the_command_that_finds_it(tmp_path, err):
     f = tmp_path / "a b" / ".agent-sandbox"
     f.parent.mkdir()
     f.write_text("old\n")
     os.link(f, tmp_path / "other")
-    files.write_checked(str(f), "new\n", {})
+    files.deprecated_write_checked(str(f), "new\n", {})
     assert (tmp_path / "other").read_text() == "new\n"
     mnt = subprocess.run(["stat", "-c", "%m", str(f)], stdout=subprocess.PIPE).stdout.decode().strip()
     assert err() == ("agent-sandbox: warning — %s has 1 other name(s) (a hard link): written in place, each shows the new "
                      "text too, and anyone who can write one of them can change this file. asb cannot tell where they "
                      "are; this lists them: find %s -xdev -samefile %s 2>/dev/null\n") % (
-                         f, core.shell_quote(mnt, {}), core.shell_quote(str(f), {}))
+                         f, core.deprecated_shell_quote(mnt, {}), core.deprecated_shell_quote(str(f), {}))
 
 
 @pytest.mark.parametrize("rel", ["file/sub", "file/sub/deeper"])
@@ -261,22 +261,22 @@ def test_put_whose_rename_fails_says_mvs_error_and_leaves_no_temporary(tmp_path,
 
 
 @nonroot
-def test_write_checked_a_new_file_where_no_temporary_can_be_made(tmp_path, err):
+def test_deprecated_write_checked_a_new_file_where_no_temporary_can_be_made(tmp_path, err):
     d = tmp_path / "d"
     d.mkdir()
     d.chmod(0o555)
     try:
         with pytest.raises(Refused):
-            files.write_checked(str(d / ".agent-sandbox"), "x\n", {})
+            files.deprecated_write_checked(str(d / ".agent-sandbox"), "x\n", {})
     finally:
         d.chmod(0o755)
     assert err() == ("mktemp: failed to create file via template '%s/.agent-sandbox.XXXXXX': Permission denied\n"
                      "agent-sandbox: %s/.agent-sandbox could not be written: no temporary file beside it; nothing was written\n") % (d, d)
 
 
-def test_write_checked_a_new_file_takes_the_umasks_mode(tmp_path):
+def test_deprecated_write_checked_a_new_file_takes_the_umasks_mode(tmp_path):
     f = tmp_path / ".agent-sandbox"
-    files.write_checked(str(f), "x\n", {})
+    files.deprecated_write_checked(str(f), "x\n", {})
     assert stat.S_IMODE(f.stat().st_mode) == 0o666 & ~umask_now()
 
 
@@ -298,22 +298,22 @@ def test_a_new_file_each_writer_makes_takes_the_umask_and_an_existing_files_mode
     its own."""
     set_umask(mask)
     files.put(str(tmp_path / "d/put"), "x\n")
-    files.write_checked(str(tmp_path / ".agent-sandbox"), "x\n", {})
+    files.deprecated_write_checked(str(tmp_path / ".agent-sandbox"), "x\n", {})
     for f in (tmp_path / "d/put", tmp_path / ".agent-sandbox"):
         assert stat.S_IMODE(f.stat().st_mode) == 0o666 & ~mask
     old = tmp_path / "old"
     old.write_text("old\n")
     old.chmod(0o640)
-    files.write_checked(str(old), "new\n", {"TMPDIR": str(tmp_path / "d")})
+    files.deprecated_write_checked(str(old), "new\n", {"TMPDIR": str(tmp_path / "d")})
     assert stat.S_IMODE(old.stat().st_mode) == 0o640 and old.read_text() == "new\n"
 
 
-def test_write_checked_a_new_file_whose_rename_fails_leaves_no_temporary(tmp_path, monkeypatch, err):
+def test_deprecated_write_checked_a_new_file_whose_rename_fails_leaves_no_temporary(tmp_path, monkeypatch, err):
     def fail(a, b):
         raise PermissionError(13, "Permission denied")
     monkeypatch.setattr(files.os, "rename", fail)
     with pytest.raises(Refused):
-        files.write_checked(str(tmp_path / ".agent-sandbox"), "x\n", {})
+        files.deprecated_write_checked(str(tmp_path / ".agent-sandbox"), "x\n", {})
     said = err()  # mv's own line first, as the engine's `mv -f -T` said it (revision 2, A)
     assert said.startswith("mv: cannot move '%s/.agent-sandbox." % tmp_path)
     assert said.endswith("' to '%s/.agent-sandbox': Permission denied\n"
@@ -321,16 +321,27 @@ def test_write_checked_a_new_file_whose_rename_fails_leaves_no_temporary(tmp_pat
     assert os.listdir(tmp_path) == []
 
 
-def test_write_checked_in_place_leaves_no_temporary(tmp_path):
+def test_deprecated_write_checked_in_place_leaves_no_temporary(tmp_path):
     t = tmp_path / "tmp"
     t.mkdir()
     f = tmp_path / ".agent-sandbox"
     f.write_text("old\n")
-    files.write_checked(str(f), "new\n", {"TMPDIR": str(t)})
+    files.deprecated_write_checked(str(f), "new\n", {"TMPDIR": str(t)})
     assert os.listdir(t) == []
 
 
-def test_write_checked_in_place_that_fails_keeps_the_text_and_says_where(tmp_path, monkeypatch, err, set_umask):
+def test_deprecated_write_checked_in_place_with_no_temporary_in_tmpdir_writes_nothing(tmp_path, err):
+    # the engine's `mktemp` in $TMPDIR failing: said, 1, the file as it was
+    f = tmp_path / ".agent-sandbox"
+    f.write_text("old\n")
+    with pytest.raises(Refused) as e:
+        files.deprecated_write_checked(str(f), "new\n", {"TMPDIR": str(tmp_path / "nowhere")})
+    assert e.value.status == 1
+    assert err() == "agent-sandbox: %s could not be written: no temporary file for its new text; nothing was written\n" % f
+    assert f.read_text() == "old\n" and os.listdir(tmp_path) == [".agent-sandbox"]
+
+
+def test_deprecated_write_checked_in_place_that_fails_keeps_the_text_and_says_where(tmp_path, monkeypatch, err, set_umask):
     set_umask(0o022)  # so that a temporary made 0o666 would show it
     t = tmp_path / "tmp"
     t.mkdir()
@@ -344,7 +355,7 @@ def test_write_checked_in_place_that_fails_keeps_the_text_and_says_where(tmp_pat
         return real(fd, data)
     monkeypatch.setattr(files.os, "write", fail)
     with pytest.raises(Refused):
-        files.write_checked(str(f), "new\n", {"TMPDIR": str(t)})
+        files.deprecated_write_checked(str(f), "new\n", {"TMPDIR": str(t)})
     [kept] = os.listdir(t)
     assert (t / kept).read_text() == "new\n"
     assert stat.S_IMODE((t / kept).stat().st_mode) == 0o600  # the policy's text: private, as mktemp made it
@@ -353,7 +364,7 @@ def test_write_checked_in_place_that_fails_keeps_the_text_and_says_where(tmp_pat
                          f, t / kept, t / kept, f)
 
 
-def test_write_checked_in_place_writes_all_of_it_through_short_writes(tmp_path, monkeypatch, err):
+def test_deprecated_write_checked_in_place_writes_all_of_it_through_short_writes(tmp_path, monkeypatch, err):
     # a write may take fewer bytes than given and say no error (a full disk, the first
     # time): the rest is written, and a write that then fails is said as one
     t = tmp_path / "tmp"
@@ -370,7 +381,7 @@ def test_write_checked_in_place_writes_all_of_it_through_short_writes(tmp_path, 
             return real(fd, bytes(data[:7]))
         return real(fd, data)
     monkeypatch.setattr(files.os, "write", short)
-    files.write_checked(str(f), new, {"TMPDIR": str(t)})
+    files.deprecated_write_checked(str(f), new, {"TMPDIR": str(t)})
     assert f.read_text() == new
     assert len(calls) > 1 and err() == "" and os.listdir(t) == []
 
@@ -383,7 +394,7 @@ def test_write_checked_in_place_writes_all_of_it_through_short_writes(tmp_path, 
     f.write_text("old line\n" * 40)
     monkeypatch.setattr(files.os, "write", short_then_full)
     with pytest.raises(Refused):
-        files.write_checked(str(f), new, {"TMPDIR": str(t)})
+        files.deprecated_write_checked(str(f), new, {"TMPDIR": str(t)})
     assert "could not be written in full, and may be half-written now" in err()
 
 
@@ -405,7 +416,7 @@ def test_main_an_interrupted_verb_ends_by_the_signal_and_says_nothing():
 
 
 @nonroot
-def test_write_checked_a_file_it_may_write_but_not_read(tmp_path, err):
+def test_deprecated_write_checked_a_file_it_may_write_but_not_read(tmp_path, err):
     t = tmp_path / "tmp"
     t.mkdir()
     f = tmp_path / ".agent-sandbox"
@@ -413,7 +424,7 @@ def test_write_checked_a_file_it_may_write_but_not_read(tmp_path, err):
     f.chmod(0o200)
     try:
         with pytest.raises(Refused):
-            files.write_checked(str(f), "new\n", {"TMPDIR": str(t)})
+            files.deprecated_write_checked(str(f), "new\n", {"TMPDIR": str(t)})
     finally:
         f.chmod(0o600)
     assert err() == "agent-sandbox: %s could not be written; nothing was written\n" % f

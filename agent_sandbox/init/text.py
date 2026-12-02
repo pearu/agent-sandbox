@@ -5,6 +5,9 @@ A header is read as the launch's parser reads it: the comment and the blanks aro
 gone, `[...]` with no whitespace inside; and, written commented out (`# [conda:...]`), the
 same after the `# `."""
 
+import functools
+import glob as _glob
+import itertools
 import locale
 import os
 import re
@@ -15,17 +18,11 @@ from .. import core
 SPACE = " \t\n\v\f\r"  # [[:space:]] in the C locale
 S = "[ \t\n\v\f\r]"
 
-_KEY = re.compile(r"^%s*([^#%s=][^=]*[^=%s]|[^#%s=])%s*=" % (S, SPACE, SPACE, SPACE, S))
-
 
 def lines(text):
     """TEXT's lines as a shell loop reads them from a pipe or a file: a last line with no
     newline is one, and a newline at the end starts none."""
-    if text == "":
-        return []
-    if text.endswith("\n"):
-        text = text[:-1]
-    return text.split("\n")
+    return text.removesuffix("\n").split("\n") if text else []
 
 
 def herestring(text):
@@ -39,31 +36,15 @@ def subst(text):
     return text.rstrip("\n")
 
 
-def piped(text, fn):
-    """`"$(printf '%s' "$TEXT" | FILTER)"$'\\n'`: FN maps TEXT's lines to the filter's
-    output lines; the result is as the render keeps it, with one newline at its end."""
-    return subst("".join(x + "\n" for x in fn(lines(text)))) + "\n"
-
-
 def header(line):
     """The section header LINE is, read as the parser reads it ("" if none): _init_hdrv."""
-    x = line[2:] if line.startswith("# ") else line
-    x = x.split("#", 1)[0].strip(SPACE)
-    if x.startswith("[") and x.endswith("]") and len(x) >= 2:
-        return re.sub(S, "", x)
-    return ""
+    x = norm(line.removeprefix("# "))
+    return re.sub(S, "", x) if x[:1] == "[" and x[-1:] == "]" else ""
 
 
 def headers(lns, active=False):
     """The headers among the lines LNS, in order (active: none commented out): _init_hdrs."""
-    out = []
-    for x in lns:
-        if active and x.startswith("#"):
-            continue
-        h = header(x)
-        if h:
-            out.append(h)
-    return out
+    return [h for x in lns if not (active and x.startswith("#")) and (h := header(x))]
 
 
 def norm(line):
@@ -72,9 +53,11 @@ def norm(line):
 
 
 def key(line):
-    """LINE's key, or "" for a comment, a blank or a list line (_init_key)."""
-    m = _KEY.match(line)
-    return m.group(1) if m else ""
+    """LINE's key, or "" for a comment, a blank or a list line (_init_key): the text before
+    its first `=`, blanks around it gone, when there is one and it begins with no `#`."""
+    k, sep, _ = line.partition("=")
+    k = k.strip(SPACE)
+    return k if sep and k[:1] not in ("", "#") else ""
 
 
 def role_of(head):
@@ -202,51 +185,44 @@ def _glob_re(p):
     return _GLOB.sub(_repl, p)
 
 
-_collate = None
+# CHANGE PLANNED (the restructuring of init): a C.* locale (C.UTF-8) collates as bytes, as
+# glibc's sort does there; strxfrm on a surrogate-escaped name orders by code point, so a
+# non-UTF-8 byte sorts apart from `sort`'s place for it. Until then only C and POSIX are
+# bytes, as the port had it.
+@functools.cache
+def _collate_key():
+    """The key `sort` orders by in this locale (LC_COLLATE, read once)."""
+    try:
+        locale.setlocale(locale.LC_COLLATE, "")
+        key = locale.strxfrm
+    except locale.Error:
+        key = str
+    if locale.setlocale(locale.LC_COLLATE) in ("C", "POSIX"):
+        return lambda s: s.encode(core.ENC, core.ERRS)
+    return key
 
 
 def collated(words, unique=False):
     """WORDS in `sort`'s order (the locale's collation, as the shell's sort and globs have
     it), `sort -u` with UNIQUE."""
-    global _collate
-    if _collate is None:
-        try:
-            locale.setlocale(locale.LC_COLLATE, "")
-            _collate = locale.strxfrm
-        except locale.Error:
-            _collate = str
-        if locale.setlocale(locale.LC_COLLATE) in ("C", "POSIX"):
-            _collate = lambda s: s.encode("utf-8", "surrogateescape")  # noqa: E731
-    out = sorted(words, key=_collate)
-    if unique:
-        seen, kept = set(), []
-        for w in out:
-            k = _collate(w)
-            if k not in seen:
-                seen.add(k)
-                kept.append(w)
-        out = kept
-    return out
+    key = _collate_key()
+    out = sorted(words, key=key)
+    return [next(g) for _, g in itertools.groupby(out, key)] if unique else out
 
 
 def glob(pattern):
-    """bash's glob of PATTERN (a directory part and a last part with * in it): the
-    matches in the locale's order, none when nothing matches."""
+    """bash's glob of PATTERN, a literal directory part and a last part of `*` or `-*`:
+    the matches, dot-names not among them, in the locale's order; none when nothing
+    matches."""
     d, base = os.path.split(pattern)
-    try:
-        names = os.listdir(d or ".")
-    except OSError:
-        return []
-    hits = [os.path.join(d, n) for n in names if not n.startswith(".") and fnmatch(n, base)]
-    return collated(hits)
+    # D is listed as it is, never read as a pattern (an escaped [ is one again, and its
+    # parent would have to be listed); its slashes as given
+    return collated([os.path.join(d, n) for n in _glob.glob(base, root_dir=d or ".")])
 
 
 def basename(path):
     """`basename -- PATH`: its last component, trailing slashes ignored."""
-    p = path.rstrip("/")
-    if not p:
-        return "/" if path else ""
-    return p.rsplit("/", 1)[-1]
+    return os.path.basename(path.rstrip("/")) or path[:1]
 
 
 def dirname(path):
@@ -254,8 +230,7 @@ def dirname(path):
     p = path.rstrip("/")
     if "/" not in p:
         return "/" if path.startswith("/") else "."
-    d = p.rsplit("/", 1)[0].rstrip("/")
-    return d or "/"
+    return os.path.dirname(p).rstrip("/") or "/"
 
 
 MARK = re.compile(r"^# ---- (written|added) by asb --init (.*) ----$")
@@ -274,18 +249,19 @@ def squeeze(text):
 
 
 
+def _fnv1(s):
+    h = 2166136261
+    for b in s.encode(core.ENC, core.ERRS):
+        h = ((h * 16777619) & 0xFFFFFFFF) ^ b
+    return h
+
+
 def bash_order(keys):
     """KEYS (in the order they were added) in the order bash lists an associative array's
     keys, `${!a[@]}`: its 1,024 buckets by FNV-1 hash, the newest first within one (bash
     5.2 and 5.3 alike). The engine's --init said the first of them where several applied;
     its port says the same one."""
-    def fnv1(s):
-        h = 2166136261
-        for b in s.encode(core.ENC, core.ERRS):
-            h = ((h * 16777619) & 0xFFFFFFFF) ^ b
-        return h
-    pos = {k: i for i, k in enumerate(keys)}
-    return sorted(keys, key=lambda k: (fnv1(k) & 1023, -pos[k]))
+    return sorted(reversed(keys), key=lambda k: _fnv1(k) & 1023)
 
 
 def realpath_s(cwd, path):
