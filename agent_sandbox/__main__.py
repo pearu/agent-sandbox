@@ -29,12 +29,11 @@ def _package():
 def _interrupted():
     """A verb the user interrupted (Ctrl-C) ends as the engine did: by the signal, with
     nothing said -- not with Python's traceback."""
-    import os
     import signal
 
     sys.stderr.flush()
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    os.kill(os.getpid(), signal.SIGINT)
+    signal.raise_signal(signal.SIGINT)
 
 
 def main(argv):

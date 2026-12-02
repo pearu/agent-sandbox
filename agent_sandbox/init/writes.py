@@ -6,8 +6,10 @@ declared paths, the inboxes, the scripts and tests; the coord index; .asb/.gitig
 then what the environment needs said, and the base recorded through --apply's code and
 the review (T57). Every write goes through run.writer (no link followed)."""
 
+import contextlib
 import os
 import re
+import stat
 import subprocess
 import time
 
@@ -35,7 +37,7 @@ def write(run, clock=time.gmtime):
         w.dotfile("# ---- written by asb --init %s ----\n%s%s" % (run.model, "".join(x + "\n" for x in run.tpl.pre) or "\n", p.new))
         core.msg("wrote .agent-sandbox from model '%s' (%s)" % (run.model, " ".join(x[1] for x in p.insts)))
     elif p.new:
-        a = files.read_checked(run.df)
+        a = files.deprecated_read_checked(run.df)
         if a is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing added to it")
         w.dotfile("%s\n# ---- added by asb --init %s ----\n%s" % (a, run.model, p.new))
@@ -59,11 +61,11 @@ def write(run, clock=time.gmtime):
     for k in run.decls:
         if k.endswith("/"):
             w.mkdir(k)
-        elif not (os.path.exists(proj + "/" + k) and not os.path.islink(proj + "/" + k)):
+        elif _absent(proj + "/" + k):
             w.put(k, "")
     # a role's inbox (#274): an empty file for its watcher to wait on, never a declaration
     for f in p.inboxes:
-        if not (os.path.exists(proj + "/" + f) and not os.path.islink(proj + "/" + f)):
+        if _absent(proj + "/" + f):
             w.put(f, "")
     # the model's scripts (bin/, #274), executable, and the project's tests (#301): kept as
     # the purpose files are
@@ -74,7 +76,7 @@ def write(run, clock=time.gmtime):
             os.chmod(f, 0o755)
     index(run)
     removed(run)
-    if not os.path.exists(proj + "/.asb/.gitignore") or os.path.islink(proj + "/.asb/.gitignore"):
+    if _absent(proj + "/.asb/.gitignore"):
         w.put(".asb/.gitignore", "*\n")
         core.msg("wrote .asb/.gitignore (.asb/ is never committed)")
     shared(run)
@@ -90,10 +92,15 @@ def write(run, clock=time.gmtime):
     base(run)
 
 
+def _absent(path):
+    """Is there nothing at PATH, or a link (what --init writes anew there)?"""
+    return os.path.islink(path) or not os.path.exists(path)
+
+
 def _dash_key(en):
-    """`sort -t- -k2 -n`'s order of an instance's name."""
-    m = re.match(r"-?[0-9]+", en.split("-", 1)[1] if "-" in en else "")
-    return (int(m.group(0)) if m else 0, T.collated([en])[0])
+    """`sort -t- -k2 -n`'s order of an instance's name: by its number, then its name."""
+    m = re.match(r"-?[0-9]+", en.partition("-")[2])
+    return (int(m[0]) if m else 0, en)
 
 
 def stale_clone(run, inst, tree, gdir, clock):
@@ -113,6 +120,9 @@ def stale_clone(run, inst, tree, gdir, clock):
     files.deprecated_mkdir_p(proj + "/.asb/backup")
     ts = time.strftime("%Y%m%dT%H%M%SZ", clock())
     b, s = ".asb/backup/%s-%s" % (inst, ts), 1
+    # CHANGE PLANNED (the restructuring of init): only FileExistsError tries the next name;
+    # any other OSError (not writable, no space) propagates to the one handler at the
+    # entry point, in place of the "names taken, or it is not writable" refusal below
     while True:
         try:
             os.mkdir(proj + "/" + b)
@@ -123,33 +133,38 @@ def stale_clone(run, inst, tree, gdir, clock):
             if s >= 100:
                 raise Refused(1, "--init: no backup directory could be made for %s's old clone under .asb/backup/ (%s and 98 more names taken, or it is not writable); nothing was written -- make room there and run --init again" % (inst, b))
             b = ".asb/backup/%s-%s-%d" % (inst, ts, s)
-    what, note, istree, isgit = "", "", False, False
-    if os.path.lexists(proj + "/" + tp):
-        if not _mv(proj + "/" + tp, proj + "/" + b + "/tree"):
-            _rmdir(proj + "/" + b)
-            raise Refused(1, "--init: moving %s's old clone %s to %s/tree failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, tp, b))
-        what = "tree/ its working tree"
-    if os.path.lexists(proj + "/" + gd):
-        if not _mv(proj + "/" + gd, proj + "/" + b + "/git"):
-            # put the tree back where it was: the run changes nothing
-            if what and not _mv(proj + "/" + b + "/tree", proj + "/" + tp):
-                raise Refused(1, "--init: moving %s's old history %s to %s/git failed, and its tree could not be put back: it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (inst, gd, b, b))
-            _rmdir(proj + "/" + b)
-            raise Refused(1, "--init: moving %s's old history %s to %s/git failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, gd, b))
-        what += (", " if what else "") + "git/ its history"
+    note = ""
+    moved_tree = os.path.lexists(proj + "/" + tp)
+    if moved_tree and not _mv(proj + "/" + tp, proj + "/" + b + "/tree"):
+        _rmdir(proj + "/" + b)
+        raise Refused(1, "--init: moving %s's old clone %s to %s/tree failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, tp, b))
+    moved_git = os.path.lexists(proj + "/" + gd)
+    if moved_git and not _mv(proj + "/" + gd, proj + "/" + b + "/git"):
+        # put the tree back where it was: the run changes nothing
+        if moved_tree and not _mv(proj + "/" + b + "/tree", proj + "/" + tp):
+            raise Refused(1, "--init: moving %s's old history %s to %s/git failed, and its tree could not be put back: it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (inst, gd, b, b))
+        _rmdir(proj + "/" + b)
+        raise Refused(1, "--init: moving %s's old history %s to %s/git failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, gd, b))
     bt, bg = proj + "/" + b + "/tree", proj + "/" + b + "/git"
-    # what was moved, said as it is: a plain tree and history, or what a role left there
-    if os.path.islink(bt) or (os.path.exists(bt) and not os.path.isdir(bt)):
-        what = what.replace("tree/ its working tree", "tree, where its working tree was, " + kind(bt), 1)
-    elif os.path.isdir(bt):
-        istree = True
-    if os.path.islink(bg) or (os.path.exists(bg) and not os.path.isdir(bg)):
-        what = what.replace("git/ its history", "git, where its history was, " + kind(bg), 1)
-    elif os.path.isdir(bg):
-        isgit = True
-    if not os.path.lexists(bg) and what:
+
+    def said(path, name, plain):
+        """What was moved to PATH, said as it is: a plain tree or history, or what a role
+        left there; and whether it is a directory of its own."""
+        if os.path.islink(path) or (os.path.exists(path) and not os.path.isdir(path)):
+            return "%s, where %s was, %s" % (name, plain, kind(path)), False
+        return "%s/ %s" % (name, plain), os.path.isdir(path)
+
+    parts, istree, isgit = [], False, False
+    if moved_tree:
+        x, istree = said(bt, "tree", "its working tree")
+        parts.append(x)
+    if moved_git:
+        x, isgit = said(bg, "git", "its history")
+        parts.append(x)
+    what = ", ".join(parts)
+    if moved_tree and not moved_git:
         what += " (its history was gone)"
-    if not os.path.lexists(bt):
+    if not moved_tree:
         what += " (its working tree was gone)"
     # the tree's .git, only in a tree that is a directory of its own (never through a link)
     dotgit = bt + "/.git"
@@ -162,6 +177,9 @@ def stale_clone(run, inst, tree, gdir, clock):
         inst, b, what, note, inst, inst))
 
 
+# CHANGE PLANNED (the restructuring of init): os.rename, its OSError caught once by
+# stale_clone to put things back and raised on to the one handler at the entry point; no
+# `mv:` line said here.
 def _mv(src, dst):
     """`mv -T SRC DST`: a rename, said as mv says a failure."""
     try:
@@ -173,25 +191,23 @@ def _mv(src, dst):
 
 
 def _rmdir(path):
-    try:
+    with contextlib.suppress(OSError):
         os.rmdir(path)
-    except OSError:
-        pass
 
 
 def kind(path):
     """A few words for what is at PATH, never following a link (_init_kind)."""
-    if os.path.islink(path):
-        return "a symbolic link (moved as it is; what it points to is untouched)"
     try:
-        import stat
-        if stat.S_ISFIFO(os.stat(path).st_mode):
-            return "a FIFO"
+        m = os.lstat(path).st_mode
     except OSError:
-        pass
-    if os.path.isdir(path):
+        return "neither a file nor a directory"
+    if stat.S_ISLNK(m):
+        return "a symbolic link (moved as it is; what it points to is untouched)"
+    if stat.S_ISFIFO(m):
+        return "a FIFO"
+    if stat.S_ISDIR(m):
         return "a directory"
-    if os.path.isfile(path):
+    if stat.S_ISREG(m):
         return "a file"
     return "neither a file nor a directory"
 
@@ -217,10 +233,7 @@ def clone(run, inst, words):
             if v:
                 run.cmd(["git", "-C", proj + "/" + tp, "config", k, v])
         core.msg("cloned for %s: %s on branch %s, its history in %s" % (inst, tp, br, gd))
-    prefix = ""
-    for i, pfx in run.plan.prefixes:
-        if i == inst:
-            prefix = pfx
+    prefix = dict(run.plan.prefixes).get(inst, "")
     # checked only where an environment is cloned (--env, not --shared-env)
     if env and prefix and not run.shared:
         w.nolink(prefix)
@@ -259,23 +272,15 @@ def index(run):
     w, proj, mdir, p = run.writer, run.proj, run.mdir, run.plan
     idx = proj + "/.asb/coord/COORDINATION.md"
     model_idx = os.path.isfile(mdir + "/coord/COORDINATION.md")
-
-    def rows_now():
-        if not (os.path.isfile(idx) and os.path.getsize(idx) > 0):
-            return None
-        with open(idx, "rb") as fh:
-            return T.lines(fh.read().decode(core.ENC, core.ERRS))
-
-    with open(run.df, "rb") as fh:
-        dfl = T.lines(fh.read().decode(core.ENC, core.ERRS))
+    have = None  # the index's rows: none, for no index or an empty one
+    if os.path.isfile(idx) and os.path.getsize(idx) > 0:
+        have = T.lines(core.read_text(idx))
+    dfl = T.lines(core.read_text(run.df))
+    if not (model_idx or have is not None):
+        return
     rows = ""
     for inst, h, rn, n in p.insts:
-        have = rows_now()
-        if not (model_idx or have is not None):
-            break
-        if rn == run.tpl.setup:
-            continue
-        if have is not None and any(x.startswith("| %s |" % h) for x in have):
+        if rn == run.tpl.setup or any(x.startswith("| %s |" % h) for x in have or ()):
             continue
         rw = connect_rw(dfl, inst)
         coordf = next((x for x in rw if x.startswith(".asb/coord/")), "")
@@ -284,15 +289,14 @@ def index(run):
         if coordf.endswith("/"):
             coordf += "messages.md"
         rows += "| %s | %s | %s | %s |\n" % (h, inst, coordf or "-", dirs or "-")
-    if rows_now() is None and model_idx:
-        with open(mdir + "/coord/COORDINATION.md", "rb") as fh:
-            a = T.subst(run.render.file(fh.read().decode(core.ENC, core.ERRS)))
-        w.put(".asb/coord/COORDINATION.md", a.replace("{instances}", rows[:-1] if rows.endswith("\n") else rows) + "\n")
+    if have is None:
+        a = T.subst(run.render.file(core.read_text(mdir + "/coord/COORDINATION.md")))
+        w.put(".asb/coord/COORDINATION.md", a.replace("{instances}", rows.removesuffix("\n")) + "\n")
         core.msg("wrote .asb/coord/COORDINATION.md")
     elif rows:
         w.nolink(".asb/coord/COORDINATION.md")
-        with open(idx, "rb") as fh:
-            w.put(".asb/coord/COORDINATION.md", fh.read().decode(core.ENC, core.ERRS) + rows)
+        # read again after the link check: never a planted link's target's text
+        w.put(".asb/coord/COORDINATION.md", core.read_text(idx) + rows)
 
 
 def connect_rw(lns, inst):
@@ -324,23 +328,16 @@ def removed(run):
     idx = proj + "/.asb/coord/COORDINATION.md"
     if os.path.isfile(idx) and os.path.getsize(idx) > 0:
         w.nolink(".asb/coord/COORDINATION.md")
-        with open(idx, "rb") as fh:
-            a = fh.read().decode(core.ENC, core.ERRS)
-        v = a
-        for inst, h, rn, n in p.rminsts:
-            v = "".join(x + "\n" for x in T.lines(v) if not x.startswith("| %s | %s |" % (h, inst)))
+        a = core.read_text(idx)
+        drop = tuple("| %s | %s |" % (h, inst) for inst, h, rn, n in p.rminsts)
+        v = "".join(x + "\n" for x in T.lines(a) if not x.startswith(drop))
         if v != a:
             w.put(".asb/coord/COORDINATION.md", v)
             core.msg("removed from .asb/coord/COORDINATION.md: " + " ".join(x[1] for x in p.rminsts))
-    with open(run.df, "rb") as fh:
-        dfl = T.lines(fh.read().decode(core.ENC, core.ERRS))
-    left = ""
-    for f in p.rmleft:
-        if not os.path.lexists(proj + "/" + f):
-            continue
-        if any(re.match(r"^%s*%s%s*=" % (T.S, re.escape(f), T.S), x) for x in dfl):
-            continue  # another role's still
-        left += " " + f
+    dfl = T.lines(core.read_text(run.df))
+    # what is left, but a path another role still declares
+    left = "".join(" " + f for f in p.rmleft if os.path.lexists(proj + "/" + f)
+                   and not any(re.match(r"^%s*%s%s*=" % (T.S, re.escape(f), T.S), x) for x in dfl))
     core.msg("--init: removed %s%s" % (", ".join(x[0] for x in p.rminsts),
                                        "; left as they are, theirs and never removed by --init:" + left if left else ""))
 
@@ -351,12 +348,10 @@ def shared(run):
     if not (run.shared and run.envpath):
         return
     core.msg("--init: %s is another project's environment (%s): activated read-only, never cloned or built here; the roles that install get a layer of their own over it" % (run.env, run.envpath))
-    with open(run.tpl_path, "rb") as fh:
-        traw = T.lines(fh.read().decode(core.ENC, core.ERRS))
+    traw = T.lines(core.read_text(run.tpl_path))
     osetup = next((m.group(1) for m in (re.match(r"^#@own #@%s*setup%s*=%s*([^%s]*)" % (T.S, T.S, T.S, T.SPACE), x) for x in traw) if m), "")
     if osetup:
-        with open(run.df, "rb") as fh:
-            dfl = T.lines(fh.read().decode(core.ENC, core.ERRS))
+        dfl = T.lines(core.read_text(run.df))
         osecs = " ".join(m.group(0) for m in (re.match(r"^\[[a-z-]+:%s\]" % re.escape(osetup), x) for x in dfl) if m)
         if osecs:
             purpose = " and its purpose file .asb/roles/%s.md" % osetup if os.path.exists("%s/.asb/roles/%s.md" % (run.proj, osetup)) else ""
@@ -376,7 +371,7 @@ def base(run):
         return
     src, suf = run.mode_src, ""
     if src.endswith(", but no conda on this host"):
-        suf, src = ", but no conda on this host", src[: -len(", but no conda on this host")]
+        suf, src = ", but no conda on this host", src.removesuffix(", but no conda on this host")
     if src == "AGENT_SANDBOX_CONDA_BASE":
         if run.h.cbase_set:
             src = "--conda-base"
@@ -389,8 +384,7 @@ def base(run):
     core.msg("--init: the environment's conda base is %s (from %s%s), recorded beside its prefix as 'base = %s': every launch takes it" % (run.cbrec, src, suf, run.cbrec))
     heads = []
     for head, rendered in run.plan.chk:
-        hd = head.split("]", 1)[0] + "]"
-        hd = hd[2:] if hd.startswith("# ") else hd
+        hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
         if not hd.startswith("[conda") or "base = " + run.cbrec not in T.herestring(rendered):
             continue
         if hd in heads or hd in run.cbdone:
@@ -418,23 +412,23 @@ def base(run):
             core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % run.invoked)
 
 
+_KV = re.compile(r"(prefix|base)[ \t]*=[ \t]*(.*)", re.S)
+
+
 def _section(df, want):
     """(HAS, PREFIX, BASE) of FILE's section WANT, as the parser reads it: there active,
     with an active prefix line, and its base line's value (None: none)."""
-    with open(df, "rb") as fh:
-        text = fh.read().decode(core.ENC, core.ERRS)
-    has = prefix = False
-    value, on = None, False
-    for x in T.lines(text):
-        if x.endswith("\r"):
-            x = x[:-1]
-        x = x.split("#", 1)[0].strip(" \t")
+    has = prefix = on = False
+    value = None
+    for x in T.lines(core.read_text(df)):
+        x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
         if x.startswith("[") and x.endswith("]"):
-            on = re.sub("[ \t]", "", x) == want
+            on = x.replace(" ", "").replace("\t", "") == want
             has = has or on
             continue
-        if on and re.match(r"^prefix[ \t]*=", x):
-            prefix = True
-        if on and re.match(r"^base[ \t]*=", x):
-            value = re.sub(r"^base[ \t]*=[ \t]*", "", x)
+        if on and (m := _KV.match(x)):
+            if m[1] == "prefix":
+                prefix = True
+            else:
+                value = m[2]
     return has, prefix, value or None

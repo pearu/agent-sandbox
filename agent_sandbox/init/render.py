@@ -7,6 +7,8 @@ import re
 from .. import core
 from . import text as T
 
+_PREFIX = re.compile(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]")
+
 
 class Renderer:
     """What a rendering reads beyond its arguments: the project's name, the environment
@@ -46,29 +48,22 @@ class Renderer:
             edk = self.envcommon  # every other role's
         txt = txt.replace("{envdir}", edk)
         conda = h == "[conda" or h.startswith("[conda:")
+        ls = T.lines(txt)
         # the conda base the environment is resolved under (T57), beside its prefix
         if env and self.cbrec and conda:
-            txt = T.piped(txt, lambda ls: [y for x in ls for y in (
-                [x, "base = " + self.cbrec] if re.match(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]", x) else [x])])
-        txt = T.piped(txt, lambda ls: [x for x in ls if not x.startswith("#@")])
+            ls = [y for x in ls for y in ([x, "base = " + self.cbrec] if _PREFIX.match(x) else [x])]
+        ls = [x for x in ls if not x.startswith("#@")]
         if not env and conda:
-            txt = T.piped(txt, lambda ls: ["# " + x if x else x for x in ls])
+            ls = ["# " + x if x else x for x in ls]
         # {envpath}: the environment's prefix; without --env a line naming it is written
         # commented out, as the [conda] sections are (a purpose file's prose: ENVPATH)
-        if not envpath:
-            if head:
-                txt = T.piped(txt, lambda ls: ["# " + x if "{envpath}" in x and not x.startswith("#") else x for x in ls])
-            txt = txt.replace("{envpath}", "ENVPATH")
-        else:
-            txt = txt.replace("{envpath}", envpath)
+        if not envpath and head:
+            ls = ["# " + x if "{envpath}" in x and not x.startswith("#") else x for x in ls]
+        txt = "\n".join(ls).rstrip("\n") + "\n"
+        txt = txt.replace("{envpath}", envpath or "ENVPATH")
         if "{editable}" in txt:
-            out = []
-            for x in T.herestring(txt[:-1] if txt.endswith("\n") else txt):
-                if "{editable}" in x:
-                    out += [x.replace("{editable}", core.tilde(e, self.home)) + "\n" for e in self.editable]
-                else:
-                    out.append(x + "\n")
-            txt = "".join(out)
+            txt = "".join(y + "\n" for x in T.lines(txt) for y in (
+                [x.replace("{editable}", core.tilde(e, self.home)) for e in self.editable] if "{editable}" in x else [x]))
         return lead + txt
 
     def kept(self, *args, **kw):
@@ -86,10 +81,8 @@ class Renderer:
 
     def value(self, value, inst="", n="", handle=""):
         """A `#@ KEY = VALUE` or a key's VALUE rendered for an instance (`... | sed -n 2p`)."""
-        ls = T.lines(self.section("x", value, inst, n, handle))
-        return ls[1] if len(ls) > 1 else ""
+        return self.line2("x", value, inst, n, handle)
 
     def file(self, text, inst="", n="", handle=""):
         """A purpose file's TEXT rendered (`_init_render "" "$(...)" ... | sed 1d`)."""
-        out = self.section("", T.subst(text), inst, n, handle)
-        return "".join(x + "\n" for x in T.lines(out)[1:])
+        return self.section("", T.subst(text), inst, n, handle).partition("\n")[2]

@@ -27,5 +27,5 @@ class Writer:
 
     def dotfile(self, text):
         """.agent-sandbox's new text (_as_dotfile_write)."""
-        files.write_checked(self.proj + "/.agent-sandbox", text, self.environ)
+        files.deprecated_write_checked(self.proj + "/.agent-sandbox", text, self.environ)
         self.wrote = True

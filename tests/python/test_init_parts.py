@@ -274,7 +274,7 @@ def test_fnmatch_brackets_are_bashs(name, pat):
     ("a = 1 2 3", "a = {x} {y} {z}", True), ("a = 1 2", "a = {x} {y} {z}", False), ("ab", "a{x}b", False),
     ("a1b2c", "a{x}b{y}c", True), ("a = q", "a = q", True), ("a = qq", "a = {x}q{y}", False)])
 def test_an_old_blocks_line_is_like_the_templates_each_placeholder_a_character_or_more(x, t, want):
-    assert rerun._like(x, t) == want
+    assert (rerun._like_re(t).fullmatch(x) is not None) == want
 
 
 def test_a_directory_at_agent_sandbox_is_refused_by_the_write_as_mv_refuses_it(hs):
@@ -284,3 +284,28 @@ def test_a_directory_at_agent_sandbox_is_refused_by_the_write_as_mv_refuses_it(h
     assert st == 1
     assert out.startswith("mv: cannot overwrite directory '%s/.agent-sandbox' with non-directory '%s/.agent-sandbox." % (hs.proj, hs.proj))
     assert out.endswith("agent-sandbox: %s/.agent-sandbox could not be written; nothing was written\n" % hs.proj)
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root lists a directory whatever its mode")
+def test_glob_reads_its_directory_part_literally_where_its_parent_cannot_be_listed(tmp_path):
+    # a model under a directory named with [ or *, whose parent may be searched but not
+    # listed (mode 0311): the directory is listed as it is, never matched as a pattern
+    # (an escaped [ is a pattern again, and its parent would have to be listed)
+    for name in ("m[1]", "m*x"):
+        (tmp_path / "p" / name / "bin").mkdir(parents=True)
+        (tmp_path / "p" / name / "bin" / "tool").write_text("")
+    os.chmod(tmp_path / "p", 0o311)
+    try:
+        for name in ("m[1]", "m*x"):
+            d = "%s/p/%s/bin" % (tmp_path, name)
+            assert T.glob(d + "/*") == [d + "/tool"]
+    finally:
+        os.chmod(tmp_path / "p", 0o755)
+
+
+def test_glob_keeps_its_directory_part_as_given(tmp_path):
+    (tmp_path / ".h[x]" / "m").mkdir(parents=True)
+    (tmp_path / ".h[x]" / "m" / "a").write_text("")
+    (tmp_path / ".h[x]" / "m" / ".dot").write_text("")
+    d = "%s//.h[x]//m" % tmp_path
+    assert T.glob(d + "/*") == [d + "/a"]

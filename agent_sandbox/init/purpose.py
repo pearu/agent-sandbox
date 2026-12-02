@@ -8,6 +8,7 @@ current text; one changed since (or older than the record) is kept. A role's pur
 kept so, with no addendum (#353), gets the migration offer: the model's text in
 .asb/migrate/, and the steps said once the files are done."""
 
+import dataclasses
 import os
 
 from .. import core
@@ -15,12 +16,16 @@ from . import template
 from . import text as T
 
 
+@dataclasses.dataclass(frozen=True)
 class Target:
     """A file --init renders: SRC in the model, INST N HANDLE for its placeholders, and
     ADDENDA, the names its addenda may have (a role's purpose file only)."""
 
-    def __init__(self, src, inst="", n="", handle="", addenda=""):
-        self.src, self.inst, self.n, self.handle, self.addenda = src, inst, n, handle, addenda
+    src: str
+    inst: str = ""
+    n: str = ""
+    handle: str = ""
+    addenda: str = ""
 
 
 class Purpose:
@@ -43,22 +48,24 @@ class Purpose:
         return self.run.render.file(src, t.inst, t.n, t.handle)
 
     def sum(self, t):
-        if t.src not in self._sums or self._sums[t.src][0] != (t.inst, t.n, t.handle):
-            self._sums[t.src] = ((t.inst, t.n, t.handle), core.sha256_text(self.text(t)))
-        return self._sums[t.src][1]
+        """The hash of the text written from T, rendered once per source and placeholders."""
+        k = (t.src, t.inst, t.n, t.handle)
+        if k not in self._sums:
+            self._sums[k] = core.sha256_text(self.text(t))
+        return self._sums[k]
 
+    # CHANGE PLANNED (the restructuring of init): one Sums object -- .asb/init.sums read
+    # once, exactly and by awk's fields, with get(rel), put(rel, h), drop(rel) and text() --
+    # serves recorded, sums_lines, sums_put, sums_drop and checks.change's simulation, and
+    # an unreadable init.sums is refused up front, not read as "".
     def recorded(self, rel):
         """The hash .asb/init.sums records for REL (its last line naming it), or ""."""
-        out = ""
         try:
             lns = T.lines(core.read_text(self.run.proj + "/.asb/init.sums"))
         except OSError:
-            return out
-        for line in lns:  # awk '$2 == p { s = $1 } END { print s }'
-            f = T.awk_fields(line)
-            if len(f) >= 2 and f[1] == rel:
-                out = f[0]
-        return out
+            return ""
+        # awk '$2 == p { s = $1 } END { print s }'
+        return next((f[0] for f in map(T.awk_fields, reversed(lns)) if len(f) >= 2 and f[1] == rel), "")
 
     def collect(self):
         """Every file --init renders, by its path: those before the removals, then the
@@ -100,7 +107,7 @@ class Purpose:
         s = self.sum(t)
         if not os.path.exists(proj + "/" + rel):
             return "new", s
-        cur, rec = core.sha256_file(proj + "/" + rel), self.recorded(rel)
+        cur, rec = core.deprecated_sha256_file(proj + "/" + rel), self.recorded(rel)
         if cur == s:
             return "same", s
         if rec and cur == rec:
@@ -110,32 +117,26 @@ class Purpose:
         return "kept", s
 
     def write(self, rel, t):
-        """REL from T, kept as said above (_init_purpose)."""
+        """REL from T (its target), kept as fate() says (_init_purpose)."""
         run, w, proj = self.run, self.run.writer, self.run.proj
-        data = self.text(t)
-        s = core.sha256_text(data)
         mig = ".asb/migrate/" + os.path.basename(rel)
         w.nolink(rel)
-        if os.path.exists(proj + "/" + rel):
-            cur, rec = core.sha256_file(proj + "/" + rel), self.recorded(rel)
-            if cur == s:
-                pass
-            elif rec and cur == rec:
-                w.put(rel, data)
-                w.wrote = True
-                core.msg("updated %s from model '%s'" % (rel, run.model))
-            else:
-                has = any(os.path.isfile("%s/%s/%s.addendum.md" % (proj, os.path.dirname(rel), a)) for a in t.addenda.split())
-                if t.addenda and not has:
-                    w.put(mig, data)
-                    self.migrate.append((rel, t.addenda))
-                    core.msg("kept %s: changed since --init wrote it, and model '%s' has another text (to receive it, move your part into an addendum: below)" % (rel, run.model))
-                else:
-                    core.msg("kept %s: changed since --init wrote it, and model '%s' has another text (remove the file and run --init again for the model's)" % (rel, run.model))
-                return
-        else:
-            w.put(rel, data)
+        fate, s = self.fate(rel)
+        if fate == "new":
+            w.put(rel, self.text(t))
             core.msg("wrote " + rel)
+        elif fate == "update":
+            w.put(rel, self.text(t))
+            w.wrote = True
+            core.msg("updated %s from model '%s'" % (rel, run.model))
+        elif fate == "keptmig":
+            w.put(mig, self.text(t))
+            self.migrate.append((rel, t.addenda))
+            core.msg("kept %s: changed since --init wrote it, and model '%s' has another text (to receive it, move your part into an addendum: below)" % (rel, run.model))
+            return
+        elif fate == "kept":
+            core.msg("kept %s: changed since --init wrote it, and model '%s' has another text (remove the file and run --init again for the model's)" % (rel, run.model))
+            return
         if t.addenda:
             w.nolink(mig)
             _rm(proj + "/" + mig, fatal=False)
@@ -156,7 +157,7 @@ class Purpose:
         path = self.run.proj + "/" + f.rel
         if not os.path.isfile(path) or os.path.islink(path):
             return False
-        cur = core.sha256_file(path)
+        cur = core.deprecated_sha256_file(path)
         return cur == self.recorded(f.rel) or cur == self.sum(Target(f.src, f.inst, f.n, f.handle))
 
     def unwrite(self, f):
@@ -168,8 +169,9 @@ class Purpose:
         w.nolink(f.rel)
         if not os.path.isfile(proj + "/" + f.rel):
             return
+        # the model's text rendered first, as the engine's sed did, whatever the record says
         s = self.sum(Target(f.src, f.inst, f.n, f.handle))
-        cur, rec = core.sha256_file(proj + "/" + f.rel), self.recorded(f.rel)
+        cur, rec = core.deprecated_sha256_file(proj + "/" + f.rel), self.recorded(f.rel)
         if cur != s and cur != rec:
             core.msg("kept %s: changed since --init wrote it, and %s is removed, so no role reads it now -- yours to remove (an instance added again later has it kept, as a changed purpose file is)" % (f.rel, f.inst))
             return
@@ -208,10 +210,8 @@ class Purpose:
 def sums_put(lns, rel, s):
     """.asb/init.sums's text with REL's record S replaced where it is, else appended (the
     engine's awk; LNS None: no file yet)."""
-    if lns is None:
-        return "%s  %s\n" % (s, rel)
     out, done = [], False
-    for line in lns:
+    for line in lns or ():
         f = T.awk_fields(line)
         if len(f) >= 2 and f[1] == rel:
             if not done:
@@ -229,6 +229,8 @@ def sums_drop(lns, rel):
     return "".join(x + "\n" for x in lns if (T.awk_fields(x) + ["", ""])[1] != rel)
 
 
+# CHANGE PLANNED (the restructuring of init): `pathlib.Path(path).unlink(missing_ok=True)`,
+# any other OSError to the one handler at the entry point; no `rm:` line said here.
 def _rm(path, fatal=True):
     """`rm -f PATH`, said as rm says a failure; FATAL: the run stops there (the engine's
     `rm -f ... || return 1`), else it goes on (a migration copy's, whose `rm -f` the engine
