@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Repository checks, the same ones CI runs: syntax, shellcheck, shfmt (settings
-# come from .editorconfig), the Python components compile, install.sh is in
-# sync with install.sh.in + components/, the installer's --dry-run works
+# come from .editorconfig), the Python components compile, the agent_sandbox package's
+# tests (pytest, tests/python/), install.sh is in sync with install.sh.in +
+# components/, the installer's --dry-run works
 # against a throwaway HOME, the roles' environment sync on a clone of the active
 # environment (scripts/check-env-sync.sh), the engine's map and module sections
 # (scripts/engine-size.py), and the bats suites (unit + integration) when
@@ -61,14 +62,19 @@ step "shfmt -d (tracked files, formatting per .editorconfig)"
 shfmt -d "${fmt_files[@]}"
 
 step "python components compile"
-python3 -m py_compile agent_sandbox/*.py components/*.py profiles/*/*.py probes/*.py probes/*/*.py scripts/*.py
-rm -rf agent_sandbox/__pycache__ components/__pycache__ profiles/*/__pycache__ probes/__pycache__ probes/*/__pycache__ scripts/__pycache__
+python3 -m py_compile agent_sandbox/*.py components/*.py profiles/*/*.py probes/*.py probes/*/*.py scripts/*.py tests/python/*.py
+rm -rf agent_sandbox/__pycache__ components/__pycache__ profiles/*/__pycache__ probes/__pycache__ probes/*/__pycache__ scripts/__pycache__ tests/python/__pycache__
 
 step "the engine's map, and every item in its module's section (scripts/engine-size.py)"
 scripts/engine-size.py --check-map --check-sections
 
 step "ruff (Python lint, rules pinned in ruff.toml)"
-ruff check --no-cache agent_sandbox/ components/ profiles/ probes/ scripts/
+ruff check --no-cache agent_sandbox/ components/ profiles/ probes/ scripts/ tests/python/
+
+step "the agent_sandbox package's tests (pytest, tests/python)"
+# Not with the bats suites below: CI's check job runs these (AGENT_SANDBOX_CHECK_TESTS=0).
+# -B and no cache provider: nothing is written into the tree.
+python3 -B -m pytest -p no:cacheprovider -q tests/python
 
 step "seccomp generator compiles a filter for x86_64 and aarch64 (pyseccomp)"
 if python3 -c 'import pyseccomp' 2>/dev/null; then

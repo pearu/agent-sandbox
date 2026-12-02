@@ -137,10 +137,10 @@ for ((k = 1; k <= K; k++)); do
     mkdir -p "$scope/kcov/py"
     runenv+=("${kenv[@]}" AGENT_SANDBOX_KCOV_DIR="$scope/kcov")
     if python3 -c 'import coverage' 2>/dev/null; then
-      # the components under coverage.py too, as the coverage stages run them
+      # the components and the package under coverage.py too, as the coverage stages run them
       # (scripts/coverage.sh's py_setup: its warnings would reach the tests' output)
-      printf '[run]\ninclude = %s/components/*\ndisable_warnings = no-data-collected, module-not-measured, module-not-imported\n' \
-        "$PWD" >"$scope/kcov/coveragerc"
+      printf '[run]\ninclude =\n    %s/components/*\n    %s/agent_sandbox/*\ndisable_warnings = no-data-collected, module-not-measured, module-not-imported\n' \
+        "$PWD" "$PWD" >"$scope/kcov/coveragerc"
       runenv+=(AGENT_SANDBOX_TEST_PYTHON="$(command -v python3) $PWD/tests/helpers/coverage_run.py $scope/kcov/py $scope/kcov/coveragerc")
     fi
   fi

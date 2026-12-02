@@ -80,7 +80,7 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 0 | the tools, the baselines, the map, the pins (main fec9209) | 23,195 | 0 | 0 | 571 / 908 / 914 | 404 / 698 / 697 | 255 / 338 / 336 | 3 / 13 / 13 | 2,010 tests, 237 s |
 | 1 | the bootstrap of asb's own Python environment, all of the engine's Python moved to it | 23,261 | 85 | 0 | 572 / 911 / 904 | 401 / 701 / 704 | 258 / 338 / 341 | 3 / 13 / 13 | 2,107 tests, 249 s |
 | 2a | the bash regrouped in place, a section per module | 23,584 | 85 | 0 | 577 / 922 / 923 | not measured: no command changes | 258 / 340 / 341 | 3 / 13 / 13 | 2,150 tests, 260 s |
-| 2b | the package's plumbing | | | | | | | | |
+| 2b | the package's plumbing: pytest, its coverage, the boundary check | 23,584 | 85 | 0 | as 2a: the engine is untouched | not measured: no command changes | as 2a | as 2a | 2,154 tests, 255 s |
 | 3a-3d | the verbs off the launch path: `--init`, remote, install, roles | | | | | | | | |
 | 4 | the project's file: dotfile, profile, trust, the links' record | | | | | | | | |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
@@ -137,6 +137,30 @@ find nothing, and `scripts/shellcheck-ceiling.py`, which fails on a finding
 `scripts/shellcheck-ceiling.tsv` lacks, naming it, even where another has gone. Each
 stage that moves a module out of bash lowers the record (`--record`, said in its
 commit); by 5a it is about empty, and the ceiling goes.
+
+Stage 2b gave the package what any Python code here needs to land: its tests, in
+`tests/python/` with pytest (`scripts/check.sh` runs them, and so CI's check job), and
+its coverage, by coverage.py, from pytest's runs (`scripts/coverage.sh package`) and from
+the engine's (`_as_python`, through `coverage_run.py`, as the components), in the merged
+report CI uploads (`python-coverage.xml`, the `package` component in Codecov). It
+checks the rule above: `tests/python/test_boundaries.py` reads every import of every
+module in `agent_sandbox/` and fails when a feature module imports, of the package,
+anything but its own modules, `core` and the data types, `agent_sandbox/datatypes.py`,
+and when `core` or the data types import a feature: the rule is a direction. The module
+names are the map's. `launch` is held to it too until Stage 5a, whose composer imports
+the features and gets the check's one exception, named. It added no Python to the package and changed no line
+of the engine; `engine-size.py` counts `agent_sandbox/` only, so the tests' lines are
+not in the columns. The bridge, the Python message function and the verb dispatch, which
+section 4 of the plan put in Stage 2, come with their first callers: the message function
+and the dispatch in Stage 3a, the bridge in Stage 4.
+
+**Two things the program keeps true.** The version has one source, `VERSION`: the
+engine's `--version`, the package's `__version__` and the installed copy's read the file
+beside them, and no code holds the release as a literal. `install.sh` installs from one
+unpacked tree with no git: its git uses are the standalone run's clone, and the
+installed copy's build marker, best-effort. `tests/unit/installer.bats` installs from a
+copy of the tracked tree with no `.git` and every git call failing, and gets the same
+files.
 
 ## The tables
 

@@ -6,3 +6,4 @@ probes/results/
 probes/work
 .claude/settings.local.json
 .ruff_cache/
+.pytest_cache/

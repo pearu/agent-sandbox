@@ -2,7 +2,9 @@
 # Line coverage for agent-sandbox. Needs kcov and coverage (coverage.py) from
 # environment.yml: `mamba env update -n agent-sandbox -f environment.yml`.
 #
-#   scripts/coverage.sh                     engine (kcov) + addon (coverage.py)
+#   scripts/coverage.sh                     package, then engine (kcov) + addon (coverage.py)
+#   scripts/coverage.sh package             the agent_sandbox package's tests (pytest)
+#                                           under coverage.py
 #   scripts/coverage.sh engine              the engine: unit, integration, merge
 #   scripts/coverage.sh engine-unit         the unit suites under kcov
 #   scripts/coverage.sh engine-integration  the integration suites under kcov
@@ -32,12 +34,13 @@
 # $OUT/<stage>.tap, and prints the slowest files and tests -- which is where a slow
 # coverage run shows what it spends its time on.
 #
-# The engine's Python components (components/join.py, connect-sync.py) are measured by
-# coverage.py in the engine stages, where they run: the engine runs them with
-# AGENT_SANDBOX_TEST_PYTHON's words (its _as_python; the harness's python_cmd for tests
-# that run one directly), which the stages set to tests/helpers/coverage_run.py. Each run
-# leaves a data file in engine-runs/<stage>/py/; engine-merge combines them, and every
-# shard's under engine-parts/*/py/, into coverage-out/components-coverage.xml.
+# The engine's Python components (components/join.py, connect-sync.py) and the
+# agent_sandbox package are measured by coverage.py in the engine stages, where they run:
+# the engine runs them with AGENT_SANDBOX_TEST_PYTHON's words (its _as_python; the
+# harness's python_cmd for tests that run one directly), which the stages set to
+# tests/helpers/coverage_run.py. Each run leaves a data file in engine-runs/<stage>/py/;
+# engine-merge combines them, every shard's under engine-parts/*/py/, and the package
+# stage's pytest run (package/pytest.coverage), into coverage-out/python-coverage.xml.
 #
 # Output (HTML + a printed summary) goes under coverage-out/ (git-ignored).
 # The engine run drives the unit and integration suites; the integration ones
@@ -74,6 +77,32 @@ run_addon() {
   # XML for CI upload (Codecov ingests this).
   COVERAGE_FILE="$cf" coverage xml -o "$OUT/addon-coverage.xml" >/dev/null 2>&1 \
     && echo "   xml:  $OUT/addon-coverage.xml"
+}
+
+# run_package -- the agent_sandbox package's tests (tests/python) under coverage.py, over
+# the whole package (--source: a module no test imports counts, at 0%), into
+# $OUT/package/pytest.coverage, and its report. The engine's runs of the package are the
+# engine stages' (py_setup); engine-merge reports both together. Returns 1 if a test
+# failed, 2 if a tool is missing.
+run_package() {
+  if ! command -v coverage >/dev/null || ! python3 -c 'import pytest' 2>/dev/null; then
+    echo "coverage.py or pytest not found; run: mamba env update -n agent-sandbox -f environment.yml" >&2
+    return 2
+  fi
+  local d="$OUT/package" rc=0
+  rm -rf "$d"
+  mkdir -p "$d"
+  echo "== package (coverage.py over pytest, tests/python) =="
+  COVERAGE_FILE="$d/pytest.coverage" PYTHONDONTWRITEBYTECODE=1 \
+    coverage run --source="$PWD/agent_sandbox" -m pytest -p no:cacheprovider -q tests/python >"$d/pytest.log" 2>&1 || rc=1
+  if ((rc)); then
+    echo "   FAILED; pytest's output:"
+    sed 's/^/   /' "$d/pytest.log"
+  else
+    echo "   $(tail -n 1 "$d/pytest.log")"
+  fi
+  COVERAGE_FILE="$d/pytest.coverage" coverage report -m | sed 's/^/   /'
+  return "$rc"
 }
 
 # timed_bats STAGE FILE... -- run the bats FILEs as ONE pool of COVERAGE_JOBS tests at a
@@ -161,13 +190,15 @@ need_kcov() {
   }
 }
 
-# py_setup -- the coverage.py rcfile for the engine's Python components, written to
-# $OUT/coveragerc. Shared by the stages (which run the components through it) and the
-# merge (which reports what it includes: components/ only).
+# py_setup -- the coverage.py rcfile for the engine's Python, written to $OUT/coveragerc.
+# Shared by the stages (which run the components and the package through it) and the
+# merge (which reports what it includes: components/ and agent_sandbox/).
 py_setup() {
   cat >"$OUT/coveragerc" <<EOF
 [run]
-include = $PWD/components/*
+include =
+    $PWD/components/*
+    $PWD/agent_sandbox/*
 disable_warnings = no-data-collected, module-not-measured, module-not-imported
 EOF
 }
@@ -277,23 +308,24 @@ run_engine_merge() {
   run_py_merge
 }
 
-# run_py_merge -- combine the components' coverage.py data: every run of this machine's
-# stages (engine-runs/*/py/.coverage.*.dump) and every shard's merge
-# (engine-parts/*/py/components.coverage) into $OUT/engine/py/components.coverage --
-# which a shard passes on with its kcov merge, in coverage-out/engine; not a dot-file,
-# which upload-artifact leaves out -- and report it.
+# run_py_merge -- combine the coverage.py data of the engine's Python, the components and
+# the package: every run of this machine's stages (engine-runs/*/py/.coverage.*.dump),
+# every shard's merge (engine-parts/*/py/components.coverage) and the package stage's
+# (package/pytest.coverage) into $OUT/engine/py/components.coverage -- which a shard
+# passes on with its kcov merge, in coverage-out/engine; not a dot-file, which
+# upload-artifact leaves out -- and report it.
 run_py_merge() {
   command -v coverage >/dev/null || {
     echo "coverage.py not found; run: mamba env update -n agent-sandbox -f environment.yml" >&2
     return 2
   }
   shopt -s nullglob
-  local pys=("$OUT"/engine-runs/*/py/.coverage.*.dump "$OUT"/engine-parts/*/py/components.coverage)
+  local pys=("$OUT"/engine-runs/*/py/.coverage.*.dump "$OUT"/engine-parts/*/py/components.coverage "$OUT"/package/*.coverage)
   # (counted here; the files are globbed in Python, as there may be thousands)
   shopt -u nullglob
-  echo "== components (coverage.py) =="
+  echo "== the engine's Python: components and the package (coverage.py) =="
   if ((${#pys[@]} == 0)); then
-    echo "   (no component coverage collected)"
+    echo "   (no coverage of the engine's Python collected)"
     return 0
   fi
   py_setup
@@ -305,7 +337,9 @@ import glob, sys
 from coverage import CoverageData
 out = CoverageData(basename=sys.argv[1])
 o = sys.argv[2]
-for p in glob.glob(f"{o}/engine-runs/*/py/.coverage.*.dump") + glob.glob(f"{o}/engine-parts/*/py/components.coverage"):
+for p in (glob.glob(f"{o}/engine-runs/*/py/.coverage.*.dump")
+          + glob.glob(f"{o}/engine-parts/*/py/components.coverage")
+          + glob.glob(f"{o}/package/*.coverage")):
     if p.endswith(".dump"):
         d = CoverageData(no_disk=True)
         with open(p, "rb") as fh:
@@ -318,9 +352,9 @@ out.write()
 PY
   echo "   combined ${#pys[@]} data files"
   COVERAGE_FILE="$cf" coverage report --rcfile="$OUT/coveragerc" \
-    --include="*/components/join.py,*/components/connect-sync.py" | sed 's/^/   /'
-  COVERAGE_FILE="$cf" coverage xml --rcfile="$OUT/coveragerc" -o "$OUT/components-coverage.xml" >/dev/null 2>&1 \
-    && echo "   xml:  $OUT/components-coverage.xml"
+    --include="*/components/join.py,*/components/connect-sync.py,*/agent_sandbox/*" | sed 's/^/   /'
+  COVERAGE_FILE="$cf" coverage xml --rcfile="$OUT/coveragerc" -o "$OUT/python-coverage.xml" >/dev/null 2>&1 \
+    && echo "   xml:  $OUT/python-coverage.xml"
 }
 
 # run_engine -- both stages and the merge; a failed test fails it, once all three ran
@@ -370,15 +404,23 @@ run_all() {
 [[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 case "$which" in
-  all) run_all ;;
+  all)
+    # the package first, so that its pytest data is in place for the engine's merge, which
+    # reports it with the engine's runs of the package; then the rest, whatever it did
+    rc=0
+    run_package || rc=$?
+    run_all || rc=$?
+    exit "$rc"
+    ;;
   engine) run_engine ;;
   engine-unit) run_engine_suite engine-unit tests/unit ;;
   engine-integration) run_engine_suite engine-integration tests/integration ;;
   engine-merge) run_engine_merge ;;
+  package) run_package ;;
   addon) run_addon ;;
   failures) run_failures ;;
   *)
-    echo "usage: scripts/coverage.sh [all|engine|engine-unit|engine-integration|engine-merge|addon|failures]" >&2
+    echo "usage: scripts/coverage.sh [all|package|engine|engine-unit|engine-integration|engine-merge|addon|failures]" >&2
     exit 2
     ;;
 esac

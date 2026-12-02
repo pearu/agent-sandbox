@@ -72,19 +72,21 @@ at line start); `python3 -m py_compile components/*.py`; a bundle-sync check
 `shfmt -w .`, never by hand-aligning. `scripts/check.sh` runs the unit and
 integration suites when `bats` is on PATH; `tests/run.sh unit|integration|live|all`
 runs them directly, and `AGENT_SANDBOX_LIVE=1` enables the live tests.
-`scripts/coverage.sh` reports line coverage: coverage.py for the addon (from
-`environment.yml`) and kcov for the engine. kcov is not on conda-forge nor in
+The `agent_sandbox` package's tests are pytest's, in `tests/python/`
+(`python3 -m pytest tests/python`); `scripts/check.sh` runs them, and so CI's check job.
+`scripts/coverage.sh` reports line coverage: coverage.py for the addon and the package
+(from `environment.yml`) and kcov for the engine. kcov is not on conda-forge nor in
 Ubuntu 24.04's repos — build it from source
 (<https://github.com/SimonKagstrom/kcov>, see its `INSTALL.md`); `coverage.sh`
 prints the build deps if it is missing. The engine run needs bwrap/pasta for
 the integration suites, so run it where those work. The engine's Python components
-(`join.py`, `connect-sync.py`) are measured in the same stages: the engine runs them
-through `AGENT_SANDBOX_TEST_PYTHON` (`_as_python`; tests that run one directly use
-`python_cmd`), which the stages set to `tests/helpers/coverage_run.py`; the data goes
-to `engine-runs/<stage>/py/`, and `engine-merge` combines it into
-`coverage-out/components-coverage.xml`. CI uploads the reports to Codecov, where
-`codecov.yml` splits them per component (engine, proxy addon, Python components, claude
-profile); every status is informational, and the README badge is the only overall
+(`join.py`, `connect-sync.py`) and the package are measured in the same stages: the
+engine runs them through `AGENT_SANDBOX_TEST_PYTHON` (`_as_python`; tests that run one
+directly use `python_cmd`), which the stages set to `tests/helpers/coverage_run.py`; the
+data goes to `engine-runs/<stage>/py/`, and `engine-merge` combines it, with the
+`package` stage's pytest run, into `coverage-out/python-coverage.xml`. CI uploads the
+reports to Codecov, where `codecov.yml` splits them per component (engine, proxy addon,
+Python components, the package, claude profile); every status is informational, and the README badge is the only overall
 number.
 
 ### How the tests work
