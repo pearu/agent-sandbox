@@ -42,6 +42,13 @@ def msg(text):
     say("agent-sandbox: %s\n" % text)
 
 
+def read_text(path):
+    """PATH's text exactly as its bytes are: no newline translation (a lone CR stays a
+    character, as the shell's tools read it), a byte not UTF-8 kept as a surrogate."""
+    with open(path, "rb") as fh:
+        return fh.read().decode(ENC, ERRS)
+
+
 def tilde(path, home):
     """PATH with HOME written `~`, for a reader (_as_tilde)."""
     if path == home:

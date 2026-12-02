@@ -58,7 +58,12 @@ def deprecated_mkdir_p(path):
     try:
         os.makedirs(path, exist_ok=True)
     except OSError as e:
-        say("mkdir: cannot create directory '%s': %s\n" % (getattr(e, "filename", None) or path, os.strerror(e.errno)))
+        where = getattr(e, "filename", None) or path
+        if e.errno == errno.ENOTDIR:  # GNU mkdir names the component that is not a directory
+            parts = path.split("/")
+            where = next((q for q in ("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+                          if q and os.path.lexists(q) and not os.path.isdir(q)), where)
+        say("mkdir: cannot create directory '%s': %s\n" % (where, os.strerror(e.errno)))
         raise Refused(1)
 
 
@@ -73,8 +78,8 @@ def put(path, data):
         say("mktemp: failed to create file via template '%s/.asb-init.XXXXXX': %s\n" % (d, os.strerror(e.errno)))
         raise Refused(1)
     raw = data.encode(ENC, ERRS)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(raw)
+    if not _fill(fd, t, raw):
+        raise Refused(1)
     if os.path.isfile(path) and not os.path.islink(path):
         try:
             with open(path, "rb") as fh:
@@ -86,9 +91,31 @@ def put(path, data):
     try:
         os.rename(t, path)
     except OSError as e:
-        say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))
+        _mv_says(t, path, e)
         os.unlink(t)
         raise Refused(1)
+
+
+def _fill(fd, t, raw):
+    """The temporary file T (open at FD) with RAW, as the engine's `cat >"$t"` wrote it:
+    False on a failed write, cat's message said and the file removed (rm -f)."""
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(raw)
+        return True
+    except OSError as e:
+        say("cat: write error: %s\n" % os.strerror(e.errno))
+        if os.path.lexists(t):
+            os.unlink(t)
+        return False
+
+
+def _mv_says(t, path, e):
+    """What GNU `mv -f -T T PATH` says when the rename fails with E."""
+    if e.errno == errno.EISDIR or (os.path.isdir(path) and not os.path.islink(path)):
+        say("mv: cannot overwrite directory '%s' with non-directory '%s'\n" % (path, t))
+    else:
+        say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))
 
 
 def read_checked(f):
@@ -127,18 +154,16 @@ def write_checked(f, text, environ=os.environ):
         say("mktemp: failed to create file via template '%s/.agent-sandbox.XXXXXX': %s\n" % (d, os.strerror(e.errno)))
         msg("%s could not be written: no temporary file beside it; nothing was written" % f)
         raise Refused(1)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(raw)
-        if os.path.isdir(f) and not os.path.islink(f):
-            say("mv: cannot overwrite directory '%s' with non-directory '%s'\n" % (f, t))
-            raise OSError(errno.EISDIR, "")
-        os.rename(t, f)
-    except OSError:
-        if os.path.lexists(t):
+    # the engine: `if cat >"$t"; then ... mv -f -T -- "$t" "$f" && return 0; fi; rm -f -- "$t"`
+    if _fill(fd, t, raw):
+        try:
+            os.rename(t, f)
+            return
+        except OSError as e:
+            _mv_says(t, f, e)
             os.unlink(t)
-        msg("%s could not be written; nothing was written" % f)
-        raise Refused(1)
+    msg("%s could not be written; nothing was written" % f)
+    raise Refused(1)
 
 
 def _in_place(f, raw, environ):
@@ -150,8 +175,10 @@ def _in_place(f, raw, environ):
     except OSError:
         msg("%s could not be written: no temporary file for its new text; nothing was written" % f)
         raise Refused(1)
-    with os.fdopen(tfd, "wb") as fh:
-        fh.write(raw)
+    # the engine: `if ! cat >"$t" || ! exec {fd}<"$f"; then rm -f -- "$t"; ...`
+    if not _fill(tfd, t, raw):
+        msg("%s could not be written; nothing was written" % f)
+        raise Refused(1)
     try:
         fd = os.open(f, os.O_RDONLY)
     except OSError:

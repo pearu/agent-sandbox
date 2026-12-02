@@ -15,6 +15,7 @@ import re
 import subprocess
 
 from .. import core
+from . import purpose
 from . import text as T
 from ..core import Refused
 
@@ -138,9 +139,7 @@ def tracked(run, name):
 
 def clone_words(words):
     """`#@ clone = TREE GITDIR BRANCH` as `read -r tpath gdir br` reads it."""
-    parts = words.strip(" \t").split(None, 2)
-    parts += [""] * (3 - len(parts))
-    return parts[0], parts[1], parts[2].rstrip(" \t")
+    return tuple(T.read_fields(words, 3))
 
 
 def running(run):
@@ -294,39 +293,24 @@ def change(run, rel):
                 return ""
         return ""
     if rel == ".asb/init.sums":
-        # its lines as the writes leave them: each file written or found the model's with
-        # its hash, in its place or appended; each removed one dropped
-        with open(p, "rb") as fh:
-            raw = fh.read()
-        sl = T.lines(raw.decode(core.ENC, core.ERRS))
-
-        def sim(op, path, h=""):
-            nonlocal sl
-            out, d = [], False
-            for line in sl:
-                parts = line.strip(" \t").split(None, 1)
-                p2 = parts[1].rstrip(" \t") if len(parts) > 1 else ""
-                if p2 != path:
-                    out.append(line)
-                elif op == "put" and not d:
-                    out.append("%s  %s" % (h, path))
-                    d = True
-            if op == "put" and not d:
-                out.append("%s  %s" % (h, path))
-            sl = out
+        # its lines as the writes leave them, by the writer's own functions: each file
+        # written or found the model's with its hash, in its place or appended; each removed
+        # one dropped
+        raw = core.read_text(p)
+        sl = T.lines(raw)
         for t in pur.order1:
             fate, s = pur.fate(t)
             if fate in ("new", "same", "update"):
-                sim("put", t, s)
+                sl = T.lines(purpose.sums_put(sl, t, s))
         for f in plan.rmfiles:
             if pur.gone(f):
-                sim("drop", f.rel)
+                sl = T.lines(purpose.sums_drop(sl, f.rel))
         for t in pur.order2:
             fate, s = pur.fate(t)
             if fate in ("new", "same", "update"):
-                sim("put", t, s)
+                sl = T.lines(purpose.sums_put(sl, t, s))
         if sl:
-            return "" if raw == "".join(x + "\n" for x in sl).encode(core.ENC, core.ERRS) else "replace"
+            return "" if raw == "".join(x + "\n" for x in sl) else "replace"
         return "replace" if raw else ""
     if rel == ".asb/coord/COORDINATION.md":
         # a row added for an instance it lacks, a removed instance's row taken out; an

@@ -8,6 +8,7 @@ same after the `# `."""
 import locale
 import os
 import re
+import string
 
 from .. import core
 
@@ -91,9 +92,35 @@ def role_of(head):
         out = "%s group" % suf[:-2]
     else:
         out = "%s single" % suf
-    # read -r rn rk <<<"..."
-    parts = out.strip(" \t\n").split(None, 1)
-    return parts[0], (parts[1].rstrip(" \t\n") if len(parts) > 1 else "")
+    return tuple(read_fields(out, 2))
+
+
+_EXTGLOB = re.compile(r"[?*+@!]\(")
+
+
+def no_extglob(glob, where):
+    """Refused (1) when GLOB, a section header's role glob, has one of bash's extended
+    patterns -- @( ), !( ), +( ), ?( ), *( ) -- which the engine's [[ == ]] matched and
+    fnmatch does not: a deliberate difference from the bash (#504, T65), said where the
+    header is read. WHERE names the header for the message."""
+    if _EXTGLOB.search(glob):
+        raise core.Refused(1, "--init: %s: the role glob '%s' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which --init does not support: write it with *, ? and [...]" % (where, glob))
+
+
+IFS = " \t\n"  # the shell's default IFS: what `read` and awk's default FS split on
+
+
+def read_fields(text, n):
+    """`read -r V1 ... VN <<<"TEXT"` with the default IFS: TEXT split on runs of space,
+    tab and newline, nothing else, into N fields, the last one the rest of the line ("" for
+    a field the text lacks)."""
+    parts = re.split("[%s]+" % IFS, text.strip(IFS), maxsplit=n - 1)
+    return parts + [""] * (n - len(parts))
+
+
+def awk_fields(line):
+    """LINE's fields as awk's default FS has them: runs of space, tab and newline."""
+    return re.findall("[^%s]+" % IFS, line)
 
 
 def fnmatch(name, pattern):
@@ -101,42 +128,78 @@ def fnmatch(name, pattern):
     return re.fullmatch(_glob_re(pattern), name, re.S) is not None
 
 
-def _glob_re(p):
-    out, i = [], 0
-    while i < len(p):
-        c = p[i]
-        if c == "*":
-            out.append(".*")
-        elif c == "?":
-            out.append(".")
-        elif c == "\\" and i + 1 < len(p):
-            i += 1
-            out.append(re.escape(p[i]))
-        elif c == "[":
-            j = i + 1
-            if j < len(p) and p[j] in "!^":
-                j += 1
-            if j < len(p) and p[j] == "]":
-                j += 1
-            while j < len(p) and p[j] != "]":
-                j += 1
-            if j >= len(p):
-                out.append(re.escape(c))
-            else:
-                body = p[i + 1:j]
-                neg = body[:1] in ("!", "^")
-                if neg:
-                    body = body[1:]
-                body = body.replace("\\", "\\\\")
-                if body.startswith("]"):
-                    body = "\\" + body
-                body = body.replace("[:space:]", SPACE).replace("[:alnum:]", "a-zA-Z0-9")
-                out.append("[%s%s]" % ("^" if neg else "", body))
-                i = j
-        else:
-            out.append(re.escape(c))
-        i += 1
+# bash's [:class:]es, by name, in the C locale (ASCII)
+_CLASSES = {
+    "alnum": string.ascii_letters + string.digits, "alpha": string.ascii_letters,
+    "blank": " \t", "cntrl": "".join(map(chr, range(32))) + "\x7f", "digit": string.digits,
+    "graph": "".join(map(chr, range(33, 127))), "lower": string.ascii_lowercase,
+    "print": "".join(map(chr, range(32, 127))), "punct": string.punctuation,
+    "space": SPACE, "upper": string.ascii_uppercase, "xdigit": string.hexdigits,
+    "word": string.ascii_letters + string.digits + "_", "ascii": "".join(map(chr, range(128))),
+}
+# A bracket's character: [.c.] (a ] may open its name), \c, or any but ]. The name in
+# [:name:] and [=name=] has no ], so [[:] is the characters [ and :.
+_CHAR = r"\[\. \]?+ [^]]*? \.\] | \\. | [^]]"
+_GLOB = re.compile(rf"""
+    (?P<star> \* [*?]*+ ) (?P<dead> \\ \Z )? | (?P<one> \? ) | \\ (?P<esc> . )
+  | \[ (?P<neg> [!^]?+ ) (?P<body> \]?+ (?:
+        \[: [^]]*? :\] | \[= [^]]*? =\] | (?:{_CHAR}) (?: - (?!\]) (?:{_CHAR}) )? )*+ ) \]
+  | (?P<lit> . )
+""", re.X | re.S)
+_ITEM = re.compile(rf"""
+    \[: (?P<cls> [^]]*? ) :\] | \[= (?P<eq> [^]]*? ) =\]
+  | (?P<lo> \A\] | {_CHAR} ) (?: - (?!\]) (?P<hi> {_CHAR} ) )?
+""", re.X | re.S)
+
+
+def _char(t):
+    """The character a bracket's [.c.], \\c or c names ("" for a name that is not one
+    character)."""
+    if t.startswith("[."):
+        t = t[2:-2]
+        return t if len(t) == 1 else ""
+    return t[-1]
+
+
+def _bracket(body):
+    """A bracket's BODY as the inside of a regular expression's [...]: its characters,
+    [=c=]s, ranges and [:class:]es. An unknown class, a range that runs backwards, and a
+    named [.symbol.] add none."""
+    out = []
+    for m in _ITEM.finditer(body):
+        if m["cls"] is not None:
+            out.append(re.escape(_CLASSES.get(m["cls"], "")))
+        elif m["eq"] is not None:
+            out.append(re.escape(m["eq"]) if len(m["eq"]) == 1 else "")
+        elif m["hi"] is None:
+            out.append(re.escape(_char(m["lo"])))
+        elif (lo := _char(m["lo"])) and (hi := _char(m["hi"])) and lo <= hi:
+            out.append("%s-%s" % (re.escape(lo), re.escape(hi)))
     return "".join(out)
+
+
+def _repl(m):
+    if m["star"]:
+        # bash's quirk: a pattern ending in * (and ?s) then a lone \ matches nothing
+        return "(?!)" if m["dead"] else "".join(".*" if c == "*" else "." for c in m["star"])
+    if m["one"]:
+        return "."
+    if m["body"] is not None:
+        chars = _bracket(m["body"])
+        if not chars:
+            return "." if m["neg"] else "(?!)"
+        return "[%s%s]" % ("^" if m["neg"] else "", chars)
+    return re.escape(m["esc"] or m["lit"])
+
+
+def _glob_re(p):
+    """PATTERN, bash's glob, as a regular expression: * ? \\c and [...] with bash's
+    bracket rules (! or ^, a leading ], ranges, [:class:], [=c=], [.c.]); a [ with no
+    closing ] is a [. Not as bash, on patterns no role name or glob of one has: a class
+    holds ASCII only (a UTF-8 locale's [:alpha:] has é); a named [.symbol.] is none; and a
+    range ending in [ before :x:], =x=] or .x.], or in \\[ before .x.], where bash's two
+    scans of a bracket disagree."""
+    return _GLOB.sub(_repl, p)
 
 
 _collate = None
@@ -223,3 +286,9 @@ def bash_order(keys):
         return h
     pos = {k: i for i, k in enumerate(keys)}
     return sorted(keys, key=lambda k: (fnv1(k) & 1023, -pos[k]))
+
+
+def realpath_s(cwd, path):
+    """`realpath -m -s -- PATH` in CWD: lexical (no link followed, a missing part fine), and
+    a leading `//` read as `/`, as GNU realpath reads it (os.path.normpath keeps it)."""
+    return "/" + os.path.normpath(os.path.join(cwd, path)).lstrip("/")

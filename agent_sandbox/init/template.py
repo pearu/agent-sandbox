@@ -19,8 +19,7 @@ class Template:
         self.model, self.path = model, path
         keep, drop = ("shared", "own") if shared else ("own", "shared")
         self.keep, self.drop = keep, drop
-        with open(path, encoding=core.ENC, errors=core.ERRS) as fh:
-            raw = fh.read()
+        raw = core.read_text(path)
         self.text = T.subst("".join(own_shared(T.lines(raw), keep, drop)))
 
     def parse(self):
@@ -74,6 +73,9 @@ class Template:
     def _roles(self):
         self.roles, self.kind, self.count, self.handled, self.numbered = [], {}, {}, set(), set()
         for head in self.heads:
+            h = head.split("]", 1)[0]
+            if ":" in h:
+                T.no_extglob(h.split(":", 1)[1], "model '%s', section %s]" % (self.model, h))
             rn, rk = T.role_of(head)
             if not rn:
                 continue

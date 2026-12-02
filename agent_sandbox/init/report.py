@@ -53,8 +53,7 @@ def missing(run):
     run.nmiss = 0
     if not run.plan.chk:
         return
-    with open(run.df, encoding=core.ENC, errors=core.ERRS) as fh:
-        df_lines = T.lines(fh.read())
+    df_lines = T.lines(core.read_text(run.df))
     mh, mm = [], []
     for head, rendered in run.plan.chk:
         hd = head.split("]", 1)[0] + "]"
@@ -99,8 +98,7 @@ def next_steps(run):
         say.append("  - the environment's line%s left above: yours to complete, by hand\n" % ("" if len(run.completion.left) == 1 else "s"))
     if run.setup_left:
         say.append("  - the left-over setup role %s above: yours to remove\n" % run.setup_left)
-    with open(run.df, encoding=core.ENC, errors=core.ERRS) as fh:
-        gh = any(re.match(r"^%s*gh%s*=%s*read-(only|write)" % (T.S, T.S, T.S), x) for x in T.lines(fh.read()))
+    gh = any(re.match(r"^%s*gh%s*=%s*read-(only|write)" % (T.S, T.S, T.S), x) for x in T.lines(core.read_text(run.df)))
     if gh and not os.path.isfile(run.home + "/.config/gh/hosts.yml"):
         say.append("  - gh auth login            the roles read GitHub with your gh login, and you have none yet\n")
     # the review this run ran (T57) leaves nothing to say once it approved
