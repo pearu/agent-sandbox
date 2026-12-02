@@ -357,3 +357,23 @@ code_presets() { # the presets the engine accepts, from the resolution case arm
   )
   [ "$hit" -eq 0 ]
 }
+
+@test ".git-blame-ignore-revs lists only full commit hashes" {
+  # A short or malformed line stops a local `git blame` that reads this file
+  # (git 2.56: "fatal: invalid object name") for every contributor who set
+  # blame.ignoreRevsFile. A well-formed hash of no commit is skipped without a
+  # word: that each hash is a commit of main is checked when it is added, since
+  # CI's checkout is shallow and cannot see it.
+  local revs="$REPO_ROOT/.git-blame-ignore-revs" line hit=0 n=0
+  [ -f "$revs" ]
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    n=$((n + 1))
+    if ! [[ "$line" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "not a 40-hex-digit hash: '$line'"
+      hit=1
+    fi
+  done <"$revs"
+  [ "$hit" -eq 0 ]
+  [ "$n" -ge 1 ]
+}
