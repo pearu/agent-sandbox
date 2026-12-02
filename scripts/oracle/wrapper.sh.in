@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# The oracle's engine (scripts/oracle/oracle.sh writes it, filled in): the tests'
+# AGENT_SANDBOX_TEST_ENGINE. A call without VERB runs NEW's engine. A VERB in a bats harness
+# (HOME=$H/home, $H a test's directory) runs twice on the same state: OLD's engine first, then $H restored from a
+# snapshot and NEW's, whose result the test gets. Each run's status, stdout, stderr and the
+# tree of $H after it are kept in LOG/<id>/ for compare.py. The keepers' state directory
+# (home/.local/state) is neither restored nor compared: the verbs moved so far only read
+# it, and live keepers write there.
+OLD=@OLD@
+NEW=@NEW@
+VERB=@VERB@
+LOG=@LOG@
+PY=@PY@
+TOOLS=@TOOLS@
+# sourced (a test's source_engine): NEW's engine, as a library
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  # shellcheck disable=SC1090
+  source "$NEW"
+  return
+fi
+mine=0
+for a; do [[ "$a" == "$VERB" ]] && mine=1; done
+((mine)) || exec "$NEW" "$@"
+H="$(dirname -- "${HOME:-/nonexistent}")"
+# a bats test's harness: the unit suites' $BATS_TEST_TMPDIR/h, the integration suites' .../i.x
+[[ "$H" =~ /test/[0-9]+/[^/]+$ && -d "$H" ]] || exec "$NEW" "$@"
+d="$LOG/$(date +%s%N)-$$"
+mkdir -p "$d"
+printf '%s\n' "$H" >"$d/where"
+printf '%s\n' "$PWD" >"$d/cwd"
+printf '%s\0' "$@" >"$d/argv"
+cat >"$d/stdin"
+EXC=(--exclude=/home/.local/state/)
+rsync -aH --delete "${EXC[@]}" "$H/" "$d/snap/" 2>"$d/snap.err"
+"$PY" -I "$TOOLS/tree.py" "$H" >"$d/pre.tree"
+AGENT_SANDBOX_TEST_PYTHON="$TOOLS/pymark.sh $d/a.py $PY" "$OLD" "$@" <"$d/stdin" >"$d/a.out" 2>"$d/a.err"
+echo $? >"$d/a.rc"
+"$PY" -I "$TOOLS/tree.py" "$H" "$d/pre.tree" >"$d/a.tree"
+rsync -aHc --inplace --delete "${EXC[@]}" "$d/snap/" "$H/" 2>"$d/restore.err"
+"$PY" -I "$TOOLS/tree.py" "$H" >"$d/restored.tree"
+AGENT_SANDBOX_TEST_PYTHON="$TOOLS/pymark.sh $d/b.py $PY" "$NEW" "$@" <"$d/stdin" >"$d/b.out" 2>"$d/b.err"
+rc=$?
+echo "$rc" >"$d/b.rc"
+"$PY" -I "$TOOLS/tree.py" "$H" "$d/restored.tree" >"$d/b.tree"
+chmod -R u+rwX "$d/snap" 2>/dev/null
+rm -rf "$d/snap"
+cat "$d/b.out"
+cat "$d/b.err" >&2
+exit "$rc"

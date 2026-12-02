@@ -27,6 +27,8 @@ SC2031	_as_connect_parse	for line in ${profile_channels[@]+"${profile_channels[@
 SC2031	_as_connect_parse	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
 SC2031	_as_connect_reset	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
 SC2031	_as_connect_reset	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
+SC2031	_as_init_conda_base	if [[ -z "${mode_of[x$_df_conda_base]:-}" ]]; then	x was modified in a subshell. That change might be lost.
+SC2031	_as_init_conda_base	m="${mode_of[x$_df_conda_base]}"	x was modified in a subshell. That change might be lost.
 SC2031	_as_keeper_admit	[[ -n "${kl["$key"$'\t'"$val"]:-}" ]] && continue	t was modified in a subshell. That change might be lost.
 SC2031	_as_share_memory_sugar	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
 SC2031	_as_share_memory_sugar	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
@@ -34,10 +36,6 @@ SC2128	_as_account_record	_as_login_due "$ms"	Expanding an array without an inde
 SC2128	_as_agent_install	_as_install_fetch "$root" "$ver" "" "$given" "" "$from" "$kind" "$path" "$bin" || return 1	Expanding an array without an index only gives the first element.
 SC2128	_as_agent_install	_as_msg "${_as_ipfx---install: }--sha256 '$given' is not a SHA-256: 64 lowercase hexadecimal digits"	Expanding an array without an index only gives the first element.
 SC2128	_as_agent_install	if ((has_sum)) && [[ ! "$given" =~ ^[0-9a-f]{64}$ ]]; then	Expanding an array without an index only gives the first element.
-SC2128	_as_init	elif [[ -n "$new" ]]; then	Expanding an array without an index only gives the first element.
-SC2128	_as_init	printf '%s' "$new"	Expanding an array without an index only gives the first element.
-SC2128	_as_init	printf '%s' "$out"	Expanding an array without an index only gives the first element.
-SC2128	_as_init	printf '%s\n' "$new"	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_admit	[[ -n "$quiet" ]] || _as_msg "role '${_role:-default}' is running with ${key} = ${have:-(none)}$hv, and $where asks for '$val'$vv. A running role's policy cannot change: exit what is joined into it (or \`$(_as_self_cmd --role "${_role:-default}" --shutdown)\` from any terminal, when its own is out of reach), then launch again."	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	_kf_found="$c ${prev:-$c}"	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	_kf_found="$c ${prev:-$c}"	Expanding an array without an index only gives the first element.
@@ -45,8 +43,6 @@ SC2128	_as_keeper_find	for f in /proc/"$c"/task/*/children; do	Expanding an arra
 SC2128	_as_keeper_find	prev="$c" c="$kids"	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	{ IFS= read -r -d '' a0 <"/proc/$c/cmdline"; } 2>/dev/null	Expanding an array without an index only gives the first element.
 SC2128	_as_serve	[[ -n "$said" ]] || _as_msg "role '$role': something else is joined (pid $fpid), a terminal most likely; the turn waits until it has gone"	Expanding an array without an index only gives the first element.
-SC2128	_as_serve	if [[ -n "$seen" ]]; then	Expanding an array without an index only gives the first element.
-SC2128	_as_ssh_user	_as_msg "$pfx cannot resolve '${!#}' (ssh -G failed, exit $rc)${e:+: $e}"	Expanding an array without an index only gives the first element.
 SC2178	_as_account_record	local sb="$1" v p="$profile" n="" dir line ms="" _due="" _due_date="" _due_days=0	Variable was used as an array but is now assigned a string.
 SC2178	_as_account_record	ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""	Variable was used as an array but is now assigned a string.
 SC2178	_as_account_record	ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""	Variable was used as an array but is now assigned a string.
@@ -54,9 +50,6 @@ SC2178	_as_agent_install	local spec="$1" from="${2:-}" given="${3:-}" agent ver=
 SC2178	_as_connect_parse	[[ "$ch" == */* ]] && known=1 # a path; checked by _as_connect_parse_path below	Variable was used as an array but is now assigned a string.
 SC2178	_as_connect_parse	known=1	Variable was used as an array but is now assigned a string.
 SC2178	_as_connect_parse	local known=0 line	Variable was used as an array but is now assigned a string.
-SC2178	_as_init	((nl || ${#L[@]} == 0 || ! keep[${#L[@]} - 1])) || out="${out%$'\n'}"	Variable was used as an array but is now assigned a string.
-SC2178	_as_init	local df="$proj/.agent-sandbox" existing="" new="" j n inst h hd lead cmp	Variable was used as an array but is now assigned a string.
-SC2178	_as_init	local txt l i j e d nl=1 reg=0 out="" full nonempty dropped	Variable was used as an array but is now assigned a string.
 SC2178	_as_keeper_admit	hv=" ($profile ${kv[version]})" vv=" ($profile $_agent_version)"	Variable was used as an array but is now assigned a string.
 SC2178	_as_keeper_admit	local hv="" vv=""	Variable was used as an array but is now assigned a string.
 SC2178	_as_keeper_find	local c="$1" prev="" kids a0 f	Variable was used as an array but is now assigned a string.
@@ -66,12 +59,4 @@ SC2178	_as_keeper_policy	local all=0 k v	Variable was used as an array but is no
 SC2178	_as_placeholder_register	add=1	Variable was used as an array but is now assigned a string.
 SC2178	_as_placeholder_register	local l add=0	Variable was used as an array but is now assigned a string.
 SC2178	_as_serve	local id="" sig last seen="" text hpid tpid rc i new pending=0 said="" fpid me mestart fresh=0	Variable was used as an array but is now assigned a string.
-SC2178	_as_serve	local id="" sig last seen="" text hpid tpid rc i new pending=0 said="" fpid me mestart fresh=0	Variable was used as an array but is now assigned a string.
 SC2178	_as_serve	said=""	Variable was used as an array but is now assigned a string.
-SC2178	_as_serve	seen="$(cat -- "$seenf" 2>/dev/null || true)"	Variable was used as an array but is now assigned a string.
-SC2178	_as_ssh_user	local pfx="$1" g ef e rc=0	Variable was used as an array but is now assigned a string.
-SC2179	_as_init	((keep[i])) && out+="${L[i]}"$'\n'	Use array+=("item") to append items to an array.
-SC2179	_as_init	_init_has "[gpu:$pt]" || new+="$a"	Use array+=("item") to append items to an array.
-SC2179	_as_init	new+="$a"$'\n'	Use array+=("item") to append items to an array.
-SC2179	_as_init	new+="$a"$'\n'	Use array+=("item") to append items to an array.
-SC2179	_as_init	new+="$a"$'\n'	Use array+=("item") to append items to an array.
