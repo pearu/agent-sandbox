@@ -14,8 +14,7 @@ import os
 import re
 
 from .. import core
-from ..core import Refused, files
-from . import text as T
+from ..core import Refused, files, syntax, text as T
 
 
 @dataclasses.dataclass(eq=False)
@@ -44,10 +43,10 @@ def read_file(run):
         # said: ruling 6) and the end of the run, at 1
         raise Refused(1)
     run.dflines = lns = core.lines(text)
-    run.existing = T.headers(lns)
+    run.existing = syntax.headers(lns)
     on, seen, region = False, False, []
     for line in lns:
-        m = T.mark_model(line)
+        m = syntax.mark_model(line)
         if m is not None:
             on = m.rsplit("/", 1)[-1] == T.basename(run.model)
             seen = seen or on
@@ -58,10 +57,10 @@ def read_file(run):
     # the role suffixes the file has, but `default` (the unnamed role's) and `*` (the user's)
     heads = [(h, m.group(1)) for h in run.existing if (m := re.match(r"^\[[^]:]*:([^]]*)\]$", h))]
     for h, x in heads:
-        T.no_extglob(x, ".agent-sandbox, section %s" % h)
+        syntax.no_extglob(x, ".agent-sandbox, section %s" % h)
     sufs = [x for _, x in heads]
     run.sufs = T.collated([x for x in sufs if x not in ("default", "*")], unique=True)
-    run.marks = [m for x in lns if (m := T.mark_model(x)) is not None]
+    run.marks = [m for x in lns if (m := syntax.mark_model(x)) is not None]
     run.inmodel = any(q and T.basename(q) == T.basename(run.model) for q in run.marks)
 
 
@@ -74,7 +73,7 @@ def instances(run):
     run.insts_of, run.rm_of, run.readd, run.rezero = {}, {}, set(), []
     if run.regtxt:
         regl = run.regtxt.split("\n")
-        regset, allhd, reghd = set(regl), T.headers(regl), set(T.headers(regl, active=True))
+        regset, allhd, reghd = set(regl), syntax.headers(regl), set(syntax.headers(regl, active=True))
     for rn in tpl.roles:
         if rn not in tpl.numbered:
             continue
@@ -82,13 +81,13 @@ def instances(run):
             ns = list(range(1, tpl.count[rn] + 1))
         else:
             pat = re.compile(r"\[[a-z-]*:%s-([1-9][0-9]{0,5})\]" % re.escape(rn))
-            multi = [hd for hd in tpl.heads if T.role_of(hd) == (rn, "multi")]
+            multi = [hd for hd in tpl.heads if syntax.role_of(hd) == (rn, "multi")]
             ns = []
             for rq in sorted({int(m.group(1)) for h in allhd if (m := pat.fullmatch(h))}):
                 for head in multi:
                     hd = r.header(head, "%s-%d" % (rn, rq), str(rq))
                     bare = hd.removeprefix("# ")
-                    if T.header(hd) in reghd or regset & {"# " + hd, bare, "# " + bare}:
+                    if syntax.header(hd) in reghd or regset & {"# " + hd, bare, "# " + bare}:
                         ns.append(rq)
                         break
             if rn in tpl.given:
@@ -121,12 +120,7 @@ def old_blocks(run):
         old = ["%s block at line %s" % (hd, q) for q, hd in blocks_in_lines(blk, run.dflines)]
         if old and any(_owns(q, pats) for q in run.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
-                T.basename(T.dirname(mt)), and_list(old)))
-
-
-def and_list(xs):
-    """XS said as a list: `a`, `a and b`, `a, b and c`."""
-    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+                T.basename(T.dirname(mt)), T.and_list(old)))
 
 
 def _owns(q, pats):
@@ -210,7 +204,7 @@ def overlap(run):
     tpl, r, model = run.tpl, run.render, run.model
     inmodel = run.inmodel or (not run.marks and bool(run.sufs) and any(
         rn and rn != "default" and rk != "multi" and run.has(r.header(head, rn))
-        for head in tpl.heads for rn, rk in [T.role_of(head)]))
+        for head in tpl.heads for rn, rk in [syntax.role_of(head)]))
     for q in run.sufs:
         if inmodel and _owns(q, run.mpats):
             continue
@@ -285,7 +279,7 @@ class Completion:
         self.text = text
         reg, sec, hold, act, has0 = False, "", False, {}, set()
         for line in core.lines(text):
-            m = T.mark_model(line)
+            m = syntax.mark_model(line)
             mh = re.match(r"^(# )?(\[[^]]*\])", line)
             if m is not None:
                 reg, hold = T.basename(m) == T.basename(run.model), False
@@ -299,11 +293,11 @@ class Completion:
                 continue
             if (sec, line) in self.r1:
                 has0.add((sec, line))
-            x = T.norm(line)
+            x = syntax.norm(line)
             if x:
                 act.setdefault(sec, []).append(x)
         for k in self.r1:
-            sec, x = k[0], T.norm(self.r1[k])
+            sec, x = k[0], syntax.norm(self.r1[k])
             if x and x in act.get(sec, []):
                 continue  # active as this --init renders it already
             if k in has0:
@@ -313,10 +307,10 @@ class Completion:
                     del self.base[k]
                 continue
             if self.rs[k]:
-                k1 = T.key(T.norm(self.rs[k]))
+                k1 = syntax.key(syntax.norm(self.rs[k]))
                 if k1 and "@@ENVPATH@@" not in k1:
                     for kk in act.get(sec, []):
-                        if kk and T.key(kk) == k1:
+                        if kk and syntax.key(kk) == k1:
                             raise Refused(1, "--init: .agent-sandbox's %s has '%s', another environment than --env %s (%s): --init never rewrites an environment's prefix -- change the environment's lines yourself, or run --init with that environment" % (
                                 sec, kk, run.env, run.envpath))
             if not has0:
@@ -339,7 +333,7 @@ class Completion:
         out, reg, sec = [], False, ""
         nl = self.text == "" or self.text.endswith("\n")
         for li, line in enumerate(self.lines):
-            m = T.mark_model(line)
+            m = syntax.mark_model(line)
             mh = re.match(r"^(# )?(\[[^]]*\])", line)
             if m is not None:
                 reg = T.basename(m) == T.basename(run.model)
@@ -349,11 +343,11 @@ class Completion:
                 k = (sec, line)
                 x, line = self.base.get(k, ""), self.r1[k]
                 if x:
-                    self.did += [sec + " " + T.norm(line), sec + " " + x]
+                    self.did += [sec + " " + syntax.norm(line), sec + " " + x]
                     line += "\n" + x
                     run.cbdone.add(sec)
                 else:
-                    y = T.norm(line)
+                    y = syntax.norm(line)
                     self.did.append(sec if y == sec else sec + " " + (y or line))
             out.append(line + ("\n" if li + 1 < len(self.lines) or nl else ""))
         run.writer.dotfile("".join(out))
@@ -397,7 +391,7 @@ class Drop:
     def add(self, rendered, lead):
         r = rendered[len(lead):] if rendered.startswith(lead) else rendered
         first, sep, rest = r.partition("\n")
-        self.heads.append(T.header(first))
+        self.heads.append(syntax.header(first))
         self.leads.append(lead)
         self.bodies.append(rest if sep else r)
         # the .asb/ paths it declared, left as they are: said
@@ -418,10 +412,10 @@ class Drop:
         n_ = len(L)
         keep, H, MK, R, reg = [True] * n_, [], [], [], False
         for line in L:
-            if m := T.MARK.match(line):
+            if m := syntax.MARK.match(line):
                 reg = T.basename(m.group(2)) == model
             MK.append(m.group(1) if m else None)  # written, added, or None: no mark
-            H.append("" if m else T.header(line))
+            H.append("" if m else syntax.header(line))
             R.append(reg)
         bound = [bool(H[i]) or MK[i] is not None for i in range(n_)]
         for i in range(n_):
@@ -468,8 +462,8 @@ class Drop:
         if v == a:
             return
         run.writer.dotfile(v)
-        gone, rest = [], T.headers(v.split("\n"))
-        for h in T.headers(a.split("\n")):
+        gone, rest = [], syntax.headers(v.split("\n"))
+        for h in syntax.headers(a.split("\n")):
             if rest and rest[0] == h:
                 rest.pop(0)
             else:

@@ -14,7 +14,7 @@ import pytest
 from agent_sandbox import core
 from agent_sandbox.core import Refused
 from agent_sandbox.init import checks, rerun
-from agent_sandbox.init import text as T
+from agent_sandbox.core import syntax, text as T
 from agent_sandbox.init.render import Renderer
 from agent_sandbox.init.template import Template
 from agent_sandbox.init.writer import Writer
@@ -43,21 +43,21 @@ def test_lines_herestring_and_subst_are_the_shells(text):
     ("[connect:x]", "[connect:x]"), ("# [conda:a-1]   # c", "[conda:a-1]"), ("[ conda : x ] # c", "[conda:x]"),
     ("  [x]  ", "[x]"), ("#[x]", ""), ("x = 1", ""), ("[]", "[]"), ("[", "")])
 def test_header_as_the_parser_reads_it(line, want):
-    assert T.header(line) == want
+    assert syntax.header(line) == want
 
 
 @pytest.mark.parametrize("line, want", [
     ("a = 1", "a"), ("  .asb/x/ = rw", ".asb/x/"), ("a b =c", "a b"), ("# a = 1", ""), ("=x", ""), ("host.org", ""),
     ("k=", "k"), ("x\t= y", "x")])
 def test_key(line, want):
-    assert T.key(line) == want
+    assert syntax.key(line) == want
 
 
 @pytest.mark.parametrize("head, want", [
     ("[connect:planner-{n}]", ("planner", "multi")), ("[briefing:gh-*]  # x", ("gh", "group")),
     ("[agent:supervisor]", ("supervisor", "single")), ("[connect]", (None, None))])
 def test_role_of(head, want):
-    assert T.role_of(head) == want
+    assert syntax.role_of(head) == want
 
 
 @pytest.mark.parametrize("name, pat", [("gh-fix-1", "gh-*"), ("gh", "gh-*"), ("a1", "a[0-9]"), ("ab", "a?"),

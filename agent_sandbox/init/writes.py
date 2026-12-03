@@ -6,24 +6,20 @@ declared paths, the inboxes, the scripts and tests; the coord index; .asb/.gitig
 then what the environment needs said, and the base recorded through --apply's code and
 the review (T57). Every write goes through run.writer (no link followed)."""
 
-import contextlib
 import os
 import re
-import stat
 import time
 
 from .. import core
-from ..core import Refused, files
+from ..core import Refused, files, syntax, text as T
 from ..core.external import conda, git
-from . import checks
-from . import text as T
 
 
 def write(run, clock=time.gmtime):
     w, p, proj = run.writer, run.plan, run.proj
     # an instance new to the file over anything of an old clone: backed up, every time
     for inst, words in p.clones:
-        tpath, gdir, _ = checks.clone_words(words)
+        tpath, gdir, _ = syntax.clone_words(words)
         if inst in run.readd and any(os.path.lexists(proj + "/" + x.rstrip("/")) for x in (tpath, gdir)):
             stale_clone(run, inst, tpath, gdir, clock)
     if run.edren:
@@ -61,11 +57,11 @@ def write(run, clock=time.gmtime):
     for k in run.decls:
         if k.endswith("/"):
             w.mkdir(k)
-        elif _absent(proj + "/" + k):
+        elif files.absent(proj + "/" + k):
             w.put(k, "")
     # a role's inbox (#274): an empty file for its watcher to wait on, never a declaration
     for f in p.inboxes:
-        if _absent(proj + "/" + f):
+        if files.absent(proj + "/" + f):
             w.put(f, "")
     # the model's scripts (bin/, #274), executable, and the project's tests (#301): kept as
     # the purpose files are
@@ -76,7 +72,7 @@ def write(run, clock=time.gmtime):
             os.chmod(f, 0o755)
     index(run)
     removed(run)
-    if _absent(run.root / ".asb/.gitignore"):
+    if files.absent(run.root / ".asb/.gitignore"):
         w.put(".asb/.gitignore", "*\n")
         core.msg("wrote .asb/.gitignore (.asb/ is never committed)")
     shared(run)
@@ -90,11 +86,6 @@ def write(run, clock=time.gmtime):
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
             run.env, a, run.envpath, ", under agent-sandbox's conda root" if run.mode == "sandbox" else "", run.invoked, run.tpl.setup))
     base(run)
-
-
-def _absent(path):
-    """Is there nothing at PATH, or a link (what --init writes anew there)?"""
-    return os.path.islink(path) or not os.path.exists(path)
 
 
 def _dash_key(en):
@@ -135,15 +126,15 @@ def stale_clone(run, inst, tree, gdir, clock):
             b = ".asb/backup/%s-%s-%d" % (inst, ts, s)
     note = ""
     moved_tree = os.path.lexists(proj + "/" + tp)
-    if moved_tree and not _mv(proj + "/" + tp, proj + "/" + b + "/tree"):
-        _rmdir(proj + "/" + b)
+    if moved_tree and not files.mv(proj + "/" + tp, proj + "/" + b + "/tree"):
+        files.rmdir_quiet(proj + "/" + b)
         raise Refused(1, "--init: moving %s's old clone %s to %s/tree failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, tp, b))
     moved_git = os.path.lexists(proj + "/" + gd)
-    if moved_git and not _mv(proj + "/" + gd, proj + "/" + b + "/git"):
+    if moved_git and not files.mv(proj + "/" + gd, proj + "/" + b + "/git"):
         # put the tree back where it was: the run changes nothing
-        if moved_tree and not _mv(proj + "/" + b + "/tree", proj + "/" + tp):
+        if moved_tree and not files.mv(proj + "/" + b + "/tree", proj + "/" + tp):
             raise Refused(1, "--init: moving %s's old history %s to %s/git failed, and its tree could not be put back: it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (inst, gd, b, b))
-        _rmdir(proj + "/" + b)
+        files.rmdir_quiet(proj + "/" + b)
         raise Refused(1, "--init: moving %s's old history %s to %s/git failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, gd, b))
     bt, bg = proj + "/" + b + "/tree", proj + "/" + b + "/git"
 
@@ -151,7 +142,7 @@ def stale_clone(run, inst, tree, gdir, clock):
         """What was moved to PATH, said as it is: a plain tree or history, or what a role
         left there; and whether it is a directory of its own."""
         if os.path.islink(path) or (os.path.exists(path) and not os.path.isdir(path)):
-            return "%s, where %s was, %s" % (name, plain, kind(path)), False
+            return "%s, where %s was, %s" % (name, plain, files.kind(path)), False
         return "%s/ %s" % (name, plain), os.path.isdir(path)
 
     parts, istree, isgit = [], False, False
@@ -172,51 +163,16 @@ def stale_clone(run, inst, tree, gdir, clock):
         w.put(b + "/tree/.git", "gitdir: %s\n" % bg)
         note = "; tree/.git points at git/" if isgit else "; tree/.git rewritten not to point at %s, the fresh clone's history" % gd
     elif istree and os.path.lexists(dotgit):
-        note = "; tree/.git is %s, not a file --init wrote, and is left as it is" % kind(dotgit)
+        note = "; tree/.git is %s, not a file --init wrote, and is left as it is" % files.kind(dotgit)
     core.msg("--init: %s is added again: the clone it had before it was removed is moved to %s/ -- %s%s. It may hold %s's work, and what becomes of it is yours (its git config and hooks were writable by the role: read them before you run git there); %s gets a fresh clone" % (
         inst, b, what, note, inst, inst))
-
-
-# CHANGE PLANNED (the restructuring of init): os.rename, its OSError caught once by
-# stale_clone to put things back and raised on to the one handler at the entry point; no
-# `mv:` line said here.
-def _mv(src, dst):
-    """`mv -T SRC DST`: a rename, said as mv says a failure."""
-    try:
-        os.rename(src, dst)
-        return True
-    except OSError as e:
-        core.say("mv: cannot move '%s' to '%s': %s\n" % (src, dst, os.strerror(e.errno)))
-        return False
-
-
-def _rmdir(path):
-    with contextlib.suppress(OSError):
-        os.rmdir(path)
-
-
-def kind(path):
-    """A few words for what is at PATH, never following a link (_init_kind)."""
-    try:
-        m = os.lstat(path).st_mode
-    except OSError:
-        return "neither a file nor a directory"
-    if stat.S_ISLNK(m):
-        return "a symbolic link (moved as it is; what it points to is untouched)"
-    if stat.S_ISFIFO(m):
-        return "a FIFO"
-    if stat.S_ISDIR(m):
-        return "a directory"
-    if stat.S_ISREG(m):
-        return "a file"
-    return "neither a file nor a directory"
 
 
 def clone(run, inst, words):
     """INST's clone of the project (a shared clone, its history apart, on its branch) and
     its environment, cloned from --env's at its prefix."""
     w, proj, env = run.writer, run.proj, run.env
-    tpath, gdir, br = checks.clone_words(words)
+    tpath, gdir, br = syntax.clone_words(words)
     tp, gd = tpath.rstrip("/"), gdir.rstrip("/")
     w.nolink(tp + "/.git")
     w.nolink(gd + "/")
@@ -275,7 +231,7 @@ def index(run):
     for inst, h, rn, n in p.insts:
         if rn == run.tpl.setup or any(x.startswith("| %s |" % h) for x in have or ()):
             continue
-        rw = connect_rw(dfl, inst)
+        rw = syntax.connect_rw(dfl, inst)
         coordf = next((x for x in rw if x.startswith(".asb/coord/")), "")
         dirs = ", ".join(x for x in rw if x != coordf)
         # a role's message store is a directory; the index names the file in it
@@ -290,26 +246,6 @@ def index(run):
         w.nolink(".asb/coord/COORDINATION.md")
         # read again after the link check: never a planted link's target's text
         w.put(".asb/coord/COORDINATION.md", core.read_text(idx) + rows)
-
-
-def connect_rw(lns, inst):
-    """The `.asb/... = read-write` keys of the file's [connect:INST] sections, in order
-    (the engine's sed range: from the header to the next line starting with `[`, where no
-    range starts again)."""
-    out, on = [], False
-    start = re.compile(r"^\[connect:%s\]" % re.escape(inst))
-    for x in lns:
-        if not on:
-            if start.match(x):
-                on = True
-            continue
-        if x.startswith("["):
-            on = False
-            continue
-        m = re.match(r"^(\.asb/[^ =]*)%s*=%s*read-write" % (T.S, T.S), x)
-        if m:
-            out.append(m.group(1))
-    return out
 
 
 def removed(run):
@@ -385,7 +321,7 @@ def base(run):
         heads.append(hd)
     added = False
     for hd in heads:
-        has, prefix, value = _section(run.df, hd)
+        has, prefix, value = syntax.conda_section(run.df, hd)
         if not (has and prefix):
             continue
         if value is not None:
@@ -405,25 +341,3 @@ def base(run):
             core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % run.invoked)
 
 
-_KV = re.compile(r"(prefix|base)[ \t]*=[ \t]*(.*)", re.S)
-
-
-def _section(df, want):
-    """(HAS, PREFIX, BASE) of FILE's section WANT, as the parser reads it: there active,
-    with an active prefix line, and its base line's value (None: none)."""
-    has = prefix = on = False
-    value = None
-    for x in core.read_lines(df):
-        x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
-        if x.startswith("[") and x.endswith("]"):
-            on = x.replace(" ", "").replace("\t", "") == want
-            has = has or on
-            continue
-        if not on:
-            continue
-        m = _KV.match(x)
-        if m and m[1] == "prefix":
-            prefix = True
-        elif m:
-            value = m[2]
-    return has, prefix, value or None

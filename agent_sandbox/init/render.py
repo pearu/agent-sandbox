@@ -5,7 +5,7 @@ commented out."""
 import re
 
 from .. import core
-from . import text as T
+from ..core import text as T
 
 _PREFIX = re.compile(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]")
 

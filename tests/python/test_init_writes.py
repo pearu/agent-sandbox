@@ -10,6 +10,7 @@ import os
 import pytest
 
 from agent_sandbox import core
+from agent_sandbox.core import files
 from agent_sandbox.init import purpose, writes
 from init_harness import Harness
 
@@ -70,17 +71,17 @@ def test_a_migration_copy_is_not_removed_through_a_link(hs, monkeypatch):
     real = purpose.Purpose.unwrite
 
     def unwrite(self, f):  # the link planted once the purpose file is gone, before its copy
-        realrm = purpose._rm
+        realrm = files.rm
 
         def rm(path, *a, **kw):
             realrm(path, *a, **kw)
             if "d" not in out:
                 out["d"] = planted(hs, ".asb/migrate")
-        purpose._rm = rm
+        files.rm = rm
         try:
             return real(self, f)
         finally:
-            purpose._rm = realrm
+            files.rm = realrm
     monkeypatch.setattr(purpose.Purpose, "unwrite", unwrite)
     st, said = hs.init("roles implementer=1")
     assert st == 2

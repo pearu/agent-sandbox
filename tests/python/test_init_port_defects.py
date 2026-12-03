@@ -11,9 +11,9 @@ import subprocess
 import pytest
 
 from agent_sandbox.core import Refused, files
-from agent_sandbox.init import envs, purpose
-from agent_sandbox.init import text as T
-from agent_sandbox.init.checks import clone_words
+from agent_sandbox.init import purpose
+from agent_sandbox.core import syntax, text as T
+from agent_sandbox.core.syntax import clone_words
 from init_harness import Harness
 
 nonroot = pytest.mark.skipif(os.getuid() == 0, reason="root ignores the permissions this takes away")
@@ -52,7 +52,7 @@ def test_clone_words_split_as_bashs_read(w):
 @pytest.mark.parametrize("head, want", [("[x:a\rb]", ("a\rb", "single")), ("[x:a\vb-{n}]", ("a\vb", "multi")),
                                         ("[x:a\xa0b-*]", ("a\xa0b", "group"))])
 def test_role_of_splits_as_bashs_read(head, want):
-    assert T.role_of(head) == want
+    assert syntax.role_of(head) == want
 
 
 @pytest.mark.parametrize("line", ["h  a\xa0b", "h\ta\vb", "h a\x1cb", "  h   a b  "])
@@ -276,14 +276,14 @@ def test_a_conda_section_glob_with_an_extended_pattern_is_refused_as_its_base_is
     df = tmp_path / "df"
     df.write_text("[conda]\nbase = /a\n[conda:@(x|y)]\nbase = /b\n")
     with pytest.raises(Refused) as e:
-        envs.section_lines(str(df), "base")
+        syntax.section_lines(str(df), "base")
     assert e.value.status == 1
     assert ".agent-sandbox, line 3, section [conda:@(x|y)]" in e.value.messages[0]
 
 
 @pytest.mark.parametrize("glob", ["gh-*", "a(b)", "x?", "[ab]-*", "(a|b)"])
 def test_a_role_glob_with_no_extended_pattern_is_read(glob):
-    assert T.no_extglob(glob, "here") is None
+    assert syntax.no_extglob(glob, "here") is None
 
 
 # ---- a removed instance's file whose model source cannot be read (R1's F4) ----

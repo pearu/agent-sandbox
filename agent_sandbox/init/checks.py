@@ -18,10 +18,9 @@ import re
 import stat
 
 from .. import core
-from . import purpose
-from . import text as T
-from ..core import Refused
+from ..core import Refused, syntax, text as T
 from ..core.external import git
+from . import purpose
 
 
 _LINK_ANY = "--init: %s is a symbolic link, a path .agent-sandbox declares under .asb/, and --init never writes through a link there (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to), put what you want there -- or nothing, and --init makes an empty file -- and run --init again; nothing was written"
@@ -74,7 +73,7 @@ def decls(run):
     ms = [m for x in core.lines(text) if (m := DECL.match(x))]
     for m in ms:
         if ".." in m.group(1).split("/"):
-            raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % T.norm(m.string))
+            raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % syntax.norm(m.string))
     return T.collated([m.group(1) for m in ms], unique=True)
 
 
@@ -104,7 +103,7 @@ def paths(run):
     if os.path.isfile(run.mroot / "tests"):
         sp.append(("f", ".asb/tests"))
     for inst, words in plan.clones:
-        tpath, gdir, _ = clone_words(words)
+        tpath, gdir, _ = syntax.clone_words(words)
         sp += [("d", tpath), ("f", tpath.rstrip("/") + "/.git"), ("d", gdir)]
     # an environment prefix in a clone, only when this --init would make one there
     if run.env and not run.shared:
@@ -144,18 +143,13 @@ def readd_roots(run):
     out = []
     for inst, words in run.plan.clones:
         if inst in run.readd:
-            tpath, gdir, _ = clone_words(words)
+            tpath, gdir, _ = syntax.clone_words(words)
             out += [tpath.rstrip("/"), gdir.rstrip("/")]
     return out
 
 
 def tracked(run, name):
     return git.tracked(run.proj, name, run.environ)
-
-
-def clone_words(words):
-    """`#@ clone = TREE GITDIR BRANCH` as `read -r tpath gdir br` reads it."""
-    return tuple(T.read_fields(words, 3))
 
 
 def running(run):

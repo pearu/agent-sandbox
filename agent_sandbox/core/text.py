@@ -1,9 +1,8 @@
-"""How --init reads a line of a dot-file or a template, and the shell's ways with text
-that its output keeps (a command substitution drops the newlines that end its text).
-
-A header is read as the launch's parser reads it: the comment and the blanks around it
-gone, `[...]` with no whitespace inside; and, written commented out (`# [conda:...]`), the
-same after the `# `."""
+"""The shell's ways with text, as the engine's bash and its tools have them, for every
+module of the package: `read`'s and awk's fields, bash's [[ == ]] patterns and globs,
+`sort`'s order, coreutils' basename, dirname and `realpath -m -s`, `tr -s`, the order of
+an associative array's keys; and a message's small pieces (a list said in words, a quoted
+word, an indented body). Moved from init/text.py (T65), with no change."""
 
 import functools
 import glob as _glob
@@ -13,66 +12,12 @@ import os
 import re
 import string
 
-from .. import core
+from . import ENC, ERRS
 
 SPACE = " \t\n\v\f\r"  # [[:space:]] in the C locale
+
+
 S = "[ \t\n\v\f\r]"
-
-
-def header(line):
-    """The section header LINE is, read as the parser reads it ("" if none): _init_hdrv."""
-    x = norm(line.removeprefix("# "))
-    return re.sub(S, "", x) if x[:1] == "[" and x[-1:] == "]" else ""
-
-
-def headers(lns, active=False):
-    """The headers among the lines LNS, in order (active: none commented out): _init_hdrs."""
-    if active:
-        lns = [x for x in lns if not x.startswith("#")]
-    return [h for h in map(header, lns) if h]
-
-
-def norm(line):
-    """LINE as the parser reads it: no comment, no blanks around it (_init_norm)."""
-    return line.split("#", 1)[0].strip(SPACE)
-
-
-def key(line):
-    """LINE's key, or "" for a comment, a blank or a list line (_init_key): the text before
-    its first `=`, blanks around it gone, when there is one and it begins with no `#`."""
-    k, sep, _ = line.partition("=")
-    k = k.strip(SPACE)
-    return k if sep and k[:1] not in ("", "#") else ""
-
-
-def role_of(head):
-    """(NAME, KIND) of a template's section header, KIND multi ({n}), group (-*) or single;
-    (None, None) for a common section (_init_role_of)."""
-    h = head.split("]", 1)[0]
-    if h.startswith("["):
-        h = h[1:]
-    if ":" not in h:
-        return None, None
-    suf = h.split(":", 1)[1]
-    if suf.endswith("-{n}"):
-        out = "%s multi" % suf[:-4]
-    elif suf.endswith("-*"):
-        out = "%s group" % suf[:-2]
-    else:
-        out = "%s single" % suf
-    return tuple(read_fields(out, 2))
-
-
-_EXTGLOB = re.compile(r"[?*+@!]\(")
-
-
-def no_extglob(glob, where):
-    """Refused (1) when GLOB, a section header's role glob, has one of bash's extended
-    patterns -- @( ), !( ), +( ), ?( ), *( ) -- which the engine's [[ == ]] matched and
-    fnmatch does not: a deliberate difference from the bash (#504, T65), said where the
-    header is read. WHERE names the header for the message."""
-    if _EXTGLOB.search(glob):
-        raise core.Refused(1, "--init: %s: the role glob '%s' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which --init does not support: write it with *, ? and [...]" % (where, glob))
 
 
 IFS = " \t\n"  # the shell's default IFS: what `read` and awk's default FS split on
@@ -105,15 +50,21 @@ _CLASSES = {
     "space": SPACE, "upper": string.ascii_uppercase, "xdigit": string.hexdigits,
     "word": string.ascii_letters + string.digits + "_", "ascii": "".join(map(chr, range(128))),
 }
+
+
 # A bracket's character: [.c.] (a ] may open its name), \c, or any but ]. The name in
 # [:name:] and [=name=] has no ], so [[:] is the characters [ and :.
 _CHAR = r"\[\. \]?+ [^]]*? \.\] | \\. | [^]]"
+
+
 _GLOB = re.compile(rf"""
     (?P<star> \* [*?]*+ ) (?P<dead> \\ \Z )? | (?P<one> \? ) | \\ (?P<esc> . )
   | \[ (?P<neg> [!^]?+ ) (?P<body> \]?+ (?:
         \[: [^]]*? :\] | \[= [^]]*? =\] | (?:{_CHAR}) (?: - (?!\]) (?:{_CHAR}) )? )*+ ) \]
   | (?P<lit> . )
 """, re.X | re.S)
+
+
 _ITEM = re.compile(rf"""
     \[: (?P<cls> [^]]*? ) :\] | \[= (?P<eq> [^]]*? ) =\]
   | (?P<lo> \A\] | {_CHAR} ) (?: - (?!\]) (?P<hi> {_CHAR} ) )?
@@ -173,10 +124,20 @@ def _glob_re(p):
 
 
 # CHANGE PLANNED (the restructuring of init): a C.* locale (C.UTF-8) collates as bytes, as
+
+
 # glibc's sort does there; strxfrm on a surrogate-escaped name orders by code point, so a
+
+
 # non-UTF-8 byte sorts apart from `sort`'s place for it. Until then only C and POSIX are
+
+
 # bytes, as the port had it.
+
+
 @functools.cache
+
+
 def _collate_key():
     """The key `sort` orders by in this locale (LC_COLLATE, read once)."""
     try:
@@ -185,7 +146,7 @@ def _collate_key():
     except locale.Error:
         key = str
     if locale.setlocale(locale.LC_COLLATE) in ("C", "POSIX"):
-        return lambda s: s.encode(core.ENC, core.ERRS)
+        return lambda s: s.encode(ENC, ERRS)
     return key
 
 
@@ -220,25 +181,14 @@ def dirname(path):
     return os.path.dirname(p).rstrip("/") or "/"
 
 
-MARK = re.compile(r"^# ---- (written|added) by asb --init (.*) ----$")
-
-
-def mark_model(line):
-    """The model a `# ---- written/added by asb --init MODEL ----` line names, or None."""
-    m = MARK.match(line)
-    return m.group(2) if m else None
-
-
 def squeeze(text):
     """`tr -s '[:space:]' ' '`: every run of blanks one space."""
     return re.sub(S + "+", " ", text)
 
 
-
-
 def _fnv1(s):
     h = 2166136261
-    for b in s.encode(core.ENC, core.ERRS):
+    for b in s.encode(ENC, ERRS):
         h = ((h * 16777619) & 0xFFFFFFFF) ^ b
     return h
 
@@ -255,3 +205,18 @@ def realpath_s(cwd, path):
     """`realpath -m -s -- PATH` in CWD: lexical (no link followed, a missing part fine), and
     a leading `//` read as `/`, as GNU realpath reads it (os.path.normpath keeps it)."""
     return "/" + os.path.normpath(os.path.join(cwd, path)).lstrip("/")
+
+
+def and_list(xs):
+    """XS said as a list: `a`, `a and b`, `a, b and c`."""
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def quote(word):
+    """WORD quoted for a shell, '...' (_init_q)."""
+    return "'" + word.replace("'", "'\\''") + "'"
+
+
+def indented(lines):
+    """LINES as a refusal's body: each on its own line, indented."""
+    return "".join("    %s\n" % x for x in lines)

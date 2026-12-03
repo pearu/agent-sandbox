@@ -12,8 +12,8 @@ import dataclasses
 import os
 
 from .. import core
+from ..core import files, text as T
 from . import template
-from . import text as T
 
 
 @dataclasses.dataclass(frozen=True)
@@ -139,7 +139,7 @@ class Purpose:
             return
         if t.addenda:
             w.nolink(mig)
-            _rm(proj + "/" + mig, fatal=False)
+            files.rm(proj + "/" + mig, fatal=False)
         w.nolink(".asb/init.sums")
         # its record replaced where it is, else appended: a record that did not change
         # leaves the file's text as it was, and put() then writes nothing (#389)
@@ -175,14 +175,14 @@ class Purpose:
         if cur != s and cur != rec:
             core.msg("kept %s: changed since --init wrote it, and %s is removed, so no role reads it now -- yours to remove (an instance added again later has it kept, as a changed purpose file is)" % (f.rel, f.inst))
             return
-        _rm(proj + "/" + f.rel)
+        files.rm(proj + "/" + f.rel)
         w.wrote = True
         core.msg("removed " + f.rel)
         if f.addenda:
             mig = ".asb/migrate/" + os.path.basename(f.rel)
             w.nolink(mig)
             if os.path.lexists(proj + "/" + mig):
-                _rm(proj + "/" + mig, fatal=False)
+                files.rm(proj + "/" + mig, fatal=False)
         lns = self.sums_lines()
         if lns is None:
             return
@@ -229,17 +229,3 @@ def sums_drop(lns, rel):
     return "".join(x + "\n" for x in lns if (T.awk_fields(x) + ["", ""])[1] != rel)
 
 
-# CHANGE PLANNED (the restructuring of init): `pathlib.Path(path).unlink(missing_ok=True)`,
-# any other OSError to the one handler at the entry point; no `rm:` line said here.
-def _rm(path, fatal=True):
-    """`rm -f PATH`, said as rm says a failure; FATAL: the run stops there (the engine's
-    `rm -f ... || return 1`), else it goes on (a migration copy's, whose `rm -f` the engine
-    did not check)."""
-    try:
-        os.unlink(path)
-    except FileNotFoundError:
-        pass
-    except OSError as e:
-        core.say("rm: cannot remove '%s': %s\n" % (path, os.strerror(e.errno)))
-        if fatal:
-            raise core.Refused(1)
