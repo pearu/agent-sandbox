@@ -8,32 +8,37 @@ per-turn prompts of --serve ([serve:...] prompt), and the instances themselves, 
 `(INSTANCE, HANDLE, ROLE, N)`. A run of consecutive sections of one numbered role is
 written per instance, so each instance's sections stay together."""
 
+from __future__ import annotations
+
 import os
 import re
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from ..core import syntax, text as T
 from .rerun import RmFile
+
+if TYPE_CHECKING:
+    from . import Run
 
 
 @dataclass
 class Plan:
     new: str = ""
-    chk: list = field(default_factory=list)  # (HEADER, RENDERED)
-    clones: list = field(default_factory=list)
-    inboxes: list = field(default_factory=list)
-    prefixes: list = field(default_factory=list)
-    prompts: list = field(default_factory=list)
-    insts: list = field(default_factory=list)
-    starts: list = field(default_factory=list)
-    gfiles: list = field(default_factory=list)
-    drops: list = field(default_factory=list)
-    rminsts: list = field(default_factory=list)
-    rmfiles: list = field(default_factory=list)
-    rmleft: list = field(default_factory=list)
+    chk: list[tuple[str, str]] = field(default_factory=list)  # (HEADER, RENDERED)
+    clones: list[tuple[str, str]] = field(default_factory=list)  # (INSTANCE, `TREE GITDIR BRANCH`)
+    inboxes: list[str] = field(default_factory=list)
+    prefixes: list[tuple[str, str]] = field(default_factory=list)  # (INSTANCE, PREFIX)
+    prompts: list[tuple[str, str, str, str, str]] = field(default_factory=list)  # (INSTANCE, HANDLE, ROLE, N, PATH)
+    insts: list[tuple[str, str, str, str]] = field(default_factory=list)  # (INSTANCE, HANDLE, ROLE, N)
+    starts: list[tuple[str, str]] = field(default_factory=list)  # (ROLE, PATH)
+    gfiles: list[tuple[str, str]] = field(default_factory=list)  # (ROLE, PATH)
+    rminsts: list[tuple[str, str, str, str]] = field(default_factory=list)  # (INSTANCE, HANDLE, ROLE, N)
+    rmfiles: list[RmFile] = field(default_factory=list)
+    rmleft: list[str] = field(default_factory=list)
 
 
-def patterns(run):
+def patterns(run: Run) -> None:
     """The model's role patterns (#267): `name-*` for a numbered role or one named at
     launch, `name` for a single one; under `#@ scope = roles`, the broadest of those with
     an instance get the common block."""
@@ -51,17 +56,17 @@ def patterns(run):
             run.scoped.append(pt)
 
 
-def _names(rn, n):
+def _names(rn: str, n: int) -> tuple[str, str, str]:
     """(INSTANCE, HANDLE, N) of a numbered role's instance N."""
     return "%s-%d" % (rn, n), rn[0].upper() + str(n), str(n)
 
 
-def walk(run):
+def walk(run: Run) -> None:
     tpl, r, plan = run.tpl, run.render, run.plan
     heads, bodies, leads = tpl.heads, tpl.bodies, tpl.leads
     has = run.has
     # each section name's keys ("[conda:supervisor" -> {"prefix", ...}), for the copies
-    own = {}
+    own: dict[str, set[str]] = {}
     for hq, bq in zip(heads, bodies):
         own.setdefault(hq.partition("]")[0], set()).update(map(syntax.key, bq.split("\n")))
     i = 0
@@ -107,6 +112,7 @@ def walk(run):
             i = j + 1
             continue
         if rk == "multi":
+            assert rn is not None  # role_of gives a name and a kind, or neither
             j = i
             while j + 1 < len(heads) and syntax.role_of(heads[j + 1]) == (rn, "multi"):
                 j += 1
@@ -185,14 +191,14 @@ def walk(run):
             plan.new += a + "\n"
         i += 1
     gpu(run)
-    first = {}
+    by_inst: dict[str, tuple[str, str, str, str]] = {}
     for x in plan.insts:  # single roles are listed once even when their sections are several
-        first.setdefault(x[0], x)
-    plan.insts = list(first.values())
+        by_inst.setdefault(x[0], x)
+    plan.insts = list(by_inst.values())
     starts(run)
 
 
-def collect(run, head, body, inst, n, h, rn):
+def collect(run: Run, head: str, body: str, inst: str, n: str, h: str, rn: str) -> None:
     """A numbered instance's clone, inbox, environment place and per-turn prompt."""
     r, plan = run.render, run.plan
     v = syntax.hash_value(body, "clone")
@@ -211,7 +217,7 @@ def collect(run, head, body, inst, n, h, rn):
             plan.prompts.append((inst, h, rn, n, r.value(v, inst, n, h)))
 
 
-def gpu(run):
+def gpu(run: Run) -> None:
     """--enable-gpu / --disable-gpu: a `[gpu:PATTERN] mode` line for each of the model's
     roles, the broadest patterns only (gh-* covers gh-fix-*)."""
     if not run.h.gpu:
@@ -235,7 +241,7 @@ def gpu(run):
             run.plan.new += a
 
 
-def starts(run):
+def starts(run: Run) -> None:
     """The first turn of each role's start (`[briefing:...] start = PATH`), from the
     model's start/<role>.md, for a role with an instance; and the one purpose file of a
     role with no numbered instances (`[briefing:name-*]` with its own `file = PATH`), from

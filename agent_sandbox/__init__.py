@@ -10,15 +10,18 @@ Stage 1 of the readable-engine program has only this skeleton: the version and t
 self-check that install.sh's deep check of the environment runs.
 """
 
+from __future__ import annotations
+
 import os
 import sys
+from typing import TextIO
 
 # The oldest Python this package and the engine's Python run on. install.sh.in's
 # PYENV_NEED and the engine's _AS_PY_NEED say the same (a test checks that they agree).
 PYTHON_NEED = (3, 13)
 
 
-def _version():
+def _version() -> str:
     """The release, from the VERSION file beside the package (the checkout's root, or the
     install's app directory); "unknown" without one."""
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION")
@@ -32,7 +35,7 @@ def _version():
 __version__ = _version()
 
 
-def self_check(out=sys.stdout, err=sys.stderr):
+def self_check(out: TextIO = sys.stdout, err: TextIO = sys.stderr) -> int:
     """install.sh's deep check, from inside the environment: this Python is new enough,
     and runs isolated. Prints `python X.Y.Z` (install.sh records it) and the package's
     version; 0 when it holds, 1 with the reason on `err` when not."""

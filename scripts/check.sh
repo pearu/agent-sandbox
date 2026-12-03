@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Repository checks, the same ones CI runs: syntax, shellcheck, shfmt (settings
 # come from .editorconfig), the Python components compile, the agent_sandbox package's
-# tests (pytest, tests/python/), install.sh is in sync with install.sh.in +
+# type check (mypy) and tests (pytest, tests/python/), install.sh is in sync with install.sh.in +
 # components/, the installer's --dry-run works
 # against a throwaway HOME, the roles' environment sync on a clone of the active
 # environment (scripts/check-env-sync.sh), the engine's map and module sections
@@ -70,6 +70,11 @@ scripts/engine-size.py --check-map --check-sections
 
 step "ruff (Python lint, rules pinned in ruff.toml)"
 ruff check --no-cache agent_sandbox/ components/ profiles/ probes/ scripts/ tests/python/
+
+step "mypy (the agent_sandbox package's type annotations, mypy.ini)"
+# Strict: every function annotated, and the code checked against what the annotations say.
+# mypy.ini names the package and writes no cache into the tree.
+mypy
 
 step "the agent_sandbox package's tests (pytest, tests/python)"
 # Not with the bats suites below: CI's check job runs these (AGENT_SANDBOX_CHECK_TESTS=0).

@@ -7,10 +7,14 @@ in the environment, so it is loaded from the directory this file is in, and from
 beside it. `python -m agent_sandbox`, with the package on sys.path, works too.
 """
 
+from __future__ import annotations
+
 import sys
+from collections.abc import Callable
+from types import ModuleType
 
 
-def _package():
+def _package() -> ModuleType:
     if __package__:
         return sys.modules[__package__]
     import importlib.util
@@ -20,13 +24,14 @@ def _package():
     spec = importlib.util.spec_from_file_location(
         "agent_sandbox", os.path.join(here, "__init__.py"), submodule_search_locations=[here]
     )
+    assert spec is not None and spec.loader is not None  # the file beside this one
     pkg = importlib.util.module_from_spec(spec)
     sys.modules["agent_sandbox"] = pkg
     spec.loader.exec_module(pkg)
     return pkg
 
 
-def _interrupted():
+def _interrupted() -> None:
     """A verb the user interrupted (Ctrl-C) ends as the engine did: by the signal, with
     nothing said -- not with Python's traceback."""
     import signal
@@ -36,13 +41,13 @@ def _interrupted():
     signal.raise_signal(signal.SIGINT)
 
 
-def main(argv):
+def main(argv: list[str]) -> int:
     # `init ARGS...`: --init, handed over by the engine (_as_init_py); its words are its own
     if argv[:1] == ["init"]:
         import importlib
         import os
 
-        verb = importlib.import_module(_package().__name__ + ".init").main
+        verb: Callable[..., int] = importlib.import_module(_package().__name__ + ".init").main
         try:
             return verb(argv[1:], environ=os.environ, cwd=os.getcwd())  # the process's, chosen here
         except KeyboardInterrupt:
@@ -50,7 +55,8 @@ def main(argv):
     if argv != ["self-check"]:
         sys.stderr.write("usage: python3 -I agent_sandbox/__main__.py self-check\n")
         return 2
-    return _package().self_check()
+    check: Callable[[], int] = _package().self_check
+    return check()
 
 
 if __name__ == "__main__":

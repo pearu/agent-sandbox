@@ -35,6 +35,9 @@ dependencies:
   # fixes the rules, not how a release applies them, so a rebuild must not change the
   # verdict (a rebuild already took 0.17.6 where the development environment had 0.17.5).
   - ruff =0.17.6
+  # the agent_sandbox package's type check (scripts/check.sh, mypy.ini). Pinned, as go-shfmt
+  # above: a release that infers or checks more changes the verdict on code nobody touched.
+  - mypy =2.4.1
   # the agent_sandbox package's tests, tests/python/ (scripts/check.sh); development only:
   # the package runs on the standard library alone. Pinned, as go-shfmt above: check.sh
   # runs the tests with it, and a release that changes how it collects or reports them

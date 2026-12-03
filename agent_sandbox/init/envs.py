@@ -8,17 +8,23 @@ base, the conda root, a name's prefix under it, the prefix's length check, the e
 sources, and the one parse of the file's [conda] base (_as_init_conda_base) are asked of
 the engine (core.Engine), never decided here."""
 
+from __future__ import annotations
+
 import os
 import re
+from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, files, syntax, text as T
+from ..core import Refused, StrPath, files, syntax, text as T
+
+if TYPE_CHECKING:
+    from . import Run
 
 _HEAD = re.compile(r"\[([^]]*)\]")
 _PREFIX = re.compile(r"prefix ?= ?([^%s]+)" % T.SPACE)
 
 
-def from_file(run):
+def from_file(run: Run) -> None:
     """A re-run with neither --env nor --shared-env takes the environment, and its kind,
     from what the file declares in this model's lines (#427): the file is the policy the
     user approved. Read from the lines in the model's regions (every `# ---- written by` /
@@ -38,8 +44,9 @@ def from_file(run):
     try:
         raw = core.read_text(df)
     except OSError as e:  # the engine's awk said so, and the run went on with nothing read
-        core.say("awk: fatal: cannot open file `%s' for reading: %s\n" % (df, os.strerror(e.errno)))
+        core.say("awk: fatal: cannot open file `%s' for reading: %s\n" % (df, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
         return
+    region: list[tuple[int, str]]
     region, on = [], False
     for no, line in enumerate(core.lines(raw), 1):
         line = line.removesuffix("\r")
@@ -48,7 +55,11 @@ def from_file(run):
             on = m.rsplit("/", 1)[-1] == mb
         elif on:
             region.append((no, line.strip("\t")))
+    tilde: list[str]
+    pfx: dict[str, list[str]]
     sec, tilde, pfx = "", [], {}
+    lines: list[tuple[int, str]]
+    lall: list[str]
     lines, lall = [], []  # (no, an active line as the parser reads it); every line squeezed
     for no, line in region:
         if m := _HEAD.match(line):
@@ -121,7 +132,7 @@ def from_file(run):
         mb, "--shared-env" if shared else "--env", env, "" if env == p else " (%s)" % p))
 
 
-def _names(run, names):
+def _names(run: Run, names: list[str]) -> tuple[str, dict[str, str]]:
     """The host's conda base, and each name's prefix under agent-sandbox's conda root:
     asked of the engine once for all."""
     st, f = run.engine.ask("conda-names", run.proj, *names)
@@ -130,19 +141,19 @@ def _names(run, names):
     return f[0], dict(zip(names, f[1:]))
 
 
-def _is(run, value, p, hb, under):
+def _is(run: Run, value: str, p: str, hb: str, under: dict[str, str]) -> bool:
     """Does --env VALUE name the prefix P (a path, or a name under either base)?"""
     if "/" in value:
         return T.realpath_s(run.cwd, value) == p
     return bool(hb and hb + "/envs/" + value == p) or under.get(value) == p
 
 
-def _norm(line):
+def _norm(line: str) -> str:
     """A line as the parser reads it, its blanks squeezed: no comment, none around it."""
     return T.squeeze(syntax.norm(line))
 
 
-def _pattern(line, p):
+def _pattern(line: str, p: str) -> re.Pattern[str]:
     """A line of the template as a pattern: {envpath} P, {env} a word captured, {n}
     digits, any other placeholder a word without a slash (_ief_ere)."""
     out = []
@@ -160,7 +171,7 @@ def _pattern(line, p):
     return re.compile("".join(out), re.S)
 
 
-def conda_base_flag(run):
+def conda_base_flag(run: Run) -> None:
     """--conda-base X (T57): the base this --init resolves the environment under, as
     AGENT_SANDBOX_CONDA_BASE makes it. Sets run.cbx (the base given) and run.cbsay (what
     gave it)."""
@@ -181,7 +192,7 @@ def conda_base_flag(run):
         run.cbsay = "AGENT_SANDBOX_CONDA_BASE=" + run.cbx
 
 
-def env_dirs(run):
+def env_dirs(run: Run) -> None:
     """{envdir} (#389): the environment's directory in each clone, per instance. A line the
     template names {envdir} in as `KEY = VALUE{envdir}`, in a numbered role's section with
     {n} in VALUE, records it for that instance in the file: the first active one, else the
@@ -197,6 +208,8 @@ def env_dirs(run):
             raise Refused(2, "--init: --env-dir '%s': a directory name -- letters, digits, '.', '_' and '-', not '.', '..' or '.git'" % h.envdir)
         if run.shared:
             raise Refused(2, "--init: --env-dir with --shared-env: a shared environment is not cloned, so the clones have no environment directory to name")
+    res: list[tuple[re.Pattern[str], str]]
+    cres: list[tuple[re.Pattern[str], str]]
     res, cres, edrole = [], [], ""  # (pattern, role)
     for line in run.tpl.text.split("\n"):
         m = re.match(r"^\[[a-z-]+:([a-z][a-z0-9-]*)-\{n\}\]", line)
@@ -224,6 +237,8 @@ def env_dirs(run):
         r.edroles.add(edrole)
     if h.envdir_set and not res:
         raise Refused(2, "--init: --env-dir: model '%s' has no clone environments to name" % run.model)
+    edn: dict[str, str]
+    edall: dict[str, list[str]]
     edn, edall = {}, {}  # each instance's name; every name its lines have
     run.edtext = None
     if res and os.path.isfile(run.df):
@@ -244,7 +259,7 @@ def env_dirs(run):
     if h.envdir_set:
         envdir = h.envdir
     elif edn:
-        def number(en):
+        def number(en: str) -> tuple[int, str, str]:
             n = en.rsplit("-", 1)[1]
             return int(n), n, en
         envdir = edn[min(edn, key=number)]
@@ -265,7 +280,9 @@ def env_dirs(run):
     # the file's text with the renamed instances' lines rewritten, written with the rest
     run.edrentext = None
     if run.edren:
-        def renamed(line):
+        assert run.edtext is not None  # a renamed instance's lines were read from it
+
+        def renamed(line: str) -> str:
             for pats in (res, cres):
                 m, role = _first(pats, line)
                 if m and "%s-%s" % (role, m.group(4)) in run.edren:
@@ -275,7 +292,7 @@ def env_dirs(run):
         run.edrentext = out + "\n" if run.edtext.endswith("\n") else out
 
 
-def _first(pats, line):
+def _first(pats: list[tuple[re.Pattern[str], str]], line: str) -> tuple[re.Match[str], str] | tuple[None, None]:
     """The first of PATS, (pattern, role) pairs, LINE matches: (match, role); (None, None)."""
     for pat, role in pats:
         if m := pat.fullmatch(line):
@@ -283,13 +300,13 @@ def _first(pats, line):
     return None, None
 
 
-def _built(path):
+def _built(path: StrPath | None) -> bool:
     """Is a conda environment built at PATH (a str or a Path)? None, no environment, reads
     /conda-meta, as the engine's `[[ -d "$envpath/conda-meta" ]]` read an empty one."""
     return os.path.isdir(f"{path or ''}/conda-meta")
 
 
-def conda_base(run):
+def conda_base(run: Run) -> None:
     """The base that applies to a bare name (#432): the one the model's roles launch with,
     the file's [conda] base included, asked of the engine (_as_init_conda_base, with net's
     parse): each role this --init writes a [conda...] section for, one instance of a
@@ -299,6 +316,7 @@ def conda_base(run):
     tpl, run.icb_base, run.call = run.tpl, "", []
     if not run.env or not os.path.isfile(run.df):
         return
+    cglobs: list[str]
     cof, cglobs = False, []
     for head in tpl.heads:
         h = head.split("]", 1)[0]
@@ -309,7 +327,7 @@ def conda_base(run):
     try:
         dflines, unread = core.read_lines(run.df), None
     except OSError as e:  # each of the engine's sed reads said so, and found nothing
-        dflines, unread = [], os.strerror(e.errno)
+        dflines, unread = [], os.strerror(e.errno)  # type: ignore[arg-type]  # OSError.errno may be None
     for rn in tpl.roles:
         if tpl.count[rn] <= 0:
             continue
@@ -327,13 +345,13 @@ def conda_base(run):
                     continue
                 run.call.append(cn)
     quiet = "/" in run.env or bool(run.envfile)
-    st, f = run.engine.ask("conda-base", "1" if run.shared else "0", run.df, run.model, run.env, *run.call, quiet=quiet)
+    st, f = run.engine.ask("conda-base", "1" if run.shared else "0", str(run.df), run.model, run.env, *run.call, quiet=quiet)
     if st and not quiet:
         raise Refused(st)
     run.icb_base = f[0] if f else ""
 
 
-def conda(run):
+def conda(run: Run) -> None:
     """The conda base that applies (_as_conda_mode, given the file's base for these roles),
     asked of the engine, which says its own warnings: the mode, what said so, the host's
     base; agent-sandbox's conda root, its micromamba's directory, and the name's prefix
@@ -345,7 +363,7 @@ def conda(run):
     run.mode, run.mode_src, run.hbase, run.croot, run.mmbin, run.sbprefix = f[:6]
 
 
-def record_base(run):
+def record_base(run: Run) -> None:
     """The base recorded (T57): whenever this --init resolves a bare name, or is given a
     base, `base = X` goes beside the environment's prefix in each of the model's [conda...]
     sections that has one. Given a base, a base line of the file's for one of the model's
@@ -368,7 +386,7 @@ def record_base(run):
             run.cbsay, T.basename(run.model), run.invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
 
 
-def prefix(run):
+def prefix(run: Run) -> None:
     """The environment's prefix, for {envpath}: a path as given; a name under the conda
     base that applies (the host's base, <base>/envs/NAME, or agent-sandbox's conda root, in
     this project's own directory there); the file's own (#427) as the file has it. Refused:

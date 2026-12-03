@@ -16,6 +16,8 @@ write. So:
 A failure is said as the engine says it (its own words, or the tool's: mkdir, mv,
 mktemp, in the C locale's quoting) and raised as core.Refused(1)."""
 
+from __future__ import annotations
+
 import contextlib
 import errno
 import itertools
@@ -23,13 +25,14 @@ import os
 import secrets
 import stat
 import string
+from collections.abc import Mapping
 
-from . import ERRS, ENC, Refused, deprecated_shell_quote, msg, say
+from . import ERRS, ENC, Refused, StrPath, deprecated_shell_quote, msg, say
 
 _CHARS = string.ascii_letters + string.digits
 
 
-def _temp(d, prefix, n=6, mode=0o666):
+def _temp(d: str, prefix: str, n: int = 6, mode: int = 0o666) -> tuple[int, str]:
     """A new file in D named PREFIX and N random characters, created with MODE, which the
     umask narrows: a file renamed into place gets the umask's mode, as a new file the
     shell writes does; a private temporary asks 0o600 (mktemp's)."""
@@ -42,7 +45,7 @@ def _temp(d, prefix, n=6, mode=0o666):
     raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), d)
 
 
-def first_link(root, rel):
+def first_link(root: str, rel: str) -> str | None:
     """The first component of ROOT/REL, as REL's prefix, that is a symbolic link; None."""
     parts = (rel.rstrip("/") or rel).split("/")
     for sub in itertools.accumulate(parts, os.path.join):
@@ -66,7 +69,7 @@ def first_link(root, rel):
 # message, as the engine's `mkdir -p` did, and the output stays the engine's.
 
 
-def deprecated_mkdir_p(path):
+def deprecated_mkdir_p(path: str) -> None:
     try:
         os.makedirs(path, exist_ok=True)
     except OSError as e:
@@ -75,11 +78,11 @@ def deprecated_mkdir_p(path):
             parts = path.split("/")
             where = next((q for q in ("/".join(parts[:i]) for i in range(1, len(parts) + 1))
                           if q and os.path.lexists(q) and not os.path.isdir(q)), where)
-        say("mkdir: cannot create directory '%s': %s\n" % (where, os.strerror(e.errno)))
+        say("mkdir: cannot create directory '%s': %s\n" % (where, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
         raise Refused(1)
 
 
-def put(path, data):
+def put(path: str, data: str) -> None:
     """PATH with DATA (str), through a temporary file beside it renamed into place; the
     same text writes nothing. Its directory is made."""
     d = os.path.dirname(path)
@@ -87,7 +90,7 @@ def put(path, data):
     try:
         fd, t = _temp(d, ".asb-init.")
     except OSError as e:
-        say("mktemp: failed to create file via template '%s/.asb-init.XXXXXX': %s\n" % (d, os.strerror(e.errno)))
+        say("mktemp: failed to create file via template '%s/.asb-init.XXXXXX': %s\n" % (d, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
         raise Refused(1)
     raw = data.encode(ENC, ERRS)
     if not _fill(fd, t, raw):
@@ -108,7 +111,7 @@ def put(path, data):
         raise Refused(1)
 
 
-def _fill(fd, t, raw):
+def _fill(fd: int, t: str, raw: bytes) -> bool:
     """The temporary file T (open at FD) with RAW, as the engine's `cat >"$t"` wrote it:
     False on a failed write, cat's message said and the file removed (rm -f)."""
     try:
@@ -116,18 +119,18 @@ def _fill(fd, t, raw):
             fh.write(raw)
         return True
     except OSError as e:
-        say("cat: write error: %s\n" % os.strerror(e.errno))
+        say("cat: write error: %s\n" % os.strerror(e.errno))  # type: ignore[arg-type]  # OSError.errno may be None
         if os.path.lexists(t):
             os.unlink(t)
         return False
 
 
-def _mv_says(t, path, e):
+def _mv_says(t: str, path: str, e: OSError) -> None:
     """What GNU `mv -f -T T PATH` says when the rename fails with E."""
     if e.errno == errno.EISDIR or (os.path.isdir(path) and not os.path.islink(path)):
         say("mv: cannot overwrite directory '%s' with non-directory '%s'\n" % (path, t))
     else:
-        say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))
+        say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
 
 
 # DEPRECATED (the user's ruling, T65): the restructuring of init opens F once with
@@ -148,7 +151,7 @@ def _mv_says(t, path, e):
 # stands for every failure, as the engine's _as_dotfile_read returned 1.
 
 
-def deprecated_read_checked(f):
+def deprecated_read_checked(f: StrPath) -> str | None:
     """F's text, read through a descriptor shown to be F itself; None when F is a link
     or became one between the check and the open (its target is never read)."""
     if os.path.islink(f):
@@ -190,7 +193,7 @@ def deprecated_read_checked(f):
 # Until then it says what the engine's _as_dotfile_write said.
 
 
-def deprecated_write_checked(f, text, environ=os.environ):
+def deprecated_write_checked(f: str, text: str, environ: Mapping[str, str] = os.environ) -> None:
     """F's new text; on failure said, Refused(1). An existing regular file is written in
     place through a descriptor shown to be F (a reader at that moment may see the new
     text with a tail of the old); its mode stays. A new file is written beside it and
@@ -202,7 +205,7 @@ def deprecated_write_checked(f, text, environ=os.environ):
     try:
         fd, t = _temp(d, ".agent-sandbox.")
     except OSError as e:
-        say("mktemp: failed to create file via template '%s/.agent-sandbox.XXXXXX': %s\n" % (d, os.strerror(e.errno)))
+        say("mktemp: failed to create file via template '%s/.agent-sandbox.XXXXXX': %s\n" % (d, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
         msg("%s could not be written: no temporary file beside it; nothing was written" % f)
         raise Refused(1)
     # the engine: `if cat >"$t"; then ... mv -f -T -- "$t" "$f" && return 0; fi; rm -f -- "$t"`
@@ -217,7 +220,7 @@ def deprecated_write_checked(f, text, environ=os.environ):
     raise Refused(1)
 
 
-def _in_place(f, raw, environ):
+def _in_place(f: str, raw: bytes, environ: Mapping[str, str]) -> None:
     if not os.access(f, os.W_OK):
         msg("%s could not be written: it is not writable (mode %o); nothing was written" % (f, os.stat(f).st_mode & 0o7777))
         raise Refused(1)
@@ -275,7 +278,7 @@ def _in_place(f, raw, environ):
         os.close(fd)
 
 
-def _link_note(f, n, environ):
+def _link_note(f: str, n: int, environ: Mapping[str, str]) -> str:
     """The warning for a file written in place that has other names (a hard link): they
     show the new text too, and whoever can write one can change it (#389)."""
     out = ("warning — %s has %d other name(s) (a hard link): written in place, each shows the new text too, and "
@@ -290,7 +293,7 @@ def _link_note(f, n, environ):
     return out + " (the mount point of its filesystem, where a search for them would start, could not be read)"
 
 
-def _mount_point(f):
+def _mount_point(f: str) -> str:
     """The mount point of F's filesystem, as GNU's `stat -c %m -- F` says it: F's
     directory resolved, F itself not followed."""
     p = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(f))), os.path.basename(f))
@@ -299,7 +302,7 @@ def _mount_point(f):
     return p
 
 
-def absent(path):
+def absent(path: StrPath) -> bool:
     """Is there nothing at PATH, or a link (what --init writes anew there)?"""
     return os.path.islink(path) or not os.path.exists(path)
 
@@ -313,22 +316,22 @@ def absent(path):
 # `mv:` line said here.
 
 
-def mv(src, dst):
+def mv(src: str, dst: str) -> bool:
     """`mv -T SRC DST`: a rename, said as mv says a failure."""
     try:
         os.rename(src, dst)
         return True
     except OSError as e:
-        say("mv: cannot move '%s' to '%s': %s\n" % (src, dst, os.strerror(e.errno)))
+        say("mv: cannot move '%s' to '%s': %s\n" % (src, dst, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
         return False
 
 
-def rmdir_quiet(path):
+def rmdir_quiet(path: str) -> None:
     with contextlib.suppress(OSError):
         os.rmdir(path)
 
 
-def kind(path):
+def kind(path: str) -> str:
     """A few words for what is at PATH, never following a link (_init_kind)."""
     try:
         m = os.lstat(path).st_mode
@@ -351,7 +354,7 @@ def kind(path):
 # any other OSError to the one handler at the entry point; no `rm:` line said here.
 
 
-def rm(path, fatal=True):
+def rm(path: str, fatal: bool = True) -> None:
     """`rm -f PATH`, said as rm says a failure; FATAL: the run stops there (the engine's
     `rm -f ... || return 1`), else it goes on (a migration copy's, whose `rm -f` the engine
     did not check)."""
@@ -360,6 +363,6 @@ def rm(path, fatal=True):
     except FileNotFoundError:
         pass
     except OSError as e:
-        say("rm: cannot remove '%s': %s\n" % (path, os.strerror(e.errno)))
+        say("rm: cannot remove '%s': %s\n" % (path, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
         if fatal:
             raise Refused(1)

@@ -4,6 +4,8 @@ module of the package: `read`'s and awk's fields, bash's [[ == ]] patterns and g
 an associative array's keys; and a message's small pieces (a list said in words, a quoted
 word, an indented body). Moved from init/text.py (T65), with no change."""
 
+from __future__ import annotations
+
 import functools
 import glob as _glob
 import itertools
@@ -11,6 +13,7 @@ import locale
 import os
 import re
 import string
+from collections.abc import Callable, Iterable, Sequence
 
 from . import ENC, ERRS
 
@@ -23,7 +26,7 @@ S = "[ \t\n\v\f\r]"
 IFS = " \t\n"  # the shell's default IFS: what `read` and awk's default FS split on
 
 
-def read_fields(text, n):
+def read_fields(text: str, n: int) -> list[str]:
     """`read -r V1 ... VN <<<"TEXT"` with the default IFS: TEXT split on runs of space,
     tab and newline, nothing else, into N fields, the last one the rest of the line ("" for
     a field the text lacks)."""
@@ -31,12 +34,12 @@ def read_fields(text, n):
     return parts + [""] * (n - len(parts))
 
 
-def awk_fields(line):
+def awk_fields(line: str) -> list[str]:
     """LINE's fields as awk's default FS has them: runs of space, tab and newline."""
     return re.findall("[^%s]+" % IFS, line)
 
 
-def fnmatch(name, pattern):
+def fnmatch(name: str, pattern: str) -> bool:
     """bash's [[ NAME == PATTERN ]] with PATTERN a glob: *, ?, [...]."""
     return re.fullmatch(_glob_re(pattern), name, re.S) is not None
 
@@ -71,7 +74,7 @@ _ITEM = re.compile(rf"""
 """, re.X | re.S)
 
 
-def _char(t):
+def _char(t: str) -> str:
     """The character a bracket's [.c.], \\c or c names ("" for a name that is not one
     character)."""
     if t.startswith("[."):
@@ -80,7 +83,7 @@ def _char(t):
     return t[-1]
 
 
-def _bracket(body):
+def _bracket(body: str) -> str:
     """A bracket's BODY as the inside of a regular expression's [...]: its characters,
     [=c=]s, ranges and [:class:]es. An unknown class, a range that runs backwards, and a
     named [.symbol.] add none."""
@@ -99,7 +102,7 @@ def _bracket(body):
     return "".join(out)
 
 
-def _repl(m):
+def _repl(m: re.Match[str]) -> str:
     if m["star"]:
         # bash's quirk: a pattern ending in * (and ?s) then a lone \ matches nothing
         return "(?!)" if m["dead"] else "".join(".*" if c == "*" else "." for c in m["star"])
@@ -113,7 +116,7 @@ def _repl(m):
     return re.escape(m["esc"] or m["lit"])
 
 
-def _glob_re(p):
+def _glob_re(p: str) -> str:
     """PATTERN, bash's glob, as a regular expression: * ? \\c and [...] with bash's
     bracket rules (! or ^, a leading ], ranges, [:class:], [=c=], [.c.]); a [ with no
     closing ] is a [. Not as bash, on patterns no role name or glob of one has: a class
@@ -138,7 +141,7 @@ def _glob_re(p):
 @functools.cache
 
 
-def _collate_key():
+def _collate_key() -> Callable[[str], str | bytes]:
     """The key `sort` orders by in this locale (LC_COLLATE, read once)."""
     try:
         locale.setlocale(locale.LC_COLLATE, "")
@@ -150,7 +153,7 @@ def _collate_key():
     return key
 
 
-def collated(words, unique=False):
+def collated(words: Iterable[str], unique: bool = False) -> list[str]:
     """WORDS in `sort`'s order (the locale's collation, as the shell's sort and globs have
     it), `sort -u` with UNIQUE."""
     key = _collate_key()
@@ -158,7 +161,7 @@ def collated(words, unique=False):
     return [next(g) for _, g in itertools.groupby(out, key)] if unique else out
 
 
-def glob(pattern):
+def glob(pattern: str) -> list[str]:
     """bash's glob of PATTERN, a literal directory part and a last part of `*` or `-*`:
     the matches, dot-names not among them, in the locale's order; none when nothing
     matches."""
@@ -168,12 +171,12 @@ def glob(pattern):
     return collated([os.path.join(d, n) for n in _glob.glob(base, root_dir=d or ".")])
 
 
-def basename(path):
+def basename(path: str) -> str:
     """`basename -- PATH`: its last component, trailing slashes ignored."""
     return os.path.basename(path.rstrip("/")) or path[:1]
 
 
-def dirname(path):
+def dirname(path: str) -> str:
     """`dirname -- PATH`: `.` for a name without a slash."""
     p = path.rstrip("/")
     if "/" not in p:
@@ -181,19 +184,19 @@ def dirname(path):
     return os.path.dirname(p).rstrip("/") or "/"
 
 
-def squeeze(text):
+def squeeze(text: str) -> str:
     """`tr -s '[:space:]' ' '`: every run of blanks one space."""
     return re.sub(S + "+", " ", text)
 
 
-def _fnv1(s):
+def _fnv1(s: str) -> int:
     h = 2166136261
     for b in s.encode(ENC, ERRS):
         h = ((h * 16777619) & 0xFFFFFFFF) ^ b
     return h
 
 
-def bash_order(keys):
+def bash_order(keys: Sequence[str]) -> list[str]:
     """KEYS (in the order they were added) in the order bash lists an associative array's
     keys, `${!a[@]}`: its 1,024 buckets by FNV-1 hash, the newest first within one (bash
     5.2 and 5.3 alike). The engine's --init said the first of them where several applied;
@@ -201,22 +204,22 @@ def bash_order(keys):
     return sorted(reversed(keys), key=lambda k: _fnv1(k) & 1023)
 
 
-def realpath_s(cwd, path):
+def realpath_s(cwd: str, path: str) -> str:
     """`realpath -m -s -- PATH` in CWD: lexical (no link followed, a missing part fine), and
     a leading `//` read as `/`, as GNU realpath reads it (os.path.normpath keeps it)."""
     return "/" + os.path.normpath(os.path.join(cwd, path)).lstrip("/")
 
 
-def and_list(xs):
+def and_list(xs: Sequence[str]) -> str:
     """XS said as a list: `a`, `a and b`, `a, b and c`."""
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
 
-def quote(word):
+def quote(word: str) -> str:
     """WORD quoted for a shell, '...' (_init_q)."""
     return "'" + word.replace("'", "'\\''") + "'"
 
 
-def indented(lines):
+def indented(lines: Iterable[str]) -> str:
     """LINES as a refusal's body: each on its own line, indented."""
     return "".join("    %s\n" % x for x in lines)

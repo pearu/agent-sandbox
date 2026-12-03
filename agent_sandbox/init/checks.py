@@ -10,17 +10,23 @@ removal of a file a running sandbox has under a single-file mount detaches the m
 replace in a directory the role has read-write, or a removal in one it sees from the host,
 refuses the run; what each running sandbox has so is its keeper's record."""
 
+from __future__ import annotations
+
 import glob
 import itertools
 import os
 import pathlib
 import re
 import stat
+from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, syntax, text as T
 from ..core.external import git
 from . import purpose
+
+if TYPE_CHECKING:
+    from . import Run
 
 
 _LINK_ANY = "--init: %s is a symbolic link, a path .agent-sandbox declares under .asb/, and --init never writes through a link there (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to), put what you want there -- or nothing, and --init makes an empty file -- and run --init again; nothing was written"
@@ -28,7 +34,7 @@ _LINK = "--init: %s is a symbolic link, where --init makes a %s: what --init mak
 _NOT_KIND = "--init: %s is not a %s, which --init makes there: what --init makes under .asb/ stays as it made it. Move it away and run --init again; nothing was written"
 
 
-def static(run, kind, rel):
+def static(run: Run, kind: str, rel: str) -> None:
     """KIND (d, f or a: any) at PROJ/REL is, or can be made, what --init makes there."""
     # REL's components; "/" alone is one, empty: PROJ/ itself, as the port read it
     parts = [""] if rel == "/" else rel.rstrip("/").split("/") if rel.rstrip("/") else []
@@ -58,7 +64,7 @@ _REPLACED = {
 }
 
 
-def decls(run):
+def decls(run: Run) -> list[str]:
     """The paths the file as written declares under .asb/ (`.asb/X = ...`), each made
     below; a line with `..` among one's components is refused."""
     plan = run.plan
@@ -77,7 +83,7 @@ def decls(run):
     return T.collated([m.group(1) for m in ms], unique=True)
 
 
-def paths(run):
+def paths(run: Run) -> None:
     """Every path this run writes, or writes under (_init_static over the run's list)."""
     plan, mdir, proj = run.plan, run.mdir, run.proj
     sp = [("d", ".asb"), ("d", ".asb/roles"), ("f", ".asb/init.sums"), ("f", ".asb/.gitignore")]
@@ -137,7 +143,7 @@ def paths(run):
         static(run, kind, rel)
 
 
-def readd_roots(run):
+def readd_roots(run: Run) -> list[str]:
     """A re-added instance's old clone: its tree and its git directory, each moved to a
     backup."""
     out = []
@@ -148,11 +154,11 @@ def readd_roots(run):
     return out
 
 
-def tracked(run, name):
+def tracked(run: Run, name: str) -> bool:
     return git.tracked(run.proj, name, run.environ)
 
 
-def running(run):
+def running(run: Run) -> None:
     """Refused (2) when the run would replace or remove a file bound into a running
     sandbox, every running sandbox of this user's, of any project: one can have this
     project's directory, and a file of it, declared.
@@ -235,7 +241,7 @@ def running(run):
         raise Refused(2)
 
 
-def policy_keys(sb):
+def policy_keys(sb: str) -> list[str]:
     """The keys of a keeper's policy record (keeper/policy, a `KEY<TAB>VALUE<TAB>WHERE`
     line each, as _as_keeper_policy writes it); none when it cannot be read."""
     try:
@@ -245,7 +251,7 @@ def policy_keys(sb):
     return [x.split("\t", 1)[0] for x in core.lines(text)]
 
 
-def change(run, rel):
+def change(run: Run, rel: str) -> str:
     """What this run does to the existing file PROJ/REL: replace (a rename over it of
     other text), remove, or "" -- as the writes below do it (_init_change)."""
     proj, plan, pur = run.proj, run.plan, run.purpose
