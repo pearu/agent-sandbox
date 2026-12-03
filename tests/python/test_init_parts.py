@@ -6,16 +6,20 @@ scripts/oracle/ compares them with the engine's before."""
 
 import os
 import subprocess
+import sys
+import types
 
 import pytest
 
+from agent_sandbox import core
 from agent_sandbox.core import Refused
 from agent_sandbox.init import checks, rerun
 from agent_sandbox.init import text as T
 from agent_sandbox.init.render import Renderer
 from agent_sandbox.init.template import Template
 from agent_sandbox.init.writer import Writer
-from init_harness import Harness
+from conftest import ROOT
+from init_harness import ENGINE, Harness
 
 
 def bash(script, *args):
@@ -28,7 +32,7 @@ def bash(script, *args):
 @pytest.mark.parametrize("text", ["", "a", "a\n", "a\nb", "a\n\n", "\n"])
 def test_lines_herestring_and_subst_are_the_shells(text):
     loop = 'while IFS= read -r l || [[ -n "$l" ]]; do printf "<%s>" "$l"; done'
-    assert "".join("<%s>" % x for x in T.lines(text)) == bash('printf "%s" "$1" | ' + loop, text)
+    assert "".join("<%s>" % x for x in core.lines(text)) == bash('printf "%s" "$1" | ' + loop, text)
     assert "".join("<%s>" % x for x in T.herestring(text)) == bash(loop + ' <<<"$1"', text)
     assert T.subst(text) == bash('x="$(printf "%s" "$1")"; printf "%s" "$x"', text)
 
@@ -309,3 +313,36 @@ def test_glob_keeps_its_directory_part_as_given(tmp_path):
     (tmp_path / ".h[x]" / "m" / ".dot").write_text("")
     d = "%s//.h[x]//m" % tmp_path
     assert T.glob(d + "/*") == [d + "/a"]
+
+
+@pytest.mark.parametrize("loc", ["C", "C.UTF-8", "en_US.UTF-8"])
+def test_the_models_listed_are_the_engines_list_in_its_order(tmp_path, loc):
+    # the engine's _as_models_list: `DIR/*/agent-sandbox` globbed, each a file, its directory's
+    # name; the glob sorts the whole path, so `a b`, `a-` and `a` sort so in C, where the names
+    # alone sort `a`, `a b`, `a-`
+    d = tmp_path / "models"
+    for name in ("a", "a b", "a-", "b", ".hidden", "Zed", "\udcff"):
+        (d / name).mkdir(parents=True)
+        (d / name / "agent-sandbox").write_text("")
+    (d / "none").mkdir()
+    (d / "adir" / "agent-sandbox").mkdir(parents=True)
+    (d / "plain").write_text("")
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "agent-sandbox").write_text("")
+    os.symlink(tmp_path / "elsewhere", d / "linked")
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": loc}
+    want = subprocess.run(["bash", "-c", 'source "$1"; AGENT_SANDBOX_MODELS_DIR="$2" _as_models_list', "_", ENGINE, str(d)],
+                          stdout=subprocess.PIPE, env=env, check=True).stdout
+    code = ("import sys, types; sys.path.insert(0, %r); from agent_sandbox import init\n"
+            "run = types.SimpleNamespace(h=types.SimpleNamespace(models_dir=%r))\n"
+            "sys.stdout.buffer.write(init.models(run).encode('utf-8', 'surrogateescape'))" % (ROOT, str(d)))
+    got = subprocess.run([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE, env=env, check=True).stdout
+    assert got == want.rstrip(b"\n")
+    if loc == "C":
+        assert got.startswith(b"Zed a b a- a b ")
+
+
+def test_no_models_directory_lists_none(tmp_path):
+    from agent_sandbox import init
+    run = types.SimpleNamespace(h=types.SimpleNamespace(models_dir=str(tmp_path / "none")))
+    assert init.models(run) == ""

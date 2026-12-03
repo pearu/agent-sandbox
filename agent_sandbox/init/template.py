@@ -23,7 +23,7 @@ class Template:
         keep, drop = ("shared", "own") if shared else ("own", "shared")
         self.keep, self.drop = keep, drop
         raw = core.read_text(path)
-        self.text = T.subst("".join(own_shared(T.lines(raw), keep, drop)))
+        self.text = T.subst("".join(own_shared(core.lines(raw), keep, drop)))
 
     def parse(self):
         """The sections, their leads, the setup role and the roles: refused (1) when the

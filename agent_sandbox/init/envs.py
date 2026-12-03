@@ -47,7 +47,7 @@ def from_file(run):
         core.say("awk: fatal: cannot open file `%s' for reading: %s\n" % (df, os.strerror(e.errno)))
         return
     region, on = [], False
-    for no, line in enumerate(T.lines(raw), 1):
+    for no, line in enumerate(core.lines(raw), 1):
         line = line.removesuffix("\r")
         m = T.mark_model(line)
         if m is not None:
@@ -85,7 +85,7 @@ def from_file(run):
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines name %d environments, and --init cannot tell which is this project's; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's):" % (mb, len(pfx)),
                       body=_indented(found))
     (p,) = pfx
-    traw = T.lines(core.read_text(run.tpl_path))
+    traw = core.read_lines(run.tpl_path)
     # the kind: each tag's lines naming the environment, as the template has them
     tset = set()
     for line in traw:
@@ -237,7 +237,7 @@ def env_dirs(run):
         if run.edtext is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
         act = set()
-        for line in T.lines(run.edtext):
+        for line in core.lines(run.edtext):
             m, role = _first(res, line)
             if m:
                 en = "%s-%s" % (role, m.group(4))
@@ -277,7 +277,7 @@ def env_dirs(run):
                 if m and "%s-%s" % (role, m.group(4)) in run.edren:
                     return m.group(1) + envdir + m.group(6)
             return line
-        out = "\n".join(map(renamed, T.lines(run.edtext)))
+        out = "\n".join(map(renamed, core.lines(run.edtext)))
         run.edrentext = out + "\n" if run.edtext.endswith("\n") else out
 
 
@@ -318,7 +318,7 @@ def conda_base(run):
         elif h.startswith("[conda:"):
             cglobs.append(h[7:].replace("{n}", "1"))
     try:
-        dflines, unread = T.lines(core.read_text(run.df)), None
+        dflines, unread = core.read_lines(run.df), None
     except OSError as e:  # each of the engine's sed reads said so, and found nothing
         dflines, unread = [], os.strerror(e.errno)
     for rn in tpl.roles:
@@ -385,7 +385,7 @@ def section_lines(df, key):
     (_as_init_cbase_other's reading)."""
     out, s = [], ""
     head = re.compile(r"%s[ \t]*=[ \t]*" % re.escape(key))
-    for no, x in enumerate(T.lines(core.read_text(df)), 1):
+    for no, x in enumerate(core.read_lines(df), 1):
         x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
         if not x:
             continue

@@ -59,6 +59,17 @@ def read_text(path):
         return fh.read().decode(ENC, ERRS)
 
 
+def lines(text, sep="\n"):
+    """TEXT's lines as a shell loop reads them from a pipe or a file: a last line with no
+    SEP is one, and a SEP at the end starts none."""
+    return text.removesuffix(sep).split(sep) if text else []
+
+
+def read_lines(path, sep="\n"):
+    """PATH's lines (lines() of read_text()), each as its bytes are."""
+    return lines(read_text(path), sep)
+
+
 def tilde(path, home):
     """PATH with HOME written `~`, for a reader (_as_tilde)."""
     if path == home:

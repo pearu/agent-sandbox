@@ -42,7 +42,7 @@ def missing(run):
     run.nmiss = 0
     if not run.plan.chk:
         return
-    df_lines = T.lines(core.read_text(run.df))
+    df_lines = core.read_lines(run.df)
     groups = {}  # each header's lines, in the order first found
     for head, rendered in run.plan.chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
@@ -78,7 +78,7 @@ def next_steps(run):
         out.append("  - the environment's line%s left above: yours to complete, by hand\n" % ("" if len(run.completion.left) == 1 else "s"))
     if run.setup_left:
         out.append("  - the left-over setup role %s above: yours to remove\n" % run.setup_left)
-    gh = any(map(_GH.match, T.lines(core.read_text(run.df))))
+    gh = any(map(_GH.match, core.read_lines(run.df)))
     if gh and not os.path.isfile(run.home + "/.config/gh/hosts.yml"):
         out.append("  - gh auth login            the roles read GitHub with your gh login, and you have none yet\n")
     # the review this run ran (T57) leaves nothing to say once it approved

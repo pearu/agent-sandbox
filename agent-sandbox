@@ -1226,10 +1226,6 @@ _as_query() {
       _as_dotfile_trusted "$1" "$1/.agent-sandbox"
       ;;
     # end transitional
-    models)
-      # -- _as_models_list: the shipped models' names, for --init's refusal of another
-      _as_models_list
-      ;;
     keeper-live)
       # SANDBOXDIR... -- _as_keeper_live: each one whose keeper runs. The keeper stays
       # bash, and so does this query.

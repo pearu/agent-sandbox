@@ -44,7 +44,7 @@ class Purpose:
         except OSError as e:
             core.say("sed: can't read %s: %s\n" % (t.src, os.strerror(e.errno)))
             raise core.Refused(1)
-        src = "".join(template.own_shared(T.lines(raw), self.run.tpl.keep, self.run.tpl.drop))
+        src = "".join(template.own_shared(core.lines(raw), self.run.tpl.keep, self.run.tpl.drop))
         return self.run.render.file(src, t.inst, t.n, t.handle)
 
     def sum(self, t):
@@ -61,7 +61,7 @@ class Purpose:
     def recorded(self, rel):
         """The hash .asb/init.sums records for REL (its last line naming it), or ""."""
         try:
-            lns = T.lines(core.read_text(self.run.proj + "/.asb/init.sums"))
+            lns = core.read_lines(self.run.proj + "/.asb/init.sums")
         except OSError:
             return ""
         # awk '$2 == p { s = $1 } END { print s }'
@@ -147,7 +147,7 @@ class Purpose:
 
     def sums_lines(self):
         try:
-            return T.lines(core.read_text(self.run.proj + "/.asb/init.sums"))
+            return core.read_lines(self.run.proj + "/.asb/init.sums")
         except FileNotFoundError:
             return None
 

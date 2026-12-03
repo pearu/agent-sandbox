@@ -56,7 +56,7 @@ _as_has_terminal	core	4
 _as_tilde	core	12	generic path display helper, 31 callers
 _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	85	the engine's answers to the package's queries (D1 of Stage 3a): conda, prefix (transitional: 5a), keeper-live
+_as_query	core	81	the engine's answers to the package's queries (D1 of Stage 3a): conda, prefix (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_agent	dotfile	16	a quiet parse returning _df_role and _df_agent; callers launch, roles, --check feed _as_agent_resolve; state: _df_*
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)

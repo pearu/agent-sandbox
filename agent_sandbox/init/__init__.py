@@ -146,9 +146,18 @@ def go(run, clock):
 
 
 def models(run):
-    """The shipped models' names, space-separated (_as_models_list, asked: cli says them
-    too)."""
-    return T.subst("".join(run.engine.ask("models")[1]))
+    """The shipped models' names, space-separated, as the engine's _as_models_list lists
+    them (cli says them too): each directory of the models' directory with an
+    `agent-sandbox` file, its dot-names not among them, in the order bash's glob
+    `DIR/*/agent-sandbox` sorts its matches -- the whole path in the locale's collation,
+    not the name alone (`a b`, `a-` and `a` sort so in C)."""
+    d = run.h.models_dir
+    try:
+        names = [n for n in os.listdir(d) if not n.startswith(".")]
+    except OSError:
+        return ""
+    found = T.collated(f for f in ("%s/%s/agent-sandbox" % (d, n) for n in names) if os.path.isfile(f))
+    return " ".join(f.split("/")[-2] for f in found)
 
 
 def git_top(run):

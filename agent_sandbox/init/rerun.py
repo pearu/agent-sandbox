@@ -43,7 +43,7 @@ def read_file(run):
         # the engine's `existing="$(_init_hdrs <"$df")"` failed: bash's own error (not
         # said: ruling 6) and the end of the run, at 1
         raise Refused(1)
-    run.dflines = lns = T.lines(text)
+    run.dflines = lns = core.lines(text)
     run.existing = T.headers(lns)
     on, seen, region = False, False, []
     for line in lns:
@@ -117,7 +117,7 @@ def old_blocks(run):
     for mt in cands:
         if not os.path.isfile(mt):
             continue
-        pats, blk = template_blocks(_read(mt))
+        pats, blk = template_blocks(core.read_lines(mt))
         old = ["%s block at line %s" % (hd, q) for q, hd in blocks_in_lines(blk, run.dflines)]
         if old and any(_owns(q, pats) for q in run.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
@@ -132,10 +132,6 @@ def and_list(xs):
 def _owns(q, pats):
     """Is the file's suffix Q one of the patterns PATS, or a name (no * or ?) one matches?"""
     return any(q == p or ("*" not in q and "?" not in q and T.fnmatch(q, p)) for p in pats)
-
-
-def _read(path):
-    return T.lines(core.read_text(path))
 
 
 _SCOPE = re.compile(r"^#@%s*scope%s*=" % (T.S, T.S))
@@ -235,7 +231,7 @@ class Completion:
         self.lines, self.held, self.text = [], [], ""
         self.shared = set()
         if run.shared:
-            self.shared = {x.removeprefix("#@shared ") for x in _read(run.tpl_path) if x.startswith("#@shared ")}
+            self.shared = {x.removeprefix("#@shared ") for x in core.read_lines(run.tpl_path) if x.startswith("#@shared ")}
 
     def pairs(self, hdr, body, inst, n, h):
         run, r = self.run, self.run.render
@@ -288,7 +284,7 @@ class Completion:
             text = run.edrentext
         self.text = text
         reg, sec, hold, act, has0 = False, "", False, {}, set()
-        for line in T.lines(text):
+        for line in core.lines(text):
             m = T.mark_model(line)
             mh = re.match(r"^(# )?(\[[^]]*\])", line)
             if m is not None:
@@ -379,7 +375,7 @@ class Completion:
                     "it" if one else "them", run.model, "" if one else "s", run.env))
                 core.say("".join("    %s\n" % x for x in self.left))
         elif self.r1:
-            lns = _read(run.df)
+            lns = core.read_lines(run.df)
             hits = ["line %d:%s" % (no, x.replace("\r", "")) for no, x in enumerate(lns, 1) if re.search(r"^# \[conda|ENVPATH", x)]
             if hits:
                 self.left = hits
@@ -418,7 +414,7 @@ class Drop:
         with nothing under it goes too, with the blank line the append put before it."""
         model = T.basename(self.run.model)
         nl = text == "" or text.endswith("\n")
-        L = T.lines(text)
+        L = core.lines(text)
         n_ = len(L)
         keep, H, MK, R, reg = [True] * n_, [], [], [], False
         for line in L:

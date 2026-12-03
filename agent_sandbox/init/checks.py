@@ -70,7 +70,7 @@ def decls(run):
     else:
         base = "".join(x + "\n" for x in run.tpl.pre) or "\n"
     text = base + plan.new + "\n" + "".join(run.completion.completed())
-    ms = [m for x in T.lines(text) if (m := DECL.match(x))]
+    ms = [m for x in core.lines(text) if (m := DECL.match(x))]
     for m in ms:
         if ".." in m.group(1).split("/"):
             raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % T.norm(m.string))
@@ -247,7 +247,7 @@ def policy_keys(sb):
         text = core.read_text(sb + "/keeper/policy")
     except OSError:
         return []
-    return [x.split("\t", 1)[0] for x in T.lines(text)]
+    return [x.split("\t", 1)[0] for x in core.lines(text)]
 
 
 def change(run, rel):
@@ -281,25 +281,25 @@ def change(run, rel):
         # written or found the model's with its hash, in its place or appended; each removed
         # one dropped
         raw = core.read_text(p)
-        sl = T.lines(raw)
+        sl = core.lines(raw)
         for t in pur.order1:
             fate, s = pur.fate(t)
             if fate in ("new", "same", "update"):
-                sl = T.lines(purpose.sums_put(sl, t, s))
+                sl = core.lines(purpose.sums_put(sl, t, s))
         for f in plan.rmfiles:
             if pur.gone(f):
-                sl = T.lines(purpose.sums_drop(sl, f.rel))
+                sl = core.lines(purpose.sums_drop(sl, f.rel))
         for t in pur.order2:
             fate, s = pur.fate(t)
             if fate in ("new", "same", "update"):
-                sl = T.lines(purpose.sums_put(sl, t, s))
+                sl = core.lines(purpose.sums_put(sl, t, s))
         return "" if raw == "".join(x + "\n" for x in sl) else "replace"
     if rel == ".asb/coord/COORDINATION.md":
         # a row added for an instance it lacks, a removed instance's row taken out; an
         # empty one written whole
         if os.path.getsize(p) == 0:
             return "replace" if os.path.isfile(run.mdir + "/coord/COORDINATION.md") else ""
-        rows = T.lines(core.read_text(p))
+        rows = core.read_lines(p)
         for inst, h, rn, n in plan.insts:
             if rn == run.tpl.setup:
                 continue
