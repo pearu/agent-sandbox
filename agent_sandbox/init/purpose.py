@@ -61,7 +61,7 @@ class Purpose:
     def recorded(self, rel):
         """The hash .asb/init.sums records for REL (its last line naming it), or ""."""
         try:
-            lns = core.read_lines(self.run.proj + "/.asb/init.sums")
+            lns = core.read_lines(self.run.root / ".asb/init.sums")
         except OSError:
             return ""
         # awk '$2 == p { s = $1 } END { print s }'
@@ -95,7 +95,7 @@ class Purpose:
                 rel = ".asb/bin/" + os.path.basename(f)
                 self.targets[rel] = Target(f)
                 self.order2.append(rel)
-        if os.path.isfile(mdir + "/tests"):
+        if os.path.isfile(run.mroot / "tests"):
             self.targets[".asb/tests"] = Target(mdir + "/tests")
             self.order2.append(".asb/tests")
 
@@ -147,7 +147,7 @@ class Purpose:
 
     def sums_lines(self):
         try:
-            return core.read_lines(self.run.proj + "/.asb/init.sums")
+            return core.read_lines(self.run.root / ".asb/init.sums")
         except FileNotFoundError:
             return None
 

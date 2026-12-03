@@ -76,7 +76,7 @@ def write(run, clock=time.gmtime):
             os.chmod(f, 0o755)
     index(run)
     removed(run)
-    if _absent(proj + "/.asb/.gitignore"):
+    if _absent(run.root / ".asb/.gitignore"):
         w.put(".asb/.gitignore", "*\n")
         core.msg("wrote .asb/.gitignore (.asb/ is never committed)")
     shared(run)
@@ -262,9 +262,9 @@ def clone(run, inst, words):
 def index(run):
     """The coord index: a row per instance, added for the ones it does not list yet; a
     model without one has none."""
-    w, proj, mdir, p = run.writer, run.proj, run.mdir, run.plan
-    idx = proj + "/.asb/coord/COORDINATION.md"
-    model_idx = os.path.isfile(mdir + "/coord/COORDINATION.md")
+    w, p = run.writer, run.plan
+    idx, model = run.root / ".asb/coord/COORDINATION.md", run.mroot / "coord/COORDINATION.md"
+    model_idx = os.path.isfile(model)
     have = None  # the index's rows: none, for no index or an empty one
     if os.path.isfile(idx) and os.path.getsize(idx) > 0:
         have = core.read_lines(idx)
@@ -283,7 +283,7 @@ def index(run):
             coordf += "messages.md"
         rows += "| %s | %s | %s | %s |\n" % (h, inst, coordf or "-", dirs or "-")
     if have is None:
-        a = T.subst(run.render.file(core.read_text(mdir + "/coord/COORDINATION.md")))
+        a = run.render.file(core.read_text(model)).rstrip("\n")
         w.put(".asb/coord/COORDINATION.md", a.replace("{instances}", rows.removesuffix("\n")) + "\n")
         core.msg("wrote .asb/coord/COORDINATION.md")
     elif rows:
@@ -318,7 +318,7 @@ def removed(run):
     w, proj, p = run.writer, run.proj, run.plan
     if not p.rminsts:
         return
-    idx = proj + "/.asb/coord/COORDINATION.md"
+    idx = run.root / ".asb/coord/COORDINATION.md"
     if os.path.isfile(idx) and os.path.getsize(idx) > 0:
         w.nolink(".asb/coord/COORDINATION.md")
         a = core.read_text(idx)
@@ -378,7 +378,7 @@ def base(run):
     heads = []
     for head, rendered in run.plan.chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
-        if not hd.startswith("[conda") or "base = " + run.cbrec not in T.herestring(rendered):
+        if not hd.startswith("[conda") or "base = " + run.cbrec not in rendered.split("\n"):
             continue
         if hd in heads or hd in run.cbdone:
             continue
@@ -419,9 +419,11 @@ def _section(df, want):
             on = x.replace(" ", "").replace("\t", "") == want
             has = has or on
             continue
-        if on and (m := _KV.match(x)):
-            if m[1] == "prefix":
-                prefix = True
-            else:
-                value = m[2]
+        if not on:
+            continue
+        m = _KV.match(x)
+        if m and m[1] == "prefix":
+            prefix = True
+        elif m:
+            value = m[2]
     return has, prefix, value or None

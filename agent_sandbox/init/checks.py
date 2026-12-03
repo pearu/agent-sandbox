@@ -13,6 +13,7 @@ refuses the run; what each running sandbox has so is its keeper's record."""
 import glob
 import itertools
 import os
+import pathlib
 import re
 import stat
 
@@ -100,7 +101,7 @@ def paths(run):
     for f in T.glob(mdir + "/bin/*"):
         if os.path.isfile(f):
             sp.append(("f", ".asb/bin/" + os.path.basename(f)))
-    if os.path.isfile(mdir + "/tests"):
+    if os.path.isfile(run.mroot / "tests"):
         sp.append(("f", ".asb/tests"))
     for inst, words in plan.clones:
         tpath, gdir, _ = clone_words(words)
@@ -121,8 +122,7 @@ def paths(run):
     if run.envpath and run.envpath.startswith(proj + "/.asb/") and not os.path.isdir(run.envpath + "/conda-meta"):
         sp.append(("d", run.envpath[len(proj) + 1:]))
     sp += [("f", f) for f in plan.inboxes]
-    idx = proj + "/.asb/coord/COORDINATION.md"
-    if os.path.isfile(mdir + "/coord/COORDINATION.md") or os.path.lexists(idx):
+    if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.root / ".asb/coord/COORDINATION.md"):
         sp.append(("f", ".asb/coord/COORDINATION.md"))
     run.decls = decls(run)
     sp += [("d", k) if k.endswith("/") else ("a", k) for k in run.decls]
@@ -182,13 +182,14 @@ def running(run):
         if sb not in live:
             continue
         prof, slug, role = sb.rsplit("/", 3)[-3:]
+        keeper = pathlib.Path(sb, "keeper")  # sb itself stays text: the engine's answer is compared with it
         recs, old = [], ""
-        if os.path.isfile(sb + "/keeper/binds"):
-            f = core.read_text(sb + "/keeper/binds").split("\0")
+        if os.path.isfile(keeper / "binds"):
+            f = core.read_text(keeper / "binds").split("\0")
             it = iter(f[:-1])
             recs = list(zip(it, it, it, it))
         else:
-            if os.path.lexists(sb + "/keeper/binds.unread"):
+            if os.path.lexists(keeper / "binds.unread"):
                 old = " (its mounts could not be recorded at its launch: its declared files taken as bound)"
             else:
                 old = " (started by an older asb, which records no binds: its declared files taken as bound)"
@@ -211,8 +212,8 @@ def running(run):
                     why.append(say % pt)
         # a re-added instance's old clone moved from under a live sandbox's mount
         a = ""
-        if os.path.isfile(sb + "/project"):
-            a = core.read_text(sb + "/project").removesuffix("\n")
+        if os.path.isfile(pathlib.Path(sb, "project")):
+            a = core.read_text(pathlib.Path(sb, "project")).removesuffix("\n")
         for r in readds:
             path = proj + "/" + r
             if not os.path.lexists(path):
@@ -244,7 +245,7 @@ def policy_keys(sb):
     """The keys of a keeper's policy record (keeper/policy, a `KEY<TAB>VALUE<TAB>WHERE`
     line each, as _as_keeper_policy writes it); none when it cannot be read."""
     try:
-        text = core.read_text(sb + "/keeper/policy")
+        text = core.read_text(pathlib.Path(sb, "keeper/policy"))
     except OSError:
         return []
     return [x.split("\t", 1)[0] for x in core.lines(text)]
@@ -298,7 +299,7 @@ def change(run, rel):
         # a row added for an instance it lacks, a removed instance's row taken out; an
         # empty one written whole
         if os.path.getsize(p) == 0:
-            return "replace" if os.path.isfile(run.mdir + "/coord/COORDINATION.md") else ""
+            return "replace" if os.path.isfile(run.mroot / "coord/COORDINATION.md") else ""
         rows = core.read_lines(p)
         for inst, h, rn, n in plan.insts:
             if rn == run.tpl.setup:

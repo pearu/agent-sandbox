@@ -17,16 +17,24 @@ def lacks(df_lines, head, rendered):
     for x in df_lines:
         if h := T.header(x):
             cur = h
-        elif cur == want and (y := T.norm(x.lstrip(T.SPACE + "#"))):
+            continue
+        if cur != want:
+            continue
+        y = T.norm(x.lstrip(T.SPACE + "#"))
+        if y:
             have.add(y)
             keys.add(T.key(y))
-    it = iter(T.herestring(rendered))
+    it = iter(rendered.split("\n"))
     for x in it:  # the lines after the header, the first `[` line
         if x.startswith("["):
             break
     out = []
     for x in it:
-        if (y := T.norm(x)) and ((k := T.key(y)) and k not in keys or not k and y not in have):
+        y = T.norm(x)
+        if not y:
+            continue
+        k = T.key(y)
+        if (k and k not in keys) or (not k and y not in have):
             out.append(y)
     return out
 

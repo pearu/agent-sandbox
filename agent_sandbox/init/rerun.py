@@ -54,7 +54,7 @@ def read_file(run):
             continue
         if on:
             region.append(line + "\n")
-    run.regtxt = T.subst("".join(region)) if seen else ""
+    run.regtxt = "".join(region).rstrip("\n") if seen else ""
     # the role suffixes the file has, but `default` (the unnamed role's) and `*` (the user's)
     heads = [(h, m.group(1)) for h in run.existing if (m := re.match(r"^\[[^]:]*:([^]]*)\]$", h))]
     for h, x in heads:
@@ -73,7 +73,7 @@ def instances(run):
     tpl, r = run.tpl, run.render
     run.insts_of, run.rm_of, run.readd, run.rezero = {}, {}, set(), []
     if run.regtxt:
-        regl = T.herestring(run.regtxt)
+        regl = run.regtxt.split("\n")
         regset, allhd, reghd = set(regl), T.headers(regl), set(T.headers(regl, active=True))
     for rn in tpl.roles:
         if rn not in tpl.numbered:
@@ -238,7 +238,7 @@ class Completion:
         if not run.env:
             return
         conda = hdr.startswith(("[conda]", "[conda:"))
-        ls = [hdr] + T.herestring(body.removesuffix("\n"))
+        ls = [hdr] + body.removesuffix("\n").split("\n")
         sec = r.header(hdr, inst, n, h).split("]", 1)[0] + "]"
         for idx, line in enumerate(ls):
             if not line.strip(T.SPACE) or line.startswith("#@") or "{editable}" in line:
@@ -401,7 +401,7 @@ class Drop:
         self.leads.append(lead)
         self.bodies.append(rest if sep else r)
         # the .asb/ paths it declared, left as they are: said
-        for x in T.herestring(rest if sep else r):
+        for x in (rest if sep else r).split("\n"):
             m = re.match(r"^%s*(\.asb/[^=%s]*)%s*=" % (T.S, T.SPACE, T.S), x)
             if m and m.group(1) not in self.run.plan.rmleft:
                 self.run.plan.rmleft.append(m.group(1))
@@ -432,7 +432,7 @@ class Drop:
             while j < n_ and not bound[j]:
                 j += 1
             e = j - 1
-            body = set(T.herestring(self.bodies[d]))
+            body = set(self.bodies[d].split("\n"))
             while e > i and not (L[e].strip(T.SPACE) and not L[e].lstrip(T.SPACE).startswith("#")) and L[e] not in body:
                 e -= 1
             keep[i:e + 1] = [False] * (e + 1 - i)
@@ -468,8 +468,8 @@ class Drop:
         if v == a:
             return
         run.writer.dotfile(v)
-        gone, rest = [], T.headers(T.herestring(v))
-        for h in T.headers(T.herestring(a)):
+        gone, rest = [], T.headers(v.split("\n"))
+        for h in T.headers(a.split("\n")):
             if rest and rest[0] == h:
                 rest.pop(0)
             else:

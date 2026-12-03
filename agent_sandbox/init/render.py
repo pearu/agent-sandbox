@@ -68,7 +68,7 @@ class Renderer:
 
     def kept(self, *args, **kw):
         """The section as `a="$(_init_render ...)"` keeps it: no newline at its end."""
-        return T.subst(self.section(*args, **kw))
+        return self.section(*args, **kw).rstrip("\n")
 
     def header(self, head, inst="", n="", handle="", **over):
         """HEAD's header line as rendered for an instance (`_init_render H "" ... | head -1`)."""
@@ -85,4 +85,4 @@ class Renderer:
 
     def file(self, text, inst="", n="", handle=""):
         """A purpose file's TEXT rendered (`_init_render "" "$(...)" ... | sed 1d`)."""
-        return self.section("", T.subst(text), inst, n, handle).partition("\n")[2]
+        return self.section("", text.rstrip("\n"), inst, n, handle).partition("\n")[2]
