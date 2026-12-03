@@ -2,6 +2,7 @@
 template's placeholders replaced, and the lines an --init without an environment writes
 commented out."""
 
+import copy
 import re
 
 from .. import core
@@ -17,17 +18,24 @@ class Renderer:
 
     def __init__(self, project, home):
         self.project, self.home = project, home
-        self.env, self.envpath, self.cbrec = "", "", ""
+        self.env = self.envpath = None  # no environment
+        self.cbrec = ""
         self.editable = []
         self.envdir, self.envcommon = ".env", ".env"
         self.envdir_of, self.edroles = {}, set()
 
-    def section(self, head, body, inst="", n="", handle="", lead="", env=None, envpath=None):
+    def with_env(self, env, envpath):
+        """This renderer with ENV and ENVPATH (None: no environment) for its own: what an
+        --init with that environment, or with none, renders."""
+        other = copy.copy(self)
+        other.env, other.envpath = env, envpath
+        return other
+
+    def section(self, head, body, inst="", n="", handle="", lead=""):
         """HEAD's section for one instance: the lead before it, the header, the body. ENV
         and ENVPATH, when given, stand in for the run's (an --init without them renders
         so)."""
-        env = self.env if env is None else env
-        envpath = self.envpath if envpath is None else envpath
+        env, envpath = self.env, self.envpath
         txt = head + "\n" + body
         h = head.split("]", 1)[0]
         # A glob section's `context = ...{role}...` and `asking = ...{role}...` keep their
@@ -70,13 +78,13 @@ class Renderer:
         """The section as `a="$(_init_render ...)"` keeps it: no newline at its end."""
         return self.section(*args, **kw).rstrip("\n")
 
-    def header(self, head, inst="", n="", handle="", **over):
+    def header(self, head, inst="", n="", handle=""):
         """HEAD's header line as rendered for an instance (`_init_render H "" ... | head -1`)."""
-        return self.section(head, "", inst, n, handle, **over).split("\n", 1)[0]
+        return self.section(head, "", inst, n, handle).split("\n", 1)[0]
 
-    def line2(self, head, line, inst="", n="", handle="", **over):
+    def line2(self, head, line, inst="", n="", handle=""):
         """LINE of HEAD's section as rendered for an instance (`... | sed -n 2p`)."""
-        ls = core.lines(self.section(head, line, inst, n, handle, **over))
+        ls = core.lines(self.section(head, line, inst, n, handle))
         return ls[1] if len(ls) > 1 else ""
 
     def value(self, value, inst="", n="", handle=""):

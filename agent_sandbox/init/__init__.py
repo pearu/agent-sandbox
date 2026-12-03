@@ -40,13 +40,13 @@ class Run:
         self.root = pathlib.Path(cwd)  # the project, a path (proj: its text, as messages show it)
         self.home = environ.get("HOME", "")
         self.model, self.invoked = h.model, h.invoked
-        self.env, self.envfile, self.shared = h.env, "", h.shared
+        self.env, self.envfile, self.shared = h.env or None, "", h.shared  # None: no environment
         self.engine = core.Engine(h.engine, h.invoked, environ)
         self.query_env = {}
         self.df = self.root / ".agent-sandbox"
         self.writer = Writer(self.proj, environ)
         self.mode = self.mode_src = self.hbase = self.croot = self.mmbin = self.sbprefix = ""
-        self.cbrec = self.envpath = ""
+        self.cbrec, self.envpath = "", None
         self.edren, self.edrentext, self.cbdone, self.decls, self.exroots = [], None, set(), [], []
         self.nbuilt, self.globs = [], []
         self.setup_left, self.cbrev, self.nmiss = "", False, 0
@@ -68,11 +68,10 @@ class Run:
 # CHANGE PLANNED (the restructuring of init): main gets the one handler for an OSError that
 # no helper turned into a Refused -- one line and status 1, not a traceback -- and the
 # helpers then let theirs propagate (no coreutils-style line per call).
-def main(argv, environ=None, cwd=None, clock=time.gmtime):
+def main(argv, environ, cwd, clock=time.gmtime):
     """--init with the engine's hand-over ARGV; its status. CLOCK gives the time a backup
     is named by (a test fixes it)."""
-    environ = dict(os.environ if environ is None else environ)
-    run = Run(Handover.parse(argv), environ, cwd or os.getcwd())
+    run = Run(Handover.parse(argv), dict(environ), cwd)
     try:
         go(run, clock)
         return 0

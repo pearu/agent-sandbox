@@ -348,3 +348,29 @@ def test_no_models_directory_lists_none(tmp_path):
     from agent_sandbox import init
     run = types.SimpleNamespace(h=types.SimpleNamespace(models_dir=str(tmp_path / "none")))
     assert init.models(run) == ""
+
+
+def test_a_renderer_renders_with_its_own_environment_and_with_env_gives_another():
+    # the choice made once, where the renderer is made: None is no environment
+    r = Renderer("proj", "/h")
+    r.env, r.envpath, r.cbrec = "dev", "/c/envs/dev", "host"
+    head, body = "[conda:x-{n}]", "prefix = {envpath}\nname = {env}\n"
+    assert r.section(head, body, "x-1", "1", "X1") == "[conda:x-1]\nprefix = /c/envs/dev\nbase = host\nname = dev\n"
+    none = "# [conda:x-1]\n# prefix = ENVPATH\n# name = ENV\n"
+    assert r.with_env(None, None).section(head, body, "x-1", "1", "X1") == none
+    assert r.with_env("", "").section(head, body, "x-1", "1", "X1") == none  # as "" was
+    assert r.with_env("dev", None).line2(head, "prefix = {envpath}", "x-1", "1", "X1") == "# prefix = ENVPATH"
+    assert r.with_env("dev", "@@E@@").line2(head, "prefix = {envpath}", "x-1", "1", "X1") == "prefix = @@E@@"
+    assert (r.env, r.envpath) == ("dev", "/c/envs/dev")  # the copy is another renderer
+    bare = Renderer("proj", "/h")  # a run with no environment: None, and renders so
+    assert bare.env is None and bare.envpath is None
+    assert bare.section(head, body, "x-1", "1", "X1") == none
+
+
+def test_engine_runs_its_queries_in_the_environment_it_is_given(monkeypatch):
+    from agent_sandbox.core.external import process
+    seen = []
+    monkeypatch.setattr(process, "run", lambda argv, env, **kw: seen.append(env) or type("P", (), {"returncode": 0, "stdout": b""})())
+    core.Engine("/e", "asb", {"T65_PROBE": "given"}).ask("q")
+    core.Engine("/e", "asb", {}).ask("q", env={"T65_PROBE": "added"})
+    assert [e.get("T65_PROBE") for e in seen] == ["given", "added"]

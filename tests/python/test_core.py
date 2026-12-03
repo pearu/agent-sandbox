@@ -226,9 +226,9 @@ def test_main_runs_init_by_its_verb(monkeypatch):
     import agent_sandbox.__main__ as m
     seen = SimpleNamespace(argv=None)
     import agent_sandbox.init as init
-    monkeypatch.setattr(init, "main", lambda argv: setattr(seen, "argv", argv) or 7)
+    monkeypatch.setattr(init, "main", lambda argv, environ, cwd: setattr(seen, "argv", (argv, environ, cwd)) or 7)
     assert m.main(["init", "--model", "x"]) == 7
-    assert seen.argv == ["--model", "x"]
+    assert seen.argv == (["--model", "x"], os.environ, os.getcwd())  # the process's, given here
 
 
 # ---- the failures each write says, and the temporary files it leaves (none) ----
@@ -405,7 +405,7 @@ def test_main_an_interrupted_verb_ends_by_the_signal_and_says_nothing():
         "ns = runpy.run_path(sys.argv[1], run_name='by_path')\n"
         "init = ns['_package']().__name__ + '.init'\n"
         "import importlib\n"
-        "def stop(argv):\n"
+        "def stop(argv, environ, cwd):\n"
         "    raise KeyboardInterrupt\n"
         "importlib.import_module(init).main = stop\n"
         "sys.exit(ns['main'](['init']))\n")
