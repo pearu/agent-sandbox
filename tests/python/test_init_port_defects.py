@@ -206,30 +206,33 @@ def test_env_given_with_a_leading_double_slash_is_read_as_realpath_reads_it(hs):
     assert "prefix = %s " % env_dir in text and "//" + str(env_dir).lstrip("/") not in text
 
 
-def bash_matches(pairs):
-    """bash's [[ NAME == PATTERN ]] for each (NAME, PATTERN) of PAIRS, in one bash."""
-    loop = r'while IFS= read -r -d "" n && IFS= read -r -d "" p; do [[ "$n" == $p ]] && printf y || printf n; done'
-    data = "".join("%s\0%s\0" % pair for pair in pairs).encode()
-    out = subprocess.run(["bash", "-c", loop], input=data, stdout=subprocess.PIPE, check=True,
-                         env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}).stdout.decode()
-    return [c == "y" for c in out]
+# bash's [[ NAME == PATTERN ]], pinned: the answers of bash 5.3.9 (LC_ALL=C.UTF-8, one bash
+# reading NUL-separated pairs: `while IFS= read -r -d "" n && IFS= read -r -d "" p; do
+# [[ "$n" == $p ]] && printf y || printf n; done`). Not the host's bash, asked here: bash
+# versions differ in a malformed bracket. Where a `[` opens none that closes, or a `[:`,
+# `[=` or `[.` in one does not complete, 5.3 reads the `[` as itself, as POSIX does, and
+# the port does too; Ubuntu 24.04's 5.2.21 (CI's) answers otherwise in some of those --
+# ("[", "[[:]") below, and 28 of the random draw's 12,000 (PR #525's check job).
+
+GLOB_CASES = [("a", "[[:alnum:]]", True), ("1", "[[:alnum:]]", True), ("[]", "[[:alnum:]]", False),
+              (":]", "[[:alnum:]]", False), (" ", "[[:space:]]", True), ("\t", "[[:space:]]", True),
+              ("-", "[![:alnum:]]", True), ("gh-x", "gh-[[:alpha:]]", True), ("gh-1", "gh-[![:alpha:]]", True),
+              ("5", "[[:alpha:][:digit:]]", True), ("x", "[[:alpha:]x]", True), ("f", "[[:foo:]]", False),
+              ("b", "[a-[:alpha:]]", False), (":]", "[a-[:alpha:]]", True), ("]", "[\\]]", True),
+              ("-", "[a\\-z]", True), ("x", "[a\\-z]", False), ("a", "[[=a=]]", True), ("a", "[[.a.]]", True),
+              ("[", "[[:]", True), (":", "[[:]", True), ("*\\", "*\\", False)]
 
 
-GLOB_CASES = [("a", "[[:alnum:]]"), ("1", "[[:alnum:]]"), ("[]", "[[:alnum:]]"), (":]", "[[:alnum:]]"),
-              (" ", "[[:space:]]"), ("\t", "[[:space:]]"), ("-", "[![:alnum:]]"), ("gh-x", "gh-[[:alpha:]]"),
-              ("gh-1", "gh-[![:alpha:]]"), ("5", "[[:alpha:][:digit:]]"), ("x", "[[:alpha:]x]"), ("f", "[[:foo:]]"),
-              ("b", "[a-[:alpha:]]"), (":]", "[a-[:alpha:]]"), ("]", "[\\]]"), ("-", "[a\\-z]"), ("x", "[a\\-z]"),
-              ("a", "[[=a=]]"), ("a", "[[.a.]]"), ("[", "[[:]"), (":", "[[:]"), ("*\\", "*\\")]
-
-
-@pytest.mark.parametrize("name, pat", GLOB_CASES)
-def test_fnmatch_reads_a_bracket_as_bash_does(name, pat):
+@pytest.mark.parametrize("name, pat, bash", GLOB_CASES)
+def test_fnmatch_reads_a_bracket_as_bash_does(name, pat, bash):
     # [:class:] inside a bracket, an escape in one, a range ending in [, an unknown class, a
     # trailing \ after a *: the port's bracket ended at its first ], or raised re.error
-    assert T.fnmatch(name, pat) == bash_matches([(name, pat)])[0]
+    assert T.fnmatch(name, pat) is bash
 
 
-def test_fnmatch_agrees_with_bash_on_random_patterns():
+def random_pairs():
+    """The random draw: 12,000 (NAME, PATTERN) pairs of brackets, classes, escapes and
+    globs, the same on every run (seed 7)."""
     r = random.Random(7)
     parts = list("ab1-][!^:\\*?.= ") + ["[:alnum:]", "[:space:]", "[:alpha:]", "[:foo:]", "[=a=]", "[.a.]", "[:",
                                        ":]", "[[", "]]", "[!", "[^", "a-c", "\\]", "\\["]
@@ -239,7 +242,17 @@ def test_fnmatch_agrees_with_bash_on_random_patterns():
         pairs.append(("".join(r.choice("ab1-][!^:\\.= \t") for _ in range(r.randint(0, 4))), p))
         pairs.append((p.replace("[", "").replace("]", "")[:3], p))
         pairs.append((p, p))
-    assert [T.fnmatch(n, p) for n, p in pairs] == bash_matches(pairs)
+    return pairs
+
+
+def test_fnmatch_agrees_with_bash_on_random_patterns():
+    # bash 5.3.9's answers to random_pairs(), y or n each, in order (above)
+    with open(os.path.join(os.path.dirname(__file__), "fnmatch-bash-5.3.txt")) as fh:
+        bash = [c == "y" for c in fh.read() if c in "yn"]
+    pairs = random_pairs()
+    assert len(bash) == len(pairs)
+    differ = [(n, p, b) for (n, p), b in zip(pairs, bash) if T.fnmatch(n, p) is not b]
+    assert differ == []
 
 
 # ---- extglob: refused where a header is read (the user's ruling 276, the oracle's exception) ----
