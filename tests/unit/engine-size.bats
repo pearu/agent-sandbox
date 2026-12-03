@@ -175,15 +175,16 @@ record() {
   [ "$output" = "engine-size: $T/engine: one (line 6) has no closing } at column 0" ]
 }
 
-@test "engine-size: the Python package by module, a subpackage as one, a transitional def counted apart" {
+@test "engine-size: the Python package by module, a subpackage as one, a docstring and a transitional def counted apart" {
   mkdir -p "$T/pkg/connect"
   printf '"""dotfile."""\n\n# a comment\nX = 1\n' >"$T/pkg/dotfile.py"
   printf 'A = 1\n' >"$T/pkg/connect/__init__.py"
   printf '# transitional: Stage 7\ndef bridge():\n    return 1\n\n\ndef kept():\n    return 2\n' >"$T/pkg/connect/binds.py"
   run python3 "$S" --engine "$T/engine" --map "$T/map.tsv" --package "$T/pkg" --tsv
-  [ "$(record python dotfile)" = $'python\tdotfile\t4\t2\t1\t1\t0' ]
+  # its docstring, not code: 1 code line, 1 docstring line
+  [ "$(record python dotfile)" = $'python\tdotfile\t4\t1\t1\t1\t0\t1' ]
   # the mark, the def and its body: 3 of connect's 8 lines
-  [ "$(record python connect)" = $'python\tconnect\t8\t5\t1\t2\t3' ]
+  [ "$(record python connect)" = $'python\tconnect\t8\t5\t1\t2\t3\t0' ]
 }
 
 @test "engine-size: the table for a person names the totals, the modules and the largest functions" {
