@@ -4,43 +4,44 @@ commented out."""
 
 from __future__ import annotations
 
-import copy
+import dataclasses
 import re
 
 from .. import core
 from ..core import syntax, text as T
 
 
+@dataclasses.dataclass
+class EnvDirs:
+    """Each instance's environment directory (#389, envs.env_dirs): an instance's own
+    (OF), that of a new instance of one of ROLES, and the one every other text names
+    (COMMON: ENVDIR when they differ)."""
+
+    envdir: str = ".env"
+    common: str = ".env"
+    of: dict[str, str] = dataclasses.field(default_factory=dict)
+    roles: set[str] = dataclasses.field(default_factory=set)
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
 class Renderer:
     """What a rendering reads beyond its arguments: the project's name, the environment
     (--env's name, its prefix, the editable installs' sources), the conda base recorded
-    beside the prefix (cbrec, T57), and each instance's environment directory (#389)."""
+    beside the prefix (cbrec, T57), and each instance's environment directory (#389).
+    Made once the environment is resolved, and never changed: with_env gives another."""
 
     project: str
     home: str
-    env: str | None  # None: no environment
-    envpath: str | None  # None: no environment
-    cbrec: str
-    editable: list[str]
-    envdir: str
-    envcommon: str
-    envdir_of: dict[str, str]
-    edroles: set[str]
-
-    def __init__(self, project: str, home: str) -> None:
-        self.project, self.home = project, home
-        self.env = self.envpath = None  # no environment
-        self.cbrec = ""
-        self.editable = []
-        self.envdir, self.envcommon = ".env", ".env"
-        self.envdir_of, self.edroles = {}, set()
+    env: str | None = None  # None: no environment
+    envpath: str | None = None  # None: no environment
+    cbrec: str = ""
+    editable: list[str] = dataclasses.field(default_factory=list)
+    dirs: EnvDirs = dataclasses.field(default_factory=EnvDirs)
 
     def with_env(self, env: str | None, envpath: str | None) -> Renderer:
         """This renderer with ENV and ENVPATH (None: no environment) for its own: what an
         --init with that environment, or with none, renders."""
-        other = copy.copy(self)
-        other.env, other.envpath = env, envpath
-        return other
+        return dataclasses.replace(self, env=env, envpath=envpath)
 
     def section(self, head: str, body: str, inst: str = "", n: str = "", handle: str = "", lead: str = "") -> str:
         """HEAD's section for one instance: the lead before it, the header, the body."""
@@ -64,12 +65,13 @@ class Renderer:
         env, envpath = self.env, self.envpath
         h = head.split("]", 1)[0]
         txt = txt.replace("{env}", env or "ENV")
-        if inst and inst in self.envdir_of:
-            edk = self.envdir_of[inst]  # an instance's own text: its clone's name
-        elif re.search(r"-[0-9]", inst) and inst.rsplit("-", 1)[0] in self.edroles:
-            edk = self.envdir  # a new instance of the role
+        dirs = self.dirs
+        if inst and inst in dirs.of:
+            edk = dirs.of[inst]  # an instance's own text: its clone's name
+        elif re.search(r"-[0-9]", inst) and inst.rsplit("-", 1)[0] in dirs.roles:
+            edk = dirs.envdir  # a new instance of the role
         else:
-            edk = self.envcommon  # every other role's
+            edk = dirs.common  # every other role's
         txt = txt.replace("{envdir}", edk)
         conda = h == "[conda" or h.startswith("[conda:")
         ls = core.lines(txt)

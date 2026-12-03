@@ -39,7 +39,7 @@ def test_at_the_root_a_running_sandboxs_bind_under_it_is_the_projects(tmp_path, 
     run = types.SimpleNamespace(
         proj=pathlib.Path("/"), environ={"XDG_STATE_HOME": str(state)}, invoked="asb",
         engine=types.SimpleNamespace(ask=lambda name, *a, **kw: (0, list(a))),
-        plan=types.SimpleNamespace(clones=[]), readd=set())
+        plan=types.SimpleNamespace(clones=[]), existing=types.SimpleNamespace(readd=set()))
     checks.running(run)
     assert asked == [str(bound)[1:]]
 

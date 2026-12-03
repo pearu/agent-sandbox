@@ -92,7 +92,7 @@ def paths(run: Run) -> None:
     for inst, _h, rn, _n in plan.insts:
         if os.path.isfile("%s/roles/%s.md" % (mdir, rn)):
             sp += [("f", ".asb/roles/%s.md" % inst), ("f", ".asb/migrate/%s.md" % inst)]
-    if run.readd:
+    if run.existing.readd:
         sp.append(("d", ".asb/backup"))
     for f in plan.rmfiles:
         sp.append(("f", f.rel))
@@ -114,7 +114,7 @@ def paths(run: Run) -> None:
         tpath, gdir, _ = syntax.clone_words(words)
         sp += [("d", tpath), ("f", tpath.rstrip("/") + "/.git"), ("d", gdir)]
     # an environment prefix in a clone, only when this --init would make one there
-    if run.env and not run.shared:
+    if run.environment.env and not run.environment.shared:
         sp += [("d", p) for _, p in plan.prefixes]
         # a clone has what the project tracks: a file there named as a clone's
         # environment directory is the project's, not the environment's
@@ -126,8 +126,8 @@ def paths(run: Run) -> None:
                 alts = ("_env", ".env-asb", "_conda-env", "_env2", "_env3")
                 alt = next((a for a in alts if not _tracked(run, a)), alts[-1])
                 raise Refused(2, "--init: the project tracks %s, where --init makes %s's environment (%s): run --init again with --env-dir OTHER, a name the project does not track (e.g. --env-dir %s); nothing was written" % (sk, inst, p, alt))
-    if run.envpath and run.envpath.startswith(str(proj / ".asb") + "/") and not os.path.isdir(run.envpath + "/conda-meta"):
-        sp.append(("d", str(pathlib.PurePath(run.envpath).relative_to(proj))))
+    if run.environment.envpath and run.environment.envpath.startswith(str(proj / ".asb") + "/") and not os.path.isdir(run.environment.envpath + "/conda-meta"):
+        sp.append(("d", str(pathlib.PurePath(run.environment.envpath).relative_to(proj))))
     sp += [("f", f) for f in plan.inboxes]
     if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.proj / ".asb/coord/COORDINATION.md"):
         sp.append(("f", ".asb/coord/COORDINATION.md"))
@@ -135,8 +135,7 @@ def paths(run: Run) -> None:
     sp += [("d", k) if k.endswith("/") else ("a", k) for k in run.decls]
     # a re-added instance's old clone is moved to a backup, not made anew in place: a path
     # at or under it is checked only for the directories above it
-    run.exroots = _readd_roots(run)
-    _static_each(run.proj, sp, run.exroots)
+    _static_each(run.proj, sp, _readd_roots(run))
 
 
 def _static_each(proj: pathlib.Path, sp: list[tuple[str, str]], exroots: list[str]) -> None:
@@ -156,7 +155,7 @@ def _readd_roots(run: Run) -> list[str]:
     backup."""
     out = []
     for inst, words in run.plan.clones:
-        if inst in run.readd:
+        if inst in run.existing.readd:
             tpath, gdir, _ = syntax.clone_words(words)
             out += [tpath.rstrip("/"), gdir.rstrip("/")]
     return out
@@ -271,7 +270,7 @@ def _change(run: Run, rel: str) -> str:
     for f in plan.rmfiles:
         if f.rel == rel or (f.addenda and rel == ".asb/migrate/" + os.path.basename(f.rel)):
             return "remove" if pur.gone(f) else ""
-    for f in run.exroots:
+    for f in _readd_roots(run):
         if rel.startswith(f + "/"):
             return "remove"
     if rel in pur.targets:

@@ -4,6 +4,7 @@ path check; a link planted while --init runs; the removal of a section; a re-run
 purpose file the user changed. The whole runs are tests/unit/init-*.bats's, and
 scripts/oracle/ compares them with the engine's before."""
 
+import dataclasses
 import os
 import subprocess
 import sys
@@ -172,8 +173,7 @@ def test_render_without_an_environment_comments_the_conda_lines_and_envpath():
 
 
 def test_render_with_an_environment_records_the_base_and_lists_the_editable_sources():
-    r = Renderer("proj", "/h")
-    r.env, r.envpath, r.cbrec, r.editable = "dev", "/c/envs/dev", "host", ["/h/src/a", "/o/b"]
+    r = Renderer("proj", "/h", "dev", "/c/envs/dev", "host", ["/h/src/a", "/o/b"])
     out = r.section("[conda:x-{n}]", "prefix = {envpath}\n{editable}/ = read-only\n", "x-1", "1", "X1")
     assert out == "[conda:x-1]\nprefix = /c/envs/dev\nbase = host\n~/src/a/ = read-only\n/o/b/ = read-only\n"
 
@@ -347,8 +347,7 @@ def test_no_models_directory_lists_none(tmp_path):
 
 def test_a_renderer_renders_with_its_own_environment_and_with_env_gives_another():
     # the choice made once, where the renderer is made: None is no environment
-    r = Renderer("proj", "/h")
-    r.env, r.envpath, r.cbrec = "dev", "/c/envs/dev", "host"
+    r = Renderer("proj", "/h", "dev", "/c/envs/dev", "host")
     head, body = "[conda:x-{n}]", "prefix = {envpath}\nname = {env}\n"
     assert r.section(head, body, "x-1", "1", "X1") == "[conda:x-1]\nprefix = /c/envs/dev\nbase = host\nname = dev\n"
     none = "# [conda:x-1]\n# prefix = ENVPATH\n# name = ENV\n"
@@ -357,6 +356,8 @@ def test_a_renderer_renders_with_its_own_environment_and_with_env_gives_another(
     assert r.with_env("dev", None).line2(head, "prefix = {envpath}", "x-1", "1", "X1") == "# prefix = ENVPATH"
     assert r.with_env("dev", "@@E@@").line2(head, "prefix = {envpath}", "x-1", "1", "X1") == "prefix = @@E@@"
     assert (r.env, r.envpath) == ("dev", "/c/envs/dev")  # the copy is another renderer
+    with pytest.raises(dataclasses.FrozenInstanceError):  # made once its environment is known
+        r.envpath = "/other"  # type: ignore[misc]  # the point: it cannot be set
     bare = Renderer("proj", "/h")  # a run with no environment: None, and renders so
     assert bare.env is None and bare.envpath is None
     assert bare.section(head, body, "x-1", "1", "X1") == none
