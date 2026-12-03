@@ -41,6 +41,23 @@ def test_the_files_environment_is_read_from_crlf_lines_and_a_prefix_with_a_slash
     assert "agent-sandbox: .agent-sandbox already has every section for these roles; nothing added to it\n" in out
 
 
+def test_the_files_environment_is_read_across_two_regions_of_the_model_the_second_without_a_header(hs):
+    # the section a region's lines are in carries over to the model's next region: a
+    # prefix line after a mark, with no header of its own, is still its [conda...] line
+    env = built(hs)
+    st, _ = hs.init("github --env dev", env)
+    assert st == 0
+    df = hs.p(".agent-sandbox")
+    lines = df.read_text().split("\n")
+    prefix = str(hs.h / "conda/envs/dev")
+    (at,) = [i for i, x in enumerate(lines) if x.startswith("prefix = %s " % prefix)]
+    assert lines[at - 1].startswith("[conda")
+    lines.insert(at, "# ---- added by asb --init github ----")
+    df.write_text("\n".join(lines))
+    st, out = hs.init("github", env)
+    assert "agent-sandbox: --init: the environment from .agent-sandbox's model 'github' lines: --env dev (%s)\n" % prefix in out
+
+
 def test_a_backup_whose_every_name_is_taken_refuses_the_run(hs):
     st, _ = hs.init("roles implementer=2")
     assert st == 0

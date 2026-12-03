@@ -27,6 +27,7 @@ from . import purpose
 
 if TYPE_CHECKING:
     from . import Run
+    from .rerun import RmFile
 
 
 _LINK_ANY = "--init: %s is a symbolic link, a path .agent-sandbox declares under .asb/, and --init never writes through a link there (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to), put what you want there -- or nothing, and --init makes an empty file -- and run --init again; nothing was written"
@@ -134,9 +135,15 @@ def paths(run: Run) -> None:
     # a re-added instance's old clone is moved to a backup, not made anew in place: a path
     # at or under it is checked only for the directories above it
     run.exroots = readd_roots(run)
+    _static_each(run, sp, run.exroots)
+
+
+def _static_each(run: Run, sp: list[tuple[str, str]], exroots: list[str]) -> None:
+    """static() over each (KIND, PATH) of SP, in order; a path at or under one of EXROOTS
+    (an old clone moved to a backup) checked only for the directories above it."""
     for kind, rel in sp:
         sk = rel.rstrip("/")
-        for f in run.exroots:
+        for f in exroots:
             if sk == f or sk.startswith(f + "/"):
                 kind, rel = "d", os.path.dirname(f)
                 break
@@ -278,23 +285,8 @@ def change(run: Run, rel: str) -> str:
                 return ""
         return ""
     if rel == ".asb/init.sums":
-        # its lines as the writes leave them, by the writer's own functions: each file
-        # written or found the model's with its hash, in its place or appended; each removed
-        # one dropped
         raw = core.read_text(p)
-        sl = core.lines(raw)
-        for t in pur.order1:
-            fate, s = pur.fate(t)
-            if fate in ("new", "same", "update"):
-                sl = core.lines(purpose.sums_put(sl, t, s))
-        for f in plan.rmfiles:
-            if pur.gone(f):
-                sl = core.lines(purpose.sums_drop(sl, f.rel))
-        for t in pur.order2:
-            fate, s = pur.fate(t)
-            if fate in ("new", "same", "update"):
-                sl = core.lines(purpose.sums_put(sl, t, s))
-        return "" if raw == "".join(x + "\n" for x in sl) else "replace"
+        return "" if raw == _sums_after(raw, pur, plan.rmfiles) else "replace"
     if rel == ".asb/coord/COORDINATION.md":
         # a row added for an instance it lacks, a removed instance's row taken out; an
         # empty one written whole
@@ -310,3 +302,22 @@ def change(run: Run, rel: str) -> str:
             if any(x.startswith("| %s | %s |" % (h, inst)) for x in rows):
                 return "replace"
     return ""
+
+
+def _sums_after(raw: str, pur: purpose.Purpose, rmfiles: list[RmFile]) -> str:
+    """.asb/init.sums's text RAW as the writes leave it, by the writer's own functions: each
+    file written or found the model's with its hash, in its place or appended; each one
+    removed (of RMFILES) dropped."""
+    sl = core.lines(raw)
+    for t in pur.order1:
+        fate, s = pur.fate(t)
+        if fate in ("new", "same", "update"):
+            sl = core.lines(purpose.sums_put(sl, t, s))
+    for f in rmfiles:
+        if pur.gone(f):
+            sl = core.lines(purpose.sums_drop(sl, f.rel))
+    for t in pur.order2:
+        fate, s = pur.fate(t)
+        if fate in ("new", "same", "update"):
+            sl = core.lines(purpose.sums_put(sl, t, s))
+    return "".join(x + "\n" for x in sl)

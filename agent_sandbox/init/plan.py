@@ -65,10 +65,7 @@ def walk(run: Run) -> None:
     tpl, r, plan = run.tpl, run.render, run.plan
     heads, bodies, leads = tpl.heads, tpl.bodies, tpl.leads
     has = run.has
-    # each section name's keys ("[conda:supervisor" -> {"prefix", ...}), for the copies
-    own: dict[str, set[str]] = {}
-    for hq, bq in zip(heads, bodies):
-        own.setdefault(hq.partition("]")[0], set()).update(map(syntax.key, bq.split("\n")))
+    own = _section_keys(heads, bodies)
     i = 0
     while i < len(heads):
         rn, rk = syntax.role_of(heads[i])
@@ -79,30 +76,13 @@ def walk(run: Run) -> None:
             j = i
             while j + 1 < len(heads) and not syntax.role_of(heads[j + 1])[0]:
                 j += 1
-            first = True
-            for pt in run.scoped:
-                for k in range(i, j + 1):
-                    sec, _, a = heads[k].partition("]")
-                    m = re.match(r"^(%s+)(#.*)$" % T.S, a, re.S)
-                    if m and len(m.group(1)) > len(pt) + 2:
-                        a = m.group(1)[len(pt) + 1:] + m.group(2)
-                    hd = sec + ":" + pt + "]" + a
-                    lead = leads[k] if first else ""
-                    keys = own.get(sec + ":" + pt, ())
-                    body = ""
-                    for line in bodies[k].removesuffix("\n").split("\n"):
-                        key = syntax.key(line)
-                        if not key or key not in keys:
-                            body += line + "\n"
-                    if not re.search(r"^%s*[^#%s]" % (T.S, T.SPACE), body, re.M):
-                        continue  # nothing left
-                    a = r.kept(hd, body, "", "", "", lead)
-                    if has(hd):
-                        plan.chk.append((hd, a))
-                        run.completion.pairs(hd, body, "", "", "")
-                    else:
-                        plan.new += a + "\n"
-                first = False
+            for hd, body, lead in _scoped_copies(heads[i:j + 1], bodies[i:j + 1], leads[i:j + 1], run.scoped, own):
+                a = r.kept(hd, body, "", "", "", lead)
+                if has(hd):
+                    plan.chk.append((hd, a))
+                    run.completion.pairs(hd, body, "", "", "")
+                else:
+                    plan.new += a + "\n"
             # a role set to 0 by a re-run: its copy goes, as a first --init with 0 has none
             # (the lead stays with the block, before the next pattern's copy)
             for rn2 in T.bash_order(run.rezero):
@@ -196,6 +176,44 @@ def walk(run: Run) -> None:
         by_inst.setdefault(x[0], x)
     plan.insts = list(by_inst.values())
     starts(run)
+
+
+def _section_keys(heads: list[str], bodies: list[str]) -> dict[str, set[str]]:
+    """Each section name's keys, over every section of that name ("[conda:supervisor" ->
+    {"prefix", ...}), for the scoped copies."""
+    own: dict[str, set[str]] = {}
+    for hq, bq in zip(heads, bodies):
+        own.setdefault(hq.partition("]")[0], set()).update(map(syntax.key, bq.split("\n")))
+    return own
+
+
+def _scoped_copies(heads: list[str], bodies: list[str], leads: list[str], scoped: list[str],
+                   own: dict[str, set[str]]) -> list[tuple[str, str, str]]:
+    """(HEADER, BODY, LEAD) of each copy of the scoped common block's sections (HEADS,
+    BODIES, LEADS), per role pattern of SCOPED, in that order: each line as the template
+    has it, but a key the role's own section of the same name sets (OWN); the comments
+    before the block with the first pattern's copy; a copy with nothing left, none."""
+    out = []
+    first = True
+    for pt in scoped:
+        for k in range(len(heads)):
+            sec, _, a = heads[k].partition("]")
+            m = re.match(r"^(%s+)(#.*)$" % T.S, a, re.S)
+            if m and len(m.group(1)) > len(pt) + 2:
+                a = m.group(1)[len(pt) + 1:] + m.group(2)
+            hd = sec + ":" + pt + "]" + a
+            lead = leads[k] if first else ""
+            keys = own.get(sec + ":" + pt, ())
+            body = ""
+            for line in bodies[k].removesuffix("\n").split("\n"):
+                key = syntax.key(line)
+                if not key or key not in keys:
+                    body += line + "\n"
+            if not re.search(r"^%s*[^#%s]" % (T.S, T.SPACE), body, re.M):
+                continue  # nothing left
+            out.append((hd, body, lead))
+        first = False
+    return out
 
 
 def collect(run: Run, head: str, body: str, inst: str, n: str, h: str, rn: str) -> None:

@@ -446,43 +446,10 @@ class Drop:
         nl = text == "" or text.endswith("\n")
         L = core.lines(text)
         n_ = len(L)
-        H: list[str]
-        MK: list[str | None]
-        R: list[bool]
-        keep, H, MK, R, reg = [True] * n_, [], [], [], False
-        for line in L:
-            if m := syntax.MARK.match(line):
-                reg = T.basename(m.group(2)) == model
-            MK.append(m.group(1) if m else None)  # written, added, or None: no mark
-            H.append("" if m else syntax.header(line))
-            R.append(reg)
-        bound = [bool(H[i]) or MK[i] is not None for i in range(n_)]
-        for i in range(n_):
-            if not (R[i] and H[i]) or H[i] not in self.heads:
-                continue
-            d = self.heads.index(H[i])
-            j = i + 1
-            while j < n_ and not bound[j]:
-                j += 1
-            e = j - 1
-            body = set(self.bodies[d].split("\n"))
-            while e > i and not (L[e].strip(T.SPACE) and not L[e].lstrip(T.SPACE).startswith("#")) and L[e] not in body:
-                e -= 1
-            keep[i:e + 1] = [False] * (e + 1 - i)
-            lead = self.leads[d]
-            n = lead.count("\n")
-            if lead and i >= n and "".join(x + "\n" for x in L[i - n:i]) == lead:
-                keep[i - n:i] = [False] * n
-        for i in range(n_):
-            if not (R[i] and MK[i] == "added"):
-                continue
-            j = i + 1
-            while j < n_ and MK[j] is None:
-                j += 1
-            if any(not keep[k] for k in range(i + 1, j)) and not any(keep[k] and L[k].strip(T.SPACE) for k in range(i + 1, j)):
-                keep[i:j] = [False] * (j - i)
-                if i > 0 and keep[i - 1] and L[i - 1] == "":
-                    keep[i - 1] = False
+        keep = [True] * n_
+        H, MK, R = _line_kinds(L, model)
+        _unkeep_sections(self, L, H, MK, R, keep)
+        _unkeep_empty_marks(L, MK, R, keep)
         out = "".join(L[i] + "\n" for i in range(n_) if keep[i])
         if L and keep[-1] and not nl:
             out = out[:-1]
@@ -509,3 +476,61 @@ class Drop:
             else:
                 gone.append(h)
         core.msg("removed from .agent-sandbox: " + " ".join(gone))
+
+
+def _line_kinds(L: list[str], model: str) -> tuple[list[str], list[str | None], list[bool]]:
+    """(HEADERS, MARKS, REGION) of the file's lines L: each line's header ("": none), its
+    mark's kind (written, added; None: no mark), and whether it is in model MODEL's
+    region."""
+    H: list[str]
+    MK: list[str | None]
+    R: list[bool]
+    H, MK, R, reg = [], [], [], False
+    for line in L:
+        if m := syntax.MARK.match(line):
+            reg = T.basename(m.group(2)) == model
+        MK.append(m.group(1) if m else None)  # written, added, or None: no mark
+        H.append("" if m else syntax.header(line))
+        R.append(reg)
+    return H, MK, R
+
+
+def _unkeep_sections(drop: Drop, L: list[str], H: list[str], MK: list[str | None], R: list[bool], keep: list[bool]) -> None:
+    """KEEP false for the lines of each section DROP removes, in the model's region (R): to
+    the next header or mark (H, MK), less the comments and blank lines that end it which
+    are not its own; and its lead, when the file has it exactly as written."""
+    n_ = len(L)
+    bound = [bool(H[i]) or MK[i] is not None for i in range(n_)]
+    for i in range(n_):
+        if not (R[i] and H[i]) or H[i] not in drop.heads:
+            continue
+        d = drop.heads.index(H[i])
+        j = i + 1
+        while j < n_ and not bound[j]:
+            j += 1
+        e = j - 1
+        body = set(drop.bodies[d].split("\n"))
+        while e > i and not (L[e].strip(T.SPACE) and not L[e].lstrip(T.SPACE).startswith("#")) and L[e] not in body:
+            e -= 1
+        keep[i:e + 1] = [False] * (e + 1 - i)
+        lead = drop.leads[d]
+        n = lead.count("\n")
+        if lead and i >= n and "".join(x + "\n" for x in L[i - n:i]) == lead:
+            keep[i - n:i] = [False] * n
+
+
+def _unkeep_empty_marks(L: list[str], MK: list[str | None], R: list[bool], keep: list[bool]) -> None:
+    """KEEP false for an `added by` mark of the model's region (R) under which the first
+    pass removed lines and left none but blank ones: the mark and what is under it, with
+    the blank line the append put before it."""
+    n_ = len(L)
+    for i in range(n_):
+        if not (R[i] and MK[i] == "added"):
+            continue
+        j = i + 1
+        while j < n_ and MK[j] is None:
+            j += 1
+        if any(not keep[k] for k in range(i + 1, j)) and not any(keep[k] and L[k].strip(T.SPACE) for k in range(i + 1, j)):
+            keep[i:j] = [False] * (j - i)
+            if i > 0 and keep[i - 1] and L[i - 1] == "":
+                keep[i - 1] = False
