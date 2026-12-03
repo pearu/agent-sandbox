@@ -241,5 +241,3 @@ def sums_put(lns: list[str] | None, rel: str, s: str) -> str:
 def sums_drop(lns: list[str], rel: str) -> str:
     """.asb/init.sums's text without REL's records (the engine's `awk '$2 != p'`)."""
     return "".join(x + "\n" for x in lns if (T.awk_fields(x) + ["", ""])[1] != rel)
-
-

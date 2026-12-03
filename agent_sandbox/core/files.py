@@ -55,20 +55,10 @@ def first_link(root: str, rel: str) -> str | None:
 
 
 # DEPRECATED (the user's ruling, T65): the restructuring of init replaces each use of this
-
-
 # with `os.makedirs(path, exist_ok=True)` and lets the standard exception (OSError)
-
-
 # propagate to one handler at the entry point, not a coreutils-style message per call;
-
-
 # its tests then expect that exception, and no `mkdir:` line. Until then it says mkdir's
-
-
 # message, as the engine's `mkdir -p` did, and the output stays the engine's.
-
-
 def deprecated_mkdir_p(path: str) -> None:
     try:
         os.makedirs(path, exist_ok=True)
@@ -134,23 +124,11 @@ def _mv_says(t: str, path: str, e: OSError) -> None:
 
 
 # DEPRECATED (the user's ruling, T65): the restructuring of init opens F once with
-
-
 # O_RDONLY | O_NOFOLLOW | O_NONBLOCK and checks S_ISREG on the descriptor (a FIFO or a
-
-
 # device refused there, never waited on), with no lstat to compare; None then means a link
-
-
 # (ELOOP) only, and any other failure raises OSError to the one handler at the entry point,
-
-
 # so the callers' "became a symbolic link" is true whenever it is said. Until then None
-
-
 # stands for every failure, as the engine's _as_dotfile_read returned 1.
-
-
 def deprecated_read_checked(f: StrPath) -> str | None:
     """F's text, read through a descriptor shown to be F itself; None when F is a link
     or became one between the check and the open (its target is never read)."""
@@ -173,26 +151,12 @@ def deprecated_read_checked(f: StrPath) -> str | None:
 
 
 # DEPRECATED (the user's ruling, T65): the restructuring of init lets one
-
-
 # open(F, O_WRONLY | O_NOFOLLOW | O_NONBLOCK) decide: ENOENT or ELOOP, a new file beside F
-
-
 # renamed into place; else F written in place after S_ISREG on that descriptor -- with no
-
-
 # os.access, no reopen through /proc, no lstat to compare, and _in_place's own checks gone
-
-
 # with it. A failure raises the standard exception to the one handler at the entry point,
-
-
 # in place of the mktemp:, mv: and cat: lines; the messages and their tests change with it.
-
-
 # Until then it says what the engine's _as_dotfile_write said.
-
-
 def deprecated_write_checked(f: str, text: str, environ: Mapping[str, str] = os.environ) -> None:
     """F's new text; on failure said, Refused(1). An existing regular file is written in
     place through a descriptor shown to be F (a reader at that moment may see the new
@@ -308,14 +272,8 @@ def absent(path: StrPath) -> bool:
 
 
 # CHANGE PLANNED (the restructuring of init): os.rename, its OSError caught once by
-
-
 # stale_clone to put things back and raised on to the one handler at the entry point; no
-
-
 # `mv:` line said here.
-
-
 def mv(src: str, dst: str) -> bool:
     """`mv -T SRC DST`: a rename, said as mv says a failure."""
     try:
@@ -349,11 +307,7 @@ def kind(path: str) -> str:
 
 
 # CHANGE PLANNED (the restructuring of init): `pathlib.Path(path).unlink(missing_ok=True)`,
-
-
 # any other OSError to the one handler at the entry point; no `rm:` line said here.
-
-
 def rm(path: str, fatal: bool = True) -> None:
     """`rm -f PATH`, said as rm says a failure; FATAL: the run stops there (the engine's
     `rm -f ... || return 1`), else it goes on (a migration copy's, whose `rm -f` the engine

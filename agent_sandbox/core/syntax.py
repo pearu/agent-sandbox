@@ -113,17 +113,9 @@ _HS = "[ \t\v\f\r]"  # [[:space:]] within one line
 
 
 # CHANGE PLANNED (the restructuring of init): hash_value, key_value and first_value become
-
-
 # one line-bound reader, value(body, name, hashed=False): no reader crosses a line (today
-
-
 # `#@ inbox =` then a newline reads the next line), a value may be indented and ends at a
-
-
 # blank, and an empty `NAME =` is absent in every one. No shipped model reads otherwise.
-
-
 def hash_value(body: str, name: str) -> str | None:
     """BODY's first `#@ NAME = VALUE` line's VALUE, or None."""
     m = re.search(r"^#@%s*%s%s*=%s*(.*)" % (S, name, S, S), body, re.M)

@@ -45,9 +45,7 @@ class Renderer:
         return other
 
     def section(self, head: str, body: str, inst: str = "", n: str = "", handle: str = "", lead: str = "") -> str:
-        """HEAD's section for one instance: the lead before it, the header, the body. ENV
-        and ENVPATH, when given, stand in for the run's (an --init without them renders
-        so)."""
+        """HEAD's section for one instance: the lead before it, the header, the body."""
         env, envpath = self.env, self.envpath
         txt = head + "\n" + body
         h = head.split("]", 1)[0]
