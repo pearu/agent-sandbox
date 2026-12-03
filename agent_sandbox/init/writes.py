@@ -237,7 +237,7 @@ def index(run: Run) -> None:
     if not (model_idx or have is not None):
         return
     rows = ""
-    for inst, h, rn, n in p.insts:
+    for inst, h, rn, _n in p.insts:
         if rn == run.tpl.setup or any(x.startswith("| %s |" % h) for x in have or ()):
             continue
         rw = syntax.connect_rw(dfl, inst)
@@ -348,5 +348,3 @@ def base(run: Run) -> None:
             raise Refused(st)
         if not run.trusted_now():
             core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % run.invoked)
-
-

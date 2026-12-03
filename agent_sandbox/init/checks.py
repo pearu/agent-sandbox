@@ -87,7 +87,7 @@ def paths(run: Run) -> None:
     """Every path this run writes, or writes under (_init_static over the run's list)."""
     plan, mdir, proj = run.plan, run.mdir, run.proj
     sp = [("d", ".asb"), ("d", ".asb/roles"), ("f", ".asb/init.sums"), ("f", ".asb/.gitignore")]
-    for inst, h, rn, n in plan.insts:
+    for inst, _h, rn, _n in plan.insts:
         if os.path.isfile("%s/roles/%s.md" % (mdir, rn)):
             sp += [("f", ".asb/roles/%s.md" % inst), ("f", ".asb/migrate/%s.md" % inst)]
     if run.readd:
@@ -96,19 +96,19 @@ def paths(run: Run) -> None:
         sp.append(("f", f.rel))
         if f.addenda:
             sp.append(("f", ".asb/migrate/" + os.path.basename(f.rel)))
-    for inst, h, rn, n, sk in plan.prompts:
+    for _inst, _h, rn, _n, sk in plan.prompts:
         if os.path.isfile("%s/serve/%s.md" % (mdir, rn)) and sk:
             sp.append(("f", sk))
-    for rn, gl in plan.starts:
+    for _rn, gl in plan.starts:
         sp.append(("f", gl))
-    for rn, gl in plan.gfiles:
+    for _rn, gl in plan.gfiles:
         sp += [("f", gl), ("f", ".asb/migrate/" + os.path.basename(gl))]
     for f in T.glob(mdir + "/bin/*"):
         if os.path.isfile(f):
             sp.append(("f", ".asb/bin/" + os.path.basename(f)))
     if os.path.isfile(run.mroot / "tests"):
         sp.append(("f", ".asb/tests"))
-    for inst, words in plan.clones:
+    for _inst, words in plan.clones:
         tpath, gdir, _ = syntax.clone_words(words)
         sp += [("d", tpath), ("f", tpath.rstrip("/") + "/.git"), ("d", gdir)]
     # an environment prefix in a clone, only when this --init would make one there
@@ -301,12 +301,12 @@ def change(run: Run, rel: str) -> str:
         if os.path.getsize(p) == 0:
             return "replace" if os.path.isfile(run.mroot / "coord/COORDINATION.md") else ""
         rows = core.read_lines(p)
-        for inst, h, rn, n in plan.insts:
+        for _inst, h, rn, _n in plan.insts:
             if rn == run.tpl.setup:
                 continue
             if not any(x.startswith("| %s |" % h) for x in rows):
                 return "replace"
-        for inst, h, rn, n in plan.rminsts:
+        for inst, h, _rn, _n in plan.rminsts:
             if any(x.startswith("| %s | %s |" % (h, inst)) for x in rows):
                 return "replace"
     return ""

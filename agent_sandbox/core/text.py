@@ -127,20 +127,10 @@ def _glob_re(p: str) -> str:
 
 
 # CHANGE PLANNED (the restructuring of init): a C.* locale (C.UTF-8) collates as bytes, as
-
-
 # glibc's sort does there; strxfrm on a surrogate-escaped name orders by code point, so a
-
-
 # non-UTF-8 byte sorts apart from `sort`'s place for it. Until then only C and POSIX are
-
-
 # bytes, as the port had it.
-
-
 @functools.cache
-
-
 def _collate_key() -> Callable[[str], str | bytes]:
     """The key `sort` orders by in this locale (LC_COLLATE, read once)."""
     try:

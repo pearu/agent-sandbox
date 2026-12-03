@@ -1,9 +1,46 @@
 # Python lint for the repository's helpers (scripts/check.sh, also run in CI). The rule
 # set is pinned here, not left to ruff's defaults, so a local run and CI agree whatever
 # ruff version each has: pyflakes (F: undefined and unused names, imports) and syntax
-# errors (E9) -- what finds bugs, not style. The seccomp generator's compact one-line
-# branches and the probes' one-off scripts are styles of their own, not errors.
+# errors (E9) -- what finds bugs -- and the rules below, chosen for the agent_sandbox
+# package (T65). The seccomp generator's compact one-line branches and the probes'
+# one-off scripts are styles of their own, not errors: the layout rules leave them out.
 line-length = 100
 
 [lint]
-select = ["E9", "F"]
+# The blank-line rules (E301-E306) and W391 are in preview in the pinned ruff: preview is
+# on, and a preview rule is enabled only where it is named here, never by a prefix.
+preview = true
+explicit-preview-rules = true
+select = [
+  "E9", "F",
+  # pycodestyle's blank lines around definitions: a blank line after a decorator (E304),
+  # too many (E303), too few (E301, E302, E305, E306) -- a scripted edit's leftovers
+  "E301", "E302", "E303", "E304", "E305", "E306",
+  # imports at the top, one per line (E4); a statement per line, comparisons to None and
+  # True, `not in`, a bare except, a lambda assigned, an ambiguous name (E7)
+  "E4", "E7",
+  # trailing whitespace, an invalid escape in a string (W); blank lines at the end (W391)
+  "W", "W391",
+  # flake8-bugbear: mutable defaults, a loop variable a closure keeps, an unused loop
+  # variable, an assert on a tuple, ...
+  "B",
+  # flake8-pie: a duplicate class field, an unnecessary pass or spread, ...
+  "PIE",
+  # a blanket `type: ignore` or `noqa`, with no code named
+  "PGH",
+  # an import under TYPE_CHECKING used at run time (a NameError there), and an empty
+  # TYPE_CHECKING block
+  "TC004", "TC005",
+]
+ignore = [
+  # `raise ... from` inside an except: the planned one OSError handler at init's entry
+  # point (T65's restructuring) settles how each refusal chains, not a per-line edit
+  "B904",
+  # zip(strict=): `zip(it, it, it, it)` takes a record's fields by truncation; strict=True
+  # changes what it does, and strict=False at every call says nothing
+  "B905",
+]
+
+[lint.per-file-ignores]
+"components/**" = ["E30", "E4", "E7"]
+"probes/**" = ["E30", "E4", "E7"]
