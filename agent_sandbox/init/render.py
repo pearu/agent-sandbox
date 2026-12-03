@@ -46,7 +46,6 @@ class Renderer:
 
     def section(self, head: str, body: str, inst: str = "", n: str = "", handle: str = "", lead: str = "") -> str:
         """HEAD's section for one instance: the lead before it, the header, the body."""
-        env, envpath = self.env, self.envpath
         txt = head + "\n" + body
         h = head.split("]", 1)[0]
         # A glob section's `context = ...{role}...` and `asking = ...{role}...` keep their
@@ -58,6 +57,14 @@ class Renderer:
         else:
             txt = txt.replace("{role}", inst)
         txt = txt.replace("{n}", n).replace("{handle}", handle).replace("{project}", self.project)
+        return lead + self._environment(txt, head, inst)
+
+    def _environment(self, txt: str, head: str, inst: str) -> str:
+        """TXT, HEAD's section for INST, with the environment's placeholders filled: {env},
+        {envdir}, the conda base beside the prefix, {envpath}, {editable}; with no
+        environment, the [conda] sections and the lines naming {envpath} commented out."""
+        env, envpath = self.env, self.envpath
+        h = head.split("]", 1)[0]
         txt = txt.replace("{env}", env or "ENV")
         if inst and inst in self.envdir_of:
             edk = self.envdir_of[inst]  # an instance's own text: its clone's name
@@ -83,7 +90,7 @@ class Renderer:
         if "{editable}" in txt:
             txt = "".join(y + "\n" for x in core.lines(txt) for y in (
                 [x.replace("{editable}", core.tilde(e, self.home)) for e in self.editable] if "{editable}" in x else [x]))
-        return lead + txt
+        return txt
 
     def kept(self, head: str, body: str, inst: str = "", n: str = "", handle: str = "", lead: str = "") -> str:
         """The section as `a="$(_init_render ...)"` keeps it: no newline at its end."""
