@@ -15,12 +15,12 @@ import itertools
 import os
 import re
 import stat
-import subprocess
 
 from .. import core
 from . import purpose
 from . import text as T
 from ..core import Refused
+from ..core.external import git
 
 
 _LINK_ANY = "--init: %s is a symbolic link, a path .agent-sandbox declares under .asb/, and --init never writes through a link there (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to), put what you want there -- or nothing, and --init makes an empty file -- and run --init again; nothing was written"
@@ -150,8 +150,7 @@ def readd_roots(run):
 
 
 def tracked(run, name):
-    p = run.cmd(["git", "-C", run.proj, "ls-files", "--", ":(literal)" + name], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return bool(p.stdout)  # git quotes a name with a newline: its first line is never empty
+    return git.tracked(run.proj, name, run.environ)
 
 
 def clone_words(words):
