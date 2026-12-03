@@ -135,6 +135,29 @@ def test_the_real_package_keeps_the_boundaries():
     assert bad == []
 
 
+def test_the_package_imports_nothing_of_the_tests():
+    # the tests' own modules -- their harnesses, the dot-file corpus (#504, T67) -- are not
+    # the package's to import, in any form
+    tests = {os.path.splitext(f)[0] for f in os.listdir(os.path.join(ROOT, "tests", "python")) if f.endswith(".py")}
+    assert {"init_harness", "dotfile_corpus"} <= tests
+    bad = []
+    for path, _, _ in package_modules(os.path.join(ROOT, PKG)):
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                f = node.func
+                if (isinstance(f, ast.Name) and f.id == "__import__") or (isinstance(f, ast.Attribute) and f.attr == "import_module"):
+                    names = [node.args[0].value]
+            bad += ["%s: %s" % (os.path.relpath(path, ROOT), n) for n in names if n.split(".")[0] in tests | {"tests"}]
+    assert bad == []
+
+
 def fixture_package(tmp_path, files):
     root = tmp_path / PKG
     for rel, text in files.items():

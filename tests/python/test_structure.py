@@ -194,7 +194,8 @@ def test_the_dot_files_reads_writes_and_queries_per_run_stay_at_their_ceilings(t
 #   derived   a header a dot-file reader already found (its name, its suffix);
 #   glob      bash's glob patterns (core/text.py), no header at all.
 # The count is the scopes with a dotfile candidate: each is a place with its own notion of
-# a header line. A candidate not classified fails the test: classify it, and if it reads
+# a header line. The document's (core/document.py, T67) is one of them: the one the
+# others move onto. A candidate not classified fails the test: classify it, and if it reads
 # the dot-file, it is a notion over the ceiling.
 
 HEADER_SITES = {
@@ -208,6 +209,7 @@ HEADER_SITES = {
     ("agent_sandbox/core/text.py", "<module>", "\n    (?P<star> \\* [*?]*+ ) (?P<dead> \\\\ \\Z )? | (?P<one> \\? ) | \\\\ (?P<esc> . )\n  | \\[ (?P<neg> [!^]?+ ) (?P<body> \\]?+ (?:\n        \\[: [^]]*? :\\] | \\[= [^]]*? =\\] | (?:"): "glob",
     ("agent_sandbox/core/text.py", "<module>", "\n    \\[: (?P<cls> [^]]*? ) :\\] | \\[= (?P<eq> [^]]*? ) =\\]\n  | (?P<lo> \\A\\] | "): "glob",
     ("agent_sandbox/core/text.py", "_char", "t.startswith('[.')"): "glob",
+    ("agent_sandbox/core/document.py", "Line.read", "norm[0] == '['"): "dotfile",
     ("agent_sandbox/init/envs.py", "<module>", "\\[([^]]*)\\]"): "dotfile",  # _SECTION_NAME, from_file's
     ("agent_sandbox/init/envs.py", "_env_dir_lines", "^\\[[a-z-]+:([a-z][a-z0-9-]*)-\\{n\\}\\]"): "template",
     ("agent_sandbox/init/envs.py", "_env_dir_lines", "line.startswith('[')"): "template",
@@ -238,7 +240,7 @@ HEADER_SITES = {
     ("agent_sandbox/init/writes.py", "_shared", "^\\[[a-z-]+:%s\\]"): "dotfile",
     ("agent_sandbox/init/writes.py", "_base_heads", "hd.startswith('[conda')"): "rendered",
 }
-HEADER_NOTIONS = 11  # 3bb2625
+HEADER_NOTIONS = 12  # 3bb2625's 11, and the document's (T67)
 
 
 def _header_candidates():
@@ -272,8 +274,9 @@ def test_the_notions_of_a_dot_file_header_line_stay_at_their_ceiling():
 # ---- the sentinel returns ---------------------------------------------------------------
 #
 # A candidate is a function of core/ or init/ whose return annotation names None (but
-# `-> None`), or which returns "", None or a tuple with one of them -- itself, or as a
-# branch of a conditional expression -- from its own body (a nested def's are its own).
+# `-> None`), or which returns "", None or a tuple with one of them -- itself, as a branch
+# of a conditional expression, or as an operand of `and` / `or` -- from its own body (a
+# nested def's are its own).
 # Each one is listed here with what the sentinel stands for: "couldn't" (a failure the
 # caller must tell from a value) or "none" (an answer: no header, no such line). The
 # restructuring leaves no "couldn't" one, or names each one left with its reason; the
@@ -281,6 +284,7 @@ def test_the_notions_of_a_dot_file_header_line_stay_at_their_ceiling():
 
 SENTINELS = {
     ("agent_sandbox/core/__init__.py", "deprecated_sha256_file"): "couldn't: '' for a file that cannot be read",
+    ("agent_sandbox/core/document.py", "key"): "none: no key (a line with no `=`, or not an item)",
     ("agent_sandbox/core/files.py", "first_link"): "none: no component is a link",
     ("agent_sandbox/core/files.py", "deprecated_read_checked"): "couldn't: None for a link and for every failure",
     ("agent_sandbox/core/syntax.py", "header"): "none: not a header",
@@ -320,6 +324,8 @@ def _own_returns(fn):
 def _sentinel(v):
     if isinstance(v, ast.IfExp):
         return _sentinel(v.body) or _sentinel(v.orelse)
+    if isinstance(v, ast.BoolOp):
+        return any(_sentinel(x) for x in v.values)
     if isinstance(v, ast.Constant):
         return v.value in ("", None)
     if isinstance(v, ast.Tuple):
