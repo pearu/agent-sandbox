@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 @dataclasses.dataclass(frozen=True)
-class Target:
+class _Target:
     """A file --init renders: SRC in the model, INST N HANDLE for its placeholders, and
     ADDENDA, the names its addenda may have (a role's purpose file only)."""
 
@@ -37,7 +37,7 @@ class Target:
 
 class Purpose:
     run: Run
-    targets: dict[str, Target]  # by the path written
+    targets: dict[str, _Target]  # by the path written
     order1: list[str]
     order2: list[str]
     migrate: list[tuple[str, str]]  # (PATH, ADDENDA)
@@ -49,7 +49,7 @@ class Purpose:
         self.migrate = []
         self._sums = {}
 
-    def text(self, t: Target) -> str:
+    def text(self, t: _Target) -> str:
         """The text written from T's source (_init_purpose's rendering). A source that
         cannot be read ends the run at 1, as the engine's sed did under errexit (the file
         at its path kept)."""
@@ -61,7 +61,7 @@ class Purpose:
         src = "".join(template.own_shared(core.lines(raw), self.run.tpl.keep, self.run.tpl.drop))
         return self.run.render.file(src, t.inst, t.n, t.handle)
 
-    def sum(self, t: Target) -> str:
+    def sum(self, t: _Target) -> str:
         """The hash of the text written from T, rendered once per source and placeholders."""
         k = (t.src, t.inst, t.n, t.handle)
         if k not in self._sums:
@@ -70,7 +70,7 @@ class Purpose:
 
     # CHANGE PLANNED (the restructuring of init): one Sums object -- .asb/init.sums read
     # once, exactly and by awk's fields, with get(rel), put(rel, h), drop(rel) and text() --
-    # serves recorded, sums_lines, sums_put, sums_drop and checks.change's simulation, and
+    # serves recorded, sums_lines, sums_put, sums_drop and checks._change's simulation, and
     # an unreadable init.sums is refused up front, not read as "".
     def recorded(self, rel: str) -> str:
         """The hash .asb/init.sums records for REL (its last line naming it), or ""."""
@@ -91,26 +91,26 @@ class Purpose:
             if not os.path.isfile("%s/roles/%s.md" % (mdir, rn)):
                 continue
             rel = ".asb/roles/%s.md" % inst
-            self.targets[rel] = Target("%s/roles/%s.md" % (mdir, rn), inst, n, h, rn if inst == rn else "%s %s" % (rn, inst))
+            self.targets[rel] = _Target("%s/roles/%s.md" % (mdir, rn), inst, n, h, rn if inst == rn else "%s %s" % (rn, inst))
             self.order1.append(rel)
         for inst, h, rn, n, sk in run.plan.prompts:
             if not os.path.isfile("%s/serve/%s.md" % (mdir, rn)) or not sk:
                 continue
-            self.targets[sk] = Target("%s/serve/%s.md" % (mdir, rn), inst, n, h)
+            self.targets[sk] = _Target("%s/serve/%s.md" % (mdir, rn), inst, n, h)
             self.order1.append(sk)
         for rn, gl in run.plan.starts:
-            self.targets[gl] = Target("%s/start/%s.md" % (mdir, rn), rn)
+            self.targets[gl] = _Target("%s/start/%s.md" % (mdir, rn), rn)
             self.order1.append(gl)
         for rn, gl in run.plan.gfiles:
-            self.targets[gl] = Target("%s/roles/%s.md" % (mdir, rn), rn, "", "", rn)
+            self.targets[gl] = _Target("%s/roles/%s.md" % (mdir, rn), rn, "", "", rn)
             self.order1.append(gl)
         for f in T.glob(mdir + "/bin/*"):
             if os.path.isfile(f):
                 rel = ".asb/bin/" + os.path.basename(f)
-                self.targets[rel] = Target(f)
+                self.targets[rel] = _Target(f)
                 self.order2.append(rel)
         if os.path.isfile(run.mroot / "tests"):
-            self.targets[".asb/tests"] = Target(mdir + "/tests")
+            self.targets[".asb/tests"] = _Target(mdir + "/tests")
             self.order2.append(".asb/tests")
 
     def fate(self, rel: str) -> tuple[str, str]:
@@ -130,7 +130,7 @@ class Purpose:
             return "keptmig", s
         return "kept", s
 
-    def write(self, rel: str, t: Target) -> None:
+    def write(self, rel: str, t: _Target) -> None:
         """REL from T (its target), kept as fate() says (_init_purpose)."""
         run, w, proj = self.run, self.run.writer, self.run.proj
         mig = ".asb/migrate/" + os.path.basename(rel)
@@ -172,7 +172,7 @@ class Purpose:
         if not os.path.isfile(path) or os.path.islink(path):
             return False
         cur = core.deprecated_sha256_file(path)
-        return cur == self.recorded(f.rel) or cur == self.sum(Target(f.src, f.inst, f.n, f.handle))
+        return cur == self.recorded(f.rel) or cur == self.sum(_Target(f.src, f.inst, f.n, f.handle))
 
     def unwrite(self, f: RmFile) -> None:
         """A file of an instance a re-run's count removes (an RmFile), kept as a purpose
@@ -184,7 +184,7 @@ class Purpose:
         if not os.path.isfile(proj + "/" + f.rel):
             return
         # the model's text rendered first, as the engine's sed did, whatever the record says
-        s = self.sum(Target(f.src, f.inst, f.n, f.handle))
+        s = self.sum(_Target(f.src, f.inst, f.n, f.handle))
         cur, rec = core.deprecated_sha256_file(proj + "/" + f.rel), self.recorded(f.rel)
         if cur != s and cur != rec:
             core.msg("kept %s: changed since --init wrote it, and %s is removed, so no role reads it now -- yours to remove (an instance added again later has it kept, as a changed purpose file is)" % (f.rel, f.inst))

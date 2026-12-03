@@ -8,9 +8,7 @@ import copy
 import re
 
 from .. import core
-from ..core import text as T
-
-_PREFIX = re.compile(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]")
+from ..core import syntax, text as T
 
 
 class Renderer:
@@ -77,7 +75,7 @@ class Renderer:
         ls = core.lines(txt)
         # the conda base the environment is resolved under (T57), beside its prefix
         if env and self.cbrec and conda:
-            ls = [y for x in ls for y in ([x, "base = " + self.cbrec] if _PREFIX.match(x) else [x])]
+            ls = [y for x in ls for y in ([x, "base = " + self.cbrec] if syntax.ENVPATH_PREFIX.match(x) else [x])]
         ls = [x for x in ls if not x.startswith("#@")]
         if not env and conda:
             ls = ["# " + x if x else x for x in ls]

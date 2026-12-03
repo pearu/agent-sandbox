@@ -40,7 +40,7 @@ class Refused(Exception):
 # trip. That changes behaviour where a stream is closed (fd 1 closed: None has no
 # reconfigure) or not set up first (a surrogate printed as an escape), and the
 # self-check and usage writes with it; it waits for the restructuring's entry point.
-def write(stream: TextIO, text: str) -> None:
+def _write(stream: TextIO, text: str) -> None:
     """TEXT, as the bytes it was read from, to STREAM (sys.stderr or sys.stdout), flushed:
     a child the caller starts next writes after it, as in the engine."""
     stream.flush()
@@ -50,7 +50,7 @@ def write(stream: TextIO, text: str) -> None:
 
 def say(text: str) -> None:
     """TEXT to stderr as it is: the lines --init prints beside its messages."""
-    write(sys.stderr, text)
+    _write(sys.stderr, text)
 
 
 def msg(text: str) -> None:

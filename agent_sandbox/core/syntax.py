@@ -76,6 +76,10 @@ def no_extglob(glob: str, where: str) -> None:
 MARK = re.compile(r"^# ---- (written|added) by asb --init (.*) ----$")
 
 
+# a template's line that puts the environment's prefix in a [conda...] section
+ENVPATH_PREFIX = re.compile(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]")
+
+
 def mark_model(line: str) -> str | None:
     """The model a `# ---- written/added by asb --init MODEL ----` line names, or None."""
     m = MARK.match(line)

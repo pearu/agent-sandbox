@@ -156,7 +156,7 @@ class Run:
         self.mroot = pathlib.Path(self.mdir)  # the model's directory, for a lookup (mdir: as given)
         self.tpl_path = self.mdir + "/agent-sandbox"
         if not os.path.isfile(self.tpl_path):
-            raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, self.tpl_path, models(self)))
+            raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, self.tpl_path, _models(self)))
 
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked."""
@@ -173,7 +173,7 @@ class Run:
         self.render.env = self.env
         # A model that clones the project needs it to be a git repository, at its top; one
         # that does not runs in any directory, a repository's subdirectory included.
-        top = git_top(self)
+        top = git.toplevel(self.proj, self.environ)
         if top != proj and re.search(r"^#@ clone", tpl.text, re.M):
             if top:
                 raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))
@@ -239,7 +239,7 @@ def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = t
 # CHANGE PLANNED (the restructuring of init): .agent-sandbox read once, in Run._model, after
 # the link refusal -- opened O_NOFOLLOW | O_NONBLOCK, S_ISREG on the descriptor, a directory
 # or FIFO refused -- into run.dftext; from_file, conda_base, env_dirs, section_lines,
-# rerun.read_file, checks.decls and the report take that text, and their own reads,
+# rerun.read_file, checks._decls and the report take that text, and their own reads,
 # isfile checks and None sentinels go.
 def go(run: Run, clock: Clock) -> None:
     """The run: its phases, in order."""
@@ -252,7 +252,7 @@ def go(run: Run, clock: Clock) -> None:
     run._writes(clock)
 
 
-def models(run: Run) -> str:
+def _models(run: Run) -> str:
     """The shipped models' names, space-separated, as the engine's _as_models_list lists
     them (cli says them too): each directory of the models' directory with an
     `agent-sandbox` file, its dot-names not among them, in the order bash's glob
@@ -265,7 +265,3 @@ def models(run: Run) -> str:
         return ""
     found = T.collated(f for f in ("%s/%s/agent-sandbox" % (d, n) for n in names) if os.path.isfile(f))
     return " ".join(f.split("/")[-2] for f in found)
-
-
-def git_top(run: Run) -> str:
-    return git.toplevel(run.proj, run.environ)

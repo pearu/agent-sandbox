@@ -23,8 +23,9 @@ if TYPE_CHECKING:
     from . import Run
     from .template import Template
 
-_HEAD = re.compile(r"\[([^]]*)\]")
-_PREFIX = re.compile(r"prefix ?= ?([^%s]+)" % T.SPACE)
+# a section header at a line's start, its name captured; a prefix line, its value captured
+_SECTION_NAME = re.compile(r"\[([^]]*)\]")
+_PREFIX_VALUE = re.compile(r"prefix ?= ?([^%s]+)" % T.SPACE)
 
 
 def from_file(run: Run) -> None:
@@ -64,7 +65,7 @@ def from_file(run: Run) -> None:
         elif on:
             # a line of the model's regions; SEC carries over from one region to the next
             line = line.strip("\t")
-            if m := _HEAD.match(line):
+            if m := _SECTION_NAME.match(line):
                 sec = m.group(1)
                 lall.append(T.squeeze(line))
                 continue
@@ -73,7 +74,7 @@ def from_file(run: Run) -> None:
                 continue
             lines.append((no, x))
             lall.append(T.squeeze(line))
-            m = _PREFIX.fullmatch(x)
+            m = _PREFIX_VALUE.fullmatch(x)
             if m and (sec == "conda" or sec.startswith("conda:")):
                 v = m.group(1)
                 # --init writes {envpath} absolute and compares the prefix as written, so a `~`
@@ -405,7 +406,7 @@ def record_base(run: Run) -> None:
     for x in run.tpl.text.split("\n"):
         if x.startswith("["):
             c = x.startswith(("[conda]", "[conda:"))
-        if c and re.match(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]", x):
+        if c and syntax.ENVPATH_PREFIX.match(x):
             run.cbrec = run.mode
             break
     if not (run.cbx and run.cbrec and os.path.isfile(run.df)):
