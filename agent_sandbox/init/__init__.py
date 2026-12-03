@@ -143,6 +143,80 @@ class Run:
         """Is the file as it is now the approved one (dotfile's rule, asked)?"""
         return self.engine.ask("trusted", self.proj)[0] == 0
 
+    # The phases of the run, in go()'s order: each reads what the ones before it set.
+
+    def _model(self) -> None:
+        """The model: which template, and a dot-file that is safe to write."""
+        h = self.h
+        # A sandbox with the project read-write can make .agent-sandbox a link (to ~/.bashrc,
+        # say) where there was none: asb never writes the policy through one.
+        if os.path.islink(self.df):
+            raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
+        self.mdir = h.model if "/" in h.model else h.models_dir + "/" + h.model
+        self.mroot = pathlib.Path(self.mdir)  # the model's directory, for a lookup (mdir: as given)
+        self.tpl_path = self.mdir + "/agent-sandbox"
+        if not os.path.isfile(self.tpl_path):
+            raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, self.tpl_path, models(self)))
+
+    def _env_given(self) -> None:
+        """The environment as the flags and the file give it, before conda is asked."""
+        if not self.env:
+            envs.from_file(self)
+        envs.conda_base_flag(self)
+
+    def _template(self) -> None:
+        """The template, read and checked against the project, and its renderer."""
+        h, proj = self.h, self.proj
+        self.project = T.basename(proj)
+        self.tpl = tpl = Template(h.model, self.tpl_path, self.shared)
+        self.render = Renderer(self.project, self.home)
+        self.render.env = self.env
+        # A model that clones the project needs it to be a git repository, at its top; one
+        # that does not runs in any directory, a repository's subdirectory included.
+        top = git_top(self)
+        if top != proj and re.search(r"^#@ clone", tpl.text, re.M):
+            if top:
+                raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))
+            raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is not in one." % (h.model, proj))
+        envs.env_dirs(self)
+        tpl.parse()
+        tpl.counts(h.counts)
+
+    def _env_resolved(self) -> None:
+        """The environment resolved: its conda base and its prefix, given to the renderer."""
+        envs.conda_base(self)
+        if self.env:
+            envs.conda(self)
+        envs.record_base(self)
+        self.render.cbrec = self.cbrec
+        envs.prefix(self)
+        self.render.envpath = self.envpath
+
+    def _plan_changes(self) -> None:
+        """The plan of changes: what this --init writes into the dot-file and beside it."""
+        rerun.read_file(self)
+        self.completion = rerun.Completion(self)
+        rerun.instances(self)
+        plan.patterns(self)
+        rerun.old_blocks(self)
+        rerun.overlap(self)
+        self.plan = plan.Plan()
+        self.drop = rerun.Drop(self)
+        plan.walk(self)
+        self.completion.plan()
+
+    def _checks(self) -> None:
+        """The refusals that come before anything is written."""
+        self.purpose = purpose.Purpose(self)
+        checks.paths(self)
+        checks.running(self)
+
+    def _writes(self, clock: Clock) -> None:
+        """The writes, and what is left to the user, said."""
+        writes.write(self, clock)
+        report.missing(self)
+        report.next_steps(self)
+
 
 # CHANGE PLANNED (the restructuring of init): main gets the one handler for an OSError that
 # no helper turned into a Refused -- one line and status 1, not a traceback -- and the
@@ -162,67 +236,20 @@ def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = t
         return e.status
 
 
-# CHANGE PLANNED (the restructuring of init): .agent-sandbox read once, here, after the
-# link refusal -- opened O_NOFOLLOW | O_NONBLOCK, S_ISREG on the descriptor, a directory
+# CHANGE PLANNED (the restructuring of init): .agent-sandbox read once, in Run._model, after
+# the link refusal -- opened O_NOFOLLOW | O_NONBLOCK, S_ISREG on the descriptor, a directory
 # or FIFO refused -- into run.dftext; from_file, conda_base, env_dirs, section_lines,
 # rerun.read_file, checks.decls and the report take that text, and their own reads,
 # isfile checks and None sentinels go.
 def go(run: Run, clock: Clock) -> None:
-    h, proj = run.h, run.proj
-    run.project = T.basename(proj)
-    # A sandbox with the project read-write can make .agent-sandbox a link (to ~/.bashrc,
-    # say) where there was none: asb never writes the policy through one.
-    if os.path.islink(run.df):
-        raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
-    run.mdir = h.model if "/" in h.model else h.models_dir + "/" + h.model
-    run.mroot = pathlib.Path(run.mdir)  # the model's directory, for a lookup (mdir: as given)
-    run.tpl_path = run.mdir + "/agent-sandbox"
-    if not os.path.isfile(run.tpl_path):
-        raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, run.tpl_path, models(run)))
-    # the template
-    if not run.env:
-        envs.from_file(run)
-    envs.conda_base_flag(run)
-    run.tpl = tpl = Template(h.model, run.tpl_path, run.shared)
-    run.render = r = Renderer(run.project, run.home)
-    r.env = run.env
-    # A model that clones the project needs it to be a git repository, at its top; one
-    # that does not runs in any directory, a repository's subdirectory included.
-    top = git_top(run)
-    if top != proj and re.search(r"^#@ clone", tpl.text, re.M):
-        if top:
-            raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))
-        raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is not in one." % (h.model, proj))
-    envs.env_dirs(run)
-    tpl.parse()
-    tpl.counts(h.counts)
-    # the environment
-    envs.conda_base(run)
-    if run.env:
-        envs.conda(run)
-    envs.record_base(run)
-    r.cbrec = run.cbrec
-    envs.prefix(run)
-    r.envpath = run.envpath
-    # the plan of changes
-    rerun.read_file(run)
-    run.completion = rerun.Completion(run)
-    rerun.instances(run)
-    plan.patterns(run)
-    rerun.old_blocks(run)
-    rerun.overlap(run)
-    run.plan = plan.Plan()
-    run.drop = rerun.Drop(run)
-    plan.walk(run)
-    run.completion.plan()
-    # the checks before any write
-    run.purpose = purpose.Purpose(run)
-    checks.paths(run)
-    checks.running(run)
-    # the writes, and what is left to the user
-    writes.write(run, clock)
-    report.missing(run)
-    report.next_steps(run)
+    """The run: its phases, in order."""
+    run._model()
+    run._env_given()
+    run._template()
+    run._env_resolved()
+    run._plan_changes()
+    run._checks()
+    run._writes(clock)
 
 
 def models(run: Run) -> str:
