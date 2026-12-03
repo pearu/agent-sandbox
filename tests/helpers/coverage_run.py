@@ -24,6 +24,7 @@ environment alone.
 import os
 import runpy
 import secrets
+import subprocess
 import sys
 
 import coverage
@@ -35,8 +36,43 @@ import sqlite3.dump  # noqa: F401, E402
 import zlib  # noqa: F401, E402
 
 
+def kcov_trace():
+    """kcov's trace of the engine's bash, carried on to a bash this Python starts.
+
+    Under kcov (scripts/coverage.sh's engine stages) the engine's bash writes its trace to
+    kcov through the descriptor KCOV_BASH_XTRACEFD, and exports BASH_ENV (kcov's helper:
+    PS4, `set -x`) and BASH_XTRACEFD, so that a bash below it traces there too. A bash
+    this Python starts through subprocess -- the engine, asked by the port's core.Engine
+    (T65) -- got the variables without the descriptor, which subprocess closes: it said
+    "BASH_XTRACEFD: N: invalid value for trace file descriptor" and traced into its
+    stderr, the test's output (PR #525's coverage job: three init-conda tests that read
+    a refusal whole). Passed on (pass_fds), the descriptor takes that bash's trace to
+    kcov, as the engine's own bash took it when the engine answered in-process. Where
+    this process has no such descriptor, the variables go: a bash below it traces
+    nowhere, rather than into its stderr. A call with close_fds=False passes every
+    descriptor already, and is left as it is."""
+    fd = os.environ.get("KCOV_BASH_XTRACEFD", "")
+    if not fd.isdigit():
+        return
+    try:
+        os.fstat(int(fd))
+    except OSError:
+        for k in ("BASH_ENV", "BASH_XTRACEFD", "KCOV_BASH_XTRACEFD"):
+            os.environ.pop(k, None)
+        return
+    init = subprocess.Popen.__init__
+
+    def popen_init(self, *args, **kwargs):
+        if kwargs.get("close_fds", True):
+            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), int(fd))
+        init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = popen_init
+
+
 def main():
     datadir, rcfile, script = sys.argv[1:4]
+    kcov_trace()
     dfd = os.open(datadir, os.O_RDONLY | os.O_DIRECTORY)
     cov = coverage.Coverage(data_file=None, config_file=rcfile)
     saved = []
