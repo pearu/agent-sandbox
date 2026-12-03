@@ -66,7 +66,7 @@ def walk(run):
     # each section name's keys ("[conda:supervisor" -> {"prefix", ...}), for the copies
     own = {}
     for hq, bq in zip(heads, bodies):
-        own.setdefault(hq.partition("]")[0], set()).update(map(T.key, T.herestring(bq)))
+        own.setdefault(hq.partition("]")[0], set()).update(map(T.key, bq.split("\n")))
     i = 0
     while i < len(heads):
         rn, rk = T.role_of(heads[i])
@@ -87,8 +87,11 @@ def walk(run):
                     hd = sec + ":" + pt + "]" + a
                     lead = leads[k] if first else ""
                     keys = own.get(sec + ":" + pt, ())
-                    body = "".join(line + "\n" for line in T.herestring(bodies[k].removesuffix("\n"))
-                                   if not (key := T.key(line)) or key not in keys)
+                    body = ""
+                    for line in bodies[k].removesuffix("\n").split("\n"):
+                        key = T.key(line)
+                        if not key or key not in keys:
+                            body += line + "\n"
                     if not re.search(r"^%s*[^#%s]" % (T.S, T.SPACE), body, re.M):
                         continue  # nothing left
                     a = r.kept(hd, body, "", "", "", lead)

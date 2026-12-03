@@ -17,6 +17,7 @@ The engine parses the flags (cli) and hands them over as explicit arguments (han
 a rule a bash module still owns is asked of the engine (core.Engine). go() is the run."""
 
 import os
+import pathlib
 import re
 import time
 
@@ -37,12 +38,13 @@ class Run:
     def __init__(self, h, environ, cwd):
         self.h, self.environ = h, environ
         self.cwd = self.proj = cwd
+        self.root = pathlib.Path(cwd)  # the project, a path (proj: its text, as messages show it)
         self.home = environ.get("HOME", "")
         self.model, self.invoked = h.model, h.invoked
         self.env, self.envfile, self.shared = h.env, "", h.shared
         self.engine = core.Engine(h.engine, h.invoked, environ)
         self.query_env = {}
-        self.df = self.proj + "/.agent-sandbox"
+        self.df = self.root / ".agent-sandbox"
         self.writer = Writer(self.proj, environ)
         self.mode = self.mode_src = self.hbase = self.croot = self.mmbin = self.sbprefix = ""
         self.cbrec = self.envpath = ""
@@ -96,6 +98,7 @@ def go(run, clock):
     if os.path.islink(run.df):
         raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
     run.mdir = h.model if "/" in h.model else h.models_dir + "/" + h.model
+    run.mroot = pathlib.Path(run.mdir)  # the model's directory, for a lookup (mdir: as given)
     run.tpl_path = run.mdir + "/agent-sandbox"
     if not os.path.isfile(run.tpl_path):
         raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, run.tpl_path, models(run)))

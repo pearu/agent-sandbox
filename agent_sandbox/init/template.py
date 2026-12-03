@@ -23,7 +23,7 @@ class Template:
         keep, drop = ("shared", "own") if shared else ("own", "shared")
         self.keep, self.drop = keep, drop
         raw = core.read_text(path)
-        self.text = T.subst("".join(own_shared(core.lines(raw), keep, drop)))
+        self.text = "".join(own_shared(core.lines(raw), keep, drop)).rstrip("\n")
 
     def parse(self):
         """The sections, their leads, the setup role and the roles: refused (1) when the
@@ -33,7 +33,7 @@ class Template:
         self._sections()
         self.leads = self._leads()
         self.setup = ""
-        for line in T.herestring(self.text):
+        for line in self.text.split("\n"):
             m = re.match(r"^#@%s*setup%s*=%s*([^%s]*)" % (T.S, T.S, T.S, T.SPACE), line)
             if m:
                 self.setup = m.group(1)
@@ -42,7 +42,7 @@ class Template:
 
     def _sections(self):
         cur = -1
-        for line in T.herestring(self.text):
+        for line in self.text.split("\n"):
             m = re.match(r"^#@%s*scope%s*=%s*([^%s]*)" % (T.S, T.S, T.S, T.SPACE), line)
             if m:
                 if m.group(1) != "roles":

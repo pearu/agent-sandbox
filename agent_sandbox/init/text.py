@@ -19,17 +19,6 @@ SPACE = " \t\n\v\f\r"  # [[:space:]] in the C locale
 S = "[ \t\n\v\f\r]"
 
 
-def herestring(text):
-    """TEXT's lines as `while read ... <<<"$TEXT"` reads them: the here-string's newline
-    makes a last line even of an empty text."""
-    return text.split("\n")
-
-
-def subst(text):
-    """$(...) of a command that printed TEXT: its newlines at the end dropped."""
-    return text.rstrip("\n")
-
-
 def header(line):
     """The section header LINE is, read as the parser reads it ("" if none): _init_hdrv."""
     x = norm(line.removeprefix("# "))
@@ -38,7 +27,9 @@ def header(line):
 
 def headers(lns, active=False):
     """The headers among the lines LNS, in order (active: none commented out): _init_hdrs."""
-    return [h for x in lns if not (active and x.startswith("#")) and (h := header(x))]
+    if active:
+        lns = [x for x in lns if not x.startswith("#")]
+    return [h for h in map(header, lns) if h]
 
 
 def norm(line):
@@ -150,8 +141,10 @@ def _bracket(body):
             out.append(re.escape(m["eq"]) if len(m["eq"]) == 1 else "")
         elif m["hi"] is None:
             out.append(re.escape(_char(m["lo"])))
-        elif (lo := _char(m["lo"])) and (hi := _char(m["hi"])) and lo <= hi:
-            out.append("%s-%s" % (re.escape(lo), re.escape(hi)))
+        else:
+            lo, hi = _char(m["lo"]), _char(m["hi"])
+            if lo and hi and lo <= hi:
+                out.append("%s-%s" % (re.escape(lo), re.escape(hi)))
     return "".join(out)
 
 

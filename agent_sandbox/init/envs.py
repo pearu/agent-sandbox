@@ -204,7 +204,7 @@ def env_dirs(run):
         if run.shared:
             raise Refused(2, "--init: --env-dir with --shared-env: a shared environment is not cloned, so the clones have no environment directory to name")
     res, cres, edrole = [], [], ""  # (pattern, role)
-    for line in T.herestring(run.tpl.text):
+    for line in run.tpl.text.split("\n"):
         m = re.match(r"^\[[a-z-]+:([a-z][a-z0-9-]*)-\{n\}\]", line)
         if m:
             edrole = m.group(1)
@@ -262,7 +262,7 @@ def env_dirs(run):
         if not h.envdir_set or edn[en] == envdir:
             continue
         for q in edall[en]:
-            if _built(os.path.join(run.proj, q)):
+            if _built(run.root / q):
                 raise Refused(2, "--init: --env-dir %s: %s's environment is built at %s, a name .agent-sandbox has for it, and --init never moves an environment -- run it without --env-dir (each clone keeps its name), or move that environment and its lines yourself first" % (envdir, en, q))
         r.envdir_of[en] = envdir
         run.edren.append(en)
@@ -290,8 +290,9 @@ def _first(pats, line):
 
 
 def _built(path):
-    """Is a conda environment built at PATH?"""
-    return os.path.isdir(path + "/conda-meta")
+    """Is a conda environment built at PATH (a str or a Path; "" is none: /conda-meta, as
+    the engine's `[[ -d "$envpath/conda-meta" ]]` read it)?"""
+    return os.path.isdir(f"{path}/conda-meta")
 
 
 def _value(text):
@@ -365,7 +366,7 @@ def record_base(run):
     if not run.env or not (run.cbx or ("/" not in run.env and not run.envfile)):
         return
     c = False
-    for x in T.herestring(run.tpl.text):
+    for x in run.tpl.text.split("\n"):
         if x.startswith("["):
             c = x.startswith(("[conda]", "[conda:"))
         if c and re.match(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]", x):

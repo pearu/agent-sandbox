@@ -31,10 +31,12 @@ def bash(script, *args):
 
 @pytest.mark.parametrize("text", ["", "a", "a\n", "a\nb", "a\n\n", "\n"])
 def test_lines_herestring_and_subst_are_the_shells(text):
+    # core.lines is a pipe's lines; a here-string's are text.split("\n") and a command
+    # substitution's text is text.rstrip("\n"), as the package writes them inline
     loop = 'while IFS= read -r l || [[ -n "$l" ]]; do printf "<%s>" "$l"; done'
     assert "".join("<%s>" % x for x in core.lines(text)) == bash('printf "%s" "$1" | ' + loop, text)
-    assert "".join("<%s>" % x for x in T.herestring(text)) == bash(loop + ' <<<"$1"', text)
-    assert T.subst(text) == bash('x="$(printf "%s" "$1")"; printf "%s" "$x"', text)
+    assert "".join("<%s>" % x for x in text.split("\n")) == bash(loop + ' <<<"$1"', text)
+    assert text.rstrip("\n") == bash('x="$(printf "%s" "$1")"; printf "%s" "$x"', text)
 
 
 @pytest.mark.parametrize("line, want", [

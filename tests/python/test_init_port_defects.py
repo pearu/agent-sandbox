@@ -65,7 +65,7 @@ def test_init_sums_record_found_replaced_and_dropped_by_awks_fields(hs):
     sums = hs.p(".asb/init.sums")
     sums.parent.mkdir(parents=True)
     sums.write_bytes("h1  bin/a\xa0b\nh2  c\rh3  d\n".encode())
-    pur = purpose.Purpose(type("R", (), {"proj": str(hs.proj)})())
+    pur = purpose.Purpose(type("R", (), {"proj": str(hs.proj), "root": hs.proj})())
     assert pur.recorded("bin/a\xa0b") == "h1"
     assert pur.recorded("d") == ""  # a lone CR is no line end: `c\rh3` is one field
     lns = pur.sums_lines()
