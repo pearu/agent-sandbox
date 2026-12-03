@@ -32,7 +32,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> None:
     for inst, words in p.clones:
         tpath, gdir, _ = syntax.clone_words(words)
         if inst in run.readd and any(os.path.lexists(proj + "/" + x.rstrip("/")) for x in (tpath, gdir)):
-            stale_clone(run, inst, tpath, gdir, clock)
+            _stale_clone(run, inst, tpath, gdir, clock)
     if run.edren:
         assert run.edrentext is not None  # env_dirs sets it whenever it renames
         w.dotfile(run.edrentext)
@@ -53,7 +53,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> None:
         pur.unwrite(f)
     run.nbuilt = []
     for inst, words in p.clones:
-        clone(run, inst, words)
+        _clone(run, inst, words)
     _make_declared(w, proj, run.decls, p.inboxes)
     # the model's scripts (bin/, #274), executable, and the project's tests (#301): kept as
     # the purpose files are
@@ -62,12 +62,12 @@ def write(run: Run, clock: Clock = time.gmtime) -> None:
         f = proj + "/" + rel
         if rel.startswith(".asb/bin/") and not os.path.islink(f) and os.path.isfile(f) and not os.access(f, os.X_OK):
             os.chmod(f, 0o755)
-    index(run)
-    removed(run)
+    _index(run)
+    _removed(run)
     if files.absent(run.root / ".asb/.gitignore"):
         w.put(".asb/.gitignore", "*\n")
         core.msg("wrote .asb/.gitignore (.asb/ is never committed)")
-    shared(run)
+    _shared(run)
     if run.envpath and not os.path.isdir(run.envpath + "/conda-meta"):
         a = "empty"
         if run.envpath.startswith(proj + "/.asb/"):
@@ -77,7 +77,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> None:
             a = "created empty"
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
             run.env, a, run.envpath, ", under agent-sandbox's conda root" if run.mode == "sandbox" else "", run.invoked, run.tpl.setup))
-    base(run)
+    _base(run)
 
 
 def _write_sections(w: Writer, df: pathlib.Path, existing: list[str], model: str, pre: list[str], p: Plan) -> None:
@@ -118,7 +118,7 @@ def _dash_key(en: str) -> tuple[int, str]:
     return (int(m[0]) if m else 0, en)
 
 
-def stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> None:
+def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> None:
     """A clone left by an instance removed earlier, where a count adds it again: moved out
     of the way, whatever is in it, for a fresh clone -- first, so a move that fails leaves
     everything as it was and the next run tries again. Its Implementer had it read-write,
@@ -207,7 +207,7 @@ def _say_moved(w: Writer, proj: str, inst: str, b: str, gd: str, moved_tree: boo
         inst, b, what, note, inst, inst))
 
 
-def clone(run: Run, inst: str, words: str) -> None:
+def _clone(run: Run, inst: str, words: str) -> None:
     """INST's clone of the project (a shared clone, its history apart, on its branch) and
     its environment, cloned from --env's at its prefix."""
     w, proj, env = run.writer, run.proj, run.env
@@ -262,7 +262,7 @@ def _clone_tree(w: Writer, proj: str, inst: str, words: str, environ: Mapping[st
         core.msg("cloned for %s: %s on branch %s, its history in %s" % (inst, tp, br, gd))
 
 
-def index(run: Run) -> None:
+def _index(run: Run) -> None:
     """The coord index: a row per instance, added for the ones it does not list yet; a
     model without one has none."""
     w, p = run.writer, run.plan
@@ -295,7 +295,7 @@ def index(run: Run) -> None:
         w.put(".asb/coord/COORDINATION.md", core.read_text(idx) + rows)
 
 
-def removed(run: Run) -> None:
+def _removed(run: Run) -> None:
     """The removed instances: their rows out of the index, and what is left of them said
     -- the clones and the data, which --init never removes."""
     w, proj, p = run.writer, run.proj, run.plan
@@ -318,7 +318,7 @@ def removed(run: Run) -> None:
                                        "; left as they are, theirs and never removed by --init:" + left if left else ""))
 
 
-def shared(run: Run) -> None:
+def _shared(run: Run) -> None:
     """An environment another project owns: said; the model's setup role a file from an
     earlier --init has, left to the user; the editable installs' sources declared."""
     if not (run.shared and run.envpath):
@@ -338,7 +338,7 @@ def shared(run: Run) -> None:
         core.msg("--init: it imports from %s (editable installs), declared read-only where the model asks for {editable}" % ", ".join(run.tilde(e) for e in run.render.editable))
 
 
-def base(run: Run) -> None:
+def _base(run: Run) -> None:
     """The base recorded (T57): where it came from, said; and beside a prefix the file had
     already, active, added through --apply's code, each line said added or already there,
     then --trust's review of the file, in this run. A no leaves the lines in the file,

@@ -108,7 +108,7 @@ def walk(run: Run) -> None:
                         run.completion.pairs(heads[k], bodies[k], inst, ns, h)
                     else:
                         plan.new += a + "\n"
-                    collect(run, heads[k], bodies[k], inst, ns, h, rn)
+                    _collect(run, heads[k], bodies[k], inst, ns, h, rn)
             # the instances a re-run's count removes: their sections, inboxes (left: the
             # instructions to it are data) and per-turn prompts (removed as purpose files are)
             for n in run.rm_of.get(rn, []):
@@ -170,12 +170,12 @@ def walk(run: Run) -> None:
         elif a:
             plan.new += a + "\n"
         i += 1
-    gpu(run)
+    _gpu(run)
     by_inst: dict[str, tuple[str, str, str, str]] = {}
     for x in plan.insts:  # single roles are listed once even when their sections are several
         by_inst.setdefault(x[0], x)
     plan.insts = list(by_inst.values())
-    starts(run)
+    _starts(run)
 
 
 def _section_keys(heads: list[str], bodies: list[str]) -> dict[str, set[str]]:
@@ -216,7 +216,7 @@ def _scoped_copies(heads: list[str], bodies: list[str], leads: list[str], scoped
     return out
 
 
-def collect(run: Run, head: str, body: str, inst: str, n: str, h: str, rn: str) -> None:
+def _collect(run: Run, head: str, body: str, inst: str, n: str, h: str, rn: str) -> None:
     """A numbered instance's clone, inbox, environment place and per-turn prompt."""
     r, plan = run.render, run.plan
     v = syntax.hash_value(body, "clone")
@@ -235,7 +235,7 @@ def collect(run: Run, head: str, body: str, inst: str, n: str, h: str, rn: str) 
             plan.prompts.append((inst, h, rn, n, r.value(v, inst, n, h)))
 
 
-def gpu(run: Run) -> None:
+def _gpu(run: Run) -> None:
     """--enable-gpu / --disable-gpu: a `[gpu:PATTERN] mode` line for each of the model's
     roles, the broadest patterns only (gh-* covers gh-fix-*)."""
     if not run.h.gpu:
@@ -259,7 +259,7 @@ def gpu(run: Run) -> None:
             run.plan.new += a
 
 
-def starts(run: Run) -> None:
+def _starts(run: Run) -> None:
     """The first turn of each role's start (`[briefing:...] start = PATH`), from the
     model's start/<role>.md, for a role with an instance; and the one purpose file of a
     role with no numbered instances (`[briefing:name-*]` with its own `file = PATH`), from

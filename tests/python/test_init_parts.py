@@ -186,11 +186,6 @@ def test_a_glob_sections_context_and_asking_keep_role_for_the_launch():
 
 # ---- the checks and the writes ----
 
-class FakeRun:
-    def __init__(self, proj):
-        self.proj = proj
-
-
 @pytest.mark.parametrize("make, kind, rel, said", [
     (lambda p: os.symlink("/", p / ".asb"), "d", ".asb/roles", "--init: .asb is a symbolic link, where --init makes a directory"),
     (lambda p: (p / ".asb").write_text(""), "d", ".asb/roles", "--init: .asb is not a directory, which --init makes there"),
@@ -201,12 +196,12 @@ class FakeRun:
 def test_static_refuses_a_link_or_the_wrong_kind(tmp_path, make, kind, rel, said):
     make(tmp_path)
     with pytest.raises(Refused) as e:
-        checks.static(FakeRun(str(tmp_path)), kind, rel)
+        checks._static(str(tmp_path), kind, rel)
     assert e.value.status == 2 and e.value.messages[0].startswith(said)
 
 
 def test_static_takes_what_is_not_there_yet(tmp_path):
-    checks.static(FakeRun(str(tmp_path)), "f", ".asb/roles/x.md")
+    checks._static(str(tmp_path), "f", ".asb/roles/x.md")
 
 
 def test_a_link_planted_while_init_runs_stops_the_write(tmp_path):
@@ -337,7 +332,7 @@ def test_the_models_listed_are_the_engines_list_in_its_order(tmp_path, loc):
                           stdout=subprocess.PIPE, env=env, check=True).stdout
     code = ("import sys, types; sys.path.insert(0, %r); from agent_sandbox import init\n"
             "run = types.SimpleNamespace(h=types.SimpleNamespace(models_dir=%r))\n"
-            "sys.stdout.buffer.write(init.models(run).encode('utf-8', 'surrogateescape'))" % (ROOT, str(d)))
+            "sys.stdout.buffer.write(init._models(run).encode('utf-8', 'surrogateescape'))" % (ROOT, str(d)))
     got = subprocess.run([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE, env=env, check=True).stdout
     assert got == want.rstrip(b"\n")
     if loc == "C":
@@ -347,7 +342,7 @@ def test_the_models_listed_are_the_engines_list_in_its_order(tmp_path, loc):
 def test_no_models_directory_lists_none(tmp_path):
     from agent_sandbox import init
     run = types.SimpleNamespace(h=types.SimpleNamespace(models_dir=str(tmp_path / "none")))
-    assert init.models(run) == ""
+    assert init._models(run) == ""
 
 
 def test_a_renderer_renders_with_its_own_environment_and_with_env_gives_another():

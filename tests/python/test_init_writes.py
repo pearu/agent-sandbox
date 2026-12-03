@@ -118,7 +118,7 @@ def test_a_backup_is_not_made_through_a_link(hs, monkeypatch, rel, said):
     if rel == ".asb/backup":
         hs.p(rel).mkdir()
     out = {}
-    at_start(monkeypatch, writes, "stale_clone", lambda: out.setdefault("d", planted(hs, rel)))
+    at_start(monkeypatch, writes, "_stale_clone", lambda: out.setdefault("d", planted(hs, rel)))
     st, out_ = hs.init("roles implementer=2")
     assert st == 2
     stopped(out_, said if rel == ".asb/backup" else said)
@@ -128,7 +128,7 @@ def test_a_backup_is_not_made_through_a_link(hs, monkeypatch, rel, said):
 @pytest.mark.parametrize("rel, said", [(".asb/impl", ".asb/impl/1/.git"), (".asb/git", ".asb/git/1")])
 def test_a_clone_is_not_made_through_a_link(hs, monkeypatch, rel, said):
     out = {}
-    at_start(monkeypatch, writes, "clone", lambda: out.setdefault("d", planted(hs, rel)))
+    at_start(monkeypatch, writes, "_clone", lambda: out.setdefault("d", planted(hs, rel)))
     st, out_ = hs.init("roles")
     assert st == 2
     stopped(out_, said)
@@ -195,7 +195,7 @@ def test_a_declared_directory_is_not_made_through_a_link(hs, monkeypatch):
 
 def test_the_environment_made_empty_is_not_made_through_a_link(hs, monkeypatch, tmp_path):
     out = {}
-    at_start(monkeypatch, writes, "shared", lambda: out.setdefault("d", planted(hs, ".asb/envs")))
+    at_start(monkeypatch, writes, "_shared", lambda: out.setdefault("d", planted(hs, ".asb/envs")))
     st, said = hs.init("roles --env .asb/envs/dev")
     assert st == 2
     stopped(said, ".asb/envs/dev")

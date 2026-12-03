@@ -124,8 +124,8 @@ def old_blocks(run: Run) -> None:
     for mt in cands:
         if not os.path.isfile(mt):
             continue
-        pats, blk = template_blocks(core.read_lines(mt))
-        old = ["%s block at line %s" % (hd, q) for q, hd in blocks_in_lines(blk, run.dflines)]
+        pats, blk = _template_blocks(core.read_lines(mt))
+        old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, run.dflines)]
         if old and any(_owns(q, pats) for q in run.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
                 T.basename(T.dirname(mt)), T.and_list(old)))
@@ -137,10 +137,10 @@ def _owns(q: str, pats: Iterable[str]) -> bool:
 
 
 _SCOPE = re.compile(r"^#@%s*scope%s*=" % (T.S, T.S))
-_HEAD = re.compile(r"^\[[^]]+\]")
+_TEMPLATE_HEADER = re.compile(r"^\[[^]]+\]")  # a template's section header, whole
 
 
-def template_blocks(lines: Iterable[str]) -> tuple[list[str], dict[str, list[re.Pattern[str]]]]:
+def _template_blocks(lines: Iterable[str]) -> tuple[list[str], dict[str, list[re.Pattern[str]]]]:
     """(PATTERNS, BLOCK) of a template's LINES, in one pass: its role patterns, and for each
     common header under `#@ scope` its lines as patterns -- the block an old --init wrote
     unsuffixed; BLOCK is empty for a template without `#@ scope`. A `#@shared` line is
@@ -154,7 +154,7 @@ def template_blocks(lines: Iterable[str]) -> tuple[list[str], dict[str, list[re.
         if _SCOPE.match(line):
             on = on or not skip
             continue
-        if m := _HEAD.match(line):
+        if m := _TEMPLATE_HEADER.match(line):
             h = m.group(0)
             if ":" in h:
                 pats.setdefault(re.sub(r"-\{n\}$", "-*", h.split(":", 1)[1][:-1]), None)
@@ -188,7 +188,7 @@ def _uncomment(x: str) -> str:
     return re.sub(r"^(?:[ \t]*#)*", "", x)
 
 
-def blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[str]) -> list[tuple[int, str]]:
+def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[str]) -> list[tuple[int, str]]:
     """(LINE, HEADER) for each section of the file's LINES that is one of BLK's blocks: its
     header's line number. A line is compared as the parser reads it, the file's commented
     out or not."""

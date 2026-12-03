@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from . import Run
 
 
-def lacks(df_lines: list[str], head: str, rendered: str) -> list[str]:
+def _lacks(df_lines: list[str], head: str, rendered: str) -> list[str]:
     """The rendered section's lines that the file's section HEAD lacks: a key whose KEY it
     lacks, or a bare line it lacks verbatim; a line it has commented out is the user's
     choice, and a key's value is never compared (_init_missing)."""
@@ -55,7 +55,7 @@ def missing(run: Run) -> None:
     groups: dict[str, dict[str, None]] = {}  # each header's lines, in the order first found
     for head, rendered in run.plan.chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
-        if miss := [x for x in lacks(df_lines, hd, rendered) if (hd, x) not in run.completion.skip]:
+        if miss := [x for x in _lacks(df_lines, hd, rendered) if (hd, x) not in run.completion.skip]:
             groups.setdefault(hd, {}).update(dict.fromkeys(miss))
     run.nmiss = sum(map(len, groups.values()))
     applies = "".join("    %s --apply %s\n" % (run.invoked, " ".join(map(T.quote, [hd, *ls]))) for hd, ls in groups.items())

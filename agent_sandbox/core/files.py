@@ -272,8 +272,8 @@ def absent(path: StrPath) -> bool:
 
 
 # CHANGE PLANNED (the restructuring of init): os.rename, its OSError caught once by
-# stale_clone to put things back and raised on to the one handler at the entry point; no
-# `mv:` line said here.
+# writes._stale_clone to put things back and raised on to the one handler at the entry
+# point; no `mv:` line said here.
 def mv(src: str, dst: str) -> bool:
     """`mv -T SRC DST`: a rename, said as mv says a failure."""
     try:

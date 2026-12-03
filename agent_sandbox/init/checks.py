@@ -35,14 +35,14 @@ _LINK = "--init: %s is a symbolic link, where --init makes a %s: what --init mak
 _NOT_KIND = "--init: %s is not a %s, which --init makes there: what --init makes under .asb/ stays as it made it. Move it away and run --init again; nothing was written"
 
 
-def static(run: Run, kind: str, rel: str) -> None:
+def _static(proj: str, kind: str, rel: str) -> None:
     """KIND (d, f or a: any) at PROJ/REL is, or can be made, what --init makes there."""
     # REL's components; "/" alone is one, empty: PROJ/ itself, as the port read it
     parts = [""] if rel == "/" else rel.rstrip("/").split("/") if rel.rstrip("/") else []
     for i, sub in enumerate(itertools.accumulate(parts, lambda a, b: a + "/" + b)):
         k = {"f": "file", "a": "any"}.get(kind, "directory") if i == len(parts) - 1 else "directory"
         try:
-            st = os.lstat(run.proj + "/" + sub)
+            st = os.lstat(proj + "/" + sub)
         except (OSError, ValueError):
             return
         if stat.S_ISLNK(st.st_mode):
@@ -51,7 +51,7 @@ def static(run: Run, kind: str, rel: str) -> None:
             raise Refused(2, _NOT_KIND % (sub, k))
 
 
-DECL = re.compile(r"^%s*(\.asb/[^=%s]*)%s*=" % (T.S, T.SPACE, T.S))
+_DECL = re.compile(r"^%s*(\.asb/[^=%s]*)%s*=" % (T.S, T.SPACE, T.S))
 _ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # what a replace of a file bound into a running sandbox does to it, by its bind (DIR, then
 # SELF, then MODE: keeper/binds' fields)
@@ -65,7 +65,7 @@ _REPLACED = {
 }
 
 
-def decls(run: Run) -> list[str]:
+def _decls(run: Run) -> list[str]:
     """The paths the file as written declares under .asb/ (`.asb/X = ...`), each made
     below; a line with `..` among one's components is refused."""
     plan = run.plan
@@ -77,7 +77,7 @@ def decls(run: Run) -> list[str]:
     else:
         base = "".join(x + "\n" for x in run.tpl.pre) or "\n"
     text = base + plan.new + "\n" + "".join(run.completion.completed())
-    ms = [m for x in core.lines(text) if (m := DECL.match(x))]
+    ms = [m for x in core.lines(text) if (m := _DECL.match(x))]
     for m in ms:
         if ".." in m.group(1).split("/"):
             raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % syntax.norm(m.string))
@@ -120,26 +120,26 @@ def paths(run: Run) -> None:
         if "{envdir}" in run.tpl.text:
             for inst, p in plan.prefixes:
                 sk = p.rstrip("/").rsplit("/", 1)[-1]
-                if not tracked(run, sk):
+                if not _tracked(run, sk):
                     continue
                 alts = ("_env", ".env-asb", "_conda-env", "_env2", "_env3")
-                alt = next((a for a in alts if not tracked(run, a)), alts[-1])
+                alt = next((a for a in alts if not _tracked(run, a)), alts[-1])
                 raise Refused(2, "--init: the project tracks %s, where --init makes %s's environment (%s): run --init again with --env-dir OTHER, a name the project does not track (e.g. --env-dir %s); nothing was written" % (sk, inst, p, alt))
     if run.envpath and run.envpath.startswith(proj + "/.asb/") and not os.path.isdir(run.envpath + "/conda-meta"):
         sp.append(("d", run.envpath[len(proj) + 1:]))
     sp += [("f", f) for f in plan.inboxes]
     if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.root / ".asb/coord/COORDINATION.md"):
         sp.append(("f", ".asb/coord/COORDINATION.md"))
-    run.decls = decls(run)
+    run.decls = _decls(run)
     sp += [("d", k) if k.endswith("/") else ("a", k) for k in run.decls]
     # a re-added instance's old clone is moved to a backup, not made anew in place: a path
     # at or under it is checked only for the directories above it
-    run.exroots = readd_roots(run)
-    _static_each(run, sp, run.exroots)
+    run.exroots = _readd_roots(run)
+    _static_each(run.proj, sp, run.exroots)
 
 
-def _static_each(run: Run, sp: list[tuple[str, str]], exroots: list[str]) -> None:
-    """static() over each (KIND, PATH) of SP, in order; a path at or under one of EXROOTS
+def _static_each(proj: str, sp: list[tuple[str, str]], exroots: list[str]) -> None:
+    """_static() over each (KIND, PATH) of SP, in order; a path at or under one of EXROOTS
     (an old clone moved to a backup) checked only for the directories above it."""
     for kind, rel in sp:
         sk = rel.rstrip("/")
@@ -147,10 +147,10 @@ def _static_each(run: Run, sp: list[tuple[str, str]], exroots: list[str]) -> Non
             if sk == f or sk.startswith(f + "/"):
                 kind, rel = "d", os.path.dirname(f)
                 break
-        static(run, kind, rel)
+        _static(proj, kind, rel)
 
 
-def readd_roots(run: Run) -> list[str]:
+def _readd_roots(run: Run) -> list[str]:
     """A re-added instance's old clone: its tree and its git directory, each moved to a
     backup."""
     out = []
@@ -161,7 +161,7 @@ def readd_roots(run: Run) -> list[str]:
     return out
 
 
-def tracked(run: Run, name: str) -> bool:
+def _tracked(run: Run, name: str) -> bool:
     return git.tracked(run.proj, name, run.environ)
 
 
@@ -176,7 +176,7 @@ def running(run: Run) -> None:
     (_as_keeper_policy); project, the project's path and a newline (the keeper's start).
     Whether a keeper runs is the keeper's rule, asked (keeper-live)."""
     proj, sd = run.proj, core.state_dir(run.environ)
-    readds = readd_roots(run)
+    readds = _readd_roots(run)
     # one glob, STATE/*/-*/*/, sorted whole as the shell sorts it
     cands = [sb for sb in (x[:-1] for x in T.collated(glob.glob(glob.escape(sd) + "/*/-*/*/")))
              if not os.path.islink(sb) and _ROLE.fullmatch(os.path.basename(sb))]
@@ -200,13 +200,13 @@ def running(run: Run) -> None:
                 old = " (its mounts could not be recorded at its launch: its declared files taken as bound)"
             else:
                 old = " (started by an older asb, which records no binds: its declared files taken as bound)"
-            recs = [("?", "?", "?", key[8:]) for key in policy_keys(sb) if key.startswith("connect:/") and os.path.isfile(key[8:])]
+            recs = [("?", "?", "?", key[8:]) for key in _policy_keys(sb) if key.startswith("connect:/") and os.path.isfile(key[8:])]
         why = []
         for d, mode, self_, path in recs:
             if not path.startswith(proj + "/") or path == proj + "/.agent-sandbox" or (sb, path) in seen:
                 continue
             seen.add((sb, path))
-            ic = change(run, path[len(proj) + 1:])
+            ic = _change(run, path[len(proj) + 1:])
             pt = path[len(proj) + 1:]
             if ic == "remove":
                 if d in ("rw", "ro", "?"):
@@ -228,7 +228,7 @@ def running(run: Run) -> None:
             if a and (a == path or a.startswith(path + "/")):
                 why.append("%s would be moved from under it (its project; an instance added again, its old clone goes to .asb/backup/)" % r)
                 continue
-            for key in policy_keys(sb):
+            for key in _policy_keys(sb):
                 if key == "connect:" + path or key.startswith("connect:" + path + "/"):
                     why.append("%s would be moved from under it (an instance added again; its old clone goes to .asb/backup/)" % r)
                     break
@@ -248,7 +248,7 @@ def running(run: Run) -> None:
         raise Refused(2)
 
 
-def policy_keys(sb: str) -> list[str]:
+def _policy_keys(sb: str) -> list[str]:
     """The keys of a keeper's policy record (keeper/policy, a `KEY<TAB>VALUE<TAB>WHERE`
     line each, as _as_keeper_policy writes it); none when it cannot be read."""
     try:
@@ -258,7 +258,7 @@ def policy_keys(sb: str) -> list[str]:
     return [x.split("\t", 1)[0] for x in core.lines(text)]
 
 
-def change(run: Run, rel: str) -> str:
+def _change(run: Run, rel: str) -> str:
     """What this run does to the existing file PROJ/REL: replace (a rename over it of
     other text), remove, or "" -- as the writes below do it (_init_change)."""
     proj, plan, pur = run.proj, run.plan, run.purpose
