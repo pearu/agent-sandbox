@@ -10,11 +10,11 @@ import contextlib
 import os
 import re
 import stat
-import subprocess
 import time
 
 from .. import core
 from ..core import Refused, files
+from ..core.external import conda, git
 from . import checks
 from . import text as T
 
@@ -222,16 +222,12 @@ def clone(run, inst, words):
     w.nolink(gd + "/")
     if not os.path.lexists(proj + "/" + tp + "/.git"):
         files.deprecated_mkdir_p(proj + "/" + T.dirname(gd))
-        ok = run.cmd(["git", "-C", proj, "clone", "-q", "--shared", "--separate-git-dir=" + proj + "/" + gd, ".", proj + "/" + tp]).returncode == 0
-        ok = ok and run.cmd(["git", "-C", proj + "/" + tp, "switch", "-q", "-c", br]).returncode == 0
-        if not ok:
+        if not git.clone_shared(proj, proj + "/" + tp, proj + "/" + gd, br, run.environ):
             raise Refused(1, "--init: the clone for %s (%s) failed" % (inst, tp))
         # your git identity, into the clone's own config: inside, ~/.gitconfig is not there
         for k in ("user.name", "user.email"):
-            v = run.cmd(["git", "-C", proj, "config", k], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
-            v = v.decode(core.ENC, core.ERRS).rstrip("\n")
-            if v:
-                run.cmd(["git", "-C", proj + "/" + tp, "config", k, v])
+            if v := git.config_get(proj, k, run.environ):
+                git.config_set(proj + "/" + tp, k, v, run.environ)
         core.msg("cloned for %s: %s on branch %s, its history in %s" % (inst, tp, br, gd))
     prefix = dict(run.plan.prefixes).get(inst, "")
     # checked only where an environment is cloned (--env, not --shared-env)
@@ -251,19 +247,16 @@ def clone(run, inst, words):
     core.msg("cloning conda env '%s' into %s (for %s)" % (env, prefix, inst))
     if run.mode == "sandbox":
         # by its prefix: a name is this project's under the root
-        csrc = run.envpath or env
+        src, sandbox = run.envpath or env, (run.croot, run.mmbin)
         if not run.envpath and "/" not in env:
-            csrc = run.sbprefix
-        if run.cmd([run.mmbin + "/micromamba", "create", "-q", "-y", "-r", run.croot, "--clone", csrc, "-p", proj + "/" + prefix],
-                          stdout=subprocess.DEVNULL).returncode:
-            raise Refused(1, "--init: 'micromamba create --clone %s -p %s' failed (conda base = sandbox, %s)" % (csrc, prefix, run.mode_src))
+            src = run.sbprefix
+        why = " (conda base = sandbox, %s)" % run.mode_src
     else:
         # by the file's prefix when the run took it from there: its name may be read under
         # the sandbox base, and conda resolves a name under its own (#427)
-        src = run.envfile or env
-        if run.cmd([run.environ.get("CONDA_EXE") or "conda", "create", "-q", "-y", "--clone", src, "-p", proj + "/" + prefix],
-                          stdout=subprocess.DEVNULL).returncode:
-            raise Refused(1, "--init: 'conda create --clone %s -p %s' failed" % (src, prefix))
+        src, sandbox, why = run.envfile or env, None, ""
+    if not conda.clone(src, proj + "/" + prefix, run.environ, sandbox):
+        raise Refused(1, "--init: '%s create --clone %s -p %s' failed%s" % (conda.tool(sandbox), src, prefix, why))
 
 
 def index(run):

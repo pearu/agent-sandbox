@@ -168,15 +168,15 @@ def test_a_clones_environment_is_not_made_through_a_link(hs, monkeypatch):
     env = built(hs)
     out = {}
 
-    from agent_sandbox import init as initmod
-    realcmd = initmod.Run.cmd
+    from agent_sandbox.core.external import process
+    realrun = process.run
 
-    def hooked(self, argv, **kw):
-        r = realcmd(self, argv, **kw)
+    def hooked(argv, env, **kw):
+        r = realrun(argv, env, **kw)
         if argv[:1] == ["git"] and "switch" in argv and "d" not in out:
             out["d"] = planted(hs, ".asb/impl/1/.env")
         return r
-    monkeypatch.setattr(initmod.Run, "cmd", hooked)
+    monkeypatch.setattr(process, "run", hooked)
     st, said = hs.init("roles --env dev", env)
     assert st == 2
     stopped(said, ".asb/impl/1/.env")

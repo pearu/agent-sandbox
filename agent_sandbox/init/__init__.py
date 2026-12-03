@@ -18,12 +18,11 @@ a rule a bash module still owns is asked of the engine (core.Engine). go() is th
 
 import os
 import re
-import subprocess
-import sys
 import time
 
 from .. import core
 from ..core import Refused
+from ..core.external import git
 from . import checks, envs, plan, purpose, report, rerun, writes
 from . import text as T
 from .handover import Handover
@@ -59,12 +58,6 @@ class Run:
         section the file has is never written again: compared by its header alone."""
         hd = T.header(line)
         return bool(self.existing and hd and hd in self.existing)
-
-    def cmd(self, argv, **kw):
-        """A process --init runs (git, conda, micromamba), in the run's environment."""
-        sys.stdout.flush()
-        sys.stderr.flush()
-        return subprocess.run(argv, env=self.environ, **kw)
 
     def trusted_now(self):
         """Is the file as it is now the approved one (dotfile's rule, asked)?"""
@@ -159,5 +152,4 @@ def models(run):
 
 
 def git_top(run):
-    p = run.cmd(["git", "-C", run.proj, "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return T.subst(p.stdout.decode(core.ENC, core.ERRS)) if p.returncode == 0 else ""
+    return git.toplevel(run.proj, run.environ)

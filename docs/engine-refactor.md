@@ -161,7 +161,9 @@ ruled to stay a faithful port, with a restructuring of its own to follow): `agen
 `go()` is the run, a call per phase in the engine's old order (the template, the
 environment, the plan of changes, the checks before any write, the writes, the report),
 with the no-link file I/O in `core` (`core/files.py`), which every feature that writes in
-a project will need. The engine keeps the flag parse and its refusals (cli) and hands the
+a project will need, and every external program it runs behind `core/external/` (`git`,
+`conda`, over one runner, `process.run`), each function named for what the code needs, not
+for a tool's flags, so that swapping a tool changes that module only. The engine keeps the flag parse and its refusals (cli) and hands the
 flags over as explicit arguments (`_as_init_py`). **What a bash module still owns, the
 Python asks the engine:** `ENGINE __query INVOKED NAME ARG...` (core.Engine), answered by
 `_as_query` in the engine's core, refused inside a sandbox, in no usage text. Each of its

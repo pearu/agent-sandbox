@@ -11,6 +11,8 @@ import re
 import subprocess
 import sys
 
+from .external import process
+
 ENC = "utf-8"
 ERRS = "surrogateescape"
 
@@ -167,12 +169,10 @@ class Engine:
     def ask(self, name, *args, env=None, quiet=False):
         """(status, fields) of the query NAME with ARGS; ENV adds to the environment; QUIET:
         its messages not said (the engine's `2>/dev/null`)."""
-        sys.stdout.flush()
-        sys.stderr.flush()
         full = dict(self.env if self.env is not None else os.environ)
         full.update(env or {})
         self.asked.append(name)
-        p = subprocess.run([self.path, "__query", self.invoked, name, *args], stdout=subprocess.PIPE, env=full,
-                           stderr=subprocess.DEVNULL if quiet else None)
+        p = process.run([self.path, "__query", self.invoked, name, *args], full, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL if quiet else None)
         fields = p.stdout.decode(ENC, ERRS).split("\0")
         return p.returncode, fields[:-1] if fields[-1] == "" else fields
