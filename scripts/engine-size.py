@@ -16,7 +16,10 @@ The bash engine (default: agent-sandbox) is counted three ways:
   what its rows name). A line no row covers counts as `(unmapped)`.
 
 The Python package (default: agent_sandbox/, when it exists) is counted by module, one
-module per file (a subpackage's files count to the subpackage).
+module per file (a subpackage's files count to the subpackage), each line by its tokens: a
+docstring's (a string statement first in a module, class or function), a comment's alone,
+none (blank), or code's -- the measure of #504's restructuring, code lines with no
+docstring, comment or blank.
 
 Transitional lines, which exist only for the program's transition, are counted apart
 (within the totals, and again on their own). The mark is a comment line
@@ -30,7 +33,7 @@ Transitional lines, which exist only for the program's transition, are counted a
     total    lines code comment blank functions nested transitional
     module   NAME lines code comment blank functions transitional
     function NAME module start end lines header
-    python   MODULE lines code comment blank transitional
+    python   MODULE lines code comment blank transitional docstring
 --state prints, per module, the shared state its lines read and write by dynamic scope:
 agent_sandbox()'s own locals, the dot-file's `_df_*`, the connection maps' `_connect_*`
 and the profile contract's `profile_*` variables. A function's own `local` of a name
@@ -56,9 +59,12 @@ section, and its row in the map at the same place. scripts/check.sh runs it with
 from __future__ import annotations
 
 import argparse
+import ast
+import io
 import os
 import re
 import sys
+import tokenize
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from engine_parse import (  # noqa: E402
@@ -134,6 +140,28 @@ def python_defs(lines: list[str]) -> list[tuple[int, int, int]]:
     return out
 
 
+def python_count(lines: list[str]) -> dict[str, int]:
+    """A Python file's LINES by kind: code, docstring, comment, blank (above)."""
+    src = "".join(x + "\n" for x in lines)
+    doc: set[int] = set()
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            b = node.body[0]
+            if isinstance(b, ast.Expr) and isinstance(b.value, ast.Constant) and isinstance(b.value.value, str):
+                doc.update(range(b.lineno, (b.end_lineno or b.lineno) + 1))
+    code: set[int] = set()
+    comment: set[int] = set()
+    skip = (tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER)
+    for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+        if tok.type not in skip:
+            (comment if tok.type == tokenize.COMMENT else code).update(range(tok.start[0], tok.end[0] + 1))
+    code -= doc
+    comment -= code | doc
+    n = len(lines)
+    return {"lines": n, "code": len(code), "docstring": len(doc), "comment": len(comment),
+            "blank": n - len(code) - len(doc) - len(comment)}
+
+
 def python_package(pkg: str) -> list[tuple[str, dict[str, int], int]]:
     if not os.path.isdir(pkg):
         return []
@@ -148,12 +176,12 @@ def python_package(pkg: str) -> list[tuple[str, dict[str, int], int]]:
             parts = os.path.relpath(path, pkg).split(os.sep)
             module = parts[0] if len(parts) > 1 else os.path.splitext(fn)[0]
             lines = read_lines(path)
-            c = count(lines, range(1, len(lines) + 1))
+            c = python_count(lines)
             try:
                 t = len(transitional_lines(lines, python_defs(lines)))
             except Refused as e:
                 raise Refused(f"{path}: {e}") from None
-            a = acc.setdefault(module, {"lines": 0, "code": 0, "comment": 0, "blank": 0})
+            a = acc.setdefault(module, {"lines": 0, "code": 0, "docstring": 0, "comment": 0, "blank": 0})
             for k in a:
                 a[k] += c[k]
             trans[module] = trans.get(module, 0) + t
@@ -317,7 +345,7 @@ def run(args) -> int:
             for g in [f] + f.nested:
                 tsv("function", g.name, mod(g.start), g.start, g.end, g.lines, g.header)
         for m, c, t in pkg:
-            tsv("python", m, c["lines"], c["code"], c["comment"], c["blank"], t)
+            tsv("python", m, c["lines"], c["code"], c["comment"], c["blank"], t, c["docstring"])
         return 0
 
     print(f"{os.path.relpath(args.engine)}: {total['lines']} lines: {total['code']} code, "
@@ -343,10 +371,10 @@ def run(args) -> int:
     if pkg:
         print()
         print(f"{os.path.relpath(args.package)}/: {sum(c['lines'] for _, c, _ in pkg)} lines")
-        print(f"  {'module':<14} {'lines':>6} {'code':>6} {'comment':>7} {'blank':>5} {'trans':>5}")
+        print(f"  {'module':<14} {'lines':>6} {'code':>6} {'doc':>6} {'comment':>7} {'blank':>5} {'trans':>5}")
         for m, c, t in pkg:
-            print(f"  {m:<14} {c['lines']:>6} {c['code']:>6} {c['comment']:>7} {c['blank']:>5} "
-                  f"{t:>5}")
+            print(f"  {m:<14} {c['lines']:>6} {c['code']:>6} {c['docstring']:>6} {c['comment']:>7} "
+                  f"{c['blank']:>5} {t:>5}")
     if got.problems:
         print(f"\nengine-size: the map has {len(got.problems)} problem(s); --check-map lists them",
               file=sys.stderr)

@@ -1,0 +1,376 @@
+"""The structural counts of init's restructuring (#504, T66), each held at a ceiling: the
+count measured on main 3bb2625, which a part of the restructuring lowers in its own PR
+and which no change may raise. How each is counted is said at its test, so that a
+reviewer counts it the same way.
+
+- the Python reads and writes of .agent-sandbox per run, and the engine queries asked,
+  per kind of run (the harness's runs, instrumented);
+- the sites that read a line of the dot-file as "a header line" (a scan of the code,
+  every candidate classified by hand);
+- the functions that return a sentinel ("", None, a tuple with one) for "none" or
+  "couldn't" (a scan, every candidate listed with what it means);
+- the functions that take `run`, and the uses of `self.run` (a scan)."""
+
+import ast
+import builtins
+import collections
+import os
+import pathlib
+import shutil
+
+import pytest
+
+from conftest import ROOT
+from init_harness import Harness
+
+from agent_sandbox import core
+from agent_sandbox.init import writer
+
+PKG = os.path.join(ROOT, "agent_sandbox")
+
+
+def _modules(*subs):
+    """(PATH relative to the package's parent, its AST) of each module of the package's
+    subpackages SUBS, in order."""
+    for sub in subs:
+        for d, dirs, files in os.walk(os.path.join(PKG, sub)):
+            dirs.sort()
+            for f in sorted(files):
+                if f.endswith(".py"):
+                    p = os.path.join(d, f)
+                    with open(p, encoding="utf-8") as fh:
+                        yield os.path.relpath(p, ROOT), ast.parse(fh.read())
+
+
+def _docstrings(tree):
+    """The ids of TREE's docstring nodes: a scan reads code, not prose."""
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            b = node.body[0]
+            if isinstance(b, ast.Expr) and isinstance(b.value, ast.Constant) and isinstance(b.value.value, str):
+                out.add(id(b.value))
+    return out
+
+
+def _scoped(tree):
+    """(SCOPE, NODE) for every node of TREE, SCOPE its enclosing def's or class's dotted
+    name (`<module>` at the top)."""
+    stack = [("", tree)]
+    while stack:
+        scope, node = stack.pop()
+        for ch in ast.iter_child_nodes(node):
+            s = scope
+            if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                s = scope + "." + ch.name if scope else ch.name
+            yield s or "<module>", ch
+            stack.append((s, ch))
+
+
+# ---- the reads, the writes and the queries, per kind of run ----------------------------
+#
+# Counted on the harness's runs (init_harness: the real engine, a host conda base faked
+# with a built environment `dev` and a conda that makes a clone's environment). A read is
+# an open of the project's .agent-sandbox for reading by the package -- builtins.open
+# with a mode that reads, or os.open without O_WRONLY or O_RDWR -- but those inside the
+# writer's own write (Writer.dotfile, whose checked write opens the file to compare it);
+# the engine's own reads (conda-base, apply, review, trusted) are its queries, counted
+# there. A write is a call of Writer.dotfile. A query is a call of core.Engine.ask, by its
+# name. The last of a kind's steps is counted; the steps before it make the file it reads.
+# `!rm REL` removes a clone's environment, so --env-dir may rename its lines.
+
+KINDS = {
+    # kind: (steps, reads, writes, queries)
+    "first, no env": (["roles"], 2, 1, []),
+    "first, env": (["roles --env dev"], 2, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, env, --conda-base": (["roles --env dev --conda-base host"], 2, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, github, env": (["github --env dev"], 2, 1, ["conda", "prefix", "editable"]),
+    "first, market": (["market"], 2, 1, []),
+    "re-run, no env, nothing new": (["roles", "roles"], 7, 0, []),
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 14, 0, ["conda-base", "conda", "prefix", "editable"]),
+    "re-run, env from the file": (["roles --env dev", "roles"], 9, 0, ["conda-names", "conda-base", "conda", "prefix", "editable"]),
+    "re-run, completion": (["roles", "roles --env dev"], 8, 1, ["conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, completion, --conda-base": (["roles", "roles --env dev --conda-base host"], 9, 1, ["conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, a count adds": (["roles", "roles implementer=2"], 8, 1, []),
+    "re-run, a count removes": (["roles implementer=2", "roles implementer=1"], 9, 1, []),
+    "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 14, 1,
+                                  ["conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 14, 0,
+                                 ["conda-base", "conda", "prefix", "editable"] + ["apply"] * 6 + ["review", "trusted", "trusted"]),
+    "re-run, rename, completion, drop and append": (
+        ["roles implementer=2", "roles --env dev --env-dir _env implementer=1 planner=2"],
+        11, 4, ["conda-base", "conda", "prefix", "editable", "prefix"]),
+}
+
+# each query the package asks, and the rule it calls, which a bash module owns (the engine's
+# _as_query; a new query is added here with its rule)
+QUERIES = {
+    "conda": "_as_conda_mode, _as_conda_root, _as_micromamba_bin, _as_sandbox_env_prefix (net, Stage 5a)",
+    "conda-base": "_as_init_conda_base: _as_dotfile_parse, _as_dotfile_apply_role, _as_conda_mode (dotfile, net)",
+    "conda-names": "_as_conda_base, _as_sandbox_env_prefix (net, Stage 5a)",
+    "prefix": "_as_conda_prefix_ok (net, Stage 5a)",
+    "editable": "_as_env_editable_sources (net, Stage 5a)",
+    "apply": "_as_apply beside the prefix (dotfile, Stage 4)",
+    "review": "_as_trust_review (trust, Stage 4)",
+    "trusted": "_as_dotfile_trusted (dotfile, Stage 4)",
+    "keeper-live": "_as_keeper_live (keeper, stays bash)",
+}
+
+
+def _counted(tmp_path, capfd, monkeypatch, steps):
+    hs = Harness(tmp_path, capfd)
+    (hs.h / "conda/envs/dev/conda-meta").mkdir(parents=True)
+    stub = hs.bin / "conda"
+    stub.write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -p ] && mkdir -p "$2/conda-meta"; shift; done\n')
+    stub.chmod(0o755)
+    env = {"MAMBA_ROOT_PREFIX": str(hs.h / "conda"), "CONDA_EXE": str(stub)}
+    df = str(hs.p(".agent-sandbox"))
+    log = {"reads": 0, "writes": 0, "queries": []}
+    writing = [False]
+    real_open, real_osopen, real_dotfile, real_ask = builtins.open, os.open, writer.Writer.dotfile, core.Engine.ask
+
+    def is_df(p):
+        return isinstance(p, (str, os.PathLike)) and os.fspath(p) == df
+
+    def opened(f, mode="r", *a, **k):
+        if is_df(f) and "r" in mode and not writing[0]:
+            log["reads"] += 1
+        return real_open(f, mode, *a, **k)
+
+    def osopened(p, flags, *a, **k):
+        if is_df(p) and not flags & (os.O_WRONLY | os.O_RDWR) and not writing[0]:
+            log["reads"] += 1
+        return real_osopen(p, flags, *a, **k)
+
+    def dotfile(self, text):
+        log["writes"] += 1
+        writing[0] = True
+        try:
+            return real_dotfile(self, text)
+        finally:
+            writing[0] = False
+
+    def ask(self, name, *a, **k):
+        log["queries"].append(name)
+        return real_ask(self, name, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", opened)
+    monkeypatch.setattr(os, "open", osopened)
+    monkeypatch.setattr(writer.Writer, "dotfile", dotfile)
+    monkeypatch.setattr(core.Engine, "ask", ask)
+    try:
+        for w in steps:
+            if w.startswith("!rm "):
+                shutil.rmtree(hs.p(w[4:]))
+                continue
+            log.update(reads=0, writes=0, queries=[])
+            st, said = hs.init(w.replace("@PATH", str(hs.h / "conda/envs/dev")), env)
+            assert st == 0, said
+    finally:
+        hs.stop()
+    return log
+
+
+@pytest.mark.parametrize("kind", list(KINDS))
+def test_the_dot_files_reads_writes_and_queries_per_run_stay_at_their_ceilings(tmp_path, capfd, monkeypatch, kind):
+    steps, reads, writes, queries = KINDS[kind]
+    log = _counted(tmp_path, capfd, monkeypatch, steps)
+    assert log["reads"] <= reads, "%s: %d reads of .agent-sandbox, the ceiling %d" % (kind, log["reads"], reads)
+    assert log["writes"] <= writes, "%s: %d writes of .agent-sandbox, the ceiling %d" % (kind, log["writes"], writes)
+    assert not set(log["queries"]) - set(QUERIES), "a query with no bash-owned rule named in QUERIES"
+    over = collections.Counter(log["queries"]) - collections.Counter(queries)
+    assert not over, "%s: queries over the ceiling: %s" % (kind, dict(over))
+
+
+# ---- the notions of "a header line" ---------------------------------------------------
+#
+# A candidate is, in core/ and init/ (docstrings not read): a string constant with `\[` in
+# it (a pattern that matches a bracket); a call `X.startswith(C)` with C, or one of C's
+# items, a string beginning with `[`; a comparison with the constant "[". Each candidate,
+# by its module, its scope and its source text, is classified here by what it reads:
+#   dotfile   a line of the project's .agent-sandbox, as a header;
+#   template  a line or header of a model's template;
+#   rendered  a header or text the run rendered (not read from the file);
+#   derived   a header a dot-file reader already found (its name, its suffix);
+#   glob      bash's glob patterns (core/text.py), no header at all.
+# The count is the scopes with a dotfile candidate: each is a place with its own notion of
+# a header line. A candidate not classified fails the test: classify it, and if it reads
+# the dot-file, it is a notion over the ceiling.
+
+HEADER_SITES = {
+    ("agent_sandbox/core/syntax.py", "header", "x[:1] == '['"): "dotfile",
+    ("agent_sandbox/core/syntax.py", "role_of", "h.startswith('[')"): "template",
+    ("agent_sandbox/core/syntax.py", "section_lines", "x.startswith('[')"): "dotfile",
+    ("agent_sandbox/core/syntax.py", "connect_rw", "^\\[connect:%s\\]"): "dotfile",
+    ("agent_sandbox/core/syntax.py", "connect_rw", "x.startswith('[')"): "dotfile",
+    ("agent_sandbox/core/syntax.py", "conda_section", "x.startswith('[')"): "dotfile",
+    ("agent_sandbox/core/text.py", "<module>", "\\[\\. \\]?+ [^]]*? \\.\\] | \\\\. | [^]]"): "glob",
+    ("agent_sandbox/core/text.py", "<module>", "\n    (?P<star> \\* [*?]*+ ) (?P<dead> \\\\ \\Z )? | (?P<one> \\? ) | \\\\ (?P<esc> . )\n  | \\[ (?P<neg> [!^]?+ ) (?P<body> \\]?+ (?:\n        \\[: [^]]*? :\\] | \\[= [^]]*? =\\] | (?:"): "glob",
+    ("agent_sandbox/core/text.py", "<module>", "\n    \\[: (?P<cls> [^]]*? ) :\\] | \\[= (?P<eq> [^]]*? ) =\\]\n  | (?P<lo> \\A\\] | "): "glob",
+    ("agent_sandbox/core/text.py", "_char", "t.startswith('[.')"): "glob",
+    ("agent_sandbox/init/envs.py", "<module>", "\\[([^]]*)\\]"): "dotfile",  # _SECTION_NAME, from_file's
+    ("agent_sandbox/init/envs.py", "_env_dir_lines", "^\\[[a-z-]+:([a-z][a-z0-9-]*)-\\{n\\}\\]"): "template",
+    ("agent_sandbox/init/envs.py", "_env_dir_lines", "line.startswith('[')"): "template",
+    ("agent_sandbox/init/envs.py", "_conda_instances", "h.startswith('[conda:')"): "template",
+    ("agent_sandbox/init/envs.py", "_conda_instances", "^%s*\\[%s*conda%s*:%s*(%s-[0-9][0-9]*)%s*\\]"): "dotfile",
+    ("agent_sandbox/init/envs.py", "record_base", "x.startswith('[')"): "template",
+    ("agent_sandbox/init/envs.py", "record_base", "x.startswith(('[conda]', '[conda:'))"): "template",
+    ("agent_sandbox/init/plan.py", "walk", "heads[k].startswith('[serve:')"): "template",
+    ("agent_sandbox/init/plan.py", "walk", "heads[i].startswith('[briefing:')"): "template",
+    ("agent_sandbox/init/plan.py", "walk", "heads[i].startswith('[serve:')"): "template",
+    ("agent_sandbox/init/plan.py", "_collect", "head.startswith('[conda:')"): "template",
+    ("agent_sandbox/init/plan.py", "_collect", "head.startswith('[serve:')"): "template",
+    ("agent_sandbox/init/plan.py", "_starts", "head.startswith('[briefing:')"): "template",
+    ("agent_sandbox/init/plan.py", "_starts", "^\\[briefing:([a-z][a-z0-9-]*)-\\*\\]"): "template",
+    ("agent_sandbox/init/render.py", "Renderer.section", "^\\[.*:.*[*?]"): "template",
+    ("agent_sandbox/init/render.py", "Renderer._environment", "h.startswith('[conda:')"): "template",
+    ("agent_sandbox/init/report.py", "_lacks", "x.startswith('[')"): "rendered",
+    ("agent_sandbox/init/rerun.py", "read_file", "^\\[[^]:]*:([^]]*)\\]$"): "derived",
+    ("agent_sandbox/init/rerun.py", "instances", "\\[[a-z-]*:%s-([1-9][0-9]{0,5})\\]"): "derived",
+    ("agent_sandbox/init/rerun.py", "<module>", "^\\[[^]]+\\]"): "template",  # _TEMPLATE_HEADER
+    ("agent_sandbox/init/rerun.py", "_bhdr", "x[0] == '['"): "dotfile",
+    ("agent_sandbox/init/rerun.py", "Completion.pairs", "hdr.startswith(('[conda]', '[conda:'))"): "template",
+    ("agent_sandbox/init/rerun.py", "Completion.plan", "^(# )?(\\[[^]]*\\])"): "dotfile",
+    ("agent_sandbox/init/rerun.py", "Completion.write", "^(# )?(\\[[^]]*\\])"): "dotfile",
+    ("agent_sandbox/init/rerun.py", "Completion.report", "^# \\[conda|ENVPATH"): "dotfile",
+    ("agent_sandbox/init/template.py", "Template._sections", "^\\[[^]]+\\]"): "template",
+    ("agent_sandbox/init/writes.py", "_write_sections", "^(\\[[^]]*\\])"): "rendered",
+    ("agent_sandbox/init/writes.py", "_shared", "^\\[[a-z-]+:%s\\]"): "dotfile",
+    ("agent_sandbox/init/writes.py", "_base_heads", "hd.startswith('[conda')"): "rendered",
+}
+HEADER_NOTIONS = 11  # 3bb2625
+
+
+def _header_candidates():
+    out = []
+    for rel, tree in _modules("core", "init"):
+        docs = _docstrings(tree)
+        for scope, node in _scoped(tree):
+            text = None
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and "\\[" in node.value and id(node) not in docs:
+                text = node.value
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "startswith" and node.args:
+                a = node.args[0]
+                vals = [a] if isinstance(a, ast.Constant) else list(getattr(a, "elts", []))
+                if any(isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value.startswith("[") for v in vals):
+                    text = ast.unparse(node)
+            elif isinstance(node, ast.Compare) and any(isinstance(c, ast.Constant) and c.value == "[" for c in node.comparators):
+                text = ast.unparse(node)
+            if text is not None:
+                out.append((rel, scope, text))
+    return out
+
+
+def test_the_notions_of_a_dot_file_header_line_stay_at_their_ceiling():
+    found = _header_candidates()
+    unclassified = [x for x in found if x not in HEADER_SITES]
+    assert not unclassified, "classify these in HEADER_SITES: %r" % unclassified
+    notions = sorted({(rel, scope) for rel, scope, text in found if HEADER_SITES[rel, scope, text] == "dotfile"})
+    assert len(notions) <= HEADER_NOTIONS, notions
+
+
+# ---- the sentinel returns ---------------------------------------------------------------
+#
+# A candidate is a function of core/ or init/ whose return annotation names None (but
+# `-> None`), or which returns "", None or a tuple with one of them -- itself, or as a
+# branch of a conditional expression -- from its own body (a nested def's are its own).
+# Each one is listed here with what the sentinel stands for: "couldn't" (a failure the
+# caller must tell from a value) or "none" (an answer: no header, no such line). The
+# restructuring leaves no "couldn't" one, or names each one left with its reason; the
+# ceiling is the candidates' number, and a new candidate fails until it is listed.
+
+SENTINELS = {
+    ("agent_sandbox/core/__init__.py", "deprecated_sha256_file"): "couldn't: '' for a file that cannot be read",
+    ("agent_sandbox/core/files.py", "first_link"): "none: no component is a link",
+    ("agent_sandbox/core/files.py", "deprecated_read_checked"): "couldn't: None for a link and for every failure",
+    ("agent_sandbox/core/syntax.py", "header"): "none: not a header",
+    ("agent_sandbox/core/syntax.py", "key"): "none: no key",
+    ("agent_sandbox/core/syntax.py", "role_of"): "none: (None, None) for a common section",
+    ("agent_sandbox/core/syntax.py", "mark_model"): "none: not a mark",
+    ("agent_sandbox/core/syntax.py", "hash_value"): "none: no such line",
+    ("agent_sandbox/core/syntax.py", "key_value"): "none: no such line",
+    ("agent_sandbox/core/syntax.py", "first_value"): "none: '' for no such line, or an empty value",
+    ("agent_sandbox/core/syntax.py", "conda_section"): "none: no base line",
+    ("agent_sandbox/core/text.py", "_char"): "none: not a bracket's character",
+    ("agent_sandbox/core/external/git.py", "toplevel"): "couldn't: '' for not in a repository, and for git failing",
+    ("agent_sandbox/init/__init__.py", "_models"): "couldn't: '' for a models' directory that cannot be listed",
+    ("agent_sandbox/init/checks.py", "_change"): "none: no change to refuse",
+    ("agent_sandbox/init/envs.py", "_first"): "none: no pattern matches",
+    ("agent_sandbox/init/envs.py", "conda_base"): "none: ('', []) for no environment or no file",
+    ("agent_sandbox/init/purpose.py", "recorded"): "none: '' for no record",
+    ("agent_sandbox/init/purpose.py", "sums_lines"): "couldn't: None for init.sums that cannot be read",
+    ("agent_sandbox/init/render.py", "line2"): "none: '' for a line rendered to nothing",
+    ("agent_sandbox/init/rerun.py", "_bhdr"): "none: not a header",
+    ("agent_sandbox/init/rerun.py", "_line_kinds"): "none: a line with no mark (a list of str | None)",
+}
+
+
+def _own_returns(fn):
+    stack, out = list(fn.body), []
+    while stack:
+        n = stack.pop()
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        if isinstance(n, ast.Return):
+            out.append(n.value)
+        stack.extend(ast.iter_child_nodes(n))
+    return out
+
+
+def _sentinel(v):
+    if isinstance(v, ast.IfExp):
+        return _sentinel(v.body) or _sentinel(v.orelse)
+    if isinstance(v, ast.Constant):
+        return v.value in ("", None)
+    if isinstance(v, ast.Tuple):
+        return any(isinstance(e, ast.Constant) and e.value in ("", None) for e in v.elts)
+    return False
+
+
+def _sentinel_candidates():
+    out = []
+    for rel, tree in _modules("core", "init"):
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            ann = ast.unparse(node.returns) if node.returns else ""
+            named = "None" in ann and ann != "None"
+            if named or any(v is not None and _sentinel(v) for v in _own_returns(node)):
+                out.append((rel, node.name))
+    return out
+
+
+def test_the_functions_that_return_a_sentinel_stay_at_their_ceiling():
+    found = _sentinel_candidates()
+    unlisted = [x for x in found if x not in SENTINELS]
+    assert not unlisted, "list these in SENTINELS, with what the sentinel stands for: %r" % unlisted
+    assert len(found) <= len(SENTINELS)
+
+
+# ---- the functions that take `run` -----------------------------------------------------
+#
+# A function or method of init/ with a parameter named `run`; and every `self.run`
+# (an attribute `run` of the name `self`), read or written.
+
+RUN_TAKERS = 36  # 3bb2625
+SELF_RUN = 28  # 3bb2625
+
+
+def test_the_functions_taking_run_and_the_uses_of_self_run_stay_at_their_ceilings():
+    takers, uses = [], 0
+    for rel, tree in _modules("init"):
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if "run" in [a.arg for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs]:
+                    takers.append("%s:%s" % (rel, node.name))
+            elif isinstance(node, ast.Attribute) and node.attr == "run" and isinstance(node.value, ast.Name) and node.value.id == "self":
+                uses += 1
+    assert len(takers) <= RUN_TAKERS, takers
+    assert uses <= SELF_RUN
+
+
+def test_the_structural_scans_read_the_package_they_count():
+    # the scans read files; a moved package would count nothing and pass
+    assert pathlib.Path(PKG, "init", "__init__.py").is_file()
+    assert len(_header_candidates()) == len(HEADER_SITES)
+    assert len(_sentinel_candidates()) == len(SENTINELS)
