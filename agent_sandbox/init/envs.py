@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, StrPath, files, syntax, text as T
+from .writer import in_project
 
 if TYPE_CHECKING:
     import pathlib
@@ -115,7 +116,7 @@ def _env_name(run: Run, p: str, cands: list[str]) -> str:
     real path; a name under the host's conda base or agent-sandbox's conda root, each
     name's prefix asked of the engine once for all."""
     names = [c for c in cands if "/" not in c]
-    st, f = run.engine.ask("conda-names", run.proj, *names)
+    st, f = run.engine.ask("conda-names", str(run.proj), *names)
     hb, under = ("", {}) if st != 0 or not f else (f[0], dict(zip(names, f[1:])))
     for c in cands:
         if "/" in c:
@@ -251,7 +252,7 @@ def env_dirs(run: Run) -> None:
         if not h.envdir_set or edn[en] == envdir:
             continue
         for q in edall[en]:
-            if _built(run.root / q):
+            if _built(in_project(run.proj, q)):
                 raise Refused(2, "--init: --env-dir %s: %s's environment is built at %s, a name .agent-sandbox has for it, and --init never moves an environment -- run it without --env-dir (each clone keeps its name), or move that environment and its lines yourself first" % (envdir, en, q))
         r.envdir_of[en] = envdir
         run.edren.append(en)
@@ -388,7 +389,7 @@ def conda(run: Run) -> None:
     base; agent-sandbox's conda root, its micromamba's directory, and the name's prefix
     under the root."""
     name = run.env if run.env and "/" not in run.env else ""
-    st, f = run.engine.ask("conda", run.icb_base, name, run.proj, env=run.query_env)
+    st, f = run.engine.ask("conda", run.icb_base, name, str(run.proj), env=run.query_env)
     if st != 0 or len(f) < 6:
         raise Refused(1)
     run.mode, run.mode_src, run.hbase, run.croot, run.mmbin, run.sbprefix = f[:6]
@@ -458,6 +459,6 @@ def prefix(run: Run) -> None:
     # {editable} (#268): the sources of its editable installs outside this project
     run.render.editable = []
     if _built(run.envpath):
-        proj = run.proj
+        proj = str(run.proj)
         _, sources = run.engine.ask("editable", run.envpath or "")  # none: "", as the engine was asked
-        run.render.editable = [s for s in sources if s and s != proj and not s.startswith((proj + "/", (run.envpath or "") + "/"))]
+        run.render.editable = [s for s in sources if s and s != proj and not s.startswith((os.path.join(proj, ""), (run.envpath or "") + "/"))]

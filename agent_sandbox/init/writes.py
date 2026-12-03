@@ -9,6 +9,7 @@ the review (T57). Every write goes through run.writer (no link followed)."""
 from __future__ import annotations
 
 import os
+import pathlib
 import re
 import time
 from collections.abc import Mapping
@@ -17,10 +18,9 @@ from typing import TYPE_CHECKING
 from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.external import conda, git
+from .writer import in_project
 
 if TYPE_CHECKING:
-    import pathlib
-
     from . import Clock, Run
     from .plan import Plan
     from .writer import Writer
@@ -31,7 +31,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> None:
     # an instance new to the file over anything of an old clone: backed up, every time
     for inst, words in p.clones:
         tpath, gdir, _ = syntax.clone_words(words)
-        if inst in run.readd and any(os.path.lexists(proj + "/" + x.rstrip("/")) for x in (tpath, gdir)):
+        if inst in run.readd and any(os.path.lexists(in_project(proj, x.rstrip("/"))) for x in (tpath, gdir)):
             _stale_clone(run, inst, tpath, gdir, clock)
     if run.edren:
         assert run.edrentext is not None  # env_dirs sets it whenever it renames
@@ -59,19 +59,19 @@ def write(run: Run, clock: Clock = time.gmtime) -> None:
     # the purpose files are
     for rel in pur.order2:
         pur.write(rel, pur.targets[rel])
-        f = proj + "/" + rel
+        f = in_project(proj, rel)
         if rel.startswith(".asb/bin/") and not os.path.islink(f) and os.path.isfile(f) and not os.access(f, os.X_OK):
             os.chmod(f, 0o755)
     _index(run)
     _removed(run)
-    if files.absent(run.root / ".asb/.gitignore"):
+    if files.absent(run.proj / ".asb/.gitignore"):
         w.put(".asb/.gitignore", "*\n")
         core.msg("wrote .asb/.gitignore (.asb/ is never committed)")
     _shared(run)
     if run.envpath and not os.path.isdir(run.envpath + "/conda-meta"):
         a = "empty"
-        if run.envpath.startswith(proj + "/.asb/"):
-            w.nolink(run.envpath[len(proj) + 1:])
+        if run.envpath.startswith(str(proj / ".asb") + "/"):
+            w.nolink(str(pathlib.PurePath(run.envpath).relative_to(proj)))
         if not os.path.isdir(run.envpath):
             files.deprecated_mkdir_p(run.envpath)
             a = "created empty"
@@ -96,7 +96,7 @@ def _write_sections(w: Writer, df: pathlib.Path, existing: list[str], model: str
         core.msg(".agent-sandbox already has every section for these roles; nothing added to it")
 
 
-def _make_declared(w: Writer, proj: str, decls: list[str], inboxes: list[str]) -> None:
+def _make_declared(w: Writer, proj: pathlib.Path, decls: list[str], inboxes: list[str]) -> None:
     """Every path the written file declares under .asb/ (DECLS), and every role's inbox,
     made where it is missing."""
     # every path the written file declares under .asb/ must exist: a missing read-only or
@@ -104,11 +104,11 @@ def _make_declared(w: Writer, proj: str, decls: list[str], inboxes: list[str]) -
     for k in decls:
         if k.endswith("/"):
             w.mkdir(k)
-        elif files.absent(proj + "/" + k):
+        elif files.absent(in_project(proj, k)):
             w.put(k, "")
     # a role's inbox (#274): an empty file for its watcher to wait on, never a declaration
     for f in inboxes:
-        if files.absent(proj + "/" + f):
+        if files.absent(in_project(proj, f)):
             w.put(f, "")
 
 
@@ -132,25 +132,25 @@ def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> Non
     w.nolink(T.dirname(tp))
     w.nolink(T.dirname(gd))
     b = _backup_dir(w, proj, inst, clock)
-    moved_tree = os.path.lexists(proj + "/" + tp)
-    if moved_tree and not files.mv(proj + "/" + tp, proj + "/" + b + "/tree"):
-        files.rmdir_quiet(proj + "/" + b)
+    moved_tree = os.path.lexists(in_project(proj, tp))
+    if moved_tree and not files.mv(str(in_project(proj, tp)), str(proj / b / "tree")):
+        files.rmdir_quiet(str(proj / b))
         raise Refused(1, "--init: moving %s's old clone %s to %s/tree failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, tp, b))
-    moved_git = os.path.lexists(proj + "/" + gd)
-    if moved_git and not files.mv(proj + "/" + gd, proj + "/" + b + "/git"):
+    moved_git = os.path.lexists(in_project(proj, gd))
+    if moved_git and not files.mv(str(in_project(proj, gd)), str(proj / b / "git")):
         # put the tree back where it was: the run changes nothing
-        if moved_tree and not files.mv(proj + "/" + b + "/tree", proj + "/" + tp):
+        if moved_tree and not files.mv(str(proj / b / "tree"), str(in_project(proj, tp))):
             raise Refused(1, "--init: moving %s's old history %s to %s/git failed, and its tree could not be put back: it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (inst, gd, b, b))
-        files.rmdir_quiet(proj + "/" + b)
+        files.rmdir_quiet(str(proj / b))
         raise Refused(1, "--init: moving %s's old history %s to %s/git failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, gd, b))
     _say_moved(w, proj, inst, b, gd, moved_tree, moved_git)
 
 
-def _backup_dir(w: Writer, proj: str, inst: str, clock: Clock) -> str:
+def _backup_dir(w: Writer, proj: pathlib.Path, inst: str, clock: Clock) -> str:
     """A new backup directory for INST's old clone, .asb/backup/INST-TIME[-N], made; its
     path in the project. Refused (1) when none can be made."""
     w.nolink(".asb/backup/")
-    files.deprecated_mkdir_p(proj + "/.asb/backup")
+    files.deprecated_mkdir_p(str(proj / ".asb/backup"))
     ts = time.strftime("%Y%m%dT%H%M%SZ", clock())
     b, s = ".asb/backup/%s-%s" % (inst, ts), 1
     # CHANGE PLANNED (the restructuring of init): only FileExistsError tries the next name;
@@ -158,7 +158,7 @@ def _backup_dir(w: Writer, proj: str, inst: str, clock: Clock) -> str:
     # entry point, in place of the "names taken, or it is not writable" refusal below
     while True:
         try:
-            os.mkdir(proj + "/" + b)
+            os.mkdir(proj / b)
             break
         except OSError:
             w.nolink(".asb/backup/")
@@ -169,12 +169,12 @@ def _backup_dir(w: Writer, proj: str, inst: str, clock: Clock) -> str:
     return b
 
 
-def _say_moved(w: Writer, proj: str, inst: str, b: str, gd: str, moved_tree: bool, moved_git: bool) -> None:
+def _say_moved(w: Writer, proj: pathlib.Path, inst: str, b: str, gd: str, moved_tree: bool, moved_git: bool) -> None:
     """What was moved to the backup B, said: the tree, the history, or what a role left at
     their places; the tree's .git written anew to point at the moved history (GD: where
     it was) when it is a file --init wrote."""
     note = ""
-    bt, bg = proj + "/" + b + "/tree", proj + "/" + b + "/git"
+    bt, bg = str(proj / b / "tree"), str(proj / b / "git")
 
     def said(path: str, name: str, plain: str) -> tuple[str, bool]:
         """What was moved to PATH, said as it is: a plain tree or history, or what a role
@@ -216,16 +216,16 @@ def _clone(run: Run, inst: str, words: str) -> None:
     # checked only where an environment is cloned (--env, not --shared-env)
     if env and prefix and not run.shared:
         w.nolink(prefix)
-    if not (env and prefix and not os.path.exists(proj + "/" + prefix)):
+    if not (env and prefix and not os.path.exists(in_project(proj, prefix))):
         return
     if run.envpath and not os.path.isdir(run.envpath + "/conda-meta"):
         core.msg("--init: no environment for %s yet: %s is not built, so there is nothing to clone into %s; once %s --role %s claude has built it, run --init again and it clones it" % (
             inst, env, prefix, run.invoked, run.tpl.setup))
         run.nbuilt.append(inst)
         return
-    if os.path.islink(proj + "/" + prefix):
+    if os.path.islink(in_project(proj, prefix)):
         return
-    if run.engine.ask("prefix", proj + "/" + prefix, "--init: %s's environment" % inst)[0] != 0:
+    if run.engine.ask("prefix", str(in_project(proj, prefix)), "--init: %s's environment" % inst)[0] != 0:
         raise Refused(1)
     core.msg("cloning conda env '%s' into %s (for %s)" % (env, prefix, inst))
     sandbox: tuple[str, str] | None
@@ -239,11 +239,11 @@ def _clone(run: Run, inst: str, words: str) -> None:
         # by the file's prefix when the run took it from there: its name may be read under
         # the sandbox base, and conda resolves a name under its own (#427)
         src, sandbox, why = run.envfile or env, None, ""
-    if not conda.clone(src, proj + "/" + prefix, run.environ, sandbox):
+    if not conda.clone(src, str(in_project(proj, prefix)), run.environ, sandbox):
         raise Refused(1, "--init: '%s create --clone %s -p %s' failed%s" % (conda.tool(sandbox), src, prefix, why))
 
 
-def _clone_tree(w: Writer, proj: str, inst: str, words: str, environ: Mapping[str, str]) -> None:
+def _clone_tree(w: Writer, proj: pathlib.Path, inst: str, words: str, environ: Mapping[str, str]) -> None:
     """INST's clone of the project, by its `#@ clone = TREE GITDIR BRANCH` WORDS, where it
     has none yet: a shared clone, its history apart, on its branch, with your git identity
     in its own config."""
@@ -251,14 +251,14 @@ def _clone_tree(w: Writer, proj: str, inst: str, words: str, environ: Mapping[st
     tp, gd = tpath.rstrip("/"), gdir.rstrip("/")
     w.nolink(tp + "/.git")
     w.nolink(gd + "/")
-    if not os.path.lexists(proj + "/" + tp + "/.git"):
-        files.deprecated_mkdir_p(proj + "/" + T.dirname(gd))
-        if not git.clone_shared(proj, proj + "/" + tp, proj + "/" + gd, br, environ):
+    if not os.path.lexists(in_project(proj, tp) / ".git"):
+        files.deprecated_mkdir_p(str(in_project(proj, T.dirname(gd))))
+        if not git.clone_shared(str(proj), str(in_project(proj, tp)), str(in_project(proj, gd)), br, environ):
             raise Refused(1, "--init: the clone for %s (%s) failed" % (inst, tp))
         # your git identity, into the clone's own config: inside, ~/.gitconfig is not there
         for k in ("user.name", "user.email"):
-            if v := git.config_get(proj, k, environ):
-                git.config_set(proj + "/" + tp, k, v, environ)
+            if v := git.config_get(str(proj), k, environ):
+                git.config_set(str(in_project(proj, tp)), k, v, environ)
         core.msg("cloned for %s: %s on branch %s, its history in %s" % (inst, tp, br, gd))
 
 
@@ -266,7 +266,7 @@ def _index(run: Run) -> None:
     """The coord index: a row per instance, added for the ones it does not list yet; a
     model without one has none."""
     w, p = run.writer, run.plan
-    idx, model = run.root / ".asb/coord/COORDINATION.md", run.mroot / "coord/COORDINATION.md"
+    idx, model = run.proj / ".asb/coord/COORDINATION.md", run.mroot / "coord/COORDINATION.md"
     model_idx = os.path.isfile(model)
     have = None  # the index's rows: none, for no index or an empty one
     if os.path.isfile(idx) and os.path.getsize(idx) > 0:
@@ -301,7 +301,7 @@ def _removed(run: Run) -> None:
     w, proj, p = run.writer, run.proj, run.plan
     if not p.rminsts:
         return
-    idx = run.root / ".asb/coord/COORDINATION.md"
+    idx = run.proj / ".asb/coord/COORDINATION.md"
     if os.path.isfile(idx) and os.path.getsize(idx) > 0:
         w.nolink(".asb/coord/COORDINATION.md")
         a = core.read_text(idx)
@@ -312,7 +312,7 @@ def _removed(run: Run) -> None:
             core.msg("removed from .asb/coord/COORDINATION.md: " + " ".join(x[1] for x in p.rminsts))
     dfl = core.read_lines(run.df)
     # what is left, but a path another role still declares
-    left = "".join(" " + f for f in p.rmleft if os.path.lexists(proj + "/" + f)
+    left = "".join(" " + f for f in p.rmleft if os.path.lexists(in_project(proj, f))
                    and not any(re.match(r"^%s*%s%s*=" % (T.S, re.escape(f), T.S), x) for x in dfl))
     core.msg("--init: removed %s%s" % (", ".join(x[0] for x in p.rminsts),
                                        "; left as they are, theirs and never removed by --init:" + left if left else ""))
@@ -330,7 +330,7 @@ def _shared(run: Run) -> None:
         dfl = core.read_lines(run.df)
         osecs = " ".join(m.group(0) for m in (re.match(r"^\[[a-z-]+:%s\]" % re.escape(osetup), x) for x in dfl) if m)
         if osecs:
-            purpose = " and its purpose file .asb/roles/%s.md" % osetup if os.path.exists("%s/.asb/roles/%s.md" % (run.proj, osetup)) else ""
+            purpose = " and its purpose file .asb/roles/%s.md" % osetup if os.path.exists(run.proj / (".asb/roles/%s.md" % osetup)) else ""
             core.msg("--init: .agent-sandbox has the setup role %s: a shared environment, built by the project that owns it, needs no setup role here. --init leaves it; to remove it, delete its sections from .agent-sandbox (%s)%s, then %s --trust; %s --role %s --delete claude removes its stores, if it was ever launched" % (
                 osetup, osecs, purpose, run.invoked, run.invoked, osetup))
             run.setup_left = osetup
@@ -357,13 +357,13 @@ def _base(run: Run) -> None:
             if value == run.cbrec:
                 core.msg("already in %s: base = %s" % (hd, run.cbrec))
             continue
-        st = run.engine.ask("apply", run.proj, hd, "base = " + run.cbrec)[0]
+        st = run.engine.ask("apply", str(run.proj), hd, "base = " + run.cbrec)[0]
         if st:
             raise Refused(st)
         added = True
     if added:
         run.cbrev = True
-        st = run.engine.ask("review", run.proj)[0]
+        st = run.engine.ask("review", str(run.proj))[0]
         if st:
             raise Refused(st)
         if not run.trusted_now():

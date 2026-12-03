@@ -50,8 +50,7 @@ class Run:
     h: Handover
     environ: dict[str, str]
     cwd: str
-    proj: str  # the project's path, as messages show it
-    root: pathlib.Path
+    proj: pathlib.Path  # the project: str() of it where its text is shown or handed on
     home: str
     model: str
     invoked: str
@@ -115,14 +114,14 @@ class Run:
 
     def __init__(self, h: Handover, environ: dict[str, str], cwd: str) -> None:
         self.h, self.environ = h, environ
-        self.cwd = self.proj = cwd
-        self.root = pathlib.Path(cwd)  # the project, a path (proj: its text, as messages show it)
+        self.cwd = cwd
+        self.proj = pathlib.Path(cwd)
         self.home = environ.get("HOME", "")
         self.model, self.invoked = h.model, h.invoked
         self.env, self.envfile, self.shared = h.env or None, "", h.shared  # None: no environment
         self.engine = core.Engine(h.engine, h.invoked, environ)
         self.query_env = {}
-        self.df = self.root / ".agent-sandbox"
+        self.df = self.proj / ".agent-sandbox"
         self.writer = Writer(self.proj, environ)
         self.mode = self.mode_src = self.hbase = self.croot = self.mmbin = self.sbprefix = ""
         self.cbrec, self.envpath = "", None
@@ -141,7 +140,7 @@ class Run:
 
     def trusted_now(self) -> bool:
         """Is the file as it is now the approved one (dotfile's rule, asked)?"""
-        return self.engine.ask("trusted", self.proj)[0] == 0
+        return self.engine.ask("trusted", str(self.proj))[0] == 0
 
     # The phases of the run, in go()'s order: each reads what the ones before it set.
 
@@ -166,14 +165,14 @@ class Run:
 
     def _template(self) -> None:
         """The template, read and checked against the project, and its renderer."""
-        h, proj = self.h, self.proj
+        h, proj = self.h, str(self.proj)
         self.project = T.basename(proj)
         self.tpl = tpl = Template(h.model, self.tpl_path, self.shared)
         self.render = Renderer(self.project, self.home)
         self.render.env = self.env
         # A model that clones the project needs it to be a git repository, at its top; one
         # that does not runs in any directory, a repository's subdirectory included.
-        top = git.toplevel(self.proj, self.environ)
+        top = git.toplevel(proj, self.environ)
         if top != proj and re.search(r"^#@ clone", tpl.text, re.M):
             if top:
                 raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))

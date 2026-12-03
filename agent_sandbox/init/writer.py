@@ -4,36 +4,44 @@ since, which stops the run there (2), said in --init's words."""
 
 from __future__ import annotations
 
+import pathlib
 from collections.abc import Mapping
 
 from ..core import Refused, files
 
 
+def in_project(proj: pathlib.Path, rel: str) -> pathlib.Path:
+    """PROJ/REL, a path a model or the file names, kept in the project when REL is
+    absolute, as the bash's "$proj/$rel" kept it (PROJ//ABS): `proj / rel` alone would be
+    REL itself. (A `..` in REL is prior state: the restructuring refuses it.)"""
+    return proj / rel.lstrip("/")
+
+
 class Writer:
-    proj: str
+    proj: pathlib.Path
     environ: Mapping[str, str]
     wrote: bool  # .agent-sandbox, or a file the review reads, changed
 
-    def __init__(self, proj: str, environ: Mapping[str, str]) -> None:
+    def __init__(self, proj: pathlib.Path, environ: Mapping[str, str]) -> None:
         self.proj, self.environ = proj, environ
         self.wrote = False
 
     def nolink(self, rel: str) -> None:
         """No component of PROJ/REL is a symbolic link; else said, 2 (_init_nolink)."""
-        link = files.first_link(self.proj, rel)
+        link = files.first_link(str(self.proj), rel)
         if link is not None:
             raise Refused(2, "--init: %s became a symbolic link while --init ran: stopped before writing %s; remove the link and run --init again" % (
                 link, rel.rstrip("/") or rel))
 
     def mkdir(self, rel: str) -> None:
         self.nolink(rel)
-        files.deprecated_mkdir_p(self.proj + "/" + rel)
+        files.deprecated_mkdir_p(str(in_project(self.proj, rel)))
 
     def put(self, rel: str, data: str) -> None:
         self.nolink(rel)
-        files.put(self.proj + "/" + rel, data)
+        files.put(str(in_project(self.proj, rel)), data)
 
     def dotfile(self, text: str) -> None:
         """.agent-sandbox's new text (_as_dotfile_write)."""
-        files.deprecated_write_checked(self.proj + "/.agent-sandbox", text, self.environ)
+        files.deprecated_write_checked(str(self.proj / ".agent-sandbox"), text, self.environ)
         self.wrote = True

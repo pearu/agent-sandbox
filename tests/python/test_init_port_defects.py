@@ -65,7 +65,7 @@ def test_init_sums_record_found_replaced_and_dropped_by_awks_fields(hs):
     sums = hs.p(".asb/init.sums")
     sums.parent.mkdir(parents=True)
     sums.write_bytes("h1  bin/a\xa0b\nh2  c\rh3  d\n".encode())
-    pur = purpose.Purpose(type("R", (), {"proj": str(hs.proj), "root": hs.proj})())
+    pur = purpose.Purpose(type("R", (), {"proj": hs.proj})())
     assert pur.recorded("bin/a\xa0b") == "h1"
     assert pur.recorded("d") == ""  # a lone CR is no line end: `c\rh3` is one field
     lns = pur.sums_lines()
@@ -301,7 +301,7 @@ def test_unwrite_with_its_model_source_missing_says_seds_error_ends_at_1_and_kee
     (proj / ".asb/roles/dev-2.md").write_bytes(text)
     sums = "%s  .asb/roles/dev-2.md\n" % hashlib.sha256(text).hexdigest()
     (proj / ".asb/init.sums").write_text(sums)
-    run = types.SimpleNamespace(proj=str(proj), writer=Writer(str(proj), {}), render=Renderer("p", "/h"),
+    run = types.SimpleNamespace(proj=proj, writer=Writer(proj, {}), render=Renderer("p", "/h"),
                                 tpl=types.SimpleNamespace(keep="own", drop="shared"))
     src = str(tmp_path / "model/roles/dev.md")
     f = types.SimpleNamespace(src=src, rel=".asb/roles/dev-2.md", inst="dev-2", n="2", handle="", addenda="")

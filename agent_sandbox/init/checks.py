@@ -24,6 +24,7 @@ from .. import core
 from ..core import Refused, syntax, text as T
 from ..core.external import git
 from . import purpose
+from .writer import in_project
 
 if TYPE_CHECKING:
     from . import Run
@@ -35,14 +36,14 @@ _LINK = "--init: %s is a symbolic link, where --init makes a %s: what --init mak
 _NOT_KIND = "--init: %s is not a %s, which --init makes there: what --init makes under .asb/ stays as it made it. Move it away and run --init again; nothing was written"
 
 
-def _static(proj: str, kind: str, rel: str) -> None:
+def _static(proj: pathlib.Path, kind: str, rel: str) -> None:
     """KIND (d, f or a: any) at PROJ/REL is, or can be made, what --init makes there."""
-    # REL's components; "/" alone is one, empty: PROJ/ itself, as the port read it
+    # REL's components; "/" alone is one, empty: the project itself, never followed if a link
     parts = [""] if rel == "/" else rel.rstrip("/").split("/") if rel.rstrip("/") else []
     for i, sub in enumerate(itertools.accumulate(parts, lambda a, b: a + "/" + b)):
         k = {"f": "file", "a": "any"}.get(kind, "directory") if i == len(parts) - 1 else "directory"
         try:
-            st = os.lstat(proj + "/" + sub)
+            st = os.lstat(in_project(proj, sub))
         except (OSError, ValueError):
             return
         if stat.S_ISLNK(st.st_mode):
@@ -125,10 +126,10 @@ def paths(run: Run) -> None:
                 alts = ("_env", ".env-asb", "_conda-env", "_env2", "_env3")
                 alt = next((a for a in alts if not _tracked(run, a)), alts[-1])
                 raise Refused(2, "--init: the project tracks %s, where --init makes %s's environment (%s): run --init again with --env-dir OTHER, a name the project does not track (e.g. --env-dir %s); nothing was written" % (sk, inst, p, alt))
-    if run.envpath and run.envpath.startswith(proj + "/.asb/") and not os.path.isdir(run.envpath + "/conda-meta"):
-        sp.append(("d", run.envpath[len(proj) + 1:]))
+    if run.envpath and run.envpath.startswith(str(proj / ".asb") + "/") and not os.path.isdir(run.envpath + "/conda-meta"):
+        sp.append(("d", str(pathlib.PurePath(run.envpath).relative_to(proj))))
     sp += [("f", f) for f in plan.inboxes]
-    if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.root / ".asb/coord/COORDINATION.md"):
+    if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.proj / ".asb/coord/COORDINATION.md"):
         sp.append(("f", ".asb/coord/COORDINATION.md"))
     run.decls = _decls(run)
     sp += [("d", k) if k.endswith("/") else ("a", k) for k in run.decls]
@@ -138,7 +139,7 @@ def paths(run: Run) -> None:
     _static_each(run.proj, sp, run.exroots)
 
 
-def _static_each(proj: str, sp: list[tuple[str, str]], exroots: list[str]) -> None:
+def _static_each(proj: pathlib.Path, sp: list[tuple[str, str]], exroots: list[str]) -> None:
     """_static() over each (KIND, PATH) of SP, in order; a path at or under one of EXROOTS
     (an old clone moved to a backup) checked only for the directories above it."""
     for kind, rel in sp:
@@ -162,7 +163,7 @@ def _readd_roots(run: Run) -> list[str]:
 
 
 def _tracked(run: Run, name: str) -> bool:
-    return git.tracked(run.proj, name, run.environ)
+    return git.tracked(str(run.proj), name, run.environ)
 
 
 def running(run: Run) -> None:
@@ -176,6 +177,7 @@ def running(run: Run) -> None:
     (_as_keeper_policy); project, the project's path and a newline (the keeper's start).
     Whether a keeper runs is the keeper's rule, asked (keeper-live)."""
     proj, sd = run.proj, core.state_dir(run.environ)
+    under = os.path.join(str(proj), "")  # a path in the project starts so: "/" for the root
     readds = _readd_roots(run)
     # one glob, STATE/*/-*/*/, sorted whole as the shell sorts it
     cands = [sb for sb in (x[:-1] for x in T.collated(glob.glob(glob.escape(sd) + "/*/-*/*/")))
@@ -203,11 +205,11 @@ def running(run: Run) -> None:
             recs = [("?", "?", "?", key[8:]) for key in _policy_keys(sb) if key.startswith("connect:/") and os.path.isfile(key[8:])]
         why = []
         for d, mode, self_, path in recs:
-            if not path.startswith(proj + "/") or path == proj + "/.agent-sandbox" or (sb, path) in seen:
+            if not path.startswith(under) or path == str(proj / ".agent-sandbox") or (sb, path) in seen:
                 continue
             seen.add((sb, path))
-            ic = _change(run, path[len(proj) + 1:])
-            pt = path[len(proj) + 1:]
+            ic = _change(run, path[len(under):])
+            pt = path[len(under):]
             if ic == "remove":
                 if d in ("rw", "ro", "?"):
                     why.append("%s would disappear for it" % pt)
@@ -222,7 +224,7 @@ def running(run: Run) -> None:
         if os.path.isfile(pathlib.Path(sb, "project")):
             a = core.read_text(pathlib.Path(sb, "project")).removesuffix("\n")
         for r in readds:
-            path = proj + "/" + r
+            path = str(in_project(proj, r))
             if not os.path.lexists(path):
                 continue
             if a and (a == path or a.startswith(path + "/")):
@@ -235,7 +237,7 @@ def running(run: Run) -> None:
         if not why:
             continue
         who, cmd = "role '%s'" % role, "%s --role %s --shutdown %s" % (run.invoked, role, prof)
-        if slug != core.path_slug(proj, run.environ):
+        if slug != core.path_slug(str(proj), run.environ):
             if a:
                 who += " of the project " + core.deprecated_shell_quote(a, run.environ)
                 cmd = "cd %s && %s" % (core.deprecated_shell_quote(a, run.environ), cmd)
@@ -262,7 +264,7 @@ def _change(run: Run, rel: str) -> str:
     """What this run does to the existing file PROJ/REL: replace (a rename over it of
     other text), remove, or "" -- as the writes below do it (_init_change)."""
     proj, plan, pur = run.proj, run.plan, run.purpose
-    p = proj + "/" + rel
+    p = in_project(proj, rel)
     if not os.path.isfile(p) or os.path.islink(p):
         return ""
     pur.collect()

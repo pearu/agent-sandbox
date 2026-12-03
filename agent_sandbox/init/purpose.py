@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from .. import core
 from ..core import files, text as T
 from . import template
+from .writer import in_project
 
 if TYPE_CHECKING:
     from . import Run
@@ -75,7 +76,7 @@ class Purpose:
     def recorded(self, rel: str) -> str:
         """The hash .asb/init.sums records for REL (its last line naming it), or ""."""
         try:
-            lns = core.read_lines(self.run.root / ".asb/init.sums")
+            lns = core.read_lines(self.run.proj / ".asb/init.sums")
         except OSError:
             return ""
         # awk '$2 == p { s = $1 } END { print s }'
@@ -119,14 +120,14 @@ class Purpose:
         copy); and the model's text's hash (_init_fate)."""
         t, proj = self.targets[rel], self.run.proj
         s = self.sum(t)
-        if not os.path.exists(proj + "/" + rel):
+        if not os.path.exists(in_project(proj, rel)):
             return "new", s
-        cur, rec = core.deprecated_sha256_file(proj + "/" + rel), self.recorded(rel)
+        cur, rec = core.deprecated_sha256_file(in_project(proj, rel)), self.recorded(rel)
         if cur == s:
             return "same", s
         if rec and cur == rec:
             return "update", s
-        if t.addenda and not any(os.path.isfile("%s/%s/%s.addendum.md" % (proj, os.path.dirname(rel), a)) for a in t.addenda.split()):
+        if t.addenda and not any(os.path.isfile(in_project(proj, os.path.dirname(rel)) / (a + ".addendum.md")) for a in t.addenda.split()):
             return "keptmig", s
         return "kept", s
 
@@ -153,7 +154,7 @@ class Purpose:
             return
         if t.addenda:
             w.nolink(mig)
-            files.rm(proj + "/" + mig, fatal=False)
+            files.rm(str(in_project(proj, mig)), fatal=False)
         w.nolink(".asb/init.sums")
         # its record replaced where it is, else appended: a record that did not change
         # leaves the file's text as it was, and put() then writes nothing (#389)
@@ -161,14 +162,14 @@ class Purpose:
 
     def sums_lines(self) -> list[str] | None:
         try:
-            return core.read_lines(self.run.root / ".asb/init.sums")
+            return core.read_lines(self.run.proj / ".asb/init.sums")
         except FileNotFoundError:
             return None
 
     def gone(self, f: RmFile) -> bool:
         """Does unwrite() remove the file F (an RmFile)? One --init wrote and nobody
         changed since: its record in .asb/init.sums, or the model's text now (_init_gone)."""
-        path = self.run.proj + "/" + f.rel
+        path = in_project(self.run.proj, f.rel)
         if not os.path.isfile(path) or os.path.islink(path):
             return False
         cur = core.deprecated_sha256_file(path)
@@ -181,22 +182,22 @@ class Purpose:
         (_init_unpurpose)."""
         w, proj = self.run.writer, self.run.proj
         w.nolink(f.rel)
-        if not os.path.isfile(proj + "/" + f.rel):
+        if not os.path.isfile(in_project(proj, f.rel)):
             return
         # the model's text rendered first, as the engine's sed did, whatever the record says
         s = self.sum(_Target(f.src, f.inst, f.n, f.handle))
-        cur, rec = core.deprecated_sha256_file(proj + "/" + f.rel), self.recorded(f.rel)
+        cur, rec = core.deprecated_sha256_file(in_project(proj, f.rel)), self.recorded(f.rel)
         if cur != s and cur != rec:
             core.msg("kept %s: changed since --init wrote it, and %s is removed, so no role reads it now -- yours to remove (an instance added again later has it kept, as a changed purpose file is)" % (f.rel, f.inst))
             return
-        files.rm(proj + "/" + f.rel)
+        files.rm(str(in_project(proj, f.rel)))
         w.wrote = True
         core.msg("removed " + f.rel)
         if f.addenda:
             mig = ".asb/migrate/" + os.path.basename(f.rel)
             w.nolink(mig)
-            if os.path.lexists(proj + "/" + mig):
-                files.rm(proj + "/" + mig, fatal=False)
+            if os.path.lexists(in_project(proj, mig)):
+                files.rm(str(in_project(proj, mig)), fatal=False)
         lns = self.sums_lines()
         if lns is None:
             return
