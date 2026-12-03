@@ -40,10 +40,11 @@ def main(argv):
     # `init ARGS...`: --init, handed over by the engine (_as_init_py); its words are its own
     if argv[:1] == ["init"]:
         import importlib
+        import os
 
         verb = importlib.import_module(_package().__name__ + ".init").main
         try:
-            return verb(argv[1:])
+            return verb(argv[1:], environ=os.environ, cwd=os.getcwd())  # the process's, chosen here
         except KeyboardInterrupt:
             _interrupted()
     if argv != ["self-check"]:

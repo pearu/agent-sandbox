@@ -173,14 +173,14 @@ class Engine:
     stdin is inherited, so a question that asks the user (the review) asks on this
     terminal."""
 
-    def __init__(self, path, invoked, env=None):
+    def __init__(self, path, invoked, env):
         self.path, self.invoked, self.env = path, invoked, env
         self.asked = []
 
     def ask(self, name, *args, env=None, quiet=False):
         """(status, fields) of the query NAME with ARGS; ENV adds to the environment; QUIET:
         its messages not said (the engine's `2>/dev/null`)."""
-        full = dict(self.env if self.env is not None else os.environ)
+        full = dict(self.env)
         full.update(env or {})
         self.asked.append(name)
         p = process.run([self.path, "__query", self.invoked, name, *args], full, stdout=subprocess.PIPE,

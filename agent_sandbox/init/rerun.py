@@ -231,6 +231,8 @@ class Completion:
         run, r = self.run, self.run.render
         if not run.env:
             return
+        # as written without an environment; and with a probe for where the prefix goes
+        none, probe = r.with_env(None, None), r.with_env(r.env, "@@ENVPATH@@")
         conda = hdr.startswith(("[conda]", "[conda:"))
         ls = [hdr] + body.removesuffix("\n").split("\n")
         sec = r.header(hdr, inst, n, h).split("]", 1)[0] + "]"
@@ -243,13 +245,13 @@ class Completion:
                 continue
             rs = ""
             if idx == 0:
-                r0 = r.header(hdr, inst, n, h, env="", envpath="")
+                r0 = none.header(hdr, inst, n, h)
                 r1 = r.header(hdr, inst, n, h)
             else:
-                r0 = r.line2(hdr, line, inst, n, h, env="", envpath="")
+                r0 = none.line2(hdr, line, inst, n, h)
                 r1 = r.line2(hdr, line, inst, n, h)
                 if run.envpath and "{envpath}" in line:
-                    rs = r.line2(hdr, line, inst, n, h, envpath="@@ENVPATH@@")
+                    rs = probe.line2(hdr, line, inst, n, h)
             if r0 == r1:
                 continue
             k = (sec, r0)

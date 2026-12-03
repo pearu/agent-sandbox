@@ -284,9 +284,9 @@ def _first(pats, line):
 
 
 def _built(path):
-    """Is a conda environment built at PATH (a str or a Path; "" is none: /conda-meta, as
-    the engine's `[[ -d "$envpath/conda-meta" ]]` read it)?"""
-    return os.path.isdir(f"{path}/conda-meta")
+    """Is a conda environment built at PATH (a str or a Path)? None, no environment, reads
+    /conda-meta, as the engine's `[[ -d "$envpath/conda-meta" ]]` read an empty one."""
+    return os.path.isdir(f"{path or ''}/conda-meta")
 
 
 def conda_base(run):
@@ -376,7 +376,7 @@ def prefix(run):
     the one recorded, one too long for conda, and an environment that is not there (but a
     setup role's, made empty below)."""
     env = run.env
-    run.envpath, run.base = "", "/"
+    run.envpath, run.base = None, "/"
     if env and "{envpath}" in run.tpl.text:
         if "/" in env:
             run.envpath = T.realpath_s(run.cwd, env)
@@ -410,5 +410,5 @@ def prefix(run):
     run.render.editable = []
     if _built(run.envpath):
         proj = run.proj
-        _, sources = run.engine.ask("editable", run.envpath)
-        run.render.editable = [s for s in sources if s and s != proj and not s.startswith((proj + "/", run.envpath + "/"))]
+        _, sources = run.engine.ask("editable", run.envpath or "")  # none: "", as the engine was asked
+        run.render.editable = [s for s in sources if s and s != proj and not s.startswith((proj + "/", (run.envpath or "") + "/"))]
