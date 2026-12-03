@@ -22,10 +22,9 @@ import re
 import time
 
 from .. import core
-from ..core import Refused
+from ..core import Refused, syntax, text as T
 from ..core.external import git
 from . import checks, envs, plan, purpose, report, rerun, writes
-from . import text as T
 from .handover import Handover
 from .render import Renderer
 from .template import Template
@@ -58,7 +57,7 @@ class Run:
     def has(self, line):
         """Has the file the section LINE heads, active or commented out (_init_has)? A
         section the file has is never written again: compared by its header alone."""
-        hd = T.header(line)
+        hd = syntax.header(line)
         return bool(self.existing and hd and hd in self.existing)
 
     def trusted_now(self):

@@ -16,10 +16,12 @@ write. So:
 A failure is said as the engine says it (its own words, or the tool's: mkdir, mv,
 mktemp, in the C locale's quoting) and raised as core.Refused(1)."""
 
+import contextlib
 import errno
 import itertools
 import os
 import secrets
+import stat
 import string
 
 from . import ERRS, ENC, Refused, deprecated_shell_quote, msg, say
@@ -50,10 +52,20 @@ def first_link(root, rel):
 
 
 # DEPRECATED (the user's ruling, T65): the restructuring of init replaces each use of this
+
+
 # with `os.makedirs(path, exist_ok=True)` and lets the standard exception (OSError)
+
+
 # propagate to one handler at the entry point, not a coreutils-style message per call;
+
+
 # its tests then expect that exception, and no `mkdir:` line. Until then it says mkdir's
+
+
 # message, as the engine's `mkdir -p` did, and the output stays the engine's.
+
+
 def deprecated_mkdir_p(path):
     try:
         os.makedirs(path, exist_ok=True)
@@ -119,11 +131,23 @@ def _mv_says(t, path, e):
 
 
 # DEPRECATED (the user's ruling, T65): the restructuring of init opens F once with
+
+
 # O_RDONLY | O_NOFOLLOW | O_NONBLOCK and checks S_ISREG on the descriptor (a FIFO or a
+
+
 # device refused there, never waited on), with no lstat to compare; None then means a link
+
+
 # (ELOOP) only, and any other failure raises OSError to the one handler at the entry point,
+
+
 # so the callers' "became a symbolic link" is true whenever it is said. Until then None
+
+
 # stands for every failure, as the engine's _as_dotfile_read returned 1.
+
+
 def deprecated_read_checked(f):
     """F's text, read through a descriptor shown to be F itself; None when F is a link
     or became one between the check and the open (its target is never read)."""
@@ -146,12 +170,26 @@ def deprecated_read_checked(f):
 
 
 # DEPRECATED (the user's ruling, T65): the restructuring of init lets one
+
+
 # open(F, O_WRONLY | O_NOFOLLOW | O_NONBLOCK) decide: ENOENT or ELOOP, a new file beside F
+
+
 # renamed into place; else F written in place after S_ISREG on that descriptor -- with no
+
+
 # os.access, no reopen through /proc, no lstat to compare, and _in_place's own checks gone
+
+
 # with it. A failure raises the standard exception to the one handler at the entry point,
+
+
 # in place of the mktemp:, mv: and cat: lines; the messages and their tests change with it.
+
+
 # Until then it says what the engine's _as_dotfile_write said.
+
+
 def deprecated_write_checked(f, text, environ=os.environ):
     """F's new text; on failure said, Refused(1). An existing regular file is written in
     place through a descriptor shown to be F (a reader at that moment may see the new
@@ -259,3 +297,69 @@ def _mount_point(f):
     while not os.path.ismount(p):
         p = os.path.dirname(p)
     return p
+
+
+def absent(path):
+    """Is there nothing at PATH, or a link (what --init writes anew there)?"""
+    return os.path.islink(path) or not os.path.exists(path)
+
+
+# CHANGE PLANNED (the restructuring of init): os.rename, its OSError caught once by
+
+
+# stale_clone to put things back and raised on to the one handler at the entry point; no
+
+
+# `mv:` line said here.
+
+
+def mv(src, dst):
+    """`mv -T SRC DST`: a rename, said as mv says a failure."""
+    try:
+        os.rename(src, dst)
+        return True
+    except OSError as e:
+        say("mv: cannot move '%s' to '%s': %s\n" % (src, dst, os.strerror(e.errno)))
+        return False
+
+
+def rmdir_quiet(path):
+    with contextlib.suppress(OSError):
+        os.rmdir(path)
+
+
+def kind(path):
+    """A few words for what is at PATH, never following a link (_init_kind)."""
+    try:
+        m = os.lstat(path).st_mode
+    except OSError:
+        return "neither a file nor a directory"
+    if stat.S_ISLNK(m):
+        return "a symbolic link (moved as it is; what it points to is untouched)"
+    if stat.S_ISFIFO(m):
+        return "a FIFO"
+    if stat.S_ISDIR(m):
+        return "a directory"
+    if stat.S_ISREG(m):
+        return "a file"
+    return "neither a file nor a directory"
+
+
+# CHANGE PLANNED (the restructuring of init): `pathlib.Path(path).unlink(missing_ok=True)`,
+
+
+# any other OSError to the one handler at the entry point; no `rm:` line said here.
+
+
+def rm(path, fatal=True):
+    """`rm -f PATH`, said as rm says a failure; FATAL: the run stops there (the engine's
+    `rm -f ... || return 1`), else it goes on (a migration copy's, whose `rm -f` the engine
+    did not check)."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        say("rm: cannot remove '%s': %s\n" % (path, os.strerror(e.errno)))
+        if fatal:
+            raise Refused(1)

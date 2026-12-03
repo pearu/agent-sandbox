@@ -5,43 +5,38 @@ import os
 import re
 
 from .. import core
-from . import text as T
+from ..core import syntax, text as T
 
 
 def lacks(df_lines, head, rendered):
     """The rendered section's lines that the file's section HEAD lacks: a key whose KEY it
     lacks, or a bare line it lacks verbatim; a line it has commented out is the user's
     choice, and a key's value is never compared (_init_missing)."""
-    want = T.header(head)
+    want = syntax.header(head)
     have, keys, cur = set(), set(), ""
     for x in df_lines:
-        if h := T.header(x):
+        if h := syntax.header(x):
             cur = h
             continue
         if cur != want:
             continue
-        y = T.norm(x.lstrip(T.SPACE + "#"))
+        y = syntax.norm(x.lstrip(T.SPACE + "#"))
         if y:
             have.add(y)
-            keys.add(T.key(y))
+            keys.add(syntax.key(y))
     it = iter(rendered.split("\n"))
     for x in it:  # the lines after the header, the first `[` line
         if x.startswith("["):
             break
     out = []
     for x in it:
-        y = T.norm(x)
+        y = syntax.norm(x)
         if not y:
             continue
-        k = T.key(y)
+        k = syntax.key(y)
         if (k and k not in keys) or (not k and y not in have):
             out.append(y)
     return out
-
-
-def quote(word):
-    """WORD quoted for a shell, '...' (_init_q)."""
-    return "'" + word.replace("'", "'\\''") + "'"
 
 
 def missing(run):
@@ -57,7 +52,7 @@ def missing(run):
         if miss := [x for x in lacks(df_lines, hd, rendered) if (hd, x) not in run.completion.skip]:
             groups.setdefault(hd, {}).update(dict.fromkeys(miss))
     run.nmiss = sum(map(len, groups.values()))
-    applies = "".join("    %s --apply %s\n" % (run.invoked, " ".join(map(quote, [hd, *ls]))) for hd, ls in groups.items())
+    applies = "".join("    %s --apply %s\n" % (run.invoked, " ".join(map(T.quote, [hd, *ls]))) for hd, ls in groups.items())
     if run.nmiss:
         core.say("\n")
         n = run.nmiss

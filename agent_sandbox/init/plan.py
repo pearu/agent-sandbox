@@ -12,11 +12,8 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from . import text as T
+from ..core import syntax, text as T
 from .rerun import RmFile
-
-
-_HS = "[ \t\v\f\r]"  # [[:space:]] within one line
 
 
 @dataclass
@@ -66,16 +63,16 @@ def walk(run):
     # each section name's keys ("[conda:supervisor" -> {"prefix", ...}), for the copies
     own = {}
     for hq, bq in zip(heads, bodies):
-        own.setdefault(hq.partition("]")[0], set()).update(map(T.key, bq.split("\n")))
+        own.setdefault(hq.partition("]")[0], set()).update(map(syntax.key, bq.split("\n")))
     i = 0
     while i < len(heads):
-        rn, rk = T.role_of(heads[i])
+        rn, rk = syntax.role_of(heads[i])
         # The scoped common block: its run of unsuffixed sections, per role pattern, each
         # line as the template has it; the comments before them with the first pattern's.
         # A key the role's own section of the same header sets is left out of the copy.
         if not rn and tpl.scope_at >= 0 and i >= tpl.scope_at:
             j = i
-            while j + 1 < len(heads) and not T.role_of(heads[j + 1])[0]:
+            while j + 1 < len(heads) and not syntax.role_of(heads[j + 1])[0]:
                 j += 1
             first = True
             for pt in run.scoped:
@@ -89,7 +86,7 @@ def walk(run):
                     keys = own.get(sec + ":" + pt, ())
                     body = ""
                     for line in bodies[k].removesuffix("\n").split("\n"):
-                        key = T.key(line)
+                        key = syntax.key(line)
                         if not key or key not in keys:
                             body += line + "\n"
                     if not re.search(r"^%s*[^#%s]" % (T.S, T.SPACE), body, re.M):
@@ -111,7 +108,7 @@ def walk(run):
             continue
         if rk == "multi":
             j = i
-            while j + 1 < len(heads) and T.role_of(heads[j + 1]) == (rn, "multi"):
+            while j + 1 < len(heads) and syntax.role_of(heads[j + 1]) == (rn, "multi"):
                 j += 1
             for n in run.insts_of[rn]:
                 inst, h, ns = _names(rn, n)
@@ -134,10 +131,10 @@ def walk(run):
                 for k in range(i, j + 1):
                     lead = leads[k] if n == 1 else ""
                     run.drop.add(r.kept(heads[k], bodies[k], inst, ns, h, lead), lead)
-                    v = hash_value(bodies[k], "inbox")
+                    v = syntax.hash_value(bodies[k], "inbox")
                     if v is not None:
                         plan.rmleft.append(r.value(v, inst, ns, h))
-                    v = key_value(bodies[k], "prompt")
+                    v = syntax.key_value(bodies[k], "prompt")
                     if heads[k].startswith("[serve:") and os.path.isfile("%s/serve/%s.md" % (run.mdir, rn)) and v is not None:
                         plan.rmfiles.append(RmFile("%s/serve/%s.md" % (run.mdir, rn), r.value(v, inst, ns, h), inst, ns, h))
                 if os.path.isfile("%s/roles/%s.md" % (run.mdir, rn)):
@@ -154,7 +151,7 @@ def walk(run):
                 # names go, as a first --init with 0 writes neither
                 if rn in run.rezero:
                     run.drop.add(r.kept(heads[i], bodies[i], rn, "", "", leads[i]), leads[i])
-                    v = first_value(bodies[i], "start")
+                    v = syntax.first_value(bodies[i], "start")
                     if heads[i].startswith("[briefing:") and v and os.path.isfile("%s/start/%s.md" % (run.mdir, rn)):
                         plan.rmfiles.append(RmFile("%s/start/%s.md" % (run.mdir, rn), r.value(v, rn), rn))
                 i += 1
@@ -162,11 +159,11 @@ def walk(run):
             h = rn if rn == tpl.setup else rn[0].upper()  # the setup role: called by its name
             if rk == "single":
                 plan.insts.append((rn, h, rn, ""))
-            v = hash_value(bodies[i], "inbox")
+            v = syntax.hash_value(bodies[i], "inbox")
             if v is not None:
                 plan.inboxes.append(r.value(v, rn, "", h))
             if heads[i].startswith("[serve:"):
-                v = key_value(bodies[i], "prompt")
+                v = syntax.key_value(bodies[i], "prompt")
                 if v is not None:
                     plan.prompts.append((rn, h, rn, "", r.value(v, rn, "", h)))
             args = (rn, "", h)
@@ -198,36 +195,20 @@ def walk(run):
 def collect(run, head, body, inst, n, h, rn):
     """A numbered instance's clone, inbox, environment place and per-turn prompt."""
     r, plan = run.render, run.plan
-    v = hash_value(body, "clone")
+    v = syntax.hash_value(body, "clone")
     if v is not None:
         plan.clones.append((inst, r.value(v, inst, n, h)))
-    v = hash_value(body, "inbox")
+    v = syntax.hash_value(body, "inbox")
     if v is not None:
         plan.inboxes.append(r.value(v, inst, n, h))
     if head.startswith("[conda:"):
-        v = key_value(body, "prefix")
+        v = syntax.key_value(body, "prefix")
         if v is not None:
             plan.prefixes.append((inst, r.value(v, inst, n, h)))
     if head.startswith("[serve:"):
-        v = key_value(body, "prompt")
+        v = syntax.key_value(body, "prompt")
         if v is not None:
             plan.prompts.append((inst, h, rn, n, r.value(v, inst, n, h)))
-
-
-# CHANGE PLANNED (the restructuring of init): hash_value, key_value and first_value become
-# one line-bound reader, value(body, name, hashed=False): no reader crosses a line (today
-# `#@ inbox =` then a newline reads the next line), a value may be indented and ends at a
-# blank, and an empty `NAME =` is absent in every one. No shipped model reads otherwise.
-def hash_value(body, name):
-    """BODY's first `#@ NAME = VALUE` line's VALUE, or None."""
-    m = re.search(r"^#@%s*%s%s*=%s*(.*)" % (T.S, name, T.S, T.S), body, re.M)
-    return m.group(1) if m else None
-
-
-def key_value(body, name):
-    """BODY's first `NAME = VALUE` line's VALUE (a word, at the line's start), or None."""
-    m = re.search(r"^%s%s*=%s*([^%s#]+)" % (name, T.S, T.S, T.SPACE), body, re.M)
-    return m.group(1) if m else None
 
 
 def gpu(run):
@@ -237,7 +218,7 @@ def gpu(run):
         return
     pats = []
     for head in run.tpl.heads:
-        rn, rk = T.role_of(head)
+        rn, rk = syntax.role_of(head)
         if not rn or rn == "default":
             continue
         pt = rn if rk == "single" else rn + "-*"
@@ -254,12 +235,6 @@ def gpu(run):
             run.plan.new += a
 
 
-def first_value(body, name):
-    """`sed -n 's/^[[:space:]]*NAME[[:space:]]*=[[:space:]]*\\([^ #]*\\).*/\\1/p' | head -1`."""
-    m = re.search(r"^%s*%s%s*=%s*([^ #\n]*)" % (_HS, name, _HS, _HS), body, re.M)
-    return m.group(1) if m else ""
-
-
 def starts(run):
     """The first turn of each role's start (`[briefing:...] start = PATH`), from the
     model's start/<role>.md, for a role with an instance; and the one purpose file of a
@@ -269,10 +244,10 @@ def starts(run):
     for head, body in zip(tpl.heads, tpl.bodies):
         if not head.startswith("[briefing:"):
             continue
-        rn, _ = T.role_of(head)
+        rn, _ = syntax.role_of(head)
         if not rn or tpl.count.get(rn, 0) <= 0:
             continue
-        gl = first_value(body, "start")
+        gl = syntax.first_value(body, "start")
         if gl and os.path.isfile("%s/start/%s.md" % (run.mdir, rn)):
             plan.starts.append((rn, run.render.value(gl, rn)))
     for head, body in zip(tpl.heads, tpl.bodies):
@@ -280,6 +255,6 @@ def starts(run):
         if not m:
             continue
         rn = m.group(1)
-        gl = first_value(body, "file")
+        gl = syntax.first_value(body, "file")
         if gl and "{role}" not in gl and os.path.isfile("%s/roles/%s.md" % (run.mdir, rn)):
             plan.gfiles.append((rn, gl))

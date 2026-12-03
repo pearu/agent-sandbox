@@ -12,16 +12,10 @@ import os
 import re
 
 from .. import core
-from ..core import Refused, files
-from . import text as T
+from ..core import Refused, files, syntax, text as T
 
 _HEAD = re.compile(r"\[([^]]*)\]")
 _PREFIX = re.compile(r"prefix ?= ?([^%s]+)" % T.SPACE)
-
-
-def _indented(lines):
-    """LINES as a refusal's body: each on its own line, indented."""
-    return "".join("    %s\n" % x for x in lines)
 
 
 def from_file(run):
@@ -49,7 +43,7 @@ def from_file(run):
     region, on = [], False
     for no, line in enumerate(core.lines(raw), 1):
         line = line.removesuffix("\r")
-        m = T.mark_model(line)
+        m = syntax.mark_model(line)
         if m is not None:
             on = m.rsplit("/", 1)[-1] == mb
         elif on:
@@ -77,13 +71,13 @@ def from_file(run):
                 pfx.setdefault(v.rstrip("/") or "/", []).append("line %d: %s" % (no, x))
     if tilde:
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines spell the environment's prefix with '~', and --init writes and compares a prefix as the absolute path; nothing was written -- spell it as the absolute path, then run --init again:" % mb,
-                      body=_indented(tilde))
+                      body=T.indented(tilde))
     if not pfx:
         return
     if len(pfx) > 1:
         found = sorted((x for v in pfx.values() for x in v), key=lambda x: int(x.split(" ", 2)[1][:-1]))
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines name %d environments, and --init cannot tell which is this project's; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's):" % (mb, len(pfx)),
-                      body=_indented(found))
+                      body=T.indented(found))
     (p,) = pfx
     traw = core.read_lines(run.tpl_path)
     # the kind: each tag's lines naming the environment, as the template has them
@@ -104,7 +98,7 @@ def from_file(run):
     sev = ["line %d: %s" % (n, x) for n, x in lines if any(r.fullmatch(x) for r in sres)]
     if oev and sev:
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines have both an environment of the project's own and one another project owns, at %s, and --init cannot tell which this is; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's). The project's own:" % (mb, p),
-                      body=_indented(oev) + "  another project's:\n" + _indented(sev))
+                      body=T.indented(oev) + "  another project's:\n" + T.indented(sev))
     if oev or (not sev and not ores):
         shared = False
     elif sev or not sres:
@@ -145,7 +139,7 @@ def _is(run, value, p, hb, under):
 
 def _norm(line):
     """A line as the parser reads it, its blanks squeezed: no comment, none around it."""
-    return T.squeeze(T.norm(line))
+    return T.squeeze(syntax.norm(line))
 
 
 def _pattern(line, p):
@@ -218,7 +212,7 @@ def env_dirs(run):
         if "#" in before:
             # a comment naming it (`... # its clone's tree, with its {envdir}`)
             if before.count("{n}") == 1:
-                cres.append((re.compile("((# )?(%s))([^/%s#]+)(.*)" % (_value(before), T.SPACE), re.S), edrole))
+                cres.append((re.compile("((# )?(%s))([^/%s#]+)(.*)" % (syntax.value_pattern(before), T.SPACE), re.S), edrole))
             continue
         if "=" not in before:
             continue
@@ -226,7 +220,7 @@ def env_dirs(run):
         k, v = k.strip(T.SPACE), v.lstrip(T.SPACE)
         if "{" in k or v.count("{n}") != 1:
             continue
-        res.append((re.compile("((# )?%s*%s%s*=%s*(%s))([^/%s#]+)(.*)" % (T.S, re.escape(k), T.S, T.S, _value(v), T.SPACE), re.S), edrole))
+        res.append((re.compile("((# )?%s*%s%s*=%s*(%s))([^/%s#]+)(.*)" % (T.S, re.escape(k), T.S, T.S, syntax.value_pattern(v), T.SPACE), re.S), edrole))
         r.edroles.add(edrole)
     if h.envdir_set and not res:
         raise Refused(2, "--init: --env-dir: model '%s' has no clone environments to name" % run.model)
@@ -293,12 +287,6 @@ def _built(path):
     """Is a conda environment built at PATH (a str or a Path; "" is none: /conda-meta, as
     the engine's `[[ -d "$envpath/conda-meta" ]]` read it)?"""
     return os.path.isdir(f"{path}/conda-meta")
-
-
-def _value(text):
-    """A value the template writes before {envdir}, as a pattern: {n} the instance's
-    number, captured; {role} a role's name."""
-    return re.escape(text).replace(re.escape("{n}"), "([0-9]+)").replace(re.escape("{role}"), "[a-z0-9-]+")
 
 
 def conda_base(run):
@@ -374,31 +362,10 @@ def record_base(run):
             break
     if not (run.cbx and run.cbrec and os.path.isfile(run.df)):
         return
-    other = [d for g, (v, d) in section_lines(run.df, "base") if v != run.cbrec and any(T.fnmatch(r, g) for r in run.call)]
+    other = [d for g, (v, d) in syntax.section_lines(run.df, "base") if v != run.cbrec and any(T.fnmatch(r, g) for r in run.call)]
     if other:
         raise Refused(2, "--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
-            run.cbsay, T.basename(run.model), run.invoked, "s" if len(other) > 1 else ""), body=_indented(other))
-
-
-def section_lines(df, key):
-    """(GLOB, (VALUE, `line N, in [S]: LINE`)) for each KEY line of FILE's [conda] and
-    [conda:GLOB] sections (GLOB `*` for [conda]), each line read as the parser reads it
-    (_as_init_cbase_other's reading)."""
-    out, s = [], ""
-    head = re.compile(r"%s[ \t]*=[ \t]*" % re.escape(key))
-    for no, x in enumerate(core.read_lines(df), 1):
-        x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
-        if not x:
-            continue
-        if x.startswith("[") and x.endswith("]"):
-            s = re.sub("[ \t]", "", x)[1:-1]
-            if s.startswith("conda:"):
-                T.no_extglob(s[6:], ".agent-sandbox, line %d, section [%s]" % (no, s))
-            continue
-        m = head.match(x)
-        if m and (s == "conda" or s.startswith("conda:")):
-            out.append(("*" if s == "conda" else s[6:], (x[m.end():], "line %d, in [%s]: %s" % (no, s, x))))
-    return out
+            run.cbsay, T.basename(run.model), run.invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
 
 
 def prefix(run):

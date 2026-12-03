@@ -10,8 +10,7 @@ after it are the model's common block, written once per role pattern of the mode
 import re
 
 from .. import core
-from ..core import Refused
-from . import text as T
+from ..core import Refused, syntax, text as T
 
 # a line that ends a section and leads the next: a comment (not #@...) or a blank one
 _LEAD = re.compile(r"#[^@].*|#|[ \t\v\f\r]*", re.S)
@@ -76,8 +75,8 @@ class Template:
         for head in self.heads:
             h = head.split("]", 1)[0]
             if ":" in h:
-                T.no_extglob(h.split(":", 1)[1], "model '%s', section %s]" % (self.model, h))
-            rn, rk = T.role_of(head)
+                syntax.no_extglob(h.split(":", 1)[1], "model '%s', section %s]" % (self.model, h))
+            rn, rk = syntax.role_of(head)
             if not rn:
                 continue
             # A role with numbered instances, or a single one, gets handles; one named only
