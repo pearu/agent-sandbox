@@ -37,20 +37,42 @@ class RmFile:
     addenda: str = ""
 
 
-def read_file(run: Run) -> None:
+@dataclasses.dataclass(eq=False)
+class Existing:
+    """What a re-run finds in the file an earlier --init wrote (read_file), and what it
+    does with the numbered roles' instances there (instances); a first --init finds none."""
+
+    # the file (read_file): its headers, every one, commented out or not; its lines; the
+    # text of this model's region ("": none); the role suffixes it has, but `default`
+    # and `*`; its marks' models; whether one of them is this model
+    heads: list[str] = dataclasses.field(default_factory=list)
+    dflines: list[str] = dataclasses.field(default_factory=list)
+    regtxt: str = ""
+    sufs: list[str] = dataclasses.field(default_factory=list)
+    marks: list[str] = dataclasses.field(default_factory=list)
+    inmodel: bool = False
+    # the numbered roles' instances (instances): each role's kept; those its count
+    # removes; those new to the file (a clone left there is stale); the roles set to 0
+    insts_of: dict[str, list[int]] = dataclasses.field(default_factory=dict)
+    rm_of: dict[str, list[int]] = dataclasses.field(default_factory=dict)
+    readd: set[str] = dataclasses.field(default_factory=set)
+    rezero: list[str] = dataclasses.field(default_factory=list)
+
+
+def read_file(run: Run) -> Existing:
     """The file's lines, its headers (every one, commented out or not), its region of this
     model, its suffixes and its marks, and whether one of them names this model."""
-    run.existing, run.regtxt, run.sufs, run.marks, run.dflines, run.inmodel = [], "", [], [], [], False
+    ex = Existing()
     if not os.path.isfile(run.df):
-        return
+        return ex
     try:
         text = core.read_text(run.df)
     except OSError:
         # the engine's `existing="$(_init_hdrs <"$df")"` failed: bash's own error (not
         # said: ruling 6) and the end of the run, at 1
         raise Refused(1)
-    run.dflines = lns = core.lines(text)
-    run.existing = syntax.headers(lns)
+    ex.dflines = lns = core.lines(text)
+    ex.heads = syntax.headers(lns)
     region: list[str]
     on, seen, region = False, False, []
     for line in lns:
@@ -61,15 +83,16 @@ def read_file(run: Run) -> None:
             continue
         if on:
             region.append(line + "\n")
-    run.regtxt = "".join(region).rstrip("\n") if seen else ""
+    ex.regtxt = "".join(region).rstrip("\n") if seen else ""
     # the role suffixes the file has, but `default` (the unnamed role's) and `*` (the user's)
-    heads = [(h, m.group(1)) for h in run.existing if (m := re.match(r"^\[[^]:]*:([^]]*)\]$", h))]
+    heads = [(h, m.group(1)) for h in ex.heads if (m := re.match(r"^\[[^]:]*:([^]]*)\]$", h))]
     for h, x in heads:
         syntax.no_extglob(x, ".agent-sandbox, section %s" % h)
     sufs = [x for _, x in heads]
-    run.sufs = T.collated([x for x in sufs if x not in ("default", "*")], unique=True)
-    run.marks = [m for x in lns if (m := syntax.mark_model(x)) is not None]
-    run.inmodel = any(q and T.basename(q) == T.basename(run.model) for q in run.marks)
+    ex.sufs = T.collated([x for x in sufs if x not in ("default", "*")], unique=True)
+    ex.marks = [m for x in lns if (m := syntax.mark_model(x)) is not None]
+    ex.inmodel = any(q and T.basename(q) == T.basename(run.model) for q in ex.marks)
+    return ex
 
 
 def instances(run: Run) -> None:
@@ -77,15 +100,14 @@ def instances(run: Run) -> None:
     model's region has -- a header exactly as --init renders it for the instance,
     commented out or not: a role given no count keeps exactly those, and one given N is
     set to 1..N (every one missing added, a gap filled, and every one above N removed)."""
-    tpl, r = run.tpl, run.render
-    run.insts_of, run.rm_of, run.readd, run.rezero = {}, {}, set(), []
-    if run.regtxt:
-        regl = run.regtxt.split("\n")
+    tpl, r, ex = run.tpl, run.render, run.existing
+    if ex.regtxt:
+        regl = ex.regtxt.split("\n")
         regset, allhd, reghd = set(regl), syntax.headers(regl), set(syntax.headers(regl, active=True))
     for rn in tpl.roles:
         if rn not in tpl.numbered:
             continue
-        if not run.regtxt:
+        if not ex.regtxt:
             ns = list(range(1, tpl.count[rn] + 1))
         else:
             pat = re.compile(r"\[[a-z-]*:%s-([1-9][0-9]{0,5})\]" % re.escape(rn))
@@ -101,13 +123,13 @@ def instances(run: Run) -> None:
             if rn in tpl.given:
                 c = tpl.count[rn]
                 # new to the file: a clone left there is stale
-                run.readd.update("%s-%d" % (rn, n) for n in range(1, c + 1) if n not in ns)
+                ex.readd.update("%s-%d" % (rn, n) for n in range(1, c + 1) if n not in ns)
                 if gone := [n for n in ns if n > c]:
-                    run.rm_of[rn] = gone
+                    ex.rm_of[rn] = gone
                 if not c:
-                    run.rezero.append(rn)  # its glob sections and start go too
+                    ex.rezero.append(rn)  # its glob sections and start go too
                 ns = list(range(1, c + 1))
-        run.insts_of[rn] = ns
+        ex.insts_of[rn] = ns
         tpl.count[rn] = len(ns)
 
 
@@ -118,15 +140,16 @@ def old_blocks(run: Run) -> None:
     under one of the block's headers (commented out or not) has a line of the block's own
     section -- its placeholders matching any text -- beside a section suffixed for one of
     its role patterns."""
-    if not run.sufs:
+    ex = run.existing
+    if not ex.sufs:
         return
     cands = [run.tpl_path] + T.collated([d + "/agent-sandbox" for d in T.glob(run.h.models_dir + "/*")])
     for mt in cands:
         if not os.path.isfile(mt):
             continue
         pats, blk = _template_blocks(core.read_lines(mt))
-        old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, run.dflines)]
-        if old and any(_owns(q, pats) for q in run.sufs):
+        old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, ex.dflines)]
+        if old and any(_owns(q, pats) for q in ex.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
                 T.basename(T.dirname(mt)), T.and_list(old)))
 
@@ -207,19 +230,19 @@ def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[str]
     return out
 
 
-def overlap(run: Run) -> None:
+def overlap(run: Run, mpats: list[str]) -> None:
     """Two models' role patterns must not overlap: the same pattern, or one glob matching
-    the other. The model's own sections, from an earlier --init of it, are no collision:
-    the file names it in a mark, or -- a file from before the marks -- has none and a
-    section of one of its single or launch-named roles."""
-    tpl, r, model = run.tpl, run.render, run.model
-    inmodel = run.inmodel or (not run.marks and bool(run.sufs) and any(
+    the other (the model's: MPATS). The model's own sections, from an earlier --init of it,
+    are no collision: the file names it in a mark, or -- a file from before the marks --
+    has none and a section of one of its single or launch-named roles."""
+    tpl, r, model, ex = run.tpl, run.render, run.model, run.existing
+    inmodel = ex.inmodel or (not ex.marks and bool(ex.sufs) and any(
         rn and rn != "default" and rk != "multi" and run.has(r.header(head, rn))
         for head in tpl.heads for rn, rk in [syntax.role_of(head)]))
-    for q in run.sufs:
-        if inmodel and _owns(q, run.mpats):
+    for q in ex.sufs:
+        if inmodel and _owns(q, mpats):
             continue
-        for pt in run.mpats:
+        for pt in mpats:
             if q == pt or T.fnmatch(q, pt) or T.fnmatch(pt, q):
                 raise Refused(1, "--init: model '%s' uses role pattern %s, and this .agent-sandbox already has sections for %s (another model, or an earlier --init): two models need distinct role names" % (model, pt, q))
 
@@ -242,19 +265,20 @@ class Completion:
     held: list[bool]
     text: str
     shared: set[str]
+    cbdone: set[str]  # the sections given their base line here (write())
 
     def __init__(self, run: Run) -> None:
         self.run = run
         self.r1, self.rs, self.base = {}, {}, {}  # r1 in the order the pairs were found
         self.do, self.did, self.left, self.skip = set(), [], [], set()
         self.lines, self.held, self.text = [], [], ""
-        self.shared = set()
-        if run.shared:
+        self.shared, self.cbdone = set(), set()
+        if run.environment.shared:
             self.shared = {x.removeprefix("#@shared ") for x in core.read_lines(run.tpl_path) if x.startswith("#@shared ")}
 
     def pairs(self, hdr: str, body: str, inst: str, n: str, h: str) -> None:
         run, r = self.run, self.run.render
-        if not run.env:
+        if not run.environment.env:
             return
         # as written without an environment; and with a probe for where the prefix goes
         none, probe = r.with_env(None, None), r.with_env(r.env, "@@ENVPATH@@")
@@ -275,7 +299,7 @@ class Completion:
             else:
                 r0 = none.line2(hdr, line, inst, n, h)
                 r1 = r.line2(hdr, line, inst, n, h)
-                if run.envpath and "{envpath}" in line:
+                if run.environment.envpath and "{envpath}" in line:
                     rs = probe.line2(hdr, line, inst, n, h)
             if r0 == r1:
                 continue
@@ -284,11 +308,11 @@ class Completion:
                 continue
             self.r1[k], self.rs[k] = r1, rs
             # the prefix line's base (T57), written after it where it is completed
-            if conda and run.cbrec and re.match(r"^%s*prefix%s*=%s*\{envpath\}" % (T.S, T.S, T.S), line):
-                self.base[k] = "base = " + run.cbrec
+            if conda and run.environment.cbrec and re.match(r"^%s*prefix%s*=%s*\{envpath\}" % (T.S, T.S, T.S), line):
+                self.base[k] = "base = " + run.environment.cbrec
 
     def mine(self) -> bool:
-        return self.run.inmodel
+        return self.run.existing.inmodel
 
     def plan(self) -> None:
         """Which pairs are completed; refused, before anything is written, where an active
@@ -301,9 +325,9 @@ class Completion:
         text = files.deprecated_read_checked(run.df)
         if text is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
-        if run.edren:
-            assert run.edrentext is not None  # env_dirs sets it whenever it renames
-            text = run.edrentext
+        if run.environment.edren:
+            assert run.environment.edrentext is not None  # env_dirs sets it whenever it renames
+            text = run.environment.edrentext
         self.text = text
         act: dict[str, list[str]]
         has0: set[tuple[str, str]]
@@ -342,7 +366,7 @@ class Completion:
                     for kk in act.get(sec, []):
                         if kk and syntax.key(kk) == k1:
                             raise Refused(1, "--init: .agent-sandbox's %s has '%s', another environment than --env %s (%s): --init never rewrites an environment's prefix -- change the environment's lines yourself, or run --init with that environment" % (
-                                sec, kk, run.env, run.envpath))
+                                sec, kk, run.environment.env, run.environment.envpath))
             if not has0:
                 continue  # written with an environment: report.missing says it
             self.left.append(sec if x == sec else sec + " " + x)
@@ -357,7 +381,6 @@ class Completion:
     def write(self) -> None:
         """The file with the pairs completed, each said."""
         run = self.run
-        run.cbdone = set()
         if not self.do:
             return
         out: list[str]
@@ -376,7 +399,7 @@ class Completion:
                 if x:
                     self.did += [sec + " " + syntax.norm(line), sec + " " + x]
                     line += "\n" + x
-                    run.cbdone.add(sec)
+                    self.cbdone.add(sec)
                 else:
                     y = syntax.norm(line)
                     self.did.append(sec if y == sec else sec + " " + (y or line))
@@ -384,7 +407,7 @@ class Completion:
         run.writer.dotfile("".join(out))
         n = len(self.did)
         core.msg("--init: completed in .agent-sandbox, for --env %s%s, the environment's line%s --init wrote commented out without an environment:" % (
-            run.env, " (%s)" % run.envpath if run.envpath else "", "" if n == 1 else "s"))
+            run.environment.env, " (%s)" % run.environment.envpath if run.environment.envpath else "", "" if n == 1 else "s"))
         core.say("".join("    %s\n" % x for x in self.did))
 
     def report(self) -> None:
@@ -397,7 +420,7 @@ class Completion:
                 one = n == 1
                 core.msg("--init: %d environment line%s not completed: your .agent-sandbox does not have %s as --init wrote %s without an environment (changed or removed since), so %s left as you have %s; model '%s''s line%s for --env %s:" % (
                     n, "" if one else "s", "it" if one else "them", "it" if one else "them", "it is" if one else "they are",
-                    "it" if one else "them", run.model, "" if one else "s", run.env))
+                    "it" if one else "them", run.model, "" if one else "s", run.environment.env))
                 core.say("".join("    %s\n" % x for x in self.left))
         elif self.r1:
             lns = core.read_lines(run.df)
@@ -406,7 +429,7 @@ class Completion:
                 self.left = hits
                 crlf = " (its lines end in CR LF)" if any("\r" in x for x in lns) else ""
                 core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by%s; complete these by hand:" % (
-                    run.env, T.basename(run.model), run.model, crlf))
+                    run.environment.env, T.basename(run.model), run.model, crlf))
                 core.say("".join("    %s\n" % x for x in hits))
 
 

@@ -37,97 +37,76 @@ from .writer import Writer
 if TYPE_CHECKING:
     from .plan import Plan
     from .purpose import Purpose
-    from .rerun import Completion, Drop
+    from .rerun import Completion, Drop, Existing
 
 # what main() takes for the time a backup is named by: time.gmtime's form
 type Clock = Callable[[], time.struct_time]
 
 
 class Run:
-    """One --init: the hand-over, the project, and what each phase finds."""
+    """One --init: the hand-over, the project, and what each phase finds. A value one
+    module alone needs is that module's (a local, or its own object's field); a value
+    the others give is computed where it is read (the properties)."""
 
-    # set here
+    # the invocation (here): the hand-over, the process's environment, the project, the
+    # home its paths are said under, the engine asked, and every write's one writer
     h: Handover
     environ: dict[str, str]
-    cwd: str
     proj: pathlib.Path  # the project: str() of it where its text is shown or handed on
     home: str
-    model: str
-    invoked: str
-    env: str | None  # None: no environment
-    envfile: str  # the prefix the file has (envs.from_file); "": none
-    shared: bool
     engine: core.Engine
-    query_env: dict[str, str]
-    df: pathlib.Path
     writer: Writer
-    mode: str
-    mode_src: str
-    hbase: str
-    croot: str
-    mmbin: str
-    sbprefix: str
-    cbrec: str
-    envpath: str | None  # None: no environment
-    edren: list[str]
-    edrentext: str | None
-    cbdone: set[str]
-    decls: list[str]
-    exroots: list[str]
-    nbuilt: list[str]
-    globs: list[str]
-    setup_left: str
-    cbrev: bool
-    nmiss: int
-    # set by go()
-    project: str
+    # the model (_model, _template): its directory as given, and its template
     mdir: str
-    mroot: pathlib.Path
-    tpl_path: str
     tpl: Template
+    # the environment (envs: given here, then each phase's part), and the renderer made
+    # once it is resolved (_env_resolved)
+    environment: envs.Environment
     render: Renderer
+    # the plan (_plan_changes): the file as an earlier --init left it (rerun), the
+    # completion of its environment's lines, the plan of changes, the sections removed
+    existing: Existing
     completion: Completion
     plan: Plan
     drop: Drop
+    # the checks (_checks): the purpose files, and the paths the file declares under .asb/
+    # (read from the file before anything is written, made after it is)
     purpose: Purpose
-    # set by envs
-    cbx: str
-    cbsay: str
-    edtext: str | None
-    icb_base: str
-    call: list[str]
-    base: str
-    # set by rerun
-    existing: list[str]
-    regtxt: str
-    sufs: list[str]
-    marks: list[str]
-    dflines: list[str]
-    inmodel: bool
-    insts_of: dict[str, list[int]]
-    rm_of: dict[str, list[int]]
-    readd: set[str]
-    rezero: list[str]
-    # set by plan.patterns
-    mpats: list[str]
-    scoped: list[str]
+    decls: list[str]
 
     def __init__(self, h: Handover, environ: dict[str, str], cwd: str) -> None:
         self.h, self.environ = h, environ
-        self.cwd = cwd
         self.proj = pathlib.Path(cwd)
         self.home = environ.get("HOME", "")
-        self.model, self.invoked = h.model, h.invoked
-        self.env, self.envfile, self.shared = h.env or None, "", h.shared  # None: no environment
         self.engine = core.Engine(h.engine, h.invoked, environ)
-        self.query_env = {}
-        self.df = self.proj / ".agent-sandbox"
         self.writer = Writer(self.proj, environ)
-        self.mode = self.mode_src = self.hbase = self.croot = self.mmbin = self.sbprefix = ""
-        self.cbrec, self.envpath = "", None
-        self.edren, self.edrentext, self.cbdone, self.decls, self.exroots = [], None, set(), [], []
-        self.nbuilt, self.globs = [], []
-        self.setup_left, self.cbrev, self.nmiss = "", False, 0
+        self.environment = envs.Environment(h.env or None, "", h.shared)  # None: no environment
+        self.decls = []
+
+    # derived: from the hand-over, the project and the model's directory
+
+    @property
+    def model(self) -> str:
+        return self.h.model
+
+    @property
+    def invoked(self) -> str:
+        return self.h.invoked
+
+    @property
+    def df(self) -> pathlib.Path:
+        """The project's .agent-sandbox."""
+        return self.proj / ".agent-sandbox"
+
+    @property
+    def mroot(self) -> pathlib.Path:
+        """The model's directory, for a lookup (mdir: as given, for a path said)."""
+        return pathlib.Path(self.mdir)
+
+    @property
+    def tpl_path(self) -> str:
+        """The model's template, as given."""
+        return self.mdir + "/agent-sandbox"
 
     def tilde(self, path: str) -> str:
         return core.tilde(path, self.home)
@@ -136,7 +115,8 @@ class Run:
         """Has the file the section LINE heads, active or commented out (_init_has)? A
         section the file has is never written again: compared by its header alone."""
         hd = syntax.header(line)
-        return bool(self.existing and hd and hd in self.existing)
+        heads = self.existing.heads
+        return bool(heads and hd and hd in heads)
 
     def trusted_now(self) -> bool:
         """Is the file as it is now the approved one (dotfile's rule, asked)?"""
@@ -152,24 +132,20 @@ class Run:
         if os.path.islink(self.df):
             raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
         self.mdir = h.model if "/" in h.model else h.models_dir + "/" + h.model
-        self.mroot = pathlib.Path(self.mdir)  # the model's directory, for a lookup (mdir: as given)
-        self.tpl_path = self.mdir + "/agent-sandbox"
         if not os.path.isfile(self.tpl_path):
             raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, self.tpl_path, _models(self)))
 
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked."""
-        if not self.env:
+        if not self.environment.env:
             envs.from_file(self)
         envs.conda_base_flag(self)
 
     def _template(self) -> None:
-        """The template, read and checked against the project, and its renderer."""
+        """The template, read and checked against the project, and each clone's
+        environment directory."""
         h, proj = self.h, str(self.proj)
-        self.project = T.basename(proj)
-        self.tpl = tpl = Template(h.model, self.tpl_path, self.shared)
-        self.render = Renderer(self.project, self.home)
-        self.render.env = self.env
+        self.tpl = tpl = Template(h.model, self.tpl_path, self.environment.shared)
         # A model that clones the project needs it to be a git repository, at its top; one
         # that does not runs in any directory, a repository's subdirectory included.
         top = git.toplevel(proj, self.environ)
@@ -182,26 +158,27 @@ class Run:
         tpl.counts(h.counts)
 
     def _env_resolved(self) -> None:
-        """The environment resolved: its conda base and its prefix, given to the renderer."""
-        envs.conda_base(self)
-        if self.env:
-            envs.conda(self)
-        envs.record_base(self)
-        self.render.cbrec = self.cbrec
+        """The environment resolved: its conda base and its prefix; then the renderer,
+        which has it."""
+        e = self.environment
+        icb_base, call = envs.conda_base(self)
+        if e.env:
+            envs.conda(self, icb_base)
+        envs.record_base(self, call)
         envs.prefix(self)
-        self.render.envpath = self.envpath
+        self.render = Renderer(T.basename(str(self.proj)), self.home, e.env, e.envpath, e.cbrec, e.editable, e.dirs)
 
     def _plan_changes(self) -> None:
         """The plan of changes: what this --init writes into the dot-file and beside it."""
-        rerun.read_file(self)
+        self.existing = rerun.read_file(self)
         self.completion = rerun.Completion(self)
         rerun.instances(self)
-        plan.patterns(self)
+        mpats, scoped = plan.patterns(self.tpl)
         rerun.old_blocks(self)
-        rerun.overlap(self)
+        rerun.overlap(self, mpats)
         self.plan = plan.Plan()
         self.drop = rerun.Drop(self)
-        plan.walk(self)
+        plan.walk(self, scoped)
         self.completion.plan()
 
     def _checks(self) -> None:
@@ -212,9 +189,8 @@ class Run:
 
     def _writes(self, clock: Clock) -> None:
         """The writes, and what is left to the user, said."""
-        writes.write(self, clock)
-        report.missing(self)
-        report.next_steps(self)
+        left = writes.write(self, clock)
+        report.next_steps(self, report.missing(self), left)
 
 
 # CHANGE PLANNED (the restructuring of init): main gets the one handler for an OSError that

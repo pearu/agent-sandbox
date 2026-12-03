@@ -20,6 +20,7 @@ from .rerun import RmFile
 
 if TYPE_CHECKING:
     from . import Run
+    from .template import Template
 
 
 @dataclass
@@ -38,22 +39,22 @@ class Plan:
     rmleft: list[str] = field(default_factory=list)
 
 
-def patterns(run: Run) -> None:
-    """The model's role patterns (#267): `name-*` for a numbered role or one named at
-    launch, `name` for a single one; under `#@ scope = roles`, the broadest of those with
-    an instance get the common block."""
-    tpl = run.tpl
-    run.mpats = [rn if tpl.kind[rn] == "single" else rn + "-*" for rn in tpl.roles]
-    run.scoped = []
+def patterns(tpl: Template) -> tuple[list[str], list[str]]:
+    """(PATTERNS, SCOPED): the template TPL's role patterns (#267), `name-*` for a numbered
+    role or one named at launch, `name` for a single one; and under `#@ scope = roles`, the
+    broadest of those with an instance, which get the common block."""
+    mpats = [rn if tpl.kind[rn] == "single" else rn + "-*" for rn in tpl.roles]
+    scoped: list[str] = []
     if tpl.scope_at < 0:
-        return
-    for pt in run.mpats:
+        return mpats, scoped
+    for pt in mpats:
         if tpl.count[pt[:-2] if pt.endswith("-*") else pt] <= 0:
             continue
         covered = any(q != pt and T.fnmatch(pt, q) and tpl.count[q[:-2] if q.endswith("-*") else q] > 0
-                      for q in run.mpats)
+                      for q in mpats)
         if not covered:
-            run.scoped.append(pt)
+            scoped.append(pt)
+    return mpats, scoped
 
 
 def _names(rn: str, n: int) -> tuple[str, str, str]:
@@ -61,8 +62,10 @@ def _names(rn: str, n: int) -> tuple[str, str, str]:
     return "%s-%d" % (rn, n), rn[0].upper() + str(n), str(n)
 
 
-def walk(run: Run) -> None:
-    tpl, r, plan = run.tpl, run.render, run.plan
+def walk(run: Run, scoped: list[str]) -> None:
+    """The plan of the template's sections, per instance (SCOPED: the role patterns that
+    get the scoped common block, patterns())."""
+    tpl, r, plan, ex = run.tpl, run.render, run.plan, run.existing
     heads, bodies, leads = tpl.heads, tpl.bodies, tpl.leads
     has = run.has
     own = _section_keys(heads, bodies)
@@ -76,7 +79,7 @@ def walk(run: Run) -> None:
             j = i
             while j + 1 < len(heads) and not syntax.role_of(heads[j + 1])[0]:
                 j += 1
-            for hd, body, lead in _scoped_copies(heads[i:j + 1], bodies[i:j + 1], leads[i:j + 1], run.scoped, own):
+            for hd, body, lead in _scoped_copies(heads[i:j + 1], bodies[i:j + 1], leads[i:j + 1], scoped, own):
                 a = r.kept(hd, body, "", "", "", lead)
                 if has(hd):
                     plan.chk.append((hd, a))
@@ -85,7 +88,7 @@ def walk(run: Run) -> None:
                     plan.new += a + "\n"
             # a role set to 0 by a re-run: its copy goes, as a first --init with 0 has none
             # (the lead stays with the block, before the next pattern's copy)
-            for rn2 in T.bash_order(run.rezero):
+            for rn2 in T.bash_order(ex.rezero):
                 for k in range(i, j + 1):
                     hd = heads[k].partition("]")[0] + ":" + rn2 + "-*]"
                     run.drop.add(r.kept(hd, bodies[k]), "")
@@ -96,7 +99,7 @@ def walk(run: Run) -> None:
             j = i
             while j + 1 < len(heads) and syntax.role_of(heads[j + 1]) == (rn, "multi"):
                 j += 1
-            for n in run.insts_of[rn]:
+            for n in ex.insts_of[rn]:
                 inst, h, ns = _names(rn, n)
                 plan.insts.append((inst, h, rn, ns))
                 for k in range(i, j + 1):
@@ -111,7 +114,7 @@ def walk(run: Run) -> None:
                     _collect(run, heads[k], bodies[k], inst, ns, h, rn)
             # the instances a re-run's count removes: their sections, inboxes (left: the
             # instructions to it are data) and per-turn prompts (removed as purpose files are)
-            for n in run.rm_of.get(rn, []):
+            for n in ex.rm_of.get(rn, []):
                 inst, h, ns = _names(rn, n)
                 plan.rminsts.append((inst, h, rn, ns))
                 for k in range(i, j + 1):
@@ -135,7 +138,7 @@ def walk(run: Run) -> None:
             if tpl.count[rn] <= 0:
                 # a role set to 0 by a re-run: its glob sections and the start file one
                 # names go, as a first --init with 0 writes neither
-                if rn in run.rezero:
+                if rn in ex.rezero:
                     run.drop.add(r.kept(heads[i], bodies[i], rn, "", "", leads[i]), leads[i])
                     v = syntax.first_value(bodies[i], "start")
                     if heads[i].startswith("[briefing:") and v and os.path.isfile("%s/start/%s.md" % (run.mdir, rn)):
@@ -160,7 +163,7 @@ def walk(run: Run) -> None:
             hd = r.header(heads[i])
             # the common sections are written once, with the file; to an existing file the
             # lines it lacks are said (report.py), and not written
-            if run.existing:
+            if ex.heads:
                 plan.chk.append((hd, a))
                 a = ""
         if has(hd):

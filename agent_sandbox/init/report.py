@@ -12,6 +12,7 @@ from ..core import syntax, text as T
 
 if TYPE_CHECKING:
     from . import Run
+    from .writes import Left
 
 
 def _lacks(df_lines: list[str], head: str, rendered: str) -> list[str]:
@@ -45,65 +46,67 @@ def _lacks(df_lines: list[str], head: str, rendered: str) -> list[str]:
     return out
 
 
-def missing(run: Run) -> None:
+def missing(run: Run) -> int:
     """The lines model MODEL has now that the file's existing sections lack, said with
-    the --apply line for each section; a header that comes twice is said in one --apply."""
-    run.nmiss = 0
+    the --apply line for each section; a header that comes twice is said in one --apply.
+    How many they are."""
     if not run.plan.chk:
-        return
+        return 0
     df_lines = core.read_lines(run.df)
     groups: dict[str, dict[str, None]] = {}  # each header's lines, in the order first found
     for head, rendered in run.plan.chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
         if miss := [x for x in _lacks(df_lines, hd, rendered) if (hd, x) not in run.completion.skip]:
             groups.setdefault(hd, {}).update(dict.fromkeys(miss))
-    run.nmiss = sum(map(len, groups.values()))
+    n = sum(map(len, groups.values()))
     applies = "".join("    %s --apply %s\n" % (run.invoked, " ".join(map(T.quote, [hd, *ls]))) for hd, ls in groups.items())
-    if run.nmiss:
+    if n:
         core.say("\n")
-        n = run.nmiss
         core.msg("--init: %d line%s model '%s' has now that your .agent-sandbox lacks -- --init does not write into an existing file; add %s with:" % (
             n, "" if n == 1 else "s", run.model, "it" if n == 1 else "them"))
         core.say(applies)
+    return n
 
 
 _GH = re.compile(r"^%s*gh%s*=%s*read-(only|write)" % (T.S, T.S, T.S))
 
 
-def next_steps(run: Run) -> None:
+def next_steps(run: Run, nmiss: int, left: Left) -> None:
+    """What is left to the user, said: NMISS, the lines missing() said; LEFT, what the
+    writes left."""
     out, inv, model = [], run.invoked, run.model
     out.append("\nNext, yours:\n")
-    if run.nmiss:
-        out.append("  - the --apply line%s above: what model '%s' gained that your existing sections lack\n" % ("" if run.nmiss == 1 else "s", model))
+    if nmiss:
+        out.append("  - the --apply line%s above: what model '%s' gained that your existing sections lack\n" % ("" if nmiss == 1 else "s", model))
     out.append("  - read .agent-sandbox and the purpose files in .asb/roles/; add what this project needs\n")
     out.append("    (hosts to [allow], paths a role reads as read-only lines in its own [connect:...] section;\n")
     out.append("    what a role does in this project in .asb/roles/<role>.addendum.md, not in its purpose file,\n")
     out.append("    which --init keeps the model's)\n")
-    if not run.env:
+    if not run.environment.env:
         out.append("  - no --env: the environment's lines (the [conda] sections, the lines naming ENVPATH) are\n")
         out.append("    commented out; %s --init %s --env NAME, run again, completes them with NAME's prefix\n" % (inv, model))
         out.append("    and changes nothing else\n")
     elif run.completion.left:
         out.append("  - the environment's line%s left above: yours to complete, by hand\n" % ("" if len(run.completion.left) == 1 else "s"))
-    if run.setup_left:
-        out.append("  - the left-over setup role %s above: yours to remove\n" % run.setup_left)
+    if left.setup_left:
+        out.append("  - the left-over setup role %s above: yours to remove\n" % left.setup_left)
     gh = any(map(_GH.match, core.read_lines(run.df)))
     if gh and not os.path.isfile(run.home + "/.config/gh/hosts.yml"):
         out.append("  - gh auth login            the roles read GitHub with your gh login, and you have none yet\n")
     # the review this run ran (T57) leaves nothing to say once it approved
-    if run.cbrev:
+    if left.cbrev:
         if not run.trusted_now():
             out.append("  - %s --trust            the review, then the approval\n" % inv)
     elif run.writer.wrote:
         out.append("  - %s --trust            the review, then the approval\n" % inv)
-    if run.nbuilt:
-        nbl = ", ".join(run.nbuilt)
-        one = len(run.nbuilt) == 1
+    if left.nbuilt:
+        nbl = ", ".join(left.nbuilt)
+        one = len(left.nbuilt) == 1
         out.append("  - the environment %s is not built yet, so %s %s none: %s --role %s claude builds it,\n" % (
-            run.env, nbl, "has" if one else "have", inv, run.tpl.setup))
+            run.environment.env, nbl, "has" if one else "have", inv, run.tpl.setup))
         out.append("    then %s --init %s again (no flags needed: the file has them) clones it for %s\n" % (inv, model, "it" if one else "each"))
     if run.plan.insts:
         out.append("  - %s --check --role NAME  what a role has (%s)\n" % (inv, " ".join(x[0] for x in run.plan.insts)))
-    for a in run.globs:
+    for a, _ in run.plan.gfiles:
         out.append("  - %s --role %s-<N> claude  an instance for each <N> you choose; --check --role %s-<N> shows what it has\n" % (inv, a, a))
     core.say("".join(out))
