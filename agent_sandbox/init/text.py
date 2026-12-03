@@ -19,12 +19,6 @@ SPACE = " \t\n\v\f\r"  # [[:space:]] in the C locale
 S = "[ \t\n\v\f\r]"
 
 
-def lines(text):
-    """TEXT's lines as a shell loop reads them from a pipe or a file: a last line with no
-    newline is one, and a newline at the end starts none."""
-    return text.removesuffix("\n").split("\n") if text else []
-
-
 def herestring(text):
     """TEXT's lines as `while read ... <<<"$TEXT"` reads them: the here-string's newline
     makes a last line even of an empty text."""

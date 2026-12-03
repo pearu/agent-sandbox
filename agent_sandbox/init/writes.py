@@ -41,7 +41,7 @@ def write(run, clock=time.gmtime):
         if a is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing added to it")
         w.dotfile("%s\n# ---- added by asb --init %s ----\n%s" % (a, run.model, p.new))
-        core.msg("added to .agent-sandbox: " + " ".join(m.group(1) for m in map(re.compile(r"^(\[[^]]*\])").match, T.lines(p.new)) if m))
+        core.msg("added to .agent-sandbox: " + " ".join(m.group(1) for m in map(re.compile(r"^(\[[^]]*\])").match, core.lines(p.new)) if m))
     else:
         core.msg(".agent-sandbox already has every section for these roles; nothing added to it")
     w.mkdir(".asb/roles")
@@ -267,8 +267,8 @@ def index(run):
     model_idx = os.path.isfile(mdir + "/coord/COORDINATION.md")
     have = None  # the index's rows: none, for no index or an empty one
     if os.path.isfile(idx) and os.path.getsize(idx) > 0:
-        have = T.lines(core.read_text(idx))
-    dfl = T.lines(core.read_text(run.df))
+        have = core.read_lines(idx)
+    dfl = core.read_lines(run.df)
     if not (model_idx or have is not None):
         return
     rows = ""
@@ -323,11 +323,11 @@ def removed(run):
         w.nolink(".asb/coord/COORDINATION.md")
         a = core.read_text(idx)
         drop = tuple("| %s | %s |" % (h, inst) for inst, h, rn, n in p.rminsts)
-        v = "".join(x + "\n" for x in T.lines(a) if not x.startswith(drop))
+        v = "".join(x + "\n" for x in core.lines(a) if not x.startswith(drop))
         if v != a:
             w.put(".asb/coord/COORDINATION.md", v)
             core.msg("removed from .asb/coord/COORDINATION.md: " + " ".join(x[1] for x in p.rminsts))
-    dfl = T.lines(core.read_text(run.df))
+    dfl = core.read_lines(run.df)
     # what is left, but a path another role still declares
     left = "".join(" " + f for f in p.rmleft if os.path.lexists(proj + "/" + f)
                    and not any(re.match(r"^%s*%s%s*=" % (T.S, re.escape(f), T.S), x) for x in dfl))
@@ -341,10 +341,10 @@ def shared(run):
     if not (run.shared and run.envpath):
         return
     core.msg("--init: %s is another project's environment (%s): activated read-only, never cloned or built here; the roles that install get a layer of their own over it" % (run.env, run.envpath))
-    traw = T.lines(core.read_text(run.tpl_path))
+    traw = core.read_lines(run.tpl_path)
     osetup = next((m.group(1) for m in (re.match(r"^#@own #@%s*setup%s*=%s*([^%s]*)" % (T.S, T.S, T.S, T.SPACE), x) for x in traw) if m), "")
     if osetup:
-        dfl = T.lines(core.read_text(run.df))
+        dfl = core.read_lines(run.df)
         osecs = " ".join(m.group(0) for m in (re.match(r"^\[[a-z-]+:%s\]" % re.escape(osetup), x) for x in dfl) if m)
         if osecs:
             purpose = " and its purpose file .asb/roles/%s.md" % osetup if os.path.exists("%s/.asb/roles/%s.md" % (run.proj, osetup)) else ""
@@ -413,7 +413,7 @@ def _section(df, want):
     with an active prefix line, and its base line's value (None: none)."""
     has = prefix = on = False
     value = None
-    for x in T.lines(core.read_text(df)):
+    for x in core.read_lines(df):
         x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
         if x.startswith("[") and x.endswith("]"):
             on = x.replace(" ", "").replace("\t", "") == want

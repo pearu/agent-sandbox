@@ -90,7 +90,7 @@ def test_the_engine_answers_a_query_and_refuses_another(tmp_path, capfd):
 
 def test_the_engine_refuses_every_query_inside_a_sandbox(tmp_path):
     out = subprocess.run(
-        ["bash", "-c", 'source "$1"; _as_pid1_bwrap() { return 0; }; AGENT_SANDBOX=1 agent_sandbox __query asb models',
+        ["bash", "-c", 'source "$1"; _as_pid1_bwrap() { return 0; }; AGENT_SANDBOX=1 agent_sandbox __query asb keeper-live',
          "_", ENGINE], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
     assert out.returncode == 2
     assert out.stdout == b""
@@ -430,3 +430,31 @@ def test_deprecated_write_checked_a_file_it_may_write_but_not_read(tmp_path, err
     assert err() == "agent-sandbox: %s could not be written; nothing was written\n" % f
     assert os.listdir(t) == []
     assert f.read_text() == "old\n"
+
+
+# ---- read_lines: a file's lines, as a shell loop reads them (T65 commit 5) ----
+
+@pytest.mark.parametrize("data, sep, want", [
+    (b"", "\n", []),
+    (b"a", "\n", ["a"]),
+    (b"a\n", "\n", ["a"]),
+    (b"a\nb", "\n", ["a", "b"]),
+    (b"a\n\n", "\n", ["a", ""]),
+    (b"\n", "\n", [""]),
+    (b"a\r\nb\rc\n", "\n", ["a\r", "b\rc"]),
+    (b"x\xff\n", "\n", ["x\udcff"]),
+    (b"a\0b\0", "\0", ["a", "b"]),
+    (b"a\0b", "\0", ["a", "b"]),
+    (b"\0", "\0", [""]),
+    (b"a\nb\0", "\0", ["a\nb"]),
+])
+def test_read_lines_is_lines_of_the_files_exact_text(tmp_path, data, sep, want):
+    f = tmp_path / "f"
+    f.write_bytes(data)
+    assert core.read_lines(str(f), sep) == want
+    assert core.lines(data.decode("utf-8", "surrogateescape"), sep) == want
+
+
+def test_read_lines_of_a_missing_file_raises_as_read_text_does(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        core.read_lines(str(tmp_path / "none"))

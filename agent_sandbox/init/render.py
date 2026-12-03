@@ -48,7 +48,7 @@ class Renderer:
             edk = self.envcommon  # every other role's
         txt = txt.replace("{envdir}", edk)
         conda = h == "[conda" or h.startswith("[conda:")
-        ls = T.lines(txt)
+        ls = core.lines(txt)
         # the conda base the environment is resolved under (T57), beside its prefix
         if env and self.cbrec and conda:
             ls = [y for x in ls for y in ([x, "base = " + self.cbrec] if _PREFIX.match(x) else [x])]
@@ -62,7 +62,7 @@ class Renderer:
         txt = "\n".join(ls).rstrip("\n") + "\n"
         txt = txt.replace("{envpath}", envpath or "ENVPATH")
         if "{editable}" in txt:
-            txt = "".join(y + "\n" for x in T.lines(txt) for y in (
+            txt = "".join(y + "\n" for x in core.lines(txt) for y in (
                 [x.replace("{editable}", core.tilde(e, self.home)) for e in self.editable] if "{editable}" in x else [x]))
         return lead + txt
 
@@ -76,7 +76,7 @@ class Renderer:
 
     def line2(self, head, line, inst="", n="", handle="", **over):
         """LINE of HEAD's section as rendered for an instance (`... | sed -n 2p`)."""
-        ls = T.lines(self.section(head, line, inst, n, handle, **over))
+        ls = core.lines(self.section(head, line, inst, n, handle, **over))
         return ls[1] if len(ls) > 1 else ""
 
     def value(self, value, inst="", n="", handle=""):
