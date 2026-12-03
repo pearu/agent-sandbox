@@ -196,17 +196,17 @@ def test_a_glob_sections_context_and_asking_keep_role_for_the_launch():
 def test_static_refuses_a_link_or_the_wrong_kind(tmp_path, make, kind, rel, said):
     make(tmp_path)
     with pytest.raises(Refused) as e:
-        checks._static(str(tmp_path), kind, rel)
+        checks._static(tmp_path, kind, rel)
     assert e.value.status == 2 and e.value.messages[0].startswith(said)
 
 
 def test_static_takes_what_is_not_there_yet(tmp_path):
-    checks._static(str(tmp_path), "f", ".asb/roles/x.md")
+    checks._static(tmp_path, "f", ".asb/roles/x.md")
 
 
 def test_a_link_planted_while_init_runs_stops_the_write(tmp_path):
     (tmp_path / ".asb").mkdir()
-    w = Writer(str(tmp_path), {})
+    w = Writer(tmp_path, {})
     w.put(".asb/roles/a.md", "a\n")
     os.rename(tmp_path / ".asb/roles", tmp_path / "moved")
     os.symlink(tmp_path / "moved", tmp_path / ".asb/roles")
