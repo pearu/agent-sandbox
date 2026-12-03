@@ -16,10 +16,14 @@ sections (T57). Models compose in one file (#267).
 The engine parses the flags (cli) and hands them over as explicit arguments (handover);
 a rule a bash module still owns is asked of the engine (core.Engine). go() is the run."""
 
+from __future__ import annotations
+
 import os
 import pathlib
 import re
 import time
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, syntax, text as T
@@ -30,11 +34,86 @@ from .render import Renderer
 from .template import Template
 from .writer import Writer
 
+if TYPE_CHECKING:
+    from .plan import Plan
+    from .purpose import Purpose
+    from .rerun import Completion, Drop
+
+# what main() takes for the time a backup is named by: time.gmtime's form
+type Clock = Callable[[], time.struct_time]
+
 
 class Run:
     """One --init: the hand-over, the project, and what each phase finds."""
 
-    def __init__(self, h, environ, cwd):
+    # set here
+    h: Handover
+    environ: dict[str, str]
+    cwd: str
+    proj: str  # the project's path, as messages show it
+    root: pathlib.Path
+    home: str
+    model: str
+    invoked: str
+    env: str | None  # None: no environment
+    envfile: str  # the prefix the file has (envs.from_file); "": none
+    shared: bool
+    engine: core.Engine
+    query_env: dict[str, str]
+    df: pathlib.Path
+    writer: Writer
+    mode: str
+    mode_src: str
+    hbase: str
+    croot: str
+    mmbin: str
+    sbprefix: str
+    cbrec: str
+    envpath: str | None  # None: no environment
+    edren: list[str]
+    edrentext: str | None
+    cbdone: set[str]
+    decls: list[str]
+    exroots: list[str]
+    nbuilt: list[str]
+    globs: list[str]
+    setup_left: str
+    cbrev: bool
+    nmiss: int
+    # set by go()
+    project: str
+    mdir: str
+    mroot: pathlib.Path
+    tpl_path: str
+    tpl: Template
+    render: Renderer
+    completion: Completion
+    plan: Plan
+    drop: Drop
+    purpose: Purpose
+    # set by envs
+    cbx: str
+    cbsay: str
+    edtext: str | None
+    icb_base: str
+    call: list[str]
+    base: str
+    # set by rerun
+    existing: list[str]
+    regtxt: str
+    sufs: list[str]
+    marks: list[str]
+    dflines: list[str]
+    inmodel: bool
+    insts_of: dict[str, list[int]]
+    rm_of: dict[str, list[int]]
+    readd: set[str]
+    rezero: list[str]
+    # set by plan.patterns
+    mpats: list[str]
+    scoped: list[str]
+
+    def __init__(self, h: Handover, environ: dict[str, str], cwd: str) -> None:
         self.h, self.environ = h, environ
         self.cwd = self.proj = cwd
         self.root = pathlib.Path(cwd)  # the project, a path (proj: its text, as messages show it)
@@ -51,16 +130,16 @@ class Run:
         self.nbuilt, self.globs = [], []
         self.setup_left, self.cbrev, self.nmiss = "", False, 0
 
-    def tilde(self, path):
+    def tilde(self, path: str) -> str:
         return core.tilde(path, self.home)
 
-    def has(self, line):
+    def has(self, line: str) -> bool:
         """Has the file the section LINE heads, active or commented out (_init_has)? A
         section the file has is never written again: compared by its header alone."""
         hd = syntax.header(line)
         return bool(self.existing and hd and hd in self.existing)
 
-    def trusted_now(self):
+    def trusted_now(self) -> bool:
         """Is the file as it is now the approved one (dotfile's rule, asked)?"""
         return self.engine.ask("trusted", self.proj)[0] == 0
 
@@ -68,7 +147,7 @@ class Run:
 # CHANGE PLANNED (the restructuring of init): main gets the one handler for an OSError that
 # no helper turned into a Refused -- one line and status 1, not a traceback -- and the
 # helpers then let theirs propagate (no coreutils-style line per call).
-def main(argv, environ, cwd, clock=time.gmtime):
+def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = time.gmtime) -> int:
     """--init with the engine's hand-over ARGV; its status. CLOCK gives the time a backup
     is named by (a test fixes it)."""
     run = Run(Handover.parse(argv), dict(environ), cwd)
@@ -88,7 +167,7 @@ def main(argv, environ, cwd, clock=time.gmtime):
 # or FIFO refused -- into run.dftext; from_file, conda_base, env_dirs, section_lines,
 # rerun.read_file, checks.decls and the report take that text, and their own reads,
 # isfile checks and None sentinels go.
-def go(run, clock):
+def go(run: Run, clock: Clock) -> None:
     h, proj = run.h, run.proj
     run.project = T.basename(proj)
     # A sandbox with the project read-write can make .agent-sandbox a link (to ~/.bashrc,
@@ -146,7 +225,7 @@ def go(run, clock):
     report.next_steps(run)
 
 
-def models(run):
+def models(run: Run) -> str:
     """The shipped models' names, space-separated, as the engine's _as_models_list lists
     them (cli says them too): each directory of the models' directory with an
     `agent-sandbox` file, its dot-names not among them, in the order bash's glob
@@ -161,5 +240,5 @@ def models(run):
     return " ".join(f.split("/")[-2] for f in found)
 
 
-def git_top(run):
+def git_top(run: Run) -> str:
     return git.toplevel(run.proj, run.environ)

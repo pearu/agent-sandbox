@@ -1,14 +1,20 @@
 """What --init leaves to the user, said at its end: the lines the model gained that the
 file's existing sections lack, each section's with its --apply line; then the next steps."""
 
+from __future__ import annotations
+
 import os
 import re
+from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import syntax, text as T
 
+if TYPE_CHECKING:
+    from . import Run
 
-def lacks(df_lines, head, rendered):
+
+def lacks(df_lines: list[str], head: str, rendered: str) -> list[str]:
     """The rendered section's lines that the file's section HEAD lacks: a key whose KEY it
     lacks, or a bare line it lacks verbatim; a line it has commented out is the user's
     choice, and a key's value is never compared (_init_missing)."""
@@ -39,14 +45,14 @@ def lacks(df_lines, head, rendered):
     return out
 
 
-def missing(run):
+def missing(run: Run) -> None:
     """The lines model MODEL has now that the file's existing sections lack, said with
     the --apply line for each section; a header that comes twice is said in one --apply."""
     run.nmiss = 0
     if not run.plan.chk:
         return
     df_lines = core.read_lines(run.df)
-    groups = {}  # each header's lines, in the order first found
+    groups: dict[str, dict[str, None]] = {}  # each header's lines, in the order first found
     for head, rendered in run.plan.chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
         if miss := [x for x in lacks(df_lines, hd, rendered) if (hd, x) not in run.completion.skip]:
@@ -64,7 +70,7 @@ def missing(run):
 _GH = re.compile(r"^%s*gh%s*=%s*read-(only|write)" % (T.S, T.S, T.S))
 
 
-def next_steps(run):
+def next_steps(run: Run) -> None:
     out, inv, model = [], run.invoked, run.model
     out.append("\nNext, yours:\n")
     if run.nmiss:

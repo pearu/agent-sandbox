@@ -2,6 +2,8 @@
 template's placeholders replaced, and the lines an --init without an environment writes
 commented out."""
 
+from __future__ import annotations
+
 import copy
 import re
 
@@ -16,7 +18,18 @@ class Renderer:
     (--env's name, its prefix, the editable installs' sources), the conda base recorded
     beside the prefix (cbrec, T57), and each instance's environment directory (#389)."""
 
-    def __init__(self, project, home):
+    project: str
+    home: str
+    env: str | None  # None: no environment
+    envpath: str | None  # None: no environment
+    cbrec: str
+    editable: list[str]
+    envdir: str
+    envcommon: str
+    envdir_of: dict[str, str]
+    edroles: set[str]
+
+    def __init__(self, project: str, home: str) -> None:
         self.project, self.home = project, home
         self.env = self.envpath = None  # no environment
         self.cbrec = ""
@@ -24,14 +37,14 @@ class Renderer:
         self.envdir, self.envcommon = ".env", ".env"
         self.envdir_of, self.edroles = {}, set()
 
-    def with_env(self, env, envpath):
+    def with_env(self, env: str | None, envpath: str | None) -> Renderer:
         """This renderer with ENV and ENVPATH (None: no environment) for its own: what an
         --init with that environment, or with none, renders."""
         other = copy.copy(self)
         other.env, other.envpath = env, envpath
         return other
 
-    def section(self, head, body, inst="", n="", handle="", lead=""):
+    def section(self, head: str, body: str, inst: str = "", n: str = "", handle: str = "", lead: str = "") -> str:
         """HEAD's section for one instance: the lead before it, the header, the body. ENV
         and ENVPATH, when given, stand in for the run's (an --init without them renders
         so)."""
@@ -74,23 +87,23 @@ class Renderer:
                 [x.replace("{editable}", core.tilde(e, self.home)) for e in self.editable] if "{editable}" in x else [x]))
         return lead + txt
 
-    def kept(self, *args, **kw):
+    def kept(self, head: str, body: str, inst: str = "", n: str = "", handle: str = "", lead: str = "") -> str:
         """The section as `a="$(_init_render ...)"` keeps it: no newline at its end."""
-        return self.section(*args, **kw).rstrip("\n")
+        return self.section(head, body, inst, n, handle, lead).rstrip("\n")
 
-    def header(self, head, inst="", n="", handle=""):
+    def header(self, head: str, inst: str = "", n: str = "", handle: str = "") -> str:
         """HEAD's header line as rendered for an instance (`_init_render H "" ... | head -1`)."""
         return self.section(head, "", inst, n, handle).split("\n", 1)[0]
 
-    def line2(self, head, line, inst="", n="", handle=""):
+    def line2(self, head: str, line: str, inst: str = "", n: str = "", handle: str = "") -> str:
         """LINE of HEAD's section as rendered for an instance (`... | sed -n 2p`)."""
         ls = core.lines(self.section(head, line, inst, n, handle))
         return ls[1] if len(ls) > 1 else ""
 
-    def value(self, value, inst="", n="", handle=""):
+    def value(self, value: str, inst: str = "", n: str = "", handle: str = "") -> str:
         """A `#@ KEY = VALUE` or a key's VALUE rendered for an instance (`... | sed -n 2p`)."""
         return self.line2("x", value, inst, n, handle)
 
-    def file(self, text, inst="", n="", handle=""):
+    def file(self, text: str, inst: str = "", n: str = "", handle: str = "") -> str:
         """A purpose file's TEXT rendered (`_init_render "" "$(...)" ... | sed 1d`)."""
         return self.section("", text.rstrip("\n"), inst, n, handle).partition("\n")[2]

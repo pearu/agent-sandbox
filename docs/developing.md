@@ -88,7 +88,7 @@ nothing else depends on it.
 
 Smoke test, in the environment:
 
-    AGENT_SANDBOX_CHECK_TESTS=0 scripts/check.sh     # CI's check job: lint, shfmt, ruff, pytest, seccomp, bundle sync, dry run, env sync on a clone
+    AGENT_SANDBOX_CHECK_TESTS=0 scripts/check.sh     # CI's check job: lint, shfmt, ruff, mypy, pytest, seccomp, bundle sync, dry run, env sync on a clone
     tests/run.sh unit                                # all unit tests ok; the host-only ones skip
 
 The `agent_sandbox` package's own tests are Python's, with pytest (`environment.yml`;

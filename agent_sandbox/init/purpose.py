@@ -8,12 +8,19 @@ current text; one changed since (or older than the record) is kept. A role's pur
 kept so, with no addendum (#353), gets the migration offer: the model's text in
 .asb/migrate/, and the steps said once the files are done."""
 
+from __future__ import annotations
+
 import dataclasses
 import os
+from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import files, text as T
 from . import template
+
+if TYPE_CHECKING:
+    from . import Run
+    from .rerun import RmFile
 
 
 @dataclasses.dataclass(frozen=True)
@@ -29,25 +36,32 @@ class Target:
 
 
 class Purpose:
-    def __init__(self, run):
+    run: Run
+    targets: dict[str, Target]  # by the path written
+    order1: list[str]
+    order2: list[str]
+    migrate: list[tuple[str, str]]  # (PATH, ADDENDA)
+    _sums: dict[tuple[str, str, str, str], str]
+
+    def __init__(self, run: Run) -> None:
         self.run = run
         self.targets, self.order1, self.order2 = {}, [], []
         self.migrate = []
         self._sums = {}
 
-    def text(self, t):
+    def text(self, t: Target) -> str:
         """The text written from T's source (_init_purpose's rendering). A source that
         cannot be read ends the run at 1, as the engine's sed did under errexit (the file
         at its path kept)."""
         try:
             raw = core.read_text(t.src)
         except OSError as e:
-            core.say("sed: can't read %s: %s\n" % (t.src, os.strerror(e.errno)))
+            core.say("sed: can't read %s: %s\n" % (t.src, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
             raise core.Refused(1)
         src = "".join(template.own_shared(core.lines(raw), self.run.tpl.keep, self.run.tpl.drop))
         return self.run.render.file(src, t.inst, t.n, t.handle)
 
-    def sum(self, t):
+    def sum(self, t: Target) -> str:
         """The hash of the text written from T, rendered once per source and placeholders."""
         k = (t.src, t.inst, t.n, t.handle)
         if k not in self._sums:
@@ -58,7 +72,7 @@ class Purpose:
     # once, exactly and by awk's fields, with get(rel), put(rel, h), drop(rel) and text() --
     # serves recorded, sums_lines, sums_put, sums_drop and checks.change's simulation, and
     # an unreadable init.sums is refused up front, not read as "".
-    def recorded(self, rel):
+    def recorded(self, rel: str) -> str:
         """The hash .asb/init.sums records for REL (its last line naming it), or ""."""
         try:
             lns = core.read_lines(self.run.root / ".asb/init.sums")
@@ -67,7 +81,7 @@ class Purpose:
         # awk '$2 == p { s = $1 } END { print s }'
         return next((f[0] for f in map(T.awk_fields, reversed(lns)) if len(f) >= 2 and f[1] == rel), "")
 
-    def collect(self):
+    def collect(self) -> None:
         """Every file --init renders, by its path: those before the removals, then the
         scripts and the tests (_init_targets)."""
         if self.order1 or self.order2:
@@ -99,7 +113,7 @@ class Purpose:
             self.targets[".asb/tests"] = Target(mdir + "/tests")
             self.order2.append(".asb/tests")
 
-    def fate(self, rel):
+    def fate(self, rel: str) -> tuple[str, str]:
         """What write() does with REL: new, same (the model's text already), update
         (replaced), kept (changed by you), keptmig (kept, the model's text to its migration
         copy); and the model's text's hash (_init_fate)."""
@@ -116,7 +130,7 @@ class Purpose:
             return "keptmig", s
         return "kept", s
 
-    def write(self, rel, t):
+    def write(self, rel: str, t: Target) -> None:
         """REL from T (its target), kept as fate() says (_init_purpose)."""
         run, w, proj = self.run, self.run.writer, self.run.proj
         mig = ".asb/migrate/" + os.path.basename(rel)
@@ -145,13 +159,13 @@ class Purpose:
         # leaves the file's text as it was, and put() then writes nothing (#389)
         w.put(".asb/init.sums", sums_put(self.sums_lines(), rel, s))
 
-    def sums_lines(self):
+    def sums_lines(self) -> list[str] | None:
         try:
             return core.read_lines(self.run.root / ".asb/init.sums")
         except FileNotFoundError:
             return None
 
-    def gone(self, f):
+    def gone(self, f: RmFile) -> bool:
         """Does unwrite() remove the file F (an RmFile)? One --init wrote and nobody
         changed since: its record in .asb/init.sums, or the model's text now (_init_gone)."""
         path = self.run.proj + "/" + f.rel
@@ -160,7 +174,7 @@ class Purpose:
         cur = core.deprecated_sha256_file(path)
         return cur == self.recorded(f.rel) or cur == self.sum(Target(f.src, f.inst, f.n, f.handle))
 
-    def unwrite(self, f):
+    def unwrite(self, f: RmFile) -> None:
         """A file of an instance a re-run's count removes (an RmFile), kept as a purpose
         file is: one --init wrote and nobody changed since is removed with its record, and
         a purpose file's migration copy; one changed since is kept, and said
@@ -189,7 +203,7 @@ class Purpose:
         w.nolink(".asb/init.sums")
         w.put(".asb/init.sums", sums_drop(lns, f.rel))
 
-    def offer(self):
+    def offer(self) -> None:
         """The migration offer (#353): the steps, once, for every purpose file kept."""
         if not self.migrate:
             return
@@ -207,7 +221,7 @@ class Purpose:
         core.say("  3. %s --trust: the review shows the addendum, new, and the purpose file's change\n" % run.invoked)
 
 
-def sums_put(lns, rel, s):
+def sums_put(lns: list[str] | None, rel: str, s: str) -> str:
     """.asb/init.sums's text with REL's record S replaced where it is, else appended (the
     engine's awk; LNS None: no file yet)."""
     out, done = [], False
@@ -224,7 +238,7 @@ def sums_put(lns, rel, s):
     return "".join(x + "\n" for x in out)
 
 
-def sums_drop(lns, rel):
+def sums_drop(lns: list[str], rel: str) -> str:
     """.asb/init.sums's text without REL's records (the engine's `awk '$2 != p'`)."""
     return "".join(x + "\n" for x in lns if (T.awk_fields(x) + ["", ""])[1] != rel)
 

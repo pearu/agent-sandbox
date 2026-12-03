@@ -7,7 +7,10 @@ roles: `[x:name-{n}]` numbered instances, `[x:name]` a single one, `[x:name-*]` 
 once when the role has any instance. `#@ scope = roles` (#267): the unsuffixed sections
 after it are the model's common block, written once per role pattern of the model."""
 
+from __future__ import annotations
+
 import re
+from collections.abc import Iterable
 
 from .. import core
 from ..core import Refused, syntax, text as T
@@ -17,14 +20,34 @@ _LEAD = re.compile(r"#[^@].*|#|[ \t\v\f\r]*", re.S)
 
 
 class Template:
-    def __init__(self, model, path, shared):
+    model: str
+    path: str
+    keep: str  # the tag kept, own or shared
+    drop: str  # the tag dropped
+    text: str
+    # parse()
+    pre: list[str]  # the lines before the first section
+    heads: list[str]
+    bodies: list[str]
+    leads: list[str]
+    scope_at: int  # the first section under `#@ scope = roles`; -1: none
+    setup: str
+    roles: list[str]
+    kind: dict[str, str]  # each role's: multi or single
+    count: dict[str, int]
+    handled: set[str]
+    numbered: set[str]
+    # counts()
+    given: set[str]
+
+    def __init__(self, model: str, path: str, shared: bool) -> None:
         self.model, self.path = model, path
         keep, drop = ("shared", "own") if shared else ("own", "shared")
         self.keep, self.drop = keep, drop
         raw = core.read_text(path)
         self.text = "".join(own_shared(core.lines(raw), keep, drop)).rstrip("\n")
 
-    def parse(self):
+    def parse(self) -> None:
         """The sections, their leads, the setup role and the roles: refused (1) when the
         scope is not `roles`, a role is both numbered and single, there is none, or two
         handled roles share an initial."""
@@ -39,7 +62,7 @@ class Template:
                 break
         self._roles()
 
-    def _sections(self):
+    def _sections(self) -> None:
         cur = -1
         for line in self.text.split("\n"):
             m = re.match(r"^#@%s*scope%s*=%s*([^%s]*)" % (T.S, T.S, T.S, T.SPACE), line)
@@ -57,7 +80,7 @@ class Template:
             else:
                 self.bodies[cur] += line + "\n"
 
-    def _leads(self):
+    def _leads(self) -> list[str]:
         """The comments and blank lines that end a section introduce the next one: they
         move with it, so an appended section does not carry the next one's heading."""
         leads = [""] * len(self.heads)
@@ -70,7 +93,7 @@ class Template:
             leads[i + 1] = "".join(x + "\n" for x in ls[k:])
         return leads
 
-    def _roles(self):
+    def _roles(self) -> None:
         self.roles, self.kind, self.count, self.handled, self.numbered = [], {}, {}, set(), set()
         for head in self.heads:
             h = head.split("]", 1)[0]
@@ -79,6 +102,7 @@ class Template:
             rn, rk = syntax.role_of(head)
             if not rn:
                 continue
+            assert rk is not None  # role_of gives a name and a kind, or neither
             # A role with numbered instances, or a single one, gets handles; one named only
             # by globs has its instances named at launch, and none; nor has the setup role
             if not (rk == "group" or rn == self.setup):
@@ -97,7 +121,7 @@ class Template:
             self.kind[rn], self.count[rn] = rk, 1
         if not self.roles:
             raise Refused(1, "--init: model '%s' declares no roles (no role-suffixed section in %s)" % (self.model, self.path))
-        initial = {}
+        initial: dict[str, str] = {}
         for rn in self.roles:
             if rn not in self.handled:
                 continue
@@ -106,7 +130,7 @@ class Template:
                 raise Refused(1, "--init: roles '%s' and '%s' of model '%s' share the initial %s, so their handles would collide; give the roles distinct initials" % (initial[k], rn, self.model, k))
             initial[k] = rn
 
-    def counts(self, given):
+    def counts(self, given: list[str]) -> None:
         """Each ROLE=N given: its count, refused when the role or the number is not one."""
         self.given = set()
         for a in given:
@@ -122,6 +146,6 @@ class Template:
             self.given.add(rn)
 
 
-def own_shared(lns, keep, drop):
+def own_shared(lns: Iterable[str], keep: str, drop: str) -> list[str]:
     """`sed -e "/^#@DROP /d" -e "s/^#@KEEP //"`: the lines, each with its newline."""
     return [x.removeprefix(f"#@{keep} ") + "\n" for x in lns if not x.startswith(f"#@{drop} ")]

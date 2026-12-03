@@ -5,6 +5,8 @@ engine (cli), as explicit arguments, and the engine's own path and the command a
          --env-dir DIR --env-dir-set 0|1 --conda-base BASE --conda-base-set 0|1 -- [ROLE=N...]
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 
 _BOOLS = {"shared", "envdir_set", "cbase_set"}
@@ -26,10 +28,10 @@ class Handover:
     envdir_set: bool = False
     cbase: str = ""
     cbase_set: bool = False
-    counts: list = field(default_factory=list)
+    counts: list[str] = field(default_factory=list)
 
     @classmethod
-    def parse(cls, argv):
+    def parse(cls, argv: list[str]) -> Handover:
         h, it = cls(), iter(argv)
         for a in it:
             if a == "--":

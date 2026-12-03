@@ -7,31 +7,34 @@ A role-suffixed header names a role (role_of), and a model's region is marked by
 `# ---- written/added by asb --init MODEL ----` lines (mark_model). A template's `#@ KEY =
 VALUE` and `KEY = VALUE` lines are read as the engine's sed and grep read them."""
 
-import re
+from __future__ import annotations
 
-from . import Refused, read_lines
+import re
+from collections.abc import Iterable
+
+from . import Refused, StrPath, read_lines
 from .text import S, SPACE, read_fields
 
 
-def header(line):
+def header(line: str) -> str:
     """The section header LINE is, read as the parser reads it ("" if none): _init_hdrv."""
     x = norm(line.removeprefix("# "))
     return re.sub(S, "", x) if x[:1] == "[" and x[-1:] == "]" else ""
 
 
-def headers(lns, active=False):
+def headers(lns: Iterable[str], active: bool = False) -> list[str]:
     """The headers among the lines LNS, in order (active: none commented out): _init_hdrs."""
     if active:
         lns = [x for x in lns if not x.startswith("#")]
     return [h for h in map(header, lns) if h]
 
 
-def norm(line):
+def norm(line: str) -> str:
     """LINE as the parser reads it: no comment, no blanks around it (_init_norm)."""
     return line.split("#", 1)[0].strip(SPACE)
 
 
-def key(line):
+def key(line: str) -> str:
     """LINE's key, or "" for a comment, a blank or a list line (_init_key): the text before
     its first `=`, blanks around it gone, when there is one and it begins with no `#`."""
     k, sep, _ = line.partition("=")
@@ -39,7 +42,7 @@ def key(line):
     return k if sep and k[:1] not in ("", "#") else ""
 
 
-def role_of(head):
+def role_of(head: str) -> tuple[str, str] | tuple[None, None]:
     """(NAME, KIND) of a template's section header, KIND multi ({n}), group (-*) or single;
     (None, None) for a common section (_init_role_of)."""
     h = head.split("]", 1)[0]
@@ -54,13 +57,14 @@ def role_of(head):
         out = "%s group" % suf[:-2]
     else:
         out = "%s single" % suf
-    return tuple(read_fields(out, 2))
+    name, kind = read_fields(out, 2)  # read_fields gives N fields, always
+    return name, kind
 
 
 _EXTGLOB = re.compile(r"[?*+@!]\(")
 
 
-def no_extglob(glob, where):
+def no_extglob(glob: str, where: str) -> None:
     """Refused (1) when GLOB, a section header's role glob, has one of bash's extended
     patterns -- @( ), !( ), +( ), ?( ), *( ) -- which the engine's [[ == ]] matched and
     fnmatch does not: a deliberate difference from the bash (#504, T65), said where the
@@ -72,19 +76,19 @@ def no_extglob(glob, where):
 MARK = re.compile(r"^# ---- (written|added) by asb --init (.*) ----$")
 
 
-def mark_model(line):
+def mark_model(line: str) -> str | None:
     """The model a `# ---- written/added by asb --init MODEL ----` line names, or None."""
     m = MARK.match(line)
     return m.group(2) if m else None
 
 
-def value_pattern(text):
+def value_pattern(text: str) -> str:
     """A value the template writes before {envdir}, as a pattern: {n} the instance's
     number, captured; {role} a role's name."""
     return re.escape(text).replace(re.escape("{n}"), "([0-9]+)").replace(re.escape("{role}"), "[a-z0-9-]+")
 
 
-def section_lines(df, key):
+def section_lines(df: StrPath, key: str) -> list[tuple[str, tuple[str, str]]]:
     """(GLOB, (VALUE, `line N, in [S]: LINE`)) for each KEY line of FILE's [conda] and
     [conda:GLOB] sections (GLOB `*` for [conda]), each line read as the parser reads it
     (_as_init_cbase_other's reading)."""
@@ -120,25 +124,25 @@ _HS = "[ \t\v\f\r]"  # [[:space:]] within one line
 # blank, and an empty `NAME =` is absent in every one. No shipped model reads otherwise.
 
 
-def hash_value(body, name):
+def hash_value(body: str, name: str) -> str | None:
     """BODY's first `#@ NAME = VALUE` line's VALUE, or None."""
     m = re.search(r"^#@%s*%s%s*=%s*(.*)" % (S, name, S, S), body, re.M)
     return m.group(1) if m else None
 
 
-def key_value(body, name):
+def key_value(body: str, name: str) -> str | None:
     """BODY's first `NAME = VALUE` line's VALUE (a word, at the line's start), or None."""
     m = re.search(r"^%s%s*=%s*([^%s#]+)" % (name, S, S, SPACE), body, re.M)
     return m.group(1) if m else None
 
 
-def first_value(body, name):
+def first_value(body: str, name: str) -> str:
     """`sed -n 's/^[[:space:]]*NAME[[:space:]]*=[[:space:]]*\\([^ #]*\\).*/\\1/p' | head -1`."""
     m = re.search(r"^%s*%s%s*=%s*([^ #\n]*)" % (_HS, name, _HS, _HS), body, re.M)
     return m.group(1) if m else ""
 
 
-def connect_rw(lns, inst):
+def connect_rw(lns: Iterable[str], inst: str) -> list[str]:
     """The `.asb/... = read-write` keys of the file's [connect:INST] sections, in order
     (the engine's sed range: from the header to the next line starting with `[`, where no
     range starts again)."""
@@ -161,7 +165,7 @@ def connect_rw(lns, inst):
 _KV = re.compile(r"(prefix|base)[ \t]*=[ \t]*(.*)", re.S)
 
 
-def conda_section(df, want):
+def conda_section(df: StrPath, want: str) -> tuple[bool, bool, str | None]:
     """(HAS, PREFIX, BASE) of FILE's section WANT, as the parser reads it: there active,
     with an active prefix line, and its base line's value (None: none)."""
     has = prefix = on = False
@@ -182,6 +186,7 @@ def conda_section(df, want):
     return has, prefix, value or None
 
 
-def clone_words(words):
+def clone_words(words: str) -> tuple[str, str, str]:
     """`#@ clone = TREE GITDIR BRANCH` as `read -r tpath gdir br` reads it."""
-    return tuple(read_fields(words, 3))
+    tree, gitdir, branch = read_fields(words, 3)
+    return tree, gitdir, branch

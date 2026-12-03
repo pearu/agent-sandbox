@@ -6,16 +6,22 @@ declared paths, the inboxes, the scripts and tests; the coord index; .asb/.gitig
 then what the environment needs said, and the base recorded through --apply's code and
 the review (T57). Every write goes through run.writer (no link followed)."""
 
+from __future__ import annotations
+
 import os
 import re
 import time
+from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.external import conda, git
 
+if TYPE_CHECKING:
+    from . import Clock, Run
 
-def write(run, clock=time.gmtime):
+
+def write(run: Run, clock: Clock = time.gmtime) -> None:
     w, p, proj = run.writer, run.plan, run.proj
     # an instance new to the file over anything of an old clone: backed up, every time
     for inst, words in p.clones:
@@ -23,6 +29,7 @@ def write(run, clock=time.gmtime):
         if inst in run.readd and any(os.path.lexists(proj + "/" + x.rstrip("/")) for x in (tpath, gdir)):
             stale_clone(run, inst, tpath, gdir, clock)
     if run.edren:
+        assert run.edrentext is not None  # env_dirs sets it whenever it renames
         w.dotfile(run.edrentext)
         core.msg("--init: renamed in .agent-sandbox the environment's directory of %s to %s (--env-dir; none was built at the old name)" % (
             " ".join(sorted(run.edren, key=_dash_key)), run.render.envdir))
@@ -88,13 +95,13 @@ def write(run, clock=time.gmtime):
     base(run)
 
 
-def _dash_key(en):
+def _dash_key(en: str) -> tuple[int, str]:
     """`sort -t- -k2 -n`'s order of an instance's name: by its number, then its name."""
     m = re.match(r"-?[0-9]+", en.partition("-")[2])
     return (int(m[0]) if m else 0, en)
 
 
-def stale_clone(run, inst, tree, gdir, clock):
+def stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> None:
     """A clone left by an instance removed earlier, where a count adds it again: moved out
     of the way, whatever is in it, for a fresh clone -- first, so a move that fails leaves
     everything as it was and the next run tries again. Its Implementer had it read-write,
@@ -138,13 +145,14 @@ def stale_clone(run, inst, tree, gdir, clock):
         raise Refused(1, "--init: moving %s's old history %s to %s/git failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, gd, b))
     bt, bg = proj + "/" + b + "/tree", proj + "/" + b + "/git"
 
-    def said(path, name, plain):
+    def said(path: str, name: str, plain: str) -> tuple[str, bool]:
         """What was moved to PATH, said as it is: a plain tree or history, or what a role
         left there; and whether it is a directory of its own."""
         if os.path.islink(path) or (os.path.exists(path) and not os.path.isdir(path)):
             return "%s, where %s was, %s" % (name, plain, files.kind(path)), False
         return "%s/ %s" % (name, plain), os.path.isdir(path)
 
+    parts: list[str]
     parts, istree, isgit = [], False, False
     if moved_tree:
         x, istree = said(bt, "tree", "its working tree")
@@ -168,7 +176,7 @@ def stale_clone(run, inst, tree, gdir, clock):
         inst, b, what, note, inst, inst))
 
 
-def clone(run, inst, words):
+def clone(run: Run, inst: str, words: str) -> None:
     """INST's clone of the project (a shared clone, its history apart, on its branch) and
     its environment, cloned from --env's at its prefix."""
     w, proj, env = run.writer, run.proj, run.env
@@ -201,6 +209,7 @@ def clone(run, inst, words):
     if run.engine.ask("prefix", proj + "/" + prefix, "--init: %s's environment" % inst)[0] != 0:
         raise Refused(1)
     core.msg("cloning conda env '%s' into %s (for %s)" % (env, prefix, inst))
+    sandbox: tuple[str, str] | None
     if run.mode == "sandbox":
         # by its prefix: a name is this project's under the root
         src, sandbox = run.envpath or env, (run.croot, run.mmbin)
@@ -215,7 +224,7 @@ def clone(run, inst, words):
         raise Refused(1, "--init: '%s create --clone %s -p %s' failed%s" % (conda.tool(sandbox), src, prefix, why))
 
 
-def index(run):
+def index(run: Run) -> None:
     """The coord index: a row per instance, added for the ones it does not list yet; a
     model without one has none."""
     w, p = run.writer, run.plan
@@ -248,7 +257,7 @@ def index(run):
         w.put(".asb/coord/COORDINATION.md", core.read_text(idx) + rows)
 
 
-def removed(run):
+def removed(run: Run) -> None:
     """The removed instances: their rows out of the index, and what is left of them said
     -- the clones and the data, which --init never removes."""
     w, proj, p = run.writer, run.proj, run.plan
@@ -271,7 +280,7 @@ def removed(run):
                                        "; left as they are, theirs and never removed by --init:" + left if left else ""))
 
 
-def shared(run):
+def shared(run: Run) -> None:
     """An environment another project owns: said; the model's setup role a file from an
     earlier --init has, left to the user; the editable installs' sources declared."""
     if not (run.shared and run.envpath):
@@ -291,7 +300,7 @@ def shared(run):
         core.msg("--init: it imports from %s (editable installs), declared read-only where the model asks for {editable}" % ", ".join(run.tilde(e) for e in run.render.editable))
 
 
-def base(run):
+def base(run: Run) -> None:
     """The base recorded (T57): where it came from, said; and beside a prefix the file had
     already, active, added through --apply's code, each line said added or already there,
     then --trust's review of the file, in this run. A no leaves the lines in the file,
@@ -311,7 +320,7 @@ def base(run):
     else:
         src += ", install.sh's answer"
     core.msg("--init: the environment's conda base is %s (from %s%s), recorded beside its prefix as 'base = %s': every launch takes it" % (run.cbrec, src, suf, run.cbrec))
-    heads = []
+    heads: list[str] = []
     for head, rendered in run.plan.chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
         if not hd.startswith("[conda") or "base = " + run.cbrec not in rendered.split("\n"):

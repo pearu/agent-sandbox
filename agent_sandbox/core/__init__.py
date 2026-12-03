@@ -5,13 +5,20 @@ module still owns.
 Text is bytes on the way out: a path may hold any byte, so it is read with
 surrogateescape and written back as the same bytes, never as an escape."""
 
+from __future__ import annotations
+
 import hashlib
 import os
 import re
 import subprocess
 import sys
+from collections.abc import Mapping
+from typing import TextIO
 
 from .external import process
+
+# a path, as text or as a pathlib.Path: what open() and os's functions take
+type StrPath = str | os.PathLike[str]
 
 ENC = "utf-8"
 ERRS = "surrogateescape"
@@ -22,7 +29,7 @@ class Refused(Exception):
     is: the lines a message introduces), and the status the verb exits with: nothing past
     it is done."""
 
-    def __init__(self, status, *messages, body=""):
+    def __init__(self, status: int, *messages: str, body: str = "") -> None:
         super().__init__(status)
         self.status, self.messages, self.body = status, messages, body
 
@@ -33,7 +40,7 @@ class Refused(Exception):
 # trip. That changes behaviour where a stream is closed (fd 1 closed: None has no
 # reconfigure) or not set up first (a surrogate printed as an escape), and the
 # self-check and usage writes with it; it waits for the restructuring's entry point.
-def write(stream, text):
+def write(stream: TextIO, text: str) -> None:
     """TEXT, as the bytes it was read from, to STREAM (sys.stderr or sys.stdout), flushed:
     a child the caller starts next writes after it, as in the engine."""
     stream.flush()
@@ -41,36 +48,36 @@ def write(stream, text):
     stream.buffer.flush()
 
 
-def say(text):
+def say(text: str) -> None:
     """TEXT to stderr as it is: the lines --init prints beside its messages."""
     write(sys.stderr, text)
 
 
-def msg(text):
+def msg(text: str) -> None:
     """`agent-sandbox: TEXT` on stderr, as the engine's _as_msg prints it outside the
     review's capture."""
     say("agent-sandbox: %s\n" % text)
 
 
-def read_text(path):
+def read_text(path: StrPath) -> str:
     """PATH's text exactly as its bytes are: no newline translation (a lone CR stays a
     character, as the shell's tools read it), a byte not UTF-8 kept as a surrogate."""
     with open(path, "rb") as fh:
         return fh.read().decode(ENC, ERRS)
 
 
-def lines(text, sep="\n"):
+def lines(text: str, sep: str = "\n") -> list[str]:
     """TEXT's lines as a shell loop reads them from a pipe or a file: a last line with no
     SEP is one, and a SEP at the end starts none."""
     return text.removesuffix(sep).split(sep) if text else []
 
 
-def read_lines(path, sep="\n"):
+def read_lines(path: StrPath, sep: str = "\n") -> list[str]:
     """PATH's lines (lines() of read_text()), each as its bytes are."""
     return lines(read_text(path), sep)
 
 
-def tilde(path, home):
+def tilde(path: str, home: str) -> str:
     """PATH with HOME written `~`, for a reader (_as_tilde)."""
     if path == home:
         return "~"
@@ -85,7 +92,7 @@ def tilde(path, home):
 # failure; a purpose file that cannot be read then no longer passes as unchanged (the
 # prior state). Until then "" stands for "cannot be read", as the engine's
 # _as_sha256_file printed nothing.
-def deprecated_sha256_file(path):
+def deprecated_sha256_file(path: StrPath) -> str:
     """The SHA-256 of the file at PATH, in hex; "" when it cannot be read."""
     try:
         with open(path, "rb") as fh:
@@ -94,16 +101,16 @@ def deprecated_sha256_file(path):
         return ""
 
 
-def sha256_text(text):
+def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode(ENC, ERRS)).hexdigest()
 
 
-def state_dir(env):
+def state_dir(env: Mapping[str, str]) -> str:
     """The engine's per-user state directory (_as_state_dir)."""
     return (env.get("XDG_STATE_HOME") or env.get("HOME", "") + "/.local/state") + "/agent-sandbox"
 
 
-def path_slug(path, env=os.environ):
+def path_slug(path: str, env: Mapping[str, str] = os.environ) -> str:
     """A directory name for PATH in the state directory (_as_path_slug): each character but
     a letter, a digit or `-` made a `-` -- each byte of one, in a locale that is not UTF-8,
     as the shell's pattern has it -- and a long one cut, with its hash."""
@@ -117,7 +124,7 @@ def path_slug(path, env=os.environ):
 _BACKSLASHED = set(" \t\n'\"\\|&;()<>!{}*[]?^$`,")
 
 
-def _utf8_locale(env):
+def _utf8_locale(env: Mapping[str, str]) -> bool:
     for k in ("LC_ALL", "LC_CTYPE", "LANG"):
         v = env.get(k)
         if v:
@@ -130,7 +137,7 @@ def _utf8_locale(env):
 # quoted word change, and their tests with them; run.invoked and the basename fallback in
 # checks.running's message are then quoted as the rest. Until then it quotes as the
 # engine's printf %q did (its callers are messages only).
-def deprecated_shell_quote(word, env=os.environ):
+def deprecated_shell_quote(word: str, env: Mapping[str, str] = os.environ) -> str:
     """WORD quoted as bash's `printf %q` quotes it: '' when empty; $'...' with escapes when
     it holds a character the locale cannot print; else a backslash before each character
     special to the shell (and before a leading `~` or `#`)."""
@@ -138,13 +145,13 @@ def deprecated_shell_quote(word, env=os.environ):
         return "''"
     utf8 = _utf8_locale(env)
 
-    def printable(c):
+    def printable(c: str) -> bool:
         if utf8 and not ("\udc80" <= c <= "\udcff"):
             return c.isprintable() or c == " "
         return " " <= c <= "~"
 
     if not all(printable(c) for c in word):
-        out = []
+        out: list[str] = []
         named = {"\a": "\\a", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t",
                  "\v": "\\v", "\\": "\\\\", "'": "\\'", "\x1b": "\\E"}
         for c in word:
@@ -173,11 +180,11 @@ class Engine:
     stdin is inherited, so a question that asks the user (the review) asks on this
     terminal."""
 
-    def __init__(self, path, invoked, env):
+    def __init__(self, path: str, invoked: str, env: Mapping[str, str]) -> None:
         self.path, self.invoked, self.env = path, invoked, env
-        self.asked = []
+        self.asked: list[str] = []
 
-    def ask(self, name, *args, env=None, quiet=False):
+    def ask(self, name: str, *args: str, env: Mapping[str, str] | None = None, quiet: bool = False) -> tuple[int, list[str]]:
         """(status, fields) of the query NAME with ARGS; ENV adds to the environment; QUIET:
         its messages not said (the engine's `2>/dev/null`)."""
         full = dict(self.env)
