@@ -891,6 +891,157 @@ pending_link() {
     >"$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.pending.r"
 }
 
+# the trust record of $PROJ: none, or not what the file is now
+record_of() { cat -- "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)" 2>/dev/null; }
+
+# edited -- the file edited by someone else while its review waits: a host appended
+edited() { printf '[allow]\nevil.example\n' >>"$PROJ/.agent-sandbox"; }
+
+@test "--trust: a file edited between the review and the yes is not approved; the yes records nothing, and the edit stands (T69)" {
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  trust_racing edited
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$PROJ/.agent-sandbox changed after its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: "*"--trust"* ]]
+  [[ "$output" == *"not approved; launches from here refuse until it is."* ]]
+  [[ "$output" != *"approved."* ]]
+  [ -z "$(record_of)" ]
+  [ "$(cat "$PROJ/.agent-sandbox")" = "$(printf '[allow]\npypi.org\n[allow]\nevil.example')" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has never been approved"* ]]
+}
+
+@test "--trust: an empty file made unreadable while its review waits is not approved (T69)" {
+  : >"$PROJ/.agent-sandbox"
+  trust_racing chmod 000 "$PROJ/.agent-sandbox"
+  chmod 644 "$PROJ/.agent-sandbox"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"changed after its review began"* ]]
+  [ -z "$(record_of)" ]
+}
+
+# swap_at_show -- a `tr` stub: at the control-character check of the review's copy (after
+# the copy is taken, before the review shows anything), the file on disk becomes B, a
+# narrower one, once
+swap_at_show() {
+  cat >"$H/bin/tr" <<EOF
+#!/bin/bash
+if [[ "\$1" == -d && ! -e "$H/swapped" && "\$(readlink /proc/self/fd/0)" != "$PROJ/.agent-sandbox" ]]; then
+  : >"$H/swapped"
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+fi
+PATH="\${PATH#*:}" exec tr "\$@"
+EOF
+  chmod +x "$H/bin/tr"
+}
+file_a() { printf '[allow]\npypi.org\nevil.example\n' >"$PROJ/.agent-sandbox"; }
+file_briefed() { printf '[allow]\npypi.org\n[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"; }
+
+@test "--trust shows the text it approves, the copy taken as the review began: B on disk at the show, A back at the yes, the review shows A and A is approved (T69)" {
+  file_a
+  local want
+  want="$(sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1)"
+  swap_at_show
+  trust_racing file_a
+  [ -e "$H/swapped" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$PROJ/.agent-sandbox (sha256 $want;"* ]]            # the file's name, A's digest
+  [[ "$output" == *$'\nevil.example\n'* ]]                              # A's text
+  [[ "$output" == *"[allow] evil.example: reachable for every role"* ]] # A's notes
+  [[ "$output" == *"approved."* ]]
+  [ "$(record_of)" = "$want" ]
+  [[ "$output" != */tmp/tmp.* ]] # the copy's path (mktemp's, TMPDIR unset) is never shown
+}
+
+@test "--trust shows the copy, and B left on disk refuses the yes (T69)" {
+  file_a
+  swap_at_show
+  trust_racing :
+  [ -e "$H/swapped" ]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"[allow] evil.example: reachable for every role"* ]] # A shown
+  [[ "$output" == *"changed after its review began"* ]]
+  [ -z "$(record_of)" ]
+  [ "$(cat "$PROJ/.agent-sandbox")" = "$(printf '[allow]\npypi.org')" ]
+}
+
+@test "--trust shows the copy's diff from the approved file, not the file's: B on disk at the show, A back at the yes (T69)" {
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  run_trust 'y\nn\n' # approved, with its copy for the next review's diff
+  [[ "$output" == *"approved."* ]]
+  file_a
+  local want
+  want="$(sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1)"
+  swap_at_show
+  trust_racing file_a
+  [ -e "$H/swapped" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"has changed since you approved it"*$'\n+evil.example\n'* ]] # A's diff
+  [ "$(record_of)" = "$want" ]
+}
+
+@test "--trust says the copy is already approved, as it is, whatever is on disk at the show (T69)" {
+  file_a
+  run_trust 'y\nn\n'
+  [[ "$output" == *"approved."* ]]
+  swap_at_show
+  trust_racing file_a
+  [ -e "$H/swapped" ]
+  [[ "$output" == *"this exact content is already approved."* ]]
+  [[ "$output" != *"-evil.example"* ]] # no diff of B shown
+}
+
+@test "--trust lists the purpose files the copy names, not those of the file on disk at the show (T69)" {
+  printf 'be good\n' >"$PROJ/purpose.md"
+  file_briefed
+  swap_at_show # B has no [briefing]
+  trust_racing file_briefed
+  [ -e "$H/swapped" ]
+  [[ "$output" == *"be good"* ]] # the purpose file the copy names, shown
+  [ "$status" -eq 0 ]
+}
+
+@test "--trust: an approval records the text the review began with, not the file as it is at the record (T69)" {
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  local want
+  want="$(sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1)"
+  # the record's first copy (cp -T, into the trust store) is preceded by another's edit
+  cat >"$H/bin/cp" <<EOF
+#!/bin/bash
+if [[ "\$1" == -T && ! -e "$H/edited" ]]; then
+  : >"$H/edited"
+  printf '[allow]\nevil.example\n' >>"$PROJ/.agent-sandbox"
+fi
+PATH="\${PATH#*:}" exec cp "\$@"
+EOF
+  chmod +x "$H/bin/cp"
+  run_trust 'y\nn\n'
+  [ -e "$H/edited" ]
+  [[ "$output" == *"approved."* ]]
+  [ "$(record_of)" = "$want" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has changed since you approved it"* ]]
+}
+
+@test "--trust refuses a .agent-sandbox that is a symbolic link, saying so, and one it cannot read, saying why (T69)" {
+  printf '[allow]\npypi.org\n' >"$PROJ/real-policy"
+  ln -s real-policy "$PROJ/.agent-sandbox"
+  run_trust 'y\nn\n'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$PROJ/.agent-sandbox is a symbolic link, and asb approves only a regular file (a launch refuses a link); not approved."* ]]
+  [[ "$output" != *"could not be read"* ]]
+  [ -z "$(record_of)" ]
+  rm -- "$PROJ/.agent-sandbox"
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  chmod 000 "$PROJ/.agent-sandbox"
+  run_trust 'y\nn\n'
+  chmod 644 "$PROJ/.agent-sandbox"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$PROJ/.agent-sandbox could not be read: Permission denied; not approved."* ]]
+  [ -z "$(record_of)" ]
+}
+
 @test "--trust declined on a file approved as it is: left as it was, and launches still run (#484)" {
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
   run_trust 'y\n'

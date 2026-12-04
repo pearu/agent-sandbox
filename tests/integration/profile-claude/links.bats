@@ -608,11 +608,17 @@ others() { (cd "$I" && find . -name other | sort); }
     printf '[allow]\nexample.org\n' >"$IHOME/dot2/as"
     ln -s "$IHOME/dot2/as" "$IWORK/.agent-sandbox"
     trust_y
+    [[ "$output" == *"/.agent-sandbox is a symbolic link, and asb approves only a regular file (a launch refuses a link); not approved."* ]]
+    # --trust approves no link (T69); an approval recorded before it did is still refused by the launch
+    local rec
+    rec="$IHOME/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$IWORK" && pwd -P)" | sha256sum | cut -d' ' -f1)"
+    mkdir -p "${rec%/*}"
+    sha256sum -- "$IWORK/.agent-sandbox" | cut -d' ' -f1 >"$rec"
     claude_
     [ "$status" -ne 0 ]
     [ ! -e "$IWORK/report" ]
     [[ "$output" == *"(the project's dot-file) is reached through the symbolic link"*"not supported through a symbolic link"* ]]
-    rm "$IWORK/.agent-sandbox"
+    rm "$IWORK/.agent-sandbox" "$rec"
   done
 }
 

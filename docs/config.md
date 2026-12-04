@@ -984,6 +984,11 @@ again at launch — the format never needs one, and nothing can hide a line from
 you. **Yes** records the approval and the launch goes on under it. **No** records
 nothing and launches nothing.
 
+**What a yes approves of the file is what the review showed.** The file is read once as
+the review begins; when it has changed by the time of the yes, nothing is recorded and
+the review is to be run again. A `.agent-sandbox` that is a symbolic link is not approved
+(a launch refuses one), nor one that cannot be read; the review says which.
+
 Asking needs someone to answer: a terminal on stdin and stderr, whatever the
 agent's flags (`asb claude -p …` typed at a shell is asked). **Without one** — a
 script, a pipe, a service — a launch under a new, changed or missing file is

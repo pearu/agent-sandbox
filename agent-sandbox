@@ -4035,8 +4035,43 @@ _as_trust_prompt_file() {
     esac
     return 1
   fi
-  _as_dotfile_clean "$file" || return 1
-  _as_trust_show_review "$cwd" || {
+  # WHAT IS APPROVED IS WHAT WAS REVIEWED (T69): the file's text is kept as the review
+  # begins, and the yes approves that text, or nothing.
+  local seen rc=0
+  seen="$(mktemp)" || {
+    _as_msg "no temporary file for the review's copy of $file; not approved."
+    return 1
+  }
+  if ! _as_dotfile_read "$file" >"$seen"; then
+    rm -f -- "$seen"
+    _as_trust_unread "$file"
+    _tp_wfail=1
+    return 1
+  fi
+  _as_trust_prompt_seen "$cwd" "$file" "$seen" || rc=$?
+  rm -f -- "$seen"
+  return "$rc"
+}
+
+# _as_trust_unread FILE -- why FILE, which _as_dotfile_read refused, is not approved: a
+# symbolic link (a launch refuses one too), or the reason it could not be read.
+_as_trust_unread() {
+  local why
+  if [[ -L "$1" ]]; then
+    _as_msg "$1 is a symbolic link, and asb approves only a regular file (a launch refuses a link); not approved."
+    return 0
+  fi
+  why="$(LC_ALL=C head -c 0 -- "$1" 2>&1)"
+  why="${why##*: }"
+  _as_msg "$1 could not be read: ${why:-it changed while it was read}; not approved."
+}
+
+# _as_trust_prompt_seen CWD FILE SEEN -- _as_trust_prompt_file's review and question, SEEN
+# the copy of FILE taken as the review began.
+_as_trust_prompt_seen() {
+  local cwd="$1" file="$2" seen="$3" ans
+  _as_dotfile_clean "$seen" || return 1
+  _as_trust_show_review "$cwd" "$seen" || {
     _as_msg "a launch refuses this file as it is, so it cannot be approved."
     return 1
   }
@@ -4049,8 +4084,12 @@ _as_trust_prompt_file() {
       return 1
       ;;
   esac
+  _as_trust_seen_same "$file" "$seen" || {
+    _tp_wfail=1
+    return 1
+  }
   local _tr_rc=0
-  _as_trust_record "$cwd" "$file" || _tr_rc=$?
+  _as_trust_record "$cwd" "$seen" || _tr_rc=$?
   case "$_tr_rc" in
     0) _as_msg "approved." ;;
     2)
@@ -4079,9 +4118,21 @@ _as_trust_prompt_file() {
   return 0
 }
 
-# _as_trust_show_review CWD -- what the review shows of CWD's .agent-sandbox: the file
-# (as a diff from the approved content when it changed), then what follows from its text
-# (_as_trust_notes). Shared by --trust, which then asks, and --check, which does not.
+# _as_trust_seen_same FILE SEEN -- at the yes of the review: is FILE still SEEN, the text
+# the review began with? When not, said, 1: the yes is not recorded.
+_as_trust_seen_same() {
+  # a file that cannot be read compares as NUL, which no file the review took holds
+  { _as_dotfile_read "$1" || printf '\0'; } | cmp -s -- - "$2" && return 0
+  _as_msg "$1 changed after its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
+  return 1
+}
+
+# _as_trust_show_review CWD [TEXT] -- what the review shows of CWD's .agent-sandbox: the
+# file (as a diff from the approved content when it changed), then what follows from its
+# text (_as_trust_notes). Shared by --trust, which then asks, and --check, which does not.
+# TEXT is the file holding the text to show, the file itself by default; --trust passes the
+# copy it approves (T69), read once as the review began, so the review shows what a yes
+# records. What it prints names the project's file, never TEXT's path.
 # Against the approved copy (#491), the notes shown are the difference by note text:
 # those of the file now that the approved copy did not give, then those it gave and the
 # file no longer does, and a count of the rest. A warning or a refusal is shown whatever
@@ -4091,10 +4142,10 @@ _as_trust_prompt_file() {
 # Every line of it but the file and the shown files goes through _as_review_line.
 # Returns the notes' status: that of the file now.
 _as_trust_show_review() {
-  local cwd="$1" file rec _rv_how same=0 r k t n _rv_held=0
-  file="$cwd/.agent-sandbox"
+  local cwd="$1" file text rec _rv_how same=0 r k t n _rv_held=0
+  file="$cwd/.agent-sandbox" text="${2:-$cwd/.agent-sandbox}"
   rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")")"
-  _as_trust_unchanged "$cwd" "$file" && same=1
+  _as_trust_unchanged "$cwd" "$text" && same=1
   if ((${_review_all:-0})); then
     _rv_how=all
   elif ((same)); then
@@ -4115,18 +4166,18 @@ _as_trust_show_review() {
   {
     if [[ "$_rv_how" == same ]]; then
       :
-    elif [[ -f "$rec.approved" ]] && ((! same)) && ! cmp -s -- "$rec.approved" "$file"; then
+    elif [[ -f "$rec.approved" ]] && ((! same)) && ! cmp -s -- "$rec.approved" "$text"; then
       printf '\n%s has changed since you approved it (by you, by the agent, or by a pull). What changed, approved -> now (through cat -v):\n----\n' "$file"
-      diff -u --label approved --label now -- "$rec.approved" "$file" | cat -v || true # differs: 1
+      diff -u --label approved --label now -- "$rec.approved" "$text" | cat -v || true # differs: 1
       printf -- '----\n'
-    elif [[ "$_rv_how" == delta ]] && cmp -s -- "$rec.approved" "$file"; then
-      printf '\n%s is as you approved it (sha256 %s); a purpose file or addendum it names is not.\n' "$file" "$(_as_sha256_file "$file")"
+    elif [[ "$_rv_how" == delta ]] && cmp -s -- "$rec.approved" "$text"; then
+      printf '\n%s is as you approved it (sha256 %s); a purpose file or addendum it names is not.\n' "$file" "$(_as_sha256_file "$text")"
     elif [[ -f "$rec" && ! -f "$rec.approved" ]] && ((! same)); then
-      printf '\n%s has changed since you approved it; the approved content was not kept (an earlier engine approved it, or its copy could not be written), so here is all of it (sha256 %s, through cat -v):\n' "$file" "$(_as_sha256_file "$file")"
-      _as_trust_show "$file"
+      printf '\n%s has changed since you approved it; the approved content was not kept (an earlier engine approved it, or its copy could not be written), so here is all of it (sha256 %s, through cat -v):\n' "$file" "$(_as_sha256_file "$text")"
+      _as_trust_show "$text"
     else
-      printf '\n%s (sha256 %s; shown with cat -v, so a non-ASCII byte appears as M-x):\n' "$file" "$(_as_sha256_file "$file")"
-      _as_trust_show "$file"
+      printf '\n%s (sha256 %s; shown with cat -v, so a non-ASCII byte appears as M-x):\n' "$file" "$(_as_sha256_file "$text")"
+      _as_trust_show "$text"
     fi
   } >&2
   [[ "$_rv_how" != same ]] || _as_review_line info "this exact content is already approved."
@@ -4157,7 +4208,7 @@ _as_trust_show_review() {
         _as_trust_show "$f"
       } >&2
     fi
-  done < <(_as_dotfile_briefing_files "$cwd" "$file")
+  done < <(_as_dotfile_briefing_files "$cwd" "$text")
   if ((${#_rv_kept[@]})); then
     n="${#_rv_kept[@]} files"
     ((${#_rv_kept[@]} > 1)) || n="1 file"
@@ -4167,12 +4218,12 @@ _as_trust_show_review() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     (printf '\naddendum %s: no role reads it -- no [briefing] section names a role or an instance %s (an addendum is <role>.addendum.md or <instance>.addendum.md beside the purpose file).\n' "$(_as_tilde "$f")" "$(basename -- "$f" .addendum.md)") >&2
-  done < <(_as_dotfile_briefing_files "$cwd" "$file" unread)
+  done < <(_as_dotfile_briefing_files "$cwd" "$text" unread)
   # The notes: each a "KIND<TAB>TEXT" record, or "raw<TAB>TEXT" for what reached stderr
   # outside _as_msg (a tool's own message), shown as it came.
   local -a _rv_now=() _rv_was=() _rv_gone=()
   local rc
-  _as_trust_notes_kept "$cwd" "$file"
+  _as_trust_notes_kept "$cwd" "$text"
   _rv_now=(${_tn_notes[@]+"${_tn_notes[@]}"}) rc="$_tn_rc"
   # How many of each note text the approved copy gave, taken off as the file now gives
   # it: a multiset, so the same text twice counts twice. Read and written by key alone,

@@ -316,6 +316,31 @@ effort_calls() {
   : >"$H/effort.calls"
 }
 
+# trust_racing CMD... -- `--trust` in $PROJ (else $H/proj), run in the background with its answers through
+# a FIFO; once it asks, CMD runs (in this shell), then a yes goes in (and a no, for a
+# git-ignore offer). Sets $output and $status as `run` does.
+trust_racing() {
+  local dir="${PROJ:-$H/proj}"
+  engine_cmd
+  mkfifo "$H/answers"
+  (
+    cd "$dir" || exit 99
+    rc=0
+    env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" USER=tester AGENT_SANDBOX_SESSION_BASE="$H/base" \
+      "${ENGINE_CMD[@]}" --profile claude --trust <"$H/answers" >"$H/trust.out" 2>&1 || rc=$?
+    echo "$rc" >"$H/trust.rc"
+  ) &
+  local ans
+  exec {ans}>"$H/answers"
+  wait_until grep -q 'approve this .agent-sandbox' "$H/trust.out"
+  "$@"
+  printf 'y\nn\n' >&"$ans"
+  exec {ans}>&-
+  wait_until test -s "$H/trust.rc"
+  # shellcheck disable=SC2034 # read by the suites, as run's
+  output="$(cat "$H/trust.out")" status="$(cat "$H/trust.rc")"
+}
+
 # run_review [DIR [FLAG...]] -- the dot-file review of DIR ($PROJ, else $H/proj), as `--trust`
 # runs it, answered no: sets $output to what it says before the question. Records
 # nothing. What follows from the file's text alone is said here, not at a launch. FLAGs

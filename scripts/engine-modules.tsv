@@ -143,8 +143,11 @@ _as_trust_notes	trust	330
 (after _as_trust_notes)	trust	20	_as_trust_prompt's header and _tp_wfail=0
 _as_trust_prompt	trust	15	
 (after _as_trust_prompt)	trust	5	_tp_no=0
-_as_trust_prompt_file	trust	71	
-_as_trust_show_review	trust	151	
+_as_trust_prompt_file	trust	45	
+_as_trust_unread	trust	13	why an unread dot-file is not approved: a link, or the reason (T69)
+_as_trust_prompt_seen	trust	52	the review and the question on the copy the review began with (T69)
+_as_trust_seen_same	trust	9	at the yes: is the file still the text the review began with (T69)
+_as_trust_show_review	trust	154	
 _as_trust_unchanged	trust	10	
 (after _as_trust_unchanged)	trust	7	_tn_notes=() _tn_rc=0
 _as_trust_notes_kept	trust	26	

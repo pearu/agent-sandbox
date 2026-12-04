@@ -1713,6 +1713,17 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`asb --trust` approved the dot-file as it was at the yes, not as the review showed it
+  (part of #527, T69).** A line written into `.agent-sandbox` while the question waited
+  -- an `[allow]` host appended, measured -- was approved unseen. Now the file is read
+  once as the review begins, and a yes when it has changed since records nothing, says
+  so, and exits 1: review it again. What is recorded is the text checked. The purpose
+  files a `[briefing]` names are still read at the yes: #527's other half. A
+  `.agent-sandbox` that is a symbolic link, which `--trust` approved and every launch
+  then refused, is now refused at the review ("is a symbolic link, and asb approves only
+  a regular file"), and one it cannot read says why ("could not be read: Permission
+  denied").
+
 - **The roles model's environment sync failed on every Implementer's environment.** The
   Implementer's and the Supervisor's purpose texts said to run `micromamba env update -y
   -p PREFIX -f environment.yml --prune` at every start (or after a merge), under
