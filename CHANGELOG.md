@@ -1725,6 +1725,13 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **The briefing no longer calls a role's purpose file read-only.** "Your role" said
+  "From PATH, read-only here:" and the `SessionStart` hook "(read-only here)". That was
+  false under `--preset native` with no `[connect]` line for the file, where the file
+  is not bound (the agent can write it on the host, as it can the rest of the project),
+  and under a declared `copy-on-write`, which binds a writable copy. Both now name the
+  file with no claim. docs/config.md says how the file is bound in each case.
+
 - **`asb --trust` approved the dot-file as it was at the yes, not as the review showed it
   (part of #527, T69).** A line written into `.agent-sandbox` while the question waited
   -- an `[allow]` host appended, measured -- was approved unseen. Now the file is read
