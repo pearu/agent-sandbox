@@ -9725,7 +9725,7 @@ _as_briefing_write() {
     printf 'in your replies.\n'
     _as_briefing_agent
     if [[ -n "${_purpose_file:-}" ]]; then
-      printf '\n## Your role: %s\n\nFrom %s, read-only here:\n\n' "$_role" "$_purpose_as"
+      printf '\n## Your role: %s\n\nFrom %s:\n\n' "$_role" "$_purpose_as"
       _as_purpose_text
       [[ -n "$purpose_note" ]] && printf '\n%s\n' "$purpose_note"
     fi
@@ -9799,7 +9799,7 @@ _as_briefing_write() {
   local purpose=""
   if [[ -n "${_purpose_file:-}" ]]; then
     purpose="$(_as_purpose_text)" || return 1
-    purpose=$'\n\n'"You are the role '$_role' of this project. Your purpose, from $_purpose_as (read-only here):"$'\n\n'"$purpose"
+    purpose=$'\n\n'"You are the role '$_role' of this project. Your purpose, from $_purpose_as:"$'\n\n'"$purpose"
     if [[ -n "$purpose_note" ]]; then
       purpose+=$'\n\n'"$purpose_note"
     fi
@@ -9887,9 +9887,10 @@ _as_git_ssh_host() {
 # briefs the roles the glob matches from `file = PATH` (relative to the project,
 # under `~`, or absolute; `{role}` is the role's name), `.asb/roles/{role}.md` when
 # no line names one. Its text goes into the SessionStart hook after the engine's
-# own lines, the file is bound read-only inside, and it is part of the approval:
-# the trust record covers every purpose file the dot-file can name, so an edit to
-# one re-opens the review as an edit to the dot-file does.
+# own lines, the file is bound read-only inside unless a declaration gives it
+# another mode, and under native only a declaration binds it. It is part of the
+# approval: the trust record covers every purpose file the dot-file can name, so an
+# edit to one re-opens the review as an edit to the dot-file does.
 
 # _as_briefing_pattern GLOB -- the purpose file pattern for a [briefing:GLOB]
 # section, the latest `file` line that applies to it, else the default. Reads
@@ -19925,8 +19926,10 @@ agent_sandbox() (
   # THE ROLE'S PURPOSE (#222): the file it is briefed from must be there and plain
   # text -- it was part of what was approved, and it goes into the agent's context --
   # and is read-only inside, as the dot-file is, unless a declaration says otherwise
-  # (any mode but read-write).
-  # Its addenda (#353) the same way: approved with it, read with it, read-only inside.
+  # (any mode but read-write); under native only a declaration binds it, as for the
+  # dot-file. So the session is not told it is read-only: under native or a declared
+  # copy-on-write it can write it (inside, or on the host).
+  # Its addenda (#353) the same way: approved with it, read with it, bound as it is.
   local _purpose_file="" _purpose_as="" _pf
   local -a _purpose_addenda=() _purpose_addenda_as=()
   _as_briefing_resolve "$_proj" "$_role"

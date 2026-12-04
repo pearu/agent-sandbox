@@ -294,7 +294,7 @@ CHECK
   approve
   run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
   [ "$status" -eq 0 ]
-  grep -q "You are the role 'reviewer-1' of this project. Your purpose, from .asb/roles/reviewer-1.md (read-only here):\\\\n\\\\nReport, do not fix." "$OUT/hook-SessionStart.json"
+  grep -q "You are the role 'reviewer-1' of this project. Your purpose, from .asb/roles/reviewer-1.md:\\\\n\\\\nReport, do not fix." "$OUT/hook-SessionStart.json"
   grep -q '"additionalContext":"agent-sandbox: this session is sandboxed' "$OUT/hook-SessionStart.json" # the engine's lines first
   run ! grep -q 'Report, do not fix' "$OUT/hook-SubagentStart.json"
   grep -q '^## Your role: reviewer-1$' "$OUT/briefing.md"
@@ -306,6 +306,39 @@ CHECK
   run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
   [ "$status" -eq 0 ]
   run ! grep -q 'Your purpose' "$OUT/hook-SessionStart.json"
+}
+
+@test "the purpose file is not called read-only: --preset native does not bind it, a declared copy-on-write binds a writable copy, the default binds it read-only" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'Report, do not fix.\n' >"$PROJ/.asb/roles/reviewer-1.md"
+  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
+  approve
+  local pf="$PROJ/.asb/roles/reviewer-1.md"
+  # the default: bound read-only, and the briefing says "From PATH:" with no claim
+  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
+  [ "$status" -eq 0 ]
+  argv_has --ro-bind "$pf" "$pf"
+  grep -qxF 'From .asb/roles/reviewer-1.md:' "$OUT/briefing.md"
+  grep -qF 'Your purpose, from .asb/roles/reviewer-1.md:\n\nReport' "$OUT/hook-SessionStart.json"
+  run ! grep -q 'read-only here' "$OUT/briefing.md" "$OUT/hook-SessionStart.json"
+  # native: the project read-write and the file not bound, so the agent can write it
+  TEST_PRESET="" run_engine BWRAP_COPY="$OUT" -- asb --preset native --role reviewer-1 claude --version
+  [ "$status" -eq 0 ]
+  argv_has --bind "$PROJ" "$PROJ"
+  [ "$(grep -cxF "$pf" "$H/argv")" -eq 0 ]
+  grep -qxF 'From .asb/roles/reviewer-1.md:' "$OUT/briefing.md"
+  run ! grep -q 'read-only here' "$OUT/briefing.md" "$OUT/hook-SessionStart.json"
+  # copy-on-write: a writable bind from the role's copy
+  printf '[connect:reviewer-*]\n.asb/roles/reviewer-1.md = copy-on-write\n' >>"$PROJ/.agent-sandbox"
+  approve
+  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
+  [ "$status" -eq 0 ]
+  local i
+  i="$(argv_index "$pf")"
+  [ "${ARGV[i - 2]}" = --bind ]
+  [[ "${ARGV[i - 1]}" == */copy/* ]]
+  run ! argv_has --ro-bind "$pf" "$pf"
+  run ! grep -q 'read-only here' "$OUT/briefing.md" "$OUT/hook-SessionStart.json"
 }
 
 @test "a session is told when its purpose file changed since the role's previous launch; the hash is kept in the role's store" {

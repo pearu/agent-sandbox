@@ -324,8 +324,13 @@ Sections:
   name), `.asb/roles/{role}.md` when the section has no `file` line. A `file` line in
   the unsuffixed `[briefing]` briefs every role. The file's text follows the
   engine's own lines in the `SessionStart` hook (not `SubagentStart`: a subagent is
-  the role's tool, not the role), and `briefing.md` has it under "Your role"; the
-  file is read-only inside (any declared mode but `read-write`). It is part of the
+  the role's tool, not the role), and `briefing.md` has it under "Your role". The
+  file is bound read-only inside unless a `[connect]` line gives it another mode:
+  `read-write` is refused, and `copy-on-write` gives the session a writable copy,
+  whose writes stay inside. Under `--preset native` a `[connect]` line for it still
+  applies; with none, the file is not bound at all, and the agent can write it on the
+  host, as it can the rest of the project. So the briefing does not tell the session
+  it is read-only. It is part of the
   approval: the trust record covers every purpose file the dot-file can name --
   `{role}` read as the section's glob -- so an edit to one, or a new one the glob
   matches, re-opens the review, which shows it new or as a diff. A role whose file
@@ -339,7 +344,7 @@ Sections:
   `<role>.addendum.md` (that instance) are read after it, in that order, each after
   the line `agent-sandbox: this project's addendum, from PATH; it extends the text
   above and overrides it where they differ:`. Everything above holds for them: they
-  are approved with the purpose file, read-only inside, in the hash, and `--check
+  are approved with the purpose file, bound as it is, in the hash, and `--check
   --role` names them. The review says an addendum in those directories that no role
   reads.
 
