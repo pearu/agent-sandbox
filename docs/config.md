@@ -16,6 +16,23 @@ header per list, one item per line beneath it, `#` starts a comment (a whole
 line or the end of one), blank lines are ignored. It is parsed as data, never
 executed, and one item per line means paths and hosts keep any spaces.
 
+**A directive** (T69) is a line that speaks about the section it stands in and is none of
+its items, in every section: never a host, a path, a variable or a key. A line is one when
+the word after its `@` is a directive's name -- blanks do not count, so `@ owner=x` is one
+-- and there is one:
+
+- **`@owner = MODEL`** -- which model's `--init` wrote the section, for you to see at the
+  review. A launch reads nothing from it, so one written by hand is harmless. **Approving
+  the file removes it** ([Trust](#trust)): an approved file has none.
+
+Any other line that starts with `@` is read as it always was: `@data/ = read-only` under
+`[connect]` is the project's directory `@data`, a path relative to the project, and
+`@bogus` under `[allow]` a bad host. An entry named exactly `owner` is written another
+way: `./@owner/` for a path. A directive above the first header is said and ignored, as
+any line there is. `--apply` adds a section's lines after any directive in it, and adds
+no directive: `--apply '[allow]' '@owner = x'` is refused, and
+`--apply '[connect]' '@cache/ = own'` adds the path.
+
 ```ini
 # hosts this project may reach through the egress proxy, this project only
 [allow]
@@ -987,7 +1004,11 @@ nothing and launches nothing.
 **What a yes approves of the file is what the review showed.** The file is read once as
 the review begins; when it has changed by the time of the yes, nothing is recorded and
 the review is to be run again. A `.agent-sandbox` that is a symbolic link is not approved
-(a launch refuses one), nor one that cannot be read; the review says which.
+(a launch refuses one), nor one that cannot be read; the review says which. A file with
+`@owner` lines ([directives](#the-file)) is rewritten at the yes without them, in place,
+every other byte as it was -- the review says so before it asks -- and what is approved
+is the file as it then is. When they cannot be removed (a file you cannot write),
+nothing is approved and the file stays as it was; a no leaves them in it.
 
 Asking needs someone to answer: a terminal on stdin and stderr, whatever the
 agent's flags (`asb claude -p …` typed at a shell is asked). **Without one** — a

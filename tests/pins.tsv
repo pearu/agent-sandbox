@@ -110,6 +110,7 @@ _as_ssh_sysconfig_copies	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, unti
 _as_state_dir	tests/unit/placeholders.bats	6	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
 _as_summarize_forget	tests/unit/role-verbs.bats	1	call	process machinery	serve	6	stays	runs an inline python3 block: Stage 1 moves that block to asb's environment, not the function
 _as_system_ca_bundle	tests/unit/helpers.bats	4	call	leaf	net	last	leaf, until the last stage	
+_as_trust_owner_text	tests/unit/dotfile-directive.bats	1	call	pure logic	trust	4	Python at once	the removal's linear-time test calls it on two files; sets its caller's _to_text and _to_n
 agent_sandbox	tests/unit/dotfile.bats	3	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/flags.bats	1	call	entry	launch	5a	stays	sourced mode: bash -c "source '$ENGINE'; agent_sandbox ..." runs the launch as a shell function would
 agent_sandbox	tests/unit/init-mounts.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash

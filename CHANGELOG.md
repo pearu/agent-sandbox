@@ -153,6 +153,18 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **A section's directives, and `@owner` (T69).** A line `@owner = MODEL` in any section
+  of `.agent-sandbox` speaks about its section and is none of its items: no host, path,
+  variable or key. It names the model whose `--init` wrote the section (T68's writer
+  emits it), for the review: a launch reads nothing from it, and approving the file
+  removes it from the file, in place, every other byte kept (the review says so before it
+  asks; a no leaves it). Until now such a line was an item of its section: a launch failed
+  on it in `[share-memory]` and `[connect]`, and `[claude]` handed the profile a key
+  `@owner`. A line is a directive by its name alone; any other line starting with `@` is
+  read as before (`[connect] @data/ = read-only`, a path relative to the project), and an
+  entry named exactly `owner` is written another way (`./@owner/`). `--apply` refuses to
+  add `@owner`. docs/config.md, "The file".
+
 - **The readable-engine program's tools and document (#504, Stage 0):**
   `docs/engine-refactor.md`, the map `scripts/engine-modules.tsv`,
   `scripts/engine-size.py`, `scripts/launch-probe.sh`, the coverage gate
