@@ -559,6 +559,128 @@ addenda() {
   [[ "$output" == *"a role's purpose file and its addenda are part of its approved policy"* ]]
 }
 
+# blocked -- briefing.md's "If you need something that is blocked", its last section.
+blocked() { sed -n '/^## If you need something that is blocked$/,$p' "$OUT/briefing.md"; }
+
+# blocked_before SECT RESTART -- that section as a session without a purpose file gets
+# it, byte for byte as before T71, under the [allow:ROLE] form when SECT has a role
+# (and the [connect:ROLE] example beside it) and the [allow] one otherwise.
+blocked_before() {
+  local sect="$1" restart="$2" csect="[connect]"
+  printf '%s\n' '## If you need something that is blocked' '' \
+    'Stop and ask -- also when you could go on without it. Whether to work' \
+    "with less is the user's decision, not yours. You cannot widen this" \
+    'yourself: .agent-sandbox is trust-gated so that an agent cannot grant' \
+    'itself access, and the trust store is not bound into the sandbox. Tell' \
+    'the user, in one message:' '' \
+    '- what you need (host, path or project),' \
+    '- what it is for,' \
+    '- what you would do without it,' \
+    "- the command to run on the host, in $PROJ, which shows them the change"
+  if [[ "$sect" == "[allow:"* ]]; then
+    csect="[connect:${sect#\[allow:}"
+    printf '%s\n' "  and asks for their approval -- $sect applies to this role, [allow] to" '  every role -- e.g.'
+  else
+    printf '%s\n' '  and asks for their approval, e.g.'
+  fi
+  printf '%s\n' '' "      asb --apply '$sect' example.com" '' \
+    "  any section the same way, e.g. asb --apply '$csect' '~/data/ = read-only'" \
+    '  or, for a host and for this launch only: asb --allow example.com ...' '' \
+    'then ask them to restart this role for it to apply:' '' \
+    "      $restart" '' \
+    'then launch it again -- a launch that joins a session of this role still' \
+    'running keeps the old policy.' \
+    'Continue without it only when the user says so: a mirror, another channel' \
+    'or another tool for the same thing is going on without it. One clear' \
+    'request costs less than twenty workarounds. A host refused during a' \
+    'command that fails is reported to this session right after it, naming' \
+    'the host and the command to ask for.'
+}
+
+# purpose_paragraph PATH [ADDENDUM...] -- what T71 adds after it for a session with a
+# purpose file, the paths as the session sees them.
+purpose_paragraph() {
+  if (($# > 1)); then
+    printf '%s\n' '' 'Your purpose file and its addenda are part of the approved policy too;' \
+      'there is no asb --apply for them:' ''
+  else
+    printf '%s\n' '' 'Your purpose file is part of the approved policy too;' \
+      'there is no asb --apply for it:' ''
+  fi
+  printf '      %s\n' "$@"
+  printf '%s\n' '' 'To have one changed, write the proposed text, or a diff, to a file you' \
+    'can write, and ask the user to apply it on the host, then to approve it' \
+    'with asb --trust, which shows them the change, then to restart each role' \
+    'whose purpose changed (this one as above). The same holds for another' \
+    "role's purpose file you can read and not write: the proposal goes to the" \
+    'user, never into the file.'
+}
+
+@test "a role with a purpose file is told how to get it changed, after the blocked section's lines as before; a role without one gets them alone (T71)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'Report, do not fix.\n' >"$PROJ/.asb/roles/reviewer-1.md"
+  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
+  approve
+  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
+  [ "$status" -eq 0 ]
+  diff <(blocked) <(
+    blocked_before '[allow:reviewer-1]' 'asb --role reviewer-1 --shutdown claude'
+    purpose_paragraph .asb/roles/reviewer-1.md
+  )
+  # in that section only, and not in the SessionStart hook's short text
+  [ "$(grep -c 'there is no asb --apply for' "$OUT/briefing.md")" -eq 1 ]
+  run ! grep -q 'there is no asb --apply for' "$OUT/hook-SessionStart.json"
+  # a role the dot-file does not brief, beside it: the section exactly as before
+  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
+  [ "$status" -eq 0 ]
+  diff <(blocked) <(blocked_before '[allow:supervisor]' 'asb --role supervisor --shutdown claude')
+  run ! grep -q 'purpose file' "$OUT/briefing.md"
+}
+
+@test "under the [allow] form the paragraph follows the same lines, naming the purpose file as the session sees it; a session with no role is as before (T71)" {
+  mkdir -p "$PROJ/purposes"
+  printf 'Anyone.\n' >"$PROJ/purposes/reviewer-1.txt"
+  printf '[briefing]\nfile = purposes/{role}.txt\n[allow]\nexample.org\n' >"$PROJ/.agent-sandbox"
+  approve
+  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
+  [ "$status" -eq 0 ]
+  diff <(blocked) <(
+    blocked_before '[allow]' 'asb --role reviewer-1 --shutdown claude'
+    purpose_paragraph purposes/reviewer-1.txt
+  )
+  # the same role without the [briefing] section, and a session with no role
+  printf '[allow]\nexample.org\n' >"$PROJ/.agent-sandbox"
+  approve
+  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
+  [ "$status" -eq 0 ]
+  diff <(blocked) <(blocked_before '[allow]' 'asb --role reviewer-1 --shutdown claude')
+  run_engine BWRAP_COPY="$OUT" -- asb claude --version
+  [ "$status" -eq 0 ]
+  diff <(blocked) <(blocked_before '[allow]' 'asb --role default --shutdown claude')
+  run ! grep -q 'there is no asb --apply for' "$OUT/briefing.md"
+}
+
+@test "with addenda, the paragraph speaks of them and lists the ones the role reads, in order, after its purpose file (T71)" {
+  addenda
+  printf '[briefing:implementer-*]\n' >"$PROJ/.agent-sandbox"
+  approve
+  run_engine BWRAP_COPY="$OUT" -- asb --role implementer-1 claude --version
+  [ "$status" -eq 0 ]
+  diff <(blocked) <(
+    blocked_before '[allow:implementer-1]' 'asb --role implementer-1 --shutdown claude'
+    purpose_paragraph .asb/roles/implementer-1.md .asb/roles/implementer.addendum.md .asb/roles/implementer-1.addendum.md
+  )
+  # another instance reads the role's addendum only
+  printf 'MODEL TEXT 2.\n' >"$PROJ/.asb/roles/implementer-2.md"
+  approve
+  run_engine BWRAP_COPY="$OUT" -- asb --role implementer-2 claude --version
+  [ "$status" -eq 0 ]
+  diff <(blocked) <(
+    blocked_before '[allow:implementer-2]' 'asb --role implementer-2 --shutdown claude'
+    purpose_paragraph .asb/roles/implementer-2.md .asb/roles/implementer.addendum.md
+  )
+}
+
 @test "the proxy's refusals reach the session: an empty refused.log bound read-only, the section to ask for, a Bash hook on both outcomes" {
   run_engine BWRAP_COPY="$OUT" -- asb claude --version
   [ "$status" -eq 0 ]

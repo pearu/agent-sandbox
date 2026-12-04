@@ -9763,6 +9763,23 @@ _as_briefing_write() {
     printf 'request costs less than twenty workarounds. A host refused during a\n'
     printf 'command that fails is reported to this session right after it, naming\n'
     printf 'the host and the command to ask for.\n'
+    # A purpose file and its addenda have no --apply (#222, #353): how to get one changed.
+    if [[ -n "${_purpose_file:-}" ]]; then
+      if ((${#_purpose_addenda_as[@]})); then
+        printf '\nYour purpose file and its addenda are part of the approved policy too;\n'
+        printf 'there is no asb --apply for them:\n\n'
+      else
+        printf '\nYour purpose file is part of the approved policy too;\n'
+        printf 'there is no asb --apply for it:\n\n'
+      fi
+      printf '      %s\n' "$_purpose_as" ${_purpose_addenda_as[@]+"${_purpose_addenda_as[@]}"}
+      printf '\nTo have one changed, write the proposed text, or a diff, to a file you\n'
+      printf 'can write, and ask the user to apply it on the host, then to approve it\n'
+      printf 'with asb --trust, which shows them the change, then to restart each role\n'
+      printf 'whose purpose changed (this one as above). The same holds for another\n'
+      printf 'role'"'"'s purpose file you can read and not write: the proposal goes to the\n'
+      printf 'user, never into the file.\n'
+    fi
   } >"$md" || return 1
   printf '%s\n' "$sect" >"$bdir/apply-section" || return 1
   printf '%s\n' "$restart" >"$bdir/restart" || return 1

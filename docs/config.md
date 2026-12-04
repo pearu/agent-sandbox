@@ -346,7 +346,10 @@ Sections:
   above and overrides it where they differ:`. Everything above holds for them: they
   are approved with the purpose file, bound as it is, in the hash, and `--check
   --role` names them. The review says an addendum in those directories that no role
-  reads.
+  reads. Neither file has an `asb --apply`: the briefing's "If you need something that is
+  blocked" tells a role with a purpose file to propose a change to you instead -- the
+  text, or a diff, in a file it can write -- for you to apply on the host, approve
+  with `asb --trust`, and restart each role whose purpose changed.
 
   ```ini
   [briefing:reviewer-*]                  # .asb/roles/reviewer-1.md, ...
