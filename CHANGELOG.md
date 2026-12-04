@@ -153,6 +153,12 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **The briefing says how to get a purpose file changed (T71).** A role with a purpose
+  file is told, under "If you need something that is blocked", that it and its addenda
+  have no `asb --apply`: write the proposed text, or a diff, to a file it can write,
+  and ask the user to apply it on the host, approve it with `asb --trust` and restart
+  each role whose purpose changed. A session without one gets the section as before.
+
 - **A section's directives, and `@owner` (T69).** A line `@owner = MODEL` in any section
   of `.agent-sandbox` speaks about its section and is none of its items: no host, path,
   variable or key. It names the model whose `--init` wrote the section (T68's writer

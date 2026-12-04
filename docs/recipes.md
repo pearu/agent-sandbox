@@ -292,6 +292,9 @@ could go on without the thing: working with less is your call, so it continues w
 only when you say so. Under a role it offers `[allow:ROLE]`, which widens that role
 alone; `[allow]` widens every role. It offers the role form only where the project
 already has role sections: a first suffixed section would refuse every other role name
-([config.md](config.md#roles)).
+([config.md](config.md#roles)). A role's purpose file and its addenda have no
+`--apply`: the role is told to propose a change to you instead -- the text, or a diff, in a
+file it can write -- for you to apply on the host, approve with `asb --trust`, and
+restart each role whose purpose changed.
 
 One clear request costs less than twenty attempts to work around you.
