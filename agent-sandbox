@@ -1290,11 +1290,12 @@ _as_dotfile_kv() {
 # INI-like format: `[section]` headers (allow, share-memory, ro, rw, forward,
 # conda, net, seccomp), one item per line beneath ([conda], [net] and [seccomp]
 # take `key = value` lines), `#` starts a comment (whole-line or trailing),
-# blank lines ignored.
+# blank lines ignored, and a line `@owner [= MODEL]` is a directive about its section,
+# none of its items (_as_dotfile_directive_name; any other `@` line is read as before).
 # Data only -- lines are matched, never executed. One item per line means paths
 # and hosts keep any spaces.
 _as_dotfile_parse() {
-  local file="$1" line section="" ck cv sglob="*"
+  local file="$1" line section="" ck cv sglob="*" _dd_name
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%%#*}"
     line="${line#"${line%%[![:space:]]*}"}"
@@ -1386,6 +1387,13 @@ _as_dotfile_parse() {
       esac
       continue
     fi
+    # A DIRECTIVE (T69), `@owner [= MODEL]`: a line about its section, never one of its
+    # entries, in every section kind -- so it is read before the line is dispatched, and
+    # never kept aside with a role section's lines. A launch reads nothing from it. Above
+    # the first header it is dispatched, and said, as any line there is.
+    if [[ -n "$section" && "$line" == @* ]] && _as_dotfile_directive_name "$line"; then
+      continue
+    fi
     case "$section" in
       allow | deny | env | conda | net | gpu | ssh | permissions)
         if [[ "$sglob" != "*" ]]; then
@@ -1397,6 +1405,20 @@ _as_dotfile_parse() {
     _as_dotfile_line "$section" "$sglob" "$line"
   done <"$file"
   return 0
+}
+
+# _as_dotfile_directive_name LINE -- is LINE (`@` first, the comment and the leading blanks
+# gone) a directive (T69)? It is one only by its name, one of a fixed set, `owner` (`@owner
+# = MODEL`: --init's mark of the model that wrote the section, for the review alone; an
+# approval removes it, _as_trust_owner_drop). An entry may start with `@` too -- a
+# [connect] path key relative to the project, `@data/ = read-only` -- and any other line
+# is read as it always was. The name, what stands before any `=` with blanks removed, as a
+# key's (_as_dotfile_kv), into the caller's `_dd_name`.
+_as_dotfile_directive_name() {
+  _dd_name="${1#@}"
+  _dd_name="${_dd_name%%=*}"
+  _dd_name="${_dd_name//[[:space:]]/}"
+  [[ "$_dd_name" == owner ]]
 }
 
 # _as_dotfile_line SECTION GLOB LINE -- one line of a dot-file's SECTION into the
@@ -1894,7 +1916,7 @@ _as_dotfile_read() {
 }
 
 _as_apply() {
-  local cwd="$1" head="$2" file name glob l n i at=-1 ins=-1 cur="" f d r p
+  local cwd="$1" head="$2" file name glob l n i at=-1 ins=-1 cur="" f d r p _dd_name
   shift 2
   file="$cwd/.agent-sandbox"
   if _as_inside_sandbox; then
@@ -1989,6 +2011,10 @@ _as_apply() {
       _as_msg "--apply: an empty line; give each line as it would appear in the file"
       return 2
     }
+    if [[ "$n" == @* ]] && _as_dotfile_directive_name "$n"; then
+      _as_msg "--apply: '$n' is a directive, which speaks about a section and is none of its lines; --apply adds lines only"
+      return 2
+    fi
     if _ap_in "$n" ${have[@]+"${have[@]}"}; then
       _as_msg "already in $head: $n"
     else
@@ -4036,7 +4062,7 @@ _as_trust_prompt_file() {
     return 1
   fi
   # WHAT IS APPROVED IS WHAT WAS REVIEWED (T69): the file's text is kept as the review
-  # begins, and the yes approves that text, or nothing.
+  # begins, and the yes approves that text, minus its @owner lines, or nothing.
   local seen rc=0
   seen="$(mktemp)" || {
     _as_msg "no temporary file for the review's copy of $file; not approved."
@@ -4075,6 +4101,8 @@ _as_trust_prompt_seen() {
     _as_msg "a launch refuses this file as it is, so it cannot be approved."
     return 1
   }
+  _as_trust_owner_text "$seen"
+  ((_to_n == 0)) || _as_review_line info "approving removes its @owner lines ($_to_n): --init's marks of the model that wrote a section, which mean nothing to a launch."
   printf 'agent-sandbox: approve this .agent-sandbox for %s? [y/N] ' "$cwd" >&2
   read -r ans || true
   case "$ans" in
@@ -4084,7 +4112,7 @@ _as_trust_prompt_seen() {
       return 1
       ;;
   esac
-  _as_trust_seen_same "$file" "$seen" || {
+  _as_trust_owner_drop "$file" "$seen" || {
     _tp_wfail=1
     return 1
   }
@@ -4118,6 +4146,30 @@ _as_trust_prompt_seen() {
   return 0
 }
 
+# _as_trust_owner_text FILE -- FILE's text without its @owner lines (_as_dotfile_directive_name),
+# wherever they stand, into _to_text, every other byte kept, the final newline or its
+# absence included; their count into _to_n. One pass, read as the parser reads the file.
+_to_text="" _to_n=0
+_as_trust_owner_text() {
+  local line x nl _dd_name
+  _to_text="" _to_n=0
+  while :; do
+    nl=$'\n'
+    if ! IFS= read -r line; then
+      [[ -n "$line" ]] || break
+      nl=""
+    fi
+    x="${line%%#*}"
+    x="${x#"${x%%[![:space:]]*}"}"
+    if [[ "$x" == @* ]] && _as_dotfile_directive_name "$x"; then
+      _to_n=$((_to_n + 1))
+    else
+      _to_text+="$line$nl"
+    fi
+    [[ -n "$nl" ]] || break
+  done <"$1"
+}
+
 # _as_trust_seen_same FILE SEEN -- at the yes of the review: is FILE still SEEN, the text
 # the review began with? When not, said, 1: the yes is not recorded.
 _as_trust_seen_same() {
@@ -4125,6 +4177,30 @@ _as_trust_seen_same() {
   { _as_dotfile_read "$1" || printf '\0'; } | cmp -s -- - "$2" && return 0
   _as_msg "$1 changed after its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
   return 1
+}
+
+# _as_trust_owner_drop FILE SEEN -- at the yes of the review (T69): FILE is still SEEN
+# (_as_trust_seen_same), or nothing is approved; its @owner lines are removed from FILE,
+# through _as_dotfile_write, and SEEN becomes what FILE then holds -- the text the
+# approval records. On a failure, said, 1: the yes is not recorded. An edit made in the
+# moment between the check and the write is lost to the write; one made after it makes
+# the file the approval does not name.
+_as_trust_owner_drop() {
+  local file="$1" seen="$2"
+  _as_trust_seen_same "$file" "$seen" || return 1
+  _as_trust_owner_text "$seen"
+  ((_to_n)) || return 0
+  if ! printf '%s' "$_to_text" | _as_dotfile_write "$file"; then
+    _as_msg "its @owner lines could not be removed, so this yes is not recorded"
+    return 1
+  fi
+  if ! { _as_dotfile_read "$file" || printf '\0'; } | cmp -s -- - <(printf '%s' "$_to_text") \
+    || ! printf '%s' "$_to_text" >"$seen"; then
+    _as_msg "$file changed while its @owner lines were removed, so this yes is not recorded; review it again: ${invoked:-asb} --trust"
+    return 1
+  fi
+  _as_msg "removed $_to_n @owner line(s) from $file."
+  return 0
 }
 
 # _as_trust_show_review CWD [TEXT] -- what the review shows of CWD's .agent-sandbox: the

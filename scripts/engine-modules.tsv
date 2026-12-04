@@ -61,7 +61,8 @@ _as_query	core	81	the engine's answers to the package's queries (D1 of Stage 3a)
 _as_dotfile_agent	dotfile	16	a quiet parse returning _df_role and _df_agent; callers launch, roles, --check feed _as_agent_resolve; state: _df_*
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
 _as_dotfile_kv	dotfile	10	
-_as_dotfile_parse	dotfile	113	
+_as_dotfile_parse	dotfile	121	
+_as_dotfile_directive_name	dotfile	14	is LINE a directive (the fixed set, owner); writes its caller's _dd_name by dynamic scope; also _as_apply's and _as_trust_owner_text's
 _as_dotfile_line	dotfile	297	
 _as_dotfile_profile_line	dotfile	19	
 _as_gpu_devices_line	dotfile	22	a [gpu] devices line form: called only by _as_dotfile_line; state: _df_gpu_devices
@@ -71,7 +72,7 @@ _as_dotfile_clean	dotfile	14	the file's plain-text rule; used by trust review, -
 _as_dotfile_write	dotfile	80	its header comment block sits after _as_apply's (16914-16920 is _as_apply's header, misplaced above it)
 _as_dotfile_link_note	dotfile	16	
 _as_dotfile_read	dotfile	19	
-_as_apply	dotfile	141	--apply's writing of lines; it ends in the trust review and a note per live keeper. state: profile_dir (section names), _ap_from_setup (remote's --setup-remote)
+_as_apply	dotfile	151	--apply's writing of lines; it ends in the trust review and a note per live keeper. state: profile_dir (section names), _ap_from_setup (remote's --setup-remote)
 _as_apply/_ap_in	dotfile	6	
 _as_apply/_ap_norm	dotfile	6	writes its caller's n by dynamic scope
 (after _as_apply)	profile	5	the profile section's banner
@@ -145,8 +146,11 @@ _as_trust_prompt	trust	15
 (after _as_trust_prompt)	trust	5	_tp_no=0
 _as_trust_prompt_file	trust	45	
 _as_trust_unread	trust	13	why an unread dot-file is not approved: a link, or the reason (T69)
-_as_trust_prompt_seen	trust	52	the review and the question on the copy the review began with (T69)
+_as_trust_prompt_seen	trust	53	the review and the question on the copy the review began with (T69)
+(after _as_trust_prompt_seen)	trust	5	_as_trust_owner_text's header and its _to_text/_to_n globals
+_as_trust_owner_text	trust	20	state: _to_text, _to_n
 _as_trust_seen_same	trust	9	at the yes: is the file still the text the review began with (T69)
+_as_trust_owner_drop	trust	24	the @owner lines removed at the yes, through _as_dotfile_write (T69)
 _as_trust_show_review	trust	154	
 _as_trust_unchanged	trust	10	
 (after _as_trust_unchanged)	trust	7	_tn_notes=() _tn_rc=0
