@@ -214,10 +214,11 @@ def _uncomment(x: str) -> str:
 def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[str]) -> list[tuple[int, str]]:
     """(LINE, HEADER) for each section of the file's LINES that is one of BLK's blocks: its
     header's line number. A line is compared as the parser reads it, the file's commented
-    out or not."""
+    out or not, a CR at its end, a CRLF line's, read as none (#523)."""
     out: list[tuple[int, str]]
     out, sec, at, said = [], "", 0, False
     for no, line in enumerate(lines, 1):
+        line = line.removesuffix("\r")
         if h := _bhdr(line):
             sec, at, said = (h if h in blk else ""), no, False
             continue

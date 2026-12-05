@@ -554,6 +554,20 @@ claims_para() { awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1 } p && /^
   [ "$status" -eq 0 ]
 }
 
+@test "a CRLF file the old --init wrote is refused as its LF twin is, naming the same blocks (#523)" {
+  local eol
+  for eol in lf crlf; do
+    printf '[net]\nmode = strict\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox" # as an old --init roles left it
+    [ "$eol" = lf ] || sed -i 's/$/\r/' "$PROJ/.agent-sandbox"
+    cp "$PROJ/.agent-sandbox" "$H/before"
+    init -- roles
+    [ "$status" -eq 1 ]
+    [[ "$output" == "agent-sandbox: --init: this .agent-sandbox has model 'roles''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed [net] block at line 1 (or start from a fresh file) and run --init again, which writes them per role pattern of the model" ]]
+    cmp "$H/before" "$PROJ/.agent-sandbox"
+    [ ! -e "$PROJ/.asb" ]
+  done
+}
+
 @test "unsuffixed sections of the user's own beside the roles model's role sections are the user's: --init goes on and leaves them" {
   sandbox_base
   init AGENT_SANDBOX_CONDA_BASE=sandbox CONDA_LOG="$H/mm.log" -- roles --env dev

@@ -1731,6 +1731,15 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`asb --init` finds an old `--init`'s unsuffixed block in a CRLF `.agent-sandbox`
+  too (#523).** An `--init` from before the role-suffixed sections wrote a model's common
+  block (`[net]`, `[connect]`, ...) unsuffixed, where it reaches every role of every
+  model, and `--init` refuses such a file, naming the block to remove. Its detector read
+  `[net]` with a carriage return after it, as a Windows editor saves a line, as no
+  header, so a CRLF file was not refused and `--init` added the model's sections beside
+  the block. Now a CRLF line is read as its LF twin there, and the file is refused as
+  the LF one is, with the same message.
+
 - **A NUL byte in `.agent-sandbox` or a purpose file is a control character, refused like
   the others.** The check read the file's control characters back through a command
   substitution, which drops a NUL, so a file holding one passed it, and bash's parser,

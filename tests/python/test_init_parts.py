@@ -278,6 +278,17 @@ def test_an_old_blocks_line_is_like_the_templates_each_placeholder_a_character_o
     assert (rerun._like_re(t).fullmatch(x) is not None) == want
 
 
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_an_old_inits_unsuffixed_block_is_found_in_a_crlf_file_as_in_its_lf_twin(hs, eol):
+    """#523's reproducer: a CRLF line is read as its LF twin, its header and its lines."""
+    text = "[net]\nmode = strict\n[connect:supervisor]\n".replace("\n", eol)
+    hs.p(".agent-sandbox").write_bytes(text.encode())
+    st, out = hs.init("roles")
+    assert st == 1
+    assert "remove its unsuffixed [net] block at line 1 (or start from a fresh file)" in out
+    assert hs.p(".agent-sandbox").read_bytes() == text.encode()
+
+
 def test_a_directory_at_agent_sandbox_is_refused_by_the_write_as_mv_refuses_it(hs):
     """As the engine's bash said it (checked against main 472735b)."""
     hs.p(".agent-sandbox").mkdir()
