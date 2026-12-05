@@ -250,6 +250,61 @@ CHECK
   grep -q '"model": "opus"' "$OUT/settings.json"
 }
 
+# ----- how to write an `rm` the removal check can read (T74) --------------------------
+
+# The user's text, as agreed (T74): each session and subagent is told it by a hook of the
+# profile's own, so it is never cut with the engine's briefing.
+# shellcheck disable=SC2016 # the text's backquotes and $(…) are its own
+RM_HINT='**Writing `rm` so Claude Code'\''s removal check can read it.** The check must know each target before the command runs, so it stops an `rm` whose target needs something run first to be known (a `$(…)`, backticks, or a function'\''s output), and that command then waits for a person to approve it. So compute such a path in a call of its own first, and give `rm` the result as a literal path.'
+
+# check_rm_hint DIR -- DIR/settings.json runs the hint after the engine's SessionStart
+# text and after its SubagentStart text; DIR holds the profile's two files; each command,
+# run against DIR, prints the text (the SubagentStart one as its JSON, the event named)
+check_rm_hint() {
+  cmp "$REPO_ROOT/profiles/claude/rm-hint.md" "$1/rm-hint.md"
+  cmp "$REPO_ROOT/profiles/claude/rm-hint.subagent.json" "$1/rm-hint.subagent.json"
+  python3 -I - "$1" "$RM_HINT" <<'CHECK'
+import json, subprocess, sys
+d, text = sys.argv[1], sys.argv[2] + "\n"
+IN = "/run/agent-sandbox"
+hooks = json.load(open(d + "/settings.json"))["hooks"]
+def cmds(ev):
+    return [h["command"] for g in hooks.get(ev, []) for h in g["hooks"]]
+ss, sub = cmds("SessionStart"), cmds("SubagentStart")
+# after the engine's (a user's own entries, merged, come first)
+assert ss.index(f"cat {IN}/hook-SessionStart.json") < ss.index(f"cat {IN}/rm-hint.md") == len(ss) - 1, ss
+assert sub[-2:] == [f"cat {IN}/hook-SubagentStart.json", f"cat {IN}/rm-hint.subagent.json"], sub
+run = lambda c: subprocess.run(["bash", "-c", c.replace(IN, d)], stdout=subprocess.PIPE, check=True).stdout.decode()
+assert run(ss[-1]) == text, run(ss[-1])
+assert json.loads(run(sub[-1])) == {"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": text}}
+CHECK
+}
+
+@test "every session is told how to write an rm the removal check can read: a SessionStart hook of the profile's own after the engine's, and a SubagentStart one, the text the user's (T74)" {
+  [ "$(cat "$REPO_ROOT/profiles/claude/rm-hint.md")" = "$RM_HINT" ]
+  settings_of asb --role planner-1 claude --version
+  [ "$status" -eq 0 ]
+  check_rm_hint "$OUT"
+  # the engine's own texts are as they were: the hint is not in them
+  run ! grep -qF 'removal check can read it.' "$OUT/hook-SessionStart.json" "$OUT/hook-SubagentStart.json" "$OUT/briefing.md"
+  grep -qF 'removal check can read it.' "$OUT/rm-hint.md"
+  # the default role too: the check knows no roles
+  settings_of asb claude --version
+  [ "$status" -eq 0 ]
+  check_rm_hint "$OUT"
+  # the user's own --settings: kept beside theirs
+  settings_of asb --role planner-1 claude --settings '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo theirs"}]}]}}' --version
+  [ "$status" -eq 0 ]
+  check_rm_hint "$OUT"
+  python3 -I -c 'import json,sys; c=[h["command"] for g in json.load(open(sys.argv[1]))["hooks"]["SessionStart"] for h in g["hooks"]]; assert c[0] == "echo theirs", c' "$OUT/settings.json"
+  # the briefing off: no settings file, so neither hook, and neither file
+  settings_of AGENT_SANDBOX_BRIEFING=off asb --role quiet claude --version
+  [ "$status" -eq 0 ]
+  [ ! -e "$OUT/settings.json" ]
+  [ ! -e "$OUT/rm-hint.md" ]
+  [ ! -e "$OUT/rm-hint.subagent.json" ]
+}
+
 @test "a role's settings turn /auto-mode-setup off; a plain session's have no skillOverrides" {
   settings_of asb --role planner-1 claude --version
   [ "$status" -eq 0 ]

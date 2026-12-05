@@ -153,6 +153,20 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **Every session under the claude profile is told how to write an `rm` that Claude
+  Code's removal check can read (T74).** Claude Code stops an `rm` whose target it
+  cannot know before the command runs, and waits for a person to approve it; a role with
+  no one at its terminal waits in vain. Each session and each subagent now starts with this text: "**Writing
+  `rm` so Claude Code's removal check can read it.** The check must know each target
+  before the command runs, so it stops an `rm` whose target needs something run first to
+  be known (a `$(…)`, backticks, or a function's output), and that command then waits for
+  a person to approve it. So compute such a path in a call of its own first, and give
+  `rm` the result as a literal path." It is the profile's data
+  (`profiles/claude/rm-hint.md`), given by a `SessionStart` hook of its own after the
+  engine's briefing -- so it arrives whole however long the briefing is -- and by a
+  `SubagentStart` one. Every role of every project, the default one included, gets it at
+  its next launch.
+
 - **The briefing says how to get a purpose file changed (T71).** A role with a purpose
   file is told, under "If you need something that is blocked", that it and its addenda
   have no `asb --apply`: write the proposed text, or a diff, to a file it can write,
