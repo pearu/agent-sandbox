@@ -876,7 +876,7 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   trust "$PROJ" # even a hash recorded by other means does not get such a file honoured
   run_engine -- asb claude --version
   [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
-  printf '[allow]\npypi.org\r\n' >"$PROJ/.agent-sandbox" # a carriage return counts
+  printf '[allow]\npypi.org\r\r\n' >"$PROJ/.agent-sandbox" # a carriage return counts, but one directly before the newline (#534)
   run_trust 'y\n'
   [ "$status" -eq 1 ] && [[ "$output" == *"control characters"* ]]
   printf '[allow]\npypi.org   # n\303\244ide\n' >"$PROJ/.agent-sandbox" # UTF-8 in a comment: shown escaped, accepted
@@ -887,7 +887,7 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   [ "$status" -eq 0 ] && [[ "$output" == *"session allowlist: pypi.org"* ]]
 }
 
-@test "a NUL byte is a control character: --trust refuses the file, a launch refuses it, and a purpose file with one" {
+@test "a NUL byte is a control character: --trust refuses the file, a launch refuses it, and a purpose file with one at both" {
   printf 'A.\n' >"$PROJ/purpose.md"
   # inside [briefing]'s name: bash's read drops the NUL, so the parser reads [briefing]
   printf '[brie\0fing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
@@ -901,14 +901,19 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   [ "$status" -eq 1 ]
   [[ "$output" == *"control characters"* ]]
   [ ! -s "$H/argv" ]
-  # a purpose file with one: approved as the review shows it (^@), refused by a launch
+  # a purpose file with one: refused by the review (#534), and by a launch
+  rm -rf "$CFG/trust"
   printf '[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
   printf 'A.\0hidden\n' >"$PROJ/purpose.md"
   run_trust 'y\nn\n'
-  [[ "$output" == *'A.^@hidden'* && "$output" == *"approved."* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"purpose file $PROJ/purpose.md contains control characters"* && "$output" == *"not approved"* ]]
+  [ -z "$(record_of)" ]
+  mkdir -p "$CFG/trust" # an approval recorded by other means
+  digest_of "$PROJ/purpose.md" >"$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
   run_engine -- asb claude --version
   [ "$status" -eq 1 ]
-  [[ "$output" == *"control characters"* ]]
+  [[ "$output" == *"purpose file $PROJ/purpose.md contains control characters"* ]]
   [ ! -s "$H/argv" ]
 }
 
@@ -961,19 +966,19 @@ edited() { printf '[allow]\nevil.example\n' >>"$PROJ/.agent-sandbox"; }
   [ -z "$(record_of)" ]
 }
 
-# swap_at_show -- a `tr` stub: at the control-character check of the review's copy (after
-# the copy is taken, before the review shows anything), the file on disk becomes B, a
-# narrower one, once
+# swap_at_show -- a `sed` stub: at the control-character check of the review's copy (after
+# the copy is taken, before the review shows anything; the check's `sed -z` reads the file
+# it checks), the file on disk becomes B, a narrower one, once
 swap_at_show() {
-  cat >"$H/bin/tr" <<EOF
+  cat >"$H/bin/sed" <<EOF
 #!/bin/bash
-if [[ "\$1" == -d && ! -e "$H/swapped" && "\$(readlink /proc/self/fd/0)" != "$PROJ/.agent-sandbox" ]]; then
+if [[ "\$1" == -z && ! -e "$H/swapped" && "\$(readlink /proc/self/fd/0)" != "$PROJ/.agent-sandbox" ]]; then
   : >"$H/swapped"
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
 fi
-PATH="\${PATH#*:}" exec tr "\$@"
+PATH="\${PATH#*:}" exec sed "\$@"
 EOF
-  chmod +x "$H/bin/tr"
+  chmod +x "$H/bin/sed"
 }
 file_a() { printf '[allow]\npypi.org\nevil.example\n' >"$PROJ/.agent-sandbox"; }
 file_briefed() { printf '[allow]\npypi.org\n[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"; }

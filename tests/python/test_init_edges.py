@@ -33,12 +33,20 @@ def test_the_files_environment_is_read_from_crlf_lines_and_a_prefix_with_a_slash
     text = df.read_text()
     prefix = str(hs.h / "conda/envs/dev")
     assert "prefix = %s " % prefix in text
-    df.write_text(text.replace("prefix = %s " % prefix, "prefix = %s/ " % prefix).replace("\n", "\r\n"))
+    said = "agent-sandbox: --init: the environment from .agent-sandbox's model 'github' lines: --env dev (%s)\n" % prefix
+    df.write_text(text.replace("\n", "\r\n"))
     st, out = hs.init("github", env)
     assert st == 0
     # as the engine's bash said it (checked against main 472735b): the name, and the prefix
-    assert "agent-sandbox: --init: the environment from .agent-sandbox's model 'github' lines: --env dev (%s)\n" % prefix in out
+    assert said in out
     assert "agent-sandbox: .agent-sandbox already has every section for these roles; nothing added to it\n" in out
+    # the prefix with a slash at its end: read as the prefix; the run then refuses it as
+    # another environment, as it does on the LF file (#523, a part T72 leaves). Before
+    # #534 a CRLF file's marks were not read, so its run went on, unlike the LF file's.
+    df.write_text(text.replace("prefix = %s " % prefix, "prefix = %s/ " % prefix).replace("\n", "\r\n"))
+    st, out = hs.init("github", env)
+    assert said in out
+    assert (st, "has 'prefix = %s/', another environment than --env dev" % prefix in out) == (1, True)
 
 
 def test_the_files_environment_is_read_across_two_regions_of_the_model_the_second_without_a_header(hs):

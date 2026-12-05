@@ -14,7 +14,9 @@ from that directory are refused until you review it again.
 `.agent-sandbox`, in the project root. An INI-like format: a `[section]`
 header per list, one item per line beneath it, `#` starts a comment (a whole
 line or the end of one), blank lines are ignored. It is parsed as data, never
-executed, and one item per line means paths and hosts keep any spaces.
+executed, and one item per line means paths and hosts keep any spaces. It is plain text:
+a line ends in LF or in CRLF, as a Windows editor saves it, mixed or not, and a CRLF line
+reads as its LF twin; any other control character is refused ([Trust](#trust)).
 
 **A directive** (T69) is a line that speaks about the section it stands in and is none of
 its items, in every section: never a host, a path, a variable or a key. A line is one when
@@ -333,7 +335,9 @@ Sections:
   it is read-only. It is part of the
   approval: the trust record covers every purpose file the dot-file can name --
   `{role}` read as the section's glob -- so an edit to one, or a new one the glob
-  matches, re-opens the review, which shows it new or as a diff. A role whose file
+  matches, re-opens the review, which shows it new or as a diff. It is held to the
+  dot-file's rule, at the review and at a launch: plain text, its lines ending in LF or
+  CRLF, nothing else (#534); one that is not is refused by its path. A role whose file
   does not exist is refused. `mode` stays a key of the unsuffixed section. When the
   file differs from the one the role's previous launch was briefed from (its sha256
   is kept in the role's state directory, `purpose.sha256`), the hook and "Your role"
@@ -1004,9 +1008,10 @@ review, then the question, then the record.
 
 Everything is shown through `cat -v`, so a control character or a byte outside
 ASCII shows escaped instead of acting on your terminal; a file containing a
-control character other than tab and newline is refused outright, at review and
-again at launch — the format never needs one, and nothing can hide a line from
-you. **Yes** records the approval and the launch goes on under it. **No** records
+control character other than tab and a line end (LF or CRLF) is refused outright, at
+review and again at launch — the format never needs one, and nothing can hide a line
+from you. A CRLF line end hides nothing, and shows as one `^M` at the line's end. The same holds for each
+purpose file and addendum the file names, and the message names the file refused. **Yes** records the approval and the launch goes on under it. **No** records
 nothing and launches nothing.
 
 **What a yes approves is what the review showed: the file and its purpose files.** The

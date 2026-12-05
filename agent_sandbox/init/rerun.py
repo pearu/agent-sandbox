@@ -415,7 +415,10 @@ class Completion:
         """The lines left as the user has them, or, in a file with no mark of the model,
         the lines to complete by hand."""
         run = self.run
-        if self.r1 and self.mine():
+        # a file with CRLF line ends: plan() matches none of the lines --init wrote there
+        # without an environment, so it completes none (#534's part 2); they are named
+        crlf = self.mine() and not self.do and any(x.endswith("\r") for x in run.existing.dflines)
+        if self.r1 and self.mine() and not crlf:
             n = len(self.left)
             if n:
                 one = n == 1
@@ -424,13 +427,21 @@ class Completion:
                     "it" if one else "them", run.model, "" if one else "s", run.environment.env))
                 core.say("".join("    %s\n" % x for x in self.left))
         elif self.r1:
-            lns = core.read_lines(run.df)
-            hits = ["line %d:%s" % (no, x.replace("\r", "")) for no, x in enumerate(lns, 1) if re.search(r"^# \[conda|ENVPATH", x)]
+            hits: list[str]
+            hits, on = [], not crlf  # with the model's mark: its region's lines alone
+            for no, x in enumerate(core.read_lines(run.df), 1):
+                if crlf and (m := syntax.mark_model(x)) is not None:
+                    on = T.basename(m) == T.basename(run.model)
+                if on and re.search(r"^# \[conda|ENVPATH", x):
+                    hits.append("line %d:%s" % (no, x.replace("\r", "")))
             if hits:
                 self.left = hits
-                crlf = " (its lines end in CR LF)" if any("\r" in x for x in lns) else ""
-                core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by%s; complete these by hand:" % (
-                    run.environment.env, T.basename(run.model), run.model, crlf))
+                if crlf:
+                    why = "its lines end in CR LF, and --init completes only a file whose lines end in LF"
+                else:
+                    why = "it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by" % (T.basename(run.model), run.model)
+                core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: %s; complete these by hand:" % (
+                    run.environment.env, why))
                 core.say("".join("    %s\n" % x for x in hits))
 
 
@@ -511,7 +522,7 @@ def _line_kinds(L: list[str], model: str) -> tuple[list[str], list[str | None], 
     R: list[bool]
     H, MK, R, reg = [], [], [], False
     for line in L:
-        if m := syntax.MARK.match(line):
+        if m := syntax.MARK.match(line.removesuffix("\r")):  # a CRLF line's CR read as none (#534)
             reg = T.basename(m.group(2)) == model
         MK.append(m.group(1) if m else None)  # written, added, or None: no mark
         H.append("" if m else syntax.header(line))

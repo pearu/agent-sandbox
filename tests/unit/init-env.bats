@@ -510,7 +510,9 @@ teardown() {
   cp "$df" "$H/crlf"
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"line to find model 'github''s sections by (its lines end in CR LF); complete these by hand:"* ]]
+  [[ "$output" == *"could not be completed for --env dev: its lines end in CR LF, and --init completes only a file whose lines end in LF; complete these by hand:"* ]]
+  [[ "$output" == *"    line 18:# prefix = ENVPATH"* ]]
+  [[ "$output" == *"the environment's lines left above: yours to complete, by hand"* ]]
   cmp "$df" "$H/crlf"
 }
 
