@@ -871,6 +871,31 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   [ "$status" -eq 0 ] && [[ "$output" == *"session allowlist: pypi.org"* ]]
 }
 
+@test "a NUL byte is a control character: --trust refuses the file, a launch refuses it, and a purpose file with one" {
+  printf 'A.\n' >"$PROJ/purpose.md"
+  # inside [briefing]'s name: bash's read drops the NUL, so the parser reads [briefing]
+  printf '[brie\0fing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
+  run_trust 'y\nn\n'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *".agent-sandbox contains control characters"* && "$output" == *"not approved"* ]]
+  [[ "$output" != *"null byte"* ]] # no bash warning from a substitution that dropped it
+  [ -z "$(record_of)" ]
+  trust "$PROJ" # even a hash recorded by other means does not get such a file honoured
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"control characters"* ]]
+  [ ! -s "$H/argv" ]
+  # a purpose file with one: approved as the review shows it (^@), refused by a launch
+  printf '[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
+  printf 'A.\0hidden\n' >"$PROJ/purpose.md"
+  run_trust 'y\nn\n'
+  [[ "$output" == *'A.^@hidden'* && "$output" == *"approved."* ]]
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"control characters"* ]]
+  [ ! -s "$H/argv" ]
+}
+
 @test "--trust declined records nothing" {
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
   run_trust 'n\n'

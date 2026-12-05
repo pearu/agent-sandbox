@@ -68,7 +68,7 @@ _as_dotfile_profile_line	dotfile	19
 _as_gpu_devices_line	dotfile	22	a [gpu] devices line form: called only by _as_dotfile_line; state: _df_gpu_devices
 _as_dotfile_apply_role	dotfile	15	state: _df_role_lines
 _as_dotfile_is_profile	dotfile	12	state: _df_profile_names and the launch's profile
-_as_dotfile_clean	dotfile	14	the file's plain-text rule; used by trust review, --check, the launch and --init
+_as_dotfile_clean	dotfile	17	the file's plain-text rule; used by trust review, --check, the launch and --init
 _as_dotfile_write	dotfile	80	its header comment block sits after _as_apply's (16914-16920 is _as_apply's header, misplaced above it)
 _as_dotfile_link_note	dotfile	16	
 _as_dotfile_read	dotfile	19	
