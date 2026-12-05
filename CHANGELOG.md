@@ -1731,6 +1731,14 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **A NUL byte in `.agent-sandbox` or a purpose file is a control character, refused like
+  the others.** The check read the file's control characters back through a command
+  substitution, which drops a NUL, so a file holding one passed it, and bash's parser,
+  which drops it too, read `[brie<NUL>fing]` as `[briefing]` while the approval's digest
+  read the bytes and found no `[briefing]`: the purpose file was outside the approval.
+  Now the review and a launch refuse such a dot-file, and a launch a purpose file with
+  one, with the message any control character gets.
+
 - **The briefing no longer calls a role's purpose file read-only.** "Your role" said
   "From PATH, read-only here:" and the `SessionStart` hook "(read-only here)". That was
   false under `--preset native` with no `[connect]` line for the file, where the file

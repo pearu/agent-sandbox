@@ -1792,7 +1792,10 @@ _as_dotfile_is_profile() {
 # --trust shows the file, and that review is where the trust decision is made;
 # the format never needs one. Checked at review and again at launch.
 _as_dotfile_clean() { # $1 = file
-  if [[ -n "$(LC_ALL=C tr -d '\011\012\040-\176\200-\377' <"$1" 2>/dev/null | head -c1)" ]]; then
+  local n
+  # counted, not read back: a command substitution drops a NUL, which is one too
+  n="$(LC_ALL=C tr -d '\011\012\040-\176\200-\377' <"$1" 2>/dev/null | head -c1 | wc -c)"
+  if ((n > 0)); then
     _as_msg ".agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it." \
       "Remove them: 'cat -v' shows each as ^X. A Windows editor's carriage returns count too."
     return 1
