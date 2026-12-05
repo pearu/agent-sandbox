@@ -70,6 +70,7 @@ _as_dotfile_apply_role	dotfile	15	state: _df_role_lines
 _as_dotfile_is_profile	dotfile	12	state: _df_profile_names and the launch's profile
 _as_dotfile_clean	dotfile	17	the file's plain-text rule; used by trust review, --check, the launch and --init
 _as_dotfile_write	dotfile	80	its header comment block sits after _as_apply's (16914-16920 is _as_apply's header, misplaced above it)
+_as_dotfile_put	dotfile	80	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	16	
 _as_dotfile_read	dotfile	19	
 _as_apply	dotfile	151	--apply's writing of lines; it ends in the trust review and a note per live keeper. state: profile_dir (section names), _ap_from_setup (remote's --setup-remote)
@@ -372,7 +373,7 @@ _as_remote_verb	remote	64	state: _as_setup_remote_alias's locals (_rm_*, alias, 
 _as_remote_admin_script	remote	113	state: _as_setup_remote's locals (pkgs, prof_*, rebuild, adduser, co) by dynamic scope
 (after _as_remote_admin_script)	remote	16	banner comment of --setup-remote's account part
 _as_remote_state_script	remote	48	ships core's _as_path_slug and _as_sha256_str to the remote host with declare -f: those must stay bash
-_as_remote_apply_script	remote	82	ships _as_msg, _as_path_slug, _as_sha256_str, _as_dotfile_write, _as_dotfile_link_note to the remote with declare -f: those must stay bash
+_as_remote_apply_script	remote	82	ships _as_msg, _as_path_slug, _as_sha256_str, _as_dotfile_write, _as_dotfile_put, _as_dotfile_link_note to the remote with declare -f: those must stay bash
 _as_remote_policy	remote	30	writes a dot-file text from [remote:*] (_rm_*); state: _as_remote_account's locals
 _as_remote_ssh_config	remote	53	
 _as_remote_known_hosts	remote	18	

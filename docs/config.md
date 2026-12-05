@@ -1053,6 +1053,10 @@ a missing section is added at the end; in a section that is there, a line it alr
 (compared without a trailing comment) is left alone and the others go at the end of the
 section. Each line is said `added` or `already there`, so running it twice adds nothing;
 when nothing is added and the file is approved as it stands, nothing is asked either.
+The file keeps one kind of line end (#534), as `--init` and `--setup-remote` write it:
+when it has a CRLF line end anywhere, every line of the file saved ends in CRLF, the
+added ones too; otherwise LF. A new file is LF. So the first write to a file whose line
+ends are mixed shows, in its review, the lines whose end changed as changed.
 What follows is `--trust`'s review on the edited file -- the diff from what you
 approved, the question, the record -- and a **no** leaves the edit in the file,
 unapproved, for you to look at. A section the format does not have is refused; the lines

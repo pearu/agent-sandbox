@@ -72,6 +72,19 @@ def lines(text: str, sep: str = "\n") -> list[str]:
     return text.removesuffix(sep).split(sep) if text else []
 
 
+def line_end(text: str) -> str:
+    """TEXT's kind of line end (#534): "\r\n" when a line of it ends in CR LF, anywhere,
+    else "\n". One file, one kind: what asb saves takes it (one_line_end)."""
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def one_line_end(text: str) -> str:
+    """TEXT with every line ending in its kind of line end (line_end): a text with a CRLF
+    line end anywhere has every LF made CRLF; any other is as it is. A last line with no
+    newline stays so. What the dot-file's writers save (_as_dotfile_write's rule)."""
+    return re.sub(r"(?<!\r)\n", "\r\n", text) if line_end(text) == "\r\n" else text
+
+
 def read_lines(path: StrPath, sep: str = "\n") -> list[str]:
     """PATH's lines (lines() of read_text()), each as its bytes are."""
     return lines(read_text(path), sep)

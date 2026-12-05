@@ -7,6 +7,7 @@ from __future__ import annotations
 import pathlib
 from collections.abc import Mapping
 
+from .. import core
 from ..core import Refused, files
 
 
@@ -42,6 +43,7 @@ class Writer:
         files.put(str(in_project(self.proj, rel)), data)
 
     def dotfile(self, text: str) -> None:
-        """.agent-sandbox's new text (_as_dotfile_write)."""
-        files.deprecated_write_checked(str(self.proj / ".agent-sandbox"), text, self.environ)
+        """.agent-sandbox's new text (_as_dotfile_write), one kind of line end throughout
+        (core.one_line_end, #534): CRLF when the text has a CRLF line end anywhere."""
+        files.deprecated_write_checked(str(self.proj / ".agent-sandbox"), core.one_line_end(text), self.environ)
         self.wrote = True

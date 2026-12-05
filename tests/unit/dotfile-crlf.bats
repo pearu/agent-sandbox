@@ -45,6 +45,22 @@ run_trust() {
   ' _ "$H" "$PROJ" "$1" "${ENGINE_CMD[@]}"
 }
 
+# Run `--apply ARGS...` from inside the project, feeding $1 as the prompt answers.
+run_apply() {
+  local answers="$1"
+  shift
+  engine_cmd
+  run bash -c '
+    cd "$2" || exit 99
+    h="$1" a="$3" n="$4"
+    shift 4
+    e=("${@:1:n}")
+    shift "$n"
+    printf "%b" "$a" | env -i HOME="$h/home" PATH="$h/bin:/usr/bin:/bin" USER=tester \
+      AGENT_SANDBOX_SESSION_BASE="$h/base" "${e[@]}" --profile claude --apply "$@"
+  ' _ "$H" "$PROJ" "$answers" "${#ENGINE_CMD[@]}" "${ENGINE_CMD[@]}" "$@"
+}
+
 record_of() { cat -- "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)" 2>/dev/null; }
 
 # record_as_approved FILE... -- an approval of the dot-file and the purpose files FILE, in
@@ -186,10 +202,13 @@ readers_of() {
 # The twin tests below are the bash readers'; --init's own readers have theirs in
 # tests/python/test_init_crlf.py, where two not yet held to the rule are named.
 
-# twin FILE [ROLE] -- the corpus project FILE (or the dot-file FILE alone), and the same
-# with every LF of its dot-file made CRLF: readers_of gives the same for both
+# twin FILE [ROLE [--apply WORDS...]] -- the corpus project FILE (or the dot-file FILE
+# alone), and the same with every LF of its dot-file made CRLF: readers_of gives the same
+# for both. With WORDS, each file is first given `--apply WORDS` (approved), and what it
+# saved is read: the CRLF file's CRLF throughout, the LF file's LF, the same text (#534).
 twin() {
   local n="$1" r="${2:-}"
+  local -a ap=("${@:4}")
   if [[ -d "$n" ]]; then cp -a "$n/." "$PROJ/"; else cp "$n" "$PROJ/.agent-sandbox"; fi
   mkdir -p "$H/conda/envs/dev/conda-meta" "$H/home/.mitmproxy"
   make_fake_ca "$H/home/.mitmproxy/mitmproxy-ca-cert.pem"
@@ -207,9 +226,23 @@ twin() {
   cp -a "$H/home" "$BATS_TEST_TMPDIR/home0"
   sed "s#/H/#$H/#g" "$PROJ/.agent-sandbox" >"$BATS_TEST_TMPDIR/lf"
   cp "$BATS_TEST_TMPDIR/lf" "$PROJ/.agent-sandbox"
+  if ((${#ap[@]})); then
+    run_apply 'y\n' "${ap[@]}"
+    [ "$status" -eq 0 ]
+    cp "$PROJ/.agent-sandbox" "$BATS_TEST_TMPDIR/lf.saved"
+    rm -rf "${H:?}/home" && cp -a "$BATS_TEST_TMPDIR/home0" "$H/home"
+  fi
   readers_of "$BATS_TEST_TMPDIR/lf.out" "$r"
   sed 's/$/\r/' "$BATS_TEST_TMPDIR/lf" >"$PROJ/.agent-sandbox"
   grep -q $'\r$' "$PROJ/.agent-sandbox"
+  if ((${#ap[@]})); then
+    run_apply 'y\n' "${ap[@]}"
+    [ "$status" -eq 0 ]
+    run ! grep -q $'\r' "$BATS_TEST_TMPDIR/lf.saved"   # the LF file's lines, the added included, LF
+    run ! grep -q $'[^\r]$\|^$' "$PROJ/.agent-sandbox" # the CRLF file's, CRLF
+    [ "$(tr -d '\r' <"$PROJ/.agent-sandbox")" = "$(cat "$BATS_TEST_TMPDIR/lf.saved")" ]
+    rm -rf "${H:?}/home" && cp -a "$BATS_TEST_TMPDIR/home0" "$H/home"
+  fi
   readers_of "$BATS_TEST_TMPDIR/crlf.out" "$r"
   diff -r "$BATS_TEST_TMPDIR/lf.out" "$BATS_TEST_TMPDIR/crlf.out" >&2
   # the files were read and launched: the launch got to bwrap, so its argv was compared
@@ -291,4 +324,53 @@ STUB
     printf 'corpus base %s\n' "$b" >&2 # the last one said is the one that failed
     twin "$CORPUS/$b" "$r"
   done
+}
+
+@test "what --apply saves to a CRLF dot-file reads as what it saves to the LF twin: the same review, --check and launch (#534)" {
+  printf 'corpus base roles\n' >&2
+  twin "$CORPUS/roles" implementer-1 --apply '[allow:implementer-*]' x.example
+  rm -rf "$PROJ" "$CFG" && mkdir -p "$PROJ"
+  printf 'corpus base market\n' >&2
+  twin "$CORPUS/market" market-1 --apply '[deny]' bad.example
+}
+
+@test "--apply: an LF file gets LF lines, a CRLF file CRLF lines, a mixed file is saved CRLF throughout, a new file is LF; a line the file has with CRLF is already in (#534)" {
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  run_apply 'y\n' '[allow]' x.example
+  [ "$status" -eq 0 ]
+  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\npypi.org\nx.example\n' | od -An -c)" ]
+  printf '[allow]\r\npypi.org\r\n' >"$PROJ/.agent-sandbox"
+  run_apply 'y\n' '[allow]' x.example
+  [ "$status" -eq 0 ]
+  run_apply 'y\n' '[deny]' bad.example # a section added, after a blank line
+  [ "$status" -eq 0 ]
+  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\r\npypi.org\r\nx.example\r\n\r\n[deny]\r\nbad.example\r\n' | od -An -c)" ]
+  # already in, though the file has it with CRLF: nothing added, the bytes as they were
+  cp "$PROJ/.agent-sandbox" "$BATS_TEST_TMPDIR/before"
+  run_apply 'y\n' '[allow]' pypi.org
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already in [allow]: pypi.org"* && "$output" == *"nothing to add"* ]]
+  cmp "$BATS_TEST_TMPDIR/before" "$PROJ/.agent-sandbox"
+  # mixed, approved: the line added makes every line CRLF, and the review shows the lines
+  # whose end changed as changed, through cat -v -- what the user sees, once
+  printf '[allow]\r\npypi.org\n[deny]\nbad.example\n' >"$PROJ/.agent-sandbox"
+  run_trust 'y\n'
+  [ "$status" -eq 0 ]
+  run_apply 'y\n' '[allow]' x.example
+  [ "$status" -eq 0 ]
+  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\r\npypi.org\r\nx.example\r\n[deny]\r\nbad.example\r\n' | od -An -c)" ]
+  [[ "$output" == *$'\n [allow]^M\n-pypi.org\n-[deny]\n-bad.example\n+pypi.org^M\n+x.example^M\n+[deny]^M\n+bad.example^M\n'*"approved."* ]]
+  # a new file: LF
+  rm -f "$PROJ/.agent-sandbox"
+  run_apply 'y\n' '[allow]' x.example
+  [ "$status" -eq 0 ]
+  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\nx.example\n' | od -An -c)" ]
+}
+
+@test "--trust removes the @owner lines of a mixed file and keeps every other byte: an approval does not make its line ends one kind (#534)" {
+  printf '[allow]\r\n@owner = roles\r\npypi.org\n[deny]\n@owner = roles\nbad.example\r\n' >"$PROJ/.agent-sandbox"
+  run_trust 'y\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"removed 2 @owner line(s)"* && "$output" == *"approved."* ]]
+  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\r\npypi.org\n[deny]\nbad.example\r\n' | od -An -c)" ]
 }
