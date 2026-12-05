@@ -132,11 +132,11 @@ _as_agent_notes	profile	123	the review's lines for [agent] (could be trust); kep
 _as_accounts_said	profile	10	
 _as_resolve_bin	profile	74	the one place a word becomes the agent's binary (PATH lookup, engine shadow); the installed case delegates to install. state: profile_bin, profile_bin_dir, profile
 (after _as_resolve_bin)	trust	5	the trust section's banner
-_as_trust_digest	trust	36	
+_as_trust_digest	trust	34	
 _as_dotfile_trusted	trust	10	the gate; its header sits orphaned at 7618-7623
-(after _as_dotfile_trusted)	trust	15	_as_trust_record's header and its _tr_fail/_tr_kept globals
+(after _as_dotfile_trusted)	trust	16	_as_trust_record's header and its _tr_fail/_tr_kept globals
 _as_trust_record	trust	13	
-_as_trust_record_in	trust	29	
+_as_trust_record_in	trust	31	
 _as_trust_forget	trust	8	
 _as_dotfile_briefing_files	trust	13	parses the dot-file (the _df_* local block) for _as_trust_record and _as_trust_show_review
 _as_trust_show	trust	8	
@@ -144,15 +144,18 @@ _as_trust_notes	trust	330
 (after _as_trust_notes)	trust	20	_as_trust_prompt's header and _tp_wfail=0
 _as_trust_prompt	trust	15	
 (after _as_trust_prompt)	trust	5	_tp_no=0
-_as_trust_prompt_file	trust	45	
+_as_trust_prompt_file	trust	63	
 _as_trust_unread	trust	13	why an unread dot-file is not approved: a link, or the reason (T69)
-_as_trust_prompt_seen	trust	53	the review and the question on the copy the review began with (T69)
-(after _as_trust_prompt_seen)	trust	5	_as_trust_owner_text's header and its _to_text/_to_n globals
+_as_trust_prompt_seen	trust	60	the review and the question on the copies the review began with (T69, T70)
+_as_trust_purpose_take	trust	13	as the review begins: the purpose files read once into a directory of copies (T70)
+_as_trust_take	trust	11	a purpose file read once into its copy, or the reason it cannot be (T70)
+_as_trust_purpose_same	trust	33	at the yes: are the purpose files still the copies, the same paths and content (T70)
+(after _as_trust_purpose_same)	trust	5	_as_trust_owner_text's header and its _to_text/_to_n globals
 _as_trust_owner_text	trust	20	state: _to_text, _to_n
 _as_trust_seen_same	trust	9	at the yes: is the file still the text the review began with (T69)
 _as_trust_owner_drop	trust	24	the @owner lines removed at the yes, through _as_dotfile_write (T69)
-_as_trust_show_review	trust	154	
-_as_trust_unchanged	trust	10	
+_as_trust_show_review	trust	158	
+_as_trust_unchanged	trust	11	
 (after _as_trust_unchanged)	trust	7	_tn_notes=() _tn_rc=0
 _as_trust_notes_kept	trust	26	
 _as_review_line	trust	20	

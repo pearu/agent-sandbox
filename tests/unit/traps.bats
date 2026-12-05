@@ -20,8 +20,9 @@ siblings() { python3 "$SCAN" "$1"; }
 handlers() { sed -nE "s/^ *trap '([^']+)' ([A-Z0-9 ]+)\$/\\1|\\2/p" "$1"; }
 
 # other_traps FILE -- LINE: TEXT for each other `trap` at a command position (after a line's
-# start, ; & | ( { ! or a keyword) on a non-comment line, unless it is a reset (`trap -`) or
-# an ignore (`trap ''`): a handler spelled any other way, which handlers would not see.
+# start, ; & | ( { ! or a keyword) on a non-comment line, unless it is a reset (`trap -`), an
+# ignore (`trap ''`) or a listing (`trap -p`, which installs nothing): a handler spelled any
+# other way, which handlers would not see.
 # Exempt, by name, as text that is not the engine's own trap:
 # - _as_remote_account's remote command string (`ssh … 'set -e; …; trap … EXIT; …'`),
 #   which runs on the remote host.
@@ -49,7 +50,7 @@ for n, line in enumerate(open(sys.argv[1], encoding="utf-8"), 1):
         rest = line[m.end():]
         if any(rest.startswith(e[len("trap"):]) for e in EXEMPT):
             continue
-        if (rest.split() or [""])[0] not in ("-", "''"):
+        if (rest.split() or [""])[0] not in ("-", "''", "-p"):
             print(f"{n}: {line.strip()}")
 PY
 }
@@ -151,6 +152,9 @@ _serve_stop=1|INT TERM HUP
 :|INT
 chmod -R u+rwX -- "$tmp" 2>/dev/null; rm -rf -- "$tmp"|EXIT
 exit 130|INT TERM HUP
+rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s INT "$BASHPID"|INT
+rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s TERM "$BASHPID"|TERM
+rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s HUP "$BASHPID"|HUP
 EOF
   )"
   # _as_session_exit, _as_session_signal (_as_session_begin): a launch's setup, until the
@@ -167,6 +171,10 @@ EOF
   # : INT (_as_login): around one foreground subshell.
   # the EXIT and exit 130 of _as_install_fetch: single substitutions; a hit ends the fetch,
   #   its temporary directory removed.
+  # the copies' removal (_as_trust_prompt_file, T70): around --trust's review and question,
+  #   single substitutions there; it removes the review's copies, puts back the
+  #   dispositions it found and sends the signal again, so the exit status is the
+  #   signal's.
   local got
   got="$(handlers "$ENGINE")"
   [ "$(LC_ALL=C sort <<<"$got")" = "$(LC_ALL=C sort <<<"$expected")" ]

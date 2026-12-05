@@ -1746,12 +1746,24 @@ names are gone; there are no aliases for removed names before 1.0.
   and under a declared `copy-on-write`, which binds a writable copy. Both now name the
   file with no claim. docs/config.md says how the file is bound in each case.
 
+- **`asb --trust` approved the purpose files as they were at the yes, not as the review
+  showed them (#527, T70).** A purpose file a `[briefing]` names, or its addendum, edited
+  while the question waited -- a line appended, measured -- was approved unseen, and a
+  launch then ran with it. Now each is read once as the review begins, the review shows
+  those copies, and the yes records them. When one has changed by the yes, or one
+  appeared or is gone (the section's glob matching more or fewer), nothing is recorded,
+  the file is named, and the exit status is 1: review it again. One that cannot be read
+  is refused with the reason, never taken as empty. A signal while it asks (a ^C) removes
+  the review's copies, as every other ending does. A `[briefing]` header written with
+  whitespace inside its brackets (`[ briefing ]`), which the parser reads as
+  `[briefing]`, left its purpose files out of the approval: an edit to one was not a
+  change. They are in it now, so such a file is to be approved again.
+
 - **`asb --trust` approved the dot-file as it was at the yes, not as the review showed it
   (part of #527, T69).** A line written into `.agent-sandbox` while the question waited
   -- an `[allow]` host appended, measured -- was approved unseen. Now the file is read
   once as the review begins, and a yes when it has changed since records nothing, says
-  so, and exits 1: review it again. What is recorded is the text checked. The purpose
-  files a `[briefing]` names are still read at the yes: #527's other half. A
+  so, and exits 1: review it again. What is recorded is the text checked. A
   `.agent-sandbox` that is a symbolic link, which `--trust` approved and every launch
   then refused, is now refused at the review ("is a symbolic link, and asb approves only
   a regular file"), and one it cannot read says why ("could not be read: Permission
