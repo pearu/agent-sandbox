@@ -1062,6 +1062,17 @@ apply_remote() {
   [[ "$output" == *"$q up to date: the login is running"* ]]
 }
 
+@test "--setup-remote DEST on a CRLF .agent-sandbox: its section appended in CRLF lines, the file CRLF throughout; the account's policy, made whole, LF (#534)" {
+  require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
+  remote_host
+  printf '[allow]\r\npypi.org\n' >"$PROJ/.agent-sandbox" # mixed, as an editor may leave it
+  SR_ANSWER='y\n' setup_remote ALIAS_NAME=tob-qgpu3 tob@qgpu3:2223 --port 2224
+  [ "$status" -eq 0 ]
+  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\r\npypi.org\r\n\r\n[remote:tob-qgpu3]\r\nhost = qgpu3:2223\r\naccount = tob\r\nport = 2224\r\nscratch = ~/tob-qgpu3\r\n' | od -An -c)" ]
+  [[ "$output" == *"approved."* && "$output" == *"set up: ssh tob-qgpu3"* ]]
+  run ! grep -q $'\r' "$R/home/tob/tob-qgpu3/.agent-sandbox"
+}
+
 @test "--setup-remote DEST: a section of that name that says otherwise is refused, each difference said; --port against an ALIAS's port too; a word that is neither is refused (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host

@@ -1834,7 +1834,50 @@ _as_dotfile_clean() { # $1 = file, $2 = NAME
 # then kept in the temporary file, and said, for the user to put in place.
 # A NEW FILE is written to a temporary file beside it and renamed into place: a link
 # planted there since it was checked is replaced, never followed.
+#
+# ONE KIND OF LINE END PER FILE (#534): when TEXT has a CRLF line end anywhere, every line
+# of it is saved ending in CRLF; otherwise it is saved as it is. A last line with no
+# newline stays so. So a file its user saved with CRLF line ends gets CRLF lines from
+# --apply and --setup-remote, and an editor never opens a file with mixed line ends that
+# asb made; a new file, whose text asb makes, is LF. `_as_dotfile_write FILE as-is` saves
+# TEXT as it is: the approval's removal of @owner lines (_as_trust_owner_drop) keeps
+# every other byte, mixed line ends included.
 _as_dotfile_write() {
+  local src rc=0 crlf=0 s='s/\r\?$/\r/'
+  src="$(mktemp)" || {
+    _as_msg "$1 could not be written: no temporary file for its new text; nothing was written"
+    return 1
+  }
+  if ! cat >"$src"; then
+    rm -f -- "$src"
+    _as_msg "$1 could not be written; nothing was written"
+    return 1
+  fi
+  if [[ "${2:-}" != as-is ]]; then
+    # A CR LF in TEXT: a line that ends in CR, the last one only when a newline ends it.
+    # The private copy is rewritten in place (TMPDIR, as _as_dotfile_put's own).
+    if [[ "$(tail -c1 -- "$src" | od -An -tx1)" == *0a* ]]; then
+      LC_ALL=C grep -aq $'\r$' -- "$src" && crlf=1
+    else
+      s="\$!$s" # the last line, with no newline, stays as it is
+      # one command, no pipe: under pipefail grep -q's early exit would fail a sed | grep
+      [[ -z "$(LC_ALL=C sed -n '$!{/\r$/{s/.*/x/p;q;};}' -- "$src")" ]] || crlf=1
+    fi
+    if ((crlf)); then
+      LC_ALL=C sed -i "$s" -- "$src" || {
+        rm -f -- "$src"
+        _as_msg "$1 could not be written; nothing was written"
+        return 1
+      }
+    fi
+  fi
+  _as_dotfile_put "$1" <"$src" || rc=$?
+  rm -f -- "$src"
+  return "$rc"
+}
+
+# _as_dotfile_put FILE < TEXT -- _as_dotfile_write's write of TEXT, as it is.
+_as_dotfile_put() {
   local f="$1" t fd a b h
   if [[ -f "$f" && ! -L "$f" ]]; then
     if [[ ! -w "$f" ]]; then
@@ -4299,7 +4342,7 @@ _as_trust_owner_drop() {
   _as_trust_seen_same "$file" "$seen" || return 1
   _as_trust_owner_text "$seen"
   ((_to_n)) || return 0
-  if ! printf '%s' "$_to_text" | _as_dotfile_write "$file"; then
+  if ! printf '%s' "$_to_text" | _as_dotfile_write "$file" as-is; then
     _as_msg "its @owner lines could not be removed, so this yes is not recorded"
     return 1
   fi
@@ -13736,7 +13779,7 @@ _as_remote_apply_script() {
   printf '# agent-sandbox --setup-remote: the account'"'"'s part of [remote:%s].\n' "$alias"
   printf 'alias=%q\np=%q\nwpol=%q\ntmpdir=%q\ndown=%q\nup=%q\npub=%q\nwait=%q\n' \
     "$alias" "$rscratch" "$wpol" "$tmpdir" "$down" "$up" "$pub" 60
-  declare -f _as_msg _as_path_slug _as_sha256_str _as_dotfile_write _as_dotfile_link_note
+  declare -f _as_msg _as_path_slug _as_sha256_str _as_dotfile_write _as_dotfile_put _as_dotfile_link_note
   printf 'write_policy() {\n  cat <<'"'"'ASB_POLICY_EOF'"'"'\n%s\nASB_POLICY_EOF\n}\n' "$policy"
   cat <<'APPLY'
 say() { printf '%s\t%s\n' "$1" "$2"; }

@@ -490,7 +490,7 @@ teardown() {
   [[ "$output" == *"--init: --env-dir needs a directory name"* ]]
 }
 
-@test "--env on a no-env file without its --init mark, or with CR LF lines: not completed, the lines named for the user" {
+@test "--env on a no-env file without its --init mark: not completed, the lines named for the user; with CR LF lines: completed as its LF twin, CR LF throughout (#534)" {
   mkdir -p "$H/base/envs"
   local df="$PROJ/.agent-sandbox"
   init -- github
@@ -503,17 +503,25 @@ teardown() {
   [[ "$output" == *"    line "*":# [conda:gh-*]"* && "$output" == *":# ENVPATH/ = read-write"* ]]
   [[ "$output" == *"the environment's lines left above: yours to complete, by hand"* ]]
   cmp "$df" "$H/nomark"
+  # the LF file, completed; then its CRLF twin: the same words, the same text, CR LF
+  local lf
+  rm -rf "$df" "$PROJ/.asb"
+  init -- github
+  [ "$status" -eq 0 ]
+  init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--init: completed in .agent-sandbox, for --env dev"* ]]
+  lf="$output"
+  cp "$df" "$H/lf"
   rm -rf "$df" "$PROJ/.asb"
   init -- github
   [ "$status" -eq 0 ]
   sed -i 's/$/\r/' "$df"
-  cp "$df" "$H/crlf"
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"could not be completed for --env dev: its lines end in CR LF, and --init completes only a file whose lines end in LF; complete these by hand:"* ]]
-  [[ "$output" == *"    line 18:# prefix = ENVPATH"* ]]
-  [[ "$output" == *"the environment's lines left above: yours to complete, by hand"* ]]
-  cmp "$df" "$H/crlf"
+  [ "$output" = "$lf" ]
+  [ "$(tr -d '\r' <"$df")" = "$(cat "$H/lf")" ]
+  run ! grep -q $'[^\r]$\\|^$' "$df" # every line, the completed ones included, ends in CR LF
 }
 
 @test "--env on a file whose environment's lines name another environment: refused, nothing written" {

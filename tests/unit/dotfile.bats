@@ -2031,7 +2031,14 @@ trust_signalled() {
   printf 'old\n' >"$d/.agent-sandbox"
   printf 'KEEP\n' >"$d/target"
   # shellcheck disable=SC2329 # called by _as_dotfile_write, not here
-  mktemp() { rm -f "$d/.agent-sandbox" && ln -s "$d/target" "$d/.agent-sandbox" && command mktemp "$@"; }
+  # (its second mktemp: the first is _as_dotfile_write's private copy of the text, #534;
+  # each runs in a command substitution, so the count is kept in a file)
+  mktemp() {
+    printf x >>"$H/mktemp.calls"
+    if [[ "$(cat "$H/mktemp.calls")" == xx ]]; then rm -f "$d/.agent-sandbox" && ln -s "$d/target" "$d/.agent-sandbox"; fi
+    command mktemp "$@"
+  }
+  rm -f "$H/mktemp.calls"
   run _as_dotfile_write "$d/.agent-sandbox" < <(printf 'evil\n')
   unset -f mktemp
   [ "$status" -eq 1 ]
@@ -2042,7 +2049,14 @@ trust_signalled() {
   rm -f "$d/.agent-sandbox"
   printf 'old\n' >"$d/.agent-sandbox"
   # shellcheck disable=SC2329 # called by _as_dotfile_write, not here
-  mktemp() { rm -f "$d/.agent-sandbox" && ln -s "$d/target" "$d/.agent-sandbox" && command mktemp "$@"; }
+  # (its second mktemp: the first is _as_dotfile_write's private copy of the text, #534;
+  # each runs in a command substitution, so the count is kept in a file)
+  mktemp() {
+    printf x >>"$H/mktemp.calls"
+    if [[ "$(cat "$H/mktemp.calls")" == xx ]]; then rm -f "$d/.agent-sandbox" && ln -s "$d/target" "$d/.agent-sandbox"; fi
+    command mktemp "$@"
+  }
+  rm -f "$H/mktemp.calls"
   # shellcheck disable=SC2329 # called by _as_dotfile_write, not here
   stat() {
     local r

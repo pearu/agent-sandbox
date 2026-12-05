@@ -1209,10 +1209,18 @@ names are gone; there are no aliases for removed names before 1.0.
   carriage return anywhere else -- inside a line, two before the newline, one at the end
   of the file with no newline after it -- is refused, as every other control character
   is. So a `.agent-sandbox` saved with CRLF line ends, refused until now, is accepted.
-  `asb --init` reads its own `# ---- written by asb --init MODEL ----` lines in such a
-  file, as a re-run, a count raised or another model needs them. Not yet held to it: an
-  `--env` completing the lines `--init` wrote commented out, and a count lowered, on a
-  CRLF file (part 2 of #534, with the line ends of what asb writes).
+  `asb --init` reads such a file as its LF twin: its own `# ---- written by asb --init
+  MODEL ----` lines, which a re-run, a count raised or lowered and another model need,
+  and the environment's lines an `--env` completes.
+
+- **What asb writes into `.agent-sandbox` keeps one kind of line end (#534).** When the
+  text `asb --apply`, `asb --init` or `asb --setup-remote` saves has a CRLF line end
+  anywhere, every line of it ends in CRLF, the lines it added included; otherwise it is
+  saved as it is, and a new file is LF. So asb never makes a file with mixed line ends,
+  and `--apply` on a CRLF file no longer adds LF lines to it; the first write to a file
+  whose line ends are mixed makes them one kind, and the review shows those lines as
+  changed. The approval's removal of `@owner` lines is not such a writer: it keeps every
+  other byte, line ends included.
 
 - **`asb --init` records the conda base it resolved the environment under; `--init
   --conda-base host|sandbox` chooses it.** `AGENT_SANDBOX_CONDA_BASE=sandbox asb --init

@@ -262,7 +262,7 @@ class Completion:
     did: list[str]
     left: list[str]
     skip: set[tuple[str, str]]
-    lines: list[str]  # the file's (plan())
+    lines: list[str]  # the file's (plan()), each without the CR of a CRLF line end
     held: list[bool]
     text: str
     shared: set[str]
@@ -334,6 +334,7 @@ class Completion:
         has0: set[tuple[str, str]]
         reg, sec, hold, act, has0 = False, "", False, {}, set()
         for line in core.lines(text):
+            line = line.removesuffix("\r")  # a CRLF line, read as its LF twin (#534)
             m = syntax.mark_model(line)
             mh = re.match(r"^(# )?(\[[^]]*\])", line)
             if m is not None:
@@ -387,6 +388,7 @@ class Completion:
         out: list[str]
         out, reg, sec = [], False, ""
         nl = self.text == "" or self.text.endswith("\n")
+        end = core.line_end(self.text)  # the file's kind of line end, every line's (#534)
         for li, line in enumerate(self.lines):
             m = syntax.mark_model(line)
             mh = re.match(r"^(# )?(\[[^]]*\])", line)
@@ -404,7 +406,7 @@ class Completion:
                 else:
                     y = syntax.norm(line)
                     self.did.append(sec if y == sec else sec + " " + (y or line))
-            out.append(line + ("\n" if li + 1 < len(self.lines) or nl else ""))
+            out.append(line.replace("\n", end) + (end if li + 1 < len(self.lines) or nl else ""))
         run.writer.dotfile("".join(out))
         n = len(self.did)
         core.msg("--init: completed in .agent-sandbox, for --env %s%s, the environment's line%s --init wrote commented out without an environment:" % (
@@ -415,10 +417,7 @@ class Completion:
         """The lines left as the user has them, or, in a file with no mark of the model,
         the lines to complete by hand."""
         run = self.run
-        # a file with CRLF line ends: plan() matches none of the lines --init wrote there
-        # without an environment, so it completes none (#534's part 2); they are named
-        crlf = self.mine() and not self.do and any(x.endswith("\r") for x in run.existing.dflines)
-        if self.r1 and self.mine() and not crlf:
+        if self.r1 and self.mine():
             n = len(self.left)
             if n:
                 one = n == 1
@@ -427,21 +426,12 @@ class Completion:
                     "it" if one else "them", run.model, "" if one else "s", run.environment.env))
                 core.say("".join("    %s\n" % x for x in self.left))
         elif self.r1:
-            hits: list[str]
-            hits, on = [], not crlf  # with the model's mark: its region's lines alone
-            for no, x in enumerate(core.read_lines(run.df), 1):
-                if crlf and (m := syntax.mark_model(x)) is not None:
-                    on = T.basename(m) == T.basename(run.model)
-                if on and re.search(r"^# \[conda|ENVPATH", x):
-                    hits.append("line %d:%s" % (no, x.replace("\r", "")))
+            lns = core.read_lines(run.df)
+            hits = ["line %d:%s" % (no, x.replace("\r", "")) for no, x in enumerate(lns, 1) if re.search(r"^# \[conda|ENVPATH", x)]
             if hits:
                 self.left = hits
-                if crlf:
-                    why = "its lines end in CR LF, and --init completes only a file whose lines end in LF"
-                else:
-                    why = "it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by" % (T.basename(run.model), run.model)
-                core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: %s; complete these by hand:" % (
-                    run.environment.env, why))
+                core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by; complete these by hand:" % (
+                    run.environment.env, T.basename(run.model), run.model))
                 core.say("".join("    %s\n" % x for x in hits))
 
 
@@ -480,11 +470,13 @@ class Drop:
         model = T.basename(self.run.model)
         nl = text == "" or text.endswith("\n")
         L = core.lines(text)
+        Lc = [x.removesuffix("\r") for x in L]  # a CRLF line, read as its LF twin (#534)
         n_ = len(L)
         keep = [True] * n_
-        H, MK, R = _line_kinds(L, model)
-        _unkeep_sections(self, L, H, MK, R, keep)
-        _unkeep_empty_marks(L, MK, R, keep)
+        H, MK, R = _line_kinds(Lc, model)
+        _unkeep_sections(self, Lc, H, MK, R, keep)
+        _unkeep_empty_marks(Lc, MK, R, keep)
+        # the lines kept as they are; the writer makes them one kind (core.one_line_end)
         out = "".join(L[i] + "\n" for i in range(n_) if keep[i])
         if L and keep[-1] and not nl:
             out = out[:-1]
@@ -522,7 +514,7 @@ def _line_kinds(L: list[str], model: str) -> tuple[list[str], list[str | None], 
     R: list[bool]
     H, MK, R, reg = [], [], [], False
     for line in L:
-        if m := syntax.MARK.match(line.removesuffix("\r")):  # a CRLF line's CR read as none (#534)
+        if m := syntax.MARK.match(line):
             reg = T.basename(m.group(2)) == model
         MK.append(m.group(1) if m else None)  # written, added, or None: no mark
         H.append("" if m else syntax.header(line))

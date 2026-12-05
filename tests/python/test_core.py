@@ -56,6 +56,27 @@ def test_path_slug_is_the_engines(path, lang):
     assert core.path_slug(path, env) == want
 
 
+TEXTS = ["", "a\nb\n", "a\r\nb\r\n", "a\r\nb\n", "a\nb\r\n", "a\r\nb", "a\nb", "\n\r\n\n", "a\r\r\nb\n",
+         "a\rb\n", "a\nb\r", "a\r\nb\r", "\r\n", "\n",
+         # a CRLF line, then more than a pipe holds of LF lines, and no final newline
+         "[allow]\r\n" + "".join("h%d.org\n" % k for k in range(25000)) + "last"]
+
+
+@pytest.mark.parametrize("text", TEXTS)
+def test_one_line_end_is_the_engines_write(tmp_path, text):
+    """core.one_line_end, --init's rule for what it saves, is _as_dotfile_write's (#534):
+    the bytes the engine saves, to a new file and over an old one, are its."""
+    want = core.one_line_end(text).encode()
+    for f in (tmp_path / "new", tmp_path / "old"):
+        if f.name == "old":
+            f.write_bytes(b"old text\n")
+        # as the engine runs it: under pipefail
+        subprocess.run(["bash", "-c", 'set -euo pipefail; source "$1"; _as_dotfile_write "$2"', "_", ENGINE, str(f)], input=text.encode(),
+                       check=True, env={"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path)})
+        assert f.read_bytes() == want, f.name
+    assert core.line_end(text) == ("\r\n" if "\r\n" in text else "\n")
+
+
 WORDS = ["", "plain", "a b", "it's", "$HOME", "a\nb", "tab\there", "~home", "#x", "a#b", "x=y", "a,b",
          "[ab]*?", "back\\slash", "ü", "\x01", "\udcff", "!bang", "{a}", "`cmd`", "a;b|c&d", "(x)"]
 
