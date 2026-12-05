@@ -36,6 +36,22 @@ run_trust() {
   ' _ "$H" "$PROJ" "$answers" "${ENGINE_CMD[@]}"
 }
 
+# --trust answered yes, and approved (T70)
+approve_it() {
+  run_trust 'y\nn\n'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"approved."* ]]
+}
+# not_recorded WHAT (T70) -- the yes refused, exit 1, for the purpose file WHAT says (its kind,
+# its path and what happened, as the message has them); the trust store as it was ($before)
+not_recorded() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$1 (by you, by the agent, or by a pull), so this yes is not recorded; review it again: "*"--trust"* ]]
+  [[ "$output" == *"not approved; launches from here refuse until it is."* ]]
+  [[ "$output" != *"agent-sandbox: approved."* ]]
+  [ "$(trust_sums)" = "$before" ]
+}
+
 # Run `--apply ARGS...` from inside the project, feeding $1 as the prompt answers; `-`
 # for none at all (stdin closed).
 run_apply() {
@@ -1065,6 +1081,374 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"$PROJ/.agent-sandbox could not be read: Permission denied; not approved."* ]]
   [ -z "$(record_of)" ]
+}
+
+# T70: a yes approves the purpose files the review showed. purpose_a -- a dot-file that
+# briefs every role from purpose.md, which says A
+purpose_a() {
+  printf 'A, the purpose reviewed.\n' >"$PROJ/purpose.md"
+  printf '[allow]\npypi.org\n[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
+}
+# evil_into FILE -- FILE edited by someone else while the review waits: a line appended
+evil_into() { printf 'EVIL LINE\n' >>"$1"; }
+# the digest a launch computes for the dot-file and the purpose files given, in that order
+digest_of() {
+  local f
+  {
+    sha256sum <"$PROJ/.agent-sandbox" | cut -d' ' -f1
+    for f in "$@"; do printf '%s %s\n' "$(sha256sum <"$f" | cut -d' ' -f1)" "$f"; done
+  } | sha256sum | cut -d' ' -f1
+}
+
+@test "--trust: a purpose file edited between the review and the yes is not approved; the store is as it was, the edit stands, and a launch refuses (T70)" {
+  purpose_a
+  approve_it
+  local before
+  before="$(trust_sums)"
+  trust_racing evil_into "$PROJ/purpose.md"
+  not_recorded "purpose file $PROJ/purpose.md changed after its review began"
+  [ "$(cat "$PROJ/purpose.md")" = "$(printf 'A, the purpose reviewed.\nEVIL LINE')" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"or a purpose file or addendum it names, has changed since you approved it"* ]]
+}
+
+@test "--trust: an addendum edited between the review and the yes is not approved (T70)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'A.\n' >"$PROJ/.asb/roles/a.md"
+  printf 'ADDENDUM.\n' >"$PROJ/.asb/roles/a.addendum.md"
+  printf '[briefing:a]\n' >"$PROJ/.agent-sandbox"
+  approve_it
+  local before
+  before="$(trust_sums)"
+  trust_racing evil_into "$PROJ/.asb/roles/a.addendum.md"
+  not_recorded "addendum $PROJ/.asb/roles/a.addendum.md changed after its review began"
+  run_engine -- asb --role a claude --version
+  [ "$status" -eq 1 ]
+}
+
+@test "--trust: a purpose file named by an absolute path outside the project, edited between the review and the yes, is not approved (T70)" {
+  mkdir -p "$H/outside"
+  printf 'A.\n' >"$H/outside/purpose.md"
+  printf '[briefing]\nfile = %s\n' "$H/outside/purpose.md" >"$PROJ/.agent-sandbox"
+  approve_it
+  local before
+  before="$(trust_sums)"
+  trust_racing evil_into "$H/outside/purpose.md"
+  not_recorded "purpose file $H/outside/purpose.md changed after its review began"
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+}
+
+@test "--trust: a purpose file that appears between the review and the yes (the section's glob matches one more) is not approved (T70)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'One.\n' >"$PROJ/.asb/roles/a-1.md"
+  printf '[briefing:a-*]\n' >"$PROJ/.agent-sandbox"
+  approve_it
+  local before
+  before="$(trust_sums)"
+  trust_racing cp "$PROJ/.asb/roles/a-1.md" "$PROJ/.asb/roles/a-2.md"
+  not_recorded "purpose file $PROJ/.asb/roles/a-2.md appeared after the review began"
+  run_engine -- asb --role a-1 claude --version
+  [ "$status" -eq 1 ]
+}
+
+@test "--trust: a purpose file removed between the review and the yes is not approved (T70)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'One.\n' >"$PROJ/.asb/roles/a-1.md"
+  printf 'Two.\n' >"$PROJ/.asb/roles/a-2.md"
+  printf '[briefing:a-*]\n' >"$PROJ/.agent-sandbox"
+  approve_it
+  local before
+  before="$(trust_sums)"
+  trust_racing rm "$PROJ/.asb/roles/a-2.md"
+  not_recorded "purpose file $PROJ/.asb/roles/a-2.md is gone since its review began"
+  run_engine -- asb --role a-1 claude --version
+  [ "$status" -eq 1 ]
+}
+
+@test "--trust: a purpose file that cannot be read is not approved, at the review or at the yes, the reason said; never taken as empty (T70)" {
+  purpose_a
+  chmod 000 "$PROJ/purpose.md"
+  run_trust 'y\nn\n'
+  chmod 644 "$PROJ/purpose.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"purpose file $PROJ/purpose.md could not be read: Permission denied; not approved."* ]]
+  [[ "$output" != *"approve this .agent-sandbox"* ]] # refused before the question
+  [ -z "$(record_of)" ]
+  local before
+  mkdir -p "$CFG/trust"
+  before="$(trust_sums)"
+  trust_racing chmod 000 "$PROJ/purpose.md"
+  chmod 644 "$PROJ/purpose.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"purpose file $PROJ/purpose.md could not be read: Permission denied; not approved."* ]]
+  [ "$(trust_sums)" = "$before" ]
+  [ -z "$(record_of)" ]
+}
+
+@test "--trust: purpose files unchanged at the yes: approved, the record the digest a launch computes, the copies kept for the next review those files; a launch runs (T70)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'A.\n' >"$PROJ/.asb/roles/a.md"
+  printf 'ADDENDUM.\n' >"$PROJ/.asb/roles/a.addendum.md"
+  printf '[briefing:a]\n' >"$PROJ/.agent-sandbox"
+  trust_racing :
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent-sandbox: approved."* ]]
+  [ "$(record_of)" = "$(digest_of "$PROJ/.asb/roles/a.addendum.md" "$PROJ/.asb/roles/a.md")" ]
+  local rec f
+  rec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
+  for f in a.md a.addendum.md; do
+    cmp "$rec.purpose/$(printf '%s' "$PROJ/.asb/roles/$f" | sha256sum | cut -d' ' -f1)" "$PROJ/.asb/roles/$f"
+  done
+  [ "$(find "$rec.purpose" -type f | wc -l)" -eq 2 ]
+  run_engine -- asb --role a claude --version
+  [ "$status" -eq 0 ]
+}
+
+@test "--trust: a purpose file edited once the yes is checked: the approval records the text reviewed, and so not the file; a launch refuses (T70)" {
+  purpose_a
+  local want
+  want="$(digest_of "$PROJ/purpose.md")"
+  # the record's first copy (cp -T, into the trust store) is preceded by another's edit
+  cat >"$H/bin/cp" <<EOF
+#!/bin/bash
+if [[ "\$1" == -T && ! -e "$H/edited" ]]; then
+  : >"$H/edited"
+  printf 'EVIL LINE\n' >>"$PROJ/purpose.md"
+fi
+PATH="\${PATH#*:}" exec cp "\$@"
+EOF
+  chmod +x "$H/bin/cp"
+  run_trust 'y\nn\n'
+  [ -e "$H/edited" ]
+  [[ "$output" == *"agent-sandbox: approved."* ]]
+  [ "$(record_of)" = "$want" ]
+  local rec
+  rec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
+  [ "$(cat "$rec.purpose/$(printf '%s' "$PROJ/purpose.md" | sha256sum | cut -d' ' -f1)")" = "A, the purpose reviewed." ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has changed since you approved it"* ]]
+}
+
+@test "--trust: a yes refused for a purpose file leaves the dot-file's @owner lines in it, the file not rewritten (T70)" {
+  printf 'A.\n' >"$PROJ/purpose.md"
+  printf '[allow]\n@owner = roles\npypi.org\n[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
+  local ino before
+  ino="$(stat -c '%i %Y' -- "$PROJ/.agent-sandbox")"
+  mkdir -p "$CFG/trust"
+  before="$(trust_sums)"
+  trust_racing evil_into "$PROJ/purpose.md"
+  not_recorded "purpose file $PROJ/purpose.md changed after its review began"
+  [ "$(cat "$PROJ/.agent-sandbox")" = "$(printf '[allow]\n@owner = roles\npypi.org\n[briefing]\nfile = purpose.md')" ]
+  [ "$(stat -c '%i %Y' -- "$PROJ/.agent-sandbox")" = "$ino" ]
+}
+
+# at_show TEXT -- a `sha256sum` stub: at the review's first digest of its copy of the
+# dot-file (the purpose files taken, nothing shown yet), the shell text TEXT runs, once
+at_show() {
+  cat >"$H/bin/sha256sum" <<EOF
+#!/bin/bash
+if [[ "\$1" == -- && "\$2" == /tmp/tmp.* && ! -e "$H/swapped" ]]; then
+  : >"$H/swapped"
+  $1
+fi
+PATH="\${PATH#*:}" exec sha256sum "\$@"
+EOF
+  chmod +x "$H/bin/sha256sum"
+}
+# swap_purpose_at_show -- at_show: purpose.md becomes B
+swap_purpose_at_show() { at_show "printf 'B, never reviewed.\\n' >'$PROJ/purpose.md'"; }
+purpose_back() { printf 'A, the purpose reviewed.\n' >"$PROJ/purpose.md"; }
+
+@test "--trust shows the purpose file it approves, the copy taken as the review began: B on disk at the show, A back at the yes, the review shows A and A is approved (T70)" {
+  purpose_a
+  local want
+  want="$(digest_of "$PROJ/purpose.md")"
+  swap_purpose_at_show
+  trust_racing purpose_back
+  [ -e "$H/swapped" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"purpose file $PROJ/purpose.md, new to this approval (shown with cat -v):"$'\n----\nA, the purpose reviewed.\n----'* ]]
+  [[ "$output" != *"B, never reviewed."* ]]
+  [[ "$output" != */tmp/tmp.* ]] # a copy's path is never shown
+  [ "$(record_of)" = "$want" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 0 ]
+}
+
+@test "--trust shows the purpose file's copy, and B left on disk refuses the yes (T70)" {
+  purpose_a
+  swap_purpose_at_show
+  local before
+  mkdir -p "$CFG/trust"
+  before="$(trust_sums)"
+  trust_racing :
+  [ -e "$H/swapped" ]
+  [[ "$output" == *"A, the purpose reviewed."* && "$output" != *"B, never reviewed."* ]]
+  not_recorded "purpose file $PROJ/purpose.md changed after its review began"
+}
+
+@test "--trust shows the purpose file's copy's diff from the approved one, not the file's (T70)" {
+  printf 'Before.\n' >"$PROJ/purpose.md"
+  printf '[allow]\npypi.org\n[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
+  approve_it
+  purpose_back
+  swap_purpose_at_show
+  trust_racing purpose_back
+  [ -e "$H/swapped" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"purpose file $PROJ/purpose.md has changed since you approved it."*$'\n-Before.\n+A, the purpose reviewed.\n'* ]]
+  [[ "$output" != *"B, never reviewed."* ]]
+}
+
+@test "--trust lists the purpose file's copy as approved, unchanged, whatever is on disk at the show (T70)" {
+  purpose_a
+  approve_it
+  printf '[allow]\npypi.org\ngithub.com\n[briefing]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
+  swap_purpose_at_show
+  trust_racing purpose_back
+  [ -e "$H/swapped" ]
+  [[ "$output" == *"approved, unchanged: $PROJ/purpose.md (1 file)"* ]]
+  [[ "$output" != *"B, never reviewed."* ]]
+  [ "$status" -eq 0 ]
+}
+
+@test "--trust lists the purpose files it took, not those on disk at the show: one more there then, gone at the yes (T70)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'One.\n' >"$PROJ/.asb/roles/a-1.md"
+  printf '[briefing:a-*]\n' >"$PROJ/.agent-sandbox"
+  at_show "printf 'Two.\\n' >'$PROJ/.asb/roles/a-2.md'"
+  trust_racing rm "$PROJ/.asb/roles/a-2.md"
+  [ -e "$H/swapped" ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"purpose file $PROJ/.asb/roles/a-1.md, new to this approval"* ]]
+  [[ "$output" != *"a-2.md"* && "$output" != *"Two."* ]]
+  [ "$(record_of)" = "$(digest_of "$PROJ/.asb/roles/a-1.md")" ]
+}
+
+@test "--trust says the copies are already approved, as they are, whatever is on disk at the show (T70)" {
+  purpose_a
+  approve_it
+  swap_purpose_at_show
+  trust_racing purpose_back
+  [ -e "$H/swapped" ]
+  [[ "$output" == *"this exact content is already approved."* ]]
+  [[ "$output" != *"B, never reviewed."* ]]
+}
+
+@test "--trust shows each purpose file's own copy: two new ones, each its text (T70)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'One.\n' >"$PROJ/.asb/roles/a-1.md"
+  printf 'Two.\n' >"$PROJ/.asb/roles/a-2.md"
+  printf '[briefing:a-*]\n' >"$PROJ/.agent-sandbox"
+  run_trust 'n\n'
+  [[ "$output" == *"a-1.md, new to this approval (shown with cat -v):"$'\n'"----"$'\n'"One."* ]]
+  [[ "$output" == *"a-2.md, new to this approval (shown with cat -v):"$'\n'"----"$'\n'"Two."* ]]
+}
+
+@test "--trust: a [briefing] header with whitespace inside its brackets, as the parser reads it: the approval covers its purpose file, and a launch runs under it (T70)" {
+  printf 'A, the purpose reviewed.\n' >"$PROJ/purpose.md"
+  printf '[ briefing ]\nfile = purpose.md\n' >"$PROJ/.agent-sandbox"
+  approve_it
+  [ "$(record_of)" = "$(digest_of "$PROJ/purpose.md")" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 0 ]
+  evil_into "$PROJ/purpose.md"
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"or a purpose file or addendum it names, has changed since you approved it"* ]]
+}
+
+# two_changes -- while the review waits: a-1.md edited, and a's addendum written
+two_changes() {
+  evil_into "$PROJ/.asb/roles/a-1.md"
+  printf 'More.\n' >"$PROJ/.asb/roles/a.addendum.md"
+}
+
+@test "--trust names every purpose file that changed or appeared at the yes, each by its kind (T70)" {
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'One.\n' >"$PROJ/.asb/roles/a-1.md"
+  printf '[briefing:a-*]\n' >"$PROJ/.agent-sandbox"
+  mkdir -p "$CFG/trust"
+  local before
+  before="$(trust_sums)"
+  trust_racing two_changes
+  not_recorded "purpose file $PROJ/.asb/roles/a-1.md changed after its review began"
+  not_recorded "addendum $PROJ/.asb/roles/a.addendum.md appeared after the review began"
+}
+
+# trust_signalled SIG -- --trust in a process group of its own, as a terminal's job, with
+# SIGINT at its default (a background job's is ignored), TMPDIR $H/tmp; once it asks, SIG
+# to the whole group, as a terminal sends ^C or a hang-up. Its exit status into $status.
+# Under coverage, SIG goes to the process that asks alone (the agent_sandbox subshell,
+# whose handler this tests): the group there holds kcov, the process waited for, and kcov
+# v43 catches INT and TERM itself and exits 255, and reports a child a signal ended (the
+# engine's outer bash, which a group's TERM or HUP ends) as 255 too (measured with a
+# two-line script under kcov). The asking process's end reaches kcov as its status.
+trust_signalled() {
+  engine_cmd
+  rm -rf "$H/tmp" "$H/answers"
+  mkdir -p "$H/tmp"
+  mkfifo "$H/answers"
+  (
+    cd "$PROJ" || exit 99
+    exec setsid env --default-signal=INT -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" USER=tester \
+      TMPDIR="$H/tmp" AGENT_SANDBOX_SESSION_BASE="$H/base" "${ENGINE_CMD[@]}" --profile claude --trust \
+      <"$H/answers" >"$H/trust.out" 2>&1
+  ) &
+  local pid=$! fd
+  exec {fd}>"$H/answers"
+  wait_until grep -q 'approve this .agent-sandbox' "$H/trust.out"
+  [ -n "$(ls -A "$H/tmp")" ] # the copies are there while it asks
+  if [[ -n "${AGENT_SANDBOX_KCOV:-}" ]]; then
+    local outer
+    outer="$(pgrep -P "$pid")" # kcov's child, the engine's outer bash
+    kill -s "$1" "$(pgrep -P "$outer")"
+  else
+    kill -s "$1" -- "-$pid"
+  fi
+  exec {fd}>&- # an end of input too: a handler that does not end it cannot hang the test
+  status=0
+  wait "$pid" || status=$?
+}
+
+@test "--trust: a ^C, a TERM or a hang-up while it asks removes the review's copies, and ends as the signal does (T70)" {
+  purpose_a
+  trust_signalled INT
+  [ "$status" -eq 130 ]
+  [ -z "$(ls -A "$H/tmp")" ]
+  trust_signalled TERM
+  [ "$status" -eq 143 ]
+  [ -z "$(ls -A "$H/tmp")" ]
+  trust_signalled HUP
+  [ "$status" -eq 129 ]
+  [ -z "$(ls -A "$H/tmp")" ]
+}
+
+@test "--trust removes the review's copies whatever the answer, and for a file it cannot read (T70)" {
+  purpose_a
+  mkdir -p "$H/tmp"
+  local a
+  for a in 'y\nn\n' 'n\n' ''; do
+    engine_cmd
+    run bash -c '
+      cd "$2" || exit 99
+      printf "%b" "$3" | env -i HOME="$1/home" PATH="$1/bin:/usr/bin:/bin" USER=tester \
+        TMPDIR="$1/tmp" AGENT_SANDBOX_SESSION_BASE="$1/base" "${@:4}" --profile claude --trust
+    ' _ "$H" "$PROJ" "$a" "${ENGINE_CMD[@]}"
+    [ -z "$(ls -A "$H/tmp")" ]
+  done
+  chmod 000 "$PROJ/.agent-sandbox"
+  run bash -c '
+    cd "$2" || exit 99
+    env -i HOME="$1/home" PATH="$1/bin:/usr/bin:/bin" USER=tester \
+      TMPDIR="$1/tmp" AGENT_SANDBOX_SESSION_BASE="$1/base" "${@:3}" --profile claude --trust </dev/null
+  ' _ "$H" "$PROJ" "${ENGINE_CMD[@]}"
+  chmod 644 "$PROJ/.agent-sandbox"
+  [[ "$output" == *"could not be read"* ]]
+  [ -z "$(ls -A "$H/tmp")" ]
 }
 
 @test "--trust declined on a file approved as it is: left as it was, and launches still run (#484)" {

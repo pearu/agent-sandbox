@@ -1009,10 +1009,14 @@ again at launch — the format never needs one, and nothing can hide a line from
 you. **Yes** records the approval and the launch goes on under it. **No** records
 nothing and launches nothing.
 
-**What a yes approves of the file is what the review showed.** The file is read once as
-the review begins; when it has changed by the time of the yes, nothing is recorded and
-the review is to be run again. A `.agent-sandbox` that is a symbolic link is not approved
-(a launch refuses one), nor one that cannot be read; the review says which. A file with
+**What a yes approves is what the review showed: the file and its purpose files.** The
+file, and each purpose file it names (`[briefing]`) with its addenda, are read once as the
+review begins, and the review shows those copies. When one has changed by the time of
+the yes -- or a purpose file appeared or is gone, the section's glob matching more or
+fewer -- nothing is recorded, that file is named, and the review is to be run again.
+A `.agent-sandbox` that is a symbolic link is not approved (a launch refuses one), nor
+one that cannot be read, nor a file whose purpose file cannot be read; the review says
+which, and why. A file with
 `@owner` lines ([directives](#the-file)) is rewritten at the yes without them, in place,
 every other byte as it was -- the review says so before it asks -- and what is approved
 is the file as it then is. When they cannot be removed (a file you cannot write),

@@ -3535,28 +3535,24 @@ _as_resolve_bin() {
 # The dot-file's approval: the record, the review, --trust, --check. Python: Stage 4;
 # --check's plan in Stage 5a.
 
-# _as_trust_digest PROJECT FILE -- what an approval of FILE records: its SHA-256, or,
+# _as_trust_digest PROJECT FILE [COPIES] -- what an approval of FILE records: its SHA-256, or,
 # when it briefs roles from purpose files (#222), the SHA-256 of that and of every
 # purpose file it can name, path and content, so that an edit to one is an edit to
-# the approved policy.
+# the approved policy. COPIES, a directory _as_trust_purpose_take filled, gives the
+# purpose files' paths and content instead of the files there now (T70).
 _as_trust_digest() {
-  local proj="$1" file="$2" sum f
+  local proj="$1" file="$2" copies="${3:-}" sum f src i=0
   sum="$(_as_sha256_file "$file")"
   [[ -n "$sum" ]] || return 1
-  grep -qE '^[[:space:]]*\[briefing' -- "$file" 2>/dev/null || {
-    printf '%s' "$sum"
-    return 0
-  }
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_env_set_by=() _df_env_refuse=() _df_channel_lines=() _df_preset_lines=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_profile_pairs=() _df_profile_vals=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_hosts_seen="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$file" 2>/dev/null
   local -a files=()
-  mapfile -t files < <(_as_briefing_files "$proj")
+  if [[ -n "$copies" ]]; then
+    mapfile -t files <"$copies/list" || return 1
+  # Any line the parser can read as a [briefing...] header, whose whitespace it drops
+  # wherever it stands (`[ briefing ]`); a line more costs a parse, a line fewer an
+  # approval without its purpose files.
+  elif grep -qE '^[[:space:]]*\[[[:space:]]*b[[:space:]]*r[[:space:]]*i[[:space:]]*e[[:space:]]*f[[:space:]]*i[[:space:]]*n[[:space:]]*g' -- "$file" 2>/dev/null; then
+    mapfile -t files < <(_as_dotfile_briefing_files "$proj" "$file")
+  fi
   # No purpose file there (none named, or none written yet): the file's own SHA-256,
   # what an approval recorded before #222. Writing one later changes the digest.
   if ((${#files[@]} == 0)); then
@@ -3566,7 +3562,9 @@ _as_trust_digest() {
   {
     printf '%s\n' "$sum"
     for f in "${files[@]}"; do
-      printf '%s %s\n' "$(_as_sha256_file "$f")" "$f"
+      src="$f"
+      [[ -z "$copies" ]] || src="$copies/$i" i=$((i + 1))
+      printf '%s %s\n' "$(_as_sha256_file "$src")" "$f"
     done
   } | sha256sum | cut -d' ' -f1
 }
@@ -3582,9 +3580,10 @@ _as_dotfile_trusted() {
   [[ -n "$have" && "$have" == "$want" ]]
 }
 
-# _as_trust_record CWD FILE -- record FILE as CWD's approved dot-file: its digest, and
-# the copies the next review compares against (its content, its purpose files). THE
-# COPIES ARE NEVER NEWER THAN THE DIGEST (#487): a copy newer than the approval would
+# _as_trust_record CWD FILE [COPIES] -- record FILE as CWD's approved dot-file: its digest,
+# and the copies the next review compares against (its content, its purpose files: those
+# in COPIES, _as_trust_purpose_take, when given, else those there now). THE COPIES ARE
+# NEVER NEWER THAN THE DIGEST (#487): a copy newer than the approval would
 # make the next review call an unapproved change approved, and hide it; one older shows
 # more than changed, and hides nothing. So every part is staged beside its place first
 # ($rec.tmp, .approved.tmp, .purpose.tmp/), and a failure there leaves the record as it
@@ -3601,7 +3600,7 @@ _as_trust_record() {
   dir="$(_as_config_dir)/trust"
   rec="$dir/$(_as_sha256_str "$cwd")"
   _tr_fail="$dir" _tr_kept=0
-  _as_trust_record_in "$cwd" "$file" "$dir" "$rec" || rc=$?
+  _as_trust_record_in "$cwd" "$file" "$dir" "$rec" "${3:-}" || rc=$?
   rm -rf -- "$rec.tmp" "$rec.approved.tmp" "$rec.purpose.tmp" 2>/dev/null
   if ((rc == 2)); then
     rm -rf -- "$rec.approved" "$rec.purpose" 2>/dev/null
@@ -3610,7 +3609,7 @@ _as_trust_record() {
   return "$rc"
 }
 _as_trust_record_in() {
-  local cwd="$1" file="$2" dir="$3" rec="$4" f
+  local cwd="$1" file="$2" dir="$3" rec="$4" copies="$5" f src i=0
   mkdir -p -- "$dir" 2>/dev/null || return 1
   # stage
   _tr_fail="$rec.approved"
@@ -3620,11 +3619,13 @@ _as_trust_record_in() {
   rm -rf -- "$rec.purpose.tmp" 2>/dev/null || return 1
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
-    { mkdir -p -- "$rec.purpose.tmp" && cp -T -- "$f" "$rec.purpose.tmp/$(_as_sha256_str "$f")"; } 2>/dev/null || return 1
-  done < <(_as_dotfile_briefing_files "$cwd" "$file")
+    src="$f"
+    [[ -z "$copies" ]] || src="$copies/$i" i=$((i + 1))
+    { mkdir -p -- "$rec.purpose.tmp" && cp -T -- "$src" "$rec.purpose.tmp/$(_as_sha256_str "$f")"; } 2>/dev/null || return 1
+  done < <(if [[ -n "$copies" ]]; then cat -- "$copies/list"; else _as_dotfile_briefing_files "$cwd" "$file"; fi)
   _tr_fail="$rec"
   { : >"$rec.tmp"; } 2>/dev/null || return 1
-  _as_trust_digest "$cwd" "$file" >"$rec.tmp" || return 1
+  _as_trust_digest "$cwd" "$file" "$copies" >"$rec.tmp" || return 1
   # the digest first: until it moves, nothing has changed
   mv -fT -- "$rec.tmp" "$rec" 2>/dev/null || return 1
   # then the copies
@@ -4065,20 +4066,38 @@ _as_trust_prompt_file() {
     return 1
   fi
   # WHAT IS APPROVED IS WHAT WAS REVIEWED (T69): the file's text is kept as the review
-  # begins, and the yes approves that text, minus its @owner lines, or nothing.
-  local seen rc=0
+  # begins, and the yes approves that text, minus its @owner lines, or nothing. So are
+  # its purpose files (T70), into a directory of copies.
+  local seen copies rc=0
   seen="$(mktemp)" || {
     _as_msg "no temporary file for the review's copy of $file; not approved."
     return 1
   }
+  copies="$(mktemp -d)" || {
+    rm -f -- "$seen"
+    _as_msg "no temporary directory for the review's copies of $file's purpose files; not approved."
+    return 1
+  }
   if ! _as_dotfile_read "$file" >"$seen"; then
     rm -f -- "$seen"
+    rm -rf -- "$copies"
     _as_trust_unread "$file"
     _tp_wfail=1
     return 1
   fi
-  _as_trust_prompt_seen "$cwd" "$file" "$seen" || rc=$?
+  # A signal while it asks (a ^C is the usual no) removes them too: the dispositions
+  # before back, then the signal again, to this process ($BASHPID: agent_sandbox is a
+  # subshell), so it ends as it would have.
+  local _tp_traps
+  _tp_traps="$(trap -p INT TERM HUP)"
+  trap 'rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s INT "$BASHPID"' INT
+  trap 'rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s TERM "$BASHPID"' TERM
+  trap 'rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s HUP "$BASHPID"' HUP
+  _as_trust_prompt_seen "$cwd" "$file" "$seen" "$copies" || rc=$?
+  trap - INT TERM HUP
+  eval "$_tp_traps"
   rm -f -- "$seen"
+  rm -rf -- "$copies"
   return "$rc"
 }
 
@@ -4095,12 +4114,17 @@ _as_trust_unread() {
   _as_msg "$1 could not be read: ${why:-it changed while it was read}; not approved."
 }
 
-# _as_trust_prompt_seen CWD FILE SEEN -- _as_trust_prompt_file's review and question, SEEN
-# the copy of FILE taken as the review began.
+# _as_trust_prompt_seen CWD FILE SEEN COPIES -- _as_trust_prompt_file's review and question,
+# SEEN the copy of FILE taken as the review began, COPIES an empty directory for its
+# purpose files' copies (_as_trust_purpose_take).
 _as_trust_prompt_seen() {
-  local cwd="$1" file="$2" seen="$3" ans
+  local cwd="$1" file="$2" seen="$3" copies="$4" ans
   _as_dotfile_clean "$seen" || return 1
-  _as_trust_show_review "$cwd" "$seen" || {
+  _as_trust_purpose_take "$cwd" "$seen" "$copies" || {
+    _tp_wfail=1
+    return 1
+  }
+  _as_trust_show_review "$cwd" "$seen" "$copies" || {
     _as_msg "a launch refuses this file as it is, so it cannot be approved."
     return 1
   }
@@ -4115,12 +4139,13 @@ _as_trust_prompt_seen() {
       return 1
       ;;
   esac
-  _as_trust_owner_drop "$file" "$seen" || {
+  # the purpose files first: the dot-file is not rewritten for a yes that records nothing
+  if ! _as_trust_purpose_same "$cwd" "$seen" "$copies" || ! _as_trust_owner_drop "$file" "$seen"; then
     _tp_wfail=1
     return 1
-  }
+  fi
   local _tr_rc=0
-  _as_trust_record "$cwd" "$seen" || _tr_rc=$?
+  _as_trust_record "$cwd" "$seen" "$copies" || _tr_rc=$?
   case "$_tr_rc" in
     0) _as_msg "approved." ;;
     2)
@@ -4147,6 +4172,64 @@ _as_trust_prompt_seen() {
       ;;
   esac
   return 0
+}
+
+# _as_trust_purpose_take CWD TEXT COPIES -- as the review begins (T70): each purpose file
+# TEXT names (_as_dotfile_briefing_files: the addenda too), read once into COPIES, the Nth
+# into COPIES/N (from 0), their paths in that order in COPIES/list. The review shows those
+# copies, and the yes records them. A file that cannot be read is said, with the reason, 1.
+_as_trust_purpose_take() {
+  local f i=0
+  _as_dotfile_briefing_files "$1" "$2" >"$3/list"
+  while IFS= read -r f; do
+    _as_trust_take "$f" "$3/$i" || return 1
+    i=$((i + 1))
+  done <"$3/list"
+}
+
+# _as_trust_take FILE COPY -- purpose file FILE read once into COPY; when it cannot be read,
+# that is said, with the reason, 1: never taken as empty.
+_as_trust_take() {
+  local why kind="purpose file"
+  why="$(LC_ALL=C cat -- "$1" 2>&1 >"$2")" && return 0
+  [[ "$1" != *.addendum.md ]] || kind=addendum
+  why="${why##*: }"
+  _as_msg "$kind $(_as_tilde "$1") could not be read: ${why:-it failed}; not approved."
+  return 1
+}
+
+# _as_trust_purpose_same CWD TEXT COPIES -- at the yes of the review (T70): are the purpose
+# files TEXT names still those COPIES holds, the same paths with the same content? Each
+# that changed, appeared or went since is said; 1 then: the yes is not recorded.
+_as_trust_purpose_same() {
+  local copies="$3" f kind i rc=0
+  local -a was=() now=()
+  local -A had=() has=()
+  mapfile -t was <"$copies/list"
+  mapfile -t now < <(_as_dotfile_briefing_files "$1" "$2")
+  for f in ${was[@]+"${was[@]}"}; do had[$f]=1; done
+  for f in ${now[@]+"${now[@]}"}; do has[$f]=1; done
+  for ((i = 0; i < ${#was[@]}; i++)); do
+    f="${was[i]}" kind="purpose file"
+    [[ "$f" != *.addendum.md ]] || kind=addendum
+    if [[ -z "${has[$f]:-}" ]]; then
+      _as_msg "$kind $(_as_tilde "$f") is gone since its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
+      rc=1
+    elif ! _as_trust_take "$f" "$copies/now"; then
+      rc=1
+    elif ! cmp -s -- "$copies/now" "$copies/$i"; then
+      _as_msg "$kind $(_as_tilde "$f") changed after its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
+      rc=1
+    fi
+  done
+  for f in ${now[@]+"${now[@]}"}; do
+    [[ -z "${had[$f]:-}" ]] || continue
+    kind="purpose file"
+    [[ "$f" != *.addendum.md ]] || kind=addendum
+    _as_msg "$kind $(_as_tilde "$f") appeared after the review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
+    rc=1
+  done
+  return "$rc"
 }
 
 # _as_trust_owner_text FILE -- FILE's text without its @owner lines (_as_dotfile_directive_name),
@@ -4206,12 +4289,14 @@ _as_trust_owner_drop() {
   return 0
 }
 
-# _as_trust_show_review CWD [TEXT] -- what the review shows of CWD's .agent-sandbox: the
-# file (as a diff from the approved content when it changed), then what follows from its
-# text (_as_trust_notes). Shared by --trust, which then asks, and --check, which does not.
-# TEXT is the file holding the text to show, the file itself by default; --trust passes the
-# copy it approves (T69), read once as the review began, so the review shows what a yes
-# records. What it prints names the project's file, never TEXT's path.
+# _as_trust_show_review CWD [TEXT [COPIES]] -- what the review shows of CWD's .agent-sandbox:
+# the file (as a diff from the approved content when it changed), then what follows from
+# its text (_as_trust_notes). Shared by --trust, which then asks, and --check, which does
+# not. TEXT is the file holding the text to show, the file itself by default; --trust
+# passes the copy it approves (T69), read once as the review began, so the review shows
+# what a yes records; and COPIES, its purpose files' copies (_as_trust_purpose_take, T70),
+# shown in place of the files there now. What it prints names the project's files, never
+# a copy's path.
 # Against the approved copy (#491), the notes shown are the difference by note text:
 # those of the file now that the approved copy did not give, then those it gave and the
 # file no longer does, and a count of the rest. A warning or a refusal is shown whatever
@@ -4224,7 +4309,7 @@ _as_trust_show_review() {
   local cwd="$1" file text rec _rv_how same=0 r k t n _rv_held=0
   file="$cwd/.agent-sandbox" text="${2:-$cwd/.agent-sandbox}"
   rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")")"
-  _as_trust_unchanged "$cwd" "$text" && same=1
+  _as_trust_unchanged "$cwd" "$text" "${3:-}" && same=1
   if ((${_review_all:-0})); then
     _rv_how=all
   elif ((same)); then
@@ -4262,14 +4347,16 @@ _as_trust_show_review() {
   [[ "$_rv_how" != same ]] || _as_review_line info "this exact content is already approved."
   # The purpose files it briefs roles from (#222), and the project's addenda to them
   # (#353), part of what is approved. Against an approval, those unchanged in one line.
-  local f copy kind
+  local f now copy kind i=0
   local -a _rv_kept=()
   while IFS= read -r f; do
+    now="$f"
+    [[ -z "${3:-}" ]] || now="$3/$i" i=$((i + 1))
     [[ -n "$f" && "$_rv_how" != same ]] || continue
     kind="purpose file"
     [[ "$f" == *.addendum.md ]] && kind=addendum
     copy="$rec.purpose/$(_as_sha256_str "$f")"
-    if [[ -f "$copy" ]] && cmp -s -- "$copy" "$f"; then
+    if [[ -f "$copy" ]] && cmp -s -- "$copy" "$now"; then
       if [[ "$_rv_how" == delta ]]; then
         _rv_kept+=("$(_as_tilde "$f")")
       else
@@ -4278,16 +4365,16 @@ _as_trust_show_review() {
     elif [[ -f "$copy" ]]; then
       {
         printf '\n%s %s has changed since you approved it. What changed, approved -> now (through cat -v):\n----\n' "$kind" "$(_as_tilde "$f")"
-        diff -u --label approved --label now -- "$copy" "$f" | cat -v || true # differs: 1
+        diff -u --label approved --label now -- "$copy" "$now" | cat -v || true # differs: 1
         printf -- '----\n'
       } >&2
     else
       {
         printf '\n%s %s, new to this approval (shown with cat -v):\n' "$kind" "$(_as_tilde "$f")"
-        _as_trust_show "$f"
+        _as_trust_show "$now"
       } >&2
     fi
-  done < <(_as_dotfile_briefing_files "$cwd" "$text")
+  done < <(if [[ -n "${3:-}" ]]; then cat -- "$3/list"; else _as_dotfile_briefing_files "$cwd" "$text"; fi)
   if ((${#_rv_kept[@]})); then
     n="${#_rv_kept[@]} files"
     ((${#_rv_kept[@]} > 1)) || n="1 file"
@@ -4360,12 +4447,13 @@ _as_trust_show_review() {
   return "$rc"
 }
 
-# _as_trust_unchanged CWD FILE -- is FILE, with its purpose files, what the trust record
-# of CWD holds: an approval of this exact content. The record alone, unlike
-# _as_dotfile_trusted, which a sandbox and --check's plan take as given.
+# _as_trust_unchanged CWD FILE [COPIES] -- is FILE, with its purpose files (COPIES' when
+# given, _as_trust_digest), what the trust record of CWD holds: an approval of this exact
+# content. The record alone, unlike _as_dotfile_trusted, which a sandbox and --check's
+# plan take as given.
 _as_trust_unchanged() {
   local want have
-  want="$(_as_trust_digest "$1" "$2")"
+  want="$(_as_trust_digest "$1" "$2" "${3:-}")"
   [[ -n "$want" ]] || return 1
   have="$(cat -- "$(_as_config_dir)/trust/$(_as_sha256_str "$1")" 2>/dev/null || true)"
   [[ -n "$have" && "$have" == "$want" ]]
