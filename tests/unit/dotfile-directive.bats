@@ -45,7 +45,7 @@ launch_of() {
     return 1
   }
   L_ARGV="$(printf '%s\n' "${ARGV[@]}" | one_names)"
-  L_JOIN="$(printf '%s\n' "${JOIN[@]}" | one_names)"
+  L_JOIN="$(printf '%s\n' "${JOIN[@]}" | one_names | sed -E 's/^[0-9]+$/PID/')" # its one number is the keeper's pid, of any length
   L_OUT="$(printf '%s\n' "$output" | one_names)"
   run_review
   L_REV="$(printf '%s\n' "$output" | grep -v 'approving removes its @owner lines')"
