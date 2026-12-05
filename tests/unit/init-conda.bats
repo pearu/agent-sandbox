@@ -390,6 +390,14 @@ hinit() {
   # (the base lines the first --init recorded, T57, listed with the user's)
   [[ "$output" == "agent-sandbox: --init: --env dev: .agent-sandbox gives the roles of model 'roles' two conda bases -- sandbox for planner-1 implementer-1 "*", host for reviewer-1 -- and one name cannot name one environment under both; nothing was written -- give the environment by its path, --env PATH, or make the base lines agree. The [conda] base lines:"$'\n'"    line "*", in [conda:planner-*]: base = sandbox"$'\n'*"    line $((n - 4)), in [conda]: base = sandbox"$'\n'"    line $((n - 2)), in [conda:reviewer-*]: base = host" ]]
   same first
+  # the file with CRLF line ends: the same lines, the same words (#534)
+  local lf="$output"
+  sed 's/$/\r/' "$df" >"$H/crlf" && cat "$H/crlf" >"$df" # in place: the snapshot holds the inode
+  hinit -- roles --env dev
+  [ "$status" -eq 2 ]
+  [ "$output" = "$lf" ]
+  sed 's/\r$//' "$df" >"$H/lf" && cat "$H/lf" >"$df"
+  same first
   [ ! -e "$HP" ] && [ ! -e "$H/conda.log" ]
   hinit -- roles --shared-env dev
   [ "$status" -eq 2 ]

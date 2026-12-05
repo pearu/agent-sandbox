@@ -1200,6 +1200,20 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A line of `.agent-sandbox`, a purpose file or an addendum may end in CRLF (#534).**
+  A carriage return directly before the newline, as a Windows editor saves a line, mixed
+  with LF or not, is accepted at the review and at a launch, where every carriage return
+  was refused until now: it can hide nothing, and the line is read as its LF twin -- the
+  same review, `--check` and launch (measured on the files `--init` writes for each
+  shipped model, and the example). The review shows it as one `^M` at the line's end. A
+  carriage return anywhere else -- inside a line, two before the newline, one at the end
+  of the file with no newline after it -- is refused, as every other control character
+  is. So a `.agent-sandbox` saved with CRLF line ends, refused until now, is accepted.
+  `asb --init` reads its own `# ---- written by asb --init MODEL ----` lines in such a
+  file, as a re-run, a count raised or another model needs them. Not yet held to it: an
+  `--env` completing the lines `--init` wrote commented out, and a count lowered, on a
+  CRLF file (part 2 of #534, with the line ends of what asb writes).
+
 - **`asb --init` records the conda base it resolved the environment under; `--init
   --conda-base host|sandbox` chooses it.** `AGENT_SANDBOX_CONDA_BASE=sandbox asb --init
   roles --env NAME` resolved NAME under agent-sandbox's conda root but wrote no `[conda]
@@ -1730,6 +1744,18 @@ names are gone; there are no aliases for removed names before 1.0.
   - **The table's header names the runs** it was fitted on.
 
 ### Fixed
+
+- **`asb --trust` refuses a purpose file or an addendum with a control character, as a
+  launch does, and the message names the file (#534).** A purpose file a `[briefing]`
+  names, or its addendum, with a control character in it -- a NUL, an ESC, a carriage
+  return a launch refuses -- was shown through `cat -v` and approved, and every launch of
+  a role it briefs then refused, saying that `.agent-sandbox` contained control
+  characters: that file was clean, and approving again changed nothing. Now the review
+  holds each purpose file and addendum to the dot-file's rule, refuses one that breaks
+  it before it is shown, records nothing, and exits 1; and the message, at the review
+  and at a launch, names the file by its path: `purpose file PATH contains control
+  characters ...`, `addendum PATH ...`, or `.agent-sandbox ...`. It says what is allowed:
+  a carriage return only at a line's end, directly before the newline.
 
 - **`asb --init` finds an old `--init`'s unsuffixed block in a CRLF `.agent-sandbox`
   too (#523).** An `--init` from before the role-suffixed sections wrote a model's common

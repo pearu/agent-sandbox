@@ -176,11 +176,14 @@ the launch shows it and asks; from a script, approve it first with
 `asb --trust` (`printf y | asb --trust` answers yes without a terminal, so read the
 file before you do).
 
-**`.agent-sandbox contains control characters ... refusing it`**
-The file holds a byte other than tab, newline, printable ASCII or UTF-8 text:
-an escape sequence, a carriage return (a Windows editor), a NUL. Such bytes
-could hide a line from the `--trust` review, so the file is refused until
-they are gone; `cat -v .agent-sandbox` shows each as `^X`.
+**`.agent-sandbox contains control characters ... refusing it`**, **`purpose file
+PATH contains ...`** or **`addendum PATH contains ...`** The file named -- the dot-file, or
+a role's purpose file or addendum that it names -- holds a byte other than tab, newline,
+printable ASCII or UTF-8 text: an escape sequence, a NUL, a carriage return anywhere but
+at a line's end. Such bytes could hide a line from the `--trust` review, so the file is
+refused, at the review and at a launch, until they are gone; `cat -v FILE` shows each as
+`^X`. A line may end in CRLF, as a Windows editor saves it (one `^M` at its end), mixed
+with LF or not: that carriage return hides nothing, and the line is read as its LF twin.
 
 **`this project's approved .agent-sandbox is missing ... Refusing to launch`**
 A `.agent-sandbox` you approved is gone. Launching anyway would replace its

@@ -148,6 +148,7 @@ _as_trust_prompt_file	trust	63
 _as_trust_unread	trust	13	why an unread dot-file is not approved: a link, or the reason (T69)
 _as_trust_prompt_seen	trust	60	the review and the question on the copies the review began with (T69, T70)
 _as_trust_purpose_take	trust	13	as the review begins: the purpose files read once into a directory of copies (T70)
+_as_trust_purpose_clean	trust	13	each purpose file the review took held to the plain-text rule, or refused by its name (#534)
 _as_trust_take	trust	11	a purpose file read once into its copy, or the reason it cannot be (T70)
 _as_trust_purpose_same	trust	33	at the yes: are the purpose files still the copies, the same paths and content (T70)
 (after _as_trust_purpose_same)	trust	5	_as_trust_owner_text's header and its _to_text/_to_n globals

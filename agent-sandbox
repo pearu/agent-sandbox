@@ -1787,17 +1787,22 @@ _as_dotfile_is_profile() {
 }
 
 # A .agent-sandbox must be plain text: tab, newline, printable ASCII and bytes
-# outside ASCII (UTF-8 text) only. A control character -- ESC, carriage return,
-# backspace, NUL, DEL -- could make a terminal hide or overwrite a line while
-# --trust shows the file, and that review is where the trust decision is made;
-# the format never needs one. Checked at review and again at launch.
-_as_dotfile_clean() { # $1 = file
+# outside ASCII (UTF-8 text) only, and a role's purpose file and its addenda too (#534).
+# A control character -- ESC, backspace, NUL, DEL, a carriage return anywhere but at a
+# line's end -- could make a terminal hide or overwrite a line while --trust shows the
+# file, and that review is where the trust decision is made; the format never needs one.
+# A line may end in CRLF, as a Windows editor saves it, mixed with LF or not: a carriage
+# return directly before the newline overwrites nothing, and every reader takes the line
+# as its LF twin. Checked at review and again at launch. NAME is the file as the message
+# calls it, by the path the user knows (never a copy's): .agent-sandbox by default.
+_as_dotfile_clean() { # $1 = file, $2 = NAME
   local n
-  # counted, not read back: a command substitution drops a NUL, which is one too
-  n="$(LC_ALL=C tr -d '\011\012\040-\176\200-\377' <"$1" 2>/dev/null | head -c1 | wc -c)"
+  # counted, not read back: a command substitution drops a NUL, which is one too. A CR
+  # before an LF goes first; any other is left for the count, a final one with no LF after it too.
+  n="$(LC_ALL=C sed -z 's/\r\n/\n/g' <"$1" 2>/dev/null | LC_ALL=C tr -d '\011\012\040-\176\200-\377' | head -c1 | wc -c)"
   if ((n > 0)); then
-    _as_msg ".agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it." \
-      "Remove them: 'cat -v' shows each as ^X. A Windows editor's carriage returns count too."
+    _as_msg "${2:-.agent-sandbox} contains control characters (a terminal could hide lines when showing it); refusing it." \
+      "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there."
     return 1
   fi
   return 0
@@ -4015,7 +4020,8 @@ _as_trust_notes() {
 #   2  as 0, but a record could not be written: a link's (what was approved or
 #      forgotten stands, and the link is not approved, as after a no to it), or the
 #      file's own when its earlier approval of this exact content stands untouched
-# _tp_wfail := 1 when a record could not be written (said where it failed), else 0.
+# _tp_wfail := 1 when a record could not be written (said where it failed), or a purpose
+# file could not be taken or is refused (T70, #534), else 0.
 # Reads the answers from stdin and writes everything else to stderr.
 _tp_wfail=0
 _as_trust_prompt() {
@@ -4124,6 +4130,10 @@ _as_trust_prompt_seen() {
     _tp_wfail=1
     return 1
   }
+  _as_trust_purpose_clean "$copies" || {
+    _tp_wfail=1 # a refusal, as the dot-file's own is: exit 1
+    return 1
+  }
   _as_trust_show_review "$cwd" "$seen" "$copies" || {
     _as_msg "a launch refuses this file as it is, so it cannot be approved."
     return 1
@@ -4185,6 +4195,19 @@ _as_trust_purpose_take() {
     _as_trust_take "$f" "$3/$i" || return 1
     i=$((i + 1))
   done <"$3/list"
+}
+
+# _as_trust_purpose_clean COPIES -- is each purpose file and addendum the review took
+# (_as_trust_purpose_take) plain text, as a launch holds it to (_as_dotfile_clean, #534)?
+# The first that is not is said, by its own path, and 1: nothing is approved.
+_as_trust_purpose_clean() {
+  local f kind i=0
+  while IFS= read -r f; do
+    kind="purpose file"
+    [[ "$f" != *.addendum.md ]] || kind=addendum
+    _as_dotfile_clean "$1/$i" "$kind $(_as_tilde "$f")" || return 1
+    i=$((i + 1))
+  done <"$1/list"
 }
 
 # _as_trust_take FILE COPY -- purpose file FILE read once into COPY; when it cannot be read,
@@ -20038,7 +20061,7 @@ agent_sandbox() (
   # dot-file. So the session is not told it is read-only: under native or a declared
   # copy-on-write it can write it (inside, or on the host).
   # Its addenda (#353) the same way: approved with it, read with it, bound as it is.
-  local _purpose_file="" _purpose_as="" _pf
+  local _purpose_file="" _purpose_as="" _pf _pfk
   local -a _purpose_addenda=() _purpose_addenda_as=()
   _as_briefing_resolve "$_proj" "$_role"
   if [[ -n "$_purpose_file" ]]; then
@@ -20047,7 +20070,8 @@ agent_sandbox() (
       return 1
     fi
     for _pf in "$_purpose_file" ${_purpose_addenda[@]+"${_purpose_addenda[@]}"}; do
-      _as_dotfile_clean "$_pf" || return 1
+      if [[ "$_pf" == "$_purpose_file" ]]; then _pfk="purpose file"; else _pfk=addendum; fi
+      _as_dotfile_clean "$_pf" "$_pfk $(_as_tilde "$_pf")" || return 1
       if [[ -n "${_connect_key[$_pf]:-}" ]]; then
         if [[ "${_connect_mode[$_pf]}" == read-write ]]; then
           _as_msg "connect (${_connect_where[$_pf]}): '${_connect_key[$_pf]} = read-write' is refused: a role's purpose file and its addenda are part of its approved policy (#222, #353). Any other mode keeps its writes inside."

@@ -81,8 +81,9 @@ ENVPATH_PREFIX = re.compile(r"^[ \t]*prefix[ \t]*=[ \t]*[{]envpath[}]")
 
 
 def mark_model(line: str) -> str | None:
-    """The model a `# ---- written/added by asb --init MODEL ----` line names, or None."""
-    m = MARK.match(line)
+    """The model a `# ---- written/added by asb --init MODEL ----` line names, or None; a
+    CR at its end, a CRLF line's, is read as none (#534), as rerun's _line_kinds reads it."""
+    m = MARK.match(line.removesuffix("\r"))
     return m.group(2) if m else None
 
 
