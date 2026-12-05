@@ -182,7 +182,12 @@ non-printable characters dropped, cut to fit), padded to
 `refreshInterval` 1, the role written into its command since neither its stdin nor the
 sandbox's environment carries it; a `statusLine` in the user's `--settings` wins)
 (#287), and, for a role with a `[briefing] start`, the `/start` command
-(`.claude/commands/start.md`, the start text, the directory added with `--add-dir`). For
+(`.claude/commands/start.md`, the start text, the directory added with `--add-dir`). Every
+session, the default role's too, is also told how to write an `rm` that Claude Code's
+removal check can read (T74): `rm-hint.md`, data of the profile copied beside the
+briefing, printed by a `SessionStart` command of its own after the engine's, so it is
+never cut with the engine's text, and `rm-hint.subagent.json`, the same text as
+`SubagentStart` JSON (that event delivers no plain output), for each subagent. For
 a role (every one but `default`), the `--settings` also turns `/auto-mode-setup` off,
 `"skillOverrides": {"auto-mode-setup": "off"}`, the command and its offer: its dialog
 would hold a served or unwatched role, and its result goes to the account's shared

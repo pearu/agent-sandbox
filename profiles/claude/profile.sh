@@ -475,7 +475,11 @@ profile_briefing_args() {
   local ac_lost=""
   [[ -z "${_claude_auto_compact:-}" ]] || ac_lost=" (and the role's auto-compact $_claude_auto_compact is not applied)"
   [[ "${_role:-default}" == default ]] || ac_lost+=" (and /auto-mode-setup is not turned off)"
-  for f in refusal-hook.sh state-hook.sh statusline.sh context.sh; do
+  # rm-hint.md and rm-hint.subagent.json: how to write an `rm` Claude Code's removal check
+  # can read, for every session and subagent (T74); data, printed by a hook of its own,
+  # after the engine's text: its own output, never cut with the engine's. A SubagentStart
+  # hook's plain output does not reach the subagent, so that one is the same text as JSON.
+  for f in refusal-hook.sh state-hook.sh statusline.sh context.sh rm-hint.md rm-hint.subagent.json; do
     cp -- "$profile_home/$f" "$_brief_out_host/$f" || {
       _as_msg "briefing: cannot copy $f to $_brief_out_host; continuing without the session hooks$ac_lost"
       return 0
@@ -502,7 +506,9 @@ profile_briefing_args() {
     esac
   done
   local state_entry="{\"type\":\"command\",\"command\":\"$state SessionStart $bg\"}"
-  ours="{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"cat $inside/hook-SessionStart.json\"},$state_entry]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"cat $inside/hook-SubagentStart.json\"}]}]"
+  local hint="{\"type\":\"command\",\"command\":\"cat $_brief_out_inside/rm-hint.md\"}"
+  local hint_sub="{\"type\":\"command\",\"command\":\"cat $_brief_out_inside/rm-hint.subagent.json\"}"
+  ours="{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"cat $inside/hook-SessionStart.json\"},$state_entry,$hint]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"cat $inside/hook-SubagentStart.json\"},$hint_sub]}]"
   # After any tool, the state hook too (no matcher, an entry of its own): a tool ran, so
   # the turn is working again, after a permission the user answered.
   for ev in PostToolUse PostToolUseFailure; do
