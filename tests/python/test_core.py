@@ -109,6 +109,26 @@ def test_the_engine_answers_a_query_and_refuses_another(tmp_path, capfd):
     assert eng.asked == ["prefix", "nonesuch", "nonesuch"]
 
 
+@pytest.mark.parametrize("text, status", [
+    ("[a]\nx = 1\n", 0),
+    ("[a]\r\nx = 1\r\n", 0),  # CRLF (#534)
+    ("caf\udce9 = \udcff\n", 0),  # bytes that are not UTF-8, given as they were read
+    ("x\ry = 1\n", 1),  # a CR not before an LF
+    ("x = 1\r", 1),  # ...at the text's end too
+    ("x\0y\n", 1),
+    ("a" * 300000 + "\nx\x1by\n", 1),  # read whole: the ESC is past 64 KiB of a pipe
+])
+def test_the_clean_query_judges_the_text_given_on_its_stdin(tmp_path, capfd, text, status):
+    # T75: _as_dotfile_clean, asked of the text --init read, not of the file again
+    eng = core.Engine(ENGINE, "asb", {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
+    st, f = eng.ask("clean", stdin=text)
+    assert (st, f) == (status, [])
+    err = capfd.readouterr().err
+    assert err == ("" if not status else
+                   "agent-sandbox: .agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it. "
+                   "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there.\n")
+
+
 def test_the_engine_refuses_every_query_inside_a_sandbox(tmp_path):
     out = subprocess.run(
         ["bash", "-c", 'source "$1"; _as_pid1_bwrap() { return 0; }; AGENT_SANDBOX=1 agent_sandbox __query asb keeper-live',

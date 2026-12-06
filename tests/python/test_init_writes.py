@@ -236,11 +236,11 @@ def test_the_drop_reads_the_file_through_the_checked_read(hs, monkeypatch):
     assert st == 0
     secret = hs.h / "secret"
     secret.write_text("SECRET\n")
-    calls = swap(monkeypatch, hs, secret, 2)  # the env dirs' read, then the drop's
+    calls = swap(monkeypatch, hs, secret, 1)  # the drop's re-read, the run's first checked read since T75
     st, out = hs.init("roles implementer=1")
     assert st == 2
     assert "--init: .agent-sandbox became a symbolic link while --init ran; nothing removed from it" in out
-    assert len(calls) == 2 and secret.read_text() == "SECRET\n"
+    assert len(calls) == 1 and secret.read_text() == "SECRET\n"
 
 
 def test_a_tree_that_cannot_be_put_back_is_said_where_it_is(hs, monkeypatch):

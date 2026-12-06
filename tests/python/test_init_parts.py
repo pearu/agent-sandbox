@@ -289,13 +289,14 @@ def test_an_old_inits_unsuffixed_block_is_found_in_a_crlf_file_as_in_its_lf_twin
     assert hs.p(".agent-sandbox").read_bytes() == text.encode()
 
 
-def test_a_directory_at_agent_sandbox_is_refused_by_the_write_as_mv_refuses_it(hs):
-    """As the engine's bash said it (checked against main 472735b)."""
+def test_a_directory_at_agent_sandbox_is_refused_by_the_one_read_before_anything_is_planned(hs):
+    """Before T75 the write refused it, as mv did (`mv: cannot overwrite directory`, 1);
+    the one read refuses it now, as no regular file (#523 part 3)."""
     hs.p(".agent-sandbox").mkdir()
     st, out = hs.init("github")
-    assert st == 1
-    assert out.startswith("mv: cannot overwrite directory '%s/.agent-sandbox' with non-directory '%s/.agent-sandbox." % (hs.proj, hs.proj))
-    assert out.endswith("agent-sandbox: %s/.agent-sandbox could not be written; nothing was written\n" % hs.proj)
+    assert st == 2
+    assert out == "agent-sandbox: --init: .agent-sandbox is not a regular file (it is a directory): replace it with one, or remove it, and run --init again; nothing was written\n"
+    assert not hs.p(".asb").exists()
 
 
 @pytest.mark.skipif(os.getuid() == 0, reason="root lists a directory whatever its mode")

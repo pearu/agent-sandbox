@@ -93,13 +93,13 @@ def value_pattern(text: str) -> str:
     return re.escape(text).replace(re.escape("{n}"), "([0-9]+)").replace(re.escape("{role}"), "[a-z0-9-]+")
 
 
-def section_lines(df: StrPath, key: str) -> list[tuple[str, tuple[str, str]]]:
-    """(GLOB, (VALUE, `line N, in [S]: LINE`)) for each KEY line of FILE's [conda] and
-    [conda:GLOB] sections (GLOB `*` for [conda]), each line read as the parser reads it
-    (_as_init_cbase_other's reading)."""
+def section_lines(lines: list[str], key: str) -> list[tuple[str, tuple[str, str]]]:
+    """(GLOB, (VALUE, `line N, in [S]: LINE`)) for each KEY line of the file's LINES'
+    [conda] and [conda:GLOB] sections (GLOB `*` for [conda]), each line read as the parser
+    reads it (_as_init_cbase_other's reading)."""
     out, s = [], ""
     head = re.compile(r"%s[ \t]*=[ \t]*" % re.escape(key))
-    for no, x in enumerate(read_lines(df), 1):
+    for no, x in enumerate(lines, 1):
         x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
         if not x:
             continue

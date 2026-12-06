@@ -28,7 +28,7 @@ from .writer import in_project
 
 if TYPE_CHECKING:
     from . import Run
-    from .rerun import RmFile
+    from .rerun import Drop, RmFile
 
 
 _LINK_ANY = "--init: %s is a symbolic link, a path .agent-sandbox declares under .asb/, and --init never writes through a link there (a role with the project read-write can leave one; one you made is refused too). Remove the link (rm removes the link, not what it points to), put what you want there -- or nothing, and --init makes an empty file -- and run --init again; nothing was written"
@@ -66,17 +66,11 @@ _REPLACED = {
 }
 
 
-def _decls(run: Run) -> list[str]:
+def _decls(run: Run, base: str) -> list[str]:
     """The paths the file as written declares under .asb/ (`.asb/X = ...`), each made
-    below; a line with `..` among one's components is refused."""
+    below; a line with `..` among one's components is refused. BASE: the file's text before
+    this run's sections (_base)."""
     plan = run.plan
-    if os.path.isfile(run.df):
-        with open(run.df, "rb") as fh:
-            base = fh.read().decode(core.ENC, core.ERRS)
-        if run.drop.heads:  # as it is once the removed instances' sections are gone
-            base = run.drop.apply(base) + "\n"
-    else:
-        base = "".join(x + "\n" for x in run.tpl.pre) or "\n"
     text = base + plan.new + "\n" + "".join(run.completion.completed())
     ms = [m for x in core.lines(text) if (m := _DECL.match(x))]
     for m in ms:
@@ -85,7 +79,13 @@ def _decls(run: Run) -> list[str]:
     return T.collated([m.group(1) for m in ms], unique=True)
 
 
-def paths(run: Run) -> None:
+def _base(dftext: str, drop: Drop) -> str:
+    """The text this run's sections go after: the file as read (DFTEXT), less the sections
+    DROP removes."""
+    return drop.apply(dftext) + "\n" if drop.heads else dftext
+
+
+def paths(run: Run, dftext: str | None) -> None:
     """Every path this run writes, or writes under (_init_static over the run's list)."""
     plan, mdir, proj = run.plan, run.mdir, run.proj
     sp = [("d", ".asb"), ("d", ".asb/roles"), ("f", ".asb/init.sums"), ("f", ".asb/.gitignore")]
@@ -131,7 +131,9 @@ def paths(run: Run) -> None:
     sp += [("f", f) for f in plan.inboxes]
     if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.proj / ".asb/coord/COORDINATION.md"):
         sp.append(("f", ".asb/coord/COORDINATION.md"))
-    run.decls = _decls(run)
+    # the file as read, or with none the template's preamble the first write begins with
+    base = ("".join(x + "\n" for x in run.tpl.pre) or "\n") if dftext is None else _base(dftext, run.drop)
+    run.decls = _decls(run, base)
     sp += [("d", k) if k.endswith("/") else ("a", k) for k in run.decls]
     # a re-added instance's old clone is moved to a backup, not made anew in place: a path
     # at or under it is checked only for the directories above it

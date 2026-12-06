@@ -1,8 +1,10 @@
-"""--init reads .agent-sandbox through the checked read (core.files.deprecated_read_checked, #389).
-This replaces, by name, the test of tests/unit/init-paths.bats that wrapped the engine's
-_as_dotfile_read (tests/mechanism-pins.tsv, Stage 3a): the read is hooked here to plant a
-link at its Nth call, at both reads -- the clones' environment directories and the
-append of sections."""
+"""--init re-reads .agent-sandbox through the checked read (core.files.deprecated_read_checked,
+#389) where it writes: the completion of the environment's lines and the append of
+sections. This replaces, by name, the test of tests/unit/init-paths.bats that wrapped the
+engine's _as_dotfile_read (tests/mechanism-pins.tsv, Stage 3a): the read is hooked here to
+plant a link at its Nth call. The clones' environment directories, a checked read of their
+own before T75, read the text read once (Run._read: test_init_one_read.py), so the
+append's is the roles model's first."""
 
 import os
 
@@ -61,8 +63,8 @@ def test_init_reads_agent_sandbox_through_the_checked_read_completing_the_enviro
     assert secret.read_bytes() == orig
     assert os.path.islink(df)  # nothing renamed over the link
     no_secret_copied()
-    # the roles model reads it for its clones' environment directories (the first read)...
-    for at, said in ((1, "nothing written"), (2, "nothing added to it")):
+    # the roles model re-reads it for the append of its sections, its first checked read
+    for at, said in ((1, "nothing added to it"),):
         os.unlink(df)
         df.write_bytes(github)
         monkeypatch.undo()
@@ -72,4 +74,3 @@ def test_init_reads_agent_sandbox_through_the_checked_read_completing_the_enviro
         assert "--init: .agent-sandbox became a symbolic link while --init ran; %s" % said in out
         assert secret.read_bytes() == orig
         assert os.path.islink(df)
-    # ...and the append of its sections reads it so too (the second): refused, exit 2

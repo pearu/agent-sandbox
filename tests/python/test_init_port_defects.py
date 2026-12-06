@@ -91,16 +91,6 @@ def test_a_bound_init_sums_is_not_renamed_over_for_a_script_named_with_a_non_ifs
 
 # ---- exact reads: a lone CR is a character, as the engine's tools read it ----
 
-def test_a_lone_cr_in_agent_sandbox_hides_no_gh_line(hs):
-    st, _ = hs.init("roles")
-    assert st == 0
-    df = hs.p(".agent-sandbox")
-    df.write_text(df.read_text().replace("gh = read-only", "x = 1\rgh = read-only"))
-    st, out = hs.init("roles")
-    assert st == 0
-    assert "gh auth login" not in out  # grep -qE '^[[:space:]]*gh...' finds no such line
-
-
 def test_a_model_file_and_the_template_keep_their_cr(hs, tmp_path):
     m = tmp_path / "model"
     (m / "roles").mkdir(parents=True)
@@ -175,18 +165,17 @@ def test_a_migration_copy_that_cannot_be_removed_is_said_and_the_run_goes_on(hs)
     assert "Next, yours:" in out
 
 
-# ---- an unreadable .agent-sandbox: the engine's tools said so, and its run ended as it did ----
+# ---- an unreadable .agent-sandbox (#523 part 3): refused at the one read, with the reason ----
 
 @nonroot
 @pytest.mark.parametrize("words, status, said", [
-    ("roles", 2, ["awk: fatal: cannot open file `{df}' for reading: Permission denied",
-                  "agent-sandbox: --init: .agent-sandbox became a symbolic link while --init ran; nothing written"]),
-    ("github", 1, ["awk: fatal: cannot open file `{df}' for reading: Permission denied"]),
-    ("github --env dev", 1, ["sed: can't read {df}: Permission denied"] * 4),
+    (w, 2, ["agent-sandbox: --init: .agent-sandbox could not be read: Permission denied; nothing was written"])
+    for w in ("roles", "github", "github --env dev")
 ])
-def test_an_unreadable_agent_sandbox_ends_as_the_engine_did(hs, words, status, said):
-    """As main 472735b said it, but for bash's own `ENGINE: line N: F: Permission denied`
-    lines (the class of ruling 6)."""
+def test_an_unreadable_agent_sandbox_is_refused_with_the_reason_never_called_a_link(hs, words, status, said):
+    """Before T75 each reader said its tool's line (`awk: fatal: cannot open file`, `sed:
+    can't read`), and the roles model's checked read called it a link (#523 part 3); the
+    one read (Run._read) refuses it now, with the OS's reason, before anything is planned."""
     (hs.h / "conda/envs/dev/conda-meta").mkdir(parents=True)
     env = {"MAMBA_ROOT_PREFIX": str(hs.h / "conda")}
     st, _ = hs.init(words.split()[0], env)
@@ -289,7 +278,7 @@ def test_a_conda_section_glob_with_an_extended_pattern_is_refused_as_its_base_is
     df = tmp_path / "df"
     df.write_text("[conda]\nbase = /a\n[conda:@(x|y)]\nbase = /b\n")
     with pytest.raises(Refused) as e:
-        syntax.section_lines(str(df), "base")
+        syntax.section_lines(df.read_text().split("\n"), "base")
     assert e.value.status == 1
     assert ".agent-sandbox, line 3, section [conda:@(x|y)]" in e.value.messages[0]
 

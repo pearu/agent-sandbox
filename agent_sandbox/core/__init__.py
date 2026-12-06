@@ -191,19 +191,22 @@ class Engine:
     engine answers with fields on stdout, each ended by a NUL, and says its module's own
     messages on stderr, as when bash called the function; the status is the function's.
     stdin is inherited, so a question that asks the user (the review) asks on this
-    terminal."""
+    terminal, unless the query is given a text to read there (STDIN)."""
 
     def __init__(self, path: str, invoked: str, env: Mapping[str, str]) -> None:
         self.path, self.invoked, self.env = path, invoked, env
         self.asked: list[str] = []
 
-    def ask(self, name: str, *args: str, env: Mapping[str, str] | None = None, quiet: bool = False) -> tuple[int, list[str]]:
+    def ask(self, name: str, *args: str, env: Mapping[str, str] | None = None, quiet: bool = False,
+            stdin: str | None = None) -> tuple[int, list[str]]:
         """(status, fields) of the query NAME with ARGS; ENV adds to the environment; QUIET:
-        its messages not said (the engine's `2>/dev/null`)."""
+        its messages not said (the engine's `2>/dev/null`); STDIN: a text the query reads on
+        its standard input, as its bytes were read (None: this process's own)."""
         full = dict(self.env)
         full.update(env or {})
         self.asked.append(name)
+        feed = {} if stdin is None else {"input": stdin.encode(ENC, ERRS)}
         p = process.run([self.path, "__query", self.invoked, name, *args], full, stdout=subprocess.PIPE,
-                        stderr=subprocess.DEVNULL if quiet else None)
+                        stderr=subprocess.DEVNULL if quiet else None, **feed)
         fields = p.stdout.decode(ENC, ERRS).split("\0")
         return p.returncode, fields[:-1] if fields[-1] == "" else fields

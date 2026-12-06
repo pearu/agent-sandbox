@@ -23,7 +23,7 @@ import pytest
 from conftest import ROOT
 from init_harness import Harness
 
-from agent_sandbox import core
+from agent_sandbox import core, init
 from agent_sandbox.init import writer
 
 PKG = os.path.join(ROOT, "agent_sandbox")
@@ -71,35 +71,41 @@ def _scoped(tree):
 #
 # Counted on the harness's runs (init_harness: the real engine, a host conda base faked
 # with a built environment `dev` and a conda that makes a clone's environment). A read is
-# an open of the project's .agent-sandbox for reading by the package -- builtins.open
-# with a mode that reads, or os.open without O_WRONLY or O_RDWR -- but those inside the
-# writer's own write (Writer.dotfile, whose checked write opens the file to compare it);
+# an open of the project's .agent-sandbox for reading by the package that succeeds --
+# builtins.open with a mode that reads, or os.open without O_WRONLY or O_RDWR (since T75:
+# an open that fails, a first run's of no file, is none) -- but those inside the writer's
+# own write (Writer.dotfile, whose checked write opens the file to compare it); the reads
+# BEFORE the writes (until Run._writes begins) are counted apart, and exactly: since T75
+# the one read (Run._read) is all of them, 1 for a run that has a file, 0 for a first run;
 # the engine's own reads (conda-base, apply, review, trusted) are its queries, counted
 # there. A write is a call of Writer.dotfile. A query is a call of core.Engine.ask, by its
 # name. The last of a kind's steps is counted; the steps before it make the file it reads.
 # `!rm REL` removes a clone's environment, so --env-dir may rename its lines.
 
 KINDS = {
-    # kind: (steps, reads, writes, queries)
-    "first, no env": (["roles"], 2, 1, []),
-    "first, env": (["roles --env dev"], 2, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, env, --conda-base": (["roles --env dev --conda-base host"], 2, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, github, env": (["github --env dev"], 2, 1, ["conda", "prefix", "editable"]),
-    "first, market": (["market"], 2, 1, []),
-    "re-run, no env, nothing new": (["roles", "roles"], 7, 0, []),
-    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 14, 0, ["conda-base", "conda", "prefix", "editable"]),
-    "re-run, env from the file": (["roles --env dev", "roles"], 9, 0, ["conda-names", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, completion": (["roles", "roles --env dev"], 8, 1, ["conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, completion, --conda-base": (["roles", "roles --env dev --conda-base host"], 9, 1, ["conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, a count adds": (["roles", "roles implementer=2"], 8, 1, []),
-    "re-run, a count removes": (["roles implementer=2", "roles implementer=1"], 9, 1, []),
-    "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 14, 1,
-                                  ["conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 14, 0,
-                                 ["conda-base", "conda", "prefix", "editable"] + ["apply"] * 6 + ["review", "trusted", "trusted"]),
+    # kind: (steps, reads before the writes (exact), reads in all, writes, queries); the
+    # reads before the writes are Run._read's, and Completion.plan's re-read where the
+    # run has an environment's lines to complete (kept until A.4: rerun.py's Completion)
+    "first, no env": (["roles"], 0, 2, 1, []),
+    "first, env": (["roles --env dev"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, github, env": (["github --env dev"], 0, 2, 1, ["conda", "prefix", "editable"]),
+    "first, market": (["market"], 0, 2, 1, []),
+    "re-run, no env, nothing new": (["roles", "roles"], 1, 4, 0, ["clean"]),
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 2, 11, 0, ["clean", "conda-base", "conda", "prefix", "editable"]),
+    "re-run, env from the file": (["roles --env dev", "roles"], 2, 5, 0, ["clean", "conda-names", "conda-base", "conda", "prefix", "editable"]),
+    "re-run, completion": (["roles", "roles --env dev"], 2, 5, 1, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, completion, --conda-base": (["roles", "roles --env dev --conda-base host"], 2, 5, 1,
+                                         ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, a count adds": (["roles", "roles implementer=2"], 1, 5, 1, ["clean"]),
+    "re-run, a count removes": (["roles implementer=2", "roles implementer=1"], 1, 6, 1, ["clean"]),
+    "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 2, 11, 1,
+                                  ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 2, 11, 0,
+                                 ["clean", "conda-base", "conda", "prefix", "editable"] + ["apply"] * 6 + ["review", "trusted", "trusted"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        11, 4, ["conda-base", "conda", "prefix", "editable", "prefix"]),
+        2, 8, 4, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
@@ -114,6 +120,7 @@ QUERIES = {
     "review": "_as_trust_review (trust, Stage 4)",
     "trusted": "_as_dotfile_trusted (dotfile, Stage 4)",
     "keeper-live": "_as_keeper_live (keeper, stays bash)",
+    "clean": "_as_dotfile_clean (dotfile, Stage 4)",
 }
 
 
@@ -125,22 +132,34 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
     stub.chmod(0o755)
     env = {"MAMBA_ROOT_PREFIX": str(hs.h / "conda"), "CONDA_EXE": str(stub)}
     df = str(hs.p(".agent-sandbox"))
-    log = {"reads": 0, "writes": 0, "queries": []}
-    writing = [False]
+    log = {"reads": 0, "before": 0, "writes": 0, "queries": []}
+    writing, wrote = [False], [False]
     real_open, real_osopen, real_dotfile, real_ask = builtins.open, os.open, writer.Writer.dotfile, core.Engine.ask
+    real_writes = init.Run._writes
+
+    def read():
+        log["reads"] += 1
+        if not wrote[0]:
+            log["before"] += 1
 
     def is_df(p):
         return isinstance(p, (str, os.PathLike)) and os.fspath(p) == df
 
     def opened(f, mode="r", *a, **k):
+        fh = real_open(f, mode, *a, **k)
         if is_df(f) and "r" in mode and not writing[0]:
-            log["reads"] += 1
-        return real_open(f, mode, *a, **k)
+            read()
+        return fh
 
     def osopened(p, flags, *a, **k):
+        fd = real_osopen(p, flags, *a, **k)
         if is_df(p) and not flags & (os.O_WRONLY | os.O_RDWR) and not writing[0]:
-            log["reads"] += 1
-        return real_osopen(p, flags, *a, **k)
+            read()
+        return fd
+
+    def writes(self, clock):
+        wrote[0] = True
+        return real_writes(self, clock)
 
     def dotfile(self, text):
         log["writes"] += 1
@@ -158,12 +177,14 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
     monkeypatch.setattr(os, "open", osopened)
     monkeypatch.setattr(writer.Writer, "dotfile", dotfile)
     monkeypatch.setattr(core.Engine, "ask", ask)
+    monkeypatch.setattr(init.Run, "_writes", writes)
     try:
         for w in steps:
             if w.startswith("!rm "):
                 shutil.rmtree(hs.p(w[4:]))
                 continue
-            log.update(reads=0, writes=0, queries=[])
+            log.update(reads=0, before=0, writes=0, queries=[])
+            wrote[0] = False
             st, said = hs.init(w.replace("@PATH", str(hs.h / "conda/envs/dev")), env)
             assert st == 0, said
     finally:
@@ -173,8 +194,9 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
 
 @pytest.mark.parametrize("kind", list(KINDS))
 def test_the_dot_files_reads_writes_and_queries_per_run_stay_at_their_ceilings(tmp_path, capfd, monkeypatch, kind):
-    steps, reads, writes, queries = KINDS[kind]
+    steps, before, reads, writes, queries = KINDS[kind]
     log = _counted(tmp_path, capfd, monkeypatch, steps)
+    assert log["before"] == before, "%s: %d reads of .agent-sandbox before the writes, not %d" % (kind, log["before"], before)
     assert log["reads"] <= reads, "%s: %d reads of .agent-sandbox, the ceiling %d" % (kind, log["reads"], reads)
     assert log["writes"] <= writes, "%s: %d writes of .agent-sandbox, the ceiling %d" % (kind, log["writes"], writes)
     assert not set(log["queries"]) - set(QUERIES), "a query with no bash-owned rule named in QUERIES"

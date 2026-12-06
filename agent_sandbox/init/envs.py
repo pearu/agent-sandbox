@@ -16,12 +16,11 @@ import re
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, StrPath, files, syntax, text as T
+from ..core import Refused, StrPath, syntax, text as T
 from .writer import in_project
 from .render import EnvDirs
 
 if TYPE_CHECKING:
-    import pathlib
 
     from . import Run
     from .template import Template
@@ -66,10 +65,10 @@ class Environment:
     editable: list[str] = dataclasses.field(default_factory=list)
 
 
-def from_file(run: Run) -> None:
+def from_file(run: Run, text: str) -> None:
     """A re-run with neither --env nor --shared-env takes the environment, and its kind,
     from what the file declares in this model's lines (#427): the file is the policy the
-    user approved. Read from the lines in the model's regions (every `# ---- written by` /
+    user approved, its TEXT as read (Run._read). Read from the lines in the model's regions (every `# ---- written by` /
     `added by asb --init MODEL ----` one, by basename), active ones only, as the parser
     reads them:
       - the prefix: the absolute `prefix = ...` of their [conda] sections; none is no
@@ -80,14 +79,7 @@ def from_file(run: Run) -> None:
       - the name: the value a line written with {env} has, when it names the prefix as
         --env would; else the prefix's basename when that names it; else the prefix.
     Two prefixes, both kinds, or no telling the kind: said, and 2 -- nothing is written."""
-    e, df, mb = run.environment, run.df, T.basename(run.model)
-    if not os.path.isfile(df) or os.path.islink(df):
-        return
-    try:
-        raw = core.read_text(df)
-    except OSError as err:  # the engine's awk said so, and the run went on with nothing read
-        core.say("awk: fatal: cannot open file `%s' for reading: %s\n" % (df, os.strerror(err.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
-        return
+    e, mb = run.environment, T.basename(run.model)
     tilde: list[str]
     pfx: dict[str, list[str]]
     sec, tilde, pfx = "", [], {}
@@ -95,7 +87,7 @@ def from_file(run: Run) -> None:
     lall: list[str]
     lines, lall = [], []  # (no, an active line as the parser reads it); every line squeezed
     on = False
-    for no, line in enumerate(core.lines(raw), 1):
+    for no, line in enumerate(core.lines(text), 1):
         line = line.removesuffix("\r")
         m = syntax.mark_model(line)
         if m is not None:
@@ -238,7 +230,7 @@ def conda_base_flag(run: Run) -> None:
         e.cbsay = "AGENT_SANDBOX_CONDA_BASE=" + e.cbx
 
 
-def env_dirs(run: Run) -> None:
+def env_dirs(run: Run, text: str) -> None:
     """{envdir} (#389): the environment's directory in each clone, per instance. A line the
     template names {envdir} in as `KEY = VALUE{envdir}`, in a numbered role's section with
     {n} in VALUE, records it for that instance in the file: the first active one, else the
@@ -247,7 +239,7 @@ def env_dirs(run: Run) -> None:
     them share, or ENVDIR when they differ. --env-dir DIR renames an instance's lines
     (commented out or not, and the template's comments naming it) where no environment is
     built at any name its lines have; one built there refuses the run: --init never moves
-    an environment."""
+    an environment. TEXT: the file as read (Run._read; "" for none)."""
     h, e = run.h, run.environment
     r = e.dirs
     if h.envdir_set:
@@ -259,11 +251,8 @@ def env_dirs(run: Run) -> None:
     edn: dict[str, str]
     edall: dict[str, list[str]]
     edn, edall = {}, {}  # each instance's name; every name its lines have
-    edtext = None
-    if res and os.path.isfile(run.df):
-        edtext = files.deprecated_read_checked(run.df)
-        if edtext is None:
-            raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
+    edtext = text
+    if res:
         act = set()
         for line in core.lines(edtext):
             m, role = _first(res, line)
@@ -299,8 +288,6 @@ def env_dirs(run: Run) -> None:
     # the file's text with the renamed instances' lines rewritten, written with the rest
     e.edrentext = None
     if e.edren:
-        assert edtext is not None  # a renamed instance's lines were read from it
-
         def renamed(line: str) -> str:
             for pats in (res, cres):
                 m, role = _first(pats, line)
@@ -367,18 +354,19 @@ def _built(path: StrPath | None) -> bool:
     return os.path.isdir(f"{path or ''}/conda-meta")
 
 
-def conda_base(run: Run) -> tuple[str, list[str]]:
+def conda_base(run: Run, dflines: list[str]) -> tuple[str, list[str]]:
     """The base that applies to a bare name (#432): the one the model's roles launch with,
     the file's [conda] base included, asked of the engine (_as_init_conda_base, with net's
     parse): each role this --init writes a [conda...] section for, one instance of a
     numbered or globbed one, and every instance the file has a section of (but one a
     given count removes). Two bases for them refuse a bare name; a path, or the file's
     own environment, takes the base silently. (BASE, INSTANCES): the file's base for them
-    ("": none), and those instances."""
+    ("": none), and those instances. DFLINES: the lines of the file as read (Run._read),
+    which exists; the engine's query reads it itself."""
     e = run.environment
-    if not e.env or not os.path.isfile(run.df):
+    if not e.env:
         return "", []
-    call = _conda_instances(run.tpl, run.df)
+    call = _conda_instances(run.tpl, dflines)
     quiet = "/" in e.env or bool(e.envfile)
     st, f = run.engine.ask("conda-base", "1" if e.shared else "0", str(run.df), run.model, e.env, *call, quiet=quiet)
     if st and not quiet:
@@ -386,10 +374,11 @@ def conda_base(run: Run) -> tuple[str, list[str]]:
     return (f[0] if f else ""), call
 
 
-def _conda_instances(tpl: Template, df: pathlib.Path) -> list[str]:
+def _conda_instances(tpl: Template, dflines: list[str]) -> list[str]:
     """The instances the template TPL's [conda...] sections cover, for the base they launch
     with: one of each role with an instance (`NAME-1` of a numbered one), and each numbered
-    instance the file DF has a [conda:...] section of, but one a given count removes."""
+    instance the file's lines DFLINES have a [conda:...] section of, but one a given count
+    removes."""
     call: list[str] = []
     cglobs: list[str]
     cof, cglobs = False, []
@@ -399,10 +388,6 @@ def _conda_instances(tpl: Template, df: pathlib.Path) -> list[str]:
             cof = True
         elif h.startswith("[conda:"):
             cglobs.append(h[7:].replace("{n}", "1"))
-    try:
-        dflines, unread = core.read_lines(df), None
-    except OSError as err:  # each of the engine's sed reads said so, and found nothing
-        dflines, unread = [], os.strerror(err.errno)  # type: ignore[arg-type]  # OSError.errno may be None
     for rn in tpl.roles:
         if tpl.count[rn] <= 0:
             continue
@@ -411,8 +396,6 @@ def _conda_instances(tpl: Template, df: pathlib.Path) -> list[str]:
             continue
         call.append(ci)
         if tpl.kind[rn] == "multi":
-            if unread:
-                core.say("sed: can't read %s: %s\n" % (df, unread))
             pat = re.compile(r"^%s*\[%s*conda%s*:%s*(%s-[0-9][0-9]*)%s*\]" % (T.S, T.S, T.S, T.S, re.escape(rn), T.S))
             found = T.collated([m.group(1) for m in map(pat.match, dflines) if m], unique=True)
             for cn in found:
@@ -435,12 +418,12 @@ def conda(run: Run, icb_base: str) -> None:
     e.mode, e.mode_src, e.hbase, e.croot, e.mmbin, e.sbprefix = f[:6]
 
 
-def record_base(run: Run, call: list[str]) -> None:
+def record_base(run: Run, call: list[str], dflines: list[str]) -> None:
     """The base recorded (T57): whenever this --init resolves a bare name, or is given a
     base, `base = X` goes beside the environment's prefix in each of the model's [conda...]
     sections that has one. Given a base, a base line of the file's for one of the model's
     roles (its instances CALL) with the other one refuses the run: --init never changes a
-    base line."""
+    base line. DFLINES: the lines of the file as read (Run._read; none: no file)."""
     e = run.environment
     e.cbrec = ""
     if not e.env or not (e.cbx or ("/" not in e.env and not e.envfile)):
@@ -452,9 +435,9 @@ def record_base(run: Run, call: list[str]) -> None:
         if c and syntax.ENVPATH_PREFIX.match(x):
             e.cbrec = e.mode
             break
-    if not (e.cbx and e.cbrec and os.path.isfile(run.df)):
+    if not (e.cbx and e.cbrec):
         return
-    other = [d for g, (v, d) in syntax.section_lines(run.df, "base") if v != e.cbrec and any(T.fnmatch(r, g) for r in call)]
+    other = [d for g, (v, d) in syntax.section_lines(dflines, "base") if v != e.cbrec and any(T.fnmatch(r, g) for r in call)]
     if other:
         raise Refused(2, "--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
             e.cbsay, T.basename(run.model), run.invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
