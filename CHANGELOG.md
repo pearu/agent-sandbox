@@ -1775,6 +1775,23 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`asb --init` refuses a model whose paths leave the project, or give two targets one
+  path, before it writes anything (#522).** A model is data a user may write, and its
+  template names the paths `--init` writes: the purpose files, the serve prompts, the
+  starts, a glob role's `file =`, a clone's tree and history (`#@ clone`), the inboxes
+  (`#@ inbox`), a clone role's environment prefix. One with a `..` was written outside the
+  project, and an absolute one inside it (`PROJ//ABS`); and a numbered role's per-instance
+  file written without `{role}` or `{n}` in its path was one file for every instance,
+  which a re-run then said "kept ... changed since --init wrote it" of twice. Now each
+  such path is refused, exit 1, nothing written, naming the path and where the model gives
+  it: `model 'M' writes outside the project: implementer-1's clone (#@ clone TREE) is
+  ../x/1/, which has a '..' component`, or `model 'M' gives two targets one path,
+  .asb/serve/implementer.md: implementer-1's per-turn prompt ([serve:...] prompt) and
+  implementer-2's ...; a numbered role's per-instance file needs {role} or {n} in its
+  path`. An environment's prefix outside a clone is the environment's own, and may be
+  absolute. No shipped model has such a path. A clone's environment directory that
+  `.agent-sandbox` gives as `.`, `..` or `.git` is refused as the file's, exit 2, as
+  `--env-dir` refuses one: correct its lines, or rename them with `--env-dir NAME`.
 - **`asb --init` refuses an `.agent-sandbox` it cannot read with the reason, and one
   that is no regular file as such, before it plans anything (#523, part 3).** It read
   the file once per reader, each in its own way: a file it could not read (mode 000,

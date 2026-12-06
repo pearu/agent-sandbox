@@ -11,11 +11,12 @@ written per instance, so each instance's sections stay together."""
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ..core import syntax, text as T
+from ..core import Refused, syntax, text as T
 from .rerun import RmFile
 
 if TYPE_CHECKING:
@@ -28,7 +29,7 @@ class Plan:
     new: str = ""
     chk: list[tuple[str, str]] = field(default_factory=list)  # (HEADER, RENDERED)
     clones: list[tuple[str, str]] = field(default_factory=list)  # (INSTANCE, `TREE GITDIR BRANCH`)
-    inboxes: list[str] = field(default_factory=list)
+    inboxes: list[tuple[str, str]] = field(default_factory=list)  # (INSTANCE, PATH)
     prefixes: list[tuple[str, str]] = field(default_factory=list)  # (INSTANCE, PREFIX)
     prompts: list[tuple[str, str, str, str, str]] = field(default_factory=list)  # (INSTANCE, HANDLE, ROLE, N, PATH)
     insts: list[tuple[str, str, str, str]] = field(default_factory=list)  # (INSTANCE, HANDLE, ROLE, N)
@@ -150,7 +151,7 @@ def walk(run: Run, scoped: list[str]) -> None:
                 plan.insts.append((rn, h, rn, ""))
             v = syntax.hash_value(bodies[i], "inbox")
             if v is not None:
-                plan.inboxes.append(r.value(v, rn, "", h))
+                plan.inboxes.append((rn, r.value(v, rn, "", h)))
             if heads[i].startswith("[serve:"):
                 v = syntax.key_value(bodies[i], "prompt")
                 if v is not None:
@@ -179,6 +180,56 @@ def walk(run: Run, scoped: list[str]) -> None:
         by_inst.setdefault(x[0], x)
     plan.insts = list(by_inst.values())
     _starts(run)
+
+
+def outputs(plan: Plan, mdir: str, model: str) -> None:
+    """Every path the model MODEL (its directory MDIR) gives this run's PLAN to write to,
+    or to remove, as rendered (#522,
+    T76): refused, nothing written, when one leaves the project -- an absolute path, or
+    one with a `..` component -- or when two targets render to one path, naming the path
+    and where the model gives it. An environment's prefix is one only in a role that
+    clones the project (`#@ clone`), where --init makes the environment; elsewhere it is
+    the environment's own, and no path of the model's."""
+    role = {inst: rn for inst, _h, rn, _n in plan.insts}
+    clones = dict(plan.clones)
+    out: list[tuple[str, str, str]] = []  # (PATH, WHAT, ROLE: "" for the model's own files)
+    for inst, _h, rn, _n in plan.insts:
+        if os.path.isfile("%s/roles/%s.md" % (mdir, rn)):
+            out.append((".asb/roles/%s.md" % inst, "%s's purpose file" % inst, rn))
+    for inst, _h, rn, _n, p in plan.prompts:
+        if p and os.path.isfile("%s/serve/%s.md" % (mdir, rn)):
+            out.append((p, "%s's per-turn prompt ([serve:...] prompt)" % inst, rn))
+    out += [(p, "%s's first turn ([briefing:...] start)" % rn, rn) for rn, p in plan.starts]
+    out += [(p, "%s's purpose file ([briefing:%s-*] file)" % (rn, rn), rn) for rn, p in plan.gfiles]
+    for inst, words in plan.clones:
+        tpath, gdir, _ = syntax.clone_words(words)
+        out += [(tpath, "%s's clone (#@ clone TREE)" % inst, role.get(inst, inst)),
+                (gdir, "%s's clone history (#@ clone GITDIR)" % inst, role.get(inst, inst))]
+    out += [(p, "%s's environment in its clone ([conda:...] prefix)" % inst, role.get(inst, inst))
+            for inst, p in plan.prefixes if inst in clones]
+    out += [(p, "%s's inbox (#@ inbox)" % inst, role.get(inst, inst)) for inst, p in plan.inboxes]
+    # a removed instance's (its role's: the name before its number), or a role set to 0's
+    out += [(f.rel, "%s's file from the model's %s, removed" % (f.inst, f.src.removeprefix(mdir + "/")),
+             f.inst.rsplit("-", 1)[0] if f.n else f.inst) for f in plan.rmfiles]
+    out += [(".asb/bin/" + os.path.basename(f), "the model's bin/" + os.path.basename(f), "")
+            for f in T.glob(mdir + "/bin/*") if os.path.isfile(f)]
+    if os.path.isfile(mdir + "/tests"):
+        out.append((".asb/tests", "the model's tests", ""))
+    if os.path.isfile(mdir + "/coord/COORDINATION.md"):
+        out.append((".asb/coord/COORDINATION.md", "the model's coord index", ""))
+    for p, what, _ in out:
+        if p.startswith("/"):
+            raise Refused(1, "--init: model '%s' writes outside the project: %s is %s, an absolute path; a model's paths are the project's, relative and with no '..'; nothing was written" % (model, what, p))
+        if ".." in p.split("/"):
+            raise Refused(1, "--init: model '%s' writes outside the project: %s is %s, which has a '..' component; a model's paths are the project's, relative and with no '..'; nothing was written" % (model, what, p))
+    seen: dict[str, tuple[str, str]] = {}
+    for p, what, rn in out:
+        k = posixpath.normpath(p)
+        if k in seen:
+            what0, rn0 = seen[k]
+            hint = "; a numbered role's per-instance file needs {role} or {n} in its path" if rn and rn == rn0 else ""
+            raise Refused(1, "--init: model '%s' gives two targets one path, %s: %s and %s%s; nothing was written" % (model, p, what0, what, hint))
+        seen[k] = (what, rn)
 
 
 def _section_keys(heads: list[str], bodies: list[str]) -> dict[str, set[str]]:
@@ -227,7 +278,7 @@ def _collect(run: Run, head: str, body: str, inst: str, n: str, h: str, rn: str)
         plan.clones.append((inst, r.value(v, inst, n, h)))
     v = syntax.hash_value(body, "inbox")
     if v is not None:
-        plan.inboxes.append(r.value(v, inst, n, h))
+        plan.inboxes.append((inst, r.value(v, inst, n, h)))
     if head.startswith("[conda:"):
         v = syntax.key_value(body, "prefix")
         if v is not None:

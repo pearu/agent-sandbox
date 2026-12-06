@@ -128,7 +128,7 @@ def paths(run: Run, dftext: str | None) -> None:
                 raise Refused(2, "--init: the project tracks %s, where --init makes %s's environment (%s): run --init again with --env-dir OTHER, a name the project does not track (e.g. --env-dir %s); nothing was written" % (sk, inst, p, alt))
     if run.environment.envpath and run.environment.envpath.startswith(str(proj / ".asb") + "/") and not os.path.isdir(run.environment.envpath + "/conda-meta"):
         sp.append(("d", str(pathlib.PurePath(run.environment.envpath).relative_to(proj))))
-    sp += [("f", f) for f in plan.inboxes]
+    sp += [("f", f) for _, f in plan.inboxes]
     if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.proj / ".asb/coord/COORDINATION.md"):
         sp.append(("f", ".asb/coord/COORDINATION.md"))
     # the file as read, or with none the template's preamble the first write begins with

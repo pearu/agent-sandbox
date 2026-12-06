@@ -209,6 +209,7 @@ class Run:
         self.plan = plan.Plan()
         self.drop = rerun.Drop(self)
         plan.walk(self, scoped)
+        plan.outputs(self.plan, self.mdir, self.model)
         self.completion.plan()
 
     def _checks(self) -> None:

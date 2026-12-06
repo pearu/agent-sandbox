@@ -65,7 +65,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         pur.unwrite(f)
     for inst, words in p.clones:
         _clone(run, inst, words, left)
-    _make_declared(w, proj, run.decls, p.inboxes)
+    _make_declared(w, proj, run.decls, [f for _, f in p.inboxes])
     # the model's scripts (bin/, #274), executable, and the project's tests (#301): kept as
     # the purpose files are
     for rel in pur.order2:

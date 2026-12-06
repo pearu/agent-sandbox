@@ -73,13 +73,19 @@ def test_in_project_keeps_an_absolute_path_in_the_project():
 
 
 # R1's probe (.asb/review/reviewer-1/t65/abs_paths_probe.py): one line of the roles model
-# made absolute, ABS a directory beside the project; what --init makes is in the project
-@pytest.mark.parametrize("old, new, counts, made", [
-    ("#@ inbox = .asb/coord/to/{role}.md", "#@ inbox = ABS/inbox-{role}.md", "", "inbox-planner-1.md"),
-    ("#@ clone = .asb/impl/{n}/ ", "#@ clone = ABS/impl/{n}/ ", "implementer=1", "impl"),
-    ("start = .asb/start/implementer.md", "start = ABS/start.md", "implementer=1", "start.md"),
+# made absolute (ABS, a directory beside the project), or leaving it by `..` (UP, that
+# directory as the project's ../outside). Until T76 an absolute one was made in the
+# project (PROJ//ABS) and a `..` one outside it; now each is refused before anything is
+# written (#522, plan.outputs), naming where the model gives it
+@pytest.mark.parametrize("old, new, counts, what", [
+    ("#@ inbox = .asb/coord/to/{role}.md", "#@ inbox = ABS/inbox-{role}.md", "", "planner-1's inbox (#@ inbox) is ABS/inbox-planner-1.md, an absolute path"),
+    ("#@ clone = .asb/impl/{n}/ ", "#@ clone = ABS/impl/{n}/ ", "implementer=1", "implementer-1's clone (#@ clone TREE) is ABS/impl/1/, an absolute path"),
+    ("start = .asb/start/implementer.md", "start = ABS/start.md", "implementer=1", "implementer's first turn ([briefing:...] start) is ABS/start.md, an absolute path"),
+    ("#@ inbox = .asb/coord/to/{role}.md", "#@ inbox = UP/inbox-{role}.md", "", "planner-1's inbox (#@ inbox) is UP/inbox-planner-1.md, which has a '..' component"),
+    ("#@ clone = .asb/impl/{n}/ ", "#@ clone = UP/impl/{n}/ ", "implementer=1", "implementer-1's clone (#@ clone TREE) is UP/impl/1/, which has a '..' component"),
+    ("prompt = .asb/serve/{role}.md", "prompt = UP/serve-{role}.md", "", "planner-1's per-turn prompt ([serve:...] prompt) is UP/serve-planner-1.md, which has a '..' component"),
 ])
-def test_a_models_absolute_path_is_made_in_the_project(tmp_path, capfd, old, new, counts, made):
+def test_a_models_path_out_of_the_project_is_refused_before_anything_is_written(tmp_path, capfd, old, new, counts, what):
     hs = Harness(tmp_path, capfd)
     out = hs.h / "outside"
     out.mkdir()
@@ -87,8 +93,9 @@ def test_a_models_absolute_path_is_made_in_the_project(tmp_path, capfd, old, new
     shutil.copytree(os.path.join(ROOT, "models/roles"), m)
     t = (m / "agent-sandbox").read_text()
     assert old in t
-    (m / "agent-sandbox").write_text(t.replace(old, new.replace("ABS", str(out)), 1))
-    st, _ = hs.init(("%s %s" % (m, counts)).strip())
-    assert st == 0
-    assert os.listdir(out) == []
-    assert made in os.listdir(str(hs.proj) + "/" + str(out))
+    (m / "agent-sandbox").write_text(t.replace(old, new.replace("ABS", str(out)).replace("UP", "../outside"), 1))
+    st, said = hs.init(("%s %s" % (m, counts)).strip())
+    assert st == 1
+    assert said == "agent-sandbox: --init: model '%s' writes outside the project: %s; a model's paths are the project's, relative and with no '..'; nothing was written\n" % (
+        m, what.replace("ABS", str(out)).replace("UP", "../outside"))
+    assert os.listdir(out) == [] and not hs.p(".asb").exists() and not hs.p(".agent-sandbox").exists()
