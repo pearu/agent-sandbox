@@ -22,6 +22,7 @@ from ..core import Refused, files, syntax, text as T
 
 if TYPE_CHECKING:
     from . import Run
+    from .envs import Resolved
 
 
 @dataclasses.dataclass(eq=False)
@@ -260,6 +261,7 @@ class Completion:
     text: str
     shared: set[str]
     cbdone: set[str]  # the sections given their base line here (write())
+    env: Resolved | None
 
     def __init__(self, run: Run) -> None:
         self.run = run
@@ -267,12 +269,13 @@ class Completion:
         self.do, self.did, self.left, self.skip = set(), [], [], set()
         self.lines, self.held, self.text = [], [], ""
         self.shared, self.cbdone = set(), set()
-        if run.environment.shared:
+        self.env = run.env  # the environment resolved (None: none, and no pairs)
+        if run.env is not None and run.env.given.shared:
             self.shared = {x.removeprefix("#@shared ") for x in core.read_lines(run.tpl_path) if x.startswith("#@shared ")}
 
     def pairs(self, hdr: str, body: str, inst: str, n: str, h: str) -> None:
-        run, r = self.run, self.run.render
-        if not run.environment.env:
+        r, e = self.run.render, self.env
+        if e is None:
             return
         # as written without an environment; and with a probe for where the prefix goes
         none, probe = r.with_env(None, None), r.with_env(r.env, "@@ENVPATH@@")
@@ -293,7 +296,7 @@ class Completion:
             else:
                 r0 = none.line2(hdr, line, inst, n, h)
                 r1 = r.line2(hdr, line, inst, n, h)
-                if run.environment.envpath and "{envpath}" in line:
+                if e.prefix and "{envpath}" in line:
                     rs = probe.line2(hdr, line, inst, n, h)
             if r0 == r1:
                 continue
@@ -302,11 +305,18 @@ class Completion:
                 continue
             self.r1[k], self.rs[k] = r1, rs
             # the prefix line's base (T57), written after it where it is completed
-            if conda and run.environment.cbrec and re.match(r"^%s*prefix%s*=%s*\{envpath\}" % (T.S, T.S, T.S), line):
-                self.base[k] = "base = " + run.environment.cbrec
+            if conda and e.recorded_base and re.match(r"^%s*prefix%s*=%s*\{envpath\}" % (T.S, T.S, T.S), line):
+                self.base[k] = "base = " + e.recorded_base
 
     def mine(self) -> bool:
         return self.run.existing.inmodel
+
+    @property
+    def _env(self) -> Resolved:
+        """The environment: the pairs, and all that follows from them, are found only with
+        one (pairs)."""
+        assert self.env is not None  # pairs() finds none without an environment
+        return self.env
 
     def plan(self) -> None:
         """Which pairs are completed; refused, before anything is written, where an active
@@ -319,9 +329,9 @@ class Completion:
         text = files.deprecated_read_checked(run.df)
         if text is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
-        if run.environment.edren:
-            assert run.environment.edrentext is not None  # env_dirs sets it whenever it renames
-            text = run.environment.edrentext
+        if run.dirs.renamed:
+            assert run.dftext is not None  # a rename is of the file's own lines (env_dirs)
+            text = run.dirs.rename(run.dftext)
         self.text = text
         act: dict[str, list[str]]
         has0: set[tuple[str, str]]
@@ -361,7 +371,7 @@ class Completion:
                     for kk in act.get(sec, []):
                         if kk and syntax.key(kk) == k1:
                             raise Refused(1, "--init: .agent-sandbox's %s has '%s', another environment than --env %s (%s): --init never rewrites an environment's prefix -- change the environment's lines yourself, or run --init with that environment" % (
-                                sec, kk, run.environment.env, run.environment.envpath))
+                                sec, kk, self._env.given.name, self._env.prefix))
             if not has0:
                 continue  # written with an environment: report.missing says it
             self.left.append(sec if x == sec else sec + " " + x)
@@ -403,7 +413,7 @@ class Completion:
         run.writer.dotfile("".join(out))
         n = len(self.did)
         core.msg("--init: completed in .agent-sandbox, for --env %s%s, the environment's line%s --init wrote commented out without an environment:" % (
-            run.environment.env, " (%s)" % run.environment.envpath if run.environment.envpath else "", "" if n == 1 else "s"))
+            self._env.given.name, " (%s)" % self._env.prefix if self._env.prefix else "", "" if n == 1 else "s"))
         core.say("".join("    %s\n" % x for x in self.did))
 
     def report(self) -> None:
@@ -416,7 +426,7 @@ class Completion:
                 one = n == 1
                 core.msg("--init: %d environment line%s not completed: your .agent-sandbox does not have %s as --init wrote %s without an environment (changed or removed since), so %s left as you have %s; model '%s''s line%s for --env %s:" % (
                     n, "" if one else "s", "it" if one else "them", "it" if one else "them", "it is" if one else "they are",
-                    "it" if one else "them", run.model, "" if one else "s", run.environment.env))
+                    "it" if one else "them", run.model, "" if one else "s", self._env.given.name))
                 core.say("".join("    %s\n" % x for x in self.left))
         elif self.r1:
             lns = core.read_lines(run.df)
@@ -424,7 +434,7 @@ class Completion:
             if hits:
                 self.left = hits
                 core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by; complete these by hand:" % (
-                    run.environment.env, T.basename(run.model), run.model))
+                    self._env.given.name, T.basename(run.model), run.model))
                 core.say("".join("    %s\n" % x for x in hits))
 
 

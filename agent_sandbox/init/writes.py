@@ -46,11 +46,11 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         tpath, gdir, _ = syntax.clone_words(words)
         if inst in run.existing.readd and any(os.path.lexists(in_project(proj, x.rstrip("/"))) for x in (tpath, gdir)):
             _stale_clone(run, inst, tpath, gdir, clock)
-    if run.environment.edren:
-        assert run.environment.edrentext is not None  # env_dirs sets it whenever it renames
-        w.dotfile(run.environment.edrentext)
+    if run.dirs.renamed:
+        assert run.dftext is not None  # a rename is of the file's own lines (env_dirs)
+        w.dotfile(run.dirs.rename(run.dftext))
         core.msg("--init: renamed in .agent-sandbox the environment's directory of %s to %s (--env-dir; none was built at the old name)" % (
-            " ".join(sorted(run.environment.edren, key=_dash_key)), run.render.dirs.envdir))
+            " ".join(sorted(run.dirs.renamed, key=_dash_key)), run.dirs.envdir))
     run.completion.write()
     run.completion.report()
     run.drop.write()
@@ -79,15 +79,16 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         w.put(".asb/.gitignore", "*\n")
         core.msg("wrote .asb/.gitignore (.asb/ is never committed)")
     _shared(run, left)
-    if run.environment.envpath and not os.path.isdir(run.environment.envpath + "/conda-meta"):
+    e = run.env
+    if e is not None and e.prefix and not os.path.isdir(e.prefix + "/conda-meta"):
         a = "empty"
-        if run.environment.envpath.startswith(str(proj / ".asb") + "/"):
-            w.nolink(str(pathlib.PurePath(run.environment.envpath).relative_to(proj)))
-        if not os.path.isdir(run.environment.envpath):
-            files.deprecated_mkdir_p(run.environment.envpath)
+        if e.prefix.startswith(str(proj / ".asb") + "/"):
+            w.nolink(str(pathlib.PurePath(e.prefix).relative_to(proj)))
+        if not os.path.isdir(e.prefix):
+            files.deprecated_mkdir_p(e.prefix)
             a = "created empty"
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
-            run.environment.env, a, run.environment.envpath, ", under agent-sandbox's conda root" if run.environment.mode == "sandbox" else "", run.invoked, run.tpl.setup))
+            e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.mode == "sandbox" else "", run.invoked, run.tpl.setup))
     _base(run, left)
     return left
 
@@ -222,15 +223,16 @@ def _say_moved(w: Writer, proj: pathlib.Path, inst: str, b: str, gd: str, moved_
 def _clone(run: Run, inst: str, words: str, left: Left) -> None:
     """INST's clone of the project (a shared clone, its history apart, on its branch) and
     its environment, cloned from --env's at its prefix (none built yet: in LEFT)."""
-    w, proj, env = run.writer, run.proj, run.environment.env
+    w, proj, e = run.writer, run.proj, run.env
     _clone_tree(w, proj, inst, words, run.environ)
     prefix = dict(run.plan.prefixes).get(inst, "")
     # checked only where an environment is cloned (--env, not --shared-env)
-    if env and prefix and not run.environment.shared:
+    if e is not None and prefix and not e.given.shared:
         w.nolink(prefix)
-    if not (env and prefix and not os.path.exists(in_project(proj, prefix))):
+    if not (e is not None and prefix and not os.path.exists(in_project(proj, prefix))):
         return
-    if run.environment.envpath and not os.path.isdir(run.environment.envpath + "/conda-meta"):
+    env = e.given.name
+    if e.prefix and not os.path.isdir(e.prefix + "/conda-meta"):
         core.msg("--init: no environment for %s yet: %s is not built, so there is nothing to clone into %s; once %s --role %s claude has built it, run --init again and it clones it" % (
             inst, env, prefix, run.invoked, run.tpl.setup))
         left.nbuilt.append(inst)
@@ -241,16 +243,16 @@ def _clone(run: Run, inst: str, words: str, left: Left) -> None:
         raise Refused(1)
     core.msg("cloning conda env '%s' into %s (for %s)" % (env, prefix, inst))
     sandbox: tuple[str, str] | None
-    if run.environment.mode == "sandbox":
+    if e.conda.mode == "sandbox":
         # by its prefix: a name is this project's under the root
-        src, sandbox = run.environment.envpath or env, (run.environment.croot, run.environment.mmbin)
-        if not run.environment.envpath and "/" not in env:
-            src = run.environment.sbprefix
-        why = " (conda base = sandbox, %s)" % run.environment.mode_src
+        src, sandbox = e.prefix or env, (e.conda.croot, e.conda.mmbin)
+        if not e.prefix and "/" not in env:
+            src = e.conda.sbprefix
+        why = " (conda base = sandbox, %s)" % e.conda.mode_src
     else:
         # by the file's prefix when the run took it from there: its name may be read under
         # the sandbox base, and conda resolves a name under its own (#427)
-        src, sandbox, why = run.environment.envfile or env, None, ""
+        src, sandbox, why = e.given.file_prefix or env, None, ""
     if not conda.clone(src, str(in_project(proj, prefix)), run.environ, sandbox):
         raise Refused(1, "--init: '%s create --clone %s -p %s' failed%s" % (conda.tool(sandbox), src, prefix, why))
 
@@ -334,9 +336,10 @@ def _shared(run: Run, left: Left) -> None:
     """An environment another project owns: said; the model's setup role a file from an
     earlier --init has, left to the user (in LEFT); the editable installs' sources
     declared."""
-    if not (run.environment.shared and run.environment.envpath):
+    e = run.env
+    if not (e is not None and e.given.shared and e.prefix):
         return
-    core.msg("--init: %s is another project's environment (%s): activated read-only, never cloned or built here; the roles that install get a layer of their own over it" % (run.environment.env, run.environment.envpath))
+    core.msg("--init: %s is another project's environment (%s): activated read-only, never cloned or built here; the roles that install get a layer of their own over it" % (e.given.name, e.prefix))
     traw = core.read_lines(run.tpl_path)
     osetup = next((m.group(1) for m in (re.match(r"^#@own #@%s*setup%s*=%s*([^%s]*)" % (T.S, T.S, T.S, T.SPACE), x) for x in traw) if m), "")
     if osetup:
@@ -356,21 +359,23 @@ def _base(run: Run, left: Left) -> None:
     already, active, added through --apply's code, each line said added or already there,
     then --trust's review of the file, in this run. A no leaves the lines in the file,
     unapproved, as --apply leaves its own. That the review ran: in LEFT."""
-    if not run.environment.cbrec:
+    e = run.env
+    if e is None or not e.recorded_base:
         return
-    src, suf = _base_source(run.environment.mode_src, run.h.cbase_set)
-    core.msg("--init: the environment's conda base is %s (from %s%s), recorded beside its prefix as 'base = %s': every launch takes it" % (run.environment.cbrec, src, suf, run.environment.cbrec))
-    heads = _base_heads(run.plan.chk, run.environment.cbrec, run.completion.cbdone)
+    rec = e.recorded_base
+    src, suf = _base_source(e.conda.mode_src, run.h.cbase_set)
+    core.msg("--init: the environment's conda base is %s (from %s%s), recorded beside its prefix as 'base = %s': every launch takes it" % (rec, src, suf, rec))
+    heads = _base_heads(run.plan.chk, rec, run.completion.cbdone)
     added = False
     for hd in heads:
         has, prefix, value = syntax.conda_section(run.df, hd)
         if not (has and prefix):
             continue
         if value is not None:
-            if value == run.environment.cbrec:
-                core.msg("already in %s: base = %s" % (hd, run.environment.cbrec))
+            if value == rec:
+                core.msg("already in %s: base = %s" % (hd, rec))
             continue
-        st = run.engine.ask("apply", str(run.proj), hd, "base = " + run.environment.cbrec)[0]
+        st = run.engine.ask("apply", str(run.proj), hd, "base = " + rec)[0]
         if st:
             raise Refused(st)
         added = True
@@ -401,13 +406,13 @@ def _base_source(mode_src: str, cbase_set: bool) -> tuple[str, str]:
     return src, suf
 
 
-def _base_heads(chk: list[tuple[str, str]], cbrec: str, cbdone: set[str]) -> list[str]:
+def _base_heads(chk: list[tuple[str, str]], recorded: str, cbdone: set[str]) -> list[str]:
     """The [conda...] headers of the file's existing sections (CHK) whose rendering has
-    `base = CBREC`, each once, but those the completion gave it already (CBDONE)."""
+    `base = RECORDED`, each once, but those the completion gave it already (CBDONE)."""
     heads: list[str] = []
     for head, rendered in chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
-        if not hd.startswith("[conda") or "base = " + cbrec not in rendered.split("\n"):
+        if not hd.startswith("[conda") or "base = " + recorded not in rendered.split("\n"):
             continue
         if hd in heads or hd in cbdone:
             continue
