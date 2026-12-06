@@ -9,9 +9,11 @@ import shlex
 import subprocess
 import time
 
-from conftest import ROOT
-
 from agent_sandbox import init
+
+# the tree, as conftest has it; not imported from conftest, which imports pytest: the bats
+# suites import this module through dotfile_corpus with a python3 that need not have it
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
 FIXED = time.strptime("20260101T000000Z", "%Y%m%dT%H%M%SZ")

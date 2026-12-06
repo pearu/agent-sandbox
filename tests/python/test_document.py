@@ -1,26 +1,18 @@
-"""The dot-file document (core.document), #504 T67: the reader of the dot-files the bash
-wrote and users edit. On the corpus (dotfile_corpus: real files mutated, a fixed seed),
-every line read as bash's own parser reads it; and each reading the parser has, on its
-single lines. A failure names the corpus file, BASE.MUTATION."""
+"""The dot-file document (core.document), #504 T67, T68: the reader of the dot-files the
+bash wrote and users edit, and its structure. On the corpus (dotfile_corpus: real files
+mutated, a fixed seed), every line read as bash's own parser reads it; each reading the
+parser has, on its single lines; the sections, their leads, owners and bodies; the
+problems a hand-edited file shows. A failure names the corpus file, BASE.MUTATION. The
+writer's own tests: test_document_writer.py."""
 
 import collections
-import os
-import subprocess
 
 import pytest
 
 import dotfile_corpus
-from conftest import ROOT
 
 from agent_sandbox.core import ENC, ERRS
-from agent_sandbox.core.document import Document, Kind, Line
-
-ENGINE = os.path.join(ROOT, "agent-sandbox")
-
-
-@pytest.fixture(scope="module")
-def corpus(tmp_path_factory):
-    return dotfile_corpus.corpus(tmp_path_factory.mktemp("corpus"))
+from agent_sandbox.core.document import GAP, Document, Kind, Line
 
 
 def _text(raw):
@@ -28,52 +20,6 @@ def _text(raw):
 
 
 # ---- the document ---------------------------------------------------------------------
-
-
-def test_every_corpus_file_reads_back_as_its_text(corpus):
-    # a property of the reading (each line's text kept, and whether the text ends in a
-    # newline), which nothing depends on
-    bad = [f for f, raw in corpus.items() if Document.parse(_text(raw)).text().encode(ENC, ERRS) != raw]
-    assert not bad
-    assert len(corpus) > 300
-
-
-# bash's own parser, sourced from the tree's engine: _as_dotfile_parse with its
-# _as_dotfile_line replaced by a recorder of each item line (SECTION, GLOB, LINE), and
-# the role lines it files apart (_df_role_lines) after; one bash for every file, each
-# file's records ended by a line of its own
-_BASH = r'''
-source "$1"; shift
-_as_dotfile_line() { printf 'L\t%s\t%s\t%s\0' "$1" "$2" "$3"; }
-each() {
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_env_set_by=() _df_env_refuse=() _df_channel_lines=() _df_preset_lines=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_profile_pairs=() _df_profile_vals=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_hosts_seen="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=() _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role="" x
-  _as_dotfile_parse "$1" 2>/dev/null
-  for x in "${_df_role_lines[@]}"; do printf 'R\t%s\0' "$x"; done
-}
-for f; do each "$f"; printf 'E\0'; done
-'''
-
-
-def _bash_items(paths):
-    """Per file of PATHS, bash's (SECTION, LINE) of each item line, SECTION `name:glob`."""
-    p = subprocess.run(["bash", "-c", _BASH, "bash", ENGINE, *paths], capture_output=True, check=True,
-                       env={"LC_ALL": "C", "PATH": os.environ.get("PATH", "/usr/bin:/bin")})
-    out, cur = [], []
-    for rec in p.stdout.decode(ENC, ERRS).split("\0")[:-1]:
-        f = rec.split("\t", 3)
-        if f[0] == "E":
-            out.append(cur)
-            cur = []
-        elif f[0] == "L":
-            cur.append((f[1] + ("" if f[2] == "*" else ":" + f[2]), f[3]))
-        else:  # R GLOB SECTION LINE
-            cur.append((f[2] + ":" + f[1], f[3]))
-    return out
 
 
 def test_every_line_is_read_as_bashs_parser_reads_it(corpus, tmp_path):
@@ -84,11 +30,11 @@ def test_every_line_is_read_as_bashs_parser_reads_it(corpus, tmp_path):
     for n in names:
         (tmp_path / n).write_bytes(corpus[n])
         paths.append(str(tmp_path / n))
-    got = _bash_items(paths)
-    assert len(got) == len(names)
+    got = dotfile_corpus.bash_items(paths)
+    assert len(got) == len(names) > 300
     bad = []
     for n, b in zip(names, got):
-        d = [(s.name, x.norm) for _, s, x in Document.parse(_text(corpus[n])).items()]
+        d = [(s.name, x.norm) for s, x in Document.parse(_text(corpus[n])).items()]
         if collections.Counter(b) != collections.Counter(d):
             bad.append(n)
     assert not bad
@@ -125,20 +71,27 @@ def test_a_line_is_read_as_the_parser_reads_it(line, kind, norm, name, shadowed,
     assert (x.text, x.number, x.kind, x.norm, x.name, x.shadowed, x.comment) == (line, 7, kind, norm, name, shadowed, comment)
 
 
+def _lines(doc):
+    """Every line the document holds, in the file's order: each section's lead, header,
+    owner and body."""
+    out = []
+    for s in doc.sections:
+        out += list(s.lead) + ([s.header] if s.header else []) + list(s.owner) + [x for x in s.body if x is not GAP]
+    return out
+
+
 def test_each_line_knows_its_number_in_the_file_read():
     doc = Document.parse("[a]\n\n# c\nk = v # d\n")
-    assert [(x.number, x.kind, x.comment) for x in doc.lines] == [
-        (1, Kind.HEADER, ""), (2, Kind.BLANK, ""), (3, Kind.COMMENT, "c"), (4, Kind.ITEM, "d")]
+    assert [(x.number, x.kind, x.comment) for x in _lines(doc)] == [
+        (1, Kind.HEADER, ""), (3, Kind.COMMENT, "c"), (4, Kind.ITEM, "d")]
 
 
 def test_an_empty_header_closes_the_section_above_it():
     # `[]` and `[ ]` are headers to bash (an unknown section "", said and its lines
     # skipped): the lines after one are not the section above's
     doc = Document.parse("[conda]\nprefix = /a\n[]\nbase = host\n[ ]\nx = 1\n# []\ny = 2\n")
-    assert [(s.at, s.end, s.name) for s in doc.sections()] == [(-1, 0, ""), (0, 2, "conda"), (2, 4, ""), (4, 8, "")]
-    assert [(i, s.at, x.key) for i, s, x in doc.items()] == [(1, 0, "prefix"), (3, 2, "base"), (5, 4, "x"), (7, 4, "y")]
-    assert [(s.at, s.name, s.commented) for s in doc.sections(commented=True)][-1] == (6, "", True)
-    assert [x.key for i, s, x in doc.items() if s.name == "conda"] == ["prefix"]
+    assert [(s.name, s.header and s.header.number) for s in doc.sections] == [("", None), ("conda", 1), ("", 3), ("", 5)]
+    assert [(s.name, x.number, x.key) for s, x in doc.items()] == [("conda", 2, "prefix"), ("", 4, "base"), ("", 6, "x"), ("", 8, "y")]
 
 
 def test_a_key_and_a_value_are_the_parsers():
@@ -147,14 +100,103 @@ def test_a_key_and_a_value_are_the_parsers():
     assert Line.read("no equals", 1).key == "" and Line.read("[a=b]", 1).key == ""
 
 
-def test_a_commented_out_header_opens_a_section_to_init_and_not_to_a_launch():
+def test_a_commented_out_header_is_a_comment_line_of_the_section_above_it():
+    # to a launch; --init's reading of it as a section (`shadowed`) goes with T68's Q3
     doc = Document.parse("[a]\nx = 1\n# [b]\ny = 2\n")
-    assert [(s.name, s.commented) for s in doc.sections()] == [("", False), ("a", False)]
-    assert [(s.name, s.commented) for s in doc.sections(commented=True)] == [("", False), ("a", False), ("b", True)]
-    assert [s.name for _, s, _ in doc.items(commented=True)] == ["a", "b"]
+    assert [s.name for s in doc.sections] == ["", "a"]
+    assert [(x.kind, x.shadowed, x.name) for x in doc.sections[1].body] == [
+        (Kind.ITEM, False, ""), (Kind.COMMENT, True, "b"), (Kind.ITEM, False, "")]
 
 
 def test_a_crlf_line_reads_as_the_lf_one_and_its_text_keeps_the_cr():
     # a CR at a line's end is a trailing blank to the parser
-    x = Document.parse("[a]\r\nb = 1 # c\r\n").lines[1]
+    x = Document.parse("[a]\r\nb = 1 # c\r\n").sections[1].body[0]
     assert (x.text, x.norm, x.key, x.value, x.comment) == ("b = 1 # c\r", "b = 1", "b", "1", "c")
+
+
+# ---- the structure (T68) ----------------------------------------------------------------
+
+
+def _shape(doc):
+    """Each section as (NAME, LEAD, OWNER, BODY), each line by its edged text, GAP as "|"."""
+    return [(s.name, [x.edged for x in s.lead], [x.edged for x in s.owner],
+             ["|" if x is GAP else x.edged for x in s.body]) for s in doc.sections]
+
+
+def test_a_comment_run_just_above_a_header_after_an_empty_line_is_its_lead():
+    doc = Document.parse("# the file\n\n[a]\nx = 1\n\n# about b\n# more\n[b]\ny = 2\n")
+    assert _shape(doc) == [("", [], [], ["# the file"]),
+                           ("a", [], [], ["x = 1"]),
+                           ("b", ["# about b", "# more"], [], ["y = 2"])]
+
+
+def test_the_files_first_comments_are_the_first_headers_lead_when_nothing_parts_them():
+    assert _shape(Document.parse("# head\n[a]\n")) == [("", [], [], []), ("a", ["# head"], [], [])]
+
+
+def test_a_comment_with_no_empty_line_above_it_stays_in_its_section():
+    # a commented-out item at a section's end (--init's `#devices` under [gpu:...]), and
+    # a section's first lines when they are comments, are the section's own
+    doc = Document.parse("[gpu:x]\nmode = on\n#devices = /dev/a\n[gpu:y]\n# off: z\n# one more\n[c]\n")
+    assert _shape(doc)[1:] == [("gpu:x", [], [], ["mode = on", "#devices = /dev/a"]),
+                               ("gpu:y", [], [], ["# off: z", "# one more"]),
+                               ("c", [], [], [])]
+
+
+def test_a_section_with_nothing_but_an_empty_line_gives_the_comments_after_it_to_the_next_header():
+    doc = Document.parse("[a]\n\n# about b\n[b]\n")
+    assert _shape(doc)[1:] == [("a", [], [], []), ("b", ["# about b"], [], [])]
+
+
+def test_blank_lines_inside_a_body_are_one_gap_and_none_at_its_edges():
+    doc = Document.parse("[a]\n\n\nx = 1\n\n \t\n# c\ny = 2\n\n\n")
+    assert _shape(doc)[1] == ("a", [], [], ["x = 1", "|", "# c", "y = 2"])
+
+
+def test_an_owner_line_is_its_sections_owner_and_none_of_its_items():
+    # as _as_dotfile_directive_name reads it: the name, its blanks gone, before any `=`
+    doc = Document.parse("[allow]\nhost.example\n @ own er=m # c\n@owner\n@ownerx = m\n@data/ = read-only\n")
+    s = doc.sections[1]
+    assert [x.edged for x in s.owner] == ["@ own er=m # c", "@owner"]
+    assert [x.norm for x in s.items()] == ["host.example", "@ownerx = m", "@data/ = read-only"]
+    assert s.owner[0].value == "m"
+
+
+@pytest.mark.parametrize("text", ["@owner = m\n[a]\n", "[]\n@owner = m\n", "[ ]\n@owner = m\n"])
+def test_an_owner_line_where_a_section_has_no_name_is_an_item_as_to_bash(text, tmp_path):
+    doc = Document.parse(text)
+    assert [x.norm for _, x in doc.items()] == ["@owner = m"] and not any(s.owner for s in doc.sections)
+    (tmp_path / "f").write_text(text)
+    assert [x for _, x in dotfile_corpus.bash_items([str(tmp_path / "f")])[0]] == ["@owner = m"]
+
+
+def test_a_line_beginning_with_a_bracket_is_marked_so_a_header_or_not():
+    assert [Line.read(x).bracket for x in ("[a]", "[a", "[a]x", " [", "a[b]", "# [a]", "")] == [
+        True, True, True, True, False, False, False]
+
+
+def test_the_problems_of_a_file_edited_by_hand_are_said_by_line():
+    text = "\n".join([
+        "stray = 1",          # 1 an item above every header
+        "@owner = m",         # 2 no directive above every header
+        "[conda:x-1",         # 3 a header that does not close: an item above every header
+        "[allow]",            # 4
+        "@owner = a",         # 5
+        "@owner = b",         # 6 a second one
+        "[permissions]x",     # 7 text after its `]`
+        "ok.example",         # 8
+        "[ ]",                # 9
+        "@owner",             # 10 no directive under [ ]
+        "[net]",              # 11
+        "@owner",             # 12 a value is never read: no problem
+        "",
+    ])
+    got = [(p.line.number, p.what) for p in Document.parse(text).problems()]
+    assert [n for n, _ in got] == [1, 2, 3, 6, 7, 10]
+    assert "above every header" in got[0][1] and "directive" in got[1][1] and "begins with '['" in got[2][1]
+    assert "second @owner" in got[3][1] and "of [allow]" in got[4][1] and "of []" in got[5][1]
+
+
+def test_a_well_formed_file_has_no_problems(corpus):
+    for n in ("roles.as-written", "roles+github.as-written", "github-env.crlf"):
+        assert Document.parse(_text(corpus[n])).problems() == [], n

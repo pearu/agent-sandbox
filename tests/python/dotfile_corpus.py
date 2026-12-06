@@ -7,11 +7,15 @@ names, with a fixed seed, so that a run of the tests sees the same files and a f
 is reproduced by its name, BASE.MUTATION. The harness's temporary root in a file (the
 project's path, the conda base's) is written /H."""
 
+import os
 import pathlib
 import random
 import re
+import subprocess
 
-from init_harness import Harness
+from init_harness import ENGINE, Harness
+
+from agent_sandbox.core import ENC, ERRS
 
 SEED = 67
 
@@ -134,3 +138,42 @@ def corpus(tmp: pathlib.Path) -> dict[str, bytes]:
     """Every file, by its name BASE.MUTATION."""
     rng = random.Random(SEED)
     return {"%s.%s" % (name, m): v for name, b in bases(tmp).items() for m, v in mutations(b, rng).items()}
+
+
+# bash's own parser, sourced from the tree's engine: _as_dotfile_parse with its
+# _as_dotfile_line replaced by a recorder of each item line (SECTION, GLOB, LINE), and
+# the role lines it files apart (_df_role_lines) after; one bash for every file, each
+# file's records ended by a line of its own
+_BASH = r'''
+source "$1"; shift
+_as_dotfile_line() { printf 'L\t%s\t%s\t%s\0' "$1" "$2" "$3"; }
+each() {
+  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_env_set_by=() _df_env_refuse=() _df_channel_lines=() _df_preset_lines=() _df_net_host_port=() _df_net_agent_port=()
+  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_profile_pairs=() _df_profile_vals=() _df_deny=() _df_role_lines=()
+  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
+  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_hosts_seen="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
+  local -a _df_gpu_devices=() _df_remote=()
+  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role="" x
+  _as_dotfile_parse "$1" 2>/dev/null
+  for x in "${_df_role_lines[@]}"; do printf 'R\t%s\0' "$x"; done
+}
+for f; do each "$f"; printf 'E\0'; done
+'''
+
+
+def bash_items(paths, locale="C"):
+    """Per file of PATHS, bash's (SECTION, LINE) of each item line, SECTION `name:glob`,
+    the engine's parser run under LC_ALL=LOCALE."""
+    p = subprocess.run(["bash", "-c", _BASH, "bash", ENGINE, *paths], capture_output=True, check=True,
+                       env={"LC_ALL": locale, "PATH": os.environ.get("PATH", "/usr/bin:/bin")})
+    out, cur = [], []
+    for rec in p.stdout.decode(ENC, ERRS).split("\0")[:-1]:
+        f = rec.split("\t", 3)
+        if f[0] == "E":
+            out.append(cur)
+            cur = []
+        elif f[0] == "L":
+            cur.append((f[1] + ("" if f[2] == "*" else ":" + f[2]), f[3]))
+        else:  # R GLOB SECTION LINE
+            cur.append((f[2] + ":" + f[1], f[3]))
+    return out
