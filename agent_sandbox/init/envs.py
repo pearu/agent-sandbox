@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import pathlib
 import re
+import types
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
@@ -30,45 +33,56 @@ _SECTION_NAME = re.compile(r"\[([^]]*)\]")
 _PREFIX_VALUE = re.compile(r"prefix ?= ?([^%s]+)" % T.SPACE)
 
 
-@dataclasses.dataclass(eq=False)
-class Environment:
-    """The environment this --init writes into the file, as the phases find it, in go()'s
-    order: each group set by the function named, and read by the ones after it."""
+@dataclasses.dataclass(frozen=True)
+class Conda:
+    """The conda base that applies, as the engine's `conda` query answers it
+    (_as_conda_mode, _as_conda_root, _as_micromamba_bin, _as_sandbox_env_prefix): the mode
+    (host or sandbox), what said so, the host's base; agent-sandbox's conda root, its
+    micromamba's directory, and the name's prefix under the root."""
 
-    # given: the name (None: no environment), the prefix the file has ("": none), and
-    # whether it is another project's -- the flags', or the file's (from_file)
-    env: str | None
-    envfile: str
+    mode: str
+    mode_src: str
+    hbase: str
+    croot: str
+    mmbin: str
+    sbprefix: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Given:
+    """The environment as given (_env_given, envs.given): its NAME, --env's or
+    --shared-env's NAME or PATH, or the file's; whether it is another project's (SHARED);
+    the prefix the file has when the run took it from there (FILE_PREFIX; "": the flags
+    gave it); the conda base given for it (BASE: host or sandbox, "": none), what gave it
+    (BASE_SAID), and what the engine's queries take for it (QUERY_ENV, read-only)."""
+
+    name: str
     shared: bool
-    # the conda base given (conda_base_flag): host or sandbox ("": none), what gave it, and
-    # the variables the engine's queries take for it
-    cbx: str = ""
-    cbsay: str = ""
-    query_env: dict[str, str] = dataclasses.field(default_factory=dict)
-    # each clone's environment directory (env_dirs): the renderer's, the instances
-    # --env-dir renames, and the file's text with their lines renamed (None: none)
-    dirs: EnvDirs = dataclasses.field(default_factory=EnvDirs)
-    edren: list[str] = dataclasses.field(default_factory=list)
-    edrentext: str | None = None
-    # the conda base that applies (conda): the mode, what said so, the host's base;
-    # agent-sandbox's conda root, its micromamba's directory, the name's prefix under it
-    mode: str = ""
-    mode_src: str = ""
-    hbase: str = ""
-    croot: str = ""
-    mmbin: str = ""
-    sbprefix: str = ""
-    # the base recorded beside the prefix (record_base; "": none); the prefix (prefix;
-    # None: no environment) and its editable installs' sources outside the project
-    cbrec: str = ""
-    envpath: str | None = None
-    editable: list[str] = dataclasses.field(default_factory=list)
+    file_prefix: str
+    base: str
+    base_said: str
+    query_env: Mapping[str, str]
 
 
-def from_file(run: Run, text: str) -> None:
+@dataclasses.dataclass(frozen=True)
+class Resolved:
+    """The environment resolved (_env_resolved, envs.resolve), whole: as GIVEN; the conda
+    base that applies (CONDA); the base recorded beside its prefix (RECORDED_BASE, T57;
+    "": none recorded); its PREFIX, for {envpath} -- None where the template names no
+    {envpath}: a "none", not a "not yet"; and its EDITABLE installs' sources outside the
+    project ({editable}, #268)."""
+
+    given: Given
+    conda: Conda
+    recorded_base: str
+    prefix: str | None
+    editable: tuple[str, ...]
+
+
+def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: str, text: str) -> list[tuple[str, str, bool]]:
     """A re-run with neither --env nor --shared-env takes the environment, and its kind,
     from what the file declares in this model's lines (#427): the file is the policy the
-    user approved, its TEXT as read (Run._read). Read from the lines in the model's regions (every `# ---- written by` /
+    user approved, its TEXT as read (Run._read). [(NAME, PREFIX, SHARED)], or none. Read from the lines in the model's regions (every `# ---- written by` /
     `added by asb --init MODEL ----` one, by basename), active ones only, as the parser
     reads them:
       - the prefix: the absolute `prefix = ...` of their [conda] sections; none is no
@@ -79,7 +93,7 @@ def from_file(run: Run, text: str) -> None:
       - the name: the value a line written with {env} has, when it names the prefix as
         --env would; else the prefix's basename when that names it; else the prefix.
     Two prefixes, both kinds, or no telling the kind: said, and 2 -- nothing is written."""
-    e, mb = run.environment, T.basename(run.model)
+    mb = T.basename(model)
     tilde: list[str]
     pfx: dict[str, list[str]]
     sec, tilde, pfx = "", [], {}
@@ -117,13 +131,13 @@ def from_file(run: Run, text: str) -> None:
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines spell the environment's prefix with '~', and --init writes and compares a prefix as the absolute path; nothing was written -- spell it as the absolute path, then run --init again:" % mb,
                       body=T.indented(tilde))
     if not pfx:
-        return
+        return []
     if len(pfx) > 1:
         found = sorted((x for v in pfx.values() for x in v), key=lambda x: int(x.split(" ", 2)[1][:-1]))
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines name %d environments, and --init cannot tell which is this project's; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's):" % (mb, len(pfx)),
                       body=T.indented(found))
     (p,) = pfx
-    traw = core.read_lines(run.tpl_path)
+    traw = core.read_lines(tpl_path)
     shared = _is_shared(traw, lines, p, mb)
     # the name --env was given: as a line written with {env} has it, when that names it;
     # else the prefix's basename, when that does; else the prefix
@@ -134,22 +148,22 @@ def from_file(run: Run, text: str) -> None:
             r = _pattern(line, p)
             cands += [m.group(1) for m in map(r.fullmatch, lall) if m]
     cands.append(T.basename(p))
-    env = _env_name(run, p, cands)
-    e.env, e.envfile, e.shared = env, p, shared
+    env = _env_name(engine, proj, p, cands)
     core.msg("--init: the environment from .agent-sandbox's model '%s' lines: %s %s%s" % (
         mb, "--shared-env" if shared else "--env", env, "" if env == p else " (%s)" % p))
+    return [(env, p, shared)]
 
 
-def _env_name(run: Run, p: str, cands: list[str]) -> str:
+def _env_name(engine: core.Engine, proj: pathlib.Path, p: str, cands: list[str]) -> str:
     """The first of CANDS that --env would resolve to the prefix P, else P: a path by its
     real path; a name under the host's conda base or agent-sandbox's conda root, each
     name's prefix asked of the engine once for all."""
     names = [c for c in cands if "/" not in c]
-    st, f = run.engine.ask("conda-names", str(run.proj), *names)
+    st, f = engine.ask("conda-names", str(proj), *names)
     hb, under = ("", {}) if st != 0 or not f else (f[0], dict(zip(names, f[1:])))
     for c in cands:
         if "/" in c:
-            if T.realpath_s(str(run.proj), c) == p:
+            if T.realpath_s(str(proj), c) == p:
                 return c
         elif (hb and hb + "/envs/" + c == p) or under.get(c) == p:
             return c
@@ -209,28 +223,34 @@ def _pattern(line: str, p: str) -> re.Pattern[str]:
     return re.compile("".join(out), re.S)
 
 
-def conda_base_flag(run: Run) -> None:
-    """--conda-base X (T57): the base this --init resolves the environment under, as
-    AGENT_SANDBOX_CONDA_BASE makes it: the environment's cbx (the base given) and cbsay
-    (what gave it)."""
-    h, env, e = run.h, run.environ, run.environment
-    e.cbx, e.cbsay = "", ""
+def given(run: Run, dftext: str | None) -> Given | None:
+    """The environment as given (_env_given): --env or --shared-env, or with neither the
+    file's own (#427, _from_file, from DFTEXT, the file as read; None: no file); and the
+    conda base given for it (T57): --conda-base X, as AGENT_SANDBOX_CONDA_BASE makes it, or
+    that variable itself. None: no environment, and --conda-base with none is refused. (A
+    default for a first run with no environment given is this function's to make: T77.)"""
+    h, environ = run.h, run.environ
+    found = [(h.env, "", h.shared)] if h.env else [] if dftext is None else _from_file(run.engine, run.proj, run.model, run.tpl_path, dftext)
+    base, said, query = "", "", {}
     if h.cbase_set:
         if h.cbase not in ("host", "sandbox"):
             raise Refused(2, "--init: --conda-base '%s': the base is host or sandbox" % h.cbase)
-        if not e.env:
+        if not found:
             raise Refused(2, "--init: --conda-base %s: no environment for it to apply to -- give one with --env NAME or --shared-env NAME; nothing was written" % h.cbase)
-        have = env.get("AGENT_SANDBOX_CONDA_BASE", "")
+        have = environ.get("AGENT_SANDBOX_CONDA_BASE", "")
         if have and have != h.cbase:
             raise Refused(2, "--init: --conda-base %s and AGENT_SANDBOX_CONDA_BASE=%s name two conda bases for one environment; nothing was written -- unset the variable, or give both the same base" % (h.cbase, have))
-        e.cbx, e.cbsay = h.cbase, "--conda-base " + h.cbase
-        e.query_env["AGENT_SANDBOX_CONDA_BASE"] = h.cbase
-    elif e.env and env.get("AGENT_SANDBOX_CONDA_BASE", "") in ("host", "sandbox"):
-        e.cbx = env["AGENT_SANDBOX_CONDA_BASE"]
-        e.cbsay = "AGENT_SANDBOX_CONDA_BASE=" + e.cbx
+        base, said, query = h.cbase, "--conda-base " + h.cbase, {"AGENT_SANDBOX_CONDA_BASE": h.cbase}
+    elif found and environ.get("AGENT_SANDBOX_CONDA_BASE", "") in ("host", "sandbox"):
+        base = environ["AGENT_SANDBOX_CONDA_BASE"]
+        said = "AGENT_SANDBOX_CONDA_BASE=" + base
+    if not found:
+        return None
+    ((name, file_prefix, shared),) = found
+    return Given(name, shared, file_prefix, base, said, types.MappingProxyType(query))
 
 
-def env_dirs(run: Run, text: str) -> None:
+def env_dirs(run: Run, text: str, shared: bool) -> EnvDirs:
     """{envdir} (#389): the environment's directory in each clone, per instance. A line the
     template names {envdir} in as `KEY = VALUE{envdir}`, in a numbered role's section with
     {n} in VALUE, records it for that instance in the file: the first active one, else the
@@ -239,11 +259,13 @@ def env_dirs(run: Run, text: str) -> None:
     them share, or ENVDIR when they differ. --env-dir DIR renames an instance's lines
     (commented out or not, and the template's comments naming it) where no environment is
     built at any name its lines have; one built there refuses the run: --init never moves
-    an environment. TEXT: the file as read (Run._read; "" for none)."""
-    h, e = run.h, run.environment
-    r = e.dirs
+    an environment. TEXT: the file as read (Run._read; "" for none); SHARED: the
+    environment given is another project's. The clones' directories are the template's and
+    the file's, with an environment or without one."""
+    h = run.h
+    r = EnvDirs()
     if h.envdir_set:
-        _refuse_env_dir(h.envdir, e.shared)
+        _refuse_env_dir(h.envdir, shared)
     res, cres = _env_dir_lines(run.tpl.text)
     r.roles.update(role for _, role in res)
     if h.envdir_set and not res:
@@ -273,7 +295,6 @@ def env_dirs(run: Run, text: str) -> None:
         envdir = edn[min(edn, key=number)]
     else:
         envdir = ".env"
-    e.edren = []
     for en in T.bash_order(list(edn)):
         r.of[en] = edn[en]
         if not h.envdir_set or edn[en] == envdir:
@@ -287,20 +308,11 @@ def env_dirs(run: Run, text: str) -> None:
             if _built(in_project(run.proj, q)):
                 raise Refused(2, "--init: --env-dir %s: %s's environment is built at %s, a name .agent-sandbox has for it, and --init never moves an environment -- run it without --env-dir (each clone keeps its name), or move that environment and its lines yourself first" % (envdir, en, q))
         r.of[en] = envdir
-        e.edren.append(en)
+        r.renamed.append(en)
     r.envdir = envdir
     r.common = "ENVDIR" if any(v != envdir for v in r.of.values()) else envdir
-    # the file's text with the renamed instances' lines rewritten, written with the rest
-    e.edrentext = None
-    if e.edren:
-        def renamed(line: str) -> str:
-            for pats in (res, cres):
-                m, role = _first(pats, line)
-                if m and "%s-%s" % (role, m.group(4)) in e.edren:
-                    return m.group(1) + envdir + m.group(6)
-            return line
-        out = "\n".join(map(renamed, core.lines(edtext)))
-        e.edrentext = out + "\n" if edtext.endswith("\n") else out
+    r.pats = (tuple(res), tuple(cres))
+    return r
 
 
 def _refuse_env_dir(envdir: str, shared: bool) -> None:
@@ -359,21 +371,18 @@ def _built(path: StrPath | None) -> bool:
     return os.path.isdir(f"{path or ''}/conda-meta")
 
 
-def conda_base(run: Run, dflines: list[str]) -> tuple[str, list[str]]:
+def conda_base(run: Run, g: Given, dflines: list[str]) -> tuple[str, list[str]]:
     """The base that applies to a bare name (#432): the one the model's roles launch with,
     the file's [conda] base included, asked of the engine (_as_init_conda_base, with net's
     parse): each role this --init writes a [conda...] section for, one instance of a
     numbered or globbed one, and every instance the file has a section of (but one a
     given count removes). Two bases for them refuse a bare name; a path, or the file's
     own environment, takes the base silently. (BASE, INSTANCES): the file's base for them
-    ("": none), and those instances. DFLINES: the lines of the file as read (Run._read),
-    which exists; the engine's query reads it itself."""
-    e = run.environment
-    if not e.env:
-        return "", []
+    ("": none), and those instances. G: the environment given; DFLINES: the lines of the
+    file as read (Run._read), which exists; the engine's query reads it itself."""
     call = _conda_instances(run.tpl, dflines)
-    quiet = "/" in e.env or bool(e.envfile)
-    st, f = run.engine.ask("conda-base", "1" if e.shared else "0", str(run.df), run.model, e.env, *call, quiet=quiet)
+    quiet = "/" in g.name or bool(g.file_prefix)
+    st, f = run.engine.ask("conda-base", "1" if g.shared else "0", str(run.df), run.model, g.name, *call, quiet=quiet)
     if st and not quiet:
         raise Refused(st)
     return (f[0] if f else ""), call
@@ -410,86 +419,87 @@ def _conda_instances(tpl: Template, dflines: list[str]) -> list[str]:
     return call
 
 
-def conda(run: Run, icb_base: str) -> None:
-    """The conda base that applies (_as_conda_mode, given ICB_BASE, the file's base for
-    these roles), asked of the engine, which says its own warnings: the mode, what said
-    so, the host's base; agent-sandbox's conda root, its micromamba's directory, and the
-    name's prefix under the root."""
-    e = run.environment
-    name = e.env if e.env and "/" not in e.env else ""
-    st, f = run.engine.ask("conda", icb_base, name, str(run.proj), env=e.query_env)
+def conda(engine: core.Engine, proj: pathlib.Path, g: Given, icb_base: str) -> Conda:
+    """The conda base that applies to the environment G (_as_conda_mode, given ICB_BASE,
+    the file's base for these roles) in the project PROJ, asked of the ENGINE, which says
+    its own warnings."""
+    name = g.name if "/" not in g.name else ""
+    st, f = engine.ask("conda", icb_base, name, str(proj), env=g.query_env)
     if st != 0 or len(f) < 6:
         raise Refused(1)
-    e.mode, e.mode_src, e.hbase, e.croot, e.mmbin, e.sbprefix = f[:6]
+    return Conda(*f[:6])
 
 
-def record_base(run: Run, call: list[str], dflines: list[str]) -> None:
+def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, call: list[str], dflines: list[str]) -> str:
     """The base recorded (T57): whenever this --init resolves a bare name, or is given a
     base, `base = X` goes beside the environment's prefix in each of the model's [conda...]
     sections that has one. Given a base, a base line of the file's for one of the model's
     roles (its instances CALL) with the other one refuses the run: --init never changes a
-    base line. DFLINES: the lines of the file as read (Run._read; none: no file)."""
-    e = run.environment
-    e.cbrec = ""
-    if not e.env or not (e.cbx or ("/" not in e.env and not e.envfile)):
-        return
-    c = False
-    for x in run.tpl.text.split("\n"):
+    base line. G: the environment given, C: the conda base that applies, TPL_TEXT: the
+    template's, DFLINES: the lines of the file as read (Run._read; none: no file). The
+    base recorded, "" for none."""
+    rec = ""
+    if not (g.base or ("/" not in g.name and not g.file_prefix)):
+        return rec
+    inconda = False
+    for x in tpl_text.split("\n"):
         if x.startswith("["):
-            c = x.startswith(("[conda]", "[conda:"))
-        if c and syntax.ENVPATH_PREFIX.match(x):
-            e.cbrec = e.mode
+            inconda = x.startswith(("[conda]", "[conda:"))
+        if inconda and syntax.ENVPATH_PREFIX.match(x):
+            rec = c.mode
             break
-    if not (e.cbx and e.cbrec):
-        return
-    other = [d for g, (v, d) in syntax.section_lines(dflines, "base") if v != e.cbrec and any(T.fnmatch(r, g) for r in call)]
+    if not (g.base and rec):
+        return rec
+    other = [d for gl, (v, d) in syntax.section_lines(dflines, "base") if v != rec and any(T.fnmatch(r, gl) for r in call)]
     if other:
         raise Refused(2, "--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
-            e.cbsay, T.basename(run.model), run.invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
+            g.base_said, T.basename(model), invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
+    return rec
 
 
-def prefix(run: Run) -> None:
-    """The environment's prefix, for {envpath}: a path as given; a name under the conda
-    base that applies (the host's base, <base>/envs/NAME, or agent-sandbox's conda root, in
-    this project's own directory there); the file's own (#427) as the file has it. Refused:
-    a shared name under the root (it cannot say whose), a prefix under the other base than
-    the one recorded, one too long for conda, and an environment that is not there (but a
-    setup role's, made empty below)."""
-    e = run.environment
-    env = e.env
-    e.envpath, base = None, "/"
-    if env and "{envpath}" in run.tpl.text:
+def resolve(run: Run, g: Given, c: Conda, recorded: str) -> Resolved:
+    """The environment G resolved, under the conda base C, its base RECORDED beside the
+    prefix: its prefix, for {envpath} -- a path as given; a name under the conda base that
+    applies (the host's base, <base>/envs/NAME, or agent-sandbox's conda root, in this
+    project's own directory there); the file's own (#427) as the file has it -- and its
+    editable installs' sources. Refused: a shared name under the root (it cannot say
+    whose), a prefix under the other base than the one recorded, one too long for conda,
+    and an environment that is not there (but a setup role's, made empty below)."""
+    env, envpath, base = g.name, None, "/"
+    if "{envpath}" in run.tpl.text:
         if "/" in env:
-            e.envpath = T.realpath_s(str(run.proj), env)
+            p = T.realpath_s(str(run.proj), env)
         else:
-            base, e.envpath = e.hbase, e.hbase + "/envs/" + env
-            if e.mode == "sandbox":
-                base, e.envpath = e.croot, e.sbprefix
-                if e.shared and not e.envfile:
+            base, p = c.hbase, c.hbase + "/envs/" + env
+            if c.mode == "sandbox":
+                base, p = c.croot, c.sbprefix
+                if g.shared and not g.file_prefix:
                     raise Refused(1, "--init: --shared-env %s: under agent-sandbox's conda root each project's environments are its own, %s/envs/<project>-<hash>/<name> (%s is this project's %s), so a name cannot say whose: give the other project's environment by its path, --shared-env %s/envs/<project>-<hash>/%s" % (
-                        env, run.tilde(base), run.tilde(e.envpath), env, run.tilde(base), env))
-        if e.envfile:
-            e.envpath, base = e.envfile, "/"
-        if e.cbrec:
+                        env, run.tilde(base), run.tilde(p), env, run.tilde(base), env))
+        if g.file_prefix:
+            p, base = g.file_prefix, "/"
+        if recorded:
             cbo = ""
-            if e.cbrec == "host" and e.croot and e.envpath.startswith(e.croot + "/envs/"):
-                cbo = "agent-sandbox's conda root, %s/envs/, where the sandbox base keeps its environments" % run.tilde(e.croot)
-            elif e.cbrec == "sandbox" and e.hbase and e.envpath.startswith(e.hbase + "/envs/"):
-                cbo = "the host's conda base, %s/envs/" % run.tilde(e.hbase)
+            if recorded == "host" and c.croot and p.startswith(c.croot + "/envs/"):
+                cbo = "agent-sandbox's conda root, %s/envs/, where the sandbox base keeps its environments" % run.tilde(c.croot)
+            elif recorded == "sandbox" and c.hbase and p.startswith(c.hbase + "/envs/"):
+                cbo = "the host's conda base, %s/envs/" % run.tilde(c.hbase)
             if cbo:
-                other = "sandbox" if e.cbrec == "host" else "host"
+                other = "sandbox" if recorded == "host" else "host"
                 raise Refused(2, "--init: %s: the environment's prefix, %s, is under %s -- not an environment of the %s base, which every role would launch under; nothing was written -- run --init with --conda-base %s, or give an environment of the %s base" % (
-                    e.cbsay or "conda base " + e.cbrec, run.tilde(e.envpath), cbo, e.cbrec, other, e.cbrec))
-        if run.engine.ask("prefix", e.envpath, "--init: --env " + env)[0] != 0:
+                    g.base_said or "conda base " + recorded, run.tilde(p), cbo, recorded, other, recorded))
+        if run.engine.ask("prefix", p, "--init: --env " + env)[0] != 0:
             raise Refused(1)
-        built = _built(e.envpath)
-        if e.shared and not built:
-            raise Refused(1, "--init: --shared-env %s: no conda environment at %s -- an environment another project owns is built there, by that project, not here" % (env, e.envpath))
+        built = _built(p)
+        if g.shared and not built:
+            raise Refused(1, "--init: --shared-env %s: no conda environment at %s -- an environment another project owns is built there, by that project, not here" % (env, p))
         if not built and (not run.tpl.setup or not base):
-            raise Refused(1, "--init: --env %s: no conda environment at %s" % (env, e.envpath))
+            raise Refused(1, "--init: --env %s: no conda environment at %s" % (env, p))
+        envpath = p
     # {editable} (#268): the sources of its editable installs outside this project
-    e.editable = []
-    if _built(e.envpath):
+    editable: tuple[str, ...] = ()
+    if _built(envpath):
         proj = str(run.proj)
-        _, sources = run.engine.ask("editable", e.envpath or "")  # none: "", as the engine was asked
-        e.editable = [s for s in sources if s and s != proj and not s.startswith((os.path.join(proj, ""), (e.envpath or "") + "/"))]
+        _, sources = run.engine.ask("editable", envpath or "")  # none: "", as the engine was asked
+        editable = tuple(s for s in sources if s and s != proj and not s.startswith((os.path.join(proj, ""), (envpath or "") + "/")))
+    return Resolved(g, c, recorded, envpath, editable)

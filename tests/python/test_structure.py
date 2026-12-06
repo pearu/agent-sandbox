@@ -322,7 +322,7 @@ SENTINELS = {
     ("agent_sandbox/init/__init__.py", "_models"): "couldn't: '' for a models' directory that cannot be listed",
     ("agent_sandbox/init/checks.py", "_change"): "none: no change to refuse",
     ("agent_sandbox/init/envs.py", "_first"): "none: no pattern matches",
-    ("agent_sandbox/init/envs.py", "conda_base"): "none: ('', []) for no environment or no file",
+    ("agent_sandbox/init/envs.py", "given"): "none: no environment, the stage's absence (T76: run.given)",
     ("agent_sandbox/init/purpose.py", "recorded"): "none: '' for no record",
     ("agent_sandbox/init/purpose.py", "sums_lines"): "couldn't: None for init.sums that cannot be read",
     ("agent_sandbox/init/render.py", "line2"): "none: '' for a line rendered to nothing",
@@ -380,8 +380,8 @@ def test_the_functions_that_return_a_sentinel_stay_at_their_ceiling():
 # A function or method of init/ with a parameter named `run`; and every `self.run`
 # (an attribute `run` of the name `self`), read or written.
 
-RUN_TAKERS = 36  # 3bb2625
-SELF_RUN = 28  # 3bb2625
+RUN_TAKERS = 32  # 3bb2625: 36; T76 part 2: the environment's stages, envs.conda and record_base taking explicit inputs
+SELF_RUN = 27  # 3bb2625: 28; T76 part 2: Completion holds the environment
 
 
 def test_the_functions_taking_run_and_the_uses_of_self_run_stay_at_their_ceilings():

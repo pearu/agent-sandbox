@@ -82,7 +82,8 @@ def next_steps(run: Run, nmiss: int, left: Left) -> None:
     out.append("    (hosts to [allow], paths a role reads as read-only lines in its own [connect:...] section;\n")
     out.append("    what a role does in this project in .asb/roles/<role>.addendum.md, not in its purpose file,\n")
     out.append("    which --init keeps the model's)\n")
-    if not run.environment.env:
+    e = run.env
+    if e is None:
         out.append("  - no --env: the environment's lines (the [conda] sections, the lines naming ENVPATH) are\n")
         out.append("    commented out; %s --init %s --env NAME, run again, completes them with NAME's prefix\n" % (inv, model))
         out.append("    and changes nothing else\n")
@@ -99,11 +100,11 @@ def next_steps(run: Run, nmiss: int, left: Left) -> None:
             out.append("  - %s --trust            the review, then the approval\n" % inv)
     elif run.writer.wrote:
         out.append("  - %s --trust            the review, then the approval\n" % inv)
-    if left.nbuilt:
+    if left.nbuilt and e is not None:  # an environment not built yet: one is given
         nbl = ", ".join(left.nbuilt)
         one = len(left.nbuilt) == 1
         out.append("  - the environment %s is not built yet, so %s %s none: %s --role %s claude builds it,\n" % (
-            run.environment.env, nbl, "has" if one else "have", inv, run.tpl.setup))
+            e.given.name, nbl, "has" if one else "have", inv, run.tpl.setup))
         out.append("    then %s --init %s again (no flags needed: the file has them) clones it for %s\n" % (inv, model, "it" if one else "each"))
     if run.plan.insts:
         out.append("  - %s --check --role NAME  what a role has (%s)\n" % (inv, " ".join(x[0] for x in run.plan.insts)))

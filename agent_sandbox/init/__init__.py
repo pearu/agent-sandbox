@@ -32,7 +32,7 @@ from ..core.document import Document
 from ..core.external import git
 from . import checks, envs, plan, purpose, report, rerun, writes
 from .handover import Handover
-from .render import Renderer
+from .render import EnvDirs, Renderer
 from .template import Template
 from .writer import Writer
 
@@ -65,9 +65,14 @@ class Run:
     # every phase before the writes reads of it; and its document (T68), for A.3
     dftext: str | None
     doc: Document
-    # the environment (envs: given here, then each phase's part), and the renderer made
-    # once it is resolved (_env_resolved)
-    environment: envs.Environment
+    # the environment (envs), in stages: as given (_env_given), then resolved
+    # (_env_resolved), which carries the given one -- None: no environment; nothing reads
+    # `given` after _env_resolved. The clones' environment directories (_template), the
+    # template's and the file's, with an environment or without one. The renderer, made
+    # once the environment is resolved
+    given: envs.Given | None
+    env: envs.Resolved | None
+    dirs: EnvDirs
     render: Renderer
     # the plan (_plan_changes): the file as an earlier --init left it (rerun), the
     # completion of its environment's lines, the plan of changes, the sections removed
@@ -86,7 +91,6 @@ class Run:
         self.home = environ.get("HOME", "")
         self.engine = core.Engine(h.engine, h.invoked, environ)
         self.writer = Writer(self.proj, environ)
-        self.environment = envs.Environment(h.env or None, "", h.shared)  # None: no environment
         self.decls = []
 
     # derived: from the hand-over, the project and the model's directory
@@ -167,15 +171,14 @@ class Run:
 
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked."""
-        if not self.environment.env and self.dftext is not None:
-            envs.from_file(self, self.dftext)
-        envs.conda_base_flag(self)
+        self.given = envs.given(self, self.dftext)
 
     def _template(self) -> None:
         """The template, read and checked against the project, and each clone's
         environment directory."""
         h, proj = self.h, str(self.proj)
-        self.tpl = tpl = Template(h.model, self.tpl_path, self.environment.shared)
+        shared = self.given is not None and self.given.shared
+        self.tpl = tpl = Template(h.model, self.tpl_path, shared)
         # A model that clones the project needs it to be a git repository, at its top; one
         # that does not runs in any directory, a repository's subdirectory included.
         top = git.toplevel(proj, self.environ)
@@ -183,20 +186,23 @@ class Run:
             if top:
                 raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))
             raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is not in one." % (h.model, proj))
-        envs.env_dirs(self, self.dftext or "")
+        self.dirs = envs.env_dirs(self, self.dftext or "", shared)
         tpl.parse()
         tpl.counts(h.counts)
 
     def _env_resolved(self) -> None:
         """The environment resolved: its conda base and its prefix; then the renderer,
         which has it."""
-        e = self.environment
-        icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, core.lines(self.dftext))
-        if e.env:
-            envs.conda(self, icb_base)
-        envs.record_base(self, call, core.lines(self.dftext or ""))
-        envs.prefix(self)
-        self.render = Renderer(T.basename(str(self.proj)), self.home, e.env, e.envpath, e.cbrec, e.editable, e.dirs)
+        g, name = self.given, T.basename(str(self.proj))
+        if g is None:
+            self.env = None
+            self.render = Renderer(name, self.home, None, None, "", [], self.dirs)
+            return
+        icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, g, core.lines(self.dftext))
+        c = envs.conda(self.engine, self.proj, g, icb_base)
+        recorded = envs.record_base(self.tpl.text, self.model, self.invoked, g, c, call, core.lines(self.dftext or ""))
+        self.env = e = envs.resolve(self, g, c, recorded)
+        self.render = Renderer(name, self.home, g.name, e.prefix, recorded, list(e.editable), self.dirs)
 
     def _plan_changes(self) -> None:
         """The plan of changes: what this --init writes into the dot-file and beside it."""

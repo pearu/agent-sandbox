@@ -114,7 +114,8 @@ def paths(run: Run, dftext: str | None) -> None:
         tpath, gdir, _ = syntax.clone_words(words)
         sp += [("d", tpath), ("f", tpath.rstrip("/") + "/.git"), ("d", gdir)]
     # an environment prefix in a clone, only when this --init would make one there
-    if run.environment.env and not run.environment.shared:
+    e = run.env
+    if e is not None and not e.given.shared:
         sp += [("d", p) for _, p in plan.prefixes]
         # a clone has what the project tracks: a file there named as a clone's
         # environment directory is the project's, not the environment's
@@ -126,8 +127,8 @@ def paths(run: Run, dftext: str | None) -> None:
                 alts = ("_env", ".env-asb", "_conda-env", "_env2", "_env3")
                 alt = next((a for a in alts if not _tracked(run, a)), alts[-1])
                 raise Refused(2, "--init: the project tracks %s, where --init makes %s's environment (%s): run --init again with --env-dir OTHER, a name the project does not track (e.g. --env-dir %s); nothing was written" % (sk, inst, p, alt))
-    if run.environment.envpath and run.environment.envpath.startswith(str(proj / ".asb") + "/") and not os.path.isdir(run.environment.envpath + "/conda-meta"):
-        sp.append(("d", str(pathlib.PurePath(run.environment.envpath).relative_to(proj))))
+    if e is not None and e.prefix and e.prefix.startswith(str(proj / ".asb") + "/") and not os.path.isdir(e.prefix + "/conda-meta"):
+        sp.append(("d", str(pathlib.PurePath(e.prefix).relative_to(proj))))
     sp += [("f", f) for _, f in plan.inboxes]
     if os.path.isfile(run.mroot / "coord/COORDINATION.md") or os.path.lexists(run.proj / ".asb/coord/COORDINATION.md"):
         sp.append(("f", ".asb/coord/COORDINATION.md"))

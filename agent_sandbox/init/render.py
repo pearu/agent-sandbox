@@ -13,14 +13,33 @@ from ..core import syntax, text as T
 
 @dataclasses.dataclass
 class EnvDirs:
-    """Each instance's environment directory (#389, envs.env_dirs): an instance's own
-    (OF), that of a new instance of one of ROLES, and the one every other text names
-    (COMMON: ENVDIR when they differ)."""
+    """Each clone's environment directory (#389, envs.env_dirs), the template's and the
+    file's, with an environment or without one: an instance's own (OF), that of a new
+    instance of one of ROLES, and the one every other text names (COMMON: ENVDIR when they
+    differ); the instances --env-dir renames to ENVDIR (RENAMED), and the patterns of the
+    file's lines that name one (PATS: the keys', then the comments', each with its role)."""
 
     envdir: str = ".env"
     common: str = ".env"
     of: dict[str, str] = dataclasses.field(default_factory=dict)
     roles: set[str] = dataclasses.field(default_factory=set)
+    renamed: list[str] = dataclasses.field(default_factory=list)
+    pats: tuple[tuple[tuple[re.Pattern[str], str], ...], ...] = ()
+
+    def rename(self, text: str) -> str:
+        """TEXT, the file's, with the renamed instances' lines naming their environment
+        directory rewritten to ENVDIR, every other byte as it was (TEXT itself when none is
+        renamed)."""
+        def one(line: str) -> str:
+            for pats in self.pats:
+                hit = next(((m, role) for pat, role in pats if (m := pat.fullmatch(line))), None)
+                if hit and "%s-%s" % (hit[1], hit[0].group(4)) in self.renamed:
+                    return hit[0].group(1) + self.envdir + hit[0].group(6)
+            return line
+        if not self.renamed:
+            return text
+        out = "\n".join(map(one, core.lines(text)))
+        return out + "\n" if text.endswith("\n") else out
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
