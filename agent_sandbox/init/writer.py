@@ -14,7 +14,9 @@ from ..core import Refused, files
 def in_project(proj: pathlib.Path, rel: str) -> pathlib.Path:
     """PROJ/REL, a path a model or the file names, kept in the project when REL is
     absolute, as the bash's "$proj/$rel" kept it (PROJ//ABS): `proj / rel` alone would be
-    REL itself. (A `..` in REL is prior state: the restructuring refuses it.)"""
+    REL itself. A model's own paths never reach it absolute or with a `..` (refused before
+    any write: plan.outputs, #522); an absolute one still comes from the file, or is a
+    numbered role's environment prefix outside a clone, which --init does not write."""
     return proj / rel.lstrip("/")
 
 

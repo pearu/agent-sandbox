@@ -277,6 +277,11 @@ def env_dirs(run: Run, text: str) -> None:
     for en in T.bash_order(list(edn)):
         r.of[en] = edn[en]
         if not h.envdir_set or edn[en] == envdir:
+            # a name the file gives, kept: held to --env-dir's rule, as the file's (2), before
+            # plan.outputs would call its `..` the model's (T76)
+            if edn[en] in (".", "..", ".git"):
+                raise Refused(2, "--init: .agent-sandbox gives %s's environment directory as '%s' (%s): a directory name, not '.', '..' or '.git'; nothing was written -- correct its lines, or run --init with --env-dir NAME, which renames them" % (
+                    en, edn[en], " ".join(T.collated(edall[en], unique=True))))
             continue
         for q in edall[en]:
             if _built(in_project(run.proj, q)):
