@@ -180,6 +180,19 @@ proved it on every `--init` of the unit suites. The tests that pinned the mechan
 `date` stub for a backup's stamp, a wrapper of `_as_dotfile_read`) are pytest tests of the
 same behaviour now, the clock injected and the read hooked (`tests/python/`).
 
+**The dot-file as a document** (`core/document.py`, `init`'s restructuring, T66 to T68):
+the project's `.agent-sandbox` read once as the launch's parser reads it, into sections,
+and written by one writer in one layout (a tab before a section's lines, an empty line
+before each header, the file's one kind of line end), which bash reads exactly as it
+read the file: a test runs the engine's parser on what it writes. **While bash reads the
+file (until Stages 4 and 5a), the layout stays within today's syntax.** Then the format is
+free, and today's reading becomes the reader of old files. **A named difference goes with
+bash's reader:** in a UTF-8 locale a launch's `[[:space:]]` takes U+3000, the ideographic
+space, as a blank, at a line's edge and inside a section's name, a key or a directive's
+name, where every blank goes; the document, and every Python reader, reads it as text
+(`　[conda]　` is a header to such a launch, an item to the document; `[con　da]` is
+`[conda]` to it, a section `con　da` to the document). The writer never adds one.
+
 **Two things the program keeps true.** The version has one source, `VERSION`: the
 engine's `--version`, the package's `__version__` and the installed copy's read the file
 beside them, and no code holds the release as a literal. `install.sh` installs from one
