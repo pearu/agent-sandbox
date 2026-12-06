@@ -18,6 +18,7 @@ a rule a bash module still owns is asked of the engine (core.Engine). go() is th
 
 from __future__ import annotations
 
+import errno
 import os
 import pathlib
 import re
@@ -26,7 +27,8 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, syntax, text as T
+from ..core import Refused, files, syntax, text as T
+from ..core.document import Document
 from ..core.external import git
 from . import checks, envs, plan, purpose, report, rerun, writes
 from .handover import Handover
@@ -59,6 +61,10 @@ class Run:
     # the model (_model, _template): its directory as given, and its template
     mdir: str
     tpl: Template
+    # the project's .agent-sandbox, read once (_model): its text (None: no file), what
+    # every phase before the writes reads of it; and its document (T68), for A.3
+    dftext: str | None
+    doc: Document
     # the environment (envs: given here, then each phase's part), and the renderer made
     # once it is resolved (_env_resolved)
     environment: envs.Environment
@@ -125,20 +131,44 @@ class Run:
     # The phases of the run, in go()'s order: each reads what the ones before it set.
 
     def _model(self) -> None:
-        """The model: which template, and a dot-file that is safe to write."""
+        """The model: which template, and the dot-file, read once and validated."""
         h = self.h
-        # A sandbox with the project read-write can make .agent-sandbox a link (to ~/.bashrc,
-        # say) where there was none: asb never writes the policy through one.
-        if os.path.islink(self.df):
-            raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
+        self._read()
         self.mdir = h.model if "/" in h.model else h.models_dir + "/" + h.model
         if not os.path.isfile(self.tpl_path):
             raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, self.tpl_path, _models(self)))
 
+    def _read(self) -> None:
+        """.agent-sandbox, read once (A.2a, #523 part 3): everything the phases before the
+        writes read of it is this text. A link, a file that is no regular file and one
+        that cannot be read are refused, nothing written; so is one with a control
+        character a launch and the review refuse (the engine's rule, asked of the text
+        read); the problems of a file edited by hand (Document.problems) are said, and the
+        run goes on: a launch reads the file the same way, and the review is the gate."""
+        try:
+            text = files.read_regular(self.df)
+        except FileNotFoundError:
+            self.dftext, self.doc = None, Document.new()
+            return
+        except files.NotRegular as e:
+            raise Refused(2, "--init: .agent-sandbox is not a regular file (it is %s): replace it with one, or remove it, and run --init again; nothing was written" % e.what)
+        except OSError as e:
+            # A sandbox with the project read-write can make .agent-sandbox a link (to
+            # ~/.bashrc, say) where there was none: asb never writes the policy through one.
+            if e.errno == errno.ELOOP:
+                raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
+            raise Refused(2, "--init: .agent-sandbox could not be read: %s; nothing was written" % (e.strerror or e))
+        st, _ = self.engine.ask("clean", stdin=text)
+        if st:
+            raise Refused(2)
+        self.dftext, self.doc = text, Document.parse(text)
+        for p in self.doc.problems():
+            core.msg("warning — .agent-sandbox, line %d: %s" % (p.line.number, p.what))
+
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked."""
-        if not self.environment.env:
-            envs.from_file(self)
+        if not self.environment.env and self.dftext is not None:
+            envs.from_file(self, self.dftext)
         envs.conda_base_flag(self)
 
     def _template(self) -> None:
@@ -153,7 +183,7 @@ class Run:
             if top:
                 raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))
             raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is not in one." % (h.model, proj))
-        envs.env_dirs(self)
+        envs.env_dirs(self, self.dftext or "")
         tpl.parse()
         tpl.counts(h.counts)
 
@@ -161,16 +191,16 @@ class Run:
         """The environment resolved: its conda base and its prefix; then the renderer,
         which has it."""
         e = self.environment
-        icb_base, call = envs.conda_base(self)
+        icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, core.lines(self.dftext))
         if e.env:
             envs.conda(self, icb_base)
-        envs.record_base(self, call)
+        envs.record_base(self, call, core.lines(self.dftext or ""))
         envs.prefix(self)
         self.render = Renderer(T.basename(str(self.proj)), self.home, e.env, e.envpath, e.cbrec, e.editable, e.dirs)
 
     def _plan_changes(self) -> None:
         """The plan of changes: what this --init writes into the dot-file and beside it."""
-        self.existing = rerun.read_file(self)
+        self.existing = rerun.read_file(self, self.dftext or "")
         self.completion = rerun.Completion(self)
         rerun.instances(self)
         mpats, scoped = plan.patterns(self.tpl)
@@ -184,7 +214,7 @@ class Run:
     def _checks(self) -> None:
         """The refusals that come before anything is written."""
         self.purpose = purpose.Purpose(self)
-        checks.paths(self)
+        checks.paths(self, self.dftext)
         checks.running(self)
 
     def _writes(self, clock: Clock) -> None:
@@ -211,11 +241,9 @@ def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = t
         return e.status
 
 
-# CHANGE PLANNED (the restructuring of init): .agent-sandbox read once, in Run._model, after
-# the link refusal -- opened O_NOFOLLOW | O_NONBLOCK, S_ISREG on the descriptor, a directory
-# or FIFO refused -- into run.dftext; from_file, conda_base, env_dirs, section_lines,
-# rerun.read_file, checks._decls and the report take that text, and their own reads,
-# isfile checks and None sentinels go.
+# CHANGE PLANNED (the restructuring of init, A.4): the reads at and after the writes --
+# Completion's and Drop's re-reads, the appended sections', the index's and the report's --
+# go with the one write, which refuses a file changed since Run._read.
 def go(run: Run, clock: Clock) -> None:
     """The run: its phases, in order."""
     run._model()

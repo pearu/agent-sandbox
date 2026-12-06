@@ -59,18 +59,11 @@ class Existing:
     rezero: list[str] = dataclasses.field(default_factory=list)
 
 
-def read_file(run: Run) -> Existing:
+def read_file(run: Run, text: str) -> Existing:
     """The file's lines, its headers (every one, commented out or not), its region of this
-    model, its suffixes and its marks, and whether one of them names this model."""
+    model, its suffixes and its marks, and whether one of them names this model; TEXT, the
+    file as read (Run._read; "" for none)."""
     ex = Existing()
-    if not os.path.isfile(run.df):
-        return ex
-    try:
-        text = core.read_text(run.df)
-    except OSError:
-        # the engine's `existing="$(_init_hdrs <"$df")"` failed: bash's own error (not
-        # said: ruling 6) and the end of the run, at 1
-        raise Refused(1)
     ex.dflines = lns = core.lines(text)
     ex.heads = syntax.headers(lns)
     region: list[str]

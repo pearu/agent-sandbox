@@ -1213,6 +1213,11 @@ _as_query() {
       ;;
     # end transitional
     # transitional: 4
+    clean)
+      # (TEXT on stdin) -- _as_dotfile_clean: TEXT, the .agent-sandbox --init read, has no
+      # control character a launch and the review refuse (#534); else said, naming it, 1
+      _as_dotfile_clean /dev/stdin
+      ;;
     apply)
       # PROJECT HEADER LINE -- _as_apply's line beside the section's prefix, not reviewed
       _ap_noreview=1 _ap_beside=prefix _as_apply "$@"

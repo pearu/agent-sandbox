@@ -1214,6 +1214,14 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` warns of what looks like a mistake typed into `.agent-sandbox`, by line,
+  and goes on.** A line that begins with `[` and is no header (`[conda:x-1`, an unclosed
+  header, or `[conda]x`, text after its `]`: an item of the section above, which a
+  `[permissions]` or `[connect]` section takes silently), an item above every header (a
+  launch ignores it), an `@owner` line where it is no directive (above every header, or
+  under `[]`), and a second `@owner` in one section are each said, `warning —
+  .agent-sandbox, line N: ...`; the run is not refused, since a launch reads the file the
+  same way and the review is where it is approved. A file `--init` wrote itself has none.
 - **A line of `.agent-sandbox`, a purpose file or an addendum may end in CRLF (#534).**
   A carriage return directly before the newline, as a Windows editor saves a line, mixed
   with LF or not, is accepted at the review and at a launch, where every carriage return
@@ -1767,6 +1775,25 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`asb --init` refuses an `.agent-sandbox` it cannot read with the reason, and one
+  that is no regular file as such, before it plans anything (#523, part 3).** It read
+  the file once per reader, each in its own way: a file it could not read (mode 000,
+  say) was reported by a tool's line (`awk: fatal: cannot open file ...`, `sed: can't
+  read ...`) or called a symbolic link (".agent-sandbox became a symbolic link while
+  --init ran"), and a directory there was refused only by the write (`mv: cannot
+  overwrite directory ...`, exit 1). Now `--init` reads it once, at its start, through one
+  descriptor (no link followed, a FIFO never waited on) and refuses, exit 2, nothing
+  written: `.agent-sandbox could not be read: Permission denied`, or `.agent-sandbox is
+  not a regular file (it is a directory)` (a FIFO, a device). A link is refused as before.
+  Everything it reads of the file before it writes is that one text, but for the
+  environment's commented-out lines, which it reads again where it completes them, until
+  those go.
+- **`asb --init` refuses an `.agent-sandbox` with a control character, as the review and
+  a launch do, before it writes.** A file with a NUL, an ESC or a carriage return that is
+  not directly before a newline was re-run over, exit 0, and given its sections, and the
+  review and every launch then refused it. Now `--init` asks the engine's rule of the text
+  it read and stops with its message (`.agent-sandbox contains control characters ...`),
+  exit 2, nothing written. A CRLF file is accepted, as everywhere (#534).
 - **`asb --trust` refuses a purpose file or an addendum with a control character, as a
   launch does, and the message names the file (#534).** A purpose file a `[briefing]`
   names, or its addendum, with a control character in it -- a NUL, an ESC, a carriage

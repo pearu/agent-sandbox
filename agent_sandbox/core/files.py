@@ -54,6 +54,33 @@ def first_link(root: str, rel: str) -> str | None:
     return None
 
 
+class NotRegular(OSError):
+    """What read_regular found at a path is no regular file: WHAT it is instead."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(errno.EINVAL, "not a regular file (%s)" % what)
+        self.what = what
+
+
+def read_regular(path: StrPath) -> str:
+    """PATH's text, read whole through one descriptor (#523 part 3): opened O_NOFOLLOW, so
+    a symbolic link there is never followed (OSError ELOOP), and O_NONBLOCK, so a FIFO does
+    not hang the open; shown to be a regular file by fstat on that descriptor (NotRegular,
+    saying what it is: a directory, a FIFO, ...). No file: FileNotFoundError. Any other
+    failure: its OSError, as the OS gives it."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        m = os.fstat(fd).st_mode
+        if not stat.S_ISREG(m):
+            raise NotRegular("a directory" if stat.S_ISDIR(m) else "a FIFO" if stat.S_ISFIFO(m) else "a device or a socket")
+        chunks = []
+        while b := os.read(fd, 1 << 16):
+            chunks.append(b)
+        return b"".join(chunks).decode(ENC, ERRS)
+    finally:
+        os.close(fd)
+
+
 # DEPRECATED (the user's ruling, T65): the restructuring of init replaces each use of this
 # with `os.makedirs(path, exist_ok=True)` and lets the standard exception (OSError)
 # propagate to one handler at the entry point, not a coreutils-style message per call;
@@ -123,12 +150,10 @@ def _mv_says(t: str, path: str, e: OSError) -> None:
         say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
 
 
-# DEPRECATED (the user's ruling, T65): the restructuring of init opens F once with
-# O_RDONLY | O_NOFOLLOW | O_NONBLOCK and checks S_ISREG on the descriptor (a FIFO or a
-# device refused there, never waited on), with no lstat to compare; None then means a link
-# (ELOOP) only, and any other failure raises OSError to the one handler at the entry point,
-# so the callers' "became a symbolic link" is true whenever it is said. Until then None
-# stands for every failure, as the engine's _as_dotfile_read returned 1.
+# DEPRECATED (the user's ruling, T65): read_regular above is the one open that replaces it
+# (T75: --init's one read); the re-reads at and after --init's writes still use it until
+# A.4, and for them None stands for every failure, as the engine's _as_dotfile_read
+# returned 1.
 def deprecated_read_checked(f: StrPath) -> str | None:
     """F's text, read through a descriptor shown to be F itself; None when F is a link
     or became one between the check and the open (its target is never read)."""
