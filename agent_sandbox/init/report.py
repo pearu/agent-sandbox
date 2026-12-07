@@ -4,59 +4,60 @@ file's existing sections lack, each section's with its --apply line; then the ne
 from __future__ import annotations
 
 import os
-import re
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import syntax, text as T
+from ..core import text as T
+from ..core.document import Document, Kind, Line
+from . import legacy
 
 if TYPE_CHECKING:
     from . import Run
     from .writes import Left
 
 
-def _lacks(df_lines: list[str], head: str, rendered: str) -> list[str]:
-    """The rendered section's lines that the file's section HEAD lacks: a key whose KEY it
-    lacks, or a bare line it lacks verbatim; a line it has commented out is the user's
-    choice, and a key's value is never compared (_init_missing)."""
-    want = syntax.header(head)
-    have, keys, cur = set(), set(), ""
-    for x in df_lines:
-        if h := syntax.header(x):
-            cur = h
+def _lacks(doc: Document, head: str, rendered: str) -> list[str]:
+    """The rendered section's lines that DOC's section HEAD lacks: a key whose KEY it lacks,
+    or a bare line it lacks verbatim, each read as the parser reads it (Line.key, norm); a
+    line it has commented out is the user's choice (T68's Q-e: present, until #529), and a
+    key's value is never compared (_init_missing). The section is HEAD's lines up to the
+    next header, a commented-out one too (`# [NAME]`, read so until A.4)."""
+    want = Line.read(head).name
+    have, keys, cur = set(), set(), None
+    for x in legacy.numbered(doc):
+        if x.kind is Kind.HEADER or x.shadowed:
+            cur = x.name
             continue
         if cur != want:
             continue
-        y = syntax.norm(x.lstrip(T.SPACE + "#"))
-        if y:
-            have.add(y)
-            keys.add(syntax.key(y))
+        y = x if x.kind is Kind.ITEM else Line.read(x.text.lstrip(T.SPACE + "#"))
+        if y.norm:
+            have.add(y.norm)
+            keys.add(y.key)
     it = iter(rendered.split("\n"))
-    for x in it:  # the lines after the header, the first `[` line
-        if x.startswith("["):
+    for r in it:  # the lines after the header, the first `[` line
+        if r.startswith("["):
             break
     out = []
-    for x in it:
-        y = syntax.norm(x)
-        if not y:
+    for r in it:
+        y = Line.read(r)
+        if not y.norm:
             continue
-        k = syntax.key(y)
-        if (k and k not in keys) or (not k and y not in have):
-            out.append(y)
+        if (y.key and y.key not in keys) or (not y.key and y.norm not in have):
+            out.append(y.norm)
     return out
 
 
-def missing(run: Run) -> int:
-    """The lines model MODEL has now that the file's existing sections lack, said with
-    the --apply line for each section; a header that comes twice is said in one --apply.
-    How many they are."""
+def missing(run: Run, doc: Document) -> int:
+    """The lines model MODEL has now that the file's existing sections lack (DOC: the file
+    as the writes left it, writes.Left.doc), said with the --apply line for each section;
+    a header that comes twice is said in one --apply. How many they are."""
     if not run.plan.chk:
         return 0
-    df_lines = core.read_lines(run.df)
     groups: dict[str, dict[str, None]] = {}  # each header's lines, in the order first found
     for head, rendered in run.plan.chk:
         hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
-        if miss := [x for x in _lacks(df_lines, hd, rendered) if (hd, x) not in run.completion.skip]:
+        if miss := [x for x in _lacks(doc, hd, rendered) if (hd, x) not in run.completion.skip]:
             groups.setdefault(hd, {}).update(dict.fromkeys(miss))
     n = sum(map(len, groups.values()))
     applies = "".join("    %s --apply %s\n" % (run.invoked, " ".join(map(T.quote, [hd, *ls]))) for hd, ls in groups.items())
@@ -66,9 +67,6 @@ def missing(run: Run) -> int:
             n, "" if n == 1 else "s", run.model, "it" if n == 1 else "them"))
         core.say(applies)
     return n
-
-
-_GH = re.compile(r"^%s*gh%s*=%s*read-(only|write)" % (T.S, T.S, T.S))
 
 
 def next_steps(run: Run, nmiss: int, left: Left) -> None:
@@ -95,7 +93,7 @@ def next_steps(run: Run, nmiss: int, left: Left) -> None:
         out.append("  - the environment's line%s left above: yours to complete, by hand\n" % ("" if len(run.completion.left) == 1 else "s"))
     if left.setup_left:
         out.append("  - the left-over setup role %s above: yours to remove\n" % left.setup_left)
-    gh = any(map(_GH.match, core.read_lines(run.df)))
+    gh = any(x.key == "gh" and x.value in ("read-only", "read-write") for _, x in left.doc.items())
     if gh and not os.path.isfile(run.home + "/.config/gh/hosts.yml"):
         out.append("  - gh auth login            the roles read GitHub with your gh login, and you have none yet\n")
     # the review this run ran (T57) leaves nothing to say once it approved

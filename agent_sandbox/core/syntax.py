@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from . import Refused, StrPath, read_lines
+from . import Refused
 from .text import S, SPACE, read_fields
 
 
@@ -116,50 +116,6 @@ def first_value(body: str, name: str) -> str:
     """`sed -n 's/^[[:space:]]*NAME[[:space:]]*=[[:space:]]*\\([^ #]*\\).*/\\1/p' | head -1`."""
     m = re.search(r"^%s*%s%s*=%s*([^ #\n]*)" % (_HS, name, _HS, _HS), body, re.M)
     return m.group(1) if m else ""
-
-
-def connect_rw(lns: Iterable[str], inst: str) -> list[str]:
-    """The `.asb/... = read-write` keys of the file's [connect:INST] sections, in order
-    (the engine's sed range: from the header to the next line starting with `[`, where no
-    range starts again)."""
-    out, on = [], False
-    start = re.compile(r"^\[connect:%s\]" % re.escape(inst))
-    for x in lns:
-        if not on:
-            if start.match(x):
-                on = True
-            continue
-        if x.startswith("["):
-            on = False
-            continue
-        m = re.match(r"^(\.asb/[^ =]*)%s*=%s*read-write" % (S, S), x)
-        if m:
-            out.append(m.group(1))
-    return out
-
-
-_KV = re.compile(r"(prefix|base)[ \t]*=[ \t]*(.*)", re.S)
-
-
-def conda_section(df: StrPath, want: str) -> tuple[bool, bool, str | None]:
-    """(HAS, PREFIX, BASE) of FILE's section WANT, as the parser reads it: there active,
-    with an active prefix line, and its base line's value (None: none)."""
-    has = prefix = on = False
-    value = None
-    for x in read_lines(df):
-        x = x.removesuffix("\r").split("#", 1)[0].strip(" \t")
-        if x.startswith("[") and x.endswith("]"):
-            on = x.replace(" ", "").replace("\t", "") == want
-            has = has or on
-            continue
-        if not on:
-            continue
-        m = _KV.match(x)
-        if m and m[1] == "prefix":
-            prefix = True
-        elif m:
-            value = m[2]
-    return has, prefix, value or None
 
 
 def clone_words(words: str) -> tuple[str, str, str]:

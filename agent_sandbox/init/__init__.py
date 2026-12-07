@@ -275,7 +275,7 @@ class Run:
     def _writes(self, clock: Clock) -> None:
         """The writes, and what is left to the user, said."""
         left = writes.write(self, clock)
-        report.next_steps(self, report.missing(self), left)
+        report.next_steps(self, report.missing(self, left.doc), left)
 
 
 # CHANGE PLANNED (the restructuring of init): main gets the one handler for an OSError that

@@ -18,6 +18,8 @@ import pathlib
 import shutil
 import types
 
+from agent_sandbox.core.document import Document
+
 import pytest
 
 from agent_sandbox.core import Refused
@@ -51,7 +53,7 @@ def test_a_left_path_with_a_trailing_slash_is_said_when_a_file_is_there(tmp_path
     run = types.SimpleNamespace(
         writer=Writer(tmp_path, {}), proj=tmp_path, df=tmp_path / ".agent-sandbox",
         plan=types.SimpleNamespace(rminsts=[("x-2", "X2", "x", "2")], rmleft=[".asb/foo/"]))
-    writes._removed(run)
+    writes._removed(run, Document.parse(""))
     assert "theirs and never removed by --init: .asb/foo/" in capfd.readouterr().err
 
 
