@@ -23,7 +23,8 @@ from typing import TYPE_CHECKING
 from .. import core
 from ..core import Refused, syntax, text as T
 from ..core.external import git
-from . import purpose
+from . import purpose, writes
+from .record import PATH as RECORD
 from .writer import in_project
 
 if TYPE_CHECKING:
@@ -88,7 +89,7 @@ def _base(dftext: str, drop: Drop) -> str:
 def paths(run: Run, dftext: str | None) -> None:
     """Every path this run writes, or writes under (_init_static over the run's list)."""
     plan, mdir, proj = run.plan, run.mdir, run.proj
-    sp = [("d", ".asb"), ("d", ".asb/roles"), ("f", ".asb/init.sums"), ("f", ".asb/.gitignore")]
+    sp = [("d", ".asb"), ("d", ".asb/roles"), ("f", ".asb/init.sums"), ("f", RECORD), ("f", ".asb/.gitignore")]
     for inst, _h, rn, _n in plan.insts:
         if os.path.isfile("%s/roles/%s.md" % (mdir, rn)):
             sp += [("f", ".asb/roles/%s.md" % inst), ("f", ".asb/migrate/%s.md" % inst)]
@@ -291,6 +292,9 @@ def _change(run: Run, rel: str) -> str:
     if rel == ".asb/init.sums":
         raw = core.read_text(p)
         return "" if raw == _sums_after(raw, pur, plan.rmfiles) else "replace"
+    if rel == RECORD:
+        # written at a run that writes .agent-sandbox, when its text changes (writes._record)
+        return "replace" if writes.dotfile_changes(run) and core.read_text(p) != run.record_after.text() else ""
     if rel == ".asb/coord/COORDINATION.md":
         # a row added for an instance it lacks, a removed instance's row taken out; an
         # empty one written whole

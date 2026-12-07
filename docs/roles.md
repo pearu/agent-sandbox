@@ -769,6 +769,14 @@ The model's common block -- what every role gets -- is written once per role pat
 (`[connect:planner-*]`, `[connect:supervisor]`, ...), never unsuffixed, so the file can
 hold another model too: `asb --init github` in the same checkout adds the `gh-*` roles,
 which keep the github model's policy. Two models whose role names overlap are refused.
+`--init` keeps a record of the models it has run in the project, `.asb/init.models`, a
+line each: the model's name, then its role patterns. A model that overlaps one recorded
+there is refused even when none of that model's sections are left. If that model is gone
+from the project, remove its line, and the refusal is lifted. **The record is the working
+copy's, as `.asb/init.sums` is:** `.asb/` is not committed, so a project cloned elsewhere
+has none. There `--init` fills it again from the `# ---- added by asb --init MODEL ----`
+lines while the file has them, and otherwise falls back to telling a model's sections by
+its single roles' names.
 
 **Another project's environment.** A project with no build of its own -- a benchmark or
 a test harness -- often runs against an environment another checkout builds, a PyTorch

@@ -30,7 +30,8 @@ from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.document import Document
 from ..core.external import git
-from . import checks, envs, plan, purpose, report, rerun, writes
+from . import checks, envs, legacy, plan, purpose, report, rerun, writes
+from .record import PATH as RECORD, Record
 from .handover import Handover
 from .render import EnvDirs, Renderer
 from .template import Template
@@ -65,6 +66,13 @@ class Run:
     # every phase before the writes reads of it; and its document (T68), for A.3
     dftext: str | None
     doc: Document
+    # the record of the models --init has run here (record.py), read beside it (_model);
+    # the model's role patterns, the setup role included (_composition); and the record
+    # this run writes, if it writes (filled from the marks until A.4)
+    record: Record
+    mpats: list[str]
+    record_after: Record
+    untold: list[str]  # models the marks name whose patterns nothing tells (legacy.fill)
     # the environment (envs), in stages: as given (_env_given), then resolved
     # (_env_resolved), which carries the given one -- None: no environment; nothing reads
     # `given` after _env_resolved. The clones' environment directories (_template), the
@@ -138,6 +146,7 @@ class Run:
         """The model: which template, and the dot-file, read once and validated."""
         h = self.h
         self._read()
+        self.record = self._read_record()
         self.mdir = h.model if "/" in h.model else h.models_dir + "/" + h.model
         if not os.path.isfile(self.tpl_path):
             raise Refused(1, "--init: no model '%s' (%s not found). Shipped: %s" % (h.model, self.tpl_path, _models(self)))
@@ -168,6 +177,48 @@ class Run:
         self.dftext, self.doc = text, Document.parse(text)
         for p in self.doc.problems():
             core.msg("warning — .agent-sandbox, line %d: %s" % (p.line.number, p.what))
+
+    def _read_record(self) -> Record:
+        """.asb/init.models, read once beside .agent-sandbox, as it is (T81): none, an empty
+        record; a link, a file that is no regular file, one that cannot be read and a line
+        that is no model's are refused (2), nothing written."""
+        try:
+            text = files.read_regular(self.proj / RECORD)
+        except FileNotFoundError:
+            return Record()
+        except files.NotRegular as e:
+            raise Refused(2, "--init: %s is not a regular file (it is %s): replace it with one, or remove it, and run --init again; nothing was written" % (RECORD, e.what))
+        except OSError as e:
+            if e.errno == errno.ELOOP:
+                raise Refused(2, "--init: %s is a symbolic link, and --init does not read or write through one: replace it with a regular file, or remove it, and run --init again; nothing was written" % RECORD)
+            raise Refused(2, "--init: %s could not be read: %s; nothing was written" % (RECORD, e.strerror or e))
+        return Record.parse(text)
+
+    def _composition(self) -> None:
+        """The file's composition, checked before the environment is asked for (T81): what
+        an earlier --init left (read_file), whether this model ran here (the record, the
+        marks, a file from before them), an old --init's unsuffixed block, and two models'
+        role patterns (overlap); and the record this run writes, if it writes."""
+        tpl = Template(self.model, self.tpl_path, False)  # shared=False: the setup role is the model's
+        tpl.parse()
+        self.mpats = [p for p in plan.role_patterns(tpl) if p != "default"]
+        self.existing = ex = rerun.read_file(self.doc)
+        # no environment yet: a header, as run.has compares it (no comment), names none
+        r = Renderer(T.basename(str(self.proj)), self.home)
+        before = legacy.from_before_marks(tpl, ex.sufs, ex.marks, self.has, r.header)
+        ex.inmodel = rerun.in_model(self.model, ex, self.record, before)
+        rerun.old_blocks(self)
+        rerun.overlap(self.model, self.mpats, ex, self.record)
+        after, self.untold = self.record, []
+        for name, pats, told in legacy.fill(self.doc, self.h.models_dir):
+            if after.has(name):
+                continue
+            if name == T.basename(self.model):
+                pats, told = tuple(self.mpats), True  # this run's patterns, in the marks' order
+            after = after.adding(name, pats)
+            if not told:
+                self.untold.append(name)
+        self.record_after = after.adding(T.basename(self.model), self.mpats)
 
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked."""
@@ -206,12 +257,9 @@ class Run:
 
     def _plan_changes(self) -> None:
         """The plan of changes: what this --init writes into the dot-file and beside it."""
-        self.existing = rerun.read_file(self, self.dftext or "")
         self.completion = rerun.Completion(self)
         rerun.instances(self)
-        mpats, scoped = plan.patterns(self.tpl)
-        rerun.old_blocks(self)
-        rerun.overlap(self, mpats)
+        _, scoped = plan.patterns(self.tpl)
         self.plan = plan.Plan()
         self.drop = rerun.Drop(self)
         plan.walk(self, scoped)
@@ -254,6 +302,7 @@ def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = t
 def go(run: Run, clock: Clock) -> None:
     """The run: its phases, in order."""
     run._model()
+    run._composition()
     run._env_given()
     run._template()
     run._env_resolved()

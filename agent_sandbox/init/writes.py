@@ -4,7 +4,8 @@ the file (renames, the environment's completion, the removals, the new sections)
 files beside it (purpose files, removed ones); the clones and their environments; the
 declared paths, the inboxes, the scripts and tests; the coord index; .asb/.gitignore;
 then what the environment needs said, and the base recorded through --apply's code and
-the review (T57). Every write goes through run.writer (no link followed)."""
+the review (T57); last, at a run that writes .agent-sandbox, the record of the models
+(.asb/init.models, T81). Every write goes through run.writer (no link followed)."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.external import conda, git
 from . import envs
+from .record import PATH as RECORD
 from .writer import in_project
 
 if TYPE_CHECKING:
@@ -94,7 +96,36 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
             e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.mode == "sandbox" else "", run.invoked, run.tpl.setup))
     _base(run, left)
+    if dotfile_changes(run):
+        _record(w, proj, run.record_after.text(), run.untold)
     return left
+
+
+def dotfile_changes(run: Run) -> bool:
+    """Does this run write .agent-sandbox: write it first, rename in it, complete, remove,
+    unrecord --no-env's record, or add sections or that record? The writes' own conditions
+    (write, _write_sections), read before them: the record of the models is written at
+    such a run only (T81: one that changes nothing writes none), and checks._change asks
+    it of a running role's bind."""
+    has_record = envs.has_no_env_record(run.doc)
+    return bool(run.dftext is None or run.dirs.renamed or run.completion.do or run.drop.heads or run.plan.new
+                or (run.env is not None and has_record) or (run.h.no_env and not has_record))
+
+
+def _record(w: Writer, proj: pathlib.Path, text: str, untold: list[str]) -> None:
+    """The record of the models --init has run here (.asb/init.models, T81), its TEXT
+    written last, at a run that writes .agent-sandbox, when it changes: this model's line,
+    and until A.4 each model the marks name (legacy.fill); one whose patterns nothing tells
+    (UNTOLD) is said."""
+    p = in_project(proj, RECORD)
+    if os.path.isfile(p) and core.read_text(p) == text:
+        return
+    new = not os.path.lexists(p)
+    w.put(RECORD, text)
+    if new:
+        core.msg("wrote %s (the models --init has run in this project, for the refusal of two with one role pattern)" % RECORD)
+    for name in untold:
+        core.msg("--init: recorded model '%s' in %s with no role patterns: its template is not found and its sections have no role suffix" % (name, RECORD))
 
 
 def _write_sections(w: Writer, df: pathlib.Path, existing: list[str], model: str, pre: list[str], p: Plan, record: str) -> None:
