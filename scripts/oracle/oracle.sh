@@ -7,7 +7,8 @@
 # each (every path's kind, mode, content and link target, and whether a file there before
 # was written in place or replaced). The bats files are NEW's (default: its
 # tests/unit/init-*.bats). OUT, a new directory, gets the engine the tests use (bin/), the
-# runs (log/), the TAP (tap) and the verdict (verdict). Exit 1 on a difference.
+# runs (log/), the TAP (tap) and the verdict (verdict). Exit 1 on a difference. With
+# ORACLE_MEANING=1, .agent-sandbox is compared by its meaning, not its layout (compare.py).
 #
 # Run by hand at a verb's move (NEW the branch, OLD its base), and at any later change to
 # the moved code (OLD the code before it). The tests that source the engine get NEW's; the
@@ -45,7 +46,7 @@ done
 (($#)) || set -- "$new"/tests/unit/init-*.bats
 rc=0
 (cd "$new" && AGENT_SANDBOX_TEST_ENGINE="$out/bin/agent-sandbox" bats --tap --jobs "${ORACLE_JOBS:-8}" "$@" >"$out/tap" 2>&1) || :
-"$py" -I "$here/compare.py" "$out/log" "$old/agent-sandbox" "$new/agent-sandbox" "$out/tap" >"$out/verdict" || rc=$?
+"$py" -I "$here/compare.py" ${ORACLE_MEANING:+--dotfile-meaning} "$out/log" "$old/agent-sandbox" "$new/agent-sandbox" "$out/tap" >"$out/verdict" || rc=$?
 tail -n 1 "$out/verdict"
 grep '^not ok' "$out/tap" || :
 exit "$rc"

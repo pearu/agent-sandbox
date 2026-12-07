@@ -1,8 +1,10 @@
-"""tree.py H [PRE] -- every entry under H, one per line, tab-separated: the path, its kind
-and mode, and what it holds (a link's target, a file's SHA-256), never following a link
-and never opening anything but a regular file. With PRE (an earlier listing of H), a
-file that was there before says whether it is the same inode (`kept`) or another one
-(`new`): a write in place and a rename over a file differ there.
+"""tree.py H [PRE] [--keep DIR] -- every entry under H, one per line, tab-separated: the
+path, its kind and mode, and what it holds (a link's target, a file's SHA-256), never
+following a link and never opening anything but a regular file. With PRE (an earlier
+listing of H, or "-" for none), a file that was there before says whether it is the same
+inode (`kept`) or another one (`new`): a write in place and a rename over a file differ
+there. With --keep DIR, each regular file named .agent-sandbox is also copied to DIR at
+its path under H, for compare.py's comparison by meaning (T83).
 
 Left out: home/.local/state (the keepers'). A git directory's volatile files (`index`,
 which holds stat times; `logs/`, whose lines hold the time) are listed with their
@@ -51,9 +53,13 @@ def digest(path, how):
 
 
 def main(argv):
+    keep = ""
+    if "--keep" in argv:
+        i = argv.index("--keep")
+        keep, argv = argv[i + 1], argv[:i] + argv[i + 2:]
     root = argv[1]
     pre = {}
-    if len(argv) > 2:
+    if len(argv) > 2 and argv[2] != "-":
         with open(argv[2], encoding="utf-8", errors="surrogateescape") as fh:
             for line in fh:
                 f = line.rstrip("\n").split("\t")
@@ -81,6 +87,10 @@ def main(argv):
                 walk(p, r)
             elif stat.S_ISREG(st.st_mode):
                 out.append((r, "f", mode, ino, digest(p, volatile(r, root))))
+                if keep and n == ".agent-sandbox":
+                    os.makedirs(os.path.join(keep, rel), exist_ok=True)
+                    with open(p, "rb") as src, open(os.path.join(keep, r), "wb") as dst:
+                        dst.write(src.read())
             elif stat.S_ISFIFO(st.st_mode):
                 out.append((r, "p", mode, ino, ""))
             else:
