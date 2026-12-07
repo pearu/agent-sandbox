@@ -81,7 +81,7 @@ ref_engine() {
   REF="$d/agent-sandbox"
 }
 
-# roles_project -- `asb --init roles` in the project, approved, with a `gh` channel in the
+# roles_project -- `asb --init roles --no-env` in the project, approved, with a `gh` channel in the
 # probe profile, as the model connects it.
 roles_project() {
   sed 's|^  "extra\tdir:$HOME/.probe/extra"$|&\n  "gh\tdir:$HOME/.config/gh"|' \
@@ -91,7 +91,7 @@ roles_project() {
   rm -rf "$W/a" "$W/ops.py"
   git -C "$W" init -q
   git -C "$W" -c user.name=t -c user.email=t@example.org commit -q --allow-empty -m init
-  run_sandboxed "${BASE[@]}" -- --init roles
+  run_sandboxed "${BASE[@]}" -- --init roles --no-env
   [ "$status" -eq 0 ]
   engine_cmd
   run bash -c 'cd "$1" && printf "y\nn\n" | env -i HOME="$2" PATH="$3" AGENT_SANDBOX_PROFILE_DIR="$4" "${@:5}" --trust --profile probe 2>&1' \

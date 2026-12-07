@@ -112,14 +112,15 @@ both() {
   B="$(printf '%s\n' "${ARGV[@]}" | sed 's|/session\.[^/]*|/session.X|g')"
 }
 
-# model NAME -- `asb --init NAME` in a fresh git project, approved as `--trust` records it.
+# model NAME -- `asb --init NAME --no-env` in a fresh git project, approved as `--trust`
+# records it: the model's pins, with no environment (T77's default is init-*.bats').
 model() {
   make_harness
   PROJ="$(cd "$H/proj" && pwd -P)"
   git -C "$PROJ" init -q
   git -C "$PROJ" -c user.name=t -c user.email=t@example.org commit -q --allow-empty -m init
   engine_cmd
-  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:5}" --init "$4" 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$1" "${ENGINE_CMD[@]}"
+  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:5}" --init "$4" --no-env 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$1" "${ENGINE_CMD[@]}"
   [ "$status" -eq 0 ]
   engine_cmd
   run bash -c 'cd "$1" && printf "y\nn\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"

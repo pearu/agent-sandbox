@@ -232,7 +232,7 @@ def test_an_env_dir_rename_alone_is_written(hs):
 
 def test_the_drop_reads_the_file_through_the_checked_read(hs, monkeypatch):
     from test_init_checked_read import swap
-    st, _ = hs.init("roles implementer=2")
+    st, _ = hs.init("roles implementer=2 --no-env")
     assert st == 0
     secret = hs.h / "secret"
     secret.write_text("SECRET\n")

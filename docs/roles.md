@@ -631,9 +631,35 @@ inbox without a keypress), the project's test commands in `.asb/tests` (two empt
 for you to fill: Test economy, section 4), and `.asb/.gitignore` (`.asb/` is never
 committed); it makes each Implementer's clone (with your git identity) and, with
 `--env`, its environment. Without counts a first `--init` writes one of each role;
-`reviewer=0` leaves one out, and `implementer=3` writes instances 1 to 3. Without
-`--env` the `[conda]` sections are written commented out;
-`asb --init roles --env x-dev` run on that file later completes them, the lines naming
+`reviewer=0` leaves one out, and `implementer=3` writes instances 1 to 3.
+
+**Without `--env`, a first `--init` takes a default environment** (T77):
+`--env <project>-dev --conda-base sandbox`, the project directory's name with what an
+environment's name cannot carry made `-` (`my project` gives `my-project-dev`). It is this
+project's own, under agent-sandbox's conda root, made empty for the setup role to build,
+as a named `--env` that does not exist yet is (below); the run says so, and its "Next,
+yours:" names it. It applies only where nothing this project's user specified gives or
+names an environment or a base -- the command line, the variable, the file: no `--env`,
+`--shared-env` or `--conda-base`, no `AGENT_SANDBOX_CONDA_BASE`, no `[conda]` section in
+the file (any model's). (`~/.config/agent-sandbox/conda`, install.sh's answer, is the
+machine's, not the project's: the default is taken whatever it says.) It applies to a model whose
+template names `{envpath}` and has a setup role to build it (the roles and github models;
+not market, which has none); and on the model's first run in the file. A re-run keeps
+what the file says. At the default's prefix, a file, a link or a non-empty directory that
+is no environment refuses the run (exit 2, nothing written). **`--init MODEL --no-env`** takes
+no environment, as a first run without `--env` did before; with `--env`, `--shared-env`
+or `--conda-base` it is refused. It is the project's choice, and sticks: it records it at
+the file's end as `[conda]` `prefix = -` (a launch reads `-` as no environment, for every
+role but one whose own section names one), which is a sign, so a later `--init` without
+`--env` of this model or another takes no default. A later `--init ... --env NAME` (or
+`--shared-env NAME`) removes the record and writes the environment as a first `--init`
+with it does. On a file that already names an environment, `--no-env` is refused (exit 1,
+nothing written), as `--env` with another environment is: `--init` never rewrites an
+environment's lines.
+
+With `--no-env` (or a model the default does not apply to), the `[conda]` sections are
+written commented out; `asb --init roles --env x-dev` run on that file later completes
+them, the lines naming
 the environment included, exactly as a first `--init` with it writes them, and changes
 nothing else: a line you changed is left and said; an active `prefix = ...` line naming
 another environment refuses the `--init`, while a path line (`PREFIX/ = ...`) naming one

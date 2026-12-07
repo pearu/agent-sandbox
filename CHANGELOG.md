@@ -1214,6 +1214,27 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A project's first `asb --init` without `--env` gives the roles an environment (T77):**
+  `--env <project>-dev --conda-base sandbox`, this project's own under agent-sandbox's conda
+  root, made empty for the setup role to build, where it wrote the environment's lines
+  commented out before. The name is the project directory's, each run of characters an
+  environment's name or the dot-file cannot carry made one `-` (`my project` gives
+  `my-project-dev`; a name with nothing left is refused, saying to give `--env`). The run
+  says the default it took, and how to choose another: `--env NAME`, or **`--no-env`**,
+  which keeps the behaviour before (and is refused beside `--env`, `--shared-env` or
+  `--conda-base`), and sticks: it records the project's choice at the file's end as
+  `[conda]` `prefix = -`, which a launch reads as no environment and a later `--init`
+  without `--env`, of any model, as a sign; a later `--env NAME` removes it. On a file that
+  names an environment `--no-env` is refused, exit 1, as `--env` with another one is. An asb
+  older than this reads the record otherwise: its `--init` refuses the file (its detector of
+  an old `--init`'s unsuffixed blocks reads `[conda] prefix = -` as one), and its launch
+  takes `-` as an environment's path in the project. It applies only when nothing this project's user specified gives or
+  names an environment or a conda base -- `--env`, `--shared-env`, `--conda-base`,
+  `AGENT_SANDBOX_CONDA_BASE`, a `[conda]` section in the file; install.sh's answer,
+  `~/.config/agent-sandbox/conda`, is the machine's and no sign -- to a model with a setup role
+  that builds it (roles, github; not market), and on the model's first run in the file: a
+  re-run keeps what the file says. A file, a link or a non-empty directory that is no
+  environment at the default's prefix refuses the run, exit 2, nothing written.
 - **`asb --init` warns of what looks like a mistake typed into `.agent-sandbox`, by line,
   and goes on.** A line that begins with `[` and is no header (`[conda:x-1`, an unclosed
   header, or `[conda]x`, text after its `]`: an item of the section above, which a

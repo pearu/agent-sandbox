@@ -33,6 +33,13 @@ sandbox_base() {
   cp "$H/bin/conda-stub" "$mm/micromamba"
 }
 
+# no_record FILE -- FILE without --no-env's record (T77: the empty line, the comment,
+# `[conda]` and `prefix = -` --init wrote), as a later --env leaves it: a file to compare
+# the environment's own lines with.
+no_record() {
+  sed -z 's/\n\n# the project.s environment: none ([^\n]*\n\[conda\]\nprefix = -\n/\n/' "$1"
+}
+
 # tree_of DIR -- every path under DIR but .git/, with a link's target and a file's hash: two
 # runs compare equal when nothing under DIR was written.
 tree_of() {

@@ -106,7 +106,7 @@ drop_instance() {
 }
 
 @test "a re-run with ROLE=N fills the gaps below N: implementer=4 over 1 and 3 adds 2 and 4 (#389)" {
-  init -- roles implementer=3
+  init -- roles implementer=3 --no-env
   [ "$status" -eq 0 ]
   drop_instance 2
   rm -rf "$PROJ/.asb/impl/2" "$PROJ/.asb/git/2" "$PROJ/.asb/roles/implementer-2.md"
@@ -122,7 +122,7 @@ drop_instance() {
 }
 
 @test "a re-run with ROLE=N removes the instances above N: sections, purpose files, prompts, records, index rows; clones and data left -- as a first --init with N writes it (#389)" {
-  init -- roles implementer=3
+  init -- roles implementer=3 --no-env
   [ "$status" -eq 0 ]
   init -- roles implementer=1
   [ "$status" -eq 0 ]
@@ -146,7 +146,7 @@ drop_instance() {
     [ -d "$PROJ/.asb/handoff/implementer-$n" ]
   done
   # equal to a first --init with implementer=1
-  init_other roles implementer=1
+  init_other roles implementer=1 --no-env
   [ "$status" -eq 0 ]
   cmp "$H/other/proj/.agent-sandbox" "$PROJ/.agent-sandbox"
   diff -r "$H/other/proj/.asb/roles" "$PROJ/.asb/roles"
@@ -156,7 +156,7 @@ drop_instance() {
 }
 
 @test "a re-run with reviewer=0 removes every reviewer and the role's glob sections and start file: the file a first --init with reviewer=0 writes (#389)" {
-  init -- roles reviewer=2
+  init -- roles reviewer=2 --no-env
   [ "$status" -eq 0 ]
   init -- roles reviewer=0
   [ "$status" -eq 0 ]
@@ -166,7 +166,7 @@ drop_instance() {
   [ ! -e "$PROJ/.asb/start/reviewer.md" ]
   run ! grep -q 'reviewer' "$PROJ/.asb/init.sums"
   [ -d "$PROJ/.asb/review/reviewer-2" ] # its data, left
-  init_other roles reviewer=0
+  init_other roles reviewer=0 --no-env
   [ "$status" -eq 0 ]
   cmp "$H/other/proj/.agent-sandbox" "$PROJ/.agent-sandbox"
   diff -r "$H/other/proj/.asb/roles" "$PROJ/.asb/roles"
@@ -275,7 +275,7 @@ drop_instance() {
 }
 
 @test "an instance is known by its header alone: a comment added to or removed from it changes nothing on a re-run, and a count still removes it (#389)" {
-  init -- roles implementer=2
+  init -- roles implementer=2 --no-env
   [ "$status" -eq 0 ]
   sed -i 's/^\[connect:implementer-2\]$/[connect:implementer-2]   # mine/; s/^\(\[serve:implementer-2\]\) .*/\1/
     s/^\(# \[conda:implementer-2\]\) .*/\1/' "$PROJ/.agent-sandbox"

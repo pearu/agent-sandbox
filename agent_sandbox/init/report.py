@@ -83,6 +83,10 @@ def next_steps(run: Run, nmiss: int, left: Left) -> None:
     out.append("    what a role does in this project in .asb/roles/<role>.addendum.md, not in its purpose file,\n")
     out.append("    which --init keeps the model's)\n")
     e = run.env
+    if e is not None and e.given.default:
+        out.append("  - the environment is the default, %s (--conda-base sandbox: this project's own), as no\n" % e.given.name)
+        out.append("    --env was given and nothing names a conda base; for another, or none, give the first\n")
+        out.append("    --init --env NAME or --no-env (a re-run keeps what .agent-sandbox has)\n")
     if e is None:
         out.append("  - no --env: the environment's lines (the [conda] sections, the lines naming ENVPATH) are\n")
         out.append("    commented out; %s --init %s --env NAME, run again, completes them with NAME's prefix\n" % (inv, model))

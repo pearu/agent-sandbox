@@ -143,12 +143,12 @@ def old_blocks(run: Run) -> None:
             continue
         pats, blk = _template_blocks(core.read_lines(mt))
         old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, ex.dflines)]
-        if old and any(_owns(q, pats) for q in ex.sufs):
+        if old and any(owns(q, pats) for q in ex.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
                 T.basename(T.dirname(mt)), T.and_list(old)))
 
 
-def _owns(q: str, pats: Iterable[str]) -> bool:
+def owns(q: str, pats: Iterable[str]) -> bool:
     """Is the file's suffix Q one of the patterns PATS, or a name (no * or ?) one matches?"""
     return any(q == p or ("*" not in q and "?" not in q and T.fnmatch(q, p)) for p in pats)
 
@@ -219,6 +219,8 @@ def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[str]
         if not sec or said:
             continue
         x = _bnorm(_uncomment(line))
+        if sec == "[conda]" and x == "prefix = -":
+            continue  # --no-env's record (T77), no old --init's line
         if x and any(p.fullmatch(x) for p in blk[sec]):
             out.append((at, sec))
             said = True
@@ -235,7 +237,7 @@ def overlap(run: Run, mpats: list[str]) -> None:
         rn and rn != "default" and rk != "multi" and run.has(r.header(head, rn))
         for head in tpl.heads for rn, rk in [syntax.role_of(head)]))
     for q in ex.sufs:
-        if inmodel and _owns(q, mpats):
+        if inmodel and owns(q, mpats):
             continue
         for pt in mpats:
             if q == pt or T.fnmatch(q, pt) or T.fnmatch(pt, q):

@@ -512,8 +512,8 @@ Engine flags (before CMD):
                         ask after that login there, or end it, as the account
                         (its own asb --status/--shutdown); --shutdown removes
                         nothing, and --setup-remote ALIAS starts it again
-  --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME] [--env-dir DIR]
-        [--conda-base host|sandbox]
+  --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME | --no-env]
+        [--env-dir DIR] [--conda-base host|sandbox]
                         write this project's .agent-sandbox, .asb/ and the
                         roles' purpose files from a development model
                         (models/, e.g. `roles`), with N instances of a role
@@ -544,6 +544,10 @@ Engine flags (before CMD):
                         file it already has through --apply's review, and
                         refuses a base line, flag or variable that
                         disagrees with it, writing nothing.
+                        A first --init with none of these, where nothing
+                        names a conda base, takes --env <project>-dev
+                        --conda-base sandbox for a model whose setup role
+                        builds it; --no-env takes none.
                         Approves nothing, but where --apply's review of
                         those base lines runs: its yes approves the
                         file, all of it; else run --trust after
@@ -1483,7 +1487,11 @@ _as_dotfile_line() {
           # One env: `name` (under a conda base) or `prefix` (a path, #221), whichever
           # comes later -- for a role, its own over the file's.
           name) _df_conda_name="$cv" _df_conda_prefix="" ;;
-          prefix) _df_conda_prefix="$cv" _df_conda_name="" ;;
+          # `prefix = -` is none: --init --no-env's record of a project with no environment (T77)
+          prefix)
+            if [[ "$cv" == - ]]; then cv=""; fi
+            _df_conda_prefix="$cv" _df_conda_name=""
+            ;;
           write) _df_conda_write="$cv" ;;
           pkgs) _df_conda_pkgs="${cv/#\~/$HOME}" ;;
           base) _df_conda_base="$cv" ;; # host | sandbox: whose conda (_as_conda_mode)
@@ -10517,7 +10525,7 @@ _as_init_py() {
     --engine "$engine" --invoked "$invoked" --models-dir "$models" --model "$1" --env "$2" \
     --shared "${_init_shared:-0}" --gpu "${_init_gpu:-}" --env-dir "${_init_envdir:-}" \
     --env-dir-set "${_init_envdir_set:-0}" --conda-base "${_init_cbase:-}" \
-    --conda-base-set "${_init_cbase_set:-0}" -- "${@:3}"
+    --conda-base-set "${_init_cbase_set:-0}" --no-env "${_init_noenv:-0}" -- "${@:3}"
 }
 
 # ===== MODULE roles =====================================================================
@@ -18216,7 +18224,7 @@ agent_sandbox() (
   local profile=""
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _do_trust=0 _do_check=0 _do_engine_help=0 _review_all=0
-  local _do_init=0 _init_model="" _init_env="" _init_gpu="" _init_shared=0 _init_nenv=0 _init_envdir="" _init_envdir_set=0 _init_cbase="" _init_cbase_set=0
+  local _do_init=0 _init_model="" _init_env="" _init_gpu="" _init_shared=0 _init_nenv=0 _init_envdir="" _init_envdir_set=0 _init_cbase="" _init_cbase_set=0 _init_noenv=0
   local -a _init_counts=() _apply_words=()
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" # --setup-remote ALIAS|DEST [--port PORT | --status | --shutdown] (#344)
   # [--agent AGENT] --account NAME --login (#355): the verb; its agent and account are
@@ -18516,6 +18524,11 @@ agent_sandbox() (
                 shift
               fi
               _init_shared=1 _init_nenv=$((_init_nenv + 1))
+              ;;
+            --no-env)
+              # no default environment for a first --init (T77): none, as before it
+              _init_noenv=1
+              shift
               ;;
             --enable-gpu | --disable-gpu)
               _init_gpu="${1#--}" _init_gpu="${_init_gpu%-gpu}"
@@ -19143,6 +19156,10 @@ agent_sandbox() (
   if ((_do_init)); then
     if ((_init_nenv > 1)); then
       _as_msg "--init: one environment: --env NAME (this project's own) or --shared-env NAME (another project's), once"
+      return 2
+    fi
+    if ((_init_noenv && (_init_nenv || _init_cbase_set))); then
+      _as_msg "--init: --no-env asks for no environment, and --env, --shared-env or --conda-base gives one: one or the other"
       return 2
     fi
     _as_init_py "$_init_model" "$_init_env" ${_init_counts[@]+"${_init_counts[@]}"}

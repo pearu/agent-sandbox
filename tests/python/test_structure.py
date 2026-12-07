@@ -85,27 +85,30 @@ def _scoped(tree):
 KINDS = {
     # kind: (steps, reads before the writes (exact), reads in all, writes, queries); the
     # reads before the writes are Run._read's, and Completion.plan's re-read where the
-    # run has an environment's lines to complete (kept until A.4: rerun.py's Completion)
-    "first, no env": (["roles"], 0, 2, 1, []),
+    # run has an environment's lines to complete (kept until A.4: rerun.py's Completion);
+    # where an environment follows --no-env, its record is removed with a read and a write
+    # of their own (T77), until A.4's one write
+    "first, no env": (["roles --no-env"], 0, 2, 1, []),
+    "first, the default": (["roles"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
     "first, env": (["roles --env dev"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
     "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
     "first, github, env": (["github --env dev"], 0, 2, 1, ["conda", "prefix", "editable"]),
     "first, market": (["market"], 0, 2, 1, []),
-    "re-run, no env, nothing new": (["roles", "roles"], 1, 4, 0, ["clean"]),
+    "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 4, 0, ["clean"]),
     "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 2, 11, 0, ["clean", "conda-base", "conda", "prefix", "editable"]),
     "re-run, env from the file": (["roles --env dev", "roles"], 2, 5, 0, ["clean", "conda-names", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, completion": (["roles", "roles --env dev"], 2, 5, 1, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, completion, --conda-base": (["roles", "roles --env dev --conda-base host"], 2, 5, 1,
+    "re-run, completion": (["roles --no-env", "roles --env dev"], 2, 6, 2, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 2, 6, 2,
                                          ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, a count adds": (["roles", "roles implementer=2"], 1, 5, 1, ["clean"]),
-    "re-run, a count removes": (["roles implementer=2", "roles implementer=1"], 1, 6, 1, ["clean"]),
+    "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 5, 1, ["clean"]),
+    "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 6, 1, ["clean"]),
     "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 2, 11, 1,
                                   ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
     "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 2, 11, 0,
                                  ["clean", "conda-base", "conda", "prefix", "editable"] + ["apply"] * 6 + ["review", "trusted", "trusted"]),
     "re-run, rename, completion, drop and append": (
-        ["roles implementer=2", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        2, 8, 4, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+        ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
+        2, 9, 5, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
@@ -322,6 +325,7 @@ SENTINELS = {
     ("agent_sandbox/init/__init__.py", "_models"): "couldn't: '' for a models' directory that cannot be listed",
     ("agent_sandbox/init/checks.py", "_change"): "none: no change to refuse",
     ("agent_sandbox/init/envs.py", "_first"): "none: no pattern matches",
+    ("agent_sandbox/init/envs.py", "_default"): "none: '' for no default environment (T77)",
     ("agent_sandbox/init/envs.py", "given"): "none: no environment, the stage's absence (T76: run.given)",
     ("agent_sandbox/init/purpose.py", "recorded"): "none: '' for no record",
     ("agent_sandbox/init/purpose.py", "sums_lines"): "couldn't: None for init.sums that cannot be read",
