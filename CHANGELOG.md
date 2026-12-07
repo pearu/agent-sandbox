@@ -1214,6 +1214,22 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` keeps a record of the models it has run in a project, `.asb/init.models`
+  (T81):** a line per model, its name and its role patterns. A run that writes
+  `.agent-sandbox` writes it last. Until the `# ---- added by asb --init MODEL ----` lines
+  go, the record is filled from them, so an existing project gets its record at its next
+  run that writes. With it, a model is told its own sections by their names, not by
+  those lines: a numbered role's instances are its active sections anywhere in the file,
+  and a commented-out header no longer counts. Two models with one role pattern are still
+  refused, now before any environment is read: `--init` of a model whose patterns meet
+  another's says nothing of an environment first. A model whose patterns meet a model's
+  the record names is refused even with none of that model's sections left; the message
+  says to remove its line from `.asb/init.models` if the model is gone. A model's patterns
+  include its `#@own` setup role with `--shared-env` too. The file's composition is
+  checked first, so its refusal comes before an environment's or a template's. Like
+  `.asb/init.sums`, the record is the working copy's: `.asb/` is not committed, so a
+  project cloned elsewhere has none.
+
 - **A project's first `asb --init` without `--env` gives the roles an environment (T77):**
   `--env <project>-dev --conda-base sandbox`, this project's own under agent-sandbox's conda
   root, made empty for the setup role to build, where it wrote the environment's lines

@@ -528,7 +528,9 @@ claims_para() { awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1 } p && /^
   [ "$status" -eq 0 ]
   has_section '[connect:gh-setup]' "$PROJ/.agent-sandbox" # what it lacked is added
   [ "$(grep -c '^\[connect:gh-\*\]' "$PROJ/.agent-sandbox")" -eq 1 ]
-  # a marker-less file of another model's roles is still a collision
+  # a marker-less file of another model's roles is still a collision, with no record of
+  # the models either: the record from the run above names github, whose own it then is (T81)
+  rm "$PROJ/.asb/init.models"
   printf '[connect:gh-review-bot]\n' >"$PROJ/.agent-sandbox"
   init -- github
   [ "$status" -ne 0 ]

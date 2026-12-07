@@ -1,7 +1,7 @@
 """What a re-run reads from the file an earlier --init wrote.
 
-A numbered role given no count keeps the instances the model's region has; one given N
-is set to 1..N, as a first --init writes it: the missing added, those above N removed
+A numbered role given no count keeps the instances the file has of it, by their sections'
+names; one given N is set to 1..N, as a first --init writes it: the missing added, those above N removed
 (`drop`). A section the file has -- or has commented out, which is the user's to
 uncomment -- is never written again. Models compose in one file (#267): a model whose
 role patterns meet another's there is refused, and so is a scoped model's common block an
@@ -19,10 +19,13 @@ from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, files, syntax, text as T
+from ..core.document import Document, Kind
+from . import legacy
 
 if TYPE_CHECKING:
     from . import Run
     from .envs import Resolved
+    from .record import Record
 
 
 @dataclasses.dataclass(eq=False)
@@ -43,12 +46,11 @@ class Existing:
     """What a re-run finds in the file an earlier --init wrote (read_file), and what it
     does with the numbered roles' instances there (instances); a first --init finds none."""
 
-    # the file (read_file): its headers, every one, commented out or not; its lines; the
-    # text of this model's region ("": none); the role suffixes it has, but `default`
-    # and `*`; its marks' models; whether one of them is this model
+    # the file (read_file): its headers, every one, commented out or not; the names of its
+    # active sections; the role suffixes it has, but `default` and `*`; its marks' models
+    # (legacy, until A.4); whether this model ran here before (in_model)
     heads: list[str] = dataclasses.field(default_factory=list)
-    dflines: list[str] = dataclasses.field(default_factory=list)
-    regtxt: str = ""
+    names: set[str] = dataclasses.field(default_factory=set)
     sufs: list[str] = dataclasses.field(default_factory=list)
     marks: list[str] = dataclasses.field(default_factory=list)
     inmodel: bool = False
@@ -60,65 +62,66 @@ class Existing:
     rezero: list[str] = dataclasses.field(default_factory=list)
 
 
-def read_file(run: Run, text: str) -> Existing:
-    """The file's lines, its headers (every one, commented out or not), its region of this
-    model, its suffixes and its marks, and whether one of them names this model; TEXT, the
-    file as read (Run._read; "" for none)."""
+def read_file(doc: Document) -> Existing:
+    """The file DOC as read (Run._read): its headers, every one, commented out or not (a
+    commented-out one as --init reads it, `# [NAME]`, until A.4); its active sections'
+    names; the role suffixes of its headers, an extended glob refused; and its marks'
+    models (legacy). inmodel is in_model's."""
     ex = Existing()
-    ex.dflines = lns = core.lines(text)
-    ex.heads = syntax.headers(lns)
-    region: list[str]
-    on, seen, region = False, False, []
-    for line in lns:
-        m = syntax.mark_model(line)
-        if m is not None:
-            on = m.rsplit("/", 1)[-1] == T.basename(run.model)
-            seen = seen or on
-            continue
-        if on:
-            region.append(line + "\n")
-    ex.regtxt = "".join(region).rstrip("\n") if seen else ""
+    heads = [x.name for x in legacy.numbered(doc) if x.kind is Kind.HEADER or x.shadowed]
+    ex.heads = ["[%s]" % n for n in heads]
+    ex.names = {s.name for s in doc.sections if s.header is not None}
+    sufs = []
+    for n in heads:
+        _, sep, x = n.partition(":")
+        if sep:
+            syntax.no_extglob(x, ".agent-sandbox, section [%s]" % n)
+            sufs.append(x)
     # the role suffixes the file has, but `default` (the unnamed role's) and `*` (the user's)
-    heads = [(h, m.group(1)) for h in ex.heads if (m := re.match(r"^\[[^]:]*:([^]]*)\]$", h))]
-    for h, x in heads:
-        syntax.no_extglob(x, ".agent-sandbox, section %s" % h)
-    sufs = [x for _, x in heads]
     ex.sufs = T.collated([x for x in sufs if x not in ("default", "*")], unique=True)
-    ex.marks = [m for x in lns if (m := syntax.mark_model(x)) is not None]
-    ex.inmodel = any(q and T.basename(q) == T.basename(run.model) for q in ex.marks)
+    ex.marks = legacy.marked(doc)
     return ex
 
 
+def in_model(model: str, ex: Existing, record: Record, from_before_marks: bool) -> bool:
+    """Has model MODEL run in this project before (T81)? The record names it; or, until
+    A.4, a mark does; or, with neither a record nor a mark, the file is one from before the
+    marks that is its own (FROM_BEFORE_MARKS, legacy's heuristic)."""
+    mb = T.basename(model)
+    if record.has(model) or any(T.basename(q) == mb for q in ex.marks if q):
+        return True
+    return not record.models and not ex.marks and from_before_marks
+
+
 def instances(run: Run) -> None:
-    """A numbered role's instances: 1..count on a first --init. A re-run reads those the
-    model's region has -- a header exactly as --init renders it for the instance,
-    commented out or not: a role given no count keeps exactly those, and one given N is
-    set to 1..N (every one missing added, a gap filled, and every one above N removed)."""
+    """A numbered role's instances: 1..count on a first --init of the model. A re-run reads
+    those the file has, by name: an instance whose header, as --init renders one of the
+    role's numbered sections for it, names an active section, anywhere in the file (T81:
+    a commented-out header counts no more). A role given no count keeps exactly those, and
+    one given N is set to 1..N (every one missing added, a gap filled, and every one above
+    N removed)."""
     tpl, r, ex = run.tpl, run.render, run.existing
-    if ex.regtxt:
-        regl = ex.regtxt.split("\n")
-        regset, allhd, reghd = set(regl), syntax.headers(regl), set(syntax.headers(regl, active=True))
+    inreg: set[str] | None = None  # what Drop can remove until A.4 (below)
     for rn in tpl.roles:
         if rn not in tpl.numbered:
             continue
-        if not ex.regtxt:
+        if not ex.inmodel:
             ns = list(range(1, tpl.count[rn] + 1))
         else:
-            pat = re.compile(r"\[[a-z-]*:%s-([1-9][0-9]{0,5})\]" % re.escape(rn))
+            pat = re.compile(r"[a-z-]*:%s-([1-9][0-9]{0,5})" % re.escape(rn))
             multi = [hd for hd in tpl.heads if syntax.role_of(hd) == (rn, "multi")]
-            ns = []
-            for rq in sorted({int(m.group(1)) for h in allhd if (m := pat.fullmatch(h))}):
-                for head in multi:
-                    hd = r.header(head, "%s-%d" % (rn, rq), str(rq))
-                    bare = hd.removeprefix("# ")
-                    if syntax.header(hd) in reghd or regset & {"# " + hd, bare, "# " + bare}:
-                        ns.append(rq)
-                        break
+            found = sorted({int(m.group(1)) for x in ex.names if (m := pat.fullmatch(x))})
+            ns = [q for q in found if any(syntax.header(r.header(head, "%s-%d" % (rn, q), str(q)))[1:-1] in ex.names for head in multi)]
             if rn in tpl.given:
                 c = tpl.count[rn]
                 # new to the file: a clone left there is stale
                 ex.readd.update("%s-%d" % (rn, n) for n in range(1, c + 1) if n not in ns)
-                if gone := [n for n in ns if n > c]:
+                # removed only where Drop removes its sections too, in the model's marked
+                # regions (legacy, until A.4's doc.without): one found by name elsewhere is
+                # left whole, as on main, not its files removed and its sections kept
+                if inreg is None and any(n > c for n in ns):
+                    inreg = set(legacy.region_suffixes(run.doc, run.model))
+                if gone := [n for n in ns if n > c and inreg is not None and "%s-%d" % (rn, n) in inreg]:
                     ex.rm_of[rn] = gone
                 if not c:
                     ex.rezero.append(rn)  # its glob sections and start go too
@@ -142,7 +145,7 @@ def old_blocks(run: Run) -> None:
         if not os.path.isfile(mt):
             continue
         pats, blk = _template_blocks(core.read_lines(mt))
-        old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, ex.dflines)]
+        old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, [(x.number, x.text) for x in legacy.numbered(run.doc)])]
         if old and any(owns(q, pats) for q in ex.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
                 T.basename(T.dirname(mt)), T.and_list(old)))
@@ -205,13 +208,14 @@ def _uncomment(x: str) -> str:
     return re.sub(r"^(?:[ \t]*#)*", "", x)
 
 
-def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[str]) -> list[tuple[int, str]]:
-    """(LINE, HEADER) for each section of the file's LINES that is one of BLK's blocks: its
-    header's line number. A line is compared as the parser reads it, the file's commented
-    out or not, a CR at its end, a CRLF line's, read as none (#523)."""
+def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[tuple[int, str]]) -> list[tuple[int, str]]:
+    """(LINE, HEADER) for each section of the file's LINES, (NUMBER, TEXT) in order, that is
+    one of BLK's blocks: its header's line number. A line is compared as the parser reads
+    it, the file's commented out or not, a CR at its end, a CRLF line's, read as none
+    (#523)."""
     out: list[tuple[int, str]]
     out, sec, at, said = [], "", 0, False
-    for no, line in enumerate(lines, 1):
+    for no, line in lines:
         line = line.removesuffix("\r")
         if h := _bhdr(line):
             sec, at, said = (h if h in blk else ""), no, False
@@ -227,21 +231,26 @@ def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[str]
     return out
 
 
-def overlap(run: Run, mpats: list[str]) -> None:
+def overlap(model: str, mpats: list[str], ex: Existing, record: Record) -> None:
     """Two models' role patterns must not overlap: the same pattern, or one glob matching
-    the other (the model's: MPATS). The model's own sections, from an earlier --init of it,
-    are no collision: the file names it in a mark, or -- a file from before the marks --
-    has none and a section of one of its single or launch-named roles."""
-    tpl, r, model, ex = run.tpl, run.render, run.model, run.existing
-    inmodel = ex.inmodel or (not ex.marks and bool(ex.sufs) and any(
-        rn and rn != "default" and rk != "multi" and run.has(r.header(head, rn))
-        for head in tpl.heads for rn, rk in [syntax.role_of(head)]))
+    the other (MODEL's: MPATS, its template's with the setup role, shared=False). Each
+    role suffix of the file: the model's own sections, from an earlier --init of it
+    (ex.inmodel), are no collision -- a suffix the model owns that no other recorded model
+    owns. And each other model the record names (T81): one whose pattern overlaps is
+    refused even with none of its sections left; its line removed lifts it."""
+    others = record.others(model)
     for q in ex.sufs:
-        if inmodel and owns(q, mpats):
+        if ex.inmodel and owns(q, mpats) and not any(owns(q, p) for _, p in others):
             continue
         for pt in mpats:
             if q == pt or T.fnmatch(q, pt) or T.fnmatch(pt, q):
                 raise Refused(1, "--init: model '%s' uses role pattern %s, and this .agent-sandbox already has sections for %s (another model, or an earlier --init): two models need distinct role names" % (model, pt, q))
+    for name, pats in others:
+        for pt in mpats:
+            for q in pats:
+                if q == pt or T.fnmatch(q, pt) or T.fnmatch(pt, q):
+                    raise Refused(1, "--init: model '%s' uses role pattern %s, and model '%s', which --init has run in this project (.asb/init.models), uses %s: two models need distinct role names -- if model '%s' is gone from this project, remove its line from .asb/init.models, then run --init again" % (
+                        model, pt, name, q, name))
 
 
 class Completion:
@@ -311,7 +320,12 @@ class Completion:
                 self.base[k] = "base = " + e.recorded_base
 
     def mine(self) -> bool:
-        return self.run.existing.inmodel
+        """Has the file a mark naming the model? Completion finds the lines to complete in
+        the model's marked regions, so the marks alone say (legacy, as on main; A.4 removes
+        Completion): a model the record names, in a file with no mark of it, is told to
+        complete the lines by hand (report), as before."""
+        run = self.run
+        return any(q and T.basename(q) == T.basename(run.model) for q in run.existing.marks)
 
     @property
     def _env(self) -> Resolved:

@@ -63,9 +63,13 @@ A model directory holds:
   written as it is, once, with a new file, and reaches every role. `--init` refuses a
   model whose role patterns (`name-*`, `name`) meet a role section the file already has
   -- the same pattern, or one glob matching the other (`gh-*` and `gh-review-bot`) --
-  naming both, unless the section is the model's own: the file names the model in a
-  `# ---- written by` or `# ---- added by asb --init MODEL ----` line (a file without
-  one: it has a section of one of the model's single or launch-named roles).
+  naming both, unless the section is the model's own: `.asb/init.models`, `--init`'s
+  record of the models it has run in the project, names the model, or the file does in a
+  `# ---- written by` or `# ---- added by asb --init MODEL ----` line (a file with
+  neither: it has a section of one of the model's single or launch-named roles). A model
+  whose patterns meet those of another model the record names is refused even with none
+  of that model's sections left; removing its line from the record lifts it. A model's
+  patterns include its `#@own` roles (the setup role), with `--shared-env` too.
   `[x:default]` and `[x:*]` are nobody's. Any model's `--init` refuses a file that has a
   scoped model's block unsuffixed -- this model's or a shipped one's -- next to sections
   of that model's roles, as the --init before this wrote it: remove those blocks (or

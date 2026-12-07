@@ -249,8 +249,6 @@ HEADER_SITES = {
     ("agent_sandbox/init/render.py", "Renderer.section", "^\\[.*:.*[*?]"): "template",
     ("agent_sandbox/init/render.py", "Renderer._environment", "h.startswith('[conda:')"): "template",
     ("agent_sandbox/init/report.py", "_lacks", "x.startswith('[')"): "rendered",
-    ("agent_sandbox/init/rerun.py", "read_file", "^\\[[^]:]*:([^]]*)\\]$"): "derived",
-    ("agent_sandbox/init/rerun.py", "instances", "\\[[a-z-]*:%s-([1-9][0-9]{0,5})\\]"): "derived",
     ("agent_sandbox/init/rerun.py", "<module>", "^\\[[^]]+\\]"): "template",  # _TEMPLATE_HEADER
     ("agent_sandbox/init/rerun.py", "_bhdr", "x[0] == '['"): "dotfile",
     ("agent_sandbox/init/rerun.py", "Completion.pairs", "hdr.startswith(('[conda]', '[conda:'))"): "template",
@@ -381,7 +379,7 @@ def test_the_functions_that_return_a_sentinel_stay_at_their_ceiling():
 # A function or method of init/ with a parameter named `run`; and every `self.run`
 # (an attribute `run` of the name `self`), read or written.
 
-RUN_TAKERS = 32  # 3bb2625: 36; T76 part 2: the environment's stages, envs.conda and record_base taking explicit inputs
+RUN_TAKERS = 31  # 3bb2625: 36; T76 part 2: the environment's stages, envs.conda and record_base taking explicit inputs; T81: rerun.read_file and overlap explicit, writes.dotfile_changes new
 SELF_RUN = 27  # 3bb2625: 28; T76 part 2: Completion holds the environment
 
 
