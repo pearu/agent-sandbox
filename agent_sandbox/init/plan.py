@@ -40,11 +40,16 @@ class Plan:
     rmleft: list[str] = field(default_factory=list)
 
 
+def role_patterns(tpl: Template) -> list[str]:
+    """The template TPL's role patterns (#267), in its order: `name-*` for a numbered role
+    or one named at launch, `name` for a single one. TPL is parsed; its counts need not be."""
+    return [rn if tpl.kind[rn] == "single" else rn + "-*" for rn in tpl.roles]
+
+
 def patterns(tpl: Template) -> tuple[list[str], list[str]]:
-    """(PATTERNS, SCOPED): the template TPL's role patterns (#267), `name-*` for a numbered
-    role or one named at launch, `name` for a single one; and under `#@ scope = roles`, the
-    broadest of those with an instance, which get the common block."""
-    mpats = [rn if tpl.kind[rn] == "single" else rn + "-*" for rn in tpl.roles]
+    """(PATTERNS, SCOPED): the template TPL's role patterns (role_patterns); and under
+    `#@ scope = roles`, the broadest of those with an instance, which get the common block."""
+    mpats = role_patterns(tpl)
     scoped: list[str] = []
     if tpl.scope_at < 0:
         return mpats, scoped

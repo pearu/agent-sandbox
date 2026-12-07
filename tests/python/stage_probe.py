@@ -10,8 +10,8 @@ def probe(run: init.Run, g: envs.Given, c: envs.Conda, r: envs.Resolved, eng: co
     # a phase given the stage before its own, or none: the given stage may be absent, and
     # only the phase that takes run tests it
     envs.conda(eng, run.proj, run.given, "")  # expect: arg-type
-    envs.conda_base(run, run.given, [])  # expect: arg-type
-    envs.record_base("", "", "", g, g, [], [])  # expect: arg-type
+    envs.conda_base(run, run.given, run.doc)  # expect: arg-type
+    envs.record_base("", "", "", g, g, [], run.doc)  # expect: arg-type
     envs.resolve(run, g, g, "")  # expect: arg-type
     envs.resolve(run, r, c, "")  # expect: arg-type
     envs.Resolved(run.given, c, "", None, ())  # expect: arg-type

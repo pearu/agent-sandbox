@@ -82,9 +82,9 @@ def test_rename_is_todays_edrentext_and_the_same_text_twice_over(hs, monkeypatch
     seen = []
     real = envs.env_dirs
 
-    def spy(run, text, shared):
-        d = real(run, text, shared)
-        seen.append((d, text))
+    def spy(run, doc, shared):
+        d = real(run, doc, shared)
+        seen.append((d, run.dftext))  # the rename is of the text read, the document's
         return d
     monkeypatch.setattr(envs, "env_dirs", spy)
     st, said = hs.init(steps[2], env)
