@@ -101,7 +101,7 @@ binds_of() {
 }
 
 @test "a launch records the single-file mounts that sit on a host file: in a read-write project for one role, a read-only one for another (#389)" {
-  init -- roles
+  init -- roles --no-env
   [ "$status" -eq 0 ]
   (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
   local st="$H/home/.local/state/agent-sandbox/claude/${PROJ//[^A-Za-z0-9-]/-}"
@@ -494,7 +494,7 @@ binds_of() {
 }
 
 @test "a launch whose bwrap options the table does not know: said, no record but binds.unread, and --init says why it takes the declarations (#389)" {
-  init -- roles
+  init -- roles --no-env
   [ "$status" -eq 0 ]
   (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
   # the engine with a table that lacks an option it uses

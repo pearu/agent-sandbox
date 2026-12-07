@@ -111,7 +111,7 @@ def test_no_environment_is_no_stage_and_the_clones_directories_are_there_still(h
         real(self)
         got.update(given=self.given, env=self.env, dirs=self.dirs)
     monkeypatch.setattr(init.Run, "_env_resolved", after)
-    st, said = hs.init("roles implementer=1")
+    st, said = hs.init("roles implementer=1 --no-env")
     assert st == 0, said
     assert got["given"] is None and got["env"] is None and got["dirs"].envdir == ".env"
 
@@ -153,7 +153,7 @@ def test_a_completion_with_a_rename_completes_the_renamed_lines(hs):
     # Completion.plan takes the renamed text where the run renames (EnvDirs.rename), and
     # writes it with the completed lines
     env = _conda(hs)
-    st, said = hs.init("roles implementer=2", env)
+    st, said = hs.init("roles implementer=2 --no-env", env)
     assert st == 0, said
     st, said = hs.init("roles --env dev --env-dir _env implementer=2", env)
     assert st == 0, said

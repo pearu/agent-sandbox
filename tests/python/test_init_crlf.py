@@ -11,17 +11,19 @@ import pytest
 import dotfile_corpus as dc
 from init_harness import Harness
 
-# (base, the next --init): what reads the file on each
+# (base, the next --init): what reads the file on each; another model's first run on a
+# file with no environment is given --no-env (T77: its default would name a prefix with
+# this tree's own hash, which the LF and the CRLF trees do not share)
 NEXT = [
-    ("roles", "roles"), ("roles", "roles implementer=2"), ("roles", "github"), ("roles", "roles --env dev"),
+    ("roles", "roles"), ("roles", "roles implementer=2"), ("roles", "github --no-env"), ("roles", "roles --env dev"),
     ("roles-env", "roles --env dev"), ("roles-env", "roles implementer=3"),
     ("roles-2-env", "roles implementer=1 --env dev"), ("roles-2-env", "roles"),
     ("roles-added", "roles"), ("roles-added", "roles implementer=1 planner=1"),
     ("roles-dropped", "roles"), ("roles-dropped", "roles implementer=2"),
     ("roles-cbase", "roles --env dev"), ("roles-cbase", "roles --env dev2"),
     ("roles-completed", "roles"), ("roles-gpu", "roles"), ("roles-gpu", "roles --disable-gpu"),
-    ("github", "github"), ("github", "github --env dev"), ("github", "roles"), ("github-env", "github --env dev"),
-    ("market", "market"), ("market", "roles"),
+    ("github", "github"), ("github", "github --env dev"), ("github", "roles --no-env"), ("github-env", "github --env dev"),
+    ("market", "market"), ("market", "roles --no-env"),
     ("roles+github", "roles"), ("roles+github", "github"), ("roles+github", "market"),
     ("market+roles-env", "market"), ("market+roles-env", "roles --env dev"),
 ]

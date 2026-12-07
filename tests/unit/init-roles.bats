@@ -38,7 +38,7 @@ teardown() {
 }
 
 @test "the roles model: every instance's sections, purpose files, clones, directories, the index and .asb/.gitignore" {
-  init -- roles planner=2 implementer=2 reviewer=1
+  init -- roles planner=2 implementer=2 reviewer=1 --no-env
   [ "$status" -eq 0 ]
   [[ "$output" == *"--trust"* && "$output" == *"--check --role NAME"* ]]
   local df="$PROJ/.agent-sandbox"
@@ -229,7 +229,7 @@ teardown() {
 @test "the roles model without --env: setup asks for --init roles --env NAME; that run completes the file as a first --env writes it, and clones" {
   mkdir -p "$H/conda/envs/x-dev/conda-meta"
   local df="$PROJ/.agent-sandbox"
-  init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1
+  init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1 --no-env
   [ "$status" -eq 0 ]
   # shellcheck disable=SC2016 # the backticks are the purpose file's markdown
   grep -qF 'run on the host `asb --init roles --env NAME` (NAME a' "$PROJ/.asb/roles/setup.md"

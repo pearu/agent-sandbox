@@ -19,20 +19,21 @@ from agent_sandbox.core import ENC, ERRS
 
 SEED = 67
 
-# name: the --init runs whose last leaves the base
+# name: the --init runs whose last leaves the base; a base without an environment is
+# made with --no-env since T77, whose default a first run without --env takes
 BASES = {
-    "roles": ["roles"],
+    "roles": ["roles --no-env"],
     "roles-env": ["roles --env dev"],
     "roles-2-env": ["roles implementer=2 --env dev"],
-    "roles-completed": ["roles", "roles --env dev"],
-    "roles-added": ["roles", "roles implementer=3 planner=2"],
-    "roles-dropped": ["roles implementer=3", "roles implementer=1"],
+    "roles-completed": ["roles --no-env", "roles --env dev"],
+    "roles-added": ["roles --no-env", "roles implementer=3 planner=2"],
+    "roles-dropped": ["roles implementer=3 --no-env", "roles implementer=1"],
     "roles-cbase": ["roles --env dev --conda-base host"],
-    "roles-gpu": ["roles --enable-gpu"],
-    "github": ["github"],
+    "roles-gpu": ["roles --enable-gpu --no-env"],
+    "github": ["github --no-env"],
     "github-env": ["github --env dev"],
     "market": ["market"],
-    "roles+github": ["roles", "github"],
+    "roles+github": ["roles --no-env", "github --no-env"],
     "market+roles-env": ["market", "roles --env dev"],
 }
 

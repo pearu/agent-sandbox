@@ -170,7 +170,7 @@ def test_what_is_validated_is_the_text_read_not_the_file_again(hs, monkeypatch, 
 # ---- the problems of a file edited by hand: warned of, and the run goes on ---------------------
 
 def test_each_problem_is_warned_of_once_by_its_line_and_the_run_writes_as_it_would_have(hs):
-    st, _ = hs.init("roles")
+    st, _ = hs.init("roles --no-env")
     assert st == 0
     df = hs.p(".agent-sandbox")
     clean = df.read_text()
@@ -190,7 +190,7 @@ def test_each_problem_is_warned_of_once_by_its_line_and_the_run_writes_as_it_wou
     assert got[:3] == stray and "[connect:implementer-2]" in got
     hs2 = Harness(hs.h.parent / "control", hs.capfd)
     try:
-        hs2.init("roles")
+        hs2.init("roles --no-env")
         hs2.init("roles implementer=2")
         want = hs2.p(".agent-sandbox").read_text().split("\n")
     finally:
@@ -210,7 +210,7 @@ def test_init_warns_of_nothing_in_a_file_it_wrote_itself(hs, model):
 
 def test_no_reader_opens_the_file_between_the_one_read_and_the_writes(hs, monkeypatch):
     # a run with no environment's lines to complete (Completion.plan re-reads them until A.4)
-    st, _ = hs.init("roles")
+    st, _ = hs.init("roles --no-env")
     assert st == 0
     df = str(hs.p(".agent-sandbox"))
     real_read, real_open, real_osopen = init.Run._read, open, os.open

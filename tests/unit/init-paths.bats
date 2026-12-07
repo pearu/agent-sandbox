@@ -90,7 +90,7 @@ teardown() {
   [ "$(ls -A "$PROJ/.asb")" = git ]
   # a dangling link at an Implementer's .env: conda is not aimed at it, the file not changed
   rm -rf "$PROJ/.asb"
-  init MAMBA_ROOT_PREFIX="$H/conda" -- roles
+  init MAMBA_ROOT_PREFIX="$H/conda" -- roles --no-env
   [ "$status" -eq 0 ]
   ln -s "$H/out-env" "$PROJ/.asb/impl/1/.env"
   cp "$df" "$H/df"
@@ -123,7 +123,7 @@ teardown() {
 @test "--init and --apply rewrite an existing .agent-sandbox in place, its inode and mode kept (#389)" {
   mkdir -p "$H/base/envs"
   local df="$PROJ/.agent-sandbox" ino
-  init -- github
+  init -- github --no-env
   [ "$status" -eq 0 ]
   chmod 640 "$df"
   ino="$(stat -c %i "$df")"

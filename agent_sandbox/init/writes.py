@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.external import conda, git
+from . import envs
 from .writer import in_project
 
 if TYPE_CHECKING:
@@ -54,7 +55,10 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
     run.completion.write()
     run.completion.report()
     run.drop.write()
-    _write_sections(w, run.df, run.existing.heads, run.model, run.tpl.pre, p)
+    if run.env is not None and envs.has_no_env_record(run.doc):
+        _unrecord(w, run.df)
+    record = envs.NO_ENV_RECORD if run.h.no_env and not envs.has_no_env_record(run.doc) else ""
+    _write_sections(w, run.df, run.existing.heads, run.model, run.tpl.pre, p, record)
     w.mkdir(".asb/roles")
     pur = run.purpose
     pur.collect()
@@ -93,20 +97,52 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
     return left
 
 
-def _write_sections(w: Writer, df: pathlib.Path, existing: list[str], model: str, pre: list[str], p: Plan) -> None:
+def _write_sections(w: Writer, df: pathlib.Path, existing: list[str], model: str, pre: list[str], p: Plan, record: str) -> None:
     """.agent-sandbox with the plan's new sections, said: the whole file from the model when
-    there is none, else the sections appended under an `added by` mark."""
+    there is none, else the sections appended under an `added by` mark; and RECORD, --no-env's
+    (T77; "": none), after an empty line at the end, in the same write."""
+    tail = "\n" + record if record else ""
     if not existing and not os.path.isfile(df):
-        w.dotfile("# ---- written by asb --init %s ----\n%s%s" % (model, "".join(x + "\n" for x in pre) or "\n", p.new))
+        w.dotfile("# ---- written by asb --init %s ----\n%s%s%s" % (model, "".join(x + "\n" for x in pre) or "\n", p.new, tail))
         core.msg("wrote .agent-sandbox from model '%s' (%s)" % (model, " ".join(x[1] for x in p.insts)))
-    elif p.new:
+    elif p.new or record:
         a = files.deprecated_read_checked(df)
         if a is None:
             raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing added to it")
-        w.dotfile("%s\n# ---- added by asb --init %s ----\n%s" % (a, model, p.new))
-        core.msg("added to .agent-sandbox: " + " ".join(m.group(1) for m in map(re.compile(r"^(\[[^]]*\])").match, core.lines(p.new)) if m))
+        if p.new:
+            w.dotfile("%s\n# ---- added by asb --init %s ----\n%s%s" % (a, model, p.new, tail))
+            core.msg("added to .agent-sandbox: " + " ".join(m.group(1) for m in map(re.compile(r"^(\[[^]]*\])").match, core.lines(p.new)) if m))
+        else:
+            w.dotfile(a + (tail if a.endswith("\n") or not a else "\n" + tail))
+            core.msg(".agent-sandbox already has every section for these roles")  # the record follows, said below
     else:
         core.msg(".agent-sandbox already has every section for these roles; nothing added to it")
+    if record:
+        core.msg("--init: recorded in .agent-sandbox that this project has no environment ([conda] prefix = -, --no-env): a later --init without --env keeps it so; --init --env NAME gives it one")
+
+
+def _unrecord(w: Writer, df: pathlib.Path) -> None:
+    """--no-env's record (T77) removed from the file DF, where this run gives the project an
+    environment (--env, --shared-env, or the file's own): its comment, its [conda] header and
+    its `prefix = -`, and the empty line before them, each only as --no-env wrote it. The
+    environment's own lines are written as a first --init writes them."""
+    a = files.deprecated_read_checked(df)
+    if a is None:
+        raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
+    L = core.lines(a)
+    want = envs.NO_ENV_RECORD.rstrip("\n").split("\n")
+    bare = [x.removesuffix("\r") for x in L]
+    for i in range(len(L) - len(want), -1, -1):
+        if bare[i:i + len(want)] == want:
+            j = i - 1 if i > 0 and bare[i - 1] == "" else i
+            del L[j:i + len(want)]
+            break
+    else:
+        core.msg("--init: .agent-sandbox has --no-env's record, [conda] prefix = -, changed by hand: left as it is; remove it yourself, as this project now has an environment")
+        return
+    nl = a.endswith("\n")
+    w.dotfile("".join(x + "\n" for x in L) if nl else "\n".join(L))
+    core.msg("--init: removed from .agent-sandbox the record that this project has no environment ([conda] prefix = -, --no-env)")
 
 
 def _make_declared(w: Writer, proj: pathlib.Path, decls: list[str], inboxes: list[str]) -> None:
@@ -363,7 +399,7 @@ def _base(run: Run, left: Left) -> None:
     if e is None or not e.recorded_base:
         return
     rec = e.recorded_base
-    src, suf = _base_source(e.conda.mode_src, run.h.cbase_set)
+    src, suf = ("the default, --env %s --conda-base sandbox" % e.given.name, "") if e.given.default else _base_source(e.conda.mode_src, run.h.cbase_set)
     core.msg("--init: the environment's conda base is %s (from %s%s), recorded beside its prefix as 'base = %s': every launch takes it" % (rec, src, suf, rec))
     heads = _base_heads(run.plan.chk, rec, run.completion.cbdone)
     added = False

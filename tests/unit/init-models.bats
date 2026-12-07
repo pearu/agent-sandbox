@@ -108,7 +108,7 @@ teardown() {
 }
 
 @test "the github model without --env: the environment's lines written commented out; a missing --env made empty under the base" {
-  init -- github
+  init -- github --no-env
   [ "$status" -eq 0 ]
   grep -qx '# ENVPATH/ = copy-on-write.*' "$PROJ/.agent-sandbox"
   grep -qx '# \[conda:gh-\*\].*' "$PROJ/.agent-sandbox"

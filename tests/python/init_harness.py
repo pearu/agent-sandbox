@@ -97,7 +97,7 @@ def handover(words):
     """The engine's hand-over for `--init WORDS` (its flag parse, as cli does it)."""
     h = {"--engine": ENGINE, "--invoked": "agent-sandbox", "--models-dir": os.path.join(ROOT, "models"),
          "--model": words[0], "--env": "", "--shared": "0", "--gpu": "", "--env-dir": "", "--env-dir-set": "0",
-         "--conda-base": "", "--conda-base-set": "0"}
+         "--conda-base": "", "--conda-base-set": "0", "--no-env": "0"}
     counts, i = [], 1
     while i < len(words):
         w = words[i]
@@ -111,6 +111,8 @@ def handover(words):
             h["--env-dir"], h["--env-dir-set"], i = words[i + 1], "1", i + 2
         elif w == "--conda-base":
             h["--conda-base"], h["--conda-base-set"], i = words[i + 1], "1", i + 2
+        elif w == "--no-env":
+            h["--no-env"], i = "1", i + 1
         else:
             counts.append(w)
             i += 1

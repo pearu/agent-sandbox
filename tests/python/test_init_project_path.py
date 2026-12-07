@@ -94,7 +94,7 @@ def test_a_models_path_out_of_the_project_is_refused_before_anything_is_written(
     t = (m / "agent-sandbox").read_text()
     assert old in t
     (m / "agent-sandbox").write_text(t.replace(old, new.replace("ABS", str(out)).replace("UP", "../outside"), 1))
-    st, said = hs.init(("%s %s" % (m, counts)).strip())
+    st, said = hs.init(("%s %s --no-env" % (m, counts)).replace("  ", " "))
     assert st == 1
     assert said == "agent-sandbox: --init: model '%s' writes outside the project: %s; a model's paths are the project's, relative and with no '..'; nothing was written\n" % (
         m, what.replace("ABS", str(out)).replace("UP", "../outside"))

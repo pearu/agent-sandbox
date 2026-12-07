@@ -38,7 +38,7 @@ def test_522_a_per_instance_file_without_role_or_n_is_refused_at_the_first_run(h
     # #522's comment: the implementer's prompt written without {role}; the bash and the
     # port wrote it once and said "kept ... changed since" twice at a re-run
     m = _model(hs, ("prompt = .asb/serve/{role}.md\n[briefing:implementer-*]", "prompt = .asb/serve/implementer.md\n[briefing:implementer-*]"))
-    st, said = hs.init("%s implementer=2" % m)
+    st, said = hs.init("%s implementer=2 --no-env" % m)
     assert st == 1
     assert said == ("agent-sandbox: --init: model '%s' gives two targets one path, .asb/serve/implementer.md: "
                     "implementer-1's per-turn prompt ([serve:...] prompt) and implementer-2's per-turn prompt ([serve:...] prompt); "
@@ -48,7 +48,7 @@ def test_522_a_per_instance_file_without_role_or_n_is_refused_at_the_first_run(h
 
 def test_two_roles_targets_on_one_path_are_refused_without_the_per_instance_hint(hs):
     m = _model(hs, ("start = .asb/start/planner.md", "start = .asb/start/implementer.md"))
-    st, said = hs.init(str(m))
+    st, said = hs.init("%s --no-env" % m)
     assert st == 1
     assert said == ("agent-sandbox: --init: model '%s' gives two targets one path, .asb/start/implementer.md: "
                     "planner's first turn ([briefing:...] start) and implementer's first turn ([briefing:...] start); nothing was written\n" % m)
@@ -65,7 +65,7 @@ def test_one_instance_of_a_role_is_not_two_targets(hs):
 def test_a_clones_environment_prefix_out_of_the_project_is_refused(hs):
     # where --init makes the environment (a role with #@ clone), the prefix is the model's path
     m = _model(hs, ("#@own prefix = .asb/impl/{n}/{envdir}", "#@own prefix = /var/tmp/env-{n}"))
-    st, said = hs.init("%s implementer=1" % m)
+    st, said = hs.init("%s implementer=1 --no-env" % m)
     assert st == 1
     assert said == ("agent-sandbox: --init: model '%s' writes outside the project: implementer-1's environment in its clone "
                     "([conda:...] prefix) is /var/tmp/env-1, an absolute path; a model's paths are the project's, relative and with no '..'; "

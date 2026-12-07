@@ -217,7 +217,7 @@ same() {
 }
 
 @test "no environment ever: a re-run of a file --init wrote without one says none and keeps ENVPATH (#427)" {
-  init MAMBA_ROOT_PREFIX="$H/conda" -- roles
+  init MAMBA_ROOT_PREFIX="$H/conda" -- roles --no-env
   [ "$status" -eq 0 ]
   snap first
   init MAMBA_ROOT_PREFIX="$H/conda" -- roles
@@ -630,7 +630,7 @@ bases() {
   two_bases
   local df="$PROJ/.agent-sandbox"
   mkdir -p "$HP/conda-meta"
-  init -- github
+  init -- github --no-env
   [ "$status" -eq 0 ]
   # the user's prefix, by hand, commented out still
   sed -i 's|^# prefix = ENVPATH|# prefix = /mine|' "$df"
@@ -641,7 +641,7 @@ bases() {
   run ! grep -q '^base' "$df"
   # the user's own active section, with a base line of its own and the prefix as written
   rm -rf "$df" "$PROJ/.asb"
-  init -- github
+  init -- github --no-env
   [ "$status" -eq 0 ]
   sed -i 's|^# \[conda:gh-\*\]$|[conda:gh-*]\nbase = host|' "$df"
   hinit -- github --conda-base host --env dev
@@ -805,7 +805,7 @@ bases() {
   [ "$output" = "agent-sandbox: --init: --conda-base sandbox: no environment for it to apply to -- give one with --env NAME or --shared-env NAME; nothing was written" ]
   [ ! -e "$df" ] && [ ! -e "$PROJ/.asb" ]
   # a file written without one: still none
-  hinit -- roles
+  hinit -- roles --no-env
   [ "$status" -eq 0 ]
   snap first
   hinit -- roles --conda-base host
@@ -862,7 +862,7 @@ to run `asb --init roles` again on the host, with no flags' "$PROJ/.asb/roles/se
 @test "--shared-env on a file --init wrote without an environment: the shared lines completed, the own ones left commented out" {
   shared_env torch-dev
   local df="$PROJ/.agent-sandbox" ep="$H/conda/envs/torch-dev"
-  init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1
+  init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1 --no-env
   [ "$status" -eq 0 ]
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --shared-env torch-dev
   [ "$status" -eq 0 ]
@@ -904,7 +904,7 @@ to run `asb --init roles` again on the host, with no flags' "$PROJ/.asb/roles/se
 @test "--shared-env after a no-env --init github: gh-setup said as left over, its purpose file says what to tell the user" {
   shared_env torch-dev
   local df="$PROJ/.agent-sandbox"
-  init -- github
+  init -- github --no-env
   [ "$status" -eq 0 ]
   init MAMBA_ROOT_PREFIX="$H/conda" -- github --shared-env torch-dev
   [ "$status" -eq 0 ]

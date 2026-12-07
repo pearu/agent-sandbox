@@ -2,17 +2,17 @@
 engine (cli), as explicit arguments, and the engine's own path and the command as typed.
 
     init --engine PATH --invoked NAME --models-dir DIR --model MODEL --env ENV --shared 0|1 --gpu enable|disable|
-         --env-dir DIR --env-dir-set 0|1 --conda-base BASE --conda-base-set 0|1 -- [ROLE=N...]
+         --env-dir DIR --env-dir-set 0|1 --conda-base BASE --conda-base-set 0|1 --no-env 0|1 -- [ROLE=N...]
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-_BOOLS = {"shared", "envdir_set", "cbase_set"}
+_BOOLS = {"shared", "envdir_set", "cbase_set", "no_env"}
 _FLAGS = {"--engine": "engine", "--invoked": "invoked", "--models-dir": "models_dir", "--model": "model", "--env": "env",
           "--shared": "shared", "--gpu": "gpu", "--env-dir": "envdir", "--env-dir-set": "envdir_set",
-          "--conda-base": "cbase", "--conda-base-set": "cbase_set"}
+          "--conda-base": "cbase", "--conda-base-set": "cbase_set", "--no-env": "no_env"}
 
 
 @dataclass
@@ -28,6 +28,7 @@ class Handover:
     envdir_set: bool = False
     cbase: str = ""
     cbase_set: bool = False
+    no_env: bool = False  # --no-env: no default environment for a first --init (T77)
     counts: list[str] = field(default_factory=list)
 
     @classmethod

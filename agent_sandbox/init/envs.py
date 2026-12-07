@@ -20,13 +20,15 @@ from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, StrPath, syntax, text as T
-from .writer import in_project
+from . import rerun
 from .render import EnvDirs
+from .template import Template
+from .writer import in_project
 
 if TYPE_CHECKING:
-
+    from ..core.document import Document
     from . import Run
-    from .template import Template
+    from .handover import Handover
 
 # a section header at a line's start, its name captured; a prefix line, its value captured
 _SECTION_NAME = re.compile(r"\[([^]]*)\]")
@@ -54,7 +56,8 @@ class Given:
     --shared-env's NAME or PATH, or the file's; whether it is another project's (SHARED);
     the prefix the file has when the run took it from there (FILE_PREFIX; "": the flags
     gave it); the conda base given for it (BASE: host or sandbox, "": none), what gave it
-    (BASE_SAID), and what the engine's queries take for it (QUERY_ENV, read-only)."""
+    (BASE_SAID), and what the engine's queries take for it (QUERY_ENV, read-only); and
+    whether it is the default of a first --init (DEFAULT, T77)."""
 
     name: str
     shared: bool
@@ -62,6 +65,7 @@ class Given:
     base: str
     base_said: str
     query_env: Mapping[str, str]
+    default: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -227,10 +231,18 @@ def given(run: Run, dftext: str | None) -> Given | None:
     """The environment as given (_env_given): --env or --shared-env, or with neither the
     file's own (#427, _from_file, from DFTEXT, the file as read; None: no file); and the
     conda base given for it (T57): --conda-base X, as AGENT_SANDBOX_CONDA_BASE makes it, or
-    that variable itself. None: no environment, and --conda-base with none is refused. (A
-    default for a first run with no environment given is this function's to make: T77.)"""
+    that variable itself; with none of these, a first --init's default (T77, _default:
+    --env <project>-dev --conda-base sandbox). None: no environment, and --conda-base with
+    none is refused."""
     h, environ = run.h, run.environ
+    if h.no_env:
+        _no_env_refused(run.doc)
     found = [(h.env, "", h.shared)] if h.env else [] if dftext is None else _from_file(run.engine, run.proj, run.model, run.tpl_path, dftext)
+    if not found:
+        default = _default(h, run.environ, run.doc, run.tpl_path, run.proj, dftext)
+        if default:
+            core.msg("--init: no environment given, and nothing names a conda base: the default, --env %s --conda-base sandbox (this project's own; --env NAME for another, --no-env for none)" % default)
+            return Given(default, False, "", "sandbox", "the default", types.MappingProxyType({"AGENT_SANDBOX_CONDA_BASE": "sandbox"}), True)
     base, said, query = "", "", {}
     if h.cbase_set:
         if h.cbase not in ("host", "sandbox"):
@@ -248,6 +260,67 @@ def given(run: Run, dftext: str | None) -> Given | None:
         return None
     ((name, file_prefix, shared),) = found
     return Given(name, shared, file_prefix, base, said, types.MappingProxyType(query))
+
+
+# --no-env's record (T77, the user's word of 351): the project chose no environment, `-` as
+# the environment's prefix, read by a launch as none; the default's sign, as any active
+# [conda] section is; an --init that gives an environment removes it (writes, rerun)
+NO_ENV_RECORD = "# the project's environment: none (asb --init --no-env); asb --init --env NAME gives it one\n[conda]\nprefix = -\n"
+
+
+def has_no_env_record(doc: Document) -> bool:
+    """Has the file read (DOC) --no-env's record, an active [conda] `prefix = -`?"""
+    return any(s.name == "conda" and any(x.key == "prefix" and x.value == "-" for x in s.items()) for s in doc.sections)
+
+
+def _no_env_refused(doc: Document) -> None:
+    """--no-env on a file that names an environment -- an active `prefix` or `name` of a
+    [conda] or [conda:GLOB] section other than the record's `-` -- is refused (1), as --env
+    with another environment is: --init never rewrites an environment's lines."""
+    named = ["line %d: [%s] %s" % (x.number, s.name, x.norm) for s in doc.sections if s.header is not None and s.base == "conda"
+             for x in s.items() if x.key in ("prefix", "name") and x.value != "-"]
+    if named:
+        raise Refused(1, "--init: --no-env, and .agent-sandbox names an environment: --init never rewrites an environment's lines -- remove them yourself, or run --init without --no-env; nothing was written. The lines:",
+                      body=T.indented(named))
+
+
+def _default(h: Handover, environ: Mapping[str, str], doc: Document, tpl_path: str, proj: pathlib.Path,
+             dftext: str | None) -> str:
+    """A first --init's default environment (T77, the user's rulings of 433, 435 and 445):
+    its name, <project>-dev (default_name), when nothing this project's user specified
+    gives or names one (the user's word, inbox 351: the command line, the variable, the
+    dot-file) -- no --env, --shared-env, --conda-base or --no-env; no
+    AGENT_SANDBOX_CONDA_BASE, at any value; no [conda] section in the file, any model's --
+    for a model that names {envpath} and has a setup role to build it, on its first run in
+    this file (no section its role patterns own, no mark naming it). The install's answer
+    (~/.config/agent-sandbox/conda) is the machine's, not the project's: no sign. H: the hand-over; ENVIRON: the run's; DOC and DFTEXT: the file as read
+    (None: no file); TPL_PATH: the model's template. "": no default."""
+    if h.no_env or h.cbase_set or environ.get("AGENT_SANDBOX_CONDA_BASE", ""):
+        return ""
+    if any(s.header is not None and s.base == "conda" for s in doc.sections):
+        return ""
+    tpl = Template(h.model, tpl_path, False)
+    tpl.parse()
+    if "{envpath}" not in tpl.text or not tpl.setup:
+        return ""
+    if dftext is not None:
+        mpats = [rn if tpl.kind[rn] == "single" else rn + "-*" for rn in tpl.roles]
+        if any(s.glob not in ("*", "default") and rerun.owns(s.glob, mpats) for s in doc.sections if s.header is not None):
+            return ""
+        mb = T.basename(h.model)
+        if any((m := syntax.mark_model(x)) is not None and T.basename(m) == mb for x in core.lines(dftext)):
+            return ""
+    return default_name(T.basename(str(proj)))
+
+
+def default_name(basename: str) -> str:
+    """The default environment's name for a project directory named BASENAME (T77's Q-4):
+    its word characters, `.` and `-` kept, each run of any other one `-`, a `.` or `-` at
+    its start and a `-` at its end gone, then `-dev`. Refused (2) when nothing is left."""
+    x = re.sub(r"[^\w.-]+", "-", basename).lstrip(".-").rstrip("-")
+    if not x:
+        raise Refused(2, "--init: no default environment: the project's directory name, %r, has nothing an environment's name keeps; nothing was written -- give one with --env NAME, or --no-env" % basename)
+    return x + "-dev"
 
 
 def env_dirs(run: Run, text: str, shared: bool) -> EnvDirs:
@@ -457,6 +530,21 @@ def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, cal
     return rec
 
 
+def _default_prefix_usable(p: str, name: str) -> None:
+    """The default environment's prefix P is one --init can make an environment at (T77's
+    Q-2): nothing there, a directory that is empty or a built environment. A file, a link
+    or another directory there is refused (2) before anything is written."""
+    what = ""
+    if os.path.islink(p):
+        what = "a symbolic link"
+    elif os.path.lexists(p) and not os.path.isdir(p):
+        what = "a file"
+    elif os.path.isdir(p) and os.listdir(p) and not _built(p):
+        what = "a directory that is no conda environment"
+    if what:
+        raise Refused(2, "--init: the default environment %s's prefix, %s, is %s, where --init cannot make one; nothing was written -- give one with --env NAME, or --no-env" % (name, p, what))
+
+
 def resolve(run: Run, g: Given, c: Conda, recorded: str) -> Resolved:
     """The environment G resolved, under the conda base C, its base RECORDED beside the
     prefix: its prefix, for {envpath} -- a path as given; a name under the conda base that
@@ -478,6 +566,8 @@ def resolve(run: Run, g: Given, c: Conda, recorded: str) -> Resolved:
                         env, run.tilde(base), run.tilde(p), env, run.tilde(base), env))
         if g.file_prefix:
             p, base = g.file_prefix, "/"
+        if g.default:
+            _default_prefix_usable(p, env)
         if recorded:
             cbo = ""
             if recorded == "host" and c.croot and p.startswith(c.croot + "/envs/"):
