@@ -424,7 +424,7 @@ def _env_dir_lines(text: str) -> tuple[list[tuple[re.Pattern[str], str]], list[t
         if "#" in before:
             # a comment naming it (`... # its clone's tree, with its {envdir}`)
             if before.count("{n}") == 1:
-                cres.append((re.compile("((# )?(%s))([^/%s#]+)(.*)" % (syntax.value_pattern(before), T.SPACE), re.S), edrole))
+                cres.append((re.compile("(%s*(# )?(%s))([^/%s#]+)(.*)" % (T.S, syntax.value_pattern(before), T.SPACE), re.S), edrole))
             continue
         if "=" not in before:
             continue
@@ -432,7 +432,8 @@ def _env_dir_lines(text: str) -> tuple[list[tuple[re.Pattern[str], str]], list[t
         k, v = k.strip(T.SPACE), v.lstrip(T.SPACE)
         if "{" in k or v.count("{n}") != 1:
             continue
-        res.append((re.compile("((# )?%s*%s%s*=%s*(%s))([^/%s#]+)(.*)" % (T.S, re.escape(k), T.S, T.S, syntax.value_pattern(v), T.SPACE), re.S), edrole))
+        # blanks allowed before a `# `: --init's layout indents a section's lines (T83)
+        res.append((re.compile("(%s*(# )?%s*%s%s*=%s*(%s))([^/%s#]+)(.*)" % (T.S, T.S, re.escape(k), T.S, T.S, syntax.value_pattern(v), T.SPACE), re.S), edrole))
     return res, cres
 
 

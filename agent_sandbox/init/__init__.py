@@ -88,6 +88,7 @@ class Run:
     completion: Completion
     plan: Plan
     drop: Drop
+    composed: writes.Composed  # the run's edits of the file, as one document (T83)
     # the checks (_checks): the purpose files, and the paths the file declares under .asb/
     # (read from the file before anything is written, made after it is)
     purpose: Purpose
@@ -265,11 +266,12 @@ class Run:
         plan.walk(self, scoped)
         plan.outputs(self.plan, self.mdir, self.model)
         self.completion.plan()
+        self.composed = writes.compose(self)
 
     def _checks(self) -> None:
         """The refusals that come before anything is written."""
         self.purpose = purpose.Purpose(self)
-        checks.paths(self, self.dftext)
+        checks.paths(self)
         checks.running(self)
 
     def _writes(self, clock: Clock) -> None:

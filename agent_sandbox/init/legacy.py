@@ -19,17 +19,18 @@ from .template import Template
 
 
 def numbered(doc: Document) -> Iterator[Line]:
-    """Every line of DOC but its blank ones, in the file's order (by its number): for the
-    readers that read the file's lines as they stand, an old --init's blocks
-    (rerun.old_blocks, T68's L3) and the marks. Goes with them."""
-    out: list[Line] = []
+    """Every line of DOC but its blank ones, in the document's order: each section's lead,
+    header, @owner lines and body (the file's order, but an @owner line a hand put lower in
+    its section, read first). Not by the lines' numbers: an edited document (writes.compose)
+    holds lines an edit made, whose numbers are their own text's (T83). For the readers
+    that read the file's lines as they stand, an old --init's blocks (rerun.old_blocks,
+    T68's L3), the marks and the commented-out headers. Goes with them."""
     for s in doc.sections:
-        out += s.lead
+        yield from s.lead
         if s.header is not None:
-            out.append(s.header)
-        out += s.owner
-        out += [x for x in s.body if isinstance(x, Line)]
-    return iter(sorted(out, key=lambda x: x.number))
+            yield s.header
+        yield from s.owner
+        yield from (x for x in s.body if isinstance(x, Line))
 
 
 def marked(doc: Document) -> list[str]:

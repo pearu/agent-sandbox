@@ -5,6 +5,7 @@ leaves them; a failure names the file, BASE.MUTATION), the shipped templates and
 with a line in every section kind; in the C locale and a UTF-8 one; LF and CRLF; with an
 @owner line in every section, as --init will add them."""
 
+import dataclasses
 import collections
 import os
 import subprocess
@@ -214,7 +215,8 @@ def test_the_approvals_removal_of_owner_lines_reads_them_indented(corpus, tmp_pa
     # _as_trust_owner_text: every @owner line the writer wrote, and nothing else
     for n in ("roles.as-written", "roles+github.crlf"):
         doc = Document.parse(_text(corpus[n]))
-        plain, owned = doc.text(), _owned(doc).text()
+        # the files --init writes carry @owner lines (T83): the plain text is without them
+        plain, owned = Document([dataclasses.replace(s, owner=()) for s in doc.sections], doc.crlf).text(), _owned(doc).text()
         (tmp_path / "f").write_bytes(owned.encode(ENC, ERRS))
         _, out, _ = _bash('_as_trust_owner_text "$1"; printf "%s\\n" "$_to_n"; printf "%s" "$_to_text"', str(tmp_path / "f"))
         count, _, rest = out.partition("\n")

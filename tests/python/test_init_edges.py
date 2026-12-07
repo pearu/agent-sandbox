@@ -58,8 +58,9 @@ def test_the_files_environment_is_read_across_two_regions_of_the_model_the_secon
     df = hs.p(".agent-sandbox")
     lines = df.read_text().split("\n")
     prefix = str(hs.h / "conda/envs/dev")
-    (at,) = [i for i, x in enumerate(lines) if x.startswith("prefix = %s " % prefix)]
-    assert lines[at - 1].startswith("[conda")
+    # T83: the file in --init's layout -- a section's lines indented, its @owner line first
+    (at,) = [i for i, x in enumerate(lines) if x.lstrip("\t").startswith("prefix = %s " % prefix)]
+    assert lines[at - 1] == "\t@owner = github" and lines[at - 2].startswith("[conda")
     lines.insert(at, "# ---- added by asb --init github ----")
     df.write_text("\n".join(lines))
     st, out = hs.init("github", env)

@@ -183,8 +183,11 @@ def test_each_problem_is_warned_of_once_by_its_line_and_the_run_writes_as_it_wou
     st, out = hs.init("roles implementer=2")
     assert st == 0, out
     warned = [x for x in out.split("\n") if x.startswith("agent-sandbox: warning — .agent-sandbox, line ")]
-    assert [int(x.split("line ")[1].split(":")[0]) for x in warned] == [n, n + 1, n + 2, at + 6]
-    assert "above every header" in warned[0] and "directive" in warned[1] and "begins with '['" in warned[2] and "second @owner" in warned[3]
+    # T83: the file --init wrote has its own @owner line after the header: a and b come
+    # before it, so b and it are the second ones
+    assert [int(x.split("line ")[1].split(":")[0]) for x in warned] == [n, n + 1, n + 2, at + 6, at + 7]
+    assert "above every header" in warned[0] and "directive" in warned[1] and "begins with '['" in warned[2]
+    assert "second @owner" in warned[3] and "second @owner" in warned[4]
     # it wrote what it writes on the file without them: the stray lines kept where they were
     got = df.read_text().split("\n")
     assert got[:3] == stray and "[connect:implementer-2]" in got
@@ -195,7 +198,8 @@ def test_each_problem_is_warned_of_once_by_its_line_and_the_run_writes_as_it_wou
         want = hs2.p(".agent-sandbox").read_text().split("\n")
     finally:
         hs2.stop()
-    assert [x for x in got if x not in stray + ["@owner = a", "@owner = b"]] == [x.replace(str(hs2.proj), str(hs.proj)) for x in want]
+    # (T83: the stray lines are the first three; an @owner line of the file's is --init's own)
+    assert [x for x in got[3:] if x.strip() not in ("@owner = a", "@owner = b")] == [x.replace(str(hs2.proj), str(hs.proj)) for x in want]
 
 
 @pytest.mark.parametrize("model", ["roles", "github", "market"])

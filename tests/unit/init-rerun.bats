@@ -268,9 +268,10 @@ drop_instance() {
   init -- roles implementer=1
   [ "$status" -eq 0 ]
   [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [conda:implementer-2] [serve:implementer-2] [connect:implementer-3] [conda:implementer-3] [serve:implementer-3]"* ]]
-  grep -qx '# my hosts' "$PROJ/.agent-sandbox"
-  grep -qx '  \[allow\]' "$PROJ/.agent-sandbox"
-  grep -qx '  example.org' "$PROJ/.agent-sandbox"
+  dot_view "$PROJ/.agent-sandbox" | grep -qx '# my hosts'
+  # (T83: kept, in --init's layout: the header at the line's start, the item indented)
+  dot_view "$PROJ/.agent-sandbox" | grep -qx '\[allow\]'
+  dot_view "$PROJ/.agent-sandbox" | grep -qx 'example.org'
   run ! grep -q 'implementer-[23]' "$PROJ/.agent-sandbox"
 }
 
@@ -278,9 +279,9 @@ drop_instance() {
   init -- roles implementer=2 --no-env
   [ "$status" -eq 0 ]
   sed -i 's/^\[connect:implementer-2\]$/[connect:implementer-2]   # mine/; s/^\(\[serve:implementer-2\]\) .*/\1/
-    s/^\(# \[conda:implementer-2\]\) .*/\1/' "$PROJ/.agent-sandbox"
-  grep -qx '\[serve:implementer-2\]' "$PROJ/.agent-sandbox"
-  grep -qx '# \[conda:implementer-2\]' "$PROJ/.agent-sandbox"
+    s/^\([[:space:]]*# \[conda:implementer-2\]\) .*/\1/' "$PROJ/.agent-sandbox" # T83: indented
+  dot_view "$PROJ/.agent-sandbox" | grep -qx '\[serve:implementer-2\]'
+  dot_view "$PROJ/.agent-sandbox" | grep -qx '# \[conda:implementer-2\]'
   printf 'work\n' >"$PROJ/.asb/impl/2/notes"
   cp "$PROJ/.agent-sandbox" "$H/before"
   init -- roles implementer=2
@@ -293,22 +294,6 @@ drop_instance() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [conda:implementer-2] [serve:implementer-2]"* ]]
   run ! grep -q 'implementer-2' "$PROJ/.agent-sandbox"
-}
-
-@test "a section named as a removed instance's but outside the model's marked region is yours, and stays (#389)" {
-  init -- roles implementer=2
-  [ "$status" -eq 0 ]
-  {
-    printf '[connect:implementer-2]\n.asb/mine/ = read-only\n'
-    cat "$PROJ/.agent-sandbox"
-  } >"$H/df"
-  cat "$H/df" >"$PROJ/.agent-sandbox"
-  init -- roles implementer=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [conda:implementer-2] [serve:implementer-2]"* ]]
-  [ "$(head -2 "$PROJ/.agent-sandbox")" = $'[connect:implementer-2]\n.asb/mine/ = read-only' ]
-  [ "$(grep -c '^\[connect:implementer-2\]' "$PROJ/.agent-sandbox")" -eq 1 ]
-  run ! grep -qF '[serve:implementer-2]' "$PROJ/.agent-sandbox"
 }
 
 @test "run again: a purpose file --init wrote and nobody changed takes the model's text; a changed one is kept" {
@@ -395,10 +380,10 @@ drop_instance() {
   init -- roles
   [ "$status" -eq 0 ]
   [[ "$output" != *"your .agent-sandbox lacks"* && "$output" != *"--apply line"* ]] # a fresh file: nothing
-  grep -qxF 'Bash(gh pr comment:*)' "$PROJ/.agent-sandbox"
+  dot_view "$PROJ/.agent-sandbox" | grep -qxF 'Bash(gh pr comment:*)'
   # the file as an older model wrote it: no start line for the Gate, one rule fewer
-  sed -i -e '/^\[briefing:gate\]/,/^\[/{/^start = /d}' -e '/^Bash(gh pr comment:\*)$/d' "$PROJ/.agent-sandbox"
-  run ! grep -q '^start = .asb/start/gate.md' "$PROJ/.agent-sandbox"
+  sed -i -e '/^\[briefing:gate\]/,/^\[/{/^[[:space:]]*start = /d}' -e '/^[[:space:]]*Bash(gh pr comment:\*)$/d' "$PROJ/.agent-sandbox" # T83: items indented
+  run ! grep -q '^start = .asb/start/gate.md' <(dot_view "$PROJ/.agent-sandbox")
   cp "$PROJ/.agent-sandbox" "$H/before"
   init -- roles
   [ "$status" -eq 0 ]
@@ -436,12 +421,13 @@ drop_instance() {
 @test "run again: a line the file has commented out, or a key with another value, is the user's -- nothing said" {
   init -- roles
   [ "$status" -eq 0 ]
-  sed -i -e '/^\[briefing:gate\]/,/^\[/s/^start = .*/# start = .asb\/start\/gate.md/' \
-    -e '/^\[briefing:supervisor\]/,/^\[/s/^start = .*/start = other.md/' \
-    -e 's/^Bash(gh pr comment:\*)$/# Bash(gh pr comment:*)/' "$PROJ/.agent-sandbox"
-  grep -qxF '# start = .asb/start/gate.md' "$PROJ/.agent-sandbox"
-  grep -qxF 'start = other.md' "$PROJ/.agent-sandbox"
-  grep -qxF '# Bash(gh pr comment:*)' "$PROJ/.agent-sandbox"
+  # (T83: the items indented)
+  sed -i -e '/^\[briefing:gate\]/,/^\[/s/^[[:space:]]*start = .*/# start = .asb\/start\/gate.md/' \
+    -e '/^\[briefing:supervisor\]/,/^\[/s/^[[:space:]]*start = .*/start = other.md/' \
+    -e 's/^[[:space:]]*Bash(gh pr comment:\*)$/# Bash(gh pr comment:*)/' "$PROJ/.agent-sandbox"
+  dot_view "$PROJ/.agent-sandbox" | grep -qxF '# start = .asb/start/gate.md'
+  dot_view "$PROJ/.agent-sandbox" | grep -qxF 'start = other.md'
+  dot_view "$PROJ/.agent-sandbox" | grep -qxF '# Bash(gh pr comment:*)'
   init -- roles
   [ "$status" -eq 0 ]
   [[ "$output" == *"nothing added to it"* ]]
@@ -459,8 +445,8 @@ drop_instance() {
   [ "$(grep -c '^    agent-sandbox --apply ' <<<"$output")" -eq 1 ]
   grep -qxF "    agent-sandbox --apply '[agent]' 'command = claude'" <<<"$output"
   run ! grep -qx '\[agent\]' "$PROJ/.agent-sandbox"
-  grep -qxF 'file = .asb/roles/gh-fix.md' "$PROJ/.agent-sandbox"
-  sed -i -e '/^file = .asb\/roles\/gh-fix.md$/d' -e '/^\[briefing:gate\]/,/^\[/{/^start = /d}' "$PROJ/.agent-sandbox"
+  dot_view "$PROJ/.agent-sandbox" | grep -qxF 'file = .asb/roles/gh-fix.md'
+  sed -i -e '/^[[:space:]]*file = .asb\/roles\/gh-fix.md$/d' -e '/^\[briefing:gate\]/,/^\[/{/^[[:space:]]*start = /d}' "$PROJ/.agent-sandbox" # T83: items indented
   printf '[agent]\ncommand = claude\n' >>"$PROJ/.agent-sandbox"
   init -- roles
   [ "$status" -eq 0 ]

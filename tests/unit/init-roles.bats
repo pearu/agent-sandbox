@@ -47,10 +47,10 @@ teardown() {
     has_section "$s" "$df"
   done
   # every placeholder substituted, but a glob section's {role}, the launch's (#456, #485)
-  run grep -F '{' "$df"
+  run grep -F '{' <(dot_view "$df") # T83: dot_view
   [ "$output" = "$(printf 'context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level\nasking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it\n%.0s' 1 2 3)" ]
-  grep -qx '# \[conda:implementer-1\].*' "$df" # no --env: the conda sections commented out
-  grep -qx '\.asb/impl/2/ = read-write.*' "$df"
+  dot_view "$df" | grep -qx '# \[conda:implementer-1\].*' # no --env: the conda sections commented out
+  dot_view "$df" | grep -qx '\.asb/impl/2/ = read-write.*'
   # purpose files, one per instance, named and handled
   # shellcheck disable=SC2016 # the backticks are the purpose file's markdown, not a command
   head -1 "$PROJ/.asb/roles/implementer-2.md" | grep -q '`implementer-2`, called I2'
@@ -157,7 +157,10 @@ teardown() {
   [[ "$output" == *"(P1 I1 R1 S G setup)"* ]] # the setup role has no handle
   local df="$PROJ/.agent-sandbox" p last first
   run ! grep -qE '^(# )?\[(sandbox|conda|connect|net)\]' "$df" # nothing reaches another model's roles
-  head -1 "$df" | grep -qxF '# ---- written by asb --init roles ----'
+  # T83: no mark; each section it wrote owned (@owner), the model in the record
+  run ! grep -q '^# ---- written by asb --init' "$df"
+  grep -qxF $'\t@owner = roles' "$df"
+  grep -q '^roles ' "$PROJ/.asb/init.models"
   for p in 'planner-*' 'implementer-*' 'reviewer-*'; do
     section "[sandbox:$p]" "$df" | grep -qx 'preset = inherit'
     section "[conda:$p]" "$df" | grep -qx "prefix = $H/conda/envs/E .*"
@@ -242,21 +245,21 @@ teardown() {
   rm -rf "$df" "$PROJ/.asb" "$H/conda.log"
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env x-dev
   [ "$status" -eq 0 ]
-  cmp "$df" "$H/rerun"
+  dot_equal "$df" "$H/rerun" # T83: the @owner lines aside
 }
 
 @test "the roles model: the Gate publishes and the Supervisor does not -- [ssh:gate] commented out with its --apply line, the Gate's network, no [ssh:supervisor] (#274)" {
   init -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
   local df="$PROJ/.agent-sandbox"
-  grep -A2 -xF '[ssh:gate]' "$df" | grep -qF "#   asb --apply '[ssh:gate]' github.com"
-  run ! grep -qE '^github\.com' "$df"
+  dot_view "$df" | grep -A2 -xF '[ssh:gate]' | grep -qF "#   asb --apply '[ssh:gate]' github.com"
+  run ! grep -qE '^github\.com' <(dot_view "$df")
   run ! grep -qF '[ssh:supervisor]' "$df"
   # the Supervisor's network is the common block's: it reads, and publishes nothing
   section '[net:supervisor]' "$df" | grep -qx 'retrieve-only = on'
   section '[net:supervisor]' "$df" | grep -qx 'git = refuse'
   run ! grep -qx 'retrieve-only = off' <<<"$(section '[net:supervisor]' "$df")"
-  [ "$(grep -c '^\[net:supervisor\]' "$df")" -eq 1 ]
+  [ "$(dot_view "$df" | grep -c '^\[net:supervisor\]')" -eq 1 ]
   # the Gate's: strict, writes allowed, git allowed; main and its history read-only
   section '[net:gate]' "$df" | grep -qx 'mode = strict'
   section '[net:gate]' "$df" | grep -qx 'retrieve-only = off'
@@ -289,7 +292,7 @@ teardown() {
   [ ! -e "$PROJ/.asb/coord/to/supervisor.md" ] && [ ! -e "$PROJ/.asb/coord/to/setup.md" ]
   [ ! -e "$PROJ/.asb/coord/planner-1/alive" ] # the watcher makes it
   # the Supervisor alone writes the inboxes; every other role reads them with .asb/coord/
-  [ "$(grep -c '^\.asb/coord/to/ = read-write' "$df")" -eq 1 ]
+  [ "$(dot_view "$df" | grep -c '^\.asb/coord/to/ = read-write')" -eq 1 ]
   section '[connect:supervisor]' "$df" | grep -q '^\.asb/coord/to/ = read-write'
   run ! grep -qF '#@' "$df"
   grep -q '^| S | supervisor | .asb/coord/supervisor/messages.md | .asb/coord/to/ |$' "$PROJ/.asb/coord/COORDINATION.md"
@@ -299,7 +302,7 @@ teardown() {
   for r in 'planner-*' 'implementer-*' 'reviewer-*' supervisor gate; do
     section "[permissions:$r]" "$df" | grep -qxF 'Bash(.asb/bin/inbox-wait:*)'
   done
-  grep -A6 -xF '[permissions:gate]                # the verbs it executes, each from an approved message' "$df" | grep -qxF 'Bash(git push:*)'
+  dot_view "$df" | grep -A6 -xF '[permissions:gate]                # the verbs it executes, each from an approved message' | grep -qxF 'Bash(git push:*)'
   # the purpose files arm it, with the role's own inbox and alive file
   grep -qxF ".asb/bin/inbox-wait -s .asb/coord/planner-2/inbox-wait.state \\" "$PROJ/.asb/roles/planner-2.md"
   grep -qxF '  -a .asb/coord/planner-2/alive .asb/coord/to/planner-2.md' "$PROJ/.asb/roles/planner-2.md"
@@ -615,8 +618,8 @@ bullet() {
   # no launch line naming the agent or its own resume flag is left
   run ! grep -qE '`asb --role NAME claude`|claude --continue|with `--continue`' "$PROJ/.asb/roles/supervisor.md"
   # what those lines resolve: an unsuffixed [agent], written once, not per role pattern
-  [ "$(sed -n '/^\[agent\]$/,/^\[/p' "$PROJ/.agent-sandbox" | grep -cx 'command = claude')" -eq 1 ]
-  [ "$(grep -c '^command = ' "$PROJ/.agent-sandbox")" -eq 1 ] # no [agent:...] section sets one
+  [ "$(dot_view "$PROJ/.agent-sandbox" | sed -n '/^\[agent\]$/,/^\[/p' | grep -cx 'command = claude')" -eq 1 ]
+  [ "$(dot_view "$PROJ/.agent-sandbox" | grep -c '^command = ')" -eq 1 ] # no [agent:...] section sets one
   # and the review reads it as every role's agent
   run_review
   [[ "$output" == *"[agent] command = claude: the agent of every role is claude (the profile claude, installed here), with no fixed arguments"* ]]
@@ -651,14 +654,14 @@ bullet() {
     cmp -s "$PROJ/.asb/serve/$r.md" "$m/serve/${r%-*}.md"
     grep -qF 'Under `--serve` (no terminal) each message is a turn of your own' "$PROJ/.asb/roles/$r.md"
   done
-  grep -qxF '[serve:implementer-1]           # no terminal: asb --role implementer-1 --serve' "$df"
+  dot_view "$df" | grep -qxF '[serve:implementer-1]           # no terminal: asb --role implementer-1 --serve'
   run ! grep -qF "[serve:setup]" "$df"
   for r in supervisor setup; do
     [ ! -e "$PROJ/.asb/serve/$r.md" ]
   done
   # the Supervisor: watch alone, its watcher's first file -- its watcher enforced (T43)
   [ "$(section '[serve:supervisor]' "$df")" = 'watch = .agent-sandbox' ]
-  grep -qxF '[serve:supervisor]                # watch only: the watcher is enforced; the Supervisor is never served' "$df"
+  dot_view "$df" | grep -qxF '[serve:supervisor]                # watch only: the watcher is enforced; the Supervisor is never served'
   # the Gate: watch alone -- its watcher enforced, never served
   [ "$(section '[serve:gate]' "$df")" = 'watch = .asb/coord/to/gate.md' ]
   [ ! -e "$PROJ/.asb/serve/gate.md" ]
@@ -703,7 +706,7 @@ bullet() {
     cmp -s "$PROJ/.asb/start/$r.md" "$m/start/$r.md"
     [ "$(awk 'length > 88' "$m/start/$r.md" | wc -l)" -eq 0 ]
   done
-  [ "$(awk '/^start = / && length > 88' "$df" | wc -l)" -eq 0 ]
+  [ "$(dot_view "$df" | awk '/^start = / && length > 88' | wc -l)" -eq 0 ]
   grep -qF 'Arm your watcher as your purpose file says' "$PROJ/.asb/start/planner.md"
   grep -qF "read every role's messages" "$PROJ/.asb/start/supervisor.md"
   cmp -s "$PROJ/.asb/start/gate.md" "$m/start/planner.md" # the watching roles' text
@@ -789,7 +792,7 @@ bullet() {
 
 # effort_of HEADER FILE -- the effort line's value under HEADER in FILE, comments dropped.
 effort_of() {
-  sed -n "/^$(printf '%s' "$1" | sed 's/[][*.]/\\&/g')/,/^\[/{s/^effort = \([a-z]*\).*/\1/p}" "$2"
+  dot_view "$2" | sed -n "/^$(printf '%s' "$1" | sed 's/[][*.]/\\&/g')/,/^\[/{s/^effort = \([a-z]*\).*/\1/p}" # T83: dot_view
 }
 
 @test "the roles model: each role's effort level, an [agent:...] section of its own -- planners, implementers, reviewers and setup high, the Supervisor medium, the Gate low; none for setup under --shared-env" {
@@ -802,7 +805,7 @@ effort_of() {
   [ "$(effort_of '[agent:supervisor]' "$df")" = medium ]
   [ "$(effort_of '[agent:gate]' "$df")" = low ]
   [ "$(effort_of '[agent:setup]' "$df")" = high ]
-  [ "$(grep -c '^effort = ' "$df")" -eq 6 ] # once per role pattern, never per instance
+  [ "$(dot_view "$df" | grep -c '^effort = ')" -eq 6 ] # once per role pattern, never per instance
   # the review takes them; --check shows a role's, in the profile's words
   run_review
   [[ "$output" == *"[agent:gate] effort = low: the roles gate run at the effort level low"* ]]
@@ -813,7 +816,7 @@ effort_of() {
   init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 --shared-env torch-dev
   [ "$status" -eq 0 ]
   run ! grep -qF '[agent:setup]' "$df"
-  [ "$(grep -c '^effort = ' "$df")" -eq 5 ]
+  [ "$(dot_view "$df" | grep -c '^effort = ')" -eq 5 ]
 }
 
 @test "the roles model: each role's [agent:...] section says auto-compact = off beside its effort, the default made visible (#438); the review takes it; a file from before gets it per role as --apply lines" {
@@ -822,13 +825,13 @@ effort_of() {
   local df="$PROJ/.agent-sandbox" h
   for h in '[agent:planner-*]' '[agent:implementer-*]' '[agent:reviewer-*]' '[agent:supervisor]' '[agent:gate]' '[agent:setup]'; do
     # the line right after the section's effort line
-    sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" "$df" | grep -A1 '^effort = ' | tail -1 | grep -q '^auto-compact = off  *# '
+    dot_view "$df" | sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" | grep -A1 '^effort = ' | tail -1 | grep -q '^auto-compact = off  *# '
   done
-  [ "$(grep -c '^auto-compact = ' "$df")" -eq 6 ] # once per role pattern, never per instance
+  [ "$(dot_view "$df" | grep -c '^auto-compact = ')" -eq 6 ] # once per role pattern, never per instance
   # its comment proposes no compaction: a clear, from the role's saved state (#456)
-  [ "$(grep -c '^auto-compact = off  *# at its context limit a turn stops: /clear, from saved state$' "$df")" -eq 6 ]
+  [ "$(dot_view "$df" | grep -c '^auto-compact = off  *# at its context limit a turn stops: /clear, from saved state$')" -eq 6 ]
   run ! grep -qF '/compact' "$df"
-  run ! grep -q '^auto-compact' <(sed -n '/^\[agent\]$/,/^\[/p' "$df") # not in the unsuffixed [agent]: a plain session keeps its own
+  run ! grep -q '^auto-compact' <(section "[agent]" "$df") # not in the unsuffixed [agent]: a plain session keeps its own
   run_review
   [[ "$output" == *"[agent:gate] auto-compact = off: the roles gate run with auto-compact off"* ]]
   [[ "$output" != *"not a value"* ]]
@@ -841,7 +844,7 @@ effort_of() {
   cmp "$df" "$H/before"
   [[ "$output" != *"auto-compact"* ]]
   # a file from before #438: the lines, per role, as --apply lines; the file unchanged
-  sed -i '/^auto-compact = /d' "$df"
+  sed -i '/^[[:space:]]*auto-compact = /d' "$df" # T83: an item indented
   cp "$df" "$H/before"
   init -- roles planner=2 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
@@ -856,32 +859,32 @@ effort_of() {
   [ "$status" -eq 0 ]
   local df="$PROJ/.agent-sandbox" h
   for h in '[briefing:planner-*]' '[briefing:implementer-*]' '[briefing:reviewer-*]'; do
-    sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" "$df" | grep -q '^context = \.asb/coord/{role}/context  *# '
+    dot_view "$df" | sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" | grep -q '^context = \.asb/coord/{role}/context  *# '
   done
-  sed -n '/^\[briefing:supervisor\]/,/^\[/p' "$df" | grep -q '^context = \.asb/coord/supervisor/context  *# '
-  sed -n '/^\[briefing:gate\]/,/^\[/p' "$df" | grep -q '^context = \.asb/coord/gate/context  *# '
-  [ "$(grep -c '^context = ' "$df")" -eq 5 ] # once per role pattern; not the setup role's, which has no coord directory
+  dot_view "$df" | sed -n '/^\[briefing:supervisor\]/,/^\[/p' | grep -q '^context = \.asb/coord/supervisor/context  *# '
+  dot_view "$df" | sed -n '/^\[briefing:gate\]/,/^\[/p' | grep -q '^context = \.asb/coord/gate/context  *# '
+  [ "$(dot_view "$df" | grep -c '^context = ')" -eq 5 ] # once per role pattern; not the setup role's, which has no coord directory
   for h in '[agent:planner-*]' '[agent:implementer-*]' '[agent:reviewer-*]' '[agent:supervisor]' '[agent:gate]'; do
-    sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" "$df" | grep -A2 '^auto-compact = ' >"$H/lv"
+    dot_view "$df" | sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" | grep -A2 '^auto-compact = ' >"$H/lv"
     sed -n 2p "$H/lv" | grep -q '^context-plan = 85%  *# '
     sed -n 3p "$H/lv" | grep -q '^context-rescue = 25000  *# '
   done
-  [ "$(grep -c '^context-plan = ' "$df")" -eq 5 ]
-  [ "$(grep -c '^context-rescue = ' "$df")" -eq 5 ]
+  [ "$(dot_view "$df" | grep -c '^context-plan = ')" -eq 5 ]
+  [ "$(dot_view "$df" | grep -c '^context-rescue = ')" -eq 5 ]
   run_review
   [[ "$output" == *"[briefing:planner-*] context, for the roles planner-*: their agent's profile keeps .asb/coord/{role}/context"* ]]
   [[ "$output" != *"not a value"* ]]
   # a file written at the earlier default (60%): an existing line is the user's, kept,
   # and no --apply line offers the new one
-  sed -i 's/^context-plan = 85% /context-plan = 60% /' "$df"
-  [ "$(grep -c '^context-plan = 60% ' "$df")" -eq 5 ]
+  sed -i 's/^\([[:space:]]*\)context-plan = 85% /\1context-plan = 60% /' "$df" # T83: an item indented
+  [ "$(dot_view "$df" | grep -c '^context-plan = 60% ')" -eq 5 ]
   cp "$df" "$H/before"
   init -- roles planner=2 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
   cmp "$df" "$H/before"
   [[ "$output" != *"context-plan"* ]]
   # a file from before #456: the lines, per role, as --apply lines; the file unchanged
-  sed -i '/^context = /d; /^context-plan = /d; /^context-rescue = /d' "$df"
+  sed -i '/^[[:space:]]*context = /d; /^[[:space:]]*context-plan = /d; /^[[:space:]]*context-rescue = /d' "$df" # T83: items indented
   cp "$df" "$H/before"
   init -- roles planner=2 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
@@ -902,15 +905,15 @@ effort_of() {
   [ "$status" -eq 0 ]
   local df="$PROJ/.agent-sandbox" h sup="$PROJ/.asb/roles/supervisor.md" w flat
   for h in '[briefing:planner-*]' '[briefing:implementer-*]' '[briefing:reviewer-*]'; do
-    sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" "$df" >"$H/sec"
+    dot_view "$df" | sed -n "/^$(printf '%s' "$h" | sed 's/[][*.]/\\&/g')/,/^\[/p" >"$H/sec"
     grep -qxF 'asking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it' "$H/sec"
   done
-  sed -n '/^\[briefing:gate\]/,/^\[/p' "$df" >"$H/sec"
+  dot_view "$df" | sed -n '/^\[briefing:gate\]/,/^\[/p' >"$H/sec"
   grep -qxF 'asking = .asb/coord/gate/asking # there once it asks the user in its pane: S reads it' "$H/sec"
-  sed -n '/^\[briefing:supervisor\]/,/^\[/p' "$df" >"$H/sec"
+  dot_view "$df" | sed -n '/^\[briefing:supervisor\]/,/^\[/p' >"$H/sec"
   grep -q '^context = ' "$H/sec" # the range is the section
   run ! grep -q '^asking' "$H/sec"
-  [ "$(grep -c '^asking = ' "$df")" -eq 4 ]
+  [ "$(dot_view "$df" | grep -c '^asking = ')" -eq 4 ]
   run_review
   [[ "$output" == *"[briefing:planner-*] asking, for the roles planner-*: their agent's profile keeps .asb/coord/{role}/asking there from when the role asks the user something in its pane to its next hook event after the answer, where it can write. It widens nothing"* ]]
   [[ "$output" == *"[briefing:gate] asking, for the roles gate: their agent's profile keeps .asb/coord/gate/asking there"* ]]
@@ -945,7 +948,7 @@ effort_of() {
   run ! grep -qiE 'exactly while the role waits|it is asking you something' "$(dirname "$ENGINE")/docs/roles.md"
   [ "$(awk 'length > 88' "$(dirname "$ENGINE")/models/roles/roles/supervisor.md" | wc -l)" -eq 0 ]
   # a file from before #485: the lines, per role, as --apply lines; the file unchanged
-  sed -i '/^asking = /d' "$df"
+  sed -i '/^[[:space:]]*asking = /d' "$df" # T83: items indented
   cp "$df" "$H/before"
   init -- roles planner=2 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
@@ -959,11 +962,11 @@ effort_of() {
 
 @test "--init keeps {role} for the launch in a glob section's context and asking lines only: another key's {role} there is substituted as before (#456, #485)" {
   cp -rL "$(dirname "$ENGINE")/models" "$H/models"
-  sed -i 's|^start = \.asb/start/planner\.md |start = .asb/start/{role}.md |' "$H/models/roles/agent-sandbox"
+  sed -i 's|^[[:space:]]*start = \.asb/start/planner\.md |start = .asb/start/{role}.md |' "$H/models/roles/agent-sandbox" # T83: items indented
   grep -q '^start = \.asb/start/{role}\.md ' "$H/models/roles/agent-sandbox"
   init AGENT_SANDBOX_MODELS_DIR="$H/models" -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
-  sed -n '/^\[briefing:planner-\*\]/,/^\[/p' "$PROJ/.agent-sandbox" >"$H/sec"
+  dot_view "$PROJ/.agent-sandbox" | sed -n '/^\[briefing:planner-\*\]/,/^\[/p' >"$H/sec"
   grep -q '^start = \.asb/start/planner\.md ' "$H/sec"
   grep -q '^context = \.asb/coord/{role}/context ' "$H/sec"
   grep -q '^asking = \.asb/coord/{role}/asking ' "$H/sec"
@@ -974,14 +977,15 @@ effort_of() {
   [ "$status" -eq 0 ]
   local df="$PROJ/.agent-sandbox"
   # a file from before: no [agent:...] section; the gate's agent named by the user
-  sed -i '/^\[agent:/,/^auto-compact = /d; /^context-plan = /d; /^context-rescue = /d' "$df"
-  run ! grep -q '^effort = ' "$df"
+  sed -i '/^\[agent:/,/^[[:space:]]*auto-compact = /d; /^[[:space:]]*context-plan = /d; /^[[:space:]]*context-rescue = /d' "$df" # T83: items indented
+  run ! grep -q '^[[:space:]]*effort = ' "$df"
   printf '[agent:gate]\ncommand = claude --model x\n' >>"$df"
   cp "$df" "$H/before"
   init -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
   [[ "$output" == *"added to .agent-sandbox: [agent:planner-*] [agent:implementer-*] [agent:reviewer-*] [agent:supervisor] [agent:setup]"* ]]
-  cmp <(head -n "$(wc -l <"$H/before")" "$df") "$H/before" # nothing before it changed
+  # nothing before it changed (T83: in what it says; the file is in --init's layout)
+  dot_equal <(dot_view "$df" | head -n "$(dot_view "$H/before" | wc -l)") "$H/before"
   [ "$(effort_of '[agent:supervisor]' "$df")" = medium ]
   grep -qxF "    agent-sandbox --apply '[agent:gate]' 'effort = low' 'auto-compact = off' 'context-plan = 85%' 'context-rescue = 25000'" <<<"$output"
 }
@@ -990,9 +994,9 @@ effort_of() {
   init -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
   local df="$PROJ/.agent-sandbox"
-  sed -i '/^\[agent:gate\]$/,/^effort = /s/^effort = .*/effort = -/' "$df"
-  [ "$(effort_of '[agent:gate]' "$df")" = "" ] # (effort_of reads letters: - is none of them)
-  grep -A1 -x '\[agent:gate\]' "$df" | grep -qx 'effort = -'
+  sed -i '/^\[agent:gate\]$/,/^[[:space:]]*effort = /s/^\([[:space:]]*\)effort = .*/\1effort = -/' "$df" # T83: an item indented
+  [ "$(effort_of '[agent:gate]' "$df")" = "" ]                                                           # (effort_of reads letters: - is none of them)
+  dot_view "$df" | grep -A1 -x '\[agent:gate\]' | grep -qx 'effort = -'
   cp "$df" "$H/before"
   init -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
@@ -1012,12 +1016,12 @@ effort_of() {
   [ "$(effort_of '[agent:gh-triage-*]' "$df")" = high ]
   [ "$(effort_of '[agent:gh-fix-*]' "$df")" = high ]
   [ "$(effort_of '[agent:gh-setup]' "$df")" = high ]
-  [ "$(grep -c '^effort = ' "$df")" -eq 4 ]
+  [ "$(dot_view "$df" | grep -c '^effort = ')" -eq 4 ]
   rm -rf "$PROJ/.asb" "$df"
   init -- market
   [ "$status" -eq 0 ]
   [ "$(effort_of '[agent:market-*]' "$df")" = high ]
-  [ "$(grep -c '^effort = ' "$df")" -eq 1 ]
+  [ "$(dot_view "$df" | grep -c '^effort = ')" -eq 1 ]
 }
 
 @test "the roles model: a Task may start fresh -- the Supervisor asks the user before a new Task, writes the reset marker and sends once it is gone, or asks for /clear when nobody took it; every other role writes to its memory before done, and resumes a turn cut short without asking" {
@@ -1540,7 +1544,7 @@ effort_of() {
   init -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]
   local df="$PROJ/.agent-sandbox"
-  sed -i '/^\[serve:supervisor\]/,/^watch = .agent-sandbox$/d' "$df"
+  sed -i '/^\[serve:supervisor\]/,/^[[:space:]]*watch = .agent-sandbox$/d' "$df" # T83: items indented
   run ! grep -qF '[serve:supervisor]' "$df"
   init -- roles planner=1 implementer=1 reviewer=1
   [ "$status" -eq 0 ]

@@ -668,8 +668,8 @@ is left and said (`--init` never rewrites a prefix). It approves nothing --
 
 Run again without `--env` or `--shared-env` (to add an instance, say), `--init` takes
 the environment, and its kind, from the file (#427): the file is what you approved. It
-reads the model's own lines, under every `# ---- written by` or `added by asb --init
-MODEL ----` mark of that model. The environment is the absolute `prefix = PATH` of their
+reads the model's own sections, by their names: those whose role suffix is one of the
+model's role patterns. The environment is the absolute `prefix = PATH` of their
 active `[conda...]` sections (an Implementer's `.asb/impl/N/.env` is its clone, not it).
 It is another project's (`--shared-env`) when they have a line only `--shared-env`
 writes, such as the roles model's `PATH/ = copy-on-write` for the Implementers. It is the
@@ -774,9 +774,11 @@ line each: the model's name, then its role patterns. A model that overlaps one r
 there is refused even when none of that model's sections are left. If that model is gone
 from the project, remove its line, and the refusal is lifted. **The record is the working
 copy's, as `.asb/init.sums` is:** `.asb/` is not committed, so a project cloned elsewhere
-has none. There `--init` fills it again from the `# ---- added by asb --init MODEL ----`
-lines while the file has them, and otherwise falls back to telling a model's sections by
-its single roles' names.
+has none. There `--init` fills it from the `# ---- added by asb --init MODEL ----` lines
+an older `--init` wrote, while the file has them, and otherwise tells a model's sections
+by its single roles' names. `--init` writes no such line any more: its first write of a
+file fills the record from them and removes them, and lays the whole file out in its own
+layout once (`asb --trust` then shows it all changed, once; section 8 has the layout).
 
 **Another project's environment.** A project with no build of its own -- a benchmark or
 a test harness -- often runs against an environment another checkout builds, a PyTorch
@@ -974,9 +976,12 @@ The setup is in [recipes.md](recipes.md) (the `gh` section).
 
 ## 8. The dot-file
 
-What `asb --init roles planner=2 implementer=2 reviewer=1` writes, verbatim. Without
-`--env` the `[conda]` sections and the lines naming the environment are written
-commented out; with `--env x-dev` they name its prefix. A Planner's material is a
+What `asb --init roles planner=2 implementer=2 reviewer=1 --no-env` writes, verbatim,
+in `--init`'s layout: a section's lines indented by a tab, a blank line between
+sections, and first in each section it adds an `@owner = roles` line, which says for
+the review where the section came from and which `asb --trust` removes at the
+approval. Without an environment the `[conda]` sections and the lines naming the
+environment are written commented out; with `--env x-dev` they name its prefix. A Planner's material is a
 read-only line you add in its own section -- `~/refs/parsing/ = read-only` under
 `[connect:planner-1]` -- so no other instance loads it. **Enforced, for a network line**
 (`retrieve-only`, `[deny]`, `git = refuse`) **means under `mode = strict`**, which this
@@ -984,7 +989,6 @@ file sets for every role: there nothing but the proxy is routed. Under `proxy`, 
 lines bind only the tools that use the proxy.
 
 ```ini
-# ---- written by asb --init roles ----
 # .agent-sandbox for the roles model (docs/roles.md), written by `asb --init roles`.
 # Planners, Implementers and Reviewers are numbered instances; the Supervisor and the
 # Gate are one each: the Supervisor coordinates, the Gate publishes.
@@ -996,244 +1000,352 @@ lines bind only the tools that use the proxy.
 #   is an [agent:NAME] command = AGENT ARGS section of yours. Each role's effort level
 #   is its [agent:...] effort below, in its agent's words (claude: --effort LEVEL), and
 #   its auto-compact = off there is a role's default, written to be seen and changed
+
 [agent]
-command = claude
-# ---- what every role gets: --init writes it per role, [connect:planner-*] and so on --
+	@owner = roles
+	command = claude
+	# ---- what every role gets: --init writes it per role, [connect:planner-*] and so on --
+
 [sandbox:planner-*]
-preset = inherit
-# [conda:planner-*]
-# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+	@owner = roles
+	preset = inherit
+	# [conda:planner-*]
+	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+
 [connect:planner-*]
-project = read-only               # the working tree, read-only; the Supervisor opens it
-.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
-.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
-./.git/ = own                     # history is its owner's: main's is the Supervisor's...
-.asb/git/ = own                   # ...and a clone's its Implementer's
-gh = read-only                    # your gh login, for reading issues and pull requests
+	@owner = roles
+	project = read-only               # the working tree, read-only; the Supervisor opens it
+	.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
+	.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
+	./.git/ = own                     # history is its owner's: main's is the Supervisor's...
+	.asb/git/ = own                   # ...and a clone's its Implementer's
+	gh = read-only                    # your gh login, for reading issues and pull requests
+
 [net:planner-*]                   # every role reads the web and GitHub, and publishes nothing...
-mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
-retrieve-only = on
-git = refuse
+	@owner = roles
+	mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
+	retrieve-only = on
+	git = refuse
+
 [permissions:planner-*]           # what a role runs without asking you: its inbox watcher
-Bash(.asb/bin/inbox-wait:*)
+	@owner = roles
+	Bash(.asb/bin/inbox-wait:*)
+
 [sandbox:implementer-*]
-preset = inherit
-# [conda:implementer-*]
-# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+	@owner = roles
+	preset = inherit
+	# [conda:implementer-*]
+	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+
 [connect:implementer-*]
-project = read-only               # the working tree, read-only; the Supervisor opens it
-.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
-.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
-./.git/ = own                     # history is its owner's: main's is the Supervisor's...
-.asb/git/ = own                   # ...and a clone's its Implementer's
-gh = read-only                    # your gh login, for reading issues and pull requests
+	@owner = roles
+	project = read-only               # the working tree, read-only; the Supervisor opens it
+	.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
+	.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
+	./.git/ = own                     # history is its owner's: main's is the Supervisor's...
+	.asb/git/ = own                   # ...and a clone's its Implementer's
+	gh = read-only                    # your gh login, for reading issues and pull requests
+
 [net:implementer-*]               # every role reads the web and GitHub, and publishes nothing...
-mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
-retrieve-only = on
-git = refuse
+	@owner = roles
+	mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
+	retrieve-only = on
+	git = refuse
+
 [permissions:implementer-*]       # what a role runs without asking you: its inbox watcher
-Bash(.asb/bin/inbox-wait:*)
+	@owner = roles
+	Bash(.asb/bin/inbox-wait:*)
+
 [sandbox:reviewer-*]
-preset = inherit
-# [conda:reviewer-*]
-# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+	@owner = roles
+	preset = inherit
+	# [conda:reviewer-*]
+	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+
 [connect:reviewer-*]
-project = read-only               # the working tree, read-only; the Supervisor opens it
-.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
-.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
-./.git/ = own                     # history is its owner's: main's is the Supervisor's...
-.asb/git/ = own                   # ...and a clone's its Implementer's
-gh = read-only                    # your gh login, for reading issues and pull requests
+	@owner = roles
+	project = read-only               # the working tree, read-only; the Supervisor opens it
+	.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
+	.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
+	./.git/ = own                     # history is its owner's: main's is the Supervisor's...
+	.asb/git/ = own                   # ...and a clone's its Implementer's
+	gh = read-only                    # your gh login, for reading issues and pull requests
+
 [net:reviewer-*]                  # every role reads the web and GitHub, and publishes nothing...
-mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
-retrieve-only = on
-git = refuse
+	@owner = roles
+	mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
+	retrieve-only = on
+	git = refuse
+
 [permissions:reviewer-*]          # what a role runs without asking you: its inbox watcher
-Bash(.asb/bin/inbox-wait:*)
+	@owner = roles
+	Bash(.asb/bin/inbox-wait:*)
+
 [sandbox:supervisor]
-preset = inherit
-# [conda:supervisor]
-# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+	@owner = roles
+	preset = inherit
+	# [conda:supervisor]
+	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+
 [connect:supervisor]
-.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
-.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
-gh = read-only                    # your gh login, for reading issues and pull requests
+	@owner = roles
+	.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
+	.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
+	gh = read-only                    # your gh login, for reading issues and pull requests
+
 [net:supervisor]                  # every role reads the web and GitHub, and publishes nothing...
-mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
-retrieve-only = on
-git = refuse
+	@owner = roles
+	mode = strict                     # ...through the proxy only: under `proxy` a tool can ignore it
+	retrieve-only = on
+	git = refuse
+
 [permissions:supervisor]          # what a role runs without asking you: its inbox watcher
-Bash(.asb/bin/inbox-wait:*)
+	@owner = roles
+	Bash(.asb/bin/inbox-wait:*)
+
 [sandbox:gate]
-preset = inherit
-# [conda:gate]
-# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+	@owner = roles
+	preset = inherit
+	# [conda:gate]
+	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+
 [connect:gate]
-.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
-.asb/git/ = own                   # ...and a clone's its Implementer's
+	@owner = roles
+	.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
+	.asb/git/ = own                   # ...and a clone's its Implementer's
+
 [permissions:gate]                # what a role runs without asking you: its inbox watcher
-Bash(.asb/bin/inbox-wait:*)
+	@owner = roles
+	Bash(.asb/bin/inbox-wait:*)
+
 [sandbox:setup]
-preset = inherit
-# [conda:setup]
-# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+	@owner = roles
+	preset = inherit
+	# [conda:setup]
+	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
+
 [connect:setup]
-.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
-.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
-.asb/git/ = own                   # ...and a clone's its Implementer's
+	@owner = roles
+	.asb/coord/ = read-only           # the message directories and the index (--init keeps it): every role reads all of them
+	.asb/scratch/ = own               # every role's private scratch, at the same path, kept across launches
+	.asb/git/ = own                   # ...and a clone's its Implementer's
+
 [permissions:setup]               # what a role runs without asking you: its inbox watcher
-Bash(.asb/bin/inbox-wait:*)
+	@owner = roles
+	Bash(.asb/bin/inbox-wait:*)
 
 # ---- planners: an expert each; a Planner's own material is a read-only line here --
 [connect:planner-1]
-.asb/plan/planner-1/ = read-write   # its Statements, Tasks and Measurements
-.asb/coord/planner-1/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+	@owner = roles
+	.asb/plan/planner-1/ = read-write   # its Statements, Tasks and Measurements
+	.asb/coord/planner-1/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+
 [serve:planner-1]               # no terminal: asb --role planner-1 --serve
-watch = .asb/coord/to/planner-1.md
-prompt = .asb/serve/planner-1.md
+	@owner = roles
+	watch = .asb/coord/to/planner-1.md
+	prompt = .asb/serve/planner-1.md
+
 [connect:planner-2]
-.asb/plan/planner-2/ = read-write   # its Statements, Tasks and Measurements
-.asb/coord/planner-2/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+	@owner = roles
+	.asb/plan/planner-2/ = read-write   # its Statements, Tasks and Measurements
+	.asb/coord/planner-2/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+
 [serve:planner-2]               # no terminal: asb --role planner-2 --serve
-watch = .asb/coord/to/planner-2.md
-prompt = .asb/serve/planner-2.md
+	@owner = roles
+	watch = .asb/coord/to/planner-2.md
+	prompt = .asb/serve/planner-2.md
+
 [briefing:planner-*]              # reads .asb/roles/<role>.md, this instance's
-start = .asb/start/planner.md     # its first turn: arm the watcher, read the inbox
-context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level
-asking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it
+	@owner = roles
+	start = .asb/start/planner.md     # its first turn: arm the watcher, read the inbox
+	context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level
+	asking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it
+
 [agent:planner-*]
-effort = high                     # Statements and Tasks: the reasoning the round rests on
-auto-compact = off                # at its context limit a turn stops: /clear, from saved state
-context-plan = 85%                # the context file says plan from here: of the stop, not the window
-context-rescue = 25000            # ...and rescue with this many tokens left before the stop
+	@owner = roles
+	effort = high                     # Statements and Tasks: the reasoning the round rests on
+	auto-compact = off                # at its context limit a turn stops: /clear, from saved state
+	context-plan = 85%                # the context file says plan from here: of the stop, not the window
+	context-rescue = 25000            # ...and rescue with this many tokens left before the stop
 
 # ---- implementers: a clone each --------------------------------------------------
 [connect:implementer-1]
-.asb/handoff/implementer-1/ = read-write
-.asb/coord/implementer-1/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
-.asb/impl/1/ = read-write       # its clone's tree, with its .env
-.asb/git/1/ = read-write        # its clone's history
-./.git/ = read-only               # the clone reads main's objects through it
-# [conda:implementer-1]           # activation only; the clone is writable as its tree is
-# prefix = .asb/impl/1/.env
+	@owner = roles
+	.asb/handoff/implementer-1/ = read-write
+	.asb/coord/implementer-1/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+	.asb/impl/1/ = read-write       # its clone's tree, with its .env
+	.asb/git/1/ = read-write        # its clone's history
+	./.git/ = read-only               # the clone reads main's objects through it
+	# [conda:implementer-1]           # activation only; the clone is writable as its tree is
+	# prefix = .asb/impl/1/.env
+
 [serve:implementer-1]           # no terminal: asb --role implementer-1 --serve
-watch = .asb/coord/to/implementer-1.md
-prompt = .asb/serve/implementer-1.md
+	@owner = roles
+	watch = .asb/coord/to/implementer-1.md
+	prompt = .asb/serve/implementer-1.md
+
 [connect:implementer-2]
-.asb/handoff/implementer-2/ = read-write
-.asb/coord/implementer-2/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
-.asb/impl/2/ = read-write       # its clone's tree, with its .env
-.asb/git/2/ = read-write        # its clone's history
-./.git/ = read-only               # the clone reads main's objects through it
-# [conda:implementer-2]           # activation only; the clone is writable as its tree is
-# prefix = .asb/impl/2/.env
+	@owner = roles
+	.asb/handoff/implementer-2/ = read-write
+	.asb/coord/implementer-2/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+	.asb/impl/2/ = read-write       # its clone's tree, with its .env
+	.asb/git/2/ = read-write        # its clone's history
+	./.git/ = read-only               # the clone reads main's objects through it
+	# [conda:implementer-2]           # activation only; the clone is writable as its tree is
+	# prefix = .asb/impl/2/.env
+
 [serve:implementer-2]           # no terminal: asb --role implementer-2 --serve
-watch = .asb/coord/to/implementer-2.md
-prompt = .asb/serve/implementer-2.md
+	@owner = roles
+	watch = .asb/coord/to/implementer-2.md
+	prompt = .asb/serve/implementer-2.md
+
 [briefing:implementer-*]          # reads .asb/roles/<role>.md
-start = .asb/start/implementer.md # its first turn: arm the watcher, read the inbox
-context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level
-asking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it
+	@owner = roles
+	start = .asb/start/implementer.md # its first turn: arm the watcher, read the inbox
+	context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level
+	asking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it
+
 [agent:implementer-*]
-effort = high                     # the code, its tests and its measurements
-auto-compact = off                # at its context limit a turn stops: /clear, from saved state
-context-plan = 85%                # the context file says plan from here: of the stop, not the window
-context-rescue = 25000            # ...and rescue with this many tokens left before the stop
+	@owner = roles
+	effort = high                     # the code, its tests and its measurements
+	auto-compact = off                # at its context limit a turn stops: /clear, from saved state
+	context-plan = 85%                # the context file says plan from here: of the stop, not the window
+	context-rescue = 25000            # ...and rescue with this many tokens left before the stop
 
 # ---- reviewers: the common block already hides every history -----------------------
 [connect:reviewer-1]
-.asb/review/reviewer-1/ = read-write
-.asb/coord/reviewer-1/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+	@owner = roles
+	.asb/review/reviewer-1/ = read-write
+	.asb/coord/reviewer-1/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+
 [serve:reviewer-1]              # no terminal: asb --role reviewer-1 --serve
-watch = .asb/coord/to/reviewer-1.md
-prompt = .asb/serve/reviewer-1.md
+	@owner = roles
+	watch = .asb/coord/to/reviewer-1.md
+	prompt = .asb/serve/reviewer-1.md
+
 [briefing:reviewer-*]             # reads .asb/roles/<role>.md
-start = .asb/start/reviewer.md    # its first turn: arm the watcher, read the inbox
-context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level
-asking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it
+	@owner = roles
+	start = .asb/start/reviewer.md    # its first turn: arm the watcher, read the inbox
+	context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level
+	asking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it
+
 [agent:reviewer-*]
-effort = high                     # finds what the Implementer missed
-auto-compact = off                # at its context limit a turn stops: /clear, from saved state
-context-plan = 85%                # the context file says plan from here: of the stop, not the window
-context-rescue = 25000            # ...and rescue with this many tokens left before the stop
+	@owner = roles
+	effort = high                     # finds what the Implementer missed
+	auto-compact = off                # at its context limit a turn stops: /clear, from saved state
+	context-plan = 85%                # the context file says plan from here: of the stop, not the window
+	context-rescue = 25000            # ...and rescue with this many tokens left before the stop
 
 # ---- supervisor: coordinates, on your word; merges and builds main; publishes nothing --
 [connect:supervisor]
-project = read-write              # merges the branches in the main tree
-./.git/ = read-write
-.asb/impl/ = read-only            # the clones are the Implementers'; it fetches their branches
-.asb/git/ = read-only
-.asb/coord/supervisor/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
-.asb/coord/to/ = read-write       # the inboxes, one per role: only the Supervisor writes them
-# [conda:supervisor]                # main's build lands in ENV, which lives in the conda tree
-# write = 1
+	@owner = roles
+	project = read-write              # merges the branches in the main tree
+	./.git/ = read-write
+	.asb/impl/ = read-only            # the clones are the Implementers'; it fetches their branches
+	.asb/git/ = read-only
+	.asb/coord/supervisor/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
+	.asb/coord/to/ = read-write       # the inboxes, one per role: only the Supervisor writes them
+	# [conda:supervisor]                # main's build lands in ENV, which lives in the conda tree
+	# write = 1
+
 [permissions:supervisor]          # the commands its purpose file names for a merge and a build
-Bash(git fetch:*)
-Bash(git merge:*)
-Bash(conda env update:*)
-Bash(micromamba env update:*)
+	@owner = roles
+	Bash(git fetch:*)
+	Bash(git merge:*)
+	Bash(conda env update:*)
+	Bash(micromamba env update:*)
+
 [serve:supervisor]                # watch only: the watcher is enforced; the Supervisor is never served
-watch = .agent-sandbox
+	@owner = roles
+	watch = .agent-sandbox
+
 [briefing:supervisor]             # reads .asb/roles/supervisor.md
-start = .asb/start/supervisor.md  # its first turn: launch lines, watcher, messages
-context = .asb/coord/supervisor/context # how full its context is: S reads it, and watches .level
+	@owner = roles
+	start = .asb/start/supervisor.md  # its first turn: launch lines, watcher, messages
+	context = .asb/coord/supervisor/context # how full its context is: S reads it, and watches .level
+
 [agent:supervisor]
-effort = medium                   # routes, merges and builds on your word; the reasoning is the others'
-auto-compact = off                # at its context limit a turn stops: /clear, from saved state
-context-plan = 85%                # the context file says plan from here: of the stop, not the window
-context-rescue = 25000            # ...and rescue with this many tokens left before the stop
+	@owner = roles
+	effort = medium                   # routes, merges and builds on your word; the reasoning is the others'
+	auto-compact = off                # at its context limit a turn stops: /clear, from saved state
+	context-plan = 85%                # the context file says plan from here: of the stop, not the window
+	context-rescue = 25000            # ...and rescue with this many tokens left before the stop
 
 # ---- gate: publishes what the Supervisor sends on your word, and nothing else --------
 #   its terminal stays open: it wakes on its inbox, as every role does
 [connect:gate]
-project = read-only               # reads the file a message names; changes nothing
-./.git/ = read-only               # main and its history: a push from it needs nothing more
-gh = read-only                    # your gh login: the pull request, the comment, the issue
-.asb/coord/gate/ = read-write     # its messages.md: what it did, or why it did not
-.asb/scratch/ = own
+	@owner = roles
+	project = read-only               # reads the file a message names; changes nothing
+	./.git/ = read-only               # main and its history: a push from it needs nothing more
+	gh = read-only                    # your gh login: the pull request, the comment, the issue
+	.asb/coord/gate/ = read-write     # its messages.md: what it did, or why it did not
+	.asb/scratch/ = own
+
 [net:gate]                        # ...except the Gate, which publishes
-mode = strict
-retrieve-only = off
-git = allow
+	@owner = roles
+	mode = strict
+	retrieve-only = off
+	git = allow
+
 [ssh:gate]
-# github.com                      # SSH as you, for a push to an SSH origin: off; for it:
-#   asb --apply '[ssh:gate]' github.com
+	@owner = roles
+	# github.com                      # SSH as you, for a push to an SSH origin: off; for it:
+	#   asb --apply '[ssh:gate]' github.com
+
 [permissions:gate]                # the verbs it executes, each from an approved message
-Bash(git push:*)
-Bash(gh pr create:*)
-Bash(gh pr comment:*)
-Bash(gh issue comment:*)
-Bash(gh issue create:*)
-Bash(gh issue close:*)
+	@owner = roles
+	Bash(git push:*)
+	Bash(gh pr create:*)
+	Bash(gh pr comment:*)
+	Bash(gh issue comment:*)
+	Bash(gh issue create:*)
+	Bash(gh issue close:*)
+
 [serve:gate]                      # watch only: the watcher is enforced; the Gate is never served
-watch = .asb/coord/to/gate.md
+	@owner = roles
+	watch = .asb/coord/to/gate.md
+
 [briefing:gate]
-file = .asb/roles/gate.md
-start = .asb/start/gate.md        # its first turn: arm the watcher, read the inbox
-context = .asb/coord/gate/context # how full its context is: S reads it, and watches .level
-asking = .asb/coord/gate/asking # there once it asks the user in its pane: S reads it
+	@owner = roles
+	file = .asb/roles/gate.md
+	start = .asb/start/gate.md        # its first turn: arm the watcher, read the inbox
+	context = .asb/coord/gate/context # how full its context is: S reads it, and watches .level
+	asking = .asb/coord/gate/asking # there once it asks the user in its pane: S reads it
+
 [agent:gate]
-effort = low                      # executes an approved message as written
-auto-compact = off                # at its context limit a turn stops: /clear, from saved state
-context-plan = 85%                # the context file says plan from here: of the stop, not the window
-context-rescue = 25000            # ...and rescue with this many tokens left before the stop
+	@owner = roles
+	effort = low                      # executes an approved message as written
+	auto-compact = off                # at its context limit a turn stops: /clear, from saved state
+	context-plan = 85%                # the context file says plan from here: of the stop, not the window
+	context-rescue = 25000            # ...and rescue with this many tokens left before the stop
 
 # ---- setup: builds the environment, once per project, again after main moves ----
 #   asb --role setup claude
 [connect:setup]
-project = read-write              # the build lands in the tree, as when you build it yourself
-./.git/ = read-only               # a build reads its version from the history; it commits nothing
-# ENVPATH/ = read-write           # the environment it creates and installs into
-gh = own                          # no login: it publishes nothing
+	@owner = roles
+	project = read-write              # the build lands in the tree, as when you build it yourself
+	./.git/ = read-only               # a build reads its version from the history; it commits nothing
+	# ENVPATH/ = read-write           # the environment it creates and installs into
+	gh = own                          # no login: it publishes nothing
+
 [net:setup]
-mode = strict                     # as the rest of this model: through the proxy only
-retrieve-only = on                # GET and HEAD only; asb --apply '[net:setup]' 'git = fetch' lets it fetch submodules or a git dependency over HTTPS, a read; a push stays refused
-git = refuse
+	@owner = roles
+	mode = strict                     # as the rest of this model: through the proxy only
+	retrieve-only = on                # GET and HEAD only; asb --apply '[net:setup]' 'git = fetch' lets it fetch submodules or a git dependency over HTTPS, a read; a push stays refused
+	git = refuse
+
 [briefing:setup]
-file = .asb/roles/setup.md
+	@owner = roles
+	file = .asb/roles/setup.md
+
 [agent:setup]
-effort = high                     # a failing build is debugged here
-auto-compact = off                # at its context limit a turn stops: /clear, from saved state
+	@owner = roles
+	effort = high                     # a failing build is debugged here
+	auto-compact = off                # at its context limit a turn stops: /clear, from saved state
+
+# the project's environment: none (asb --init --no-env); asb --init --env NAME gives it one
+[conda]
+	prefix = -
 ```
 
 Each role has an effort level of its own, `[agent:...] effort` (`--effort LEVEL` for

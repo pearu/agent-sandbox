@@ -30,8 +30,9 @@ the preamble, or under `[]` or `[ ]`, it is an item, as it is to bash. --init wr
 each section it adds, for the review alone; the approval removes it.
 
 --init reads one thing more than a launch, until A.4 (T68's Q3) removes it: a
-commented-out header, `# [conda]` as --init writes one without an environment, is
-`shadowed`, and carries the header's name.
+commented-out header, `# [conda]` as --init writes one without an environment, blanks
+before it or not (the writer indents a section's comment lines), is `shadowed`, and
+carries the header's name.
 
 THE STRUCTURE. The preamble, then each section in order: its LEAD, the run of comment lines
 just above its header that follows an empty line (or, for the first header, the file's
@@ -94,7 +95,9 @@ class Line:
         before, _, after = x.partition("#")
         norm, comment = before.strip(SPACE), after.strip(SPACE)
         if not norm:
-            h = Line.read(x[2:], number) if x.startswith("# ") else None
+            # its blanks before the `# ` aside: the writer indents a section's comment lines (T83)
+            y = x.lstrip(SPACE)
+            h = Line.read(y[2:], number) if y.startswith("# ") else None
             if h is not None and h.kind is Kind.HEADER:
                 return cls(text, number, Kind.COMMENT, "", h.name, True, comment, False)
             return cls(text, number, Kind.COMMENT if "#" in x else Kind.BLANK, "", "", False, comment, False)
@@ -204,6 +207,24 @@ class Section:
     def owned(self, model: str) -> Section:
         """With one @owner line, MODEL's, in place of those it has."""
         return dataclasses.replace(self, owner=(Line.read("@owner = " + model),))
+
+    def without_lines(self, lines: Iterable[Line]) -> Section:
+        """Without LINES (Line objects of its lead or body, by identity): a comment, or an
+        item; a run of blank lines left between two others is one GAP, none at an edge."""
+        gone = [x for x in lines]
+
+        def kept(xs: Iterable[Line | _Gap]) -> list[Line | _Gap]:
+            out: list[Line | _Gap] = []
+            for x in xs:
+                if any(x is g for g in gone) or (x is GAP and (not out or out[-1] is GAP)):
+                    continue
+                out.append(x)
+            while out and out[-1] is GAP:
+                out.pop()
+            return out
+
+        lead = tuple(x for x in self.lead if not any(x is g for g in gone))
+        return dataclasses.replace(self, lead=lead, body=tuple(kept(self.body)))
 
 
 def _item(text: str) -> Line:
