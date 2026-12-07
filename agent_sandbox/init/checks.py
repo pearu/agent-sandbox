@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, syntax, text as T
+from ..core.document import Document
 from ..core.external import git
 from . import purpose, writes
 from .record import PATH as RECORD
@@ -53,7 +54,6 @@ def _static(proj: pathlib.Path, kind: str, rel: str) -> None:
             raise Refused(2, _NOT_KIND % (sub, k))
 
 
-_DECL = re.compile(r"^%s*(\.asb/[^=%s]*)%s*=" % (T.S, T.SPACE, T.S))
 _ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # what a replace of a file bound into a running sandbox does to it, by its bind (DIR, then
 # SELF, then MODE: keeper/binds' fields)
@@ -68,16 +68,17 @@ _REPLACED = {
 
 
 def _decls(run: Run, base: str) -> list[str]:
-    """The paths the file as written declares under .asb/ (`.asb/X = ...`), each made
-    below; a line with `..` among one's components is refused. BASE: the file's text before
-    this run's sections (_base)."""
+    """The paths the file as written declares under .asb/ (an item `.asb/X = ...` in any
+    section, its key as the parser reads it), each made below; one with `..` among its
+    components is refused. BASE: the file's text before this run's sections (_base); with
+    the run's new and completed lines, parsed as one document."""
     plan = run.plan
-    text = base + plan.new + "\n" + "".join(run.completion.completed())
-    ms = [m for x in core.lines(text) if (m := _DECL.match(x))]
-    for m in ms:
-        if ".." in m.group(1).split("/"):
-            raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % syntax.norm(m.string))
-    return T.collated([m.group(1) for m in ms], unique=True)
+    doc = Document.parse(base + plan.new + "\n" + "".join(run.completion.completed()))
+    xs = [x for _, x in doc.items() if x.key.startswith(".asb/")]
+    for x in xs:
+        if ".." in x.key.split("/"):
+            raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % x.norm)
+    return T.collated([x.key for x in xs], unique=True)
 
 
 def _base(dftext: str, drop: Drop) -> str:

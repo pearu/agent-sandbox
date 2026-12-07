@@ -10,6 +10,7 @@ the review (T57); last, at a run that writes .agent-sandbox, the record of the m
 from __future__ import annotations
 
 import dataclasses
+import errno
 import os
 import pathlib
 import re
@@ -19,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, files, syntax, text as T
+from ..core.document import Document
 from ..core.external import conda, git
 from . import envs
 from .record import PATH as RECORD
@@ -39,6 +41,10 @@ class Left:
     nbuilt: list[str] = dataclasses.field(default_factory=list)
     setup_left: str = ""
     cbrev: bool = False
+    # .agent-sandbox as the writes left it (T82): read once after the run's own writes,
+    # and once more after the engine's applies of base lines; the file as read where the
+    # run wrote nothing to it
+    doc: Document = dataclasses.field(default_factory=Document.new)
 
 
 def write(run: Run, clock: Clock = time.gmtime) -> Left:
@@ -79,12 +85,14 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         f = in_project(proj, rel)
         if rel.startswith(".asb/bin/") and not os.path.islink(f) and os.path.isfile(f) and not os.access(f, os.X_OK):
             os.chmod(f, 0o755)
-    _index(run)
-    _removed(run)
+    # the file as written, read once for every reader after the writes (T82)
+    left.doc = doc = _written(run.df) if w.wrote else run.doc
+    _index(run, doc)
+    _removed(run, doc)
     if files.absent(run.proj / ".asb/.gitignore"):
         w.put(".asb/.gitignore", "*\n")
         core.msg("wrote .asb/.gitignore (.asb/ is never committed)")
-    _shared(run, left)
+    _shared(run, left, doc)
     e = run.env
     if e is not None and e.prefix and not os.path.isdir(e.prefix + "/conda-meta"):
         a = "empty"
@@ -95,7 +103,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
             a = "created empty"
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
             e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.mode == "sandbox" else "", run.invoked, run.tpl.setup))
-    _base(run, left)
+    _base(run, left, doc)
     if dotfile_changes(run):
         _record(w, proj, run.record_after.text(), run.untold)
     return left
@@ -343,23 +351,40 @@ def _clone_tree(w: Writer, proj: pathlib.Path, inst: str, words: str, environ: M
         core.msg("cloned for %s: %s on branch %s, its history in %s" % (inst, tp, br, gd))
 
 
-def _index(run: Run) -> None:
+def _written(df: pathlib.Path) -> Document:
+    """.agent-sandbox (DF) as the writes left it, read through the one checked open: a
+    link or a file that is no regular file planted while --init ran stops the run (2)."""
+    try:
+        return Document.parse(files.read_regular(df))
+    except files.NotRegular as e:
+        why = "it is %s" % e.what
+    except OSError as e:
+        why = "a symbolic link" if e.errno == errno.ELOOP else (e.strerror or str(e))
+    raise Refused(2, "--init: .agent-sandbox could not be read again after its writes (%s): it changed while --init ran; run --init again" % why)
+
+
+def _connect_rw(doc: Document, inst: str) -> list[str]:
+    """The `.asb/... = read-write` keys of DOC's [connect:INST] sections, in order."""
+    return [x.key for s in doc.sections if s.name == "connect:" + inst
+            for x in s.items() if x.key.startswith(".asb/") and x.value == "read-write"]
+
+
+def _index(run: Run, doc: Document) -> None:
     """The coord index: a row per instance, added for the ones it does not list yet; a
-    model without one has none."""
+    model without one has none. DOC: the file as written."""
     w, p = run.writer, run.plan
     idx, model = run.proj / ".asb/coord/COORDINATION.md", run.mroot / "coord/COORDINATION.md"
     model_idx = os.path.isfile(model)
     have = None  # the index's rows: none, for no index or an empty one
     if os.path.isfile(idx) and os.path.getsize(idx) > 0:
         have = core.read_lines(idx)
-    dfl = core.read_lines(run.df)
     if not (model_idx or have is not None):
         return
     rows = ""
     for inst, h, rn, _n in p.insts:
         if rn == run.tpl.setup or any(x.startswith("| %s |" % h) for x in have or ()):
             continue
-        rw = syntax.connect_rw(dfl, inst)
+        rw = _connect_rw(doc, inst)
         coordf = next((x for x in rw if x.startswith(".asb/coord/")), "")
         dirs = ", ".join(x for x in rw if x != coordf)
         # a role's message store is a directory; the index names the file in it
@@ -376,9 +401,10 @@ def _index(run: Run) -> None:
         w.put(".asb/coord/COORDINATION.md", core.read_text(idx) + rows)
 
 
-def _removed(run: Run) -> None:
+def _removed(run: Run, doc: Document) -> None:
     """The removed instances: their rows out of the index, and what is left of them said
-    -- the clones and the data, which --init never removes."""
+    -- the clones and the data, which --init never removes, but a path another item of
+    DOC, the file as written, still declares."""
     w, proj, p = run.writer, run.proj, run.plan
     if not p.rminsts:
         return
@@ -391,18 +417,17 @@ def _removed(run: Run) -> None:
         if v != a:
             w.put(".asb/coord/COORDINATION.md", v)
             core.msg("removed from .asb/coord/COORDINATION.md: " + " ".join(x[1] for x in p.rminsts))
-    dfl = core.read_lines(run.df)
+    keys = {x.key for _, x in doc.items()}
     # what is left, but a path another role still declares
-    left = "".join(" " + f for f in p.rmleft if os.path.lexists(in_project(proj, f))
-                   and not any(re.match(r"^%s*%s%s*=" % (T.S, re.escape(f), T.S), x) for x in dfl))
+    left = "".join(" " + f for f in p.rmleft if os.path.lexists(in_project(proj, f)) and f not in keys)
     core.msg("--init: removed %s%s" % (", ".join(x[0] for x in p.rminsts),
                                        "; left as they are, theirs and never removed by --init:" + left if left else ""))
 
 
-def _shared(run: Run, left: Left) -> None:
+def _shared(run: Run, left: Left, doc: Document) -> None:
     """An environment another project owns: said; the model's setup role a file from an
-    earlier --init has, left to the user (in LEFT); the editable installs' sources
-    declared."""
+    earlier --init has (DOC: the file as written, its sections by their role suffix), left
+    to the user (in LEFT); the editable installs' sources declared."""
     e = run.env
     if not (e is not None and e.given.shared and e.prefix):
         return
@@ -410,8 +435,7 @@ def _shared(run: Run, left: Left) -> None:
     traw = core.read_lines(run.tpl_path)
     osetup = next((m.group(1) for m in (re.match(r"^#@own #@%s*setup%s*=%s*([^%s]*)" % (T.S, T.S, T.S, T.SPACE), x) for x in traw) if m), "")
     if osetup:
-        dfl = core.read_lines(run.df)
-        osecs = " ".join(m.group(0) for m in (re.match(r"^\[[a-z-]+:%s\]" % re.escape(osetup), x) for x in dfl) if m)
+        osecs = " ".join("[%s]" % s.name for s in doc.sections if s.header is not None and ":" in s.name and s.glob == osetup)
         if osecs:
             purpose = " and its purpose file .asb/roles/%s.md" % osetup if os.path.exists(run.proj / (".asb/roles/%s.md" % osetup)) else ""
             core.msg("--init: .agent-sandbox has the setup role %s: a shared environment, built by the project that owns it, needs no setup role here. --init leaves it; to remove it, delete its sections from .agent-sandbox (%s)%s, then %s --trust; %s --role %s --delete claude removes its stores, if it was ever launched" % (
@@ -421,11 +445,23 @@ def _shared(run: Run, left: Left) -> None:
         core.msg("--init: it imports from %s (editable installs), declared read-only where the model asks for {editable}" % ", ".join(run.tilde(e) for e in run.render.editable))
 
 
-def _base(run: Run, left: Left) -> None:
+def _conda_section(doc: Document, hd: str) -> tuple[bool, bool, str | None]:
+    """(HAS, PREFIX, BASE) of DOC's section HD (`[NAME]`): there, with a `prefix` item, and
+    its last `base` item's value (None: none, or empty)."""
+    secs = [s for s in doc.sections if s.header is not None and "[%s]" % s.name == hd]
+    items = [x for s in secs for x in s.items()]
+    bases = [x.value for x in items if x.key == "base"]
+    return bool(secs), any(x.key == "prefix" for x in items), (bases[-1] if bases else "") or None
+
+
+def _base(run: Run, left: Left, doc: Document) -> None:
     """The base recorded (T57): where it came from, said; and beside a prefix the file had
     already, active, added through --apply's code, each line said added or already there,
     then --trust's review of the file, in this run. A no leaves the lines in the file,
-    unapproved, as --apply leaves its own. That the review ran: in LEFT."""
+    unapproved, as --apply leaves its own. That the review ran: in LEFT. Each head's
+    section is read from DOC, the file as written, before any apply: an apply adds to its
+    own head's section alone, and each head comes once (_base_heads). After an apply, the
+    file is read once more, for the report (left.doc)."""
     e = run.env
     if e is None or not e.recorded_base:
         return
@@ -435,7 +471,7 @@ def _base(run: Run, left: Left) -> None:
     heads = _base_heads(run.plan.chk, rec, run.completion.cbdone)
     added = False
     for hd in heads:
-        has, prefix, value = syntax.conda_section(run.df, hd)
+        has, prefix, value = _conda_section(doc, hd)
         if not (has and prefix):
             continue
         if value is not None:
@@ -453,6 +489,7 @@ def _base(run: Run, left: Left) -> None:
             raise Refused(st)
         if not run.trusted_now():
             core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % run.invoked)
+        left.doc = _written(run.df)  # the one re-read after the engine's applies, for the report
 
 
 def _base_source(mode_src: str, cbase_set: bool) -> tuple[str, str]:

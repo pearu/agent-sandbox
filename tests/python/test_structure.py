@@ -87,28 +87,30 @@ KINDS = {
     # reads before the writes are Run._read's, and Completion.plan's re-read where the
     # run has an environment's lines to complete (kept until A.4: rerun.py's Completion);
     # where an environment follows --no-env, its record is removed with a read and a write
-    # of their own (T77), until A.4's one write
-    "first, no env": (["roles --no-env"], 0, 2, 1, []),
-    "first, the default": (["roles"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, env": (["roles --env dev"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 2, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, github, env": (["github --env dev"], 0, 2, 1, ["conda", "prefix", "editable"]),
-    "first, market": (["market"], 0, 2, 1, []),
-    "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 4, 0, ["clean"]),
-    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 2, 11, 0, ["clean", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, env from the file": (["roles --env dev", "roles"], 2, 5, 0, ["clean", "conda-names", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, completion": (["roles --no-env", "roles --env dev"], 2, 6, 2, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 2, 6, 2,
+    # of their own (T77), until A.4's one write. After the writes (T82): the file read once,
+    # where the run wrote it, for every reader after them, and once more after the engine's
+    # applies; the rest are the writes' own re-reads (Completion, Drop, the append), A.4's
+    "first, no env": (["roles --no-env"], 0, 1, 1, []),
+    "first, the default": (["roles"], 0, 1, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, env": (["roles --env dev"], 0, 1, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 1, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, github, env": (["github --env dev"], 0, 1, 1, ["conda", "prefix", "editable"]),
+    "first, market": (["market"], 0, 1, 1, []),
+    "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 1, 0, ["clean"]),
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 2, 2, 0, ["clean", "conda-base", "conda", "prefix", "editable"]),
+    "re-run, env from the file": (["roles --env dev", "roles"], 2, 2, 0, ["clean", "conda-names", "conda-base", "conda", "prefix", "editable"]),
+    "re-run, completion": (["roles --no-env", "roles --env dev"], 2, 4, 2, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 2, 4, 2,
                                          ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 5, 1, ["clean"]),
-    "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 6, 1, ["clean"]),
-    "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 2, 11, 1,
+    "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 3, 1, ["clean"]),
+    "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 3, 1, ["clean"]),
+    "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 2, 3, 1,
                                   ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 2, 11, 0,
+    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 2, 4, 0,
                                  ["clean", "conda-base", "conda", "prefix", "editable"] + ["apply"] * 6 + ["review", "trusted", "trusted"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        2, 9, 5, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+        2, 6, 5, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
@@ -226,9 +228,6 @@ def test_the_dot_files_reads_writes_and_queries_per_run_stay_at_their_ceilings(t
 HEADER_SITES = {
     ("agent_sandbox/core/syntax.py", "header", "x[:1] == '['"): "dotfile",
     ("agent_sandbox/core/syntax.py", "role_of", "h.startswith('[')"): "template",
-    ("agent_sandbox/core/syntax.py", "connect_rw", "^\\[connect:%s\\]"): "dotfile",
-    ("agent_sandbox/core/syntax.py", "connect_rw", "x.startswith('[')"): "dotfile",
-    ("agent_sandbox/core/syntax.py", "conda_section", "x.startswith('[')"): "dotfile",
     ("agent_sandbox/core/text.py", "<module>", "\\[\\. \\]?+ [^]]*? \\.\\] | \\\\. | [^]]"): "glob",
     ("agent_sandbox/core/text.py", "<module>", "\n    (?P<star> \\* [*?]*+ ) (?P<dead> \\\\ \\Z )? | (?P<one> \\? ) | \\\\ (?P<esc> . )\n  | \\[ (?P<neg> [!^]?+ ) (?P<body> \\]?+ (?:\n        \\[: [^]]*? :\\] | \\[= [^]]*? =\\] | (?:"): "glob",
     ("agent_sandbox/core/text.py", "<module>", "\n    \\[: (?P<cls> [^]]*? ) :\\] | \\[= (?P<eq> [^]]*? ) =\\]\n  | (?P<lo> \\A\\] | "): "glob",
@@ -248,7 +247,7 @@ HEADER_SITES = {
     ("agent_sandbox/init/plan.py", "_starts", "^\\[briefing:([a-z][a-z0-9-]*)-\\*\\]"): "template",
     ("agent_sandbox/init/render.py", "Renderer.section", "^\\[.*:.*[*?]"): "template",
     ("agent_sandbox/init/render.py", "Renderer._environment", "h.startswith('[conda:')"): "template",
-    ("agent_sandbox/init/report.py", "_lacks", "x.startswith('[')"): "rendered",
+    ("agent_sandbox/init/report.py", "_lacks", "r.startswith('[')"): "rendered",
     ("agent_sandbox/init/rerun.py", "<module>", "^\\[[^]]+\\]"): "template",  # _TEMPLATE_HEADER
     ("agent_sandbox/init/rerun.py", "_bhdr", "x[0] == '['"): "dotfile",
     ("agent_sandbox/init/rerun.py", "Completion.pairs", "hdr.startswith(('[conda]', '[conda:'))"): "template",
@@ -257,10 +256,9 @@ HEADER_SITES = {
     ("agent_sandbox/init/rerun.py", "Completion.report", "^# \\[conda|ENVPATH"): "dotfile",
     ("agent_sandbox/init/template.py", "Template._sections", "^\\[[^]]+\\]"): "template",
     ("agent_sandbox/init/writes.py", "_write_sections", "^(\\[[^]]*\\])"): "rendered",
-    ("agent_sandbox/init/writes.py", "_shared", "^\\[[a-z-]+:%s\\]"): "dotfile",
     ("agent_sandbox/init/writes.py", "_base_heads", "hd.startswith('[conda')"): "rendered",
 }
-HEADER_NOTIONS = 9  # 3bb2625: 11, and the document's (T67); T80 (A.3(a)): envs' readers on the document -- from_file's _SECTION_NAME, _conda_instances' regex and syntax.section_lines gone
+HEADER_NOTIONS = 6  # 3bb2625: 11, and the document's (T67); T80 (A.3(a)): 9 -- from_file's _SECTION_NAME, _conda_instances' regex and syntax.section_lines gone; T82 (A.3(c)): syntax.connect_rw, syntax.conda_section and writes._shared's regex gone
 
 
 def _header_candidates():
@@ -314,12 +312,12 @@ SENTINELS = {
     ("agent_sandbox/core/syntax.py", "hash_value"): "none: no such line",
     ("agent_sandbox/core/syntax.py", "key_value"): "none: no such line",
     ("agent_sandbox/core/syntax.py", "first_value"): "none: '' for no such line, or an empty value",
-    ("agent_sandbox/core/syntax.py", "conda_section"): "none: no base line",
     ("agent_sandbox/core/text.py", "_char"): "none: not a bracket's character",
     ("agent_sandbox/core/external/git.py", "toplevel"): "couldn't: '' for not in a repository, and for git failing",
     ("agent_sandbox/init/__init__.py", "_models"): "couldn't: '' for a models' directory that cannot be listed",
     ("agent_sandbox/init/checks.py", "_change"): "none: no change to refuse",
     ("agent_sandbox/init/envs.py", "_first"): "none: no pattern matches",
+    ("agent_sandbox/init/writes.py", "_conda_section"): "none: no base item, or an empty one (T82: syntax.conda_section's, moved)",
     ("agent_sandbox/init/envs.py", "_default"): "none: '' for no default environment (T77)",
     ("agent_sandbox/init/envs.py", "given"): "none: no environment, the stage's absence (T76: run.given)",
     ("agent_sandbox/init/purpose.py", "recorded"): "none: '' for no record",
