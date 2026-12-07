@@ -15,24 +15,20 @@ import os
 import pathlib
 import re
 import types
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, StrPath, syntax, text as T
-from . import rerun
+from ..core.document import Document, Line, Section
+from . import plan, rerun
 from .render import EnvDirs
 from .template import Template
 from .writer import in_project
 
 if TYPE_CHECKING:
-    from ..core.document import Document
     from . import Run
     from .handover import Handover
-
-# a section header at a line's start, its name captured; a prefix line, its value captured
-_SECTION_NAME = re.compile(r"\[([^]]*)\]")
-_PREFIX_VALUE = re.compile(r"prefix ?= ?([^%s]+)" % T.SPACE)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -83,54 +79,64 @@ class Resolved:
     editable: tuple[str, ...]
 
 
-def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: str, text: str) -> list[tuple[str, str, bool]]:
+def _owned(doc: Document, mpats: list[str]) -> Iterator[Section]:
+    """The sections of DOC that a model with the role patterns MPATS owns, by name (T68,
+    the user's decision of 381/383): its role suffix is one of MPATS, or a name one of them
+    matches (rerun.owns). An unsuffixed section, and `default` (the unnamed role's), belong
+    to no model."""
+    return (s for s in doc.sections if s.header is not None and s.glob not in ("*", "default") and rerun.owns(s.glob, mpats))
+
+
+def _lines(doc: Document) -> Iterator[Line]:
+    """Each item and comment line of DOC, in the file's order, whatever its section: no
+    header, no @owner line. For the readers that read the file's lines whole, a comment
+    included: env_dirs (the commented-out lines --init wrote without an environment, T68's
+    L2), and _default's marks (T68's L1), until A.4."""
+    for s in doc.sections:
+        yield from s.lead
+        yield from (x for x in s.body if isinstance(x, Line))
+
+
+def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: str, doc: Document) -> list[tuple[str, str, bool]]:
     """A re-run with neither --env nor --shared-env takes the environment, and its kind,
-    from what the file declares in this model's lines (#427): the file is the policy the
-    user approved, its TEXT as read (Run._read). [(NAME, PREFIX, SHARED)], or none. Read from the lines in the model's regions (every `# ---- written by` /
-    `added by asb --init MODEL ----` one, by basename), active ones only, as the parser
-    reads them:
-      - the prefix: the absolute `prefix = ...` of their [conda] sections; none is no
-        environment;
+    from what the file declares in this model's sections (#427): the file is the policy the
+    user approved, DOC as read (Run._read). [(NAME, PREFIX, SHARED)], or none. Read from
+    the items of the sections the model owns (_owned, by name, with the template's role
+    patterns):
+      - the prefix: the absolute `prefix` of their [conda:GLOB] sections; none is no
+        environment (an unsuffixed [conda], --no-env's record among them, is no model's);
       - the kind: the template's lines naming {envpath} or {envdir} that only `#@own`
-        writes or only `#@shared` writes, as the region has them; with neither, own when
+        writes or only `#@shared` writes, as the items have them; with neither, own when
         no own line exists, shared when no shared line does;
       - the name: the value a line written with {env} has, when it names the prefix as
         --env would; else the prefix's basename when that names it; else the prefix.
     Two prefixes, both kinds, or no telling the kind: said, and 2 -- nothing is written."""
     mb = T.basename(model)
+    if not any(s.base == "conda" and s.glob not in ("*", "default") for s in doc.sections):
+        return []  # no section of the kind a model owns, so no template to read for its patterns
+    tpl = Template(model, tpl_path, False)
+    tpl.parse()
     tilde: list[str]
     pfx: dict[str, list[str]]
-    sec, tilde, pfx = "", [], {}
+    tilde, pfx = [], {}
     lines: list[tuple[int, str]]
     lall: list[str]
-    lines, lall = [], []  # (no, an active line as the parser reads it); every line squeezed
-    on = False
-    for no, line in enumerate(core.lines(text), 1):
-        line = line.removesuffix("\r")
-        m = syntax.mark_model(line)
-        if m is not None:
-            on = m.rsplit("/", 1)[-1] == mb
-        elif on:
-            # a line of the model's regions; SEC carries over from one region to the next
-            line = line.strip("\t")
-            if m := _SECTION_NAME.match(line):
-                sec = m.group(1)
-                lall.append(T.squeeze(line))
-                continue
-            x = _norm(line)
-            if not x:
-                continue
-            lines.append((no, x))
-            lall.append(T.squeeze(line))
-            m = _PREFIX_VALUE.fullmatch(x)
-            if m and (sec == "conda" or sec.startswith("conda:")):
-                v = m.group(1)
+    lines, lall = [], []  # (no, an item as the parser reads it); every header and item squeezed, its comment kept
+    for s in _owned(doc, plan.role_patterns(tpl)):
+        assert s.header is not None  # _owned yields sections with a header
+        lall.append(T.squeeze(s.header.edged))
+        for x in s.items():
+            n = T.squeeze(x.norm)
+            lines.append((x.number, n))
+            lall.append(T.squeeze(x.edged))
+            if s.base == "conda" and x.key == "prefix":
+                v = x.value
                 # --init writes {envpath} absolute and compares the prefix as written, so a `~`
                 # is one it can neither read nor keep
                 if v == "~" or v.startswith("~/"):
-                    tilde.append("line %d: %s" % (no, x))
+                    tilde.append("line %d: %s" % (x.number, n))
                 elif v.startswith("/"):
-                    pfx.setdefault(v.rstrip("/") or "/", []).append("line %d: %s" % (no, x))
+                    pfx.setdefault(v.rstrip("/") or "/", []).append("line %d: %s" % (x.number, n))
     if tilde:
         raise Refused(2, "--init: .agent-sandbox's model '%s' lines spell the environment's prefix with '~', and --init writes and compares a prefix as the absolute path; nothing was written -- spell it as the absolute path, then run --init again:" % mb,
                       body=T.indented(tilde))
@@ -205,7 +211,8 @@ def _is_shared(traw: list[str], lines: list[tuple[int, str]], p: str, mb: str) -
 
 
 def _norm(line: str) -> str:
-    """A line as the parser reads it, its blanks squeezed: no comment, none around it."""
+    """A template's line as the parser would read it, its blanks squeezed: no comment, none
+    around it."""
     return T.squeeze(syntax.norm(line))
 
 
@@ -227,9 +234,9 @@ def _pattern(line: str, p: str) -> re.Pattern[str]:
     return re.compile("".join(out), re.S)
 
 
-def given(run: Run, dftext: str | None) -> Given | None:
+def given(run: Run) -> Given | None:
     """The environment as given (_env_given): --env or --shared-env, or with neither the
-    file's own (#427, _from_file, from DFTEXT, the file as read; None: no file); and the
+    file's own (#427, _from_file, from run.doc, the file as read); and the
     conda base given for it (T57): --conda-base X, as AGENT_SANDBOX_CONDA_BASE makes it, or
     that variable itself; with none of these, a first --init's default (T77, _default:
     --env <project>-dev --conda-base sandbox). None: no environment, and --conda-base with
@@ -237,9 +244,9 @@ def given(run: Run, dftext: str | None) -> Given | None:
     h, environ = run.h, run.environ
     if h.no_env:
         _no_env_refused(run.doc)
-    found = [(h.env, "", h.shared)] if h.env else [] if dftext is None else _from_file(run.engine, run.proj, run.model, run.tpl_path, dftext)
+    found = [(h.env, "", h.shared)] if h.env else _from_file(run.engine, run.proj, run.model, run.tpl_path, run.doc)
     if not found:
-        default = _default(h, run.environ, run.doc, run.tpl_path, run.proj, dftext)
+        default = _default(h, run.environ, run.doc, run.tpl_path, run.proj)
         if default:
             core.msg("--init: no environment given, and nothing names a conda base: the default, --env %s --conda-base sandbox (this project's own; --env NAME for another, --no-env for none)" % default)
             return Given(default, False, "", "sandbox", "the default", types.MappingProxyType({"AGENT_SANDBOX_CONDA_BASE": "sandbox"}), True)
@@ -284,17 +291,17 @@ def _no_env_refused(doc: Document) -> None:
                       body=T.indented(named))
 
 
-def _default(h: Handover, environ: Mapping[str, str], doc: Document, tpl_path: str, proj: pathlib.Path,
-             dftext: str | None) -> str:
+def _default(h: Handover, environ: Mapping[str, str], doc: Document, tpl_path: str, proj: pathlib.Path) -> str:
     """A first --init's default environment (T77, the user's rulings of 433, 435 and 445):
     its name, <project>-dev (default_name), when nothing this project's user specified
     gives or names one (the user's word, inbox 351: the command line, the variable, the
     dot-file) -- no --env, --shared-env, --conda-base or --no-env; no
     AGENT_SANDBOX_CONDA_BASE, at any value; no [conda] section in the file, any model's --
     for a model that names {envpath} and has a setup role to build it, on its first run in
-    this file (no section its role patterns own, no mark naming it). The install's answer
-    (~/.config/agent-sandbox/conda) is the machine's, not the project's: no sign. H: the hand-over; ENVIRON: the run's; DOC and DFTEXT: the file as read
-    (None: no file); TPL_PATH: the model's template. "": no default."""
+    this file (no section it owns, _owned; and, until A.4 drops the marks (T68's Q-a), no
+    mark naming it). The install's answer (~/.config/agent-sandbox/conda) is the machine's,
+    not the project's: no sign. H: the hand-over; ENVIRON: the run's; DOC: the file as read
+    (no file: an empty one); TPL_PATH: the model's template. "": no default."""
     if h.no_env or h.cbase_set or environ.get("AGENT_SANDBOX_CONDA_BASE", ""):
         return ""
     if any(s.header is not None and s.base == "conda" for s in doc.sections):
@@ -303,13 +310,12 @@ def _default(h: Handover, environ: Mapping[str, str], doc: Document, tpl_path: s
     tpl.parse()
     if "{envpath}" not in tpl.text or not tpl.setup:
         return ""
-    if dftext is not None:
-        mpats = [rn if tpl.kind[rn] == "single" else rn + "-*" for rn in tpl.roles]
-        if any(s.glob not in ("*", "default") and rerun.owns(s.glob, mpats) for s in doc.sections if s.header is not None):
-            return ""
-        mb = T.basename(h.model)
-        if any((m := syntax.mark_model(x)) is not None and T.basename(m) == mb for x in core.lines(dftext)):
-            return ""
+    if any(_owned(doc, plan.role_patterns(tpl))):
+        return ""
+    # the legacy half, until A.4 drops the marks (T68's Q-a): a mark naming the model
+    mb = T.basename(h.model)
+    if any((m := syntax.mark_model(x.text)) is not None and T.basename(m) == mb for x in _lines(doc)):
+        return ""
     return default_name(T.basename(str(proj)))
 
 
@@ -323,7 +329,7 @@ def default_name(basename: str) -> str:
     return x + "-dev"
 
 
-def env_dirs(run: Run, text: str, shared: bool) -> EnvDirs:
+def env_dirs(run: Run, doc: Document, shared: bool) -> EnvDirs:
     """{envdir} (#389): the environment's directory in each clone, per instance. A line the
     template names {envdir} in as `KEY = VALUE{envdir}`, in a numbered role's section with
     {n} in VALUE, records it for that instance in the file: the first active one, else the
@@ -332,7 +338,8 @@ def env_dirs(run: Run, text: str, shared: bool) -> EnvDirs:
     them share, or ENVDIR when they differ. --env-dir DIR renames an instance's lines
     (commented out or not, and the template's comments naming it) where no environment is
     built at any name its lines have; one built there refuses the run: --init never moves
-    an environment. TEXT: the file as read (Run._read; "" for none); SHARED: the
+    an environment. DOC: the file as read (Run._read; no file: an empty one), each of its
+    items and comment lines read whole, whatever its section (_lines); SHARED: the
     environment given is another project's. The clones' directories are the template's and
     the file's, with an environment or without one."""
     h = run.h
@@ -346,11 +353,10 @@ def env_dirs(run: Run, text: str, shared: bool) -> EnvDirs:
     edn: dict[str, str]
     edall: dict[str, list[str]]
     edn, edall = {}, {}  # each instance's name; every name its lines have
-    edtext = text
     if res:
         act = set()
-        for line in core.lines(edtext):
-            m, role = _first(res, line)
+        for x in _lines(doc):
+            m, role = _first(res, x.text)
             if m:
                 en = "%s-%s" % (role, m.group(4))
                 edall.setdefault(en, []).append(m.group(3) + m.group(5))
@@ -444,16 +450,16 @@ def _built(path: StrPath | None) -> bool:
     return os.path.isdir(f"{path or ''}/conda-meta")
 
 
-def conda_base(run: Run, g: Given, dflines: list[str]) -> tuple[str, list[str]]:
+def conda_base(run: Run, g: Given, doc: Document) -> tuple[str, list[str]]:
     """The base that applies to a bare name (#432): the one the model's roles launch with,
     the file's [conda] base included, asked of the engine (_as_init_conda_base, with net's
     parse): each role this --init writes a [conda...] section for, one instance of a
     numbered or globbed one, and every instance the file has a section of (but one a
     given count removes). Two bases for them refuse a bare name; a path, or the file's
     own environment, takes the base silently. (BASE, INSTANCES): the file's base for them
-    ("": none), and those instances. G: the environment given; DFLINES: the lines of the
-    file as read (Run._read), which exists; the engine's query reads it itself."""
-    call = _conda_instances(run.tpl, dflines)
+    ("": none), and those instances. G: the environment given; DOC: the file as read
+    (Run._read), which exists; the engine's query reads it itself."""
+    call = _conda_instances(run.tpl, doc)
     quiet = "/" in g.name or bool(g.file_prefix)
     st, f = run.engine.ask("conda-base", "1" if g.shared else "0", str(run.df), run.model, g.name, *call, quiet=quiet)
     if st and not quiet:
@@ -461,11 +467,10 @@ def conda_base(run: Run, g: Given, dflines: list[str]) -> tuple[str, list[str]]:
     return (f[0] if f else ""), call
 
 
-def _conda_instances(tpl: Template, dflines: list[str]) -> list[str]:
+def _conda_instances(tpl: Template, doc: Document) -> list[str]:
     """The instances the template TPL's [conda...] sections cover, for the base they launch
     with: one of each role with an instance (`NAME-1` of a numbered one), and each numbered
-    instance the file's lines DFLINES have a [conda:...] section of, but one a given count
-    removes."""
+    instance the file DOC has a [conda:NAME-N] section of, but one a given count removes."""
     call: list[str] = []
     cglobs: list[str]
     cof, cglobs = False, []
@@ -483,8 +488,8 @@ def _conda_instances(tpl: Template, dflines: list[str]) -> list[str]:
             continue
         call.append(ci)
         if tpl.kind[rn] == "multi":
-            pat = re.compile(r"^%s*\[%s*conda%s*:%s*(%s-[0-9][0-9]*)%s*\]" % (T.S, T.S, T.S, T.S, re.escape(rn), T.S))
-            found = T.collated([m.group(1) for m in map(pat.match, dflines) if m], unique=True)
+            inst = re.compile(r"%s-[0-9]+" % re.escape(rn))
+            found = T.collated([s.glob for s in doc.sections if s.base == "conda" and inst.fullmatch(s.glob)], unique=True)
             for cn in found:
                 if cn == ci or (rn in tpl.given and int(cn.rsplit("-", 1)[1]) > tpl.count[rn]):
                     continue
@@ -503,14 +508,14 @@ def conda(engine: core.Engine, proj: pathlib.Path, g: Given, icb_base: str) -> C
     return Conda(*f[:6])
 
 
-def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, call: list[str], dflines: list[str]) -> str:
+def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, call: list[str], doc: Document) -> str:
     """The base recorded (T57): whenever this --init resolves a bare name, or is given a
     base, `base = X` goes beside the environment's prefix in each of the model's [conda...]
     sections that has one. Given a base, a base line of the file's for one of the model's
     roles (its instances CALL) with the other one refuses the run: --init never changes a
     base line. G: the environment given, C: the conda base that applies, TPL_TEXT: the
-    template's, DFLINES: the lines of the file as read (Run._read; none: no file). The
-    base recorded, "" for none."""
+    template's, DOC: the file as read (Run._read; no file: an empty one). The base
+    recorded, "" for none."""
     rec = ""
     if not (g.base or ("/" not in g.name and not g.file_prefix)):
         return rec
@@ -523,11 +528,25 @@ def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, cal
             break
     if not (g.base and rec):
         return rec
-    other = [d for gl, (v, d) in syntax.section_lines(dflines, "base") if v != rec and any(T.fnmatch(r, gl) for r in call)]
+    other = [d for gl, v, d in _base_items(doc) if v != rec and any(T.fnmatch(r, gl) for r in call)]
     if other:
         raise Refused(2, "--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
             g.base_said, T.basename(model), invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
     return rec
+
+
+def _base_items(doc: Document) -> list[tuple[str, str, str]]:
+    """(GLOB, VALUE, `line N, in [S]: LINE`) of each `base` item of DOC's [conda] and
+    [conda:GLOB] sections (GLOB `*` for [conda]), in order; a [conda:GLOB] whose glob has an
+    extended pattern refused (syntax.no_extglob), at its header, as the file is read."""
+    out = []
+    for s in doc.sections:
+        if s.base != "conda":
+            continue
+        if s.header is not None and ":" in s.name:
+            syntax.no_extglob(s.glob, ".agent-sandbox, line %d, section [%s]" % (s.header.number, s.name))
+        out += [(s.glob, x.value, "line %d, in [%s]: %s" % (x.number, s.name, x.norm)) for x in s.items() if x.key == "base"]
+    return out
 
 
 def _default_prefix_usable(p: str, name: str) -> None:

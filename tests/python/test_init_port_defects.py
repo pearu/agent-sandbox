@@ -11,7 +11,8 @@ import subprocess
 import pytest
 
 from agent_sandbox.core import Refused, files
-from agent_sandbox.init import purpose
+from agent_sandbox.core.document import Document
+from agent_sandbox.init import envs, purpose
 from agent_sandbox.core import syntax, text as T
 from agent_sandbox.core.syntax import clone_words
 from init_harness import Harness
@@ -274,11 +275,10 @@ def test_an_agent_sandbox_role_glob_with_an_extended_pattern_is_refused(hs, head
     assert df.read_text() == text
 
 
-def test_a_conda_section_glob_with_an_extended_pattern_is_refused_as_its_base_is_read(tmp_path):
-    df = tmp_path / "df"
-    df.write_text("[conda]\nbase = /a\n[conda:@(x|y)]\nbase = /b\n")
+def test_a_conda_section_glob_with_an_extended_pattern_is_refused_as_its_base_is_read():
+    doc = Document.parse("[conda]\nbase = /a\n[conda:@(x|y)]\nbase = /b\n")
     with pytest.raises(Refused) as e:
-        syntax.section_lines(df.read_text().split("\n"), "base")
+        envs._base_items(doc)
     assert e.value.status == 1
     assert ".agent-sandbox, line 3, section [conda:@(x|y)]" in e.value.messages[0]
 

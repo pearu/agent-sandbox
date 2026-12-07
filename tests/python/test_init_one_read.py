@@ -269,7 +269,7 @@ def test_the_conda_base_query_is_asked_of_the_instances_the_text_has(hs):
 
 
 def test_a_base_line_of_the_text_against_conda_base_is_refused(hs):
-    # envs.record_base: syntax.section_lines over the lines read
+    # envs.record_base: the `base` items of the document read (envs._base_items)
     env = _env(hs)
     st, out = hs.init("roles --env dev", env)
     assert st == 0, out

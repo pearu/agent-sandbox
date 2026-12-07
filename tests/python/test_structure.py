@@ -226,7 +226,6 @@ def test_the_dot_files_reads_writes_and_queries_per_run_stay_at_their_ceilings(t
 HEADER_SITES = {
     ("agent_sandbox/core/syntax.py", "header", "x[:1] == '['"): "dotfile",
     ("agent_sandbox/core/syntax.py", "role_of", "h.startswith('[')"): "template",
-    ("agent_sandbox/core/syntax.py", "section_lines", "x.startswith('[')"): "dotfile",
     ("agent_sandbox/core/syntax.py", "connect_rw", "^\\[connect:%s\\]"): "dotfile",
     ("agent_sandbox/core/syntax.py", "connect_rw", "x.startswith('[')"): "dotfile",
     ("agent_sandbox/core/syntax.py", "conda_section", "x.startswith('[')"): "dotfile",
@@ -235,11 +234,9 @@ HEADER_SITES = {
     ("agent_sandbox/core/text.py", "<module>", "\n    \\[: (?P<cls> [^]]*? ) :\\] | \\[= (?P<eq> [^]]*? ) =\\]\n  | (?P<lo> \\A\\] | "): "glob",
     ("agent_sandbox/core/text.py", "_char", "t.startswith('[.')"): "glob",
     ("agent_sandbox/core/document.py", "Line.read", "norm[0] == '['"): "dotfile",
-    ("agent_sandbox/init/envs.py", "<module>", "\\[([^]]*)\\]"): "dotfile",  # _SECTION_NAME, from_file's
     ("agent_sandbox/init/envs.py", "_env_dir_lines", "^\\[[a-z-]+:([a-z][a-z0-9-]*)-\\{n\\}\\]"): "template",
     ("agent_sandbox/init/envs.py", "_env_dir_lines", "line.startswith('[')"): "template",
     ("agent_sandbox/init/envs.py", "_conda_instances", "h.startswith('[conda:')"): "template",
-    ("agent_sandbox/init/envs.py", "_conda_instances", "^%s*\\[%s*conda%s*:%s*(%s-[0-9][0-9]*)%s*\\]"): "dotfile",
     ("agent_sandbox/init/envs.py", "record_base", "x.startswith('[')"): "template",
     ("agent_sandbox/init/envs.py", "record_base", "x.startswith(('[conda]', '[conda:'))"): "template",
     ("agent_sandbox/init/plan.py", "walk", "heads[k].startswith('[serve:')"): "template",
@@ -265,7 +262,7 @@ HEADER_SITES = {
     ("agent_sandbox/init/writes.py", "_shared", "^\\[[a-z-]+:%s\\]"): "dotfile",
     ("agent_sandbox/init/writes.py", "_base_heads", "hd.startswith('[conda')"): "rendered",
 }
-HEADER_NOTIONS = 12  # 3bb2625's 11, and the document's (T67)
+HEADER_NOTIONS = 9  # 3bb2625: 11, and the document's (T67); T80 (A.3(a)): envs' readers on the document -- from_file's _SECTION_NAME, _conda_instances' regex and syntax.section_lines gone
 
 
 def _header_candidates():

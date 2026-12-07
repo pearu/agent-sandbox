@@ -171,7 +171,7 @@ class Run:
 
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked."""
-        self.given = envs.given(self, self.dftext)
+        self.given = envs.given(self)
 
     def _template(self) -> None:
         """The template, read and checked against the project, and each clone's
@@ -186,7 +186,7 @@ class Run:
             if top:
                 raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is inside the one at %s -- run it there." % (h.model, proj, top))
             raise Refused(1, "--init: model '%s' clones the project, so it runs at the top of a git repository; %s is not in one." % (h.model, proj))
-        self.dirs = envs.env_dirs(self, self.dftext or "", shared)
+        self.dirs = envs.env_dirs(self, self.doc, shared)
         tpl.parse()
         tpl.counts(h.counts)
 
@@ -198,9 +198,9 @@ class Run:
             self.env = None
             self.render = Renderer(name, self.home, None, None, "", [], self.dirs)
             return
-        icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, g, core.lines(self.dftext))
+        icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, g, self.doc)
         c = envs.conda(self.engine, self.proj, g, icb_base)
-        recorded = envs.record_base(self.tpl.text, self.model, self.invoked, g, c, call, core.lines(self.dftext or ""))
+        recorded = envs.record_base(self.tpl.text, self.model, self.invoked, g, c, call, self.doc)
         self.env = e = envs.resolve(self, g, c, recorded)
         self.render = Renderer(name, self.home, g.name, e.prefix, recorded, list(e.editable), self.dirs)
 
