@@ -24,7 +24,9 @@ A model directory holds:
   saying so. An active `KEY = PREFIX` line there (`prefix = ...`) naming another
   environment refuses the `--init`, before anything is written; a line keyed by the path
   (`PREFIX/ = copy-on-write`) naming another one is left and said. No prefix is
-  rewritten. A file with no `# ---- written by asb --init MODEL ----` line is not
+  rewritten. The lines are found in the sections the model owns by name; a file that
+  is not the model's (`.asb/init.models` does not name it, nor an old `# ---- written
+  by asb --init MODEL ----` line, nor a section of one of its single roles) is not
   completed: its commented environment lines are named, to complete by hand. A line
   `#@own LINE` is the template's only with an environment of the project's own (`--env`,
   or none), `#@shared LINE` only with one another project owns (`--shared-env`): the tag

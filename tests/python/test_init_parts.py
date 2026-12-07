@@ -216,22 +216,6 @@ def test_a_link_planted_while_init_runs_stops_the_write(tmp_path):
     assert not (tmp_path / "moved/b.md").exists()
 
 
-def test_drop_takes_a_section_with_its_lead_and_an_empty_added_mark():
-    class R:
-        model = "roles"
-        plan = type("P", (), {"rmleft": []})()
-    d = rerun.Drop(R())
-    d.add("# lead\n[connect:x-2]\n.asb/x/2/ = read-write", "# lead\n")
-    head = "# ---- written by asb --init roles ----\n[connect:x-1]\na = 1\n"
-    added = "\n# ---- added by asb --init roles ----\n# lead\n[connect:x-2]\n.asb/x/2/ = read-write\n"
-    assert d.apply(head + added) == head
-    # a comment after it that is not the section's own is the user's: it stays, and its mark
-    assert d.apply(head + added + "# mine\n") == head + "\n# ---- added by asb --init roles ----\n# mine\n"
-    assert R.plan.rmleft == [".asb/x/2/"]
-    # a section of another model's region, or of the user's, stays
-    assert d.apply("[connect:x-2]\nb = 1\n") == "[connect:x-2]\nb = 1\n"
-
-
 @pytest.fixture
 def hs(tmp_path, capfd):
     h = Harness(tmp_path, capfd)

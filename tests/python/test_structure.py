@@ -83,34 +83,34 @@ def _scoped(tree):
 # `!rm REL` removes a clone's environment, so --env-dir may rename its lines.
 
 KINDS = {
-    # kind: (steps, reads before the writes (exact), reads in all, writes, queries); the
-    # reads before the writes are Run._read's, and Completion.plan's re-read where the
-    # run has an environment's lines to complete (kept until A.4: rerun.py's Completion);
-    # where an environment follows --no-env, its record is removed with a read and a write
-    # of their own (T77), until A.4's one write. After the writes (T82): the file read once,
-    # where the run wrote it, for every reader after them, and once more after the engine's
-    # applies; the rest are the writes' own re-reads (Completion, Drop, the append), A.4's
-    "first, no env": (["roles --no-env"], 0, 1, 1, []),
-    "first, the default": (["roles"], 0, 1, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, env": (["roles --env dev"], 0, 1, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 1, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, github, env": (["github --env dev"], 0, 1, 1, ["conda", "prefix", "editable"]),
-    "first, market": (["market"], 0, 1, 1, []),
+    # kind: (steps, reads before the writes (exact), reads in all, writes, queries). T83
+    # (A.4's one write): the one read before the writes is Run._read's; the run writes the
+    # file once, its edits composed as one document (writes.compose), which the readers
+    # after the writes read, with no re-read; the one write's guard reads it once more,
+    # counted apart (log["guard"], one per write of a file that was there: P1's ruling
+    # 466); the engine's applies of base lines are followed by one re-read for the report,
+    # until (c) makes them edits
+    "first, no env": (["roles --no-env"], 0, 0, 1, []),
+    "first, the default": (["roles"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, env": (["roles --env dev"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
+    "first, github, env": (["github --env dev"], 0, 0, 1, ["conda", "prefix", "editable"]),
+    "first, market": (["market"], 0, 0, 1, []),
     "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 1, 0, ["clean"]),
-    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 2, 2, 0, ["clean", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, env from the file": (["roles --env dev", "roles"], 2, 2, 0, ["clean", "conda-names", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, completion": (["roles --no-env", "roles --env dev"], 2, 4, 2, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 2, 4, 2,
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["clean", "conda-base", "conda", "prefix", "editable"]),
+    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["clean", "conda-names", "conda-base", "conda", "prefix", "editable"]),
+    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 1, 1, 1,
                                          ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 3, 1, ["clean"]),
-    "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 3, 1, ["clean"]),
-    "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 2, 3, 1,
+    "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 1, 1, ["clean"]),
+    "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, ["clean"]),
+    "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 1, 1, 1,
                                   ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 2, 4, 0,
+    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 2, 0,
                                  ["clean", "conda-base", "conda", "prefix", "editable"] + ["apply"] * 6 + ["review", "trusted", "trusted"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        2, 6, 5, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+        1, 1, 1, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
@@ -137,12 +137,15 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
     stub.chmod(0o755)
     env = {"MAMBA_ROOT_PREFIX": str(hs.h / "conda"), "CONDA_EXE": str(stub)}
     df = str(hs.p(".agent-sandbox"))
-    log = {"reads": 0, "before": 0, "writes": 0, "queries": []}
-    writing, wrote = [False], [False]
+    log = {"reads": 0, "before": 0, "guard": 0, "writes": 0, "queries": []}
+    writing, wrote, guarding = [False], [False], [False]
     real_open, real_osopen, real_dotfile, real_ask = builtins.open, os.open, writer.Writer.dotfile, core.Engine.ask
     real_writes = init.Run._writes
 
     def read():
+        if guarding[0]:  # the one write's guard (T83): counted apart, as P1 ruled (466)
+            log["guard"] += 1
+            return
         log["reads"] += 1
         if not wrote[0]:
             log["before"] += 1
@@ -183,12 +186,22 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
     monkeypatch.setattr(writer.Writer, "dotfile", dotfile)
     monkeypatch.setattr(core.Engine, "ask", ask)
     monkeypatch.setattr(init.Run, "_writes", writes)
+    from agent_sandbox.init import writes as writes_mod
+    real_guard = writes_mod._guard
+
+    def guard(*a, **k):
+        guarding[0] = True
+        try:
+            return real_guard(*a, **k)
+        finally:
+            guarding[0] = False
+    monkeypatch.setattr(writes_mod, "_guard", guard)
     try:
         for w in steps:
             if w.startswith("!rm "):
                 shutil.rmtree(hs.p(w[4:]))
                 continue
-            log.update(reads=0, before=0, writes=0, queries=[])
+            log.update(reads=0, before=0, guard=0, writes=0, queries=[])
             wrote[0] = False
             st, said = hs.init(w.replace("@PATH", str(hs.h / "conda/envs/dev")), env)
             assert st == 0, said
@@ -204,6 +217,10 @@ def test_the_dot_files_reads_writes_and_queries_per_run_stay_at_their_ceilings(t
     assert log["before"] == before, "%s: %d reads of .agent-sandbox before the writes, not %d" % (kind, log["before"], before)
     assert log["reads"] <= reads, "%s: %d reads of .agent-sandbox, the ceiling %d" % (kind, log["reads"], reads)
     assert log["writes"] <= writes, "%s: %d writes of .agent-sandbox, the ceiling %d" % (kind, log["writes"], writes)
+    # the guard reads the file once before its one write, and only then (T83); a first
+    # write finds none to read
+    assert log["guard"] <= log["writes"] <= 1, "%s: the guard read %d, the writes %d" % (kind, log["guard"], log["writes"])
+    assert log["guard"] == log["writes"] or kind.startswith("first"), "%s: a write of a file read, unguarded" % kind
     assert not set(log["queries"]) - set(QUERIES), "a query with no bash-owned rule named in QUERIES"
     over = collections.Counter(log["queries"]) - collections.Counter(queries)
     assert not over, "%s: queries over the ceiling: %s" % (kind, dict(over))
@@ -252,10 +269,9 @@ HEADER_SITES = {
     ("agent_sandbox/init/rerun.py", "_bhdr", "x[0] == '['"): "dotfile",
     ("agent_sandbox/init/rerun.py", "Completion.pairs", "hdr.startswith(('[conda]', '[conda:'))"): "template",
     ("agent_sandbox/init/rerun.py", "Completion.plan", "^(# )?(\\[[^]]*\\])"): "dotfile",
-    ("agent_sandbox/init/rerun.py", "Completion.write", "^(# )?(\\[[^]]*\\])"): "dotfile",
-    ("agent_sandbox/init/rerun.py", "Completion.report", "^# \\[conda|ENVPATH"): "dotfile",
+    ("agent_sandbox/init/rerun.py", "Completion.apply", "^(# )?(\\[[^]]*\\])"): "dotfile",  # T83: Completion.write, as a transform
+    ("agent_sandbox/init/rerun.py", "Completion.report", "^[ \\t]*# \\[conda|ENVPATH"): "dotfile",
     ("agent_sandbox/init/template.py", "Template._sections", "^\\[[^]]+\\]"): "template",
-    ("agent_sandbox/init/writes.py", "_write_sections", "^(\\[[^]]*\\])"): "rendered",
     ("agent_sandbox/init/writes.py", "_base_heads", "hd.startswith('[conda')"): "rendered",
 }
 HEADER_NOTIONS = 6  # 3bb2625: 11, and the document's (T67); T80 (A.3(a)): 9 -- from_file's _SECTION_NAME, _conda_instances' regex and syntax.section_lines gone; T82 (A.3(c)): syntax.connect_rw, syntax.conda_section and writes._shared's regex gone
@@ -304,7 +320,6 @@ SENTINELS = {
     ("agent_sandbox/core/__init__.py", "deprecated_sha256_file"): "couldn't: '' for a file that cannot be read",
     ("agent_sandbox/core/document.py", "key"): "none: no key (a line with no `=`, or not an item)",
     ("agent_sandbox/core/files.py", "first_link"): "none: no component is a link",
-    ("agent_sandbox/core/files.py", "deprecated_read_checked"): "couldn't: None for a link and for every failure",
     ("agent_sandbox/core/syntax.py", "header"): "none: not a header",
     ("agent_sandbox/core/syntax.py", "key"): "none: no key",
     ("agent_sandbox/core/syntax.py", "role_of"): "none: (None, None) for a common section",
@@ -324,7 +339,6 @@ SENTINELS = {
     ("agent_sandbox/init/purpose.py", "sums_lines"): "couldn't: None for init.sums that cannot be read",
     ("agent_sandbox/init/render.py", "line2"): "none: '' for a line rendered to nothing",
     ("agent_sandbox/init/rerun.py", "_bhdr"): "none: not a header",
-    ("agent_sandbox/init/rerun.py", "_line_kinds"): "none: a line with no mark (a list of str | None)",
 }
 
 

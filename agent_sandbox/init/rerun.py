@@ -18,8 +18,8 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, files, syntax, text as T
-from ..core.document import Document, Kind
+from ..core import Refused, syntax, text as T
+from ..core.document import GAP, Document, Kind, Line, Section
 from . import legacy
 
 if TYPE_CHECKING:
@@ -101,7 +101,6 @@ def instances(run: Run) -> None:
     one given N is set to 1..N (every one missing added, a gap filled, and every one above
     N removed)."""
     tpl, r, ex = run.tpl, run.render, run.existing
-    inreg: set[str] | None = None  # what Drop can remove until A.4 (below)
     for rn in tpl.roles:
         if rn not in tpl.numbered:
             continue
@@ -116,12 +115,9 @@ def instances(run: Run) -> None:
                 c = tpl.count[rn]
                 # new to the file: a clone left there is stale
                 ex.readd.update("%s-%d" % (rn, n) for n in range(1, c + 1) if n not in ns)
-                # removed only where Drop removes its sections too, in the model's marked
-                # regions (legacy, until A.4's doc.without): one found by name elsewhere is
-                # left whole, as on main, not its files removed and its sections kept
-                if inreg is None and any(n > c for n in ns):
-                    inreg = set(legacy.region_suffixes(run.doc, run.model))
-                if gone := [n for n in ns if n > c and inreg is not None and "%s-%d" % (rn, n) in inreg]:
+                # removed wherever its sections are: Drop removes them by name (T83; R1's F1
+                # on T81 closes)
+                if gone := [n for n in ns if n > c]:
                     ex.rm_of[rn] = gone
                 if not c:
                     ex.rezero.append(rn)  # its glob sections and start go too
@@ -320,12 +316,16 @@ class Completion:
                 self.base[k] = "base = " + e.recorded_base
 
     def mine(self) -> bool:
-        """Has the file a mark naming the model? Completion finds the lines to complete in
-        the model's marked regions, so the marks alone say (legacy, as on main; A.4 removes
-        Completion): a model the record names, in a file with no mark of it, is told to
-        complete the lines by hand (report), as before."""
-        run = self.run
-        return any(q and T.basename(q) == T.basename(run.model) for q in run.existing.marks)
+        """Has the model run here (the record, a mark, or a file from before them: inmodel)?
+        Completion finds the lines to complete in the sections the model owns by name (T83:
+        --init writes no marks any more), commented out or not."""
+        return self.run.existing.inmodel
+
+    def _owns(self, head: str) -> bool:
+        """Is the section HEAD (`[NAME]`, as written) one the model owns by name (rerun.owns
+        with its role patterns)?"""
+        _, sep, g = re.sub(T.S, "", head[1:-1]).partition(":")
+        return bool(sep) and g not in ("*", "default") and owns(g, self.run.mpats)
 
     @property
     def _env(self) -> Resolved:
@@ -342,33 +342,31 @@ class Completion:
         run = self.run
         if not (self.r1 and self.mine()):
             return
-        text = files.deprecated_read_checked(run.df)
-        if text is None:
-            raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
-        if run.dirs.renamed:
-            assert run.dftext is not None  # a rename is of the file's own lines (env_dirs)
-            text = run.dirs.rename(run.dftext)
+        # the file as read (Run._read), renamed as the rename leaves it (T83: no re-read)
+        assert run.dftext is not None  # a mark of the model: there is a file
+        text = run.dirs.rename(run.dftext) if run.dirs.renamed else run.dftext
         self.text = text
         act: dict[str, list[str]]
         has0: set[tuple[str, str]]
         reg, sec, hold, act, has0 = False, "", False, {}, set()
         for line in core.lines(text):
             line = line.removesuffix("\r")  # a CRLF line, read as its LF twin (#534)
-            m = syntax.mark_model(line)
-            mh = re.match(r"^(# )?(\[[^]]*\])", line)
-            if m is not None:
-                reg, hold = T.basename(m) == T.basename(run.model), False
-            elif mh:
+            # a line as written, its edges' blanks aside: --init's layout indents a section's
+            # lines, the commented-out ones too (T83)
+            bare = line.strip(" \t")
+            mh = re.match(r"^(# )?(\[[^]]*\])", bare)
+            if mh and syntax.mark_model(bare) is None:
                 sec, hold = mh.group(2), False
-                if reg and mh.group(1) and (sec, line) not in self.r1:
+                reg = self._owns(sec)
+                if reg and mh.group(1) and (sec, bare) not in self.r1:
                     hold = True
             self.lines.append(line)
             self.held.append(hold)
-            if not reg or hold or line.startswith("# ---- "):
+            if not reg or hold or bare.startswith("# ---- "):
                 continue
-            if (sec, line) in self.r1:
-                has0.add((sec, line))
-            x = syntax.norm(line)
+            if (sec, bare) in self.r1:
+                has0.add((sec, bare))
+            x = syntax.norm(bare)
             if x:
                 act.setdefault(sec, []).append(x)
         for k in self.r1:
@@ -399,24 +397,22 @@ class Completion:
         """The completed lines (for the paths they declare)."""
         return [self.r1[k] + "\n" for k in self.do]
 
-    def write(self) -> None:
-        """The file with the pairs completed, each said."""
-        run = self.run
-        if not self.do:
-            return
+    def apply(self) -> str:
+        """The text as read (and renamed), with the pairs completed: a transform of the
+        text before the one parse (T83, P1's ruling 466), which writes nothing; said by
+        say_completed. Only where some pair is completed (do)."""
         out: list[str]
         out, reg, sec = [], False, ""
         nl = self.text == "" or self.text.endswith("\n")
         end = core.line_end(self.text)  # the file's kind of line end, every line's (#534)
         for li, line in enumerate(self.lines):
-            m = syntax.mark_model(line)
-            mh = re.match(r"^(# )?(\[[^]]*\])", line)
-            if m is not None:
-                reg = T.basename(m) == T.basename(run.model)
-            elif mh:
+            bare = line.strip(" \t")
+            mh = re.match(r"^(# )?(\[[^]]*\])", bare)
+            if mh and syntax.mark_model(bare) is None:
                 sec = mh.group(2)
-            if reg and not self.held[li] and (sec, line) in self.do:
-                k = (sec, line)
+                reg = self._owns(sec)
+            if reg and not self.held[li] and (sec, bare) in self.do:
+                k = (sec, bare)
                 x, line = self.base.get(k, ""), self.r1[k]
                 if x:
                     self.did += [sec + " " + syntax.norm(line), sec + " " + x]
@@ -426,7 +422,10 @@ class Completion:
                     y = syntax.norm(line)
                     self.did.append(sec if y == sec else sec + " " + (y or line))
             out.append(line.replace("\n", end) + (end if li + 1 < len(self.lines) or nl else ""))
-        run.writer.dotfile("".join(out))
+        return "".join(out)
+
+    def say_completed(self) -> None:
+        """The completed lines, said."""
         n = len(self.did)
         core.msg("--init: completed in .agent-sandbox, for --env %s%s, the environment's line%s --init wrote commented out without an environment:" % (
             self._env.given.name, " (%s)" % self._env.prefix if self._env.prefix else "", "" if n == 1 else "s"))
@@ -445,8 +444,8 @@ class Completion:
                     "it" if one else "them", run.model, "" if one else "s", self._env.given.name))
                 core.say("".join("    %s\n" % x for x in self.left))
         elif self.r1:
-            lns = core.read_lines(run.df)
-            hits = ["line %d:%s" % (no, x.replace("\r", "")) for no, x in enumerate(lns, 1) if re.search(r"^# \[conda|ENVPATH", x)]
+            lns = core.lines(run.dftext or "")  # the file as read (T83: no re-read)
+            hits = ["line %d:%s" % (no, x.replace("\r", "")) for no, x in enumerate(lns, 1) if re.search(r"^[ \t]*# \[conda|ENVPATH", x)]
             if hits:
                 self.left = hits
                 core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by; complete these by hand:" % (
@@ -480,103 +479,69 @@ class Drop:
             if m and m.group(1) not in self.run.plan.rmleft:
                 self.run.plan.rmleft.append(m.group(1))
 
-    def apply(self, text: str) -> str:
-        """TEXT without the sections removed, in the model's marked regions, commented out
-        or not, the user's lines in them included. A section ends at the next header or
-        mark, less the comments and blank lines that end it which are not its own; its
-        lead goes with it when the file has it exactly as written. An `added by` mark left
-        with nothing under it goes too, with the blank line the append put before it."""
-        model = T.basename(self.run.model)
-        nl = text == "" or text.endswith("\n")
-        L = core.lines(text)
-        Lc = [x.removesuffix("\r") for x in L]  # a CRLF line, read as its LF twin (#534)
-        n_ = len(L)
-        keep = [True] * n_
-        H, MK, R = _line_kinds(Lc, model)
-        _unkeep_sections(self, Lc, H, MK, R, keep)
-        _unkeep_empty_marks(Lc, MK, R, keep)
-        # the lines kept as they are; the writer makes them one kind (core.one_line_end)
-        out = "".join(L[i] + "\n" for i in range(n_) if keep[i])
-        if L and keep[-1] and not nl:
-            out = out[:-1]
-        return out
-
-    def write(self) -> None:
-        """The file with the sections removed, in one rewrite the review shows as any
-        other change."""
-        run = self.run
+    def remove(self, doc: Document) -> tuple[Document, list[str], list[tuple[str, list[str]]]]:
+        """DOC without the sections removed (T83: by name, wherever they are -- R1's F1 on
+        T81 closes; the user's rule of 468), each section whose header is one of HEADS, the
+        user's lines in it included. Its lead goes with it when it is the template's (as
+        rendered), else it stays, above the next section; so do the comment lines that end
+        it which the template does not render (T68's F2: a comment of the user's after it).
+        A commented-out one (`# [NAME]`, written without an environment; read so until Q3
+        removes them) goes with the lines after it that are its own as rendered, and the
+        items under it. (DOC, the headers removed, in the file's order; per removed
+        section, the lines of it the model does not render, the user's, which went with it:
+        said by the run.)"""
         if not self.heads:
-            return
-        a = files.deprecated_read_checked(run.df)
-        if a is None:
-            raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing removed from it")
-        v = self.apply(a)
-        if v == a:
-            return
-        run.writer.dotfile(v)
-        gone: list[str]
-        gone, rest = [], syntax.headers(v.split("\n"))
-        for h in syntax.headers(a.split("\n")):
-            if rest and rest[0] == h:
-                rest.pop(0)
-            else:
-                gone.append(h)
-        core.msg("removed from .agent-sandbox: " + " ".join(gone))
-
-
-def _line_kinds(L: list[str], model: str) -> tuple[list[str], list[str | None], list[bool]]:
-    """(HEADERS, MARKS, REGION) of the file's lines L: each line's header ("": none), its
-    mark's kind (written, added; None: no mark), and whether it is in model MODEL's
-    region."""
-    H: list[str]
-    MK: list[str | None]
-    R: list[bool]
-    H, MK, R, reg = [], [], [], False
-    for line in L:
-        if m := syntax.MARK.match(line):
-            reg = T.basename(m.group(2)) == model
-        MK.append(m.group(1) if m else None)  # written, added, or None: no mark
-        H.append("" if m else syntax.header(line))
-        R.append(reg)
-    return H, MK, R
-
-
-def _unkeep_sections(drop: Drop, L: list[str], H: list[str], MK: list[str | None], R: list[bool], keep: list[bool]) -> None:
-    """KEEP false for the lines of each section DROP removes, in the model's region (R): to
-    the next header or mark (H, MK), less the comments and blank lines that end it which
-    are not its own; and its lead, when the file has it exactly as written."""
-    n_ = len(L)
-    bound = [bool(H[i]) or MK[i] is not None for i in range(n_)]
-    for i in range(n_):
-        if not (R[i] and H[i]) or H[i] not in drop.heads:
-            continue
-        d = drop.heads.index(H[i])
-        j = i + 1
-        while j < n_ and not bound[j]:
-            j += 1
-        e = j - 1
-        body = set(drop.bodies[d].split("\n"))
-        while e > i and not (L[e].strip(T.SPACE) and not L[e].lstrip(T.SPACE).startswith("#")) and L[e] not in body:
-            e -= 1
-        keep[i:e + 1] = [False] * (e + 1 - i)
-        lead = drop.leads[d]
-        n = lead.count("\n")
-        if lead and i >= n and "".join(x + "\n" for x in L[i - n:i]) == lead:
-            keep[i - n:i] = [False] * n
-
-
-def _unkeep_empty_marks(L: list[str], MK: list[str | None], R: list[bool], keep: list[bool]) -> None:
-    """KEEP false for an `added by` mark of the model's region (R) under which the first
-    pass removed lines and left none but blank ones: the mark and what is under it, with
-    the blank line the append put before it."""
-    n_ = len(L)
-    for i in range(n_):
-        if not (R[i] and MK[i] == "added"):
-            continue
-        j = i + 1
-        while j < n_ and MK[j] is None:
-            j += 1
-        if any(not keep[k] for k in range(i + 1, j)) and not any(keep[k] and L[k].strip(T.SPACE) for k in range(i + 1, j)):
-            keep[i:j] = [False] * (j - i)
-            if i > 0 and keep[i - 1] and L[i - 1] == "":
-                keep[i - 1] = False
+            return doc, [], []
+        order = [x for x in legacy.numbered(doc) if (x.kind is Kind.HEADER or x.shadowed) and "[%s]" % x.name in self.heads]
+        yours: list[tuple[str, list[str]]] = []
+        # the base --init records beside the environment's prefix (T57): its own line,
+        # though the template renders none
+        e = getattr(self.run, "env", None)
+        envp = e.prefix if e is not None and e.prefix else None
+        out: list[Section] = []
+        held: tuple[Line, ...] = ()  # a removed section's lead and trailing comments, kept
+        for s in doc.sections:
+            hd = "[%s]" % s.name
+            if s.header is None or hd not in self.heads:
+                if held:
+                    s = dataclasses.replace(s, lead=held + s.lead)
+                    held = ()
+                out.append(s)
+                continue
+            d = self.heads.index(hd)
+            rendered = [y.strip(T.SPACE) for y in self.bodies[d].split("\n")]
+            norms = {Line.read(y).norm for y in rendered} - {""}
+            lead = [y for y in (x.strip(T.SPACE) for x in self.leads[d].split("\n")) if y]
+            if [x.edged for x in s.lead] != lead:
+                held += s.lead
+            body = [x for x in s.body if isinstance(x, Line)]
+            tail: list[Line] = []
+            while body and body[-1].kind is Kind.COMMENT and body[-1].edged not in rendered:
+                tail.insert(0, body.pop())
+            held += tuple(tail)
+            # beside: this section holds the environment's prefix, where T57 records the base
+            beside = envp is not None and any(x.key == "prefix" and x.value == envp for x in body if x.kind is Kind.ITEM)
+            mine = [x.edged for x in body if (x.norm not in norms and not (beside and x.key == "base" and x.value in ("host", "sandbox"))
+                                              if x.kind is Kind.ITEM else x.edged not in rendered)]
+            if mine:
+                yours.append((hd, mine))
+        if held:
+            last = out[-1]
+            out[-1] = dataclasses.replace(last, body=last.body + ((GAP,) if last.body else ()) + held)
+        result = []
+        for s in out:
+            drop: list[Line] = []
+            for part in (s.lead, s.body):
+                at = None  # the commented-out header being removed, and its own lines
+                for x in part:
+                    if isinstance(x, Line) and x.shadowed and "[%s]" % x.name in self.heads:
+                        at = {y.strip(T.SPACE) for y in self.bodies[self.heads.index("[%s]" % x.name)].split("\n")}
+                        drop.append(x)
+                    elif at is not None and isinstance(x, Line) and not x.shadowed and (x.kind is Kind.ITEM or x.edged in at):
+                        drop.append(x)
+                        if x.kind is Kind.ITEM:
+                            yours.append(("[%s]" % next(y.name for y in reversed(drop) if y.shadowed), [x.edged]))
+                    else:
+                        at = None
+            result.append(s.without_lines(drop) if drop else s)
+        return Document(result, doc.crlf), ["[%s]" % x.name for x in order], yours

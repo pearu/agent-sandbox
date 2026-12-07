@@ -43,28 +43,28 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"--role gh-review-<N> claude"* && "$output" == *"--role gh-fix-<N> claude"* ]]
   local df="$PROJ/.agent-sandbox"
-  [ "$(head -2 "$df")" = $'[allow]\nexample.org' ] # what was there stays
+  [ "$(dot_view "$df" | head -2)" = $'[allow]\nexample.org' ] # what was there stays
   has_section '[connect:gh-*]' "$df"
   has_section '[net:gh-fix-*]' "$df"
   has_section '[connect:default]' "$df" # the unnamed role keeps the project's policy
-  [ "$(grep -c '^\[connect:gh-\*\]' "$df")" -eq 1 ]
-  grep -qx 'project = copy-on-write.*' "$df"
-  grep -qx "$H/envs/dev/ = copy-on-write.*" "$df"
+  [ "$(dot_view "$df" | grep -c '^\[connect:gh-\*\]')" -eq 1 ]
+  dot_view "$df" | grep -qx 'project = copy-on-write.*'
+  dot_view "$df" | grep -qx "$H/envs/dev/ = copy-on-write.*"
   # both under [connect:gh-*], and no review/triage/fix section widens either: a rebuild
   # in one of these roles lands in the instance's own layer, as the purpose files say
-  sed -n '/^\[connect:gh-\*\]/,/^\[/p' "$df" | grep -qx 'project = copy-on-write.*'
-  sed -n '/^\[connect:gh-\*\]/,/^\[/p' "$df" | grep -qx "$H/envs/dev/ = copy-on-write.*"
+  dot_view "$df" | sed -n '/^\[connect:gh-\*\]/,/^\[/p' | grep -qx 'project = copy-on-write.*'
+  dot_view "$df" | sed -n '/^\[connect:gh-\*\]/,/^\[/p' | grep -qx "$H/envs/dev/ = copy-on-write.*"
   run ! grep -qE '^\[connect:gh-(review|triage)' "$df"
   # shellcheck disable=SC2016 # $1 and $2 are the inner shell's
   run ! bash -c 'sed -n "/^\[connect:gh-fix-\*\]/,/^\[/p" "$1" | grep -qE "^(project|$2/)[[:space:]]*="' _ "$df" "$H/envs/dev"
-  [ "$(grep -cE "^(project|$H/envs/dev/) = read-write" "$df")" -eq 2 ] # gh-setup's own, below
-  sed -n '/^\[connect:gh-setup\]/,/^\[/p' "$df" | grep -qx 'project = read-write.*'
-  run ! grep -qE '\[[a-z]+:gh-[a-z]+-[0-9]' "$df" # no per-number section
-  grep -qx '# ~/\.ghstackrc = read-only .*' "$df" # ghstack's login (a token) is opt-in
+  [ "$(dot_view "$df" | grep -cE "^(project|$H/envs/dev/) = read-write")" -eq 2 ] # gh-setup's own, below
+  dot_view "$df" | sed -n '/^\[connect:gh-setup\]/,/^\[/p' | grep -qx 'project = read-write.*'
+  run ! grep -qE '\[[a-z]+:gh-[a-z]+-[0-9]' "$df"            # no per-number section
+  dot_view "$df" | grep -qx '# ~/\.ghstackrc = read-only .*' # ghstack's login (a token) is opt-in
   run ! grep -qE '^[[:space:]]*~/\.ghstackrc' "$df"
-  has_section '[ssh:gh-fix-*]' "$df" # SSH for the push is opt-in: the host commented,
-  grep -qx '# github\.com .*' "$df"  # with the command that turns it on
-  grep -qxF "#   asb --apply '[ssh:gh-fix-*]' github.com" "$df"
+  has_section '[ssh:gh-fix-*]' "$df"           # SSH for the push is opt-in: the host commented,
+  dot_view "$df" | grep -qx '# github\.com .*' # with the command that turns it on
+  dot_view "$df" | grep -qxF "#   asb --apply '[ssh:gh-fix-*]' github.com"
   run ! grep -qE '^[[:space:]]*github\.com' "$df"
   for k in gh-review gh-triage gh-fix; do
     [ -f "$PROJ/.asb/roles/$k.md" ]
@@ -110,8 +110,8 @@ teardown() {
 @test "the github model without --env: the environment's lines written commented out; a missing --env made empty under the base" {
   init -- github --no-env
   [ "$status" -eq 0 ]
-  grep -qx '# ENVPATH/ = copy-on-write.*' "$PROJ/.agent-sandbox"
-  grep -qx '# \[conda:gh-\*\].*' "$PROJ/.agent-sandbox"
+  dot_view "$PROJ/.agent-sandbox" | grep -qx '# ENVPATH/ = copy-on-write.*'
+  dot_view "$PROJ/.agent-sandbox" | grep -qx '# \[conda:gh-\*\].*'
   # shellcheck disable=SC2016 # the backticks are the purpose file's markdown
   grep -q '^1\. Check the build: `ENVPATH`' "$PROJ/.asb/roles/gh-review.md" # prose, not commented out
   # A model with a setup role accepts a missing NAME, made empty under the conda base
@@ -124,11 +124,11 @@ teardown() {
   [ "$status" -eq 0 ]
   local df="$PROJ/.agent-sandbox"
   # section_body HEADER -- the rule lines under HEADER, comments dropped
-  section_body() { sed -n "/^$(printf '%s' "$1" | sed 's/[][*.]/\\&/g')/,/^\[/{/^\[/d;/^#/d;p}" "$df"; }
+  section_body() { dot_view "$df" | sed -n "/^$(printf '%s' "$1" | sed 's/[][*.]/\\&/g')/,/^\[/{/^\[/d;/^#/d;p}"; } # T83: dot_view
   [ "$(section_body '[permissions:gh-review-*]')" = $'Bash(gh pr review:*)\nBash(gh pr comment:*)\nBash(gh issue create:*)' ]
   [ "$(section_body '[permissions:gh-triage-*]')" = $'Bash(gh issue comment:*)\nBash(gh issue edit:*)\nBash(gh issue create:*)' ]
   [ "$(section_body '[permissions:gh-fix-*]')" = $'Bash(ghstack submit:*)\nBash(gh pr create:*)\nBash(gh pr comment:*)\nBash(gh issue comment:*)\nBash(gh issue create:*)' ]
-  run ! grep -q '^Bash(git' "$df" # no push rule: auto mode judges each push
+  run ! grep -q '^Bash(git' <(dot_view "$df") # no push rule: auto mode judges each push
   # the purpose files' prose, whitespace joined: a rewrap changes nothing below
   local r flat
   # the fixer files a finding beyond N as the reviewer and the triager do: on the user's word
@@ -164,8 +164,8 @@ teardown() {
   flat="$(tr '\n' ' ' <"$PROJ/.asb/roles/gh-review.md" | tr -s ' ')"
   # shellcheck disable=SC2016 # likewise
   [[ "$flat" == *'(`gh pr diff N | git apply`), then, as a command of its own, rebuild (`.asb/build_env.sh rebuild`)'* ]]
-  run ! grep -q '^Bash(gh api' "$df"            # a rule for gh api would cover every API call
-  run ! grep -q '^\[permissions:gh-setup' "$df" # it publishes nothing
+  run ! grep -q '^Bash(gh api' <(dot_view "$df") # a rule for gh api would cover every API call
+  run ! grep -q '^\[permissions:gh-setup' "$df"  # it publishes nothing
   # --check lists a role's rules, its own and no other role's
   engine_cmd
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --profile claude --check --role gh-review-7 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
@@ -176,19 +176,21 @@ teardown() {
   grep -qxF '  permission rules the agent gets without asking: Bash(ghstack submit:*) ([permissions:gh-fix-*]), Bash(gh pr create:*) ([permissions:gh-fix-*]), Bash(gh pr comment:*) ([permissions:gh-fix-*]), Bash(gh issue comment:*) ([permissions:gh-fix-*]), Bash(gh issue create:*) ([permissions:gh-fix-*])' <<<"$output"
   # a file from before the rules: --init github run again appends the block, exactly it
   local block
-  block="$(sed -n '/^# ---- what each publishes with/,/^# ---- the setup role/p' "$df" | sed '$d')"
+  block="$(dot_view "$df" | sed -n '/^# ---- what each publishes with/,/^# ---- the setup role/p' | sed '$d')"
   [ "$(grep -c '^\[permissions:' <<<"$block")" -eq 3 ]
-  sed -i '/^# ---- what each publishes with/,/^# ---- the setup role/{/^# ---- the setup role/!d}' "$df"
-  run ! grep -q '^\[permissions:\|^Bash(' "$df"
+  sed -i '/^[[:space:]]*# ---- what each publishes with/,/^[[:space:]]*# ---- the setup role/{/^[[:space:]]*# ---- the setup role/!d}' "$df" # T83: items indented
+  run ! grep -q '^\[permissions:\|^Bash(' <(dot_view "$df")
   cp "$df" "$H/before"
   init -- github
   [ "$status" -eq 0 ]
   [[ "$output" == *"added to .agent-sandbox: [permissions:gh-review-*] [permissions:gh-triage-*] [permissions:gh-fix-*]"* ]]
   [[ "$output" == *"--trust            the review, then the approval"* ]]
-  cmp <(head -n "$(wc -l <"$H/before")" "$df") "$H/before" # nothing before it changed
-  [ "$(tail -n +"$(($(wc -l <"$H/before") + 1))" "$df")" = $'\n# ---- added by asb --init github ----\n'"$block" ]
+  # nothing before it changed, and the block appended, exactly it (T83: by what the lines
+  # say, in --init's layout, its @owner lines aside; no mark above it)
+  dot_equal <(dot_view "$df" | head -n "$(dot_view "$H/before" | wc -l)") "$H/before"
+  [ "$(dot_view "$df" | tail -n +"$(($(dot_view "$H/before" | wc -l) + 1))")" = "$block" ]
   # a line gone from a section the file has: said, with its --apply line
-  sed -i '/^\[permissions:gh-review-\*\]/,/^\[/{/^Bash(gh issue create:\*)$/d}' "$df"
+  sed -i '/^\[permissions:gh-review-\*\]/,/^\[/{/^[[:space:]]*Bash(gh issue create:\*)$/d}' "$df" # T83: items indented
   init -- github
   [ "$status" -eq 0 ]
   [[ "$output" == *"agent-sandbox: --init: 1 line model 'github' has now that your .agent-sandbox lacks -- --init does not write into an existing file; add it with:"* ]]
@@ -326,9 +328,9 @@ claims_para() { awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1 } p && /^
   local df="$PROJ/.agent-sandbox" ep="$H/base/envs/missing"
   [[ "$output" == *"environment missing is not built yet (created empty at $ep)"*"--role gh-setup claude builds it"* ]]
   [ -d "$ep" ] && [ -z "$(ls -A "$ep")" ]
-  grep -A3 -xF '[connect:gh-setup]' "$df" | grep -qx 'project = read-write.*'
-  grep -A3 -xF '[connect:gh-setup]' "$df" | grep -qx "$ep/ = read-write.*"
-  grep -A2 -xF '[net:gh-setup]' "$df" | grep -qx 'retrieve-only = on.*'
+  dot_view "$df" | grep -A3 -xF '[connect:gh-setup]' | grep -qx 'project = read-write.*'
+  dot_view "$df" | grep -A3 -xF '[connect:gh-setup]' | grep -qx "$ep/ = read-write.*"
+  dot_view "$df" | grep -A2 -xF '[net:gh-setup]' | grep -qx 'retrieve-only = on.*'
   run ! grep -qF '#@' "$df"
   # shellcheck disable=SC2016 # the backticks are the purpose file's markdown
   grep -qF "The environment's prefix, \`$ep\`, read-write" "$PROJ/.asb/roles/gh-setup.md"
@@ -419,8 +421,8 @@ claims_para() { awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1 } p && /^
   [[ "$output" == *"--role market-<N> claude"* ]]
   local df="$PROJ/.agent-sandbox"
   has_section '[net:market-*]' "$df"
-  grep -qx 'hosts = public.*' "$df"
-  grep -qx "$H/envs/an/ = copy-on-write.*" "$df"
+  dot_view "$df" | grep -qx 'hosts = public.*'
+  dot_view "$df" | grep -qx "$H/envs/an/ = copy-on-write.*"
   [ -f "$PROJ/.asb/roles/market.md" ]
   run ! grep -qF '{' "$PROJ/.asb/roles/market.md"
   [ ! -e "$PROJ/.git" ] # no repository made
@@ -442,18 +444,18 @@ claims_para() { awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1 } p && /^
   init -- github --disable-gpu
   [ "$status" -eq 0 ]
   has_section '[gpu:gh-*]' "$PROJ/.agent-sandbox"
-  run ! grep -qF '[gpu:gh-fix-*]' "$PROJ/.agent-sandbox" # covered by gh-*
-  grep -A1 -F '[gpu:gh-*]' "$PROJ/.agent-sandbox" | grep -qx 'mode = off'
-  run ! grep -q '^#devices = ' "$PROJ/.agent-sandbox" # an example for GPUs that are off: none
+  run ! grep -qF '[gpu:gh-fix-*]' "$PROJ/.agent-sandbox"                             # covered by gh-*
+  dot_view "$PROJ/.agent-sandbox" | grep -A1 -F '[gpu:gh-*]' | grep -qx 'mode = off' # T83: dot_view
+  run ! grep -q '^#devices = ' <(dot_view "$PROJ/.agent-sandbox")                    # an example for GPUs that are off: none
   rm -rf "$PROJ/.agent-sandbox" "$PROJ/.asb"
   init -- roles planner=1 implementer=1 reviewer=1 --enable-gpu
   [ "$status" -eq 0 ]
   for p in 'planner-*' 'implementer-*' 'reviewer-*' 'supervisor'; do
     has_section "[gpu:$p]" "$PROJ/.agent-sandbox"
   done
-  grep -A1 -F '[gpu:supervisor]' "$PROJ/.agent-sandbox" | grep -qx 'mode = on'
+  dot_view "$PROJ/.agent-sandbox" | grep -A1 -F '[gpu:supervisor]' | grep -qx 'mode = on' # T83: dot_view
   # and, commented out, how to give the role one card instead of every one (#335)
-  grep -A2 -F '[gpu:implementer-*]' "$PROJ/.agent-sandbox" \
+  dot_view "$PROJ/.agent-sandbox" | grep -A2 -F '[gpu:implementer-*]' \
     | grep -qxF '#devices = /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools /dev/nvidia0'
 }
 
@@ -470,7 +472,7 @@ claims_para() { awk '/^\*\*Claims: verify, never assume\.\*\*/ { p = 1 } p && /^
       fi
       [ "$status" -eq 0 ]
     done
-    grep -qxF '# ---- added by asb --init '"${order#* }"' ----' "$PROJ/.agent-sandbox"
+    grep -qxF $'\t@owner = '"${order#* }" "$PROJ/.agent-sandbox" # T83: each section it adds owned, no mark
     approve
     [ "$status" -eq 0 ]
     check gh-review-1

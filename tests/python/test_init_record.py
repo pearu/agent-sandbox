@@ -3,8 +3,8 @@ P1's of 456): .asb/init.models, a line per model, its basename and its role patt
 it, and rerun's readers by section name, the refusal of two models with one role pattern
 is kept, and checked before the environment is asked for. In-process (init_harness)."""
 
-import re
 import os
+import re
 import types
 
 import pytest
@@ -79,18 +79,33 @@ def test_a_run_that_changes_nothing_writes_no_record(hs):
     assert not os.path.lexists(hs.p(REC)) and hs.snap() == before
 
 
-def test_it_is_filled_from_the_marks_for_this_model_and_another(hs):
+def _old(hs, models):
+    """The file as an --init before T83 left it: a mark above each model's first section
+    (MODELS: each model and its first section's header), the record gone."""
+    df = hs.p(".agent-sandbox")
+    text = df.read_text()
+    text = "# ---- written by asb --init %s ----\n" % models[0][0] + text
+    for m, head in models[1:]:
+        text = text.replace("\n%s" % head, "\n# ---- added by asb --init %s ----\n%s" % (m, head), 1)
+    df.write_text(text)
+    os.unlink(hs.p(REC))
+
+
+def test_it_is_filled_from_the_marks_for_this_model_and_another_then_the_marks_go(hs):
     assert hs.init("roles --no-env")[0] == 0
     assert hs.init("github --no-env")[0] == 0
-    os.unlink(hs.p(REC))  # a file an --init before the record wrote
+    _old(hs, [("roles", ""), ("github", "[connect:gh-*]")])
     st, out = hs.init("roles planner=2")
     assert st == 0, out
     assert _rec(hs) == HEAD + ROLES + GITHUB
+    # T83 (Q-a): the record filled, the marks dropped in the same write, said
+    assert not re.search(r"(?m)^# ---- (written|added) by asb --init", hs.p(".agent-sandbox").read_text())
+    assert "--init: removed 2 '# ---- written/added by asb --init MODEL ----' lines from .agent-sandbox; the models they named are in .asb/init.models" in out
 
 
 def test_a_marked_model_not_found_is_recorded_by_its_regions_suffixes_or_by_its_name(hs):
     assert hs.init("roles --no-env")[0] == 0
-    os.unlink(hs.p(REC))
+    _old(hs, [("roles", "")])
     with open(hs.p(".agent-sandbox"), "a") as fh:
         fh.write("# ---- added by asb --init /gone/zz ----\n[connect:zz-*]\nx = 1\n[env]\n"
                  "# ---- added by asb --init yy ----\n[env]\n")
@@ -263,30 +278,34 @@ def test_an_old_blocks_refusal_comes_before_the_default_environment_is_said(hs):
     assert "default" not in out
 
 
-def test_completion_still_reads_the_marks_a_recorded_model_without_one_is_told_to_complete_by_hand(hs):
-    # Completion finds the lines to complete in the model's marked regions (until A.4): the
-    # record naming the model does not make a file without its mark completable
+def test_completion_finds_the_models_sections_by_name_the_record_naming_it(hs):
+    # T83: --init writes no marks; Completion finds the lines to complete in the sections the
+    # model owns by name, the model the record names (T81's marks-only reading is gone)
     (hs.h / "conda/envs/dev/conda-meta").mkdir(parents=True)
     assert hs.init("github --no-env")[0] == 0
-    text = hs.p(".agent-sandbox").read_text()
-    hs.p(".agent-sandbox").write_text("".join(x for x in text.splitlines(True) if not x.startswith("# ---- ")))
+    assert not re.search(r"(?m)^# ---- (written|added) by asb --init", hs.p(".agent-sandbox").read_text())
     st, out = hs.init("github --env %s" % (hs.h / "conda/envs/dev"))
     assert st == 0, out
-    assert "it has no '# ---- written by asb --init github ----' line to find model 'github''s sections by; complete these by hand" in out
+    assert "--init: completed in .agent-sandbox, for --env" in out and "complete these by hand" not in out
 
 
-def test_a_count_removes_no_instance_whose_sections_drop_cannot_reach(hs):
-    # instances are read by name, but until A.4 Drop removes sections only in the model's
-    # marked regions: an instance found outside them (here a file whose marks and record
-    # are gone) is not removed by a lower count -- neither its files nor its sections, as
-    # on main -- rather than its files removed and its sections kept
-    st, said = hs.init("roles implementer=2 --no-env")
+def test_a_run_that_fails_after_the_one_write_has_recorded_the_models_its_marks_named(hs):
+    # the one write drops the marks (Q-a), so the record is written with it, not at the
+    # run's end: a run that fails later (here at an environment's clone) leaves the models
+    # the marks named in .asb/init.models, as the run said
+    (hs.h / "conda/envs/dev/conda-meta").mkdir(parents=True)
+    stub = hs.bin / "conda"
+    stub.write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -p ] && mkdir -p "$2/conda-meta"; shift; done\n')
+    stub.chmod(0o755)
+    env = {"MAMBA_ROOT_PREFIX": str(hs.h / "conda"), "CONDA_EXE": str(stub)}
+    st, said = hs.init("roles --env dev", env)
     assert st == 0, said
     df = hs.p(".agent-sandbox")
-    df.write_text(re.sub(r"(?m)^# ---- (written|added) by asb --init .* ----\n", "", df.read_text()))
+    df.write_text("# ---- written by asb --init roles ----\n" + df.read_text())  # as an old --init left it
     hs.p(".asb/init.models").unlink()
-    st, said = hs.init("roles implementer=1 --no-env")
-    assert st == 0, said
-    assert "[connect:implementer-2]" in df.read_text()
-    assert hs.p(".asb/roles/implementer-2.md").exists() and hs.p(".asb/serve/implementer-2.md").exists()
-    assert "removed implementer-2" not in said
+    stub.write_text("#!/bin/sh\nexit 1\n")  # the clone of the environment fails
+    st, said = hs.init("roles implementer=2 --env dev", env)
+    assert st == 1 and "conda create --clone" in said
+    assert "# ---- written by asb --init roles ----" not in df.read_text()
+    assert "the models they named are in .asb/init.models" in said
+    assert any(line.split()[0] == "roles" for line in _rec(hs).splitlines() if line and not line.startswith("#"))

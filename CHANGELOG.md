@@ -1214,6 +1214,31 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` writes `.agent-sandbox` once per run, in its own layout (T83, A.4).**
+  - Its edits are composed as one document and written once: new sections, removed
+    instances, completed environment lines, the `--env-dir` rename, and `--no-env`'s
+    record.
+  - The layout: a section's lines indented by a tab, a blank line between sections,
+    one kind of line end, and a final newline.
+  - The first such write converts the whole file. It says how many lines differ in
+    layout only, and `asb --trust` shows the file changed, once. No item's text and no
+    order of lines changes.
+  - A run that changes nothing writes nothing.
+  - **Changed since the read:** the write is refused, with nothing written, when
+    `.agent-sandbox` changed while `--init` ran: the file is read again just before
+    the write and compared byte for byte. The re-reads before each of the old four
+    writes are gone.
+  - **The marks go:** `--init` writes no `# ---- written by` / `added by asb --init
+    MODEL ----` lines. Each section it adds starts with `@owner = MODEL`, which the
+    approval removes. Its first write fills `.asb/init.models` from an older file's
+    marks, then removes them, and says how many.
+  - **By name:** a lowered count removes an instance's sections wherever they stand,
+    not only in a model's marked region, with the user's lines in them. The run names
+    those lines, per section ("with [S] went the line --init did not write there,
+    yours: ..."). A user's comments after a removed section stay. The
+    environment's commented-out lines are completed in the sections the model owns,
+    whether or not a mark names it.
+
 - **`asb --init` keeps a record of the models it has run in a project, `.asb/init.models`
   (T81):** a line per model, its name and its role patterns. A run that writes
   `.agent-sandbox` writes it last. Until the `# ---- added by asb --init MODEL ----` lines

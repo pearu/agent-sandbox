@@ -14,6 +14,7 @@ import pytest
 from agent_sandbox import core
 from agent_sandbox.init import envs
 from conftest import ROOT
+from dotfile_view import has_item
 from init_harness import Harness
 
 PROBE = os.path.join(ROOT, "tests/python/stage_probe.py")
@@ -159,7 +160,8 @@ def test_a_completion_with_a_rename_completes_the_renamed_lines(hs):
     assert st == 0, said
     text = hs.p(".agent-sandbox").read_text()
     for n in (1, 2):
-        assert "\nprefix = .asb/impl/%d/_env\n" % n in text and ".asb/impl/%d/.env" % n not in text
+        # T83: the file in --init's layout -- the item asked of the document
+        assert has_item(text, "conda:implementer-%d" % n, "prefix = .asb/impl/%d/_env" % n) and ".asb/impl/%d/.env" % n not in text
 
 
 def test_a_re_run_takes_the_files_shared_environment_and_the_template_as_shared(hs):

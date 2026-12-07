@@ -10,17 +10,19 @@ the review (T57); last, at a run that writes .agent-sandbox, the record of the m
 from __future__ import annotations
 
 import dataclasses
+import difflib
+import functools
 import errno
 import os
 import pathlib
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, files, syntax, text as T
-from ..core.document import Document
+from ..core.document import Document, Kind, Line, Section
 from ..core.external import conda, git
 from . import envs
 from .record import PATH as RECORD
@@ -28,7 +30,6 @@ from .writer import in_project
 
 if TYPE_CHECKING:
     from . import Clock, Run
-    from .plan import Plan
     from .writer import Writer
 
 
@@ -50,23 +51,29 @@ class Left:
 def write(run: Run, clock: Clock = time.gmtime) -> Left:
     """The writes, in order (above); what they leave to the user."""
     w, p, proj, left = run.writer, run.plan, run.proj, Left()
+    c = run.composed
+    # the one write's guard first, before anything is moved or said: a refused run has
+    # written nothing (a stale clone's backup included) and said no edit as made
+    if c.writes:
+        _guard(run.df, run.dftext)
     # an instance new to the file over anything of an old clone: backed up, every time
     for inst, words in p.clones:
         tpath, gdir, _ = syntax.clone_words(words)
         if inst in run.existing.readd and any(os.path.lexists(in_project(proj, x.rstrip("/"))) for x in (tpath, gdir)):
             _stale_clone(run, inst, tpath, gdir, clock)
-    if run.dirs.renamed:
-        assert run.dftext is not None  # a rename is of the file's own lines (env_dirs)
-        w.dotfile(run.dirs.rename(run.dftext))
-        core.msg("--init: renamed in .agent-sandbox the environment's directory of %s to %s (--env-dir; none was built at the old name)" % (
-            " ".join(sorted(run.dirs.renamed, key=_dash_key)), run.dirs.envdir))
-    run.completion.write()
-    run.completion.report()
-    run.drop.write()
-    if run.env is not None and envs.has_no_env_record(run.doc):
-        _unrecord(w, run.df)
-    record = envs.NO_ENV_RECORD if run.h.no_env and not envs.has_no_env_record(run.doc) else ""
-    _write_sections(w, run.df, run.existing.heads, run.model, run.tpl.pre, p, record)
+    for say in c.said:
+        say()
+    if c.writes:
+        w.dotfile(c.doc.text())
+        # the record of the models with the write that drops the marks (T68's Q-a: filled,
+        # then the marks dropped): a run that fails after this write keeps the models known
+        _record(w, proj, run.record_after.text(), run.untold)
+        if c.layout:
+            core.msg("--init: .agent-sandbox rewritten in --init's layout -- items indented, a blank line between sections, one kind of line end -- with no item changed (%d line%s differ in layout only); %s --trust shows the whole file changed, once" % (
+                c.layout, "" if c.layout == 1 else "s", run.invoked))
+        if c.marks:
+            core.msg("--init: removed %d '# ---- written/added by asb --init MODEL ----' line%s from .agent-sandbox; the models they named are in %s" % (
+                c.marks, "" if c.marks == 1 else "s", RECORD))
     w.mkdir(".asb/roles")
     pur = run.purpose
     pur.collect()
@@ -85,8 +92,9 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         f = in_project(proj, rel)
         if rel.startswith(".asb/bin/") and not os.path.islink(f) and os.path.isfile(f) and not os.access(f, os.X_OK):
             os.chmod(f, 0o755)
-    # the file as written, read once for every reader after the writes (T82)
-    left.doc = doc = _written(run.df) if w.wrote else run.doc
+    # the file as the run left it, its document, for every reader after the writes (T83:
+    # no re-read; the engine's applies of base lines re-read it, _base, until (c))
+    left.doc = doc = c.doc
     _index(run, doc)
     _removed(run, doc)
     if files.absent(run.proj / ".asb/.gitignore"):
@@ -104,25 +112,166 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
             e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.mode == "sandbox" else "", run.invoked, run.tpl.setup))
     _base(run, left, doc)
-    if dotfile_changes(run):
-        _record(w, proj, run.record_after.text(), run.untold)
     return left
 
 
 def dotfile_changes(run: Run) -> bool:
-    """Does this run write .agent-sandbox: write it first, rename in it, complete, remove,
-    unrecord --no-env's record, or add sections or that record? The writes' own conditions
-    (write, _write_sections), read before them: the record of the models is written at
-    such a run only (T81: one that changes nothing writes none), and checks._change asks
-    it of a running role's bind."""
-    has_record = envs.has_no_env_record(run.doc)
-    return bool(run.dftext is None or run.dirs.renamed or run.completion.do or run.drop.heads or run.plan.new
-                or (run.env is not None and has_record) or (run.h.no_env and not has_record))
+    """Does this run write .agent-sandbox (compose: a change in its meaning)? The record of
+    the models is written at such a run only (T81: one that changes nothing writes none),
+    and checks._change asks it of a running role's bind."""
+    return run.composed.writes
+
+
+@dataclasses.dataclass(frozen=True)
+class Composed:
+    """The run's edits of .agent-sandbox, composed before anything is written (T83, A.4):
+    DOC, the file as the run leaves it; WRITES, whether that changes the file's meaning
+    (a run that changes nothing writes nothing, #389); SAID, what the edits say, in order,
+    when the writes run; MARKS, the mark lines dropped; LAYOUT, the lines of the file as
+    read that differ in layout only from --init's (Document.text), said at the write that
+    converts it."""
+
+    doc: Document
+    writes: bool
+    said: tuple[Callable[[], None], ...]
+    marks: int
+    layout: int
+
+
+def _sections_of(text: str, owner: str) -> list[Section]:
+    """The sections of a rendered TEXT, each with its @owner line (T69): the comment lines
+    above its first header its lead."""
+    d = Document.parse(text)
+    secs = [s.owned(owner) for s in d.sections[1:]]
+    pre = [x for x in d.sections[0].body if isinstance(x, Line)]
+    if pre and secs:
+        assert all(x.kind is Kind.COMMENT for x in pre), "rendered text has an item before its first header"
+        secs[0] = dataclasses.replace(secs[0], lead=tuple(pre) + secs[0].lead)
+    return secs
+
+
+def _without_marks(doc: Document) -> tuple[Document, int]:
+    """DOC without its mark lines (syntax.MARK's form, a CR allowed): T68's Q-a, once the
+    record has their models (legacy.fill). (DOC, how many)."""
+    n, out = 0, []
+    for s in doc.sections:
+        marks = [x for x in s.lead + s.body if isinstance(x, Line) and x.kind is Kind.COMMENT and syntax.mark_model(x.text) is not None]
+        n += len(marks)
+        out.append(s.without_lines(marks) if marks else s)
+    return Document(out, doc.crlf), n
+
+
+def _layout_lines(text: str) -> int:
+    """How many lines of TEXT, as read, differ from --init's layout of it (Document.text)."""
+    canon = Document.parse(text).text()
+    if canon == text:
+        return 0
+    sm = difflib.SequenceMatcher(None, text.split("\n"), canon.split("\n"), autojunk=False)
+    return sum(i2 - i1 for op, i1, i2, _, _ in sm.get_opcodes() if op != "equal")
+
+
+def compose(run: Run) -> Composed:
+    """The run's edits of .agent-sandbox, as one document (T83, A.4; P1's ruling 466):
+    - the --env-dir rename and the completion, transforms of the text as read (they rewrite
+      commented-out lines), before its one parse; they write nothing;
+    - the sections a lowered count removes (Drop.remove, by name);
+    - --no-env's record removed where the project now has an environment, as --no-env
+      wrote it; added with --no-env;
+    - the new sections, each with its @owner line (a new file: the template's preamble
+      first);
+    - the mark lines dropped (the record has their models).
+    It writes nothing: writes.write says SAID and writes DOC once, where WRITES."""
+    p, said = run.plan, []
+    text = run.dftext
+    if run.dirs.renamed:
+        assert text is not None  # a rename is of the file's own lines (env_dirs)
+        text = run.dirs.rename(text)
+        names = " ".join(sorted(run.dirs.renamed, key=_dash_key))
+        said.append(lambda: core.msg("--init: renamed in .agent-sandbox the environment's directory of %s to %s (--env-dir; none was built at the old name)" % (names, run.dirs.envdir)))
+    if run.completion.do:
+        text = run.completion.apply()
+        said.append(run.completion.say_completed)
+    said.append(run.completion.report)
+    if text is None:
+        doc = Document.parse("".join(x + "\n" for x in run.tpl.pre))
+    else:
+        doc = Document.parse(text)
+    doc, gone, yours = run.drop.remove(doc)
+    if gone:
+        said.append(lambda: core.msg("removed from .agent-sandbox: " + " ".join(gone)))
+    for hd, mine in yours:
+        # the user's lines that went with a removed section, said so they can be put back
+        said.append(functools.partial(_said_yours, hd, mine))
+    had_record = envs.has_no_env_record(run.doc)
+    if run.env is not None and had_record:
+        doc, ok = _unrecorded(doc)
+        said.append(lambda: core.msg(
+            "--init: removed from .agent-sandbox the record that this project has no environment ([conda] prefix = -, --no-env)" if ok
+            else "--init: .agent-sandbox has --no-env's record, [conda] prefix = -, changed by hand: left as it is; remove it yourself, as this project now has an environment"))
+    record = run.h.no_env and not had_record
+    new = _sections_of(p.new, T.basename(run.model)) if p.new else []
+    if new:
+        doc = doc.adding(*new)
+    if text is None:
+        said.append(lambda: core.msg("wrote .agent-sandbox from model '%s' (%s)" % (run.model, " ".join(x[1] for x in p.insts))))
+    elif new:
+        said.append(lambda: core.msg("added to .agent-sandbox: " + " ".join(s.header.edged.split("]", 1)[0] + "]" for s in new if s.header is not None)))
+    elif record:
+        said.append(lambda: core.msg(".agent-sandbox already has every section for these roles"))  # the record follows, said below
+    else:
+        said.append(lambda: core.msg(".agent-sandbox already has every section for these roles; nothing added to it"))
+    if record:
+        doc = doc.adding(Document.parse(envs.NO_ENV_RECORD).sections[1])
+        said.append(lambda: core.msg("--init: recorded in .agent-sandbox that this project has no environment ([conda] prefix = -, --no-env): a later --init without --env keeps it so; --init --env NAME gives it one"))
+    doc, marks = _without_marks(doc)
+    before = _without_marks(run.doc)[0] if text is not None else None
+    writes = before is None or doc.text() != before.text()
+    return Composed(doc, writes, tuple(said), marks if writes else 0, _layout_lines(run.dftext) if writes and run.dftext is not None else 0)
+
+
+def _said_yours(hd: str, mine: list[str]) -> None:
+    """The lines a removed section HD held that the model does not render (MINE), said:
+    the user's, gone with it, to put back where they still mean something (T83, 468)."""
+    core.msg("--init: with %s went the line%s --init did not write there, yours: %s" % (hd, "" if len(mine) == 1 else "s", " | ".join(mine)))
+
+
+def _unrecorded(doc: Document) -> tuple[Document, bool]:
+    """DOC without --no-env's record (T77), where this run gives the project an environment:
+    its [conda] section, `prefix = -` alone, with its comment as its lead, each as --no-env
+    wrote it; (DOC, whether it was there so). The environment's own lines are written as a
+    first --init writes them."""
+    want = Document.parse(envs.NO_ENV_RECORD).sections[1]
+    for s in doc.sections:
+        if (s.name == "conda" and [x.edged for x in s.lead] == [x.edged for x in want.lead]
+                and [x.edged for x in s.body if isinstance(x, Line)] == [x.edged for x in want.body if isinstance(x, Line)]):
+            return doc.without(s), True
+    return doc, False
+
+
+def _guard(df: pathlib.Path, read: str | None) -> None:
+    """The one write's guard (T83, P1's ruling 466): .agent-sandbox (DF) is still what the
+    run read (READ, Run._read; None: no file), compared byte for byte through the one
+    checked open; else refused (2), nothing written. A link, a file that is no regular file
+    or one that cannot be read refuses too. THE WINDOW LEFT: an edit made between this
+    compare, the first thing writes.write does, and the write's open
+    (deprecated_write_checked) -- a stale clone's move and the edits' messages come
+    between -- is lost to the write, as T69's
+    _as_trust_owner_drop names its own; one made after the write makes a file the review
+    then shows."""
+    try:
+        now: str | None = files.read_regular(df)
+    except FileNotFoundError:
+        now = None
+    except (files.NotRegular, OSError):
+        now = "\0"  # no text a file read holds: refused below
+    if now != read:
+        raise Refused(2, "--init: .agent-sandbox changed while --init ran (by you, by an agent, or by a pull), so nothing was written: run --init again")
 
 
 def _record(w: Writer, proj: pathlib.Path, text: str, untold: list[str]) -> None:
     """The record of the models --init has run here (.asb/init.models, T81), its TEXT
-    written last, at a run that writes .agent-sandbox, when it changes: this model's line,
+    written with the one write of .agent-sandbox, right after it, when it changes (T83: the
+    write drops the marks, so the record holds their models first): this model's line,
     and until A.4 each model the marks name (legacy.fill); one whose patterns nothing tells
     (UNTOLD) is said."""
     p = in_project(proj, RECORD)
@@ -134,54 +283,6 @@ def _record(w: Writer, proj: pathlib.Path, text: str, untold: list[str]) -> None
         core.msg("wrote %s (the models --init has run in this project, for the refusal of two with one role pattern)" % RECORD)
     for name in untold:
         core.msg("--init: recorded model '%s' in %s with no role patterns: its template is not found and its sections have no role suffix" % (name, RECORD))
-
-
-def _write_sections(w: Writer, df: pathlib.Path, existing: list[str], model: str, pre: list[str], p: Plan, record: str) -> None:
-    """.agent-sandbox with the plan's new sections, said: the whole file from the model when
-    there is none, else the sections appended under an `added by` mark; and RECORD, --no-env's
-    (T77; "": none), after an empty line at the end, in the same write."""
-    tail = "\n" + record if record else ""
-    if not existing and not os.path.isfile(df):
-        w.dotfile("# ---- written by asb --init %s ----\n%s%s%s" % (model, "".join(x + "\n" for x in pre) or "\n", p.new, tail))
-        core.msg("wrote .agent-sandbox from model '%s' (%s)" % (model, " ".join(x[1] for x in p.insts)))
-    elif p.new or record:
-        a = files.deprecated_read_checked(df)
-        if a is None:
-            raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing added to it")
-        if p.new:
-            w.dotfile("%s\n# ---- added by asb --init %s ----\n%s%s" % (a, model, p.new, tail))
-            core.msg("added to .agent-sandbox: " + " ".join(m.group(1) for m in map(re.compile(r"^(\[[^]]*\])").match, core.lines(p.new)) if m))
-        else:
-            w.dotfile(a + (tail if a.endswith("\n") or not a else "\n" + tail))
-            core.msg(".agent-sandbox already has every section for these roles")  # the record follows, said below
-    else:
-        core.msg(".agent-sandbox already has every section for these roles; nothing added to it")
-    if record:
-        core.msg("--init: recorded in .agent-sandbox that this project has no environment ([conda] prefix = -, --no-env): a later --init without --env keeps it so; --init --env NAME gives it one")
-
-
-def _unrecord(w: Writer, df: pathlib.Path) -> None:
-    """--no-env's record (T77) removed from the file DF, where this run gives the project an
-    environment (--env, --shared-env, or the file's own): its comment, its [conda] header and
-    its `prefix = -`, and the empty line before them, each only as --no-env wrote it. The
-    environment's own lines are written as a first --init writes them."""
-    a = files.deprecated_read_checked(df)
-    if a is None:
-        raise Refused(2, "--init: .agent-sandbox became a symbolic link while --init ran; nothing written")
-    L = core.lines(a)
-    want = envs.NO_ENV_RECORD.rstrip("\n").split("\n")
-    bare = [x.removesuffix("\r") for x in L]
-    for i in range(len(L) - len(want), -1, -1):
-        if bare[i:i + len(want)] == want:
-            j = i - 1 if i > 0 and bare[i - 1] == "" else i
-            del L[j:i + len(want)]
-            break
-    else:
-        core.msg("--init: .agent-sandbox has --no-env's record, [conda] prefix = -, changed by hand: left as it is; remove it yourself, as this project now has an environment")
-        return
-    nl = a.endswith("\n")
-    w.dotfile("".join(x + "\n" for x in L) if nl else "\n".join(L))
-    core.msg("--init: removed from .agent-sandbox the record that this project has no environment ([conda] prefix = -, --no-env)")
 
 
 def _make_declared(w: Writer, proj: pathlib.Path, decls: list[str], inboxes: list[str]) -> None:

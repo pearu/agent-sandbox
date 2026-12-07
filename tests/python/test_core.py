@@ -170,27 +170,6 @@ def test_put_replaces_a_link_planted_at_the_path_never_follows_it(tmp_path):
     assert secret.read_text() == "mine\n"
 
 
-def test_deprecated_read_checked_refuses_a_link_and_one_swapped_in_after_the_check(tmp_path, monkeypatch):
-    f, secret = tmp_path / ".agent-sandbox", tmp_path / "secret"
-    f.write_text("policy\n")
-    secret.write_text("TOKEN\n")
-    assert files.deprecated_read_checked(str(f)) == "policy\n"
-    os.unlink(f)
-    os.symlink(secret, f)
-    assert files.deprecated_read_checked(str(f)) is None
-    os.unlink(f)
-    f.write_text("policy\n")
-    real = os.open
-
-    def swapping_open(path, flags, *a):  # the link planted between the check and the open
-        if path == str(f):
-            os.unlink(f)
-            os.symlink(secret, f)
-        return real(path, flags, *a)
-    monkeypatch.setattr(files.os, "open", swapping_open)
-    assert files.deprecated_read_checked(str(f)) is None
-
-
 def test_deprecated_write_checked_writes_an_existing_file_in_place(tmp_path, err):
     f = tmp_path / ".agent-sandbox"
     f.write_text("old text, longer\n")

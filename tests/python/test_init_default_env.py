@@ -10,6 +10,8 @@ import pytest
 
 from agent_sandbox.core import Refused
 from agent_sandbox.init import envs
+from agent_sandbox.core.document import Document
+from dotfile_view import dot_equal, has_item
 from init_harness import Harness
 
 
@@ -73,7 +75,8 @@ def test_a_model_no_role_of_which_builds_an_environment_takes_no_default(hs):
     assert "the default" not in said and _prefix(hs) is None
     _fresh(hs)
     st, said = hs.init("market --no-env", env)  # the same, and --no-env's record after it
-    assert st == 0 and hs.p(".agent-sandbox").read_bytes() == plain + b"\n" + envs.NO_ENV_RECORD.encode()
+    # T83: the record written in --init's layout -- the file compared by what it says
+    assert st == 0 and dot_equal(hs.p(".agent-sandbox").read_text(), plain.decode() + "\n" + envs.NO_ENV_RECORD)
 
 
 def test_no_env_is_todays_first_run(hs):
@@ -161,7 +164,7 @@ def test_the_defaults_prefix_is_refused_where_init_cannot_make_an_environment(hs
         assert not hs.p(".agent-sandbox").exists() and not hs.p(".asb").exists()
     else:
         assert st == 0, said
-        assert "[conda:planner-*]\nprefix = %s" % p in hs.p(".agent-sandbox").read_text()
+        assert has_item(hs.p(".agent-sandbox").read_text(), "conda:planner-*", "prefix = %s" % p)  # T83: the layout
 
 
 @pytest.mark.parametrize("sign", ["shared-env", "env-var", "conda-section"])
@@ -241,7 +244,8 @@ def test_no_env_records_the_choice_at_the_files_end_once(hs):
     st, said = hs.init("roles --no-env", env)
     assert st == 0, said
     text = hs.p(".agent-sandbox").read_bytes()
-    assert text.endswith(b"\n" + RECORD) and text.count(b"prefix = -") == 1
+    # T83: the record in --init's layout, at the file's end
+    assert text.endswith(b"\n" + Document.parse(envs.NO_ENV_RECORD).text().encode()) and text.count(b"prefix = -") == 1
     assert "--init: recorded in .agent-sandbox that this project has no environment ([conda] prefix = -, --no-env)" in said
     st, said = hs.init("roles --no-env", env)  # again: nothing new
     assert st == 0 and hs.p(".agent-sandbox").read_bytes() == text
@@ -273,7 +277,9 @@ def test_an_environment_given_after_no_env_removes_the_record_and_writes_as_a_fi
     assert "--init: removed from .agent-sandbox the record that this project has no environment" in said
     _fresh(hs)
     st, _ = hs.init("%s --env dev" % model, env)
-    assert st == 0 and hs.p(".agent-sandbox").read_bytes() == completed
+    # T83: the same in what it says; the completed sections carry no @owner line (the run
+    # uncomments them, it adds none of them), and the first run's do
+    assert st == 0 and dot_equal(hs.p(".agent-sandbox").read_text(), completed.decode())
 
 
 def test_another_models_environment_after_no_env_removes_the_record_too(hs):
@@ -288,7 +294,7 @@ def test_a_record_changed_by_hand_is_left_and_said(hs):
     env = _conda(hs)
     st, _ = hs.init("github --no-env", env)
     df = hs.p(".agent-sandbox")
-    df.write_bytes(df.read_bytes().replace(b"\nprefix = -\n", b"\nprefix = -   # mine\n"))
+    df.write_bytes(df.read_bytes().replace(b"\n\tprefix = -\n", b"\n\tprefix = -   # mine\n"))  # T83: the layout
     st, said = hs.init("github --env dev", env)
     assert st == 0, said
     assert "--no-env's record, [conda] prefix = -, changed by hand: left as it is" in said

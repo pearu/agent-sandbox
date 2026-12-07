@@ -8,6 +8,7 @@ import shutil
 import pytest
 
 from conftest import ROOT
+from dotfile_view import has_item
 from init_harness import Harness
 
 
@@ -78,7 +79,7 @@ def test_a_prefix_outside_a_clone_is_the_environments_own_and_not_refused(hs):
     m = _model(hs, ("[serve:reviewer-{n}]", "[conda:reviewer-{n}]\nprefix = /opt/shared-env\n[serve:reviewer-{n}]"))
     st, said = hs.init("%s reviewer=2" % m)
     assert st == 0, said
-    assert "[conda:reviewer-2]\nprefix = /opt/shared-env" in hs.p(".agent-sandbox").read_text().replace("# ", "")
+    assert has_item(hs.p(".agent-sandbox").read_text().replace("# ", ""), "conda:reviewer-2", "prefix = /opt/shared-env")  # T83: the layout
 
 
 @pytest.mark.parametrize("runs", [

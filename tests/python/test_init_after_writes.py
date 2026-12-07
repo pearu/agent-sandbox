@@ -30,9 +30,8 @@ def _doc(text):
 
 
 def test_decls_reads_an_items_key_as_the_parser_does():
-    run = types.SimpleNamespace(plan=types.SimpleNamespace(new="[x]\n  .asb/n/ = read-write\n"),
-                                completion=types.SimpleNamespace(completed=lambda: [".asb/c = 1\n"]))
-    got = checks._decls(run, "[a]\n.asb/a b = x\n# .asb/commented = 1\n.asb/p/ = own  # c\n")
+    # T83: the declared paths of the file as the run leaves it (writes.compose's document)
+    got = checks._decls(_doc("[a]\n.asb/a b = x\n# .asb/commented = 1\n.asb/p/ = own  # c\n[x]\n  .asb/n/ = read-write\n.asb/c = 1\n"))
     assert got == [".asb/ab", ".asb/c", ".asb/n/", ".asb/p/"]
 
 
@@ -168,10 +167,25 @@ def test_base_reads_the_section_the_completion_wrote(tmp_path, capfd):
     assert hs.init("roles --no-env")[0] == 0
     df = hs.p(".agent-sandbox")
     text = df.read_text()
-    at = text.index("# [conda:planner-*]\n# prefix = ENVPATH")
+    # T83: the file in --init's layout, its commented-out lines indented as its items
+    at = text.index("\t# [conda:planner-*]\n\t# prefix = ENVPATH")
     end = text.index("\n", text.index("\n", at) + 1) + 1
-    df.write_text(text[:end] + "base = host\n" + text[end:])
+    df.write_text(text[:end] + "\tbase = host\n" + text[end:])
     st, out = hs.init("roles --env dev --conda-base host", env)
     hs.stop()
     assert st == 0, out
     assert "already in [conda:planner-*]: base = host" in out
+
+
+def test_the_report_reads_the_edited_document_in_its_own_order(tmp_path, capfd):
+    # T83: the document the report reads holds the run's added sections, whose lines carry
+    # their own text's numbers; read by number, they interleaved with the file's and a
+    # section's lines went to another (the oracle's init-models.bats 83: lines said lacking
+    # that the file had)
+    hs = Harness(tmp_path, capfd)
+    hs.p(".agent-sandbox").write_text("[connect:gh-*]\nproject = copy-on-write\n[briefing:gh-review-*]\nfile = .asb/roles/gh-review.md\n")
+    st, out = hs.init("github --no-env")
+    hs.stop()
+    assert st == 0, out
+    assert "agent-sandbox --apply '[connect:gh-*]' '.asb/scratch/ = own' 'gh = read-only'\n" in out
+    assert "'project = copy-on-write'" not in out and "[briefing:gh-review-*]' 'file" not in out

@@ -8,10 +8,10 @@ write. So:
 - put(PATH, DATA): written to a temporary file beside PATH and renamed into place, which
   replaces a link planted since, never follows it; the same text renames nothing (a
   running sandbox's single-file mount on PATH holds);
-- deprecated_read_checked(F) and deprecated_write_checked(F, TEXT): a file read and
-  written through a descriptor shown to be F itself (the engine's _as_dotfile_read and
-  _as_dotfile_write); an existing file is written in place, same inode, so a bind of it
-  holds.
+- deprecated_write_checked(F, TEXT): a file written through a descriptor shown to be F
+  itself (the engine's _as_dotfile_write); an existing file is written in place, same
+  inode, so a bind of it holds. (Its read twin, deprecated_read_checked, went with --init's
+  re-reads at A.4, T83: read_regular is the one checked read.)
 
 A failure is said as the engine says it (its own words, or the tool's: mkdir, mv,
 mktemp, in the C locale's quoting) and raised as core.Refused(1)."""
@@ -154,27 +154,6 @@ def _mv_says(t: str, path: str, e: OSError) -> None:
 # (T75: --init's one read); the re-reads at and after --init's writes still use it until
 # A.4, and for them None stands for every failure, as the engine's _as_dotfile_read
 # returned 1.
-def deprecated_read_checked(f: StrPath) -> str | None:
-    """F's text, read through a descriptor shown to be F itself; None when F is a link
-    or became one between the check and the open (its target is never read)."""
-    if os.path.islink(f):
-        return None
-    try:
-        fd = os.open(f, os.O_RDONLY)
-    except OSError:
-        return None
-    try:
-        a, b = os.fstat(fd), os.lstat(f)
-        if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino) or os.path.islink(f):
-            return None
-        with os.fdopen(os.dup(fd), "rb") as fh:
-            return fh.read().decode(ENC, ERRS)
-    except OSError:
-        return None
-    finally:
-        os.close(fd)
-
-
 # DEPRECATED (the user's ruling, T65): the restructuring of init lets one
 # open(F, O_WRONLY | O_NOFOLLOW | O_NONBLOCK) decide: ENOENT or ELOOP, a new file beside F
 # renamed into place; else F written in place after S_ISREG on that descriptor -- with no
