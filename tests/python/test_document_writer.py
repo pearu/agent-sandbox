@@ -243,7 +243,8 @@ def test_apply_adds_to_the_layout_and_the_next_write_lays_its_lines_out(tmp_path
         d = tmp_path / str(crlf)
         d.mkdir()
         (d / ".agent-sandbox").write_bytes(Document(doc.sections, crlf).text().encode())
-        st, _, err = _bash("_as_inside_sandbox() { return 1; }; _ap_noreview=1 profile_dir= invoked=asb; "
+        # (the review stubbed: --init's _ap_noreview went with the `apply` query, T83(c))
+        st, _, err = _bash("_as_inside_sandbox() { return 1; }; _as_trust_review() { return 0; }; profile_dir= invoked=asb; "
                            "_as_apply \"$1\" '[allow]' example.org && _as_apply \"$1\" '[deny]' bad.example", str(d))
         assert st == 0, err
         got = (d / ".agent-sandbox").read_bytes().decode()

@@ -88,8 +88,8 @@ KINDS = {
     # file once, its edits composed as one document (writes.compose), which the readers
     # after the writes read, with no re-read; the one write's guard reads it once more,
     # counted apart (log["guard"], one per write of a file that was there: P1's ruling
-    # 466); the engine's applies of base lines are followed by one re-read for the report,
-    # until (c) makes them edits
+    # 466); the base lines are edits of that document (T83(c): the engine's `apply` query
+    # gone, and its re-read with it)
     "first, no env": (["roles --no-env"], 0, 0, 1, []),
     "first, the default": (["roles"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
     "first, env": (["roles --env dev"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
@@ -106,8 +106,8 @@ KINDS = {
     "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, ["clean"]),
     "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 1, 1, 1,
                                   ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
-    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 2, 0,
-                                 ["clean", "conda-base", "conda", "prefix", "editable"] + ["apply"] * 6 + ["review", "trusted", "trusted"]),
+    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 1, 1,
+                                 ["clean", "conda-base", "conda", "prefix", "editable", "review", "trusted", "trusted"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
         1, 1, 1, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
@@ -121,7 +121,6 @@ QUERIES = {
     "conda-names": "_as_conda_base, _as_sandbox_env_prefix (net, Stage 5a)",
     "prefix": "_as_conda_prefix_ok (net, Stage 5a)",
     "editable": "_as_env_editable_sources (net, Stage 5a)",
-    "apply": "_as_apply beside the prefix (dotfile, Stage 4)",
     "review": "_as_trust_review (trust, Stage 4)",
     "trusted": "_as_dotfile_trusted (dotfile, Stage 4)",
     "keeper-live": "_as_keeper_live (keeper, stays bash)",

@@ -139,25 +139,6 @@ def test_the_report_reads_the_file_after_the_base_lines_applied(tmp_path, capfd)
     assert "that your .agent-sandbox lacks" not in out
 
 
-def test_a_head_twice_is_applied_once_from_the_one_document(tmp_path, capfd, monkeypatch):
-    # _base reads every head from one document read before its applies: a head that comes
-    # twice (here a template that writes one section twice) is applied once (_base_heads)
-    from agent_sandbox import core
-    hs = Harness(tmp_path, capfd)
-    env = _conda(hs)
-    m = hs.h / "m/twice"
-    m.mkdir(parents=True)
-    (m / "agent-sandbox").write_text("[connect:x-*]\ny = 1\n[conda:x-*]\nprefix = {envpath}\n[conda:x-*]\nprefix = {envpath}\n")
-    assert hs.init("%s --env %s" % (m, hs.h / "conda/envs/dev"), env)[0] == 0
-    asked = []
-    real = core.Engine.ask
-    monkeypatch.setattr(core.Engine, "ask", lambda self, name, *a, **k: (asked.append(name), real(self, name, *a, **k))[1])
-    st, out = hs.init("%s --env dev" % m, env)
-    hs.stop()
-    assert st == 0, out
-    assert asked.count("apply") == 1
-
-
 def test_base_reads_the_section_the_completion_wrote(tmp_path, capfd):
     # a commented-out section with an active base line of its own: the completion makes it
     # a section with a prefix, and _base, reading the file as written, finds its base there

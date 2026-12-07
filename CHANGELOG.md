@@ -1224,6 +1224,8 @@ names are gone; there are no aliases for removed names before 1.0.
     layout only, and `asb --trust` shows the file changed, once. No item's text and no
     order of lines changes.
   - A run that changes nothing writes nothing.
+  - The base `--init` records beside the environment's prefix (`base = X`) is part of
+    that one write too: the review then runs once after it, as before.
   - **Changed since the read:** the write is refused, with nothing written, when
     `.agent-sandbox` changed while `--init` ran: the file is read again just before
     the write and compared byte for byte. The re-reads before each of the old four

@@ -3,16 +3,16 @@ old clone moved to a backup first (a move that fails leaves everything as it was
 the file (renames, the environment's completion, the removals, the new sections); the
 files beside it (purpose files, removed ones); the clones and their environments; the
 declared paths, the inboxes, the scripts and tests; the coord index; .asb/.gitignore;
-then what the environment needs said, and the base recorded through --apply's code and
-the review (T57); last, at a run that writes .agent-sandbox, the record of the models
-(.asb/init.models, T81). Every write goes through run.writer (no link followed)."""
+then what the environment needs said, and the base recorded (T57: an edit of the one
+document since T83(c)) and the review. The record of the models (.asb/init.models, T81)
+right after the one write of .agent-sandbox. Every write goes through run.writer (no
+link followed)."""
 
 from __future__ import annotations
 
 import dataclasses
 import difflib
 import functools
-import errno
 import os
 import pathlib
 import re
@@ -42,9 +42,8 @@ class Left:
     nbuilt: list[str] = dataclasses.field(default_factory=list)
     setup_left: str = ""
     cbrev: bool = False
-    # .agent-sandbox as the writes left it (T82): read once after the run's own writes,
-    # and once more after the engine's applies of base lines; the file as read where the
-    # run wrote nothing to it
+    # .agent-sandbox as the writes left it: the run's composed document (T83), its base
+    # lines included (T83(c)), read by no reader again
     doc: Document = dataclasses.field(default_factory=Document.new)
 
 
@@ -93,7 +92,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         if rel.startswith(".asb/bin/") and not os.path.islink(f) and os.path.isfile(f) and not os.access(f, os.X_OK):
             os.chmod(f, 0o755)
     # the file as the run left it, its document, for every reader after the writes (T83:
-    # no re-read; the engine's applies of base lines re-read it, _base, until (c))
+    # no re-read; the base lines are in it, T83(c))
     left.doc = doc = c.doc
     _index(run, doc)
     _removed(run, doc)
@@ -111,7 +110,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
             a = "created empty"
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
             e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.mode == "sandbox" else "", run.invoked, run.tpl.setup))
-    _base(run, left, doc)
+    _base(run, left, c)
     return left
 
 
@@ -136,6 +135,10 @@ class Composed:
     said: tuple[Callable[[], None], ...]
     marks: int
     layout: int
+    # the base lines (T57), edits of the document since T83(c): what _base says of each
+    # head, in order, and whether one was added (the review then runs)
+    based: tuple[str, ...] = ()
+    base_added: bool = False
 
 
 def _sections_of(text: str, owner: str) -> list[Section]:
@@ -223,10 +226,41 @@ def compose(run: Run) -> Composed:
     if record:
         doc = doc.adding(Document.parse(envs.NO_ENV_RECORD).sections[1])
         said.append(lambda: core.msg("--init: recorded in .agent-sandbox that this project has no environment ([conda] prefix = -, --no-env): a later --init without --env keeps it so; --init --env NAME gives it one"))
+    doc, based, base_added = _based(run.env, run.plan.chk, run.completion.cbdone, doc)
     doc, marks = _without_marks(doc)
     before = _without_marks(run.doc)[0] if text is not None else None
     writes = before is None or doc.text() != before.text()
-    return Composed(doc, writes, tuple(said), marks if writes else 0, _layout_lines(run.dftext) if writes and run.dftext is not None else 0)
+    return Composed(doc, writes, tuple(said), marks if writes else 0, _layout_lines(run.dftext) if writes and run.dftext is not None else 0,
+                    tuple(based), base_added)
+
+
+def _based(e: envs.Resolved | None, chk: list[tuple[str, str]], cbdone: set[str], doc: Document) -> tuple[Document, list[str], bool]:
+    """DOC with the base recorded (T57) beside the environment's prefix in each of the
+    model's [conda...] sections the file had already (_base_heads), as an edit of the
+    document (T83(c): the engine's `apply` query is gone): `base = X` right after the last
+    `prefix` item of the sections of that name, where they have a prefix and no base line.
+    (DOC, what is said of each head -- added, or already there -- and whether one was
+    added.) None of it where no base is recorded (E: the environment resolved; CHK: the
+    file's existing sections, the plan's; CBDONE: those the completion gave a base)."""
+    if e is None or not e.recorded_base:
+        return doc, [], False
+    rec, said, added = e.recorded_base, [], False
+    for hd in _base_heads(chk, rec, cbdone):
+        has, prefix, value = _conda_section(doc, hd)
+        if not (has and prefix):
+            continue
+        if value is not None:
+            if value == rec:
+                said.append("already in %s: base = %s" % (hd, rec))
+            continue
+        # after the last prefix item of the sections of that name, as --apply's beside
+        # placed it (_ap_beside, gone with the query)
+        secs = [s for s in doc.sections if s.header is not None and "[%s]" % s.name == hd]
+        sec, item = next((s, x) for s in reversed(secs) for x in reversed(list(s.items())) if x.key == "prefix")
+        doc = doc.replacing(sec, sec.adding("base = " + rec, after=item))
+        said.append("added to %s: base = %s" % (hd, rec))
+        added = True
+    return doc, said, added
 
 
 def _said_yours(hd: str, mine: list[str]) -> None:
@@ -452,18 +486,6 @@ def _clone_tree(w: Writer, proj: pathlib.Path, inst: str, words: str, environ: M
         core.msg("cloned for %s: %s on branch %s, its history in %s" % (inst, tp, br, gd))
 
 
-def _written(df: pathlib.Path) -> Document:
-    """.agent-sandbox (DF) as the writes left it, read through the one checked open: a
-    link or a file that is no regular file planted while --init ran stops the run (2)."""
-    try:
-        return Document.parse(files.read_regular(df))
-    except files.NotRegular as e:
-        why = "it is %s" % e.what
-    except OSError as e:
-        why = "a symbolic link" if e.errno == errno.ELOOP else (e.strerror or str(e))
-    raise Refused(2, "--init: .agent-sandbox could not be read again after its writes (%s): it changed while --init ran; run --init again" % why)
-
-
 def _connect_rw(doc: Document, inst: str) -> list[str]:
     """The `.asb/... = read-write` keys of DOC's [connect:INST] sections, in order."""
     return [x.key for s in doc.sections if s.name == "connect:" + inst
@@ -555,42 +577,27 @@ def _conda_section(doc: Document, hd: str) -> tuple[bool, bool, str | None]:
     return bool(secs), any(x.key == "prefix" for x in items), (bases[-1] if bases else "") or None
 
 
-def _base(run: Run, left: Left, doc: Document) -> None:
+def _base(run: Run, left: Left, c: Composed) -> None:
     """The base recorded (T57): where it came from, said; and beside a prefix the file had
-    already, active, added through --apply's code, each line said added or already there,
-    then --trust's review of the file, in this run. A no leaves the lines in the file,
-    unapproved, as --apply leaves its own. That the review ran: in LEFT. Each head's
-    section is read from DOC, the file as written, before any apply: an apply adds to its
-    own head's section alone, and each head comes once (_base_heads). After an apply, the
-    file is read once more, for the report (left.doc)."""
+    already, active, each line said added (an edit of the one document, compose: _based)
+    or already there; then, where one was added, --trust's review of the file, in this
+    run. A no leaves the lines in the file, unapproved, as --apply leaves its own. That
+    the review ran: in LEFT."""
     e = run.env
     if e is None or not e.recorded_base:
         return
     rec = e.recorded_base
     src, suf = ("the default, --env %s --conda-base sandbox" % e.given.name, "") if e.given.default else _base_source(e.conda.mode_src, run.h.cbase_set)
     core.msg("--init: the environment's conda base is %s (from %s%s), recorded beside its prefix as 'base = %s': every launch takes it" % (rec, src, suf, rec))
-    heads = _base_heads(run.plan.chk, rec, run.completion.cbdone)
-    added = False
-    for hd in heads:
-        has, prefix, value = _conda_section(doc, hd)
-        if not (has and prefix):
-            continue
-        if value is not None:
-            if value == rec:
-                core.msg("already in %s: base = %s" % (hd, rec))
-            continue
-        st = run.engine.ask("apply", str(run.proj), hd, "base = " + rec)[0]
-        if st:
-            raise Refused(st)
-        added = True
-    if added:
+    for x in c.based:
+        core.msg(x)
+    if c.base_added:
         left.cbrev = True
         st = run.engine.ask("review", str(run.proj))[0]
         if st:
             raise Refused(st)
         if not run.trusted_now():
             core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % run.invoked)
-        left.doc = _written(run.df)  # the one re-read after the engine's applies, for the report
 
 
 def _base_source(mode_src: str, cbase_set: bool) -> tuple[str, str]:

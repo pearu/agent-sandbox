@@ -182,13 +182,20 @@ class Section:
         """Its items, in order: no comment, no @owner line."""
         return (x for x in self.body if isinstance(x, Line) and x.kind is Kind.ITEM)
 
-    def adding(self, text: str) -> Section:
+    def adding(self, text: str, after: Line | None = None) -> Section:
         """With the item TEXT added after its last item, before the comments that end it
-        (as --apply places a line); after its header when it has none."""
+        (as --apply places a line); after its header when it has none. AFTER, one of its
+        items: right after that one instead (--init's base beside the prefix, T57)."""
         x = _item(text)
         if self.header is not None and x.is_owner:
             raise ValueError("an @owner line is the section's owner, not an item: %r" % text)
-        at = max((i + 1 for i, y in enumerate(self.body) if isinstance(y, Line) and y.kind is Kind.ITEM), default=0)
+        if after is not None:
+            hit = [i + 1 for i, y in enumerate(self.body) if y is after]
+            if not hit:
+                raise ValueError("not an item of [%s]: %r" % (self.name, after.text))
+            at = hit[0]
+        else:
+            at = max((i + 1 for i, y in enumerate(self.body) if isinstance(y, Line) and y.kind is Kind.ITEM), default=0)
         return dataclasses.replace(self, body=self.body[:at] + (x,) + self.body[at:])
 
     def changing(self, item: Line, text: str) -> Section:
