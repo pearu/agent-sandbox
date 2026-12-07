@@ -1222,10 +1222,6 @@ _as_query() {
       # control character a launch and the review refuse (#534); else said, naming it, 1
       _as_dotfile_clean /dev/stdin
       ;;
-    apply)
-      # PROJECT HEADER LINE -- _as_apply's line beside the section's prefix, not reviewed
-      _ap_noreview=1 _ap_beside=prefix _as_apply "$@"
-      ;;
     review)
       # PROJECT -- _as_trust_review
       _as_trust_review "$1"
@@ -2053,9 +2049,7 @@ _as_apply() {
     done
   fi
   # The section's last occurrence, and its last line that is not blank or a comment:
-  # a comment just above the next header is that header's. With _ap_beside=KEY (--init's
-  # base, T57), the lines go after the section's last KEY line instead, where it has one.
-  local bes=-1
+  # a comment just above the next header is that header's.
   for i in "${!lines[@]}"; do
     _ap_norm "${lines[i]}"
     if [[ "$n" == '['*']' ]]; then
@@ -2066,9 +2060,7 @@ _as_apply() {
     [[ "$cur" == "$head" && -n "$n" ]] || continue
     have+=("$n")
     ins="$i"
-    if [[ -n "${_ap_beside:-}" && "$n" =~ ^${_ap_beside}[[:space:]]*= ]]; then bes="$i"; fi
   done
-  ((bes < 0)) || ins="$bes"
   for l in "$@"; do
     _ap_norm "$l"
     [[ -n "$n" ]] || {
@@ -2113,8 +2105,6 @@ _as_apply() {
     # said once the file has them, never before a write that fails
     for n in "${addn[@]}"; do _as_msg "added to $head: $n"; done
   fi
-  # --init (T57) adds to several sections, then runs the review once, itself
-  [[ -z "${_ap_noreview:-}" ]] || return 0
   _as_trust_review "$cwd" || return $?
   # --setup-remote DEST (#344) appends its section through this, and says what follows
   [[ -z "${_ap_from_setup:-}" ]] || return 0

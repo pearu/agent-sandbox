@@ -296,8 +296,8 @@ def test_a_clones_environment_that_conda_cannot_make_is_said(hs):
     assert out.endswith("agent-sandbox: --init: 'conda create --clone dev -p .asb/impl/1/.env' failed\n")
 
 
-@pytest.mark.parametrize("query", ["apply", "review"])
-def test_the_base_lines_apply_or_review_failing_stops_the_run_with_its_status(hs, monkeypatch, query):
+@pytest.mark.parametrize("query", ["review"])  # T83(c): the `apply` query is gone, its case with it
+def test_the_base_lines_review_failing_stops_the_run_with_its_status(hs, monkeypatch, query):
     env = built(hs)
     st, _ = hs.init("roles --env %s" % (hs.h / "conda/envs/dev"), env)  # a path: no base recorded
     assert st == 0
