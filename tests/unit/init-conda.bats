@@ -843,7 +843,8 @@ to run `asb --init roles` again on the host, with no flags' "$PROJ/.asb/roles/se
   [ "$status" -eq 0 ]
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --shared-env torch-dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: added to .agent-sandbox, for --env torch-dev ($ep)"* ]]
+  # (its pin of the message's "for --env torch-dev" went with T84: the message names the
+  # flag given, test_init_envlines.py's test_shared_env_says_its_flag_and_each_source_line_it_added)
   [ "$(dot_view "$df" | grep -c "^prefix = $ep ")" -eq 5 ] # every role of the shared template activates it
   [ "$(grep -c 'conda:implementer-1' "$df")" -eq 0 ]       # the own environment's clone: not this one
   [ "$(dot_view "$df" | grep -cx 'write = 1')" -eq 0 ]     # nor the Supervisor's write into it

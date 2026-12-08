@@ -1857,6 +1857,13 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`asb --init --shared-env OTHER` on a file holding no environment writes the editable
+  sources' lines (T84).** After a first `--init MODEL --no-env`, it added the
+  environment's other lines but named each `SRC/ = read-only` line (one per source of
+  OTHER's editable installs) with an `--apply` line, where a first `--init MODEL
+  --shared-env OTHER` writes them. It now writes them too, where the model's sections hold
+  no environment yet, and its message says `for --shared-env OTHER`, not `for --env`.
+
 - **`asb --init` refuses a model whose paths leave the project, or give two targets one
   path, before it writes anything (#522).** A model is data a user may write, and its
   template names the paths `--init` writes: the purpose files, the serve prompts, the

@@ -251,8 +251,8 @@ def _said_env_lines(e: envs.Resolved | None, lines: list[tuple[str, str]]) -> No
     """The environment's lines EnvLines added to the file's sections, said."""
     assert e is not None  # EnvLines keeps none without an environment
     n = len(lines)
-    core.msg("--init: added to .agent-sandbox, for --env %s%s, the environment's line%s its sections lacked:" % (
-        e.given.name, " (%s)" % e.prefix if e.prefix else "", "" if n == 1 else "s"))
+    core.msg("--init: added to .agent-sandbox, for %s %s%s, the environment's line%s its sections lacked:" % (
+        "--shared-env" if e.given.shared else "--env", e.given.name, " (%s)" % e.prefix if e.prefix else "", "" if n == 1 else "s"))
     core.say("".join("    %s %s\n" % (hd, x) for hd, x in lines))
 
 

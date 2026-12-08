@@ -7,6 +7,7 @@ completion of the commented-out lines (rerun.Completion) and --init's reading of
 commented-out header as a section, whose tests went with them (the user's rule on
 replacing a feature, 365). In-process (init_harness)."""
 
+import collections
 import re
 
 import pytest
@@ -241,3 +242,151 @@ def test_a_commented_out_line_naming_the_prefix_is_no_environment_held(hs):
     assert st == 0, out
     assert has_item(df.read_text(), "connect:gh-*", "%s/ = copy-on-write" % p)
     assert "--apply" not in out
+
+
+# T84: --shared-env on a file holding no environment writes the {editable} lines, one per
+# editable source, as a first --shared-env does; until T84 it named each with --apply
+
+
+def _shared(hs, sources=("torch",)):
+    """A conda base with two environments, dev and other, whose editable installs import
+    from SOURCES (each a tree under $H/src, outside the project and the environment)."""
+    root = hs.h / "conda"
+    for n in ("dev", "other"):
+        sp = root / "envs" / n / "lib/python3.12/site-packages"
+        sp.mkdir(parents=True, exist_ok=True)
+        (root / "envs" / n / "conda-meta").mkdir(exist_ok=True)
+        for s in sources:
+            (hs.h / "src" / s).mkdir(parents=True, exist_ok=True)
+        (sp / "x.pth").write_text("".join("%s\n" % (hs.h / "src" / s) for s in sources))
+    env = _conda(hs)
+    return env, str(root / "envs/other")
+
+
+def _by_name(text, but=()):
+    """Each section name's items, a multiset, the names BUT matches left out."""
+    out: dict = {}
+    for s in Document.parse(text).sections:
+        if not any(re.fullmatch(b, s.name) for b in but):
+            out.setdefault(s.name, collections.Counter()).update(x.norm for x in s.items())
+    return out
+
+
+def _sources(text, path):
+    return [(s.name, x.norm) for s in Document.parse(text).sections for x in s.items() if x.key == path + "/"]
+
+
+MODELS = {"roles": "roles planner=1 implementer=1 reviewer=1", "github": "github"}
+# what the first --no-env wrote and --shared-env leaves, main's behaviour (I1's T78
+# checkpoint, §1.3 points 2 and 3): the setup role's sections, said as left over; and
+# roles' two [permissions:supervisor] lines for updating an own environment, T78's
+SETUP = {"roles": (r".*:setup",), "github": (r".*:gh-setup",)}
+LEFT = {"roles": {"permissions:supervisor": ["Bash(conda env update:*)", "Bash(micromamba env update:*)"]}, "github": {}}
+
+
+@pytest.mark.parametrize("model", ["roles", "github"])
+def test_shared_env_on_a_no_env_file_equals_a_first_shared_env(hs, model):
+    env, p = _shared(hs)
+    df = hs.p(".agent-sandbox")
+    st, out = hs.init("%s --shared-env other" % MODELS[model], env)
+    assert st == 0, out
+    first = df.read_text()
+    assert _sources(first, str(hs.h / "src/torch"))  # what the two paths must agree on
+    df.unlink()
+    assert hs.init("%s --no-env" % MODELS[model], env)[0] == 0
+    st, out = hs.init("%s --shared-env other" % MODELS[model], env)
+    assert st == 0, out
+    got, want = _by_name(df.read_text(), SETUP[model]), _by_name(first, SETUP[model])
+    assert {n: sorted((got[n] - want.get(n, collections.Counter())).elements()) for n in got
+            if got[n] != want.get(n)} == LEFT[model]
+    assert set(want) <= set(got) and all(not (want[n] - got[n]) for n in want)
+    assert "read-only'" not in out  # no --apply line for a source
+    # run again: nothing to add, nothing written
+    raw = df.read_bytes()
+    st, out = hs.init("%s --shared-env other" % MODELS[model], env)
+    assert st == 0 and df.read_bytes() == raw and "the environment's line" not in out, out
+
+
+def test_shared_env_says_its_flag_and_each_source_line_it_added(hs):
+    env, p = _shared(hs)
+    assert hs.init("github --no-env", env)[0] == 0
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0, out
+    assert "--init: added to .agent-sandbox, for --shared-env other (%s), the environment's lines its sections lacked:" % p in out
+    assert "for --env" not in out
+    assert "    [connect:gh-*] %s/ = read-only\n" % (hs.h / "src/torch") in out
+
+
+def test_two_editable_sources_give_two_lines(hs):
+    env, p = _shared(hs, ("torch", "vision"))
+    assert hs.init("github --no-env", env)[0] == 0
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0, out
+    got = hs.p(".agent-sandbox").read_text()
+    for s in ("torch", "vision"):
+        assert _sources(got, str(hs.h / "src" / s)) == [("connect:gh-*", "%s/ = read-only" % (hs.h / "src" / s))]
+
+
+def test_no_editable_source_gives_no_line(hs):
+    env, p = _shared(hs, ())
+    assert hs.init("github --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    before = items(df.read_text(), "connect:gh-*")
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0, out
+    got = items(df.read_text(), "connect:gh-*")
+    assert [x for x in got if x not in before] == ["%s/ = copy-on-write" % p]  # the prefix's line alone
+    assert "read-only" not in "".join(x for x in out.split("\n") if x.startswith("    ["))
+
+
+def test_a_source_line_the_section_has_is_not_added_again(hs):
+    env, p = _shared(hs, ("torch", "vision"))
+    assert hs.init("github --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    torch = str(hs.h / "src/torch")
+    df.write_text(df.read_text().replace("[connect:gh-*]\n", "[connect:gh-*]\n\t%s/ = read-only  # mine\n" % torch, 1))
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0, out
+    got = df.read_text()
+    assert _sources(got, torch) == [("connect:gh-*", "%s/ = read-only" % torch)]  # one: the user's
+    assert "%s/ = read-only  # mine" % torch in got
+    assert _sources(got, str(hs.h / "src/vision"))  # the other source, added
+    assert "    [connect:gh-*] %s/" % torch not in out
+
+
+def test_a_source_line_the_user_removed_from_a_file_with_the_environment_is_named_not_written_back(hs):
+    # the boundary (_holds, the user's ruling of 476) for a source line: the file holds the
+    # environment, so the line its section lacks is an --apply line, as before
+    env, p = _shared(hs)
+    assert hs.init("github --shared-env other", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    torch = str(hs.h / "src/torch")
+    df.write_text(re.sub(r"(?m)^\t%s/ = read-only.*\n" % re.escape(torch), "", df.read_text(), count=1))
+    before = df.read_bytes()
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0, out
+    assert df.read_bytes() == before
+    assert "--apply '[connect:gh-*]' '%s/ = read-only'" % torch in out
+    assert "the environment's line" not in out
+
+
+@pytest.mark.parametrize("form", ["absolute under $HOME", "no trailing slash", "relative to the project"])
+def test_a_source_line_the_section_has_in_another_form_is_not_added_again(hs, form):
+    # the launch keys a [connect] path by what it resolves to, and the same path again is
+    # an override: a second line for the source, after the user's, would replace its mode
+    under = hs.home if form == "absolute under $HOME" else hs.h
+    env, p = _shared(hs)
+    (hs.h / "conda/envs/other/lib/python3.12/site-packages/x.pth").write_text("%s\n" % (under / "src/torch"))
+    (under / "src/torch").mkdir(parents=True, exist_ok=True)
+    assert hs.init("github --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    mine = {"absolute under $HOME": "%s/ = read-write" % (under / "src/torch"),
+            "no trailing slash": "%s = read-write" % (under / "src/torch"),
+            # beside the project, as a source tree often is: the launch joins it to the project
+            "relative to the project": "../src/torch/ = read-write"}[form]
+    df.write_text(df.read_text().replace("[connect:gh-*]\n", "[connect:gh-*]\n\t%s  # mine\n" % mine, 1))
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0, out
+    got = items(df.read_text(), "connect:gh-*")
+    assert [x for x in got if "src/torch" in x] == [mine]
+    assert "src/torch" not in "".join(x for x in out.split("\n") if x.startswith("    ["))
