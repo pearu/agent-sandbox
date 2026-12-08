@@ -1,0 +1,243 @@
+"""No commented-out environment sections (T83(b), T68's Q3, Q-b, Q-e): an --init without an
+environment writes none of the environment's lines; a later --init --env adds them -- the
+[conda...] sections the file lacks as new sections, the environment's lines an existing
+section lacks to it (rerun.EnvLines) -- an old file's commented-out copies holding none back
+and named, stale; the --env-dir rename an edit of the instances' items. This replaces the
+completion of the commented-out lines (rerun.Completion) and --init's reading of a
+commented-out header as a section, whose tests went with them (the user's rule on
+replacing a feature, 365). In-process (init_harness)."""
+
+import re
+
+import pytest
+
+from agent_sandbox.core.document import Document
+from agent_sandbox.init.render import EnvDirs
+from dotfile_view import has_item, items
+from init_harness import Harness
+
+
+@pytest.fixture
+def hs(tmp_path, capfd):
+    h = Harness(tmp_path, capfd)
+    yield h
+    h.stop()
+
+
+def _conda(hs):
+    (hs.h / "conda/envs/dev/conda-meta").mkdir(parents=True, exist_ok=True)
+    stub = hs.bin / "conda"
+    stub.write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -p ] && mkdir -p "$2/conda-meta"; shift; done\n')
+    stub.chmod(0o755)
+    return {"MAMBA_ROOT_PREFIX": str(hs.h / "conda"), "CONDA_EXE": str(stub)}
+
+
+def _names(text):
+    return [s.name for s in Document.parse(text).sections]
+
+
+@pytest.mark.parametrize("model", ["roles", "github"])
+def test_no_environment_no_environments_line(hs, model):
+    st, out = hs.init("%s --no-env" % model)
+    assert st == 0, out
+    text = hs.p(".agent-sandbox").read_text()
+    assert not [x for x in text.split("\n") if "ENVPATH" in x or x.lstrip(" \t#").startswith("[conda:")]
+    assert "--init --env NAME" in out
+
+
+@pytest.mark.parametrize("model, sec, line", [
+    ("github", "connect:gh-*", "{p}/ = copy-on-write"),
+    ("roles", "connect:setup", "{p}/ = read-write"),
+])
+def test_env_adds_the_conda_sections_and_the_lines_a_section_lacks(hs, model, sec, line):
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("%s --no-env" % model, env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    before = _names(df.read_text())
+    old = {(sc.name, x.norm) for sc in Document.parse(df.read_text()).sections for x in sc.items()} - {("conda", "prefix = -")}
+    st, out = hs.init("%s --env %s" % (model, p), env)
+    assert st == 0, out
+    text = df.read_text()
+    # nothing else changed: every item the file had is there still (--no-env's record aside)
+    assert old <= {(sc.name, x.norm) for sc in Document.parse(text).sections for x in sc.items()}
+    assert has_item(text, sec, line.format(p=p))  # an existing section's line, added to it
+    new = [n for n in _names(text) if n not in before]
+    assert new and all(n.startswith("conda:") for n in new)  # the [conda...] sections, new
+    assert all(has_item(text, n, "prefix = %s" % p) or n.startswith("conda:implementer-") for n in new)
+    assert "--init: added to .agent-sandbox, for --env %s (%s), the environment's line" % (p, p) in out
+    assert "    [%s] %s\n" % (sec, line.format(p=p)) in out
+    # run again: nothing to add, nothing written
+    raw = df.read_bytes()
+    st, out = hs.init("%s --env %s" % (model, p), env)
+    assert st == 0 and df.read_bytes() == raw and "the environment's line" not in out
+
+
+def test_an_old_files_commented_out_copies_hold_none_back_and_are_named_stale(hs):
+    # Q-e's test: an old file written without an environment, then --env: every
+    # environment line is added, none held back by its commented-out copy (Q-b names them)
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("github --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    text = df.read_text()
+    # as an --init before T83(b) left it: the copies commented out in their places
+    text = text.replace("[connect:gh-*]\n", "[connect:gh-*]\n\t# ENVPATH/ = copy-on-write\n", 1)
+    text = text.replace("[net:gh-*]", "# [conda:gh-*]\n# prefix = ENVPATH\n\n[net:gh-*]", 1)
+    df.write_text(text)
+    lines = df.read_text().split("\n")
+    stale = [i + 1 for i, x in enumerate(lines) if "ENVPATH" in x or x.startswith("# [conda:")]
+    st, out = hs.init("github --env %s" % p, env)
+    assert st == 0, out
+    got = df.read_text()
+    assert has_item(got, "connect:gh-*", "%s/ = copy-on-write" % p) and has_item(got, "conda:gh-*", "prefix = %s" % p)
+    assert "the environment's lines an older --init wrote commented out without an environment: stale" in out
+    for n in stale:
+        assert "    line %d: " % n in out
+    assert "# ENVPATH/ = copy-on-write" in got  # named, and left: nothing written on their account
+
+
+def test_a_section_naming_another_environment_refuses_the_run(hs):
+    env = _conda(hs)
+    (hs.h / "other/conda-meta").mkdir(parents=True)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("github --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    df.write_text(df.read_text() + "\n[conda:gh-*]\n\tprefix = %s\n" % (hs.h / "other"))
+    before = df.read_bytes()
+    st, out = hs.init("github --env %s" % p, env)
+    assert st == 1
+    assert "--init: .agent-sandbox's [conda:gh-*] has 'prefix = %s', another environment than --env %s" % (hs.h / "other", p) in out
+    assert df.read_bytes() == before
+
+
+def test_a_key_the_user_gave_another_value_is_kept(hs):
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("roles --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    df.write_text(df.read_text() + "\n[conda:supervisor]\n\twrite = 0\n")
+    st, out = hs.init("roles --env %s" % p, env)
+    assert st == 0, out
+    got = items(df.read_text(), "conda:supervisor")
+    assert "write = 0" in got and "write = 1" not in got and ("prefix = %s" % p) in got
+
+
+@pytest.mark.parametrize("crlf", [False, True])
+def test_the_env_dir_rename_is_an_edit_of_the_items(hs, crlf):
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("roles implementer=2 --env %s" % p, env)[0] == 0
+    import shutil
+    for n in (1, 2):
+        shutil.rmtree(hs.p(".asb/impl/%d/.env" % n), ignore_errors=True)
+    df = hs.p(".agent-sandbox")
+    text = df.read_text() + "\n# prefix = .asb/impl/1/.env  # a note of mine\n"
+    df.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode())
+    st, out = hs.init("roles implementer=2 --env %s --env-dir _env" % p, env)
+    assert st == 0, out
+    got = df.read_bytes().decode()
+    assert ("\r\n" in got) == crlf
+    for n in (1, 2):
+        assert has_item(got, "conda:implementer-%d" % n, "prefix = .asb/impl/%d/_env" % n)
+        # its comment too: `.asb/impl/N/ = read-write  # its clone's tree, with its _env`
+        assert any(x.strip().startswith(".asb/impl/%d/ = read-write" % n) and x.rstrip("\r").endswith("with its _env") for x in got.split("\n"))
+    assert "# prefix = .asb/impl/1/.env  # a note of mine" in got  # a comment line: left
+    assert "--init: renamed in .agent-sandbox the environment's directory of implementer-1 implementer-2 to _env" in out
+
+
+def test_rename_line_with_nothing_renamed_is_the_line_itself():
+    assert EnvDirs().rename_line("prefix = .asb/impl/1/.env") == "prefix = .asb/impl/1/.env"
+
+
+def test_conda_base_on_a_no_env_file_writes_the_base_with_each_prefix_added(hs):
+    # T57 with T83(b): the [conda...] sections an --env adds carry the base beside the prefix
+    env = _conda(hs)
+    assert hs.init("github --no-env", env)[0] == 0
+    st, out = hs.init("github --env dev --conda-base host", env)
+    assert st == 0, out
+    got = items(hs.p(".agent-sandbox").read_text(), "conda:gh-*")
+    assert got[0].startswith("prefix = ") and got[1] == "base = host"
+
+
+@pytest.mark.parametrize("words", ["github", "github --env {p}"])
+def test_a_line_the_user_removed_from_a_file_with_the_environment_is_named_not_written_back(hs, words):
+    # R1's F1 on T83(b) (its probe E1), the user's ruling: the file holds the environment,
+    # so the line a section lacks is an --apply line, as before, and nothing is written --
+    # a plain re-run (the environment from the file, #427) or --env alike
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("github --env %s" % p, env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    df.write_text(re.sub(r"(?m)^\t%s/ = copy-on-write.*\n" % re.escape(p), "", df.read_text(), count=1))
+    before = items(df.read_text(), "connect:gh-*")
+    st, out = hs.init(words.format(p=p), env)
+    assert st == 0, out
+    assert items(df.read_text(), "connect:gh-*") == before
+    assert "--apply '[connect:gh-*]' '%s/ = copy-on-write'" % p in out
+    assert "the environment's line" not in out
+
+
+def test_a_section_the_user_wrote_in_a_file_with_the_environment_is_left_and_its_lines_named(hs):
+    # R1's F1: a section of the model's the user wrote, holding none of the environment's
+    # lines, where the model's other sections hold the environment: nothing added to it,
+    # its lines named with an --apply line
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("roles --env %s" % p, env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    # the user's own [conda:supervisor] for --init's, renamed out of the way
+    text = re.sub(r"(?m)^\[conda:supervisor\]", "[conda:supervisor-old]", df.read_text())  # (the template writes it twice)
+    df.write_text(text + "\n[conda:supervisor]\n\tbase = host\n")
+    st, out = hs.init("roles --env %s" % p, env)
+    assert st == 0, out
+    assert items(df.read_text(), "conda:supervisor") == ["base = host"]
+    assert "--apply '[conda:supervisor]' 'prefix = %s'" % p in out
+
+
+def test_the_boundary_a_file_with_no_environment_gets_it_one_with_it_names_what_it_lacks(hs):
+    # the boundary of R1's F1: the same section lacking the same line is written where no
+    # section of the model's holds the environment (a --no-env file), and named where one
+    # does
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("github --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    st, out = hs.init("github --env %s" % p, env)
+    assert st == 0, out
+    assert has_item(df.read_text(), "connect:gh-*", "%s/ = copy-on-write" % p)
+    assert "    [connect:gh-*] %s/ = copy-on-write\n" % p in out and "--apply" not in out
+    df.write_text(re.sub(r"(?m)^\t%s/ = copy-on-write.*\n" % re.escape(p), "", df.read_text(), count=1))
+    st, out = hs.init("github --env %s" % p, env)
+    assert st == 0, out
+    assert not has_item(df.read_text(), "connect:gh-*", "%s/ = copy-on-write" % p)
+    assert "--apply '[connect:gh-*]' '%s/ = copy-on-write'" % p in out
+
+
+def test_a_section_the_user_wrote_in_a_file_with_no_environment_gets_the_prefix(hs):
+    # the boundary of R1's F1, the oracle's [11]'s case: the user's [conda...] section holds
+    # a line of the environment's that names no prefix; the model's sections hold no
+    # environment, so its lines are added to it
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("roles --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    df.write_text(df.read_text() + "\n[conda:supervisor]\n\twrite = 1\n")
+    st, out = hs.init("roles --env %s" % p, env)
+    assert st == 0, out
+    assert items(df.read_text(), "conda:supervisor") == ["write = 1", "prefix = %s" % p]
+    assert "--apply" not in out
+
+
+def test_a_commented_out_line_naming_the_prefix_is_no_environment_held(hs):
+    # Q-e on R1's F1's boundary: a commented-out copy of a line naming the prefix holds no
+    # environment, so the lines are added (the line itself among them)
+    env = _conda(hs)
+    p = str(hs.h / "conda/envs/dev")
+    assert hs.init("github --no-env", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    df.write_text(df.read_text().replace("[connect:gh-*]\n", "[connect:gh-*]\n\t# %s/ = copy-on-write\n" % p, 1))
+    st, out = hs.init("github --env %s" % p, env)
+    assert st == 0, out
+    assert has_item(df.read_text(), "connect:gh-*", "%s/ = copy-on-write" % p)
+    assert "--apply" not in out

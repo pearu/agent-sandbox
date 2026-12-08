@@ -2,7 +2,7 @@
 reads it (#504, T65: moved from init, with no change, for every module that reads them).
 
 A header is read with the comment and the blanks around it gone, `[...]` with no
-whitespace inside; and, written commented out (`# [conda:...]`), the same after the `# `.
+whitespace inside; one written commented out (`# [conda:...]`) is none (T83(b), Q3).
 A role-suffixed header names a role (role_of), and a model's region is marked by its
 `# ---- written/added by asb --init MODEL ----` lines (mark_model). A template's `#@ KEY =
 VALUE` and `KEY = VALUE` lines are read as the engine's sed and grep read them."""
@@ -18,7 +18,7 @@ from .text import S, SPACE, read_fields
 
 def header(line: str) -> str:
     """The section header LINE is, read as the parser reads it ("" if none): _init_hdrv."""
-    x = norm(line.removeprefix("# "))
+    x = norm(line)
     return re.sub(S, "", x) if x[:1] == "[" and x[-1:] == "]" else ""
 
 

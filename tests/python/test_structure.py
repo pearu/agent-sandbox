@@ -266,14 +266,11 @@ HEADER_SITES = {
     ("agent_sandbox/init/report.py", "_lacks", "r.startswith('[')"): "rendered",
     ("agent_sandbox/init/rerun.py", "<module>", "^\\[[^]]+\\]"): "template",  # _TEMPLATE_HEADER
     ("agent_sandbox/init/rerun.py", "_bhdr", "x[0] == '['"): "dotfile",
-    ("agent_sandbox/init/rerun.py", "Completion.pairs", "hdr.startswith(('[conda]', '[conda:'))"): "template",
-    ("agent_sandbox/init/rerun.py", "Completion.plan", "^(# )?(\\[[^]]*\\])"): "dotfile",
-    ("agent_sandbox/init/rerun.py", "Completion.apply", "^(# )?(\\[[^]]*\\])"): "dotfile",  # T83: Completion.write, as a transform
-    ("agent_sandbox/init/rerun.py", "Completion.report", "^[ \\t]*# \\[conda|ENVPATH"): "dotfile",
+    ("agent_sandbox/init/rerun.py", "EnvLines.pairs", "hdr.startswith(('[conda]', '[conda:'))"): "template",
     ("agent_sandbox/init/template.py", "Template._sections", "^\\[[^]]+\\]"): "template",
     ("agent_sandbox/init/writes.py", "_base_heads", "hd.startswith('[conda')"): "rendered",
 }
-HEADER_NOTIONS = 6  # 3bb2625: 11, and the document's (T67); T80 (A.3(a)): 9 -- from_file's _SECTION_NAME, _conda_instances' regex and syntax.section_lines gone; T82 (A.3(c)): syntax.connect_rw, syntax.conda_section and writes._shared's regex gone
+HEADER_NOTIONS = 3  # 3bb2625: 11, and the document's (T67); T80 (A.3(a)): 9 -- from_file's _SECTION_NAME, _conda_instances' regex and syntax.section_lines gone; T82 (A.3(c)): syntax.connect_rw, syntax.conda_section and writes._shared's regex gone; T83(b): Completion's three gone (plan, apply, report)
 
 
 def _header_candidates():
@@ -335,6 +332,8 @@ SENTINELS = {
     ("agent_sandbox/init/envs.py", "_default"): "none: '' for no default environment (T77)",
     ("agent_sandbox/init/envs.py", "given"): "none: no environment, the stage's absence (T76: run.given)",
     ("agent_sandbox/init/purpose.py", "recorded"): "none: '' for no record",
+    ("agent_sandbox/init/render.py", "section"): "none: '' for a section rendered as none, a [conda] one with no environment (T83(b))",
+    ("agent_sandbox/init/render.py", "_environment"): "none: '' for a [conda] section with no environment (T83(b))",
     ("agent_sandbox/init/purpose.py", "sums_lines"): "couldn't: None for init.sums that cannot be read",
     ("agent_sandbox/init/render.py", "line2"): "none: '' for a line rendered to nothing",
     ("agent_sandbox/init/rerun.py", "_bhdr"): "none: not a header",

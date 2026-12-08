@@ -40,35 +40,40 @@ def test_every_line_is_read_as_bashs_parser_reads_it(corpus, tmp_path):
     assert not bad
 
 
-@pytest.mark.parametrize("line, kind, norm, name, shadowed, comment", [
-    ("", Kind.BLANK, "", "", False, ""),
-    (" \t\r", Kind.BLANK, "", "", False, ""),
-    ("# a note", Kind.COMMENT, "", "", False, "a note"),
-    ("x = 1 # a note", Kind.ITEM, "x = 1", "", False, "a note"),
-    ("[conda]", Kind.HEADER, "[conda]", "conda", False, ""),
-    ("[conda]\r", Kind.HEADER, "[conda]", "conda", False, ""),
-    (" [ conda : x-* ] # a note", Kind.HEADER, "[ conda : x-* ]", "conda:x-*", False, "a note"),
-    ("\v[conda]\f", Kind.HEADER, "[conda]", "conda", False, ""),
-    ("[conda\r:x-1]", Kind.HEADER, "[conda\r:x-1]", "conda:x-1", False, ""),
-    ("[conda]x", Kind.ITEM, "[conda]x", "", False, ""),
-    ("[co#nda]", Kind.ITEM, "[co", "", False, "nda]"),
-    ("[]", Kind.HEADER, "[]", "", False, ""),
-    ("[ ]", Kind.HEADER, "[ ]", "", False, ""),
-    ("[", Kind.ITEM, "[", "", False, ""),
-    ("# [conda:x-1]", Kind.COMMENT, "", "conda:x-1", True, "[conda:x-1]"),
-    ("#  [conda] # c", Kind.COMMENT, "", "conda", True, "[conda] # c"),
-    ("# []", Kind.COMMENT, "", "", True, "[]"),
-    ("#[conda]", Kind.COMMENT, "", "", False, "[conda]"),
-    ("#x[conda]", Kind.COMMENT, "", "", False, "x[conda]"),
-    ("#\t[conda]", Kind.COMMENT, "", "", False, "[conda]"),
-    ("# [conda]x", Kind.COMMENT, "", "", False, "[conda]x"),
-    ("# x", Kind.COMMENT, "", "", False, "x"),
-    ("a\0b = 1", Kind.ITEM, "ab = 1", "", False, ""),
-    ("\u3000[conda]", Kind.ITEM, "\u3000[conda]", "", False, ""),
+@pytest.mark.parametrize("line, kind, norm, name, comment", [
+    ("", Kind.BLANK, "", "", ""),
+    (" \t\r", Kind.BLANK, "", "", ""),
+    ("# a note", Kind.COMMENT, "", "", "a note"),
+    ("x = 1 # a note", Kind.ITEM, "x = 1", "", "a note"),
+    ("[conda]", Kind.HEADER, "[conda]", "conda", ""),
+    ("[conda]\r", Kind.HEADER, "[conda]", "conda", ""),
+    (" [ conda : x-* ] # a note", Kind.HEADER, "[ conda : x-* ]", "conda:x-*", "a note"),
+    ("\v[conda]\f", Kind.HEADER, "[conda]", "conda", ""),
+    ("[conda\r:x-1]", Kind.HEADER, "[conda\r:x-1]", "conda:x-1", ""),
+    ("[conda]x", Kind.ITEM, "[conda]x", "", ""),
+    ("[co#nda]", Kind.ITEM, "[co", "", "nda]"),
+    ("[]", Kind.HEADER, "[]", "", ""),
+    ("[ ]", Kind.HEADER, "[ ]", "", ""),
+    ("[", Kind.ITEM, "[", "", ""),
+    ("#[conda]", Kind.COMMENT, "", "", "[conda]"),
+    ("#x[conda]", Kind.COMMENT, "", "", "x[conda]"),
+    ("#\t[conda]", Kind.COMMENT, "", "", "[conda]"),
+    ("# [conda]x", Kind.COMMENT, "", "", "[conda]x"),
+    ("# x", Kind.COMMENT, "", "", "x"),
+    ("a\0b = 1", Kind.ITEM, "ab = 1", "", ""),
+    ("\u3000[conda]", Kind.ITEM, "\u3000[conda]", "", ""),
 ])
-def test_a_line_is_read_as_the_parser_reads_it(line, kind, norm, name, shadowed, comment):
+def test_a_line_is_read_as_the_parser_reads_it(line, kind, norm, name, comment):
     x = Line.read(line, 7)
-    assert (x.text, x.number, x.kind, x.norm, x.name, x.shadowed, x.comment) == (line, 7, kind, norm, name, shadowed, comment)
+    assert (x.text, x.number, x.kind, x.norm, x.name, x.comment) == (line, 7, kind, norm, name, comment)
+
+
+@pytest.mark.parametrize("line", ["# [conda:x-1]", "#  [conda] # c", "# []", "\t# [conda:x-1]"])
+def test_a_commented_out_header_is_a_comment_with_no_name(line):
+    # T83(b) (T68's Q3): as to a launch; --init read it as a section of its own (`shadowed`,
+    # its name) until it stopped writing them -- that reading, and its rows above, retired
+    x = Line.read(line, 7)
+    assert (x.kind, x.norm, x.name) == (Kind.COMMENT, "", "")
 
 
 def _lines(doc):
@@ -101,11 +106,10 @@ def test_a_key_and_a_value_are_the_parsers():
 
 
 def test_a_commented_out_header_is_a_comment_line_of_the_section_above_it():
-    # to a launch; --init's reading of it as a section (`shadowed`) goes with T68's Q3
+    # as to a launch (T83(b): --init's reading of it as a section, `shadowed`, retired)
     doc = Document.parse("[a]\nx = 1\n# [b]\ny = 2\n")
     assert [s.name for s in doc.sections] == ["", "a"]
-    assert [(x.kind, x.shadowed, x.name) for x in doc.sections[1].body] == [
-        (Kind.ITEM, False, ""), (Kind.COMMENT, True, "b"), (Kind.ITEM, False, "")]
+    assert [(x.kind, x.name) for x in doc.sections[1].body] == [(Kind.ITEM, ""), (Kind.COMMENT, ""), (Kind.ITEM, "")]
 
 
 def test_a_crlf_line_reads_as_the_lf_one_and_its_text_keeps_the_cr():

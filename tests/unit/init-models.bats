@@ -107,11 +107,11 @@ teardown() {
   [[ "$output" != *"matches no role section"* ]]
 }
 
-@test "the github model without --env: the environment's lines written commented out; a missing --env made empty under the base" {
+@test "the github model without --env: none of the environment's lines written (T83(b); they were commented out); a missing --env made empty under the base" {
   init -- github --no-env
   [ "$status" -eq 0 ]
-  dot_view "$PROJ/.agent-sandbox" | grep -qx '# ENVPATH/ = copy-on-write.*'
-  dot_view "$PROJ/.agent-sandbox" | grep -qx '# \[conda:gh-\*\].*'
+  run ! grep -q 'ENVPATH' "$PROJ/.agent-sandbox"
+  run ! grep -q 'conda:gh-' "$PROJ/.agent-sandbox"
   # shellcheck disable=SC2016 # the backticks are the purpose file's markdown
   grep -q '^1\. Check the build: `ENVPATH`' "$PROJ/.asb/roles/gh-review.md" # prose, not commented out
   # A model with a setup role accepts a missing NAME, made empty under the conda base

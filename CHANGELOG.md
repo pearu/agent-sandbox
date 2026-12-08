@@ -1214,6 +1214,24 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` without an environment writes none of its lines (T83(b), Q3).** It used
+  to write them commented out: `# [conda:...]` sections and lines naming `ENVPATH`.
+  - A later `--init --env NAME` (or `--shared-env`) adds them: the `[conda...]`
+    sections the file lacks, at its end, and to each of the model's sections the file
+    has, the environment's lines it lacks, said. Before, it uncommented them in place.
+  - Only where the model's sections hold no environment yet: in a file that has it, a
+    line a section lacks is named with an `--apply` line, as before, and nothing is
+    written, so a line the user removed is not written back by a re-run.
+  - A key the user gave another value is kept. A `prefix` naming another environment
+    still refuses the run.
+  - A file an older `--init` wrote without an environment keeps its commented-out
+    copies: they hold no line back, and the run names them by line, stale, for the user
+    to remove.
+  - `--init` no longer reads a commented-out header as a section, so a lowered count
+    leaves those copies as the comments they are.
+  - The `--env-dir` rename is an edit of the instances' items. A commented-out line
+    naming the old directory is left as it is.
+
 - **`asb --init` writes `.agent-sandbox` once per run, in its own layout (T83, A.4).**
   - Its edits are composed as one document and written once: new sections, removed
     instances, completed environment lines, the `--env-dir` rename, and `--no-env`'s

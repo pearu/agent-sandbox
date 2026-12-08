@@ -355,6 +355,7 @@ def env_dirs(run: Run, doc: Document, shared: bool) -> EnvDirs:
     edn, edall = {}, {}  # each instance's name; every name its lines have
     if res:
         act = set()
+        named: dict[str, str] = {}  # an instance's name as a comment names it, for one with no line
         for x in _lines(doc):
             m, role = _first(res, x.text)
             if m:
@@ -365,6 +366,18 @@ def env_dirs(run: Run, doc: Document, shared: bool) -> EnvDirs:
                     act.add(en)
                 elif not edn.get(en):
                     edn[en] = m.group(5)
+            elif (c := _first(cres, x.text))[0] is not None:
+                # the comment naming it (`... # its clone's tree, with its .env`): the one
+                # record of an instance's name in a file written without an environment,
+                # which has no line of it since T83(b) (it had one commented out)
+                cm, crole = c
+                assert cm is not None and crole is not None
+                en = "%s-%s" % (crole, cm.group(4))
+                named.setdefault(en, cm.group(5))
+        for en, name in named.items():
+            if not edn.get(en):
+                edn[en] = name
+                edall.setdefault(en, []).append(name)
     if h.envdir_set:
         envdir = h.envdir
     elif edn:

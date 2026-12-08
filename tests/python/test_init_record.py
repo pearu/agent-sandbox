@@ -261,10 +261,11 @@ def test_an_instance_is_read_by_its_active_sections_names_anywhere_in_the_file()
     assert _instances("[connect:planner-3]\n", inmodel=False)["planner"] == [1]
 
 
-def test_read_file_reads_the_documents_headers_commented_out_ones_too():
+def test_read_file_reads_the_documents_headers():
+    # T83(b): a commented-out header is none (it was read as one, its suffix too: retired)
     ex = rerun.read_file(Document.parse("[a:x-1]\n# [b:y-*]  # n\n[ c : z ]\n[d]x\n# ---- added by asb --init /p/m ----\n[e:default]\n"))
-    assert ex.heads == ["[a:x-1]", "[b:y-*]", "[c:z]", "[e:default]"]
-    assert ex.sufs == ["x-1", "y-*", "z"] and ex.marks == ["/p/m"]
+    assert ex.heads == ["[a:x-1]", "[c:z]", "[e:default]"]
+    assert ex.sufs == ["x-1", "z"] and ex.marks == ["/p/m"]
     assert ex.names == {"a:x-1", "c:z", "e:default"}
     with pytest.raises(Refused):
         rerun.read_file(Document.parse("[conda:@(a|b)]\n"))
@@ -276,17 +277,6 @@ def test_an_old_blocks_refusal_comes_before_the_default_environment_is_said(hs):
     st, out = hs.init("github")
     assert st == 1 and "has model 'roles''s common sections unsuffixed" in out
     assert "default" not in out
-
-
-def test_completion_finds_the_models_sections_by_name_the_record_naming_it(hs):
-    # T83: --init writes no marks; Completion finds the lines to complete in the sections the
-    # model owns by name, the model the record names (T81's marks-only reading is gone)
-    (hs.h / "conda/envs/dev/conda-meta").mkdir(parents=True)
-    assert hs.init("github --no-env")[0] == 0
-    assert not re.search(r"(?m)^# ---- (written|added) by asb --init", hs.p(".agent-sandbox").read_text())
-    st, out = hs.init("github --env %s" % (hs.h / "conda/envs/dev"))
-    assert st == 0, out
-    assert "--init: completed in .agent-sandbox, for --env" in out and "complete these by hand" not in out
 
 
 def test_a_run_that_fails_after_the_one_write_has_recorded_the_models_its_marks_named(hs):

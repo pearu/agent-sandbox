@@ -126,7 +126,8 @@ drop_instance() {
   [ "$status" -eq 0 ]
   init -- roles implementer=1
   [ "$status" -eq 0 ]
-  [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [conda:implementer-2] [serve:implementer-2] [connect:implementer-3] [conda:implementer-3] [serve:implementer-3]"* ]]
+  # (T83(b): a file written without an environment has no [conda:...] section to remove)
+  [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [serve:implementer-2] [connect:implementer-3] [serve:implementer-3]"* ]]
   [[ "$output" == *"removed .asb/roles/implementer-2.md"* ]]
   [[ "$output" == *"removed .asb/serve/implementer-3.md"* ]]
   [[ "$output" == *"removed from .asb/coord/COORDINATION.md: I2 I3"* ]]
@@ -160,7 +161,8 @@ drop_instance() {
   [ "$status" -eq 0 ]
   init -- roles reviewer=0
   [ "$status" -eq 0 ]
-  [[ "$output" == *"removed from .agent-sandbox: [sandbox:reviewer-*] [conda:reviewer-*] [connect:reviewer-*] [net:reviewer-*] [permissions:reviewer-*] [connect:reviewer-1] [serve:reviewer-1] [connect:reviewer-2] [serve:reviewer-2] [briefing:reviewer-*]"* ]]
+  # (T83(b): a file written without an environment has no [conda:...] section to remove)
+  [[ "$output" == *"removed from .agent-sandbox: [sandbox:reviewer-*] [connect:reviewer-*] [net:reviewer-*] [permissions:reviewer-*] [connect:reviewer-1] [serve:reviewer-1] [connect:reviewer-2] [serve:reviewer-2] [briefing:reviewer-*]"* ]]
   [[ "$output" == *"removed .asb/start/reviewer.md"* ]]
   run ! grep -q 'reviewer' "$PROJ/.agent-sandbox"
   [ ! -e "$PROJ/.asb/start/reviewer.md" ]
@@ -278,10 +280,9 @@ drop_instance() {
 @test "an instance is known by its header alone: a comment added to or removed from it changes nothing on a re-run, and a count still removes it (#389)" {
   init -- roles implementer=2 --no-env
   [ "$status" -eq 0 ]
-  sed -i 's/^\[connect:implementer-2\]$/[connect:implementer-2]   # mine/; s/^\(\[serve:implementer-2\]\) .*/\1/
-    s/^\([[:space:]]*# \[conda:implementer-2\]\) .*/\1/' "$PROJ/.agent-sandbox" # T83: indented
+  # (T83(b): a file written without an environment has no commented-out [conda:...] one)
+  sed -i 's/^\[connect:implementer-2\]$/[connect:implementer-2]   # mine/; s/^\(\[serve:implementer-2\]\) .*/\1/' "$PROJ/.agent-sandbox"
   dot_view "$PROJ/.agent-sandbox" | grep -qx '\[serve:implementer-2\]'
-  dot_view "$PROJ/.agent-sandbox" | grep -qx '# \[conda:implementer-2\]'
   printf 'work\n' >"$PROJ/.asb/impl/2/notes"
   cp "$PROJ/.agent-sandbox" "$H/before"
   init -- roles implementer=2
@@ -292,7 +293,7 @@ drop_instance() {
   [ ! -e "$PROJ/.asb/backup" ]
   init -- roles implementer=1
   [ "$status" -eq 0 ]
-  [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [conda:implementer-2] [serve:implementer-2]"* ]]
+  [[ "$output" == *"removed from .agent-sandbox: [connect:implementer-2] [serve:implementer-2]"* ]]
   run ! grep -q 'implementer-2' "$PROJ/.agent-sandbox"
 }
 

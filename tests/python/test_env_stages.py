@@ -1,20 +1,17 @@
 """The environment's stages (T76 part 2, init/envs.py): Given, then Resolved with its Conda,
 each frozen, and the clones' directories apart (render.EnvDirs, run.dirs). What the types
 forbid is held by one mypy run over stage_probe.py; what the stages hold, by the runs.
-EnvDirs.rename is today's edrentext, as a function of the run's one text."""
+(EnvDirs' rename of the file's text, and its tests, went with T83(b): the rename is an edit
+of the document's items, tested in test_init_envlines.py.)"""
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 
 import pytest
 
-from agent_sandbox import core
-from agent_sandbox.init import envs
 from conftest import ROOT
-from dotfile_view import has_item
 from init_harness import Harness
 
 PROBE = os.path.join(ROOT, "tests/python/stage_probe.py")
@@ -45,62 +42,6 @@ def _conda(hs):
     stub.write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -p ] && mkdir -p "$2/conda-meta"; shift; done\n')
     stub.chmod(0o755)
     return {"MAMBA_ROOT_PREFIX": str(hs.h / "conda"), "CONDA_EXE": str(stub)}
-
-
-def _today(dirs, text):
-    """edrentext as envs.env_dirs computed it before T76 (main 63a0793), verbatim but for
-    its inputs: the renamed instances, ENVDIR and the patterns, from DIRS."""
-    res, cres = (list(x) for x in dirs.pats)
-    edren, envdir = dirs.renamed, dirs.envdir
-
-    def renamed(line):
-        for pats in (res, cres):
-            m, role = envs._first(pats, line)
-            if m and "%s-%s" % (role, m.group(4)) in edren:
-                return m.group(1) + envdir + m.group(6)
-        return line
-    out = "\n".join(map(renamed, core.lines(text)))
-    return out + "\n" if text.endswith("\n") else out
-
-
-@pytest.mark.parametrize("steps, crlf", [
-    (["roles --env dev implementer=2", "!rm", "roles --env dev --env-dir _env implementer=2"], False),
-    (["roles --env dev implementer=2", "!rm", "roles --env dev --env-dir _env implementer=2"], True),
-    (["roles implementer=2", "", "roles implementer=2 --env-dir _env"], False),  # commented out: no environment
-])
-def test_rename_is_todays_edrentext_and_the_same_text_twice_over(hs, monkeypatch, steps, crlf):
-    env = _conda(hs)
-    st, said = hs.init(steps[0], env)
-    assert st == 0, said
-    if steps[1] == "!rm":
-        for n in (1, 2):
-            p = hs.p(".asb/impl/%d/.env" % n)
-            if p.exists():
-                shutil.rmtree(p)
-    df = hs.p(".agent-sandbox")
-    if crlf:
-        df.write_bytes(df.read_bytes().replace(b"\n", b"\r\n"))
-    seen = []
-    real = envs.env_dirs
-
-    def spy(run, doc, shared):
-        d = real(run, doc, shared)
-        seen.append((d, run.dftext))  # the rename is of the text read, the document's
-        return d
-    monkeypatch.setattr(envs, "env_dirs", spy)
-    st, said = hs.init(steps[2], env)
-    assert st == 0, said
-    (d, text), = seen
-    assert sorted(d.renamed) == ["implementer-1", "implementer-2"]  # in bash_order, as edren was
-    once = d.rename(text)
-    assert once == _today(d, text) != text
-    assert d.rename(text) == once and d.rename(once) == once
-    assert "prefix = .asb/impl/1/_env" in once.replace("# ", "")
-
-
-def test_rename_with_nothing_renamed_is_the_text_itself():
-    from agent_sandbox.init.render import EnvDirs
-    assert EnvDirs().rename("[a]\r\nx = 1") == "[a]\r\nx = 1"
 
 
 def test_no_environment_is_no_stage_and_the_clones_directories_are_there_still(hs, monkeypatch):
@@ -148,20 +89,6 @@ def test_the_conda_base_the_variable_gives_is_the_given_ones(hs, monkeypatch):
     g = got["env"].given
     assert (g.base, g.base_said, dict(g.query_env)) == ("host", "AGENT_SANDBOX_CONDA_BASE=host", {})
     assert "(from AGENT_SANDBOX_CONDA_BASE)" in said
-
-
-def test_a_completion_with_a_rename_completes_the_renamed_lines(hs):
-    # Completion.plan takes the renamed text where the run renames (EnvDirs.rename), and
-    # writes it with the completed lines
-    env = _conda(hs)
-    st, said = hs.init("roles implementer=2 --no-env", env)
-    assert st == 0, said
-    st, said = hs.init("roles --env dev --env-dir _env implementer=2", env)
-    assert st == 0, said
-    text = hs.p(".agent-sandbox").read_text()
-    for n in (1, 2):
-        # T83: the file in --init's layout -- the item asked of the document
-        assert has_item(text, "conda:implementer-%d" % n, "prefix = .asb/impl/%d/_env" % n) and ".asb/impl/%d/.env" % n not in text
 
 
 def test_a_re_run_takes_the_files_shared_environment_and_the_template_as_shared(hs):

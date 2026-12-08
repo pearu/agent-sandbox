@@ -41,7 +41,7 @@ def test_lines_herestring_and_subst_are_the_shells(text):
 
 
 @pytest.mark.parametrize("line, want", [
-    ("[connect:x]", "[connect:x]"), ("# [conda:a-1]   # c", "[conda:a-1]"), ("[ conda : x ] # c", "[conda:x]"),
+    ("[connect:x]", "[connect:x]"), ("# [conda:a-1]   # c", ""), ("[ conda : x ] # c", "[conda:x]"),
     ("  [x]  ", "[x]"), ("#[x]", ""), ("x = 1", ""), ("[]", "[]"), ("[", "")])
 def test_header_as_the_parser_reads_it(line, want):
     assert syntax.header(line) == want
@@ -164,12 +164,12 @@ def test_the_counts_refusals(tmp_path, given, said):
 
 # ---- the rendering ----
 
-def test_render_without_an_environment_comments_the_conda_lines_and_envpath():
+def test_render_without_an_environment_writes_no_conda_section_and_no_envpath_line():
+    # T83(b) (Q3): none of the environment's lines; they were written commented out before
     r = Renderer("proj", "/h")
-    out = r.section("[conda:x-{n}]", "prefix = {envpath}\n", "x-1", "1", "X1")
-    assert out == "# [conda:x-1]\n# prefix = ENVPATH\n"
+    assert r.section("[conda:x-{n}]", "prefix = {envpath}\n", "x-1", "1", "X1", lead="# its lead\n") == ""
     out = r.section("[connect:x-{n}]", "{envpath}/ = read-only\n#@ inbox = q\nname = {env} {project} {handle}\n", "x-1", "1", "X1")
-    assert out == "[connect:x-1]\n# ENVPATH/ = read-only\nname = ENV proj X1\n"
+    assert out == "[connect:x-1]\nname = ENV proj X1\n"
 
 
 def test_render_with_an_environment_records_the_base_and_lists_the_editable_sources():
@@ -346,10 +346,10 @@ def test_a_renderer_renders_with_its_own_environment_and_with_env_gives_another(
     r = Renderer("proj", "/h", "dev", "/c/envs/dev", "host")
     head, body = "[conda:x-{n}]", "prefix = {envpath}\nname = {env}\n"
     assert r.section(head, body, "x-1", "1", "X1") == "[conda:x-1]\nprefix = /c/envs/dev\nbase = host\nname = dev\n"
-    none = "# [conda:x-1]\n# prefix = ENVPATH\n# name = ENV\n"
+    none = ""  # T83(b): no [conda] section with no environment (it was written commented out)
     assert r.with_env(None, None).section(head, body, "x-1", "1", "X1") == none
     assert r.with_env("", "").section(head, body, "x-1", "1", "X1") == none  # as "" was
-    assert r.with_env("dev", None).line2(head, "prefix = {envpath}", "x-1", "1", "X1") == "# prefix = ENVPATH"
+    assert r.with_env("dev", None).line2(head, "prefix = {envpath}", "x-1", "1", "X1") == ""  # no line naming {envpath}
     assert r.with_env("dev", "@@E@@").line2(head, "prefix = {envpath}", "x-1", "1", "X1") == "prefix = @@E@@"
     assert (r.env, r.envpath) == ("dev", "/c/envs/dev")  # the copy is another renderer
     with pytest.raises(dataclasses.FrozenInstanceError):  # made once its environment is known

@@ -34,7 +34,7 @@ the checkout first:
   again.
 - Otherwise the project declares no environment. Stop at once and ask the user,
   exactly, to run on the host `asb --init github --env NAME` (NAME a conda environment
-  name of their choice, not built yet: it completes the environment's lines in
+  name of their choice, not built yet: it adds the environment's lines to
   `.agent-sandbox`), then `asb --trust`, then `asb --role gh-setup --shutdown claude`
   and your launch again. Do not choose a name, write `asb --apply` lines, or create an
   environment anywhere else.
