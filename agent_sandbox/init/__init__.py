@@ -40,7 +40,7 @@ from .writer import Writer
 if TYPE_CHECKING:
     from .plan import Plan
     from .purpose import Purpose
-    from .rerun import Completion, Drop, Existing
+    from .rerun import Drop, EnvLines, Existing
 
 # what main() takes for the time a backup is named by: time.gmtime's form
 type Clock = Callable[[], time.struct_time]
@@ -83,9 +83,9 @@ class Run:
     dirs: EnvDirs
     render: Renderer
     # the plan (_plan_changes): the file as an earlier --init left it (rerun), the
-    # completion of its environment's lines, the plan of changes, the sections removed
+    # environment's lines its sections lack (T83(b)), the plan of changes, the sections removed
     existing: Existing
-    completion: Completion
+    envlines: EnvLines
     plan: Plan
     drop: Drop
     composed: writes.Composed  # the run's edits of the file, as one document (T83)
@@ -131,8 +131,9 @@ class Run:
         return core.tilde(path, self.home)
 
     def has(self, line: str) -> bool:
-        """Has the file the section LINE heads, active or commented out (_init_has)? A
-        section the file has is never written again: compared by its header alone."""
+        """Has the file the section LINE heads (_init_has; a commented-out one is none,
+        T83(b))? A section the file has is never written again: compared by its header
+        alone."""
         hd = syntax.header(line)
         heads = self.existing.heads
         return bool(heads and hd and hd in heads)
@@ -204,8 +205,10 @@ class Run:
         tpl.parse()
         self.mpats = [p for p in plan.role_patterns(tpl) if p != "default"]
         self.existing = ex = rerun.read_file(self.doc)
-        # no environment yet: a header, as run.has compares it (no comment), names none
-        r = Renderer(T.basename(str(self.proj)), self.home)
+        # no environment yet: a header, as run.has compares it (no comment), names none; a
+        # placeholder one, so a [conda] section's header is rendered too (T83(b): with none,
+        # a [conda] section is none)
+        r = Renderer(T.basename(str(self.proj)), self.home, "ENV", "ENVPATH")
         before = legacy.from_before_marks(tpl, ex.sufs, ex.marks, self.has, r.header)
         ex.inmodel = rerun.in_model(self.model, ex, self.record, before)
         rerun.old_blocks(self)
@@ -258,14 +261,13 @@ class Run:
 
     def _plan_changes(self) -> None:
         """The plan of changes: what this --init writes into the dot-file and beside it."""
-        self.completion = rerun.Completion(self)
+        self.envlines = rerun.EnvLines(self)
         rerun.instances(self)
         _, scoped = plan.patterns(self.tpl)
         self.plan = plan.Plan()
         self.drop = rerun.Drop(self)
         plan.walk(self, scoped)
         plan.outputs(self.plan, self.mdir, self.model)
-        self.completion.plan()
         self.composed = writes.compose(self)
 
     def _checks(self) -> None:

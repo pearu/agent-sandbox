@@ -89,8 +89,8 @@ def walk(run: Run, scoped: list[str]) -> None:
                 a = r.kept(hd, body, "", "", "", lead)
                 if has(hd):
                     plan.chk.append((hd, a))
-                    run.completion.pairs(hd, body, "", "", "")
-                else:
+                    run.envlines.pairs(hd, body, "", "", "")
+                elif a:
                     plan.new += a + "\n"
             # a role set to 0 by a re-run: its copy goes, as a first --init with 0 has none
             # (the lead stays with the block, before the next pattern's copy)
@@ -114,8 +114,8 @@ def walk(run: Run, scoped: list[str]) -> None:
                     hd = r.header(heads[k], inst, ns, h)
                     if has(hd):
                         plan.chk.append((hd, a))
-                        run.completion.pairs(heads[k], bodies[k], inst, ns, h)
-                    else:
+                        run.envlines.pairs(heads[k], bodies[k], inst, ns, h)
+                    elif a:
                         plan.new += a + "\n"
                     _collect(run, heads[k], bodies[k], inst, ns, h, rn)
             # the instances a re-run's count removes: their sections, inboxes (left: the
@@ -173,7 +173,7 @@ def walk(run: Run, scoped: list[str]) -> None:
                 plan.chk.append((hd, a))
                 a = ""
         if has(hd):
-            run.completion.pairs(heads[i], bodies[i], *args)
+            run.envlines.pairs(heads[i], bodies[i], *args)
             if a and rn and rn != "default":
                 plan.chk.append((hd, a))
         elif a:

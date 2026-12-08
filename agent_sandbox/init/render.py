@@ -1,6 +1,7 @@
 """A section, a purpose file or a value, rendered for one instance (_init_render): the
-template's placeholders replaced, and the lines an --init without an environment writes
-commented out."""
+template's placeholders replaced. Without an environment, the [conda] sections and the
+lines naming {envpath} are not written at all (T83(b), T68's Q3: before, they were
+written commented out, for a later --init --env to complete)."""
 
 from __future__ import annotations
 
@@ -26,20 +27,15 @@ class EnvDirs:
     renamed: list[str] = dataclasses.field(default_factory=list)
     pats: tuple[tuple[tuple[re.Pattern[str], str], ...], ...] = ()
 
-    def rename(self, text: str) -> str:
-        """TEXT, the file's, with the renamed instances' lines naming their environment
-        directory rewritten to ENVDIR, every other byte as it was (TEXT itself when none is
-        renamed)."""
-        def one(line: str) -> str:
-            for pats in self.pats:
-                hit = next(((m, role) for pat, role in pats if (m := pat.fullmatch(line))), None)
-                if hit and "%s-%s" % (hit[1], hit[0].group(4)) in self.renamed:
-                    return hit[0].group(1) + self.envdir + hit[0].group(6)
-            return line
-        if not self.renamed:
-            return text
-        out = "\n".join(map(one, core.lines(text)))
-        return out + "\n" if text.endswith("\n") else out
+    def rename_line(self, line: str) -> str:
+        """LINE, an item's text, with a renamed instance's environment directory rewritten to
+        ENVDIR (its value, or a comment naming it), else LINE itself (T83(b): an edit of the
+        item, writes._renamed; it was a transform of the file's text)."""
+        for pats in self.pats:
+            hit = next(((m, role) for pat, role in pats if (m := pat.fullmatch(line))), None)
+            if hit and "%s-%s" % (hit[1], hit[0].group(4)) in self.renamed:
+                return hit[0].group(1) + self.envdir + hit[0].group(6)
+        return line
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -75,12 +71,14 @@ class Renderer:
         else:
             txt = txt.replace("{role}", inst)
         txt = txt.replace("{n}", n).replace("{handle}", handle).replace("{project}", self.project)
-        return lead + self._environment(txt, head, inst)
+        env = self._environment(txt, head, inst)
+        return lead + env if env else ""  # no section (a [conda] one with no environment): no lead
 
     def _environment(self, txt: str, head: str, inst: str) -> str:
         """TXT, HEAD's section for INST, with the environment's placeholders filled: {env},
-        {envdir}, the conda base beside the prefix, {envpath}, {editable}; with no
-        environment, the [conda] sections and the lines naming {envpath} commented out."""
+        {envdir}, the conda base beside the prefix, {envpath}, {editable}. With no
+        environment, a [conda] section is none ("") and a line naming {envpath} is left out
+        (T83(b), Q3); a purpose file's prose (no HEAD) keeps ENVPATH."""
         env, envpath = self.env, self.envpath
         h = head.split("]", 1)[0]
         txt = txt.replace("{env}", env or "ENV")
@@ -95,15 +93,15 @@ class Renderer:
         conda = h == "[conda" or h.startswith("[conda:")
         ls = core.lines(txt)
         # the conda base the environment is resolved under (T57), beside its prefix
-        if env and self.cbrec and conda:
+        if env and envpath and self.cbrec and conda:  # beside a prefix that is written
             ls = [y for x in ls for y in ([x, "base = " + self.cbrec] if syntax.ENVPATH_PREFIX.match(x) else [x])]
         ls = [x for x in ls if not x.startswith("#@")]
         if not env and conda:
-            ls = ["# " + x if x else x for x in ls]
-        # {envpath}: the environment's prefix; without --env a line naming it is written
-        # commented out, as the [conda] sections are (a purpose file's prose: ENVPATH)
+            return ""
+        # {envpath}: the environment's prefix; without one a line naming it is not written
+        # (a purpose file's prose: ENVPATH)
         if not envpath and head:
-            ls = ["# " + x if "{envpath}" in x and not x.startswith("#") else x for x in ls]
+            ls = [x for x in ls if "{envpath}" not in x or x.startswith("#")]
         txt = "\n".join(ls).rstrip("\n") + "\n"
         txt = txt.replace("{envpath}", envpath or "ENVPATH")
         if "{editable}" in txt:

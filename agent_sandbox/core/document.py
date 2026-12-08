@@ -29,10 +29,8 @@ its items: it is the section's `owner`, as bash skips it (_as_dotfile_directive_
 the preamble, or under `[]` or `[ ]`, it is an item, as it is to bash. --init writes one in
 each section it adds, for the review alone; the approval removes it.
 
---init reads one thing more than a launch, until A.4 (T68's Q3) removes it: a
-commented-out header, `# [conda]` as --init writes one without an environment, blanks
-before it or not (the writer indents a section's comment lines), is `shadowed`, and
-carries the header's name.
+A commented-out header (`# [conda]`) is a comment, as to a launch: --init read it as a
+section of its own (`shadowed`) until T83(b) (T68's Q3), when it stopped writing them.
 
 THE STRUCTURE. The preamble, then each section in order: its LEAD, the run of comment lines
 just above its header that follows an empty line (or, for the first header, the file's
@@ -84,8 +82,7 @@ class Line:
     number: int
     kind: Kind
     norm: str  # no comment, no blanks around: what the parser matches ("": blank, comment)
-    name: str  # a header's section name, `conda:x-*`, or a commented-out header's
-    shadowed: bool  # a comment that is a commented-out header, as --init reads it
+    name: str  # a header's section name, `conda:x-*`
     comment: str  # the comment's text, after its `#`, no blanks around ("": none, or empty)
     bracket: bool  # NORM begins with `[`: a header, or an item that is one that does not close
 
@@ -95,17 +92,12 @@ class Line:
         before, _, after = x.partition("#")
         norm, comment = before.strip(SPACE), after.strip(SPACE)
         if not norm:
-            # its blanks before the `# ` aside: the writer indents a section's comment lines (T83)
-            y = x.lstrip(SPACE)
-            h = Line.read(y[2:], number) if y.startswith("# ") else None
-            if h is not None and h.kind is Kind.HEADER:
-                return cls(text, number, Kind.COMMENT, "", h.name, True, comment, False)
-            return cls(text, number, Kind.COMMENT if "#" in x else Kind.BLANK, "", "", False, comment, False)
+            return cls(text, number, Kind.COMMENT if "#" in x else Kind.BLANK, "", "", comment, False)
         if norm[0] == "[":
             if len(norm) >= 2 and norm[-1] == "]":
-                return cls(text, number, Kind.HEADER, norm, _squash(norm[1:-1]), False, comment, True)
-            return cls(text, number, Kind.ITEM, norm, "", False, comment, True)
-        return cls(text, number, Kind.ITEM, norm, "", False, comment, False)
+                return cls(text, number, Kind.HEADER, norm, _squash(norm[1:-1]), comment, True)
+            return cls(text, number, Kind.ITEM, norm, "", comment, True)
+        return cls(text, number, Kind.ITEM, norm, "", comment, False)
 
     @property
     def key(self) -> str:

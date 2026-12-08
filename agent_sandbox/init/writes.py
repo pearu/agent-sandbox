@@ -1,6 +1,6 @@
 """The writes, in the engine's order, once every check has passed: a re-added instance's
 old clone moved to a backup first (a move that fails leaves everything as it was); then
-the file (renames, the environment's completion, the removals, the new sections); the
+the file (renames, the removals, the new sections, the environment's lines); the
 files beside it (purpose files, removed ones); the clones and their environments; the
 declared paths, the inboxes, the scripts and tests; the coord index; .asb/.gitignore;
 then what the environment needs said, and the base recorded (T57: an edit of the one
@@ -24,8 +24,9 @@ from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.document import Document, Kind, Line, Section
 from ..core.external import conda, git
-from . import envs
+from . import envs, legacy
 from .record import PATH as RECORD
+from .render import EnvDirs
 from .writer import in_project
 
 if TYPE_CHECKING:
@@ -175,30 +176,23 @@ def _layout_lines(text: str) -> int:
 
 def compose(run: Run) -> Composed:
     """The run's edits of .agent-sandbox, as one document (T83, A.4; P1's ruling 466):
-    - the --env-dir rename and the completion, transforms of the text as read (they rewrite
-      commented-out lines), before its one parse; they write nothing;
+    - the --env-dir rename of the instances' items (Section.changing, T83(b));
     - the sections a lowered count removes (Drop.remove, by name);
     - --no-env's record removed where the project now has an environment, as --no-env
       wrote it; added with --no-env;
     - the new sections, each with its @owner line (a new file: the template's preamble
       first);
+    - the environment's lines the file's existing sections lack (EnvLines, T83(b)), and
+      the base beside the prefix (_based, T83(c));
     - the mark lines dropped (the record has their models).
     It writes nothing: writes.write says SAID and writes DOC once, where WRITES."""
     p, said = run.plan, []
     text = run.dftext
+    doc = Document.parse("".join(x + "\n" for x in run.tpl.pre)) if text is None else Document.parse(text)
     if run.dirs.renamed:
-        assert text is not None  # a rename is of the file's own lines (env_dirs)
-        text = run.dirs.rename(text)
+        doc = _renamed(doc, run.dirs)
         names = " ".join(sorted(run.dirs.renamed, key=_dash_key))
         said.append(lambda: core.msg("--init: renamed in .agent-sandbox the environment's directory of %s to %s (--env-dir; none was built at the old name)" % (names, run.dirs.envdir)))
-    if run.completion.do:
-        text = run.completion.apply()
-        said.append(run.completion.say_completed)
-    said.append(run.completion.report)
-    if text is None:
-        doc = Document.parse("".join(x + "\n" for x in run.tpl.pre))
-    else:
-        doc = Document.parse(text)
     doc, gone, yours = run.drop.remove(doc)
     if gone:
         said.append(lambda: core.msg("removed from .agent-sandbox: " + " ".join(gone)))
@@ -226,7 +220,12 @@ def compose(run: Run) -> Composed:
     if record:
         doc = doc.adding(Document.parse(envs.NO_ENV_RECORD).sections[1])
         said.append(lambda: core.msg("--init: recorded in .agent-sandbox that this project has no environment ([conda] prefix = -, --no-env): a later --init without --env keeps it so; --init --env NAME gives it one"))
-    doc, based, base_added = _based(run.env, run.plan.chk, run.completion.cbdone, doc)
+    doc, lines = run.envlines.edit(doc)
+    if lines:
+        said.append(functools.partial(_said_env_lines, run.env, lines))
+    if run.env is not None and (stale := legacy.stale_env_lines(doc)):
+        said.append(functools.partial(_said_stale, stale))
+    doc, based, base_added = _based(run.env, run.plan.chk, doc)
     doc, marks = _without_marks(doc)
     before = _without_marks(run.doc)[0] if text is not None else None
     writes = before is None or doc.text() != before.text()
@@ -234,18 +233,48 @@ def compose(run: Run) -> Composed:
                     tuple(based), base_added)
 
 
-def _based(e: envs.Resolved | None, chk: list[tuple[str, str]], cbdone: set[str], doc: Document) -> tuple[Document, list[str], bool]:
+def _renamed(doc: Document, dirs: EnvDirs) -> Document:
+    """DOC with the --env-dir rename of the instances' items (EnvDirs.rename_line: an item
+    naming a renamed instance's environment directory, in its value or its comment), each
+    an edit of its section (Section.changing, T83(b)); a comment line is left as it is."""
+    out = []
+    for s in doc.sections:
+        for x in list(s.items()):  # each still in S after another's change (an edit keeps the rest)
+            y = dirs.rename_line(x.edged)
+            if y != x.edged:
+                s = s.changing(x, y)
+        out.append(s)
+    return Document(out, doc.crlf)
+
+
+def _said_env_lines(e: envs.Resolved | None, lines: list[tuple[str, str]]) -> None:
+    """The environment's lines EnvLines added to the file's sections, said."""
+    assert e is not None  # EnvLines keeps none without an environment
+    n = len(lines)
+    core.msg("--init: added to .agent-sandbox, for --env %s%s, the environment's line%s its sections lacked:" % (
+        e.given.name, " (%s)" % e.prefix if e.prefix else "", "" if n == 1 else "s"))
+    core.say("".join("    %s %s\n" % (hd, x) for hd, x in lines))
+
+
+def _said_stale(stale: list[tuple[int, str]]) -> None:
+    """The environment's lines an older --init wrote commented out, named (Q-b): stale
+    now, the file's own; nothing written on their account."""
+    core.msg("--init: .agent-sandbox has the environment's lines an older --init wrote commented out without an environment: stale now that it has an environment; yours to remove:")
+    core.say("".join("    line %d: %s\n" % (no, x) for no, x in stale))
+
+
+def _based(e: envs.Resolved | None, chk: list[tuple[str, str]], doc: Document) -> tuple[Document, list[str], bool]:
     """DOC with the base recorded (T57) beside the environment's prefix in each of the
     model's [conda...] sections the file had already (_base_heads), as an edit of the
     document (T83(c): the engine's `apply` query is gone): `base = X` right after the last
     `prefix` item of the sections of that name, where they have a prefix and no base line.
     (DOC, what is said of each head -- added, or already there -- and whether one was
     added.) None of it where no base is recorded (E: the environment resolved; CHK: the
-    file's existing sections, the plan's; CBDONE: those the completion gave a base)."""
+    file's existing sections, the plan's)."""
     if e is None or not e.recorded_base:
         return doc, [], False
     rec, said, added = e.recorded_base, [], False
-    for hd in _base_heads(chk, rec, cbdone):
+    for hd in _base_heads(chk, rec):
         has, prefix, value = _conda_section(doc, hd)
         if not (has and prefix):
             continue
@@ -618,15 +647,15 @@ def _base_source(mode_src: str, cbase_set: bool) -> tuple[str, str]:
     return src, suf
 
 
-def _base_heads(chk: list[tuple[str, str]], recorded: str, cbdone: set[str]) -> list[str]:
+def _base_heads(chk: list[tuple[str, str]], recorded: str) -> list[str]:
     """The [conda...] headers of the file's existing sections (CHK) whose rendering has
-    `base = RECORDED`, each once, but those the completion gave it already (CBDONE)."""
+    `base = RECORDED`, each once."""
     heads: list[str] = []
     for head, rendered in chk:
-        hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
+        hd = head.split("]", 1)[0] + "]"
         if not hd.startswith("[conda") or "base = " + recorded not in rendered.split("\n"):
             continue
-        if hd in heads or hd in cbdone:
+        if hd in heads:
             continue
         heads.append(hd)
     return heads

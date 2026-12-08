@@ -49,7 +49,7 @@ teardown() {
   # every placeholder substituted, but a glob section's {role}, the launch's (#456, #485)
   run grep -F '{' <(dot_view "$df") # T83: dot_view
   [ "$output" = "$(printf 'context = .asb/coord/{role}/context # how full its context is: S reads it, and watches .level\nasking = .asb/coord/{role}/asking # there once it asks the user in its pane: S reads it\n%.0s' 1 2 3)" ]
-  dot_view "$df" | grep -qx '# \[conda:implementer-1\].*' # no --env: the conda sections commented out
+  run ! grep -q 'conda:implementer-1' "$df" # no --env: no conda section (T83(b); it was commented out)
   dot_view "$df" | grep -qx '\.asb/impl/2/ = read-write.*'
   # purpose files, one per instance, named and handled
   # shellcheck disable=SC2016 # the backticks are the purpose file's markdown, not a command
@@ -229,7 +229,7 @@ teardown() {
   grep -qx "create -q -y --clone missing -p $PROJ/.asb/impl/1/.env" "$H/conda.log"
 }
 
-@test "the roles model without --env: setup asks for --init roles --env NAME; that run completes the file as a first --env writes it, and clones" {
+@test "the roles model without --env: setup asks for --init roles --env NAME; that run adds what a first --env writes, and clones" {
   mkdir -p "$H/conda/envs/x-dev/conda-meta"
   local df="$PROJ/.agent-sandbox"
   init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1 --no-env
@@ -239,13 +239,14 @@ teardown() {
   grep -qF 'asb --role setup --shutdown' "$PROJ/.asb/roles/setup.md"
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env x-dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: completed in .agent-sandbox, for --env x-dev"* ]]
+  [[ "$output" == *"--init: added to .agent-sandbox, for --env x-dev"* ]] # T83(b): added (it was completed)
   grep -qx "create -q -y --clone x-dev -p $PROJ/.asb/impl/1/.env" "$H/conda.log"
   cp "$df" "$H/rerun"
   rm -rf "$df" "$PROJ/.asb" "$H/conda.log"
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env x-dev
   [ "$status" -eq 0 ]
-  dot_equal "$df" "$H/rerun" # T83: the @owner lines aside
+  # the same sections and items (T83(b): the [conda:...] sections at the file's end)
+  diff <(dot_items "$df") <(dot_items "$H/rerun")
 }
 
 @test "the roles model: the Gate publishes and the Supervisor does not -- [ssh:gate] commented out with its --apply line, the Gate's network, no [ssh:supervisor] (#274)" {

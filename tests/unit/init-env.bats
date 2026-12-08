@@ -49,101 +49,15 @@ teardown() {
   [ "$(wc -l <"$H/conda.log")" -eq 2 ]
 }
 
-@test "--env on a file --init wrote without it: the environment's lines completed as a first --env writes them, nothing else changed" {
-  mkdir -p "$H/base/envs"
-  local df="$PROJ/.agent-sandbox" ep="$H/base/envs/dev"
-  init -- github --no-env
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"no --env: the environment's lines (the [conda] sections, the lines naming ENVPATH) are"* ]]
-  [[ "$output" == *"--init github --env NAME, run again, completes them with NAME's prefix"* ]]
-  # gh-setup, launched so, stops and asks for exactly that
-  # shellcheck disable=SC2016 # the backticks are the purpose file's markdown
-  grep -qF 'When the prefix above reads `ENVPATH`' "$PROJ/.asb/roles/gh-setup.md"
-  # shellcheck disable=SC2016 # likewise
-  grep -qF 'run on the host `asb --init github --env NAME` (NAME a' "$PROJ/.asb/roles/gh-setup.md"
-  no_record "$df" >"$H/noenv" # --no-env's record goes too (T77): the environment's lines alone below
-  init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: completed in .agent-sandbox, for --env dev ($ep), the environment's lines --init wrote commented out without an environment:"* ]]
-  [[ "$output" == *"    [connect:gh-*] $ep/ = copy-on-write"* && "$output" == *"    [conda:gh-*] prefix = $ep"* ]]
-  [[ "$output" == *"--trust            the review, then the approval"* ]] # the file changed: a new review
-  [[ "$output" != *"still commented out"* && "$output" != *"--apply"* && "$output" != *"no --env"* ]]
-  [[ "$output" == *"    [conda:gh-*] base = host"$'\n'* && "$output" != *"already in"* ]] # written with its prefix (T57)
-  # only the four environment lines changed, each from its commented-out form, and the
-  # base the environment was resolved under written beside its prefix (T57)
-  diff <(dot_view "$H/noenv") <(dot_view "$df") >"$H/diff" || true # T83: what the lines say, the layout aside
-  run ! grep -qx 'prefix = -' "$df"
-  [ "$(grep -c '^<' "$H/diff")" -eq 4 ]
-  [ "$(grep -c '^>' "$H/diff")" -eq 5 ]
-  [ "$(dot_view "$df" | grep -A1 "^prefix = $ep " | tail -1)" = "base = host" ]
-  [ "$(grep '^<' "$H/diff" | sed 's/^< //' | sed 's/  *#.*//' | paste -sd'|')" = '# ENVPATH/ = copy-on-write|# [conda:gh-*]|# prefix = ENVPATH|# ENVPATH/ = read-write' ]
-  # the same file a first --init with --env writes
-  cp "$df" "$H/rerun"
-  rm -rf "$df" "$PROJ/.asb"
-  init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
-  [ "$status" -eq 0 ]
-  dot_equal "$df" "$H/rerun" # T83: the @owner lines aside (the completed section has none)
-  # and again: nothing left to complete, nothing changed
-  cp "$df" "$H/first"
-  init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"completed in .agent-sandbox"* ]]
-  cmp "$df" "$H/first"
-  dot_equal "$df" "$H/rerun" # T83: as above
-}
-
-@test "--env completing a no-env file: a line changed by hand is left and said; the user's lines unchanged" {
-  mkdir -p "$H/base/envs"
-  local df="$PROJ/.agent-sandbox" ep="$H/base/envs/dev"
-  init -- github --no-env
-  [ "$status" -eq 0 ]
-  sed -i 's|^[[:space:]]*# ENVPATH/ = copy-on-write.*|/mine/env/ = copy-on-write|' "$df" # T83: items indented
-  printf '# mine\n[allow:gh-*]\nexample.org\n' >>"$df"
-  no_record "$df" >"$H/edited" # --no-env's record goes too (T77): the user's lines kept
-  init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: 1 environment line not completed: your .agent-sandbox does not have it as --init wrote it without an environment (changed or removed since), so it is left as you have it; model 'github''s line for --env dev:"$'\n'"    [connect:gh-*] $ep/ = copy-on-write"* ]]
-  [[ "$output" == *"the environment's line left above: yours to complete, by hand"* ]]
-  [[ "$output" != *"--apply"* ]] # said once, not again as a line the model gained
-  dot_view "$df" | grep -qx '/mine/env/ = copy-on-write'
-  run ! grep -q "^$ep/ = copy-on-write" "$df"
-  dot_view "$df" | grep -qx "prefix = $ep .*"                       # the others completed
-  diff <(dot_view "$H/edited") <(dot_view "$df") >"$H/diff" || true # T83: what the lines say, the layout aside
-  run ! grep -qx 'prefix = -' "$df"
-  [ "$(grep -c '^<' "$H/diff")" -eq 3 ] # [conda:gh-*], its prefix, gh-setup's prefix
-  [ "$(dot_view "$df" | tail -3)" = $'# mine\n[allow:gh-*]\nexample.org' ]
-}
-
-@test "--env completing a no-env file: a section whose header was changed by hand keeps every line, each said (github, roles)" {
-  mkdir -p "$H/base/envs" "$H/conda/envs/x-dev/conda-meta"
-  local df="$PROJ/.agent-sandbox"
-  init -- github --no-env
-  [ "$status" -eq 0 ]
-  sed -i 's|^[[:space:]]*# \[conda:gh-\*\]$|# [conda:gh-*]   # ours|' "$df" # T83: items indented
-  dot_view "$df" | grep -qx '# \[conda:gh-\*\]   # ours'
-  init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
-  [ "$status" -eq 0 ]
-  dot_view "$df" | grep -qx '# \[conda:gh-\*\]   # ours'
-  [[ "$output" == *"--init: 2 environment lines not completed"*$'\n'"    [conda:gh-*]"$'\n'"    [conda:gh-*] prefix = $H/base/envs/dev"$'\n'* ]]
-  [ "$(grep -c '^    \[conda:gh-\*\]$' <<<"$output")" -eq 1 ] # the header once
-  dot_view "$df" | grep -qx '# prefix = ENVPATH .*'           # its line stays with it
-  run ! grep -q "^prefix = " <(dot_view "$df")
-  dot_view "$df" | grep -q "^$H/base/envs/dev/ = copy-on-write" # the rest completed
-  rm -rf "$df" "$PROJ/.asb"
-  init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1 --no-env
-  [ "$status" -eq 0 ]
-  sed -i 's|^[[:space:]]*# \[conda:supervisor\]  *# main.*$|# [conda:supervisor]   # ours|' "$df" # T83: items indented
-  dot_view "$df" | grep -qx '# \[conda:supervisor\]   # ours'
-  init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env x-dev
-  [ "$status" -eq 0 ]
-  [ "$(grep -c '^    \[conda:supervisor\]$' <<<"$output")" -eq 2 ]  # the other copy completed, this one left
-  [[ "$output" == *$'\n'"    [conda:supervisor] write = 1"$'\n'* ]] # with its line
-  dot_view "$df" | grep -qx "prefix = $H/conda/envs/x-dev .*"
-  dot_view "$df" | grep -qx '# write = 1' # stays under its header, not under [connect:supervisor]
-  run ! grep -qx 'write = 1' "$df"
-}
-
-@test "--env completing a no-env roles file: every Implementer the file has, with its environment, whatever the count now" {
+@test "--env on a no-env roles file: every Implementer the file has gets its environment, whatever the count now, with the same sections and items as a first --init implementer=2 --env writes" {
+  # Renamed (T83(b), the user's exception to the rule on replacing a feature, 469): main's
+  # "--env completing a no-env roles file: every Implementer the file has, with its
+  # environment, whatever the count now". It no longer compares the file in its order
+  # (dot_equal): each item in its section (dot_items), and every line, comments and
+  # headers included, as a set (sorted). The order it no longer asserts belonged to the
+  # replaced Completion, which uncommented the lines in place, where the new feature adds
+  # the [conda:...] sections at the file's end (plan.new) and an environment's line at the
+  # end of its section (EnvLines).
   mkdir -p "$H/conda/envs/x-dev/conda-meta"
   local df="$PROJ/.agent-sandbox"
   init MAMBA_ROOT_PREFIX="$H/conda" -- roles implementer=2 --no-env
@@ -159,7 +73,8 @@ teardown() {
   rm -rf "$df" "$PROJ/.asb" "$H/conda.log"
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles implementer=2 --env x-dev
   [ "$status" -eq 0 ]
-  dot_equal "$df" "$H/rerun" # as a first --init implementer=2 --env writes it (T83: the @owner lines aside)
+  diff <(dot_items "$df") <(dot_items "$H/rerun")
+  diff <(dot_view "$df" | LC_ALL=C sort) <(dot_view "$H/rerun" | LC_ALL=C sort)
 }
 
 @test "--env completing a no-env roles file makes no instance the file lacks: a comment naming one, a removed one" {
@@ -204,11 +119,11 @@ teardown() {
   [ "$status" -eq 0 ]
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" != *"could not be completed"* && "$output" != *"not completed"* ]]
-  dot_view "$PROJ/.agent-sandbox" | grep -qx '# \[conda:planner-\*\].*' # not github's to complete
+  [[ "$output" != *"stale"* && "$output" != *"[conda:planner-*]"* ]]
+  run ! grep -q 'conda:planner' "$PROJ/.agent-sandbox" # not github's to add (T83(b): none written without --env)
 }
 
-@test "--env completing a no-env file writes through no link a role left in the project" {
+@test "--env on a no-env file writes through no link a role left in the project" {
   mkdir -p "$H/base/envs"
   local df="$PROJ/.agent-sandbox"
   init -- github --no-env
@@ -217,7 +132,7 @@ teardown() {
   ln -s "$H/target" "$df.init-new"
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"completed in .agent-sandbox"* ]]
+  [[ "$output" == *"added to .agent-sandbox, for --env dev"* ]] # T83(b): added (it was completed)
   [ "$(cat "$H/target")" = elsewhere ]
   dot_view "$df" | grep -qx "prefix = $H/base/envs/dev .*"
 }
@@ -234,7 +149,7 @@ teardown() {
   [[ "$output" == *"--apply '[connect:gh-*]' '$ep/ = copy-on-write'"* ]]
 }
 
-@test "--env completing a no-env file keeps its mode; a file that lacked a final newline gets one (T83: --init's layout)" {
+@test "--env on a no-env file keeps its mode; a file that lacked a final newline gets one (T83: --init's layout)" {
   mkdir -p "$H/base/envs"
   local df="$PROJ/.agent-sandbox"
   init -- github --no-env
@@ -243,7 +158,7 @@ teardown() {
   truncate -s -1 "$df" # no final newline
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"completed in .agent-sandbox"* ]]
+  [[ "$output" == *"added to .agent-sandbox, for --env dev"* ]] # T83(b): added (it was completed)
   [ "$(stat -c %a "$df")" = 600 ]
   [ -z "$(tail -c1 "$df")" ] # T83: --init's layout ends the file in a newline
   dot_view "$df" | grep -qx "prefix = $H/base/envs/dev .*"
@@ -291,18 +206,20 @@ teardown() {
   printf 'SECRET=1\n' >"$PROJ/.env"
   git -C "$PROJ" add .env
   git -C "$PROJ" commit -q -m env
-  # the file records .env, commented out: what main's --init writes too (the same bytes)
+  # T83(b): the file records no environment's line, not even commented out (it recorded
+  # .env so before)
   init -- roles --no-env
   [ "$status" -eq 0 ]
-  dot_view "$df" | grep -qx '# prefix = \.asb/impl/1/\.env'
+  run ! grep -q 'prefix = \.asb' "$df" # T83(b): no environment's line (--no-env's record aside)
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles --env x-dev
   [ "$status" -eq 2 ]
   [[ "$output" == *"--init: the project tracks .env, where --init makes implementer-1's environment"* ]]
-  # nothing is built at .env (the project's file is there), so --env-dir renames it
+  # nothing is built at .env (the project's file is there), so --env-dir renames it: the
+  # comment naming it (T83(b): the file's one record of the name), and the lines it adds
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles --env x-dev --env-dir _env
   [ "$status" -eq 0 ]
   [[ "$output" == *"--init: renamed in .agent-sandbox the environment's directory of implementer-1 to _env (--env-dir; none was built at the old name)"* ]]
-  [[ "$output" == *"completed in .agent-sandbox"* ]]
+  [[ "$output" == *"added to .agent-sandbox, for --env x-dev"* ]] # T83(b): added (it was completed)
   dot_view "$df" | grep -qx 'prefix = \.asb/impl/1/_env'
   run ! grep -qF 'impl/1/.env' "$df"
   dot_view "$df" | grep -q "^\.asb/impl/1/ = read-write .*# its clone's tree, with its _env\$" # its comment too
@@ -471,8 +388,8 @@ teardown() {
   git -C "$PROJ" commit -q -m env
   init -- roles --no-env
   [ "$status" -eq 0 ]
-  dot_view "$PROJ/.agent-sandbox" | grep -qx '# prefix = \.asb/impl/1/\.env'
-  [ "$(cat "$PROJ/.asb/impl/1/.env")" = SECRET=1 ] # the clone has the project's file
+  run ! grep -q 'prefix = \.asb' "$PROJ/.agent-sandbox" # T83(b): no environment's line (it was commented out)
+  [ "$(cat "$PROJ/.asb/impl/1/.env")" = SECRET=1 ]      # the clone has the project's file
   init -- roles
   [ "$status" -eq 0 ]
 }
@@ -494,27 +411,27 @@ teardown() {
   [[ "$output" == *"--init: --env-dir needs a directory name"* ]]
 }
 
-@test "--env on a no-env file without its --init mark: completed, its sections the model's by name; with CR LF lines: completed as its LF twin, CR LF throughout (#534)" {
+@test "--env on a no-env file without its --init mark: its environment's lines added, its sections the model's by name; with CR LF lines: as its LF twin, CR LF throughout (#534)" {
   mkdir -p "$H/base/envs"
   local df="$PROJ/.agent-sandbox"
   init -- github --no-env
   [ "$status" -eq 0 ]
   # T83: --init writes no mark; the sections are the model's by name (the record names
-  # it, or with none the file's own sections do), and are completed (main: not completed,
-  # named to complete by hand)
+  # it, or with none the file's own sections do), and get the environment's lines (T83(b):
+  # added; they were completed; main: not completed, named to complete by hand)
   run ! grep -q '^# ---- written by asb --init' "$df"
   rm "$PROJ/.asb/init.models"
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: completed in .agent-sandbox, for --env dev"* && "$output" != *"complete these by hand"* ]]
-  # the LF file, completed; then its CRLF twin: the same words, the same text, CR LF
+  [[ "$output" == *"--init: added to .agent-sandbox, for --env dev"* && "$output" != *"complete these by hand"* ]]
+  # the LF file, its lines added; then its CRLF twin: the same words, the same text, CR LF
   local lf
   rm -rf "$df" "$PROJ/.asb"
   init -- github --no-env
   [ "$status" -eq 0 ]
   init MAMBA_ROOT_PREFIX="$H/base" -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: completed in .agent-sandbox, for --env dev"* ]]
+  [[ "$output" == *"--init: added to .agent-sandbox, for --env dev"* ]]
   lf="$output"
   cp "$df" "$H/lf"
   rm -rf "$df" "$PROJ/.asb"
@@ -525,7 +442,7 @@ teardown() {
   [ "$status" -eq 0 ]
   [ "$output" = "$lf" ]
   [ "$(tr -d '\r' <"$df")" = "$(cat "$H/lf")" ]
-  run ! grep -q $'[^\r]$\\|^$' "$df" # every line, the completed ones included, ends in CR LF
+  run ! grep -q $'[^\r]$\\|^$' "$df" # every line, the added ones included, ends in CR LF
 }
 
 @test "--env on a file whose environment's lines name another environment: refused, nothing written" {
@@ -564,5 +481,5 @@ teardown() {
   init -- github --no-env
   [ "$status" -eq 0 ]
   [[ "$output" != *"the default"* ]]
-  dot_view "$df" | grep -qx '# \[conda:gh-\*\].*'
+  run ! grep -q 'conda:gh-' "$df" # T83(b): no environment's line (it was commented out)
 }

@@ -1,13 +1,13 @@
 """What a re-run reads from the file an earlier --init wrote.
 
 A numbered role given no count keeps the instances the file has of it, by their sections'
-names; one given N is set to 1..N, as a first --init writes it: the missing added, those above N removed
-(`drop`). A section the file has -- or has commented out, which is the user's to
-uncomment -- is never written again. Models compose in one file (#267): a model whose
-role patterns meet another's there is refused, and so is a scoped model's common block an
-older --init wrote unsuffixed. With an environment, a re-run completes the lines an
---init without one wrote commented out (`completion`), and nothing else that exists is
-touched."""
+names; one given N is set to 1..N, as a first --init writes it: the missing added, those
+above N removed (`Drop`). A section the file has is never written again (a commented-out
+one is none: T83(b)). Models compose in one file (#267): a model whose role patterns meet
+another's there is refused, and so is a scoped model's common block an older --init wrote
+unsuffixed. With an environment, a re-run adds the environment's lines the model's
+sections lack (`EnvLines`: an --init without one writes none of them), and nothing else
+that exists is touched."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class Existing:
     """What a re-run finds in the file an earlier --init wrote (read_file), and what it
     does with the numbered roles' instances there (instances); a first --init finds none."""
 
-    # the file (read_file): its headers, every one, commented out or not; the names of its
+    # the file (read_file): its headers (T83(b): a commented-out one is none); the names of its
     # active sections; the role suffixes it has, but `default` and `*`; its marks' models
     # (legacy, until A.4); whether this model ran here before (in_model)
     heads: list[str] = dataclasses.field(default_factory=list)
@@ -63,12 +63,12 @@ class Existing:
 
 
 def read_file(doc: Document) -> Existing:
-    """The file DOC as read (Run._read): its headers, every one, commented out or not (a
-    commented-out one as --init reads it, `# [NAME]`, until A.4); its active sections'
+    """The file DOC as read (Run._read): its headers -- a commented-out one is none, as to
+    a launch (T83(b), Q3: --init writes none, and reads none); its active sections'
     names; the role suffixes of its headers, an extended glob refused; and its marks'
     models (legacy). inmodel is in_model's."""
     ex = Existing()
-    heads = [x.name for x in legacy.numbered(doc) if x.kind is Kind.HEADER or x.shadowed]
+    heads = [x.name for x in legacy.numbered(doc) if x.kind is Kind.HEADER]
     ex.heads = ["[%s]" % n for n in heads]
     ex.names = {s.name for s in doc.sections if s.header is not None}
     sufs = []
@@ -249,208 +249,99 @@ def overlap(model: str, mpats: list[str], ex: Existing, record: Record) -> None:
                         model, pt, name, q, name))
 
 
-class Completion:
-    """The environment's lines an --init of the model wrote commented out without an
-    environment, and how this one renders them (_init_envpairs): per section the file
-    has, the [conda] sections' lines and those naming {envpath} or {env}."""
+class EnvLines:
+    """The environment's lines a section the file has already lacks (T83(b), T68's Q3 and
+    Q-e), added when the run has an environment and the model's sections hold none yet:
+    an --init without one writes none of them (no [conda] section, no line naming
+    {envpath}), so a later --init --env adds, to each of the model's sections the file
+    has, the lines of it that name the environment ({envpath}, {env}) and, in a [conda...]
+    section, all of them -- each one the section lacks, by key (a `KEY = VALUE` line) or
+    whole (a bare line), its commented-out copies not counted (Q-e: an old file's are
+    stale, named, writes.compose). The [conda...] sections the file lacks are new sections
+    (plan.new) as any other. Where a section of the model's already has a line of the
+    environment's naming its prefix (R1's F1 on T83(b), the user's ruling), the
+    environment is there: nothing is added, and the lines a section lacks are named with
+    --apply lines (report.missing), as before -- a line the user removed is not written
+    back. A section whose line keyed as the prefix's (`prefix = PATH`) names another
+    environment refuses the run (1), either way: --init never rewrites a prefix. Replaces
+    Completion, which uncommented the lines --init wrote commented out (the user's rule on
+    replacing a feature, 365)."""
 
     run: Run
-    # each by (SECTION, the line as written without an environment)
-    r1: dict[tuple[str, str], str]  # the line as this --init renders it
-    rs: dict[tuple[str, str], str]  # with the prefix's probe
-    base: dict[tuple[str, str], str]  # the base line written after it (T57)
-    do: set[tuple[str, str]]  # completed
-    did: list[str]
-    left: list[str]
-    skip: set[tuple[str, str]]
-    lines: list[str]  # the file's (plan()), each without the CR of a CRLF line end
-    held: list[bool]
-    text: str
-    shared: set[str]
-    cbdone: set[str]  # the sections given their base line here (write())
     env: Resolved | None
+    want: dict[str, list[tuple[str, str]]]  # a section's name: (the line rendered, with a probe for the prefix)
 
     def __init__(self, run: Run) -> None:
-        self.run = run
-        self.r1, self.rs, self.base = {}, {}, {}  # r1 in the order the pairs were found
-        self.do, self.did, self.left, self.skip = set(), [], [], set()
-        self.lines, self.held, self.text = [], [], ""
-        self.shared, self.cbdone = set(), set()
-        self.env = run.env  # the environment resolved (None: none, and no pairs)
-        if run.env is not None and run.env.given.shared:
-            self.shared = {x.removeprefix("#@shared ") for x in core.read_lines(run.tpl_path) if x.startswith("#@shared ")}
+        self.run, self.env, self.want = run, run.env, {}
 
     def pairs(self, hdr: str, body: str, inst: str, n: str, h: str) -> None:
+        """The environment's lines of the template's section HDR (BODY), as rendered for the
+        instance, kept for the file's section of that name (plan.walk: a section it has)."""
         r, e = self.run.render, self.env
         if e is None:
             return
-        # as written without an environment; and with a probe for where the prefix goes
-        none, probe = r.with_env(None, None), r.with_env(r.env, "@@ENVPATH@@")
+        probe = r.with_env(r.env, "@@ENVPATH@@")
         conda = hdr.startswith(("[conda]", "[conda:"))
-        ls = [hdr] + body.removesuffix("\n").split("\n")
-        sec = r.header(hdr, inst, n, h).split("]", 1)[0] + "]"
-        for idx, line in enumerate(ls):
-            if not line.strip(T.SPACE) or line.startswith("#@") or "{editable}" in line:
+        name = Line.read(r.header(hdr, inst, n, h)).name
+        for line in body.removesuffix("\n").split("\n"):
+            if not line.strip(T.SPACE) or line.startswith("#") or "{editable}" in line:
                 continue
             if not conda and "{envpath}" not in line and "{env}" not in line:
                 continue
-            if line in self.shared:
+            r1 = r.line2(hdr, line, inst, n, h)
+            if not Line.read(r1).norm:
                 continue
-            rs = ""
-            if idx == 0:
-                r0 = none.header(hdr, inst, n, h)
-                r1 = r.header(hdr, inst, n, h)
-            else:
-                r0 = none.line2(hdr, line, inst, n, h)
-                r1 = r.line2(hdr, line, inst, n, h)
-                if e.prefix and "{envpath}" in line:
-                    rs = probe.line2(hdr, line, inst, n, h)
-            if r0 == r1:
-                continue
-            k = (sec, r0)
-            if k in self.r1:
-                continue
-            self.r1[k], self.rs[k] = r1, rs
-            # the prefix line's base (T57), written after it where it is completed
-            if conda and e.recorded_base and re.match(r"^%s*prefix%s*=%s*\{envpath\}" % (T.S, T.S, T.S), line):
-                self.base[k] = "base = " + e.recorded_base
+            rs = probe.line2(hdr, line, inst, n, h) if e.prefix and "{envpath}" in line else ""
+            self.want.setdefault(name, []).append((r1, rs))
 
-    def mine(self) -> bool:
-        """Has the model run here (the record, a mark, or a file from before them: inmodel)?
-        Completion finds the lines to complete in the sections the model owns by name (T83:
-        --init writes no marks any more), commented out or not."""
-        return self.run.existing.inmodel
+    def edit(self, doc: Document) -> tuple[Document, list[tuple[str, str]]]:
+        """DOC with the lines its sections lack added, each after the last item of the last
+        section of its name, where no section of the model's holds the environment yet
+        (_holds); ([NAME], LINE) of each added. Refused (1) where a section has the prefix's
+        key with another environment's value."""
+        found = [(name, secs, lines) for name, lines in self.want.items()
+                 if (secs := [s for s in doc.sections if s.header is not None and s.name == name])]
+        for name, secs, lines in found:
+            self._refuse(name, secs, lines)
+        if any(self._holds(secs, lines) for _, secs, lines in found):
+            return doc, []
+        added: list[tuple[str, str]] = []
+        for name, secs, lines in found:
+            keys = {x.key: x for s in secs for x in s.items() if x.key}
+            norms = {x.norm for s in secs for x in s.items()}
+            target = secs[-1]
+            new = target
+            for r1, _ in lines:
+                y = Line.read(r1)
+                if (y.key and y.key in keys) or (not y.key and y.norm in norms):
+                    continue
+                new = new.adding(r1.strip(T.SPACE))
+                keys[y.key] = y
+                norms.add(y.norm)
+                added.append(("[%s]" % name, y.norm))
+            if new is not target:
+                doc = doc.replacing(target, new)
+        return doc, added
 
-    def _owns(self, head: str) -> bool:
-        """Is the section HEAD (`[NAME]`, as written) one the model owns by name (rerun.owns
-        with its role patterns)?"""
-        _, sep, g = re.sub(T.S, "", head[1:-1]).partition(":")
-        return bool(sep) and g not in ("*", "default") and owns(g, self.run.mpats)
+    def _refuse(self, name: str, secs: list[Section], lines: list[tuple[str, str]]) -> None:
+        """Refused (1) where SECS (the file's sections NAME) have the prefix's key -- a line
+        whose key names no environment, its value the prefix -- with another value."""
+        keys = {x.key: x for s in secs for x in s.items() if x.key}
+        for r1, rs in lines:
+            y, k1 = Line.read(r1), Line.read(rs).key if rs else ""
+            have = keys.get(y.key) if y.key else None
+            if have is not None and have.norm != y.norm and k1 and "@@ENVPATH@@" not in k1:
+                assert self.env is not None  # pairs() keeps none without one
+                raise Refused(1, "--init: .agent-sandbox's [%s] has '%s', another environment than --env %s (%s): --init never rewrites an environment's prefix -- change the environment's lines yourself, or run --init with that environment" % (
+                    name, have.norm, self.env.given.name, self.env.prefix))
 
-    @property
-    def _env(self) -> Resolved:
-        """The environment: the pairs, and all that follows from them, are found only with
-        one (pairs)."""
-        assert self.env is not None  # pairs() finds none without an environment
-        return self.env
-
-    def plan(self) -> None:
-        """Which pairs are completed; refused, before anything is written, where an active
-        line names another environment where this one goes: --init never rewrites a
-        prefix. A pair the file has neither as written then nor as rendered now was
-        changed by hand: left, and said."""
-        run = self.run
-        if not (self.r1 and self.mine()):
-            return
-        # the file as read (Run._read), renamed as the rename leaves it (T83: no re-read)
-        assert run.dftext is not None  # a mark of the model: there is a file
-        text = run.dirs.rename(run.dftext) if run.dirs.renamed else run.dftext
-        self.text = text
-        act: dict[str, list[str]]
-        has0: set[tuple[str, str]]
-        reg, sec, hold, act, has0 = False, "", False, {}, set()
-        for line in core.lines(text):
-            line = line.removesuffix("\r")  # a CRLF line, read as its LF twin (#534)
-            # a line as written, its edges' blanks aside: --init's layout indents a section's
-            # lines, the commented-out ones too (T83)
-            bare = line.strip(" \t")
-            mh = re.match(r"^(# )?(\[[^]]*\])", bare)
-            if mh and syntax.mark_model(bare) is None:
-                sec, hold = mh.group(2), False
-                reg = self._owns(sec)
-                if reg and mh.group(1) and (sec, bare) not in self.r1:
-                    hold = True
-            self.lines.append(line)
-            self.held.append(hold)
-            if not reg or hold or bare.startswith("# ---- "):
-                continue
-            if (sec, bare) in self.r1:
-                has0.add((sec, bare))
-            x = syntax.norm(bare)
-            if x:
-                act.setdefault(sec, []).append(x)
-        for k in self.r1:
-            sec, x = k[0], syntax.norm(self.r1[k])
-            if x and x in act.get(sec, []):
-                continue  # active as this --init renders it already
-            if k in has0:
-                self.do.add(k)
-                # a section with an active base line of its own takes none beside its prefix
-                if k in self.base and any(re.match(r"^base%s*=" % T.S, y) for y in act.get(sec, [])):
-                    del self.base[k]
-                continue
-            if self.rs[k]:
-                k1 = syntax.key(syntax.norm(self.rs[k]))
-                if k1 and "@@ENVPATH@@" not in k1:
-                    for kk in act.get(sec, []):
-                        if kk and syntax.key(kk) == k1:
-                            raise Refused(1, "--init: .agent-sandbox's %s has '%s', another environment than --env %s (%s): --init never rewrites an environment's prefix -- change the environment's lines yourself, or run --init with that environment" % (
-                                sec, kk, self._env.given.name, self._env.prefix))
-            if not has0:
-                continue  # written with an environment: report.missing says it
-            self.left.append(sec if x == sec else sec + " " + x)
-            self.skip.add((sec, x))
-            if k in self.base:
-                self.skip.add((sec, self.base[k]))
-
-    def completed(self) -> list[str]:
-        """The completed lines (for the paths they declare)."""
-        return [self.r1[k] + "\n" for k in self.do]
-
-    def apply(self) -> str:
-        """The text as read (and renamed), with the pairs completed: a transform of the
-        text before the one parse (T83, P1's ruling 466), which writes nothing; said by
-        say_completed. Only where some pair is completed (do)."""
-        out: list[str]
-        out, reg, sec = [], False, ""
-        nl = self.text == "" or self.text.endswith("\n")
-        end = core.line_end(self.text)  # the file's kind of line end, every line's (#534)
-        for li, line in enumerate(self.lines):
-            bare = line.strip(" \t")
-            mh = re.match(r"^(# )?(\[[^]]*\])", bare)
-            if mh and syntax.mark_model(bare) is None:
-                sec = mh.group(2)
-                reg = self._owns(sec)
-            if reg and not self.held[li] and (sec, bare) in self.do:
-                k = (sec, bare)
-                x, line = self.base.get(k, ""), self.r1[k]
-                if x:
-                    self.did += [sec + " " + syntax.norm(line), sec + " " + x]
-                    line += "\n" + x
-                    self.cbdone.add(sec)
-                else:
-                    y = syntax.norm(line)
-                    self.did.append(sec if y == sec else sec + " " + (y or line))
-            out.append(line.replace("\n", end) + (end if li + 1 < len(self.lines) or nl else ""))
-        return "".join(out)
-
-    def say_completed(self) -> None:
-        """The completed lines, said."""
-        n = len(self.did)
-        core.msg("--init: completed in .agent-sandbox, for --env %s%s, the environment's line%s --init wrote commented out without an environment:" % (
-            self._env.given.name, " (%s)" % self._env.prefix if self._env.prefix else "", "" if n == 1 else "s"))
-        core.say("".join("    %s\n" % x for x in self.did))
-
-    def report(self) -> None:
-        """The lines left as the user has them, or, in a file with no mark of the model,
-        the lines to complete by hand."""
-        run = self.run
-        if self.r1 and self.mine():
-            n = len(self.left)
-            if n:
-                one = n == 1
-                core.msg("--init: %d environment line%s not completed: your .agent-sandbox does not have %s as --init wrote %s without an environment (changed or removed since), so %s left as you have %s; model '%s''s line%s for --env %s:" % (
-                    n, "" if one else "s", "it" if one else "them", "it" if one else "them", "it is" if one else "they are",
-                    "it" if one else "them", run.model, "" if one else "s", self._env.given.name))
-                core.say("".join("    %s\n" % x for x in self.left))
-        elif self.r1:
-            lns = core.lines(run.dftext or "")  # the file as read (T83: no re-read)
-            hits = ["line %d:%s" % (no, x.replace("\r", "")) for no, x in enumerate(lns, 1) if re.search(r"^[ \t]*# \[conda|ENVPATH", x)]
-            if hits:
-                self.left = hits
-                core.msg("--init: the environment's lines in .agent-sandbox could not be completed for --env %s: it has no '# ---- written by asb --init %s ----' line to find model '%s''s sections by; complete these by hand:" % (
-                    self._env.given.name, T.basename(run.model), run.model))
-                core.say("".join("    %s\n" % x for x in hits))
+    @staticmethod
+    def _holds(secs: list[Section], lines: list[tuple[str, str]]) -> bool:
+        """Do SECS hold the environment already: an item that is one of its lines naming its
+        prefix ({envpath}), whole? (By key it adds nothing: a prefix's key with another value
+        is refused first, _refuse.) A commented-out copy is none (Q-e)."""
+        norms = {x.norm for s in secs for x in s.items()}
+        return any(rs and Line.read(r1).norm in norms for r1, rs in lines)
 
 
 class Drop:
@@ -468,6 +359,8 @@ class Drop:
         self.heads, self.leads, self.bodies = [], [], []
 
     def add(self, rendered: str, lead: str) -> None:
+        if not rendered:
+            return  # a section rendered as none (a [conda] one with no environment, T83(b))
         r = rendered[len(lead):] if rendered.startswith(lead) else rendered
         first, sep, rest = r.partition("\n")
         self.heads.append(syntax.header(first))
@@ -485,14 +378,14 @@ class Drop:
         user's lines in it included. Its lead goes with it when it is the template's (as
         rendered), else it stays, above the next section; so do the comment lines that end
         it which the template does not render (T68's F2: a comment of the user's after it).
-        A commented-out one (`# [NAME]`, written without an environment; read so until Q3
-        removes them) goes with the lines after it that are its own as rendered, and the
-        items under it. (DOC, the headers removed, in the file's order; per removed
+        A commented-out one (`# [NAME]`, an older --init's without an environment) is no
+        section (T83(b), Q3): its lines are comments, left as they are. (DOC, the headers
+        removed, in the file's order; per removed
         section, the lines of it the model does not render, the user's, which went with it:
         said by the run.)"""
         if not self.heads:
             return doc, [], []
-        order = [x for x in legacy.numbered(doc) if (x.kind is Kind.HEADER or x.shadowed) and "[%s]" % x.name in self.heads]
+        order = [x for x in legacy.numbered(doc) if x.kind is Kind.HEADER and "[%s]" % x.name in self.heads]
         yours: list[tuple[str, list[str]]] = []
         # the base --init records beside the environment's prefix (T57): its own line,
         # though the template renders none
@@ -528,20 +421,4 @@ class Drop:
         if held:
             last = out[-1]
             out[-1] = dataclasses.replace(last, body=last.body + ((GAP,) if last.body else ()) + held)
-        result = []
-        for s in out:
-            drop: list[Line] = []
-            for part in (s.lead, s.body):
-                at = None  # the commented-out header being removed, and its own lines
-                for x in part:
-                    if isinstance(x, Line) and x.shadowed and "[%s]" % x.name in self.heads:
-                        at = {y.strip(T.SPACE) for y in self.bodies[self.heads.index("[%s]" % x.name)].split("\n")}
-                        drop.append(x)
-                    elif at is not None and isinstance(x, Line) and not x.shadowed and (x.kind is Kind.ITEM or x.edged in at):
-                        drop.append(x)
-                        if x.kind is Kind.ITEM:
-                            yours.append(("[%s]" % next(y.name for y in reversed(drop) if y.shadowed), [x.edged]))
-                    else:
-                        at = None
-            result.append(s.without_lines(drop) if drop else s)
-        return Document(result, doc.crlf), ["[%s]" % x.name for x in order], yours
+        return Document(out, doc.crlf), ["[%s]" % x.name for x in order], yours

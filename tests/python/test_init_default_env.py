@@ -84,8 +84,9 @@ def test_no_env_is_todays_first_run(hs):
     assert st == 0, said
     text = hs.p(".agent-sandbox").read_text()
     assert "the default" not in said and _prefix(hs) is None
-    assert "# [conda:planner-*]" in text and "\n[conda:" not in text
-    assert "  - no --env: the environment's lines (the [conda] sections, the lines naming ENVPATH) are\n" in said
+    # T83(b): none of the environment's lines (no longer written commented out)
+    assert "[conda:" not in text and "ENVPATH" not in text
+    assert "  - no --env: the file has none of the environment's lines (the [conda] sections, the lines\n" in said
 
 
 # --no-env with --env, --shared-env or --conda-base: the engine's refusal (cli), tests/unit/init-env.bats
@@ -277,9 +278,15 @@ def test_an_environment_given_after_no_env_removes_the_record_and_writes_as_a_fi
     assert "--init: removed from .agent-sandbox the record that this project has no environment" in said
     _fresh(hs)
     st, _ = hs.init("%s --env dev" % model, env)
-    # T83: the same in what it says; the completed sections carry no @owner line (the run
-    # uncomments them, it adds none of them), and the first run's do
-    assert st == 0 and dot_equal(hs.p(".agent-sandbox").read_text(), completed.decode())
+    # T83(b): the same sections and items as a first --env writes (the [conda] sections the
+    # file lacked added at its end, the lines a section lacked at its end; before, the
+    # commented-out ones completed in place made the same file)
+    assert st == 0 and _by_section(hs.p(".agent-sandbox").read_text()) == _by_section(completed.decode())
+
+
+def _by_section(text):
+    from agent_sandbox.core.document import Document as D
+    return {s.name: sorted(x.norm for x in s.items()) for s in D.parse(text).sections}
 
 
 def test_another_models_environment_after_no_env_removes_the_record_too(hs):

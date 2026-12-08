@@ -409,12 +409,14 @@ hinit() {
   [[ "$output" != *"two conda bases"* ]]
   same first
   # github's roles, every one under the user's [conda:gh-*]: host, all of them, used over
-  # the file's sandbox (the section is the user's, so its prefix line is an --apply said)
+  # the file's sandbox (T83(b): the section is the model's by its name, and no section of
+  # the model's holds the environment yet, so its prefix line is added to it, said; it was
+  # an --apply line -- in a file that holds it, it still is: R1's F1)
   rm -rf "$df" "$PROJ/.asb"
   printf '[conda]\nbase = sandbox\n[conda:gh-*]\nbase = host\n' >"$df"
   hinit -- github --env dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"created empty at $HP)"* && "$output" == *"--apply '[conda:gh-*]' 'prefix = $HP'"* ]]
+  [[ "$output" == *"created empty at $HP)"* && "$output" == *"    [conda:gh-*] prefix = $HP"$'\n'* ]]
   # a role-scoped base for some of github's, in a file an --init of it wrote: refused
   rm -rf "$df" "$PROJ/.asb"
   hinit AGENT_SANDBOX_CONDA_BASE=sandbox -- github --env dev
@@ -626,31 +628,6 @@ bases() {
   cmp "$df" "$H/new"
 }
 
-@test "--conda-base completing a no-env file: the base written with each prefix completed; none beside a prefix changed by hand, and not said as a line the section lacks; none where the section has one (T57)" {
-  two_bases
-  local df="$PROJ/.agent-sandbox"
-  mkdir -p "$HP/conda-meta"
-  init -- github --no-env
-  [ "$status" -eq 0 ]
-  # the user's prefix, by hand, commented out still
-  sed -i 's|^[[:space:]]*# prefix = ENVPATH|# prefix = /mine|' "$df" # T83: items indented
-  hinit -- github --conda-base host --env dev
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"environment line not completed"*"    [conda:gh-*] prefix = $HP"* ]]
-  [[ "$output" != *"--apply"* && "$output" != *"added to [conda"* && "$output" != *"already in"* ]]
-  run ! grep -q '^base' <(dot_view "$df") # T83: items indented
-  # the user's own active section, with a base line of its own and the prefix as written
-  rm -rf "$df" "$PROJ/.asb"
-  init -- github --no-env
-  [ "$status" -eq 0 ]
-  sed -i 's|^[[:space:]]*# \[conda:gh-\*\]$|[conda:gh-*]\nbase = host|' "$df" # T83: items indented
-  hinit -- github --conda-base host --env dev
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"    [conda:gh-*] prefix = $HP"* && "$output" != *"[conda:gh-*] base = host"* ]]
-  [ "$(dot_view "$df" | grep -c '^base')" -eq 1 ]
-  [ "$(bases "$HP" host)" = "1 1 1" ] # the user's line, before the prefix
-}
-
 @test "--conda-base and the variable naming two bases, either against a base line for the model's roles, or against the environment's place: refused, exit 2, nothing written (T57)" {
   two_bases
   # shellcheck disable=SC2088 # the ~ the engine writes for $HOME
@@ -859,20 +836,20 @@ to run `asb --init roles` again on the host, with no flags' "$PROJ/.asb/roles/se
   [ "$(cat "$H/conda.log")" = "create -q -y -r $ROOT --clone $RP -p $PROJ/.asb/impl/1/.env" ]
 }
 
-@test "--shared-env on a file --init wrote without an environment: the shared lines completed, the own ones left commented out" {
+@test "--shared-env on a file --init wrote without an environment: the shared lines added, the own ones not written (T83(b): they were completed, and left commented out)" {
   shared_env torch-dev
   local df="$PROJ/.agent-sandbox" ep="$H/conda/envs/torch-dev"
   init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1 --no-env
   [ "$status" -eq 0 ]
   init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --shared-env torch-dev
   [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: completed in .agent-sandbox, for --env torch-dev ($ep)"* ]]
+  [[ "$output" == *"--init: added to .agent-sandbox, for --env torch-dev ($ep)"* ]]
   [ "$(dot_view "$df" | grep -c "^prefix = $ep ")" -eq 5 ] # every role of the shared template activates it
-  dot_view "$df" | grep -qx '# \[conda:implementer-1\].*'  # the own environment's clone: not this one
-  dot_view "$df" | grep -qx '# write = 1'                  # nor the Supervisor's write into it
+  [ "$(grep -c 'conda:implementer-1' "$df")" -eq 0 ]       # the own environment's clone: not this one
+  [ "$(dot_view "$df" | grep -cx 'write = 1')" -eq 0 ]     # nor the Supervisor's write into it
   [ ! -e "$H/conda.log" ]                                  # nothing cloned
-  # the shared template's own lines were never written: said as lines the model has
-  [[ "$output" == *"--apply '[connect:implementer-1]' '$ep/ = copy-on-write'"* ]]
+  # the shared template's lines a section lacks: added to it (T83(b); an --apply line before)
+  has_item 'connect:implementer-1' "$ep/ = copy-on-write" "$df"
   # the setup role the no-env --init wrote: said, and left
   [[ "$output" == *"--init: .agent-sandbox has the setup role setup: a shared environment, built by the project that owns it, needs no setup role here. --init leaves it; to remove it, delete its sections from .agent-sandbox ([sandbox:setup] [connect:setup] "*"[net:setup] "*"[briefing:setup] [agent:setup]) and its purpose file .asb/roles/setup.md, then agent-sandbox --trust; agent-sandbox --role setup --delete claude removes its stores, if it was ever launched"* ]]
   [[ "$output" == *"  - the left-over setup role setup above: yours to remove"* ]]

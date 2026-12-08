@@ -1,7 +1,7 @@
 """The legacy layer (T68's L1, T81): --init's readings of the file that its marks, the `#
 ---- written by` / `added by asb --init MODEL ----` lines, and files from before them call
-for. Each piece says when it goes. Completion and Drop (rerun) keep their own reading of the
-marks, A.4's to remove with them.
+for. Each piece says when it goes. Since T83, Completion is gone and Drop removes by name;
+what reads the marks is here.
 
 A model's sections are attributed by name (envs._owned, rerun.owns); which models --init
 has run in the project is the record's (.asb/init.models, init/record.py), filled here from
@@ -24,7 +24,7 @@ def numbered(doc: Document) -> Iterator[Line]:
     its section, read first). Not by the lines' numbers: an edited document (writes.compose)
     holds lines an edit made, whose numbers are their own text's (T83). For the readers
     that read the file's lines as they stand, an old --init's blocks (rerun.old_blocks,
-    T68's L3), the marks and the commented-out headers. Goes with them."""
+    T68's L3), the marks, and the stale environment lines. Goes with them."""
     for s in doc.sections:
         yield from s.lead
         if s.header is not None:
@@ -96,3 +96,19 @@ def from_before_marks(tpl: Template, sufs: list[str], marks: list[str], has: Cal
     return not marks and bool(sufs) and any(
         rn and rn != "default" and rk != "multi" and has(header(head, rn))
         for head in tpl.heads for rn, rk in [syntax.role_of(head)])
+
+
+def stale_env_lines(doc: Document) -> list[tuple[int, str]]:
+    """(NUMBER, TEXT) of each comment line of DOC, as read, that an older --init wrote for
+    an environment it did not have: a commented-out [conda...] header, or a line naming
+    ENVPATH (T68's L2, Q-b). T83(b): --init writes none, and reads none as a section; with
+    an environment, the run names them, stale, and writes nothing on their account. Goes
+    when no project can still have a file an --init before T83(b) wrote without an
+    environment (the user's choice)."""
+    out = []
+    for x in numbered(doc):
+        t = x.edged
+        h = Line.read(t.lstrip("#"))  # the comment's text, read as a line: a header, uncommented
+        if x.kind is Kind.COMMENT and x.number and ((h.kind is Kind.HEADER and h.name.partition(":")[0] == "conda") or "ENVPATH" in t):
+            out.append((x.number, t))
+    return out

@@ -21,11 +21,11 @@ def _lacks(doc: Document, head: str, rendered: str) -> list[str]:
     or a bare line it lacks verbatim, each read as the parser reads it (Line.key, norm); a
     line it has commented out is the user's choice (T68's Q-e: present, until #529), and a
     key's value is never compared (_init_missing). The section is HEAD's lines up to the
-    next header, a commented-out one too (`# [NAME]`, read so until A.4)."""
+    next header (T83(b): a commented-out one is none)."""
     want = Line.read(head).name
     have, keys, cur = set(), set(), None
     for x in legacy.numbered(doc):
-        if x.kind is Kind.HEADER or x.shadowed:
+        if x.kind is Kind.HEADER:
             cur = x.name
             continue
         if cur != want:
@@ -56,8 +56,8 @@ def missing(run: Run, doc: Document) -> int:
         return 0
     groups: dict[str, dict[str, None]] = {}  # each header's lines, in the order first found
     for head, rendered in run.plan.chk:
-        hd = (head.split("]", 1)[0] + "]").removeprefix("# ")
-        if miss := [x for x in _lacks(doc, hd, rendered) if (hd, x) not in run.completion.skip]:
+        hd = head.split("]", 1)[0] + "]"
+        if miss := _lacks(doc, hd, rendered):
             groups.setdefault(hd, {}).update(dict.fromkeys(miss))
     n = sum(map(len, groups.values()))
     applies = "".join("    %s --apply %s\n" % (run.invoked, " ".join(map(T.quote, [hd, *ls]))) for hd, ls in groups.items())
@@ -86,11 +86,9 @@ def next_steps(run: Run, nmiss: int, left: Left) -> None:
         out.append("    --env was given and nothing names a conda base; for another, or none, give the first\n")
         out.append("    --init --env NAME or --no-env (a re-run keeps what .agent-sandbox has)\n")
     if e is None:
-        out.append("  - no --env: the environment's lines (the [conda] sections, the lines naming ENVPATH) are\n")
-        out.append("    commented out; %s --init %s --env NAME, run again, completes them with NAME's prefix\n" % (inv, model))
+        out.append("  - no --env: the file has none of the environment's lines (the [conda] sections, the lines\n")
+        out.append("    naming its prefix); %s --init %s --env NAME, run again, adds them with NAME's prefix\n" % (inv, model))
         out.append("    and changes nothing else\n")
-    elif run.completion.left:
-        out.append("  - the environment's line%s left above: yours to complete, by hand\n" % ("" if len(run.completion.left) == 1 else "s"))
     if left.setup_left:
         out.append("  - the left-over setup role %s above: yours to remove\n" % left.setup_left)
     gh = any(x.key == "gh" and x.value in ("read-only", "read-write") for _, x in left.doc.items())

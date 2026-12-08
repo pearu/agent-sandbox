@@ -95,8 +95,13 @@ def test_lacks_reads_the_keys_as_the_parser_does():
     doc = _doc("[x:a]\nmo de = proxy\n# retrieve-only = off\n")
     # `mo de` is the key mode; a commented-out line counts as present (Q-e); the bare line lacks
     assert report._lacks(doc, "[x:a]", rendered) == ["Bash(git fetch:*)"]
-    # a section commented out whole, its header too (read so until A.4)
-    assert report._lacks(_doc("# [x:a]\n# mode = strict\n[y]\n"), "[x:a]", rendered) == ["retrieve-only = on", "Bash(git fetch:*)"]
+    # (a section commented out whole was read as one, its header too, until T83(b): retired)
+
+
+def test_lacks_reads_a_commented_out_section_as_none():
+    # T83(b) (Q3): a commented-out header is no section; its lines are comments of none
+    rendered = "[x:a]\nmode = strict\nretrieve-only = on\n"
+    assert report._lacks(_doc("# [x:a]\n# mode = strict\n[y]\n"), "[x:a]", rendered) == ["mode = strict", "retrieve-only = on"]
 
 
 @pytest.mark.parametrize("line, said", [("g h = read-only", True), ("gh = read-write  # c", True), ("gh = read-onlyx", False), ("# gh = read-only", False)])
@@ -137,25 +142,6 @@ def test_the_report_reads_the_file_after_the_base_lines_applied(tmp_path, capfd)
     assert st == 0, out
     assert "base = host" in hs.p(".agent-sandbox").read_text()
     assert "that your .agent-sandbox lacks" not in out
-
-
-def test_base_reads_the_section_the_completion_wrote(tmp_path, capfd):
-    # a commented-out section with an active base line of its own: the completion makes it
-    # a section with a prefix, and _base, reading the file as written, finds its base there
-    # (read as before the writes, the section was none: nothing said)
-    hs = Harness(tmp_path, capfd)
-    env = _conda(hs)
-    assert hs.init("roles --no-env")[0] == 0
-    df = hs.p(".agent-sandbox")
-    text = df.read_text()
-    # T83: the file in --init's layout, its commented-out lines indented as its items
-    at = text.index("\t# [conda:planner-*]\n\t# prefix = ENVPATH")
-    end = text.index("\n", text.index("\n", at) + 1) + 1
-    df.write_text(text[:end] + "\tbase = host\n" + text[end:])
-    st, out = hs.init("roles --env dev --conda-base host", env)
-    hs.stop()
-    assert st == 0, out
-    assert "already in [conda:planner-*]: base = host" in out
 
 
 def test_the_report_reads_the_edited_document_in_its_own_order(tmp_path, capfd):

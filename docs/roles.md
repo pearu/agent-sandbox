@@ -657,13 +657,18 @@ with it does. On a file that already names an environment, `--no-env` is refused
 nothing written), as `--env` with another environment is: `--init` never rewrites an
 environment's lines.
 
-With `--no-env` (or a model the default does not apply to), the `[conda]` sections are
-written commented out; `asb --init roles --env x-dev` run on that file later completes
-them, the lines naming
-the environment included, exactly as a first `--init` with it writes them, and changes
-nothing else: a line you changed is left and said; an active `prefix = ...` line naming
-another environment refuses the `--init`, while a path line (`PREFIX/ = ...`) naming one
-is left and said (`--init` never rewrites a prefix). It approves nothing --
+With `--no-env` (or a model the default does not apply to), none of the environment's
+lines are written: no `[conda]` section, no line naming the environment.
+`asb --init roles --env x-dev` run on that file later adds them: the `[conda...]`
+sections the file lacks, at its end, and to each of the model's sections the file has,
+the environment's lines it lacks, said, and nothing else changes. It adds them only
+where the model's sections hold no environment yet: in a file that has one, a line a
+section lacks is named with an `--apply` line, and nothing is written, so a line you
+removed stays removed. A key you gave another
+value is yours and is kept; an active `prefix = ...` line naming another environment
+refuses the `--init` (`--init` never rewrites a prefix). A file an older `--init` wrote
+without an environment has those lines commented out: they hold none back, and the run
+names them by line, stale, for you to remove. It approves nothing --
 `asb --trust` does, after you have read the file and the purpose files.
 
 Run again without `--env` or `--shared-env` (to add an instance, say), `--init` takes
@@ -686,7 +691,7 @@ different prefixes, lines of both kinds, or nothing that tells the kind refuse t
 (exit 2, nothing written), naming the lines: run it with `--env NAME` or
 `--shared-env NAME`. So does a prefix spelled with `~`, which `--init` never writes:
 spell it as the absolute path. A file with no environment's line re-runs as it was
-written, the `[conda]` sections commented out.
+written, without one.
 
 What `--init` makes under `.asb/` stays as it made it. A path it writes, or writes under
 -- `.asb/` itself, a directory the file names, a purpose file, an Implementer's clone
@@ -731,12 +736,12 @@ model's `[conda...]` sections that has one (`[conda:planner-*]`, `[conda:gh-*]`,
 and it says where the base came from (the flag, the variable, the file's `[conda]
 base`, install.sh's answer or the default). It does so whenever it resolves a bare
 name, and whenever it is given a base, by `--conda-base` or `AGENT_SANDBOX_CONDA_BASE`,
-for an environment given or the file's. A first `--init`, or one completing the
-environment's lines an `--init` wrote commented out, writes the line with the prefix,
+for an environment given or the file's. A first `--init`, or one adding the
+environment's lines a file written without them lacks, writes the line with the prefix,
 for the `asb --trust` it names after. In a file whose environment's lines are there
-already, the line is added through `--apply`'s code, each one said `added to` or
-`already in`, then `--trust`'s review of the file, in the same run: a no leaves the
-lines in the file, unapproved, as `--apply` does. So a project written before the base
+already, the line is added beside the prefix, each one said `added to` or `already in`,
+then `--trust`'s review of the file, in the same run: a no leaves the lines in the file,
+unapproved, as `--apply` does. So a project written before the base
 was recorded, or under the other base than its launches take, is mended with `asb
 --init MODEL --conda-base X`, the environment taken from the file. A re-run naming no
 base writes nothing about it.
@@ -981,7 +986,7 @@ in `--init`'s layout: a section's lines indented by a tab, a blank line between
 sections, and first in each section it adds an `@owner = roles` line, which says for
 the review where the section came from and which `asb --trust` removes at the
 approval. Without an environment the `[conda]` sections and the lines naming the
-environment are written commented out; with `--env x-dev` they name its prefix. A Planner's material is a
+environment are not written; with `--env x-dev` they are, naming its prefix. A Planner's material is a
 read-only line you add in its own section -- `~/refs/parsing/ = read-only` under
 `[connect:planner-1]` -- so no other instance loads it. **Enforced, for a network line**
 (`retrieve-only`, `[deny]`, `git = refuse`) **means under `mode = strict`**, which this
@@ -1009,8 +1014,6 @@ lines bind only the tools that use the proxy.
 [sandbox:planner-*]
 	@owner = roles
 	preset = inherit
-	# [conda:planner-*]
-	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
 
 [connect:planner-*]
 	@owner = roles
@@ -1034,8 +1037,6 @@ lines bind only the tools that use the proxy.
 [sandbox:implementer-*]
 	@owner = roles
 	preset = inherit
-	# [conda:implementer-*]
-	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
 
 [connect:implementer-*]
 	@owner = roles
@@ -1059,8 +1060,6 @@ lines bind only the tools that use the proxy.
 [sandbox:reviewer-*]
 	@owner = roles
 	preset = inherit
-	# [conda:reviewer-*]
-	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
 
 [connect:reviewer-*]
 	@owner = roles
@@ -1084,8 +1083,6 @@ lines bind only the tools that use the proxy.
 [sandbox:supervisor]
 	@owner = roles
 	preset = inherit
-	# [conda:supervisor]
-	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
 
 [connect:supervisor]
 	@owner = roles
@@ -1106,8 +1103,6 @@ lines bind only the tools that use the proxy.
 [sandbox:gate]
 	@owner = roles
 	preset = inherit
-	# [conda:gate]
-	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
 
 [connect:gate]
 	@owner = roles
@@ -1121,8 +1116,6 @@ lines bind only the tools that use the proxy.
 [sandbox:setup]
 	@owner = roles
 	preset = inherit
-	# [conda:setup]
-	# prefix = ENVPATH                # the development environment, ENV: main's build, the user's to activate on the host
 
 [connect:setup]
 	@owner = roles
@@ -1176,8 +1169,6 @@ lines bind only the tools that use the proxy.
 	.asb/impl/1/ = read-write       # its clone's tree, with its .env
 	.asb/git/1/ = read-write        # its clone's history
 	./.git/ = read-only               # the clone reads main's objects through it
-	# [conda:implementer-1]           # activation only; the clone is writable as its tree is
-	# prefix = .asb/impl/1/.env
 
 [serve:implementer-1]           # no terminal: asb --role implementer-1 --serve
 	@owner = roles
@@ -1191,8 +1182,6 @@ lines bind only the tools that use the proxy.
 	.asb/impl/2/ = read-write       # its clone's tree, with its .env
 	.asb/git/2/ = read-write        # its clone's history
 	./.git/ = read-only               # the clone reads main's objects through it
-	# [conda:implementer-2]           # activation only; the clone is writable as its tree is
-	# prefix = .asb/impl/2/.env
 
 [serve:implementer-2]           # no terminal: asb --role implementer-2 --serve
 	@owner = roles
@@ -1245,8 +1234,6 @@ lines bind only the tools that use the proxy.
 	.asb/git/ = read-only
 	.asb/coord/supervisor/ = read-write   # its messages.md, in a directory: Write and Edit rename a temp file over it
 	.asb/coord/to/ = read-write       # the inboxes, one per role: only the Supervisor writes them
-	# [conda:supervisor]                # main's build lands in ENV, which lives in the conda tree
-	# write = 1
 
 [permissions:supervisor]          # the commands its purpose file names for a merge and a build
 	@owner = roles
@@ -1325,7 +1312,6 @@ lines bind only the tools that use the proxy.
 	@owner = roles
 	project = read-write              # the build lands in the tree, as when you build it yourself
 	./.git/ = read-only               # a build reads its version from the history; it commits nothing
-	# ENVPATH/ = read-write           # the environment it creates and installs into
 	gh = own                          # no login: it publishes nothing
 
 [net:setup]

@@ -9,8 +9,8 @@ still hold, each tested on its own:
     user's) stay, above the next section (main's Drop told them from its own; restored);
   - a kept instance's sections, the user's lines in them, stay whole; a section of
     another name, and an unsuffixed one, stay;
-  - the removed paths are recorded (rmleft); a commented-out section goes with its own
-    lines;
+  - the removed paths are recorded (rmleft); a commented-out section is none (T83(b)),
+    its lines left;
   - the run names, per removed section, the lines the model did not render there (the
     user's), which went with it.
 In-process (init_harness) and on Drop itself."""
@@ -83,11 +83,13 @@ def test_a_section_named_as_a_removed_instances_goes_wherever_it_stands_its_user
     assert yours == [("[connect:x-2]", [".asb/mine/ = read-only  # mine"])]
 
 
-def test_a_commented_out_section_goes_with_its_own_lines_and_the_items_under_it():
-    d, _ = _drop("# [conda:x-2]\n# prefix = ENVPATH", "")
-    doc, gone, yours = d.remove(Document.parse("[connect:x-1]\na = 1\n\t# [conda:x-2]\n\t# prefix = ENVPATH\n\tprefix = /mine\n# yours\n"))
-    assert doc.text() == Document.parse("[connect:x-1]\na = 1\n# yours\n").text() and gone == ["[conda:x-2]"]
-    assert yours == [("[conda:x-2]", ["prefix = /mine"])]
+def test_a_commented_out_section_is_none_and_its_lines_stay():
+    # T83(b) (Q3): no section; a lowered count leaves an older --init's commented-out copy
+    # as the comments it is (it went with its own lines while --init read it as a section)
+    d, _ = _drop("[conda:x-2]\nprefix = /env", "")
+    text = "[connect:x-1]\na = 1\n\t# [conda:x-2]\n\t# prefix = ENVPATH\n"
+    doc, gone, yours = d.remove(Document.parse(text))
+    assert doc.text() == Document.parse(text).text() and gone == [] and yours == []
 
 
 # ---- a run -------------------------------------------------------------------------------

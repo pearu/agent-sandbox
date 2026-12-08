@@ -17,6 +17,11 @@ dot_view() {
   awk '{ sub(/\r$/, ""); gsub(/^[ \t\v\f]+|[ \t\v\f]+$/, "") }
     $0 == "" || $0 ~ /^@[ \t]*owner([ \t]*=.*)?$/ { next } { print }' "$1"
 }
+# dot_items FILE -- each item of FILE as the parser reads it, `[SECTION] ITEM`, sorted: two
+# files with the same sections and items in other places compare equal (T83(b))
+dot_items() {
+  dot_view "$1" | awk '/^#/ { next } /^\[.*\]/ { s = $0; sub(/[ \t]*#.*/, "", s); next } { x = $0; sub(/[ \t]*#.*/, "", x); print s " " x }' | LC_ALL=C sort
+}
 # dot_equal A B -- do the files A and B say the same, whatever their layout? (the diff shown)
 dot_equal() { diff <(dot_view "$1") <(dot_view "$2"); }
 # has_item SECTION ITEM FILE -- has FILE's section [SECTION] (its name, its blanks gone) the

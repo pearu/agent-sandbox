@@ -262,7 +262,9 @@ def test_a_models_role_glob_with_an_extended_pattern_is_refused(hs, tmp_path):
     assert not hs.p(".agent-sandbox").exists()
 
 
-@pytest.mark.parametrize("head", ["[connect:!(x)]", "# [briefing:r-+(1)]", "[conda : ?(a)-*]", "[agent:*(a|b)]"])
+# (a commented-out header, `# [briefing:r-+(1)]`, was one of these until T83(b): it is a
+# comment now, read as none, and that case is retired with the reading)
+@pytest.mark.parametrize("head", ["[connect:!(x)]", "[conda : ?(a)-*]", "[agent:*(a|b)]"])
 def test_an_agent_sandbox_role_glob_with_an_extended_pattern_is_refused(hs, head):
     st, _ = hs.init("roles")
     assert st == 0
