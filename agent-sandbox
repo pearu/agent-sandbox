@@ -547,7 +547,10 @@ Engine flags (before CMD):
                         A first --init with none of these, where nothing
                         names a conda base, takes --env <project>-dev
                         --conda-base sandbox for a model whose setup role
-                        builds it; --no-env takes none.
+                        builds it; --no-env takes none, and on a file
+                        whose model's sections hold one removes its lines
+                        (moving each Implementer's clone of it to
+                        .asb/backup/): then --env OTHER renames it.
                         Approves nothing, but where --apply's review of
                         those base lines runs: its yes approves the
                         file, all of it; else run --trust after

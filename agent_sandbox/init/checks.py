@@ -24,7 +24,7 @@ from .. import core
 from ..core import Refused, syntax, text as T
 from ..core.document import Document
 from ..core.external import git
-from . import purpose, writes
+from . import noenv, purpose, writes
 from .record import PATH as RECORD
 from .writer import in_project
 
@@ -130,7 +130,7 @@ def paths(run: Run) -> None:
     sp += [("d", k) if k.endswith("/") else ("a", k) for k in run.decls]
     # a re-added instance's old clone is moved to a backup, not made anew in place: a path
     # at or under it is checked only for the directories above it
-    _static_each(run.proj, sp, _readd_roots(run))
+    _static_each(run.proj, sp, [r for r, _, _ in _readd_roots(run)])
 
 
 def _static_each(proj: pathlib.Path, sp: list[tuple[str, str]], exroots: list[str]) -> None:
@@ -145,15 +145,19 @@ def _static_each(proj: pathlib.Path, sp: list[tuple[str, str]], exroots: list[st
         _static(proj, kind, rel)
 
 
-def _readd_roots(run: Run) -> list[str]:
-    """A re-added instance's old clone: its tree and its git directory, each moved to a
-    backup."""
+def _readd_roots(run: Run) -> list[tuple[str, str, bool]]:
+    """(PATH, WHY, UNDER) of each path the run moves to a backup: a re-added instance's old
+    clone, its tree and its git directory; and each Implementer's environment directory
+    --no-env moves (T78), which a sandbox has inside a path it binds (INSIDE): the
+    Implementer's tree, or a directory above it -- the roles model's Supervisor's
+    read-only `.asb/impl/` among them (R1's F1, the user's word: refused too)."""
     out = []
+    why = "an instance added again; its old clone goes to .asb/backup/"
     for inst, words in run.plan.clones:
         if inst in run.existing.readd:
             tpath, gdir, _ = syntax.clone_words(words)
-            out += [tpath.rstrip("/"), gdir.rstrip("/")]
-    return out
+            out += [(tpath.rstrip("/"), why, False), (gdir.rstrip("/"), why, False)]
+    return out + [(r, "--no-env: its environment goes to .asb/backup/", True) for r in noenv.roots(list(run.composed.moves))]
 
 
 def _tracked(run: Run, name: str) -> bool:
@@ -217,16 +221,19 @@ def running(run: Run) -> None:
         a = ""
         if os.path.isfile(pathlib.Path(sb, "project")):
             a = core.read_text(pathlib.Path(sb, "project")).removesuffix("\n")
-        for r in readds:
+        for r, what, inside in readds:
             path = str(in_project(proj, r))
             if not os.path.lexists(path):
                 continue
             if a and (a == path or a.startswith(path + "/")):
-                why.append("%s would be moved from under it (its project; an instance added again, its old clone goes to .asb/backup/)" % r)
+                why.append("%s would be moved from under it (its project; %s)" % (r, what.replace("; ", ", ", 1)))
                 continue
             for key in _policy_keys(sb):
-                if key == "connect:" + path or key.startswith("connect:" + path + "/"):
-                    why.append("%s would be moved from under it (an instance added again; its old clone goes to .asb/backup/)" % r)
+                # its own path, a path in it, or (UNDER) one it is in: an Implementer's tree
+                # holds its environment
+                if key == "connect:" + path or key.startswith("connect:" + path + "/") or (
+                        inside and key.startswith("connect:/") and path.startswith(key[len("connect:"):].rstrip("/") + "/")):
+                    why.append("%s would be moved from under it (%s)" % (r, what))
                     break
         if not why:
             continue
@@ -265,7 +272,7 @@ def _change(run: Run, rel: str) -> str:
     for f in plan.rmfiles:
         if f.rel == rel or (f.addenda and rel == ".asb/migrate/" + os.path.basename(f.rel)):
             return "remove" if pur.gone(f) else ""
-    for f in _readd_roots(run):
+    for f, _, _ in _readd_roots(run):
         if rel.startswith(f + "/"):
             return "remove"
     if rel in pur.targets:

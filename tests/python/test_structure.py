@@ -331,6 +331,7 @@ SENTINELS = {
     ("agent_sandbox/init/writes.py", "_conda_section"): "none: no base item, or an empty one (T82: syntax.conda_section's, moved)",
     ("agent_sandbox/init/envs.py", "_default"): "none: '' for no default environment (T77)",
     ("agent_sandbox/init/envs.py", "given"): "none: no environment, the stage's absence (T76: run.given)",
+    ("agent_sandbox/init/noenv.py", "held"): "none: no environment in the file for --no-env to remove (T78: run.unenv)",
     ("agent_sandbox/init/purpose.py", "recorded"): "none: '' for no record",
     ("agent_sandbox/init/render.py", "section"): "none: '' for a section rendered as none, a [conda] one with no environment (T83(b))",
     ("agent_sandbox/init/render.py", "_environment"): "none: '' for a [conda] section with no environment (T83(b))",

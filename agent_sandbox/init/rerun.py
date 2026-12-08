@@ -250,6 +250,20 @@ def overlap(model: str, mpats: list[str], ex: Existing, record: Record) -> None:
                         model, pt, name, q, name))
 
 
+def path_key(name: str, key: str, home: str, proj: str) -> str:
+    """KEY of the section NAME as the launch keys it: in a [connect...] section, a path's
+    (a key with a `/`) is the path it resolves to (_as_connect_parse_path: `~` as HOME, a
+    relative one under the project PROJ, lexically, no trailing slash), so `~/src/x/` and
+    `$HOME/src/x` are one key; any other key as it is."""
+    if not (name == "connect" or name.startswith("connect:")) or "/" not in key:
+        return key
+    if key == "~" or key.startswith("~/"):
+        key = home + key[1:]
+    elif not key.startswith("/"):
+        key = os.path.join(proj, key)
+    return os.path.normpath(key)
+
+
 class EnvLines:
     """The environment's lines a section the file has already lacks (T83(b), T68's Q3 and
     Q-e), added when the run has an environment and the model's sections hold none yet:
@@ -335,18 +349,10 @@ class EnvLines:
         return doc, added
 
     def _path(self, name: str, key: str) -> str:
-        """KEY as the launch keys it: in a [connect...] section, a path's (a key with a `/`)
-        is the path it resolves to (_as_connect_parse_path: `~` as $HOME, a relative one
-        under the project, lexically, no trailing slash), so `~/src/x/` and `$HOME/src/x`
-        are one key -- the same path again is an override, and an added line after the
-        user's would replace the user's mode (R1's F1 on T84); any other key as it is."""
-        if not (name == "connect" or name.startswith("connect:")) or "/" not in key:
-            return key
-        if key == "~" or key.startswith("~/"):
-            key = self.run.home + key[1:]
-        elif not key.startswith("/"):
-            key = os.path.join(str(self.run.proj), key)
-        return os.path.normpath(key)
+        """KEY of the section NAME as the launch keys it (path_key): the same path again is
+        an override, and an added line after the user's would replace the user's mode (R1's
+        F1 on T84)."""
+        return path_key(name, key, self.run.home, str(self.run.proj))
 
     def _refuse(self, name: str, secs: list[Section], lines: list[tuple[str, str]]) -> None:
         """Refused (1) where SECS (the file's sections NAME) have the prefix's key -- a line
@@ -356,9 +362,11 @@ class EnvLines:
             y, k1 = Line.read(r1), Line.read(rs).key if rs else ""
             have = keys.get(y.key) if y.key else None
             if have is not None and have.norm != y.norm and k1 and "@@ENVPATH@@" not in k1:
-                assert self.env is not None  # pairs() keeps none without one
-                raise Refused(1, "--init: .agent-sandbox's [%s] has '%s', another environment than --env %s (%s): --init never rewrites an environment's prefix -- change the environment's lines yourself, or run --init with that environment" % (
-                    name, have.norm, self.env.given.name, self.env.prefix))
+                e, run = self.env, self.run
+                assert e is not None  # pairs() keeps none without one
+                # the way to this environment (T78): the file's removed, then this one added
+                raise Refused(1, "--init: .agent-sandbox's [%s] has '%s', another environment than --env %s (%s): --init never rewrites an environment's prefix -- change the environment's lines yourself, or run --init with that environment, or move the project to this one in two runs: %s --init %s --no-env, then %s --init %s %s %s" % (
+                    name, have.norm, e.given.name, e.prefix, run.invoked, run.model, run.invoked, run.model, "--shared-env" if e.given.shared else "--env", e.given.name))
 
     @staticmethod
     def _holds(secs: list[Section], lines: list[tuple[str, str]]) -> bool:
@@ -372,15 +380,18 @@ class EnvLines:
 class Drop:
     """The sections a re-run's count removes (an instance above it, a role set to 0), each
     as the template renders it: the header, the lead written before it, the body, by which
-    a section's own trailing comments are told from the next one's lead."""
+    a section's own trailing comments are told from the next one's lead. ENVP: the
+    environment's prefix, beside which a `base` line is --init's (T57); None: the run's.
+    --no-env's removal of an environment's [conda...] sections is one (noenv.edit, T78)."""
 
     run: Run
     heads: list[str]
     leads: list[str]
     bodies: list[str]
+    envp: str | None
 
-    def __init__(self, run: Run) -> None:
-        self.run = run
+    def __init__(self, run: Run, envp: str | None = None) -> None:
+        self.run, self.envp = run, envp
         self.heads, self.leads, self.bodies = [], [], []
 
     def add(self, rendered: str, lead: str) -> None:
@@ -415,7 +426,7 @@ class Drop:
         # the base --init records beside the environment's prefix (T57): its own line,
         # though the template renders none
         e = getattr(self.run, "env", None)
-        envp = e.prefix if e is not None and e.prefix else None
+        envp = self.envp if self.envp is not None else e.prefix if e is not None and e.prefix else None
         out: list[Section] = []
         held: tuple[Line, ...] = ()  # a removed section's lead and trailing comments, kept
         for s in doc.sections:

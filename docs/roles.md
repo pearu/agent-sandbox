@@ -653,9 +653,40 @@ the file's end as `[conda]` `prefix = -` (a launch reads `-` as no environment, 
 role but one whose own section names one), which is a sign, so a later `--init` without
 `--env` of this model or another takes no default. A later `--init ... --env NAME` (or
 `--shared-env NAME`) removes the record and writes the environment as a first `--init`
-with it does. On a file that already names an environment, `--no-env` is refused (exit 1,
-nothing written), as `--env` with another environment is: `--init` never rewrites an
-environment's lines.
+with it does.
+
+**Renaming the environment, NAME to OTHER, takes two runs** (T78): `--init MODEL --no-env`
+on a file whose model's sections hold NAME, then `--init MODEL --env OTHER` (or
+`--shared-env OTHER`). `--env OTHER` on a file holding NAME stays refused (exit 1, nothing
+written; `--init` never rewrites a prefix), and its message names the two runs.
+`--no-env` there leaves the file as a first `--init MODEL --no-env` writes it:
+- it removes NAME's lines: the model's `[conda...]` sections, whole, and in its other
+  sections each line whose key is NAME's prefix or one of its editable sources (as the
+  launch reads a path: `~`, a relative one, a trailing slash alike). Your lines in a
+  removed section, and a line you changed, are said, so you can put them back. Where
+  NAME is not there any more, its editable sources cannot be told: a source's line is
+  left, and said;
+- it writes `--no-env`'s record and adds the setup role's sections the file lacks. A
+  line the model writes without an environment into a section the file has (the roles
+  model's `[permissions:supervisor]` `conda env update` lines, after `--shared-env`) is
+  named with an `--apply` line, not written;
+- in the own kind it moves each Implementer's environment directory,
+  `.asb/impl/N/<envdir>` as the file names it, to `.asb/backup/implementer-N-TIME/env`
+  before anything is written (a move that fails puts back the others, and nothing is
+  written), so `--env OTHER` clones OTHER there. A link there, or a prefix naming another
+  path, is left and said. A running role whose sandbox holds that directory refuses the
+  run, and the refusal names it with its `--shutdown` line: the Implementer's own, or
+  one that binds a directory above it -- the roles model's Supervisor, with
+  `.asb/impl/ = read-only`, among them;
+- it never touches a path outside the project: not NAME itself (yours to remove, when
+  it is your own), nor, with `--shared-env`, another project's environment or its
+  sources;
+- a section of your own that no model owns (a `[conda:x]` naming an environment, a
+  `[connect:x]` line naming NAME) is left, and said, also where the model's sections hold
+  no environment. In the model's sections, a line whose path is another built conda
+  environment (one with a `conda-meta` directory) is left, and said. A file-wide
+  `[conda]` naming an environment refuses `--no-env` (exit 1, nothing written): the
+  record after it would cancel it for every role.
 
 With `--no-env` (or a model the default does not apply to), none of the environment's
 lines are written: no `[conda]` section, no line naming the environment.
