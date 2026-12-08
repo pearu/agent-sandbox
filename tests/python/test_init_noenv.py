@@ -260,7 +260,7 @@ def test_a_move_that_fails_puts_back_those_made_and_writes_nothing(hs, tmp_path)
 def test_a_backup_directory_that_cannot_be_made_puts_back_those_made_and_writes_nothing(hs, tmp_path):
     # B1 (T87): implementer-1's environment is moved, then implementer-2's backup directory
     # cannot be made (its 99 names taken): the first move is put back, so the refusal's
-    # "nothing was written" is true
+    # "nothing was written" is true, and its words name an environment, not an old clone
     a = hs()
     env = _conda(a, tmp_path / "conda")
     assert a.init("roles implementer=2 --env dev", env)[0] == 0
@@ -273,8 +273,8 @@ def test_a_backup_directory_that_cannot_be_made_puts_back_those_made_and_writes_
         (b / n).mkdir()
     st, out = a.init("roles implementer=2 --no-env", env)
     assert st == 1
-    assert "--init: no backup directory could be made for implementer-2's" in out
-    assert "; nothing was written -- make room there" in out
+    assert "--init: no backup directory could be made for implementer-2's environment under .asb/backup/ (.asb/backup/implementer-2-20260101T000000Z-99 and 98 more names taken, or it is not writable); nothing was written" in out
+    assert "old clone" not in out
     assert df.read_bytes() == before
     assert a.p(".asb/impl/1/.env/conda-meta").is_dir()  # put back
     assert a.p(".asb/impl/2/.env/conda-meta").is_dir()  # never moved
