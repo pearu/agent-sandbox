@@ -1897,6 +1897,12 @@ names are gone; there are no aliases for removed names before 1.0.
   self-check and its usage line do the same. (An `env` that opens `/dev/null` on a closed
   stream itself, as uutils' does, hid this when the engine was run by its `#!` line.)
 
+- **`asb --init` with a model file it cannot read stops before it writes anything
+  (T85).** A model's purpose, prompt or start file, or one of its scripts, that was
+  there but unreadable ended the run (exit 1) where that file was written, after
+  `.agent-sandbox` and the files before it. The model's texts are now read before the
+  first write.
+
 - **`asb --init --shared-env OTHER` on a file holding no environment writes the editable
   sources' lines (T84).** After a first `--init MODEL --no-env`, it added the
   environment's other lines but named each `SRC/ = read-only` line (one per source of

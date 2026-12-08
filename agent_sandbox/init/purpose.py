@@ -68,6 +68,16 @@ class Purpose:
             except OSError as e:
                 raise core.Refused(2, "--init: %s cannot be read (%s), so --init cannot tell whether you changed it; nothing was written -- make it readable, or remove it, and run --init again" % (rel, e.strerror))
 
+    def render(self, rmfiles: Iterable[RmFile]) -> None:
+        """The model's text of each target, and of each file of RMFILES that is there (the
+        ones unwrite compares), rendered now, in Run._checks (sum keeps each): a source
+        that cannot be read ends the run before anything is written, not partway (T85)."""
+        for t in self.targets.values():
+            self.sum(t)
+        for f in rmfiles:
+            if f.rel in self.current:
+                self.sum(_Target(f.src, f.inst, f.n, f.handle))
+
     def text(self, t: _Target) -> str:
         """The text written from T's source (_init_purpose's rendering). A source that
         cannot be read ends the run at 1, as the engine's sed did under errexit (the file
