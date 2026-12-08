@@ -150,3 +150,70 @@ def test_init_with_a_stream_closed_or_read_only_keeps_its_status_and_writes_what
     subprocess.run([sys.executable, "-I", MAIN, "init", *handover(words)], cwd=ref, env=renv, capture_output=True)
     assert _files(proj) == _files(ref)
     assert bool(_files(proj)) == (status == 0)
+
+
+# a path's bytes, said as read: through the entry point, its streams set by core.streams
+# (in process, by the conftest's hook: test_core's msg test)
+def test_a_path_byte_not_utf8_is_said_as_the_byte_through_the_entry_point(tmp_path):
+    proj, env = _project(tmp_path, "p")
+    with open(tmp_path / "err", "wb") as err:
+        st = subprocess.run([sys.executable, "-I", os.fsencode(MAIN), b"init", *map(os.fsencode, handover(["x\udcffy"]))],
+                            cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=err).returncode
+    assert st == 1
+    assert b"agent-sandbox: --init: no model 'x\xffy' (" in (tmp_path / "err").read_bytes()
+
+
+def test_say_writes_a_path_byte_not_utf8_as_the_byte(capfdbinary):
+    from agent_sandbox import core
+    core.say("a \udcfe b\n")
+    assert capfdbinary.readouterr().err == b"a \xfe b\n"
+
+
+# the order: what was said, then a child's output (process.run's two flushes, and say's
+# and msg's own): in a child, whose stdout to a file is block-buffered, as the engine's is
+ORDER = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from agent_sandbox import core
+from agent_sandbox.core.external import process
+core.streams()
+how = sys.argv[2]
+child = lambda fd: process.run(["sh", "-c", "printf child >&%d" % fd], {"PATH": "/usr/bin:/bin"})
+if how == "msg":
+    core.msg("said")
+    child(2)
+elif how == "say":
+    core.say("said ")
+    os.write(2, b"child")
+elif how == "stdout":
+    sys.stdout.write("said ")
+    child(1)
+elif how == "stderr":
+    sys.stderr.write("said ")
+    child(2)
+"""
+
+
+@pytest.mark.parametrize("how, fd, want", [
+    ("msg", 2, b"agent-sandbox: said\nchild"),  # a message, then a child's line on stderr
+    ("say", 2, b"said child"),  # say flushes: no newline needed
+    ("stdout", 1, b"said child"),  # process.run flushes stdout first
+    ("stderr", 2, b"said child"),  # and stderr
+])
+def test_what_was_said_comes_before_what_a_child_then_writes(tmp_path, how, fd, want):
+    with open(tmp_path / "1", "wb") as out, open(tmp_path / "2", "wb") as err:
+        subprocess.run([sys.executable, "-I", "-c", ORDER, ROOT, how], stdout=out, stderr=err, check=True)
+    assert (tmp_path / str(fd)).read_bytes() == want
+
+
+def test_a_message_not_ascii_is_said_in_utf8_where_the_callers_locale_is_not(tmp_path):
+    # "warning — ...", its dash said as utf-8 on a caller's ascii streams: print writes
+    # in the stream's encoding, which core.streams sets (_write encoded utf-8 itself)
+    proj, env = _project(tmp_path, "p")
+    (proj / ".agent-sandbox").write_text("stray.example\n")
+    with open(tmp_path / "err", "wb") as err:
+        st = subprocess.run([sys.executable, "-I", "-X", "utf8=0", MAIN, "init", *handover(["github", "--no-env"])],
+                            cwd=proj, env=dict(env, LC_ALL="C"), stdout=subprocess.DEVNULL, stderr=err).returncode
+    said = (tmp_path / "err").read_bytes()
+    assert st == 0, said
+    assert "agent-sandbox: warning — .agent-sandbox, line 1: ".encode() in said

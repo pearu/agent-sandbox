@@ -45,10 +45,10 @@ def self_check(out: TextIO | None = None, err: TextIO | None = None) -> int:
     have = sys.version_info[:3]
     shown = "%d.%d.%d" % have
     if have[:2] < PYTHON_NEED:
-        err.write("agent_sandbox: python %s is older than %d.%d\n" % ((shown,) + PYTHON_NEED))
+        print("agent_sandbox: python %s is older than %d.%d" % ((shown,) + PYTHON_NEED), file=err)
         return 1
     if not sys.flags.isolated:
-        err.write("agent_sandbox: not run isolated (python -I)\n")
+        print("agent_sandbox: not run isolated (python -I)", file=err)
         return 1
-    out.write("python %s\nagent_sandbox %s\n" % (shown, __version__))
+    print("python %s\nagent_sandbox %s" % (shown, __version__), file=out)
     return 0

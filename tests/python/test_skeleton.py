@@ -77,14 +77,16 @@ def test_self_check_refuses_an_older_python_first(monkeypatch, version_info, iso
     s = Streams()
     assert s.run(monkeypatch, version_info, isolated) == 1
     shown = "%d.%d.%d" % version_info[:3]
-    assert s.err == ["agent_sandbox: python %s is older than 3.13\n" % shown]
+    # the text said, joined: print writes a line and its end in two calls (T85; this
+    # asserted one write call)
+    assert "".join(s.err) == "agent_sandbox: python %s is older than 3.13\n" % shown
     assert s.out == []
 
 
 def test_self_check_refuses_a_python_not_run_isolated(monkeypatch):
     s = Streams()
     assert s.run(monkeypatch, (3, 13, 1), 0) == 1
-    assert s.err == ["agent_sandbox: not run isolated (python -I)\n"]
+    assert "".join(s.err) == "agent_sandbox: not run isolated (python -I)\n"  # joined, as above
     assert s.out == []
 
 

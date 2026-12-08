@@ -57,7 +57,7 @@ def main(argv: list[str]) -> int:
         except KeyboardInterrupt:
             _interrupted()
     if argv != ["self-check"]:
-        sys.stderr.write("usage: python3 -I agent_sandbox/__main__.py self-check\n")
+        print("usage: python3 -I agent_sandbox/__main__.py self-check", file=sys.stderr)
         return 2
     check: Callable[[], int] = _package().self_check
     return check()
