@@ -58,7 +58,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
     if c.writes:
         _guard(run.df, run.dftext)
     # --no-env's removal (T78): each Implementer's environment directory, out of the way
-    moved = noenv.move(w, proj, list(c.moves), lambda inst: _backup_dir(w, proj, inst, clock))
+    moved = noenv.move(w, proj, list(c.moves), lambda inst: _backup_dir(w, proj, inst, clock, "environment"))
     # an instance new to the file over anything of an old clone: backed up, every time
     try:
         for inst, words in p.clones:
@@ -427,9 +427,10 @@ def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> Non
     _say_moved(w, proj, inst, b, gd, moved_tree, moved_git)
 
 
-def _backup_dir(w: Writer, proj: pathlib.Path, inst: str, clock: Clock) -> str:
-    """A new backup directory for INST's old clone, .asb/backup/INST-TIME[-N], made; its
-    path in the project. Refused (1) when none can be made."""
+def _backup_dir(w: Writer, proj: pathlib.Path, inst: str, clock: Clock, what: str = "old clone") -> str:
+    """A new backup directory for INST's WHAT (an old clone, or --no-env's environment),
+    .asb/backup/INST-TIME[-N], made; its path in the project. Refused (1) when none can be
+    made, in words naming WHAT."""
     w.nolink(".asb/backup/")
     files.deprecated_mkdir_p(str(proj / ".asb/backup"))
     ts = time.strftime("%Y%m%dT%H%M%SZ", clock())
@@ -445,7 +446,7 @@ def _backup_dir(w: Writer, proj: pathlib.Path, inst: str, clock: Clock) -> str:
             w.nolink(".asb/backup/")
             s += 1
             if s >= 100:
-                raise Refused(1, "--init: no backup directory could be made for %s's old clone under .asb/backup/ (%s and 98 more names taken, or it is not writable); nothing was written -- make room there and run --init again" % (inst, b))
+                raise Refused(1, "--init: no backup directory could be made for %s's %s under .asb/backup/ (%s and 98 more names taken, or it is not writable); nothing was written -- make room there and run --init again" % (inst, what, b))
             b = ".asb/backup/%s-%s-%d" % (inst, ts, s)
     return b
 
