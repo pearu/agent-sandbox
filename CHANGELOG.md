@@ -1223,10 +1223,10 @@ names are gone; there are no aliases for removed names before 1.0.
     in a removed section, and a line you changed, are said.
   - In the own kind, each Implementer's environment directory moves to
     `.asb/backup/implementer-N-TIME/env` first, so the next `--env OTHER` clones afresh.
-    A failed move puts back the others and writes nothing. A running role whose sandbox
-    holds that directory refuses the run: the Implementer's, or one that binds a
-    directory above it, the roles model's Supervisor (`.asb/impl/ = read-only`) among
-    them, so shut the Supervisor down too.
+    A failed move, or a backup directory that cannot be made, puts back the others and
+    writes nothing. A running role whose sandbox holds that directory refuses the run:
+    the Implementer's, or one that binds a directory above it, the roles model's
+    Supervisor (`.asb/impl/ = read-only`) among them, so shut the Supervisor down too.
   - Nothing outside the project is touched: not the environment, nor, with
     `--shared-env`, another project's environment or its sources.
   - A section of your own naming an environment is left and said, with or without one
