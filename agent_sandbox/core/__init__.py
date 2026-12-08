@@ -116,19 +116,11 @@ def tilde(path: str, home: str) -> str:
     return path
 
 
-# DEPRECATED (the user's ruling, T65): the restructuring of init resolves an
-# unexpected path -- unreadable, a directory, a link -- where the path is first met, so
-# that this is `hashlib.file_digest` on a file known to be readable, with no "" for a
-# failure; a purpose file that cannot be read then no longer passes as unchanged (the
-# prior state). Until then "" stands for "cannot be read", as the engine's
-# _as_sha256_file printed nothing.
-def deprecated_sha256_file(path: StrPath) -> str:
-    """The SHA-256 of the file at PATH, in hex; "" when it cannot be read."""
-    try:
-        with open(path, "rb") as fh:
-            return hashlib.file_digest(fh, "sha256").hexdigest()
-    except OSError:
-        return ""
+def sha256_file(path: StrPath) -> str:
+    """The SHA-256 of the file at PATH, in hex. A file that cannot be read raises its
+    OSError: the caller decides what that means (T85)."""
+    with open(path, "rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def sha256_text(text: str) -> str:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from .. import core
@@ -42,13 +43,30 @@ class Purpose:
     order1: list[str]
     order2: list[str]
     migrate: list[tuple[str, str]]  # (PATH, ADDENDA)
+    current: dict[str, str]  # the hash of each file there is, by its path (read)
     _sums: dict[tuple[str, str, str, str], str]
 
     def __init__(self, run: Run) -> None:
         self.run = run
         self.targets, self.order1, self.order2 = {}, [], []
         self.migrate = []
+        self.current = {}
         self._sums = {}
+
+    def read(self, rels: Iterable[str]) -> None:
+        """The hash of each file of RELS there is, read once, before anything is written
+        (Run._checks): fate, gone and unwrite compare it with the record and the model's
+        text. One that cannot be read refuses the run (2), as checks.paths refuses a
+        directory there: --init cannot tell whether the user changed it (T85; it passed
+        as "changed since", kept)."""
+        for rel in rels:
+            p = in_project(self.run.proj, rel)
+            if not os.path.isfile(p):
+                continue
+            try:
+                self.current[rel] = core.sha256_file(p)
+            except OSError as e:
+                raise core.Refused(2, "--init: %s cannot be read (%s), so --init cannot tell whether you changed it; nothing was written -- make it readable, or remove it, and run --init again" % (rel, e.strerror))
 
     def text(self, t: _Target) -> str:
         """The text written from T's source (_init_purpose's rendering). A source that
@@ -120,9 +138,9 @@ class Purpose:
         copy); and the model's text's hash (_init_fate)."""
         t, proj = self.targets[rel], self.run.proj
         s = self.sum(t)
-        if not os.path.exists(in_project(proj, rel)):
+        if rel not in self.current:
             return "new", s
-        cur, rec = core.deprecated_sha256_file(in_project(proj, rel)), self.recorded(rel)
+        cur, rec = self.current[rel], self.recorded(rel)
         if cur == s:
             return "same", s
         if rec and cur == rec:
@@ -169,10 +187,9 @@ class Purpose:
     def gone(self, f: RmFile) -> bool:
         """Does unwrite() remove the file F (an RmFile)? One --init wrote and nobody
         changed since: its record in .asb/init.sums, or the model's text now (_init_gone)."""
-        path = in_project(self.run.proj, f.rel)
-        if not os.path.isfile(path) or os.path.islink(path):
+        if f.rel not in self.current or os.path.islink(in_project(self.run.proj, f.rel)):
             return False
-        cur = core.deprecated_sha256_file(path)
+        cur = self.current[f.rel]
         return cur == self.recorded(f.rel) or cur == self.sum(_Target(f.src, f.inst, f.n, f.handle))
 
     def unwrite(self, f: RmFile) -> None:
@@ -182,11 +199,11 @@ class Purpose:
         (_init_unpurpose)."""
         w, proj = self.run.writer, self.run.proj
         w.nolink(f.rel)
-        if not os.path.isfile(in_project(proj, f.rel)):
+        if f.rel not in self.current:
             return
         # the model's text rendered first, as the engine's sed did, whatever the record says
         s = self.sum(_Target(f.src, f.inst, f.n, f.handle))
-        cur, rec = core.deprecated_sha256_file(in_project(proj, f.rel)), self.recorded(f.rel)
+        cur, rec = self.current[f.rel], self.recorded(f.rel)
         if cur != s and cur != rec:
             core.msg("kept %s: changed since --init wrote it, and %s is removed, so no role reads it now -- yours to remove (an instance added again later has it kept, as a changed purpose file is)" % (f.rel, f.inst))
             return

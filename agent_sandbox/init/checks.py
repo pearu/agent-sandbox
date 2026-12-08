@@ -283,9 +283,14 @@ def _change(run: Run, rel: str) -> str:
                 fate, s = pur.fate(t)
                 if fate in ("new", "same", "update"):
                     return "remove"
-                if fate == "keptmig" and core.deprecated_sha256_file(p) != s:
+                if fate != "keptmig":
+                    return ""
+                # --init's own copy (the model's text, offered), replaced whatever it holds:
+                # one that cannot be read is replaced too, as it is (T85, ruling 6(b))
+                try:
+                    return "replace" if core.sha256_file(p) != s else ""
+                except PermissionError:
                     return "replace"
-                return ""
         return ""
     if rel == ".asb/init.sums":
         raw = core.read_text(p)

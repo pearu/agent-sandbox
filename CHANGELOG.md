@@ -1214,6 +1214,15 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` refuses a file it renders from the model that it cannot read (T85).** A
+  purpose file, prompt, start file or model script that is there but unreadable (mode
+  000, say) passed as "changed since --init wrote it": kept, said so, exit 0, and a role's
+  purpose file got the migration offer. That was not true: `--init` could not tell. Now
+  the run is refused (exit 2) before anything is written, naming the file: make it
+  readable, or remove it, and run `--init` again. Each such file is read once, before
+  the run writes. A kept migration copy (`.asb/migrate/`) is `--init`'s own text, so an
+  unreadable one is still replaced.
+
 - **`asb --init MODEL --no-env` on a file holding an environment removes it, so a project's
   environment is renamed in two runs (T78).** It was refused (exit 1). Now `--no-env`
   leaves the file as a first `--init MODEL --no-env` writes it, and `--init MODEL --env
