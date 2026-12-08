@@ -129,3 +129,49 @@ def test_a_removed_instances_purpose_file_already_gone_is_neither_kept_nor_remov
     st, out = hs.init("roles implementer=1")
     assert st == 0, out
     assert ".asb/roles/implementer-2.md" not in out
+
+
+# a target's source (the supervisor's purpose file, on a run adding an instance), and a
+# removed file's (reviewer=0 removes .asb/start/reviewer.md, compared with start/reviewer.md)
+@nonroot
+@pytest.mark.parametrize("source, words", [("roles/supervisor.md", "implementer=2"), ("start/reviewer.md", "reviewer=0")])
+def test_a_model_source_that_cannot_be_read_ends_the_run_before_anything_is_written(hs, tmp_path, source, words):
+    # a model source that is there (as Purpose.collect and the plan's removed files ask)
+    # but cannot be read: rendered where its file is written, it ended the run at 1
+    # partway, .agent-sandbox already written (T85's checkpoint, inventory item 11).
+    # Rendered in Run._checks, it ends the run before any write.
+    import shutil
+    from conftest import ROOT
+    m = tmp_path / "model"
+    shutil.copytree(os.path.join(ROOT, "models", "roles"), m)
+    assert hs.init("%s --no-env" % m)[0] == 0
+    src = m / source
+    before = hs.snap()
+    src.chmod(0)
+    try:
+        st, out = hs.init("%s %s" % (m, words))  # a run that changes .agent-sandbox
+    finally:
+        src.chmod(0o644)
+    assert st == 1
+    assert "sed: can't read %s: Permission denied\n" % src in out
+    assert hs.snap() == before
+
+
+@nonroot
+def test_a_removed_file_already_gone_has_its_model_source_left_unread(hs, tmp_path):
+    # only the removed files unwrite compares are rendered: one already gone is not, so its
+    # source's state is no matter, as it was
+    import shutil
+    from conftest import ROOT
+    m = tmp_path / "model"
+    shutil.copytree(os.path.join(ROOT, "models", "roles"), m)
+    assert hs.init("%s --no-env" % m)[0] == 0
+    os.remove(hs.p(".asb/start/reviewer.md"))
+    src = m / "start/reviewer.md"
+    src.chmod(0)
+    try:
+        st, out = hs.init("%s reviewer=0" % m)
+    finally:
+        src.chmod(0o644)
+    assert st == 0, out
+    assert "sed: can't read" not in out
