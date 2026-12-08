@@ -279,6 +279,10 @@ class Run:
         """The refusals that come before anything is written."""
         self.purpose = purpose.Purpose(self)
         checks.paths(self)
+        # the files a purpose file's fate reads, hashed once, after paths refused what is
+        # not a file there and before running simulates the writes
+        self.purpose.collect()
+        self.purpose.read([*self.purpose.targets, *(f.rel for f in self.plan.rmfiles)])
         checks.running(self)
 
     def _writes(self, clock: Clock) -> None:

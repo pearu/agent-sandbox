@@ -854,21 +854,23 @@ so: a re-run adds one the file lacks unless given 0, and removes none.
 
 Beyond the counts, a re-run changes nothing else that exists, except a purpose
 file it wrote that you have not changed since: that one takes the model's current text.
-One you changed is kept, and said so. The changed files need `asb --trust` again. A
-section the file has is never changed (but for the environment's lines, above), so a
-line the model gained since (a key that section lacks, a host or rule not in it) is
-reported at the end, loud, with one `asb --apply '[SECTION]' LINE...` per section to add
-it; a line you commented out, or a key whose value you changed, is yours and is not. A
-common section (unsuffixed, such as `[agent]`) is written only with a new file, so one
-the file lacks is reported the same way (`asb --apply '[agent]' 'command = claude'` for
-a file from before #355). A role relaunched after its purpose file changed is told so at
-session start: a resumed conversation would otherwise keep to the rules its earlier
-turns followed, so the briefing says the current text replaces them (the hash is kept in
-the role's state, not the project). A `/clear` does not hand a running role the new text:
-its session start reads what its launch wrote (`hook-SessionStart.json`, written once,
-with the purpose file read then), so a changed purpose file, like a changed policy,
-takes a relaunch -- for a role in a pane of `asb --roles`, the Supervisor's restart
-(section 9), not its reset.
+One you changed is kept, and said so. One `--init` cannot read is refused (exit 2),
+nothing written, since it cannot tell whether you changed it: make it readable, or
+remove it. The changed files need `asb --trust` again. A section the file has is never
+changed (but for the environment's lines, above), so a line the model gained since (a
+key that section lacks, a host or rule not in it) is reported at the end, loud, with one
+`asb --apply '[SECTION]' LINE...` per section to add it; a line you commented out, or a
+key whose value you changed, is yours and is not. A common section (unsuffixed, such as
+`[agent]`) is written only with a new file, so one the file lacks is reported the same
+way (`asb --apply '[agent]' 'command = claude'` for a file from before #355). A role
+relaunched after its purpose file changed is told so at session start: a resumed
+conversation would otherwise keep to the rules its earlier turns followed, so the
+briefing says the current text replaces them (the hash is kept in the role's state, not
+the project). A `/clear` does not hand a running role the new text: its session start
+reads what its launch wrote (`hook-SessionStart.json`, written once, with the purpose
+file read then), so a changed purpose file, like a changed policy, takes a relaunch --
+for a role in a pane of `asb --roles`, the Supervisor's restart (section 9), not its
+reset.
 
 **Re-running `--init` while roles run (#389).** A running role has `.agent-sandbox` and
 its purpose file bound read-only as single files. `--init` and `--apply` write

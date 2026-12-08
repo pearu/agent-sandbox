@@ -309,8 +309,10 @@ def test_unwrite_with_its_model_source_missing_says_seds_error_ends_at_1_and_kee
                                 tpl=types.SimpleNamespace(keep="own", drop="shared"))
     src = str(tmp_path / "model/roles/dev.md")
     f = types.SimpleNamespace(src=src, rel=".asb/roles/dev-2.md", inst="dev-2", n="2", handle="", addenda="")
+    pur = purpose.Purpose(run)
+    pur.read([f.rel])  # the hashes Run._checks reads before any write (T85): unwrite compares them
     with pytest.raises(Refused) as e:
-        purpose.Purpose(run).unwrite(f)
+        pur.unwrite(f)
     assert e.value.status == 1
     assert err() == "sed: can't read %s: No such file or directory\n" % src
     assert (proj / ".asb/roles/dev-2.md").read_bytes() == text and (proj / ".asb/init.sums").read_text() == sums

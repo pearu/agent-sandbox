@@ -313,7 +313,6 @@ def test_the_notions_of_a_dot_file_header_line_stay_at_their_ceiling():
 # ceiling is the candidates' number, and a new candidate fails until it is listed.
 
 SENTINELS = {
-    ("agent_sandbox/core/__init__.py", "deprecated_sha256_file"): "couldn't: '' for a file that cannot be read",
     ("agent_sandbox/core/document.py", "key"): "none: no key (a line with no `=`, or not an item)",
     ("agent_sandbox/core/files.py", "first_link"): "none: no component is a link",
     ("agent_sandbox/core/syntax.py", "header"): "none: not a header",
