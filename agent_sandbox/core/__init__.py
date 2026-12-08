@@ -7,6 +7,7 @@ surrogateescape and written back as the same bytes, never as an escape."""
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import re
@@ -32,6 +33,35 @@ class Refused(Exception):
     def __init__(self, status: int, *messages: str, body: str = "") -> None:
         super().__init__(status)
         self.status, self.messages, self.body = status, messages, body
+
+
+def streams() -> None:
+    """The process's standard streams, set up once by the entry point (__main__.main)
+    before any verb runs. Each of fd 0, 1 and 2 that the caller left closed, or 1 and 2
+    left open for reading only (bash 5.3 runs a script with `2>&-` with its own script on
+    fd 2, read-only), is opened on /dev/null, inheritable: what is said there goes nowhere,
+    the verb keeps its status, and no file the run opens takes that fd, for a child to
+    inherit as its output. Then sys.stdout and sys.stderr are made on fds 1 and 2 where
+    Python left them None (a closed fd), and set to utf-8 with surrogateescape, so that a
+    path's bytes are said as they were read."""
+    for fd in (0, 1, 2):
+        mode: int | None
+        try:
+            mode = fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE
+        except OSError:
+            mode = None  # closed
+        if mode is None or (fd and mode == os.O_RDONLY):
+            null = os.open(os.devnull, os.O_RDWR)
+            if null != fd:
+                os.dup2(null, fd)
+                os.close(null)
+            os.set_inheritable(fd, True)
+    for name, fd in (("stdout", 1), ("stderr", 2)):
+        stream = getattr(sys, name)
+        if stream is None:
+            setattr(sys, name, open(fd, "w", encoding=ENC, errors=ERRS, closefd=False))
+        else:
+            stream.reconfigure(encoding=ENC, errors=ERRS)
 
 
 # CHANGE PLANNED (the restructuring of init; the user's note 4): say and msg become

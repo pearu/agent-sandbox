@@ -35,10 +35,13 @@ def _version() -> str:
 __version__ = _version()
 
 
-def self_check(out: TextIO = sys.stdout, err: TextIO = sys.stderr) -> int:
+def self_check(out: TextIO | None = None, err: TextIO | None = None) -> int:
     """install.sh's deep check, from inside the environment: this Python is new enough,
     and runs isolated. Prints `python X.Y.Z` (install.sh records it) and the package's
-    version; 0 when it holds, 1 with the reason on `err` when not."""
+    version; 0 when it holds, 1 with the reason on `err` when not. OUT and ERR default to
+    sys.stdout and sys.stderr as they are when it runs: core.streams may have made them
+    after this module was imported."""
+    out, err = out or sys.stdout, err or sys.stderr
     have = sys.version_info[:3]
     shown = "%d.%d.%d" % have
     if have[:2] < PYTHON_NEED:
