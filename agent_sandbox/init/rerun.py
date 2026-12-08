@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from . import Run
     from .envs import Resolved
     from .record import Record
+    from .render import Renderer
 
 
 @dataclasses.dataclass(eq=False)
@@ -254,8 +255,9 @@ class EnvLines:
     Q-e), added when the run has an environment and the model's sections hold none yet:
     an --init without one writes none of them (no [conda] section, no line naming
     {envpath}), so a later --init --env adds, to each of the model's sections the file
-    has, the lines of it that name the environment ({envpath}, {env}) and, in a [conda...]
-    section, all of them -- each one the section lacks, by key (a `KEY = VALUE` line) or
+    has, the lines of it that name the environment ({envpath}, {env}, and {editable}: one
+    per source, as a first --init writes them, T84) and, in a [conda...] section, all of
+    them -- each one the section lacks, by key (a `KEY = VALUE` line) or
     whole (a bare line), its commented-out copies not counted (Q-e: an old file's are
     stale, named, writes.compose). The [conda...] sections the file lacks are new sections
     (plan.new) as any other. Where a section of the model's already has a line of the
@@ -284,15 +286,24 @@ class EnvLines:
         conda = hdr.startswith(("[conda]", "[conda:"))
         name = Line.read(r.header(hdr, inst, n, h)).name
         for line in body.removesuffix("\n").split("\n"):
-            if not line.strip(T.SPACE) or line.startswith("#") or "{editable}" in line:
+            if not line.strip(T.SPACE) or line.startswith("#"):
                 continue
-            if not conda and "{envpath}" not in line and "{env}" not in line:
+            if not conda and not any(x in line for x in ("{envpath}", "{env}", "{editable}")):
                 continue
-            r1 = r.line2(hdr, line, inst, n, h)
-            if not Line.read(r1).norm:
-                continue
-            rs = probe.line2(hdr, line, inst, n, h) if e.prefix and "{envpath}" in line else ""
-            self.want.setdefault(name, []).append((r1, rs))
+            r1s = self._rendered(r, hdr, line, inst, n, h)
+            rss = self._rendered(probe, hdr, line, inst, n, h) if e.prefix and "{envpath}" in line else [""] * len(r1s)
+            for r1, rs in zip(r1s, rss, strict=True):
+                if Line.read(r1).norm:
+                    self.want.setdefault(name, []).append((r1, rs))
+
+    @staticmethod
+    def _rendered(r: Renderer, hdr: str, line: str, inst: str, n: str, h: str) -> list[str]:
+        """LINE of HDR's section as R renders it for the instance: one line, or, naming
+        {editable}, one per source of the environment's editable installs (none: none), as
+        a first --init writes them (T84)."""
+        if "{editable}" in line:
+            return core.lines(r.section(hdr, line, inst, n, h))[1:]
+        return [r.line2(hdr, line, inst, n, h)]
 
     def edit(self, doc: Document) -> tuple[Document, list[tuple[str, str]]]:
         """DOC with the lines its sections lack added, each after the last item of the last
@@ -307,21 +318,35 @@ class EnvLines:
             return doc, []
         added: list[tuple[str, str]] = []
         for name, secs, lines in found:
-            keys = {x.key: x for s in secs for x in s.items() if x.key}
+            keys = {self._path(name, x.key): x for s in secs for x in s.items() if x.key}
             norms = {x.norm for s in secs for x in s.items()}
             target = secs[-1]
             new = target
             for r1, _ in lines:
                 y = Line.read(r1)
-                if (y.key and y.key in keys) or (not y.key and y.norm in norms):
+                if (y.key and self._path(name, y.key) in keys) or (not y.key and y.norm in norms):
                     continue
                 new = new.adding(r1.strip(T.SPACE))
-                keys[y.key] = y
+                keys[self._path(name, y.key)] = y
                 norms.add(y.norm)
                 added.append(("[%s]" % name, y.norm))
             if new is not target:
                 doc = doc.replacing(target, new)
         return doc, added
+
+    def _path(self, name: str, key: str) -> str:
+        """KEY as the launch keys it: in a [connect...] section, a path's (a key with a `/`)
+        is the path it resolves to (_as_connect_parse_path: `~` as $HOME, a relative one
+        under the project, lexically, no trailing slash), so `~/src/x/` and `$HOME/src/x`
+        are one key -- the same path again is an override, and an added line after the
+        user's would replace the user's mode (R1's F1 on T84); any other key as it is."""
+        if not (name == "connect" or name.startswith("connect:")) or "/" not in key:
+            return key
+        if key == "~" or key.startswith("~/"):
+            key = self.run.home + key[1:]
+        elif not key.startswith("/"):
+            key = os.path.join(str(self.run.proj), key)
+        return os.path.normpath(key)
 
     def _refuse(self, name: str, secs: list[Section], lines: list[tuple[str, str]]) -> None:
         """Refused (1) where SECS (the file's sections NAME) have the prefix's key -- a line
