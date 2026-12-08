@@ -672,12 +672,12 @@ written; `--init` never rewrites a prefix), and its message names the two runs.
   named with an `--apply` line, not written;
 - in the own kind it moves each Implementer's environment directory,
   `.asb/impl/N/<envdir>` as the file names it, to `.asb/backup/implementer-N-TIME/env`
-  before anything is written (a move that fails puts back the others, and nothing is
-  written), so `--env OTHER` clones OTHER there. A link there, or a prefix naming another
-  path, is left and said. A running role whose sandbox holds that directory refuses the
-  run, and the refusal names it with its `--shutdown` line: the Implementer's own, or
-  one that binds a directory above it -- the roles model's Supervisor, with
-  `.asb/impl/ = read-only`, among them;
+  before anything is written (a move that fails, or a backup directory that cannot be
+  made, puts back the others, and nothing is written), so `--env OTHER` clones OTHER
+  there. A link there, or a prefix naming another path, is left and said. A running role
+  whose sandbox holds that directory refuses the run, and the refusal names it with its
+  `--shutdown` line: the Implementer's own, or one that binds a directory above it --
+  the roles model's Supervisor, with `.asb/impl/ = read-only`, among them;
 - it never touches a path outside the project: not NAME itself (yours to remove, when
   it is your own), nor, with `--shared-env`, another project's environment or its
   sources;

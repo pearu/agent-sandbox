@@ -15,6 +15,8 @@ import re
 import pytest
 
 from agent_sandbox.core.document import Document
+from agent_sandbox.init import noenv
+from agent_sandbox.init.writer import Writer
 from dotfile_view import has_item, items, meaning
 from init_harness import Harness
 
@@ -253,6 +255,55 @@ def test_a_move_that_fails_puts_back_those_made_and_writes_nothing(hs, tmp_path)
     assert df.read_bytes() == before
     assert a.p(".asb/impl/1/.env/conda-meta").is_dir()  # put back
     assert os.listdir(a.p(".asb/backup")) == []
+
+
+def test_a_backup_directory_that_cannot_be_made_puts_back_those_made_and_writes_nothing(hs, tmp_path):
+    # B1 (T87): implementer-1's environment is moved, then implementer-2's backup directory
+    # cannot be made (its 99 names taken): the first move is put back, so the refusal's
+    # "nothing was written" is true
+    a = hs()
+    env = _conda(a, tmp_path / "conda")
+    assert a.init("roles implementer=2 --env dev", env)[0] == 0
+    df = a.p(".agent-sandbox")
+    before = df.read_bytes()
+    b = a.p(".asb/backup")
+    b.mkdir(exist_ok=True)
+    taken = ["implementer-2-20260101T000000Z"] + ["implementer-2-20260101T000000Z-%d" % s for s in range(2, 100)]
+    for n in taken:
+        (b / n).mkdir()
+    st, out = a.init("roles implementer=2 --no-env", env)
+    assert st == 1
+    assert "--init: no backup directory could be made for implementer-2's" in out
+    assert "; nothing was written -- make room there" in out
+    assert df.read_bytes() == before
+    assert a.p(".asb/impl/1/.env/conda-meta").is_dir()  # put back
+    assert a.p(".asb/impl/2/.env/conda-meta").is_dir()  # never moved
+    assert sorted(os.listdir(b)) == sorted(taken)  # no environment there, no backup of implementer-1's left
+
+
+def test_an_interrupt_while_a_backup_directory_is_made_puts_back_those_made_and_propagates(tmp_path):
+    # "any exception out of backup()" (T87): Ctrl-C reaches --init as KeyboardInterrupt
+    # (__main__), no Exception: implementer-1's environment, moved, is put back, and the
+    # interrupt goes on, never swallowed
+    for n in (1, 2):
+        (tmp_path / (".asb/impl/%d/.env/conda-meta" % n)).mkdir(parents=True)
+    (tmp_path / ".asb/backup").mkdir()
+    made = []
+
+    def backup(inst):
+        if made:
+            raise KeyboardInterrupt
+        made.append(".asb/backup/%s-T" % inst)
+        (tmp_path / made[0]).mkdir()
+        return made[0]
+
+    moves = [noenv.Move("implementer-%d" % n, ".asb/impl/%d/.env" % n) for n in (1, 2)]
+    with pytest.raises(KeyboardInterrupt):
+        noenv.move(Writer(tmp_path, {}), tmp_path, moves, backup)
+    assert made == [".asb/backup/implementer-1-T"]  # the first was moved
+    assert (tmp_path / ".asb/impl/1/.env/conda-meta").is_dir()  # put back
+    assert (tmp_path / ".asb/impl/2/.env/conda-meta").is_dir()  # never moved
+    assert os.listdir(tmp_path / ".asb/backup") == []  # its emptied backup directory gone
 
 
 def test_a_link_at_the_prefix_is_left_never_followed_or_moved_and_named(hs, tmp_path):

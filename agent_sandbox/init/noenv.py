@@ -270,8 +270,9 @@ def roots(moves: list[Move]) -> list[str]:
 def move(w: Writer, proj: pathlib.Path, moves: list[Move], backup: Callable[[str], str]) -> list[tuple[str, str]]:
     """MOVES made, each Implementer's environment directory to `BACKUP(inst)/env`, before
     anything is written: a link at it, or one on its path, is left, never followed, and
-    said; nothing there, nothing to move. A move that fails puts back those made, and
-    refuses (1), nothing written. (SRC, DST) of each move, for what is said."""
+    said; nothing there, nothing to move. A move that fails, or a backup directory that
+    cannot be made, puts back those made, and refuses (1), nothing written. (SRC, DST) of
+    each move, for what is said."""
     done: list[tuple[str, str, str]] = []  # (prefix, backup dir, dst)
     for m in moves:
         p = str(proj / m.prefix)
@@ -281,7 +282,13 @@ def move(w: Writer, proj: pathlib.Path, moves: list[Move], backup: Callable[[str
             core.msg("--init: %s's environment directory %s is %s: left as it is, never followed or moved -- yours to remove" % (
                 m.inst, m.prefix, "a symbolic link" if via.rstrip("/") == m.prefix.rstrip("/") else "reached through the symbolic link %s" % via))
             continue
-        b = backup(m.inst)
+        try:
+            b = backup(m.inst)
+        except BaseException:
+            # any failure of the move step puts back the moves made (ruling 5 of T78), so a
+            # refusal's "nothing was written" is true: the backup directory's own (B1, T87)
+            put_back(proj, [(src, d) for src, _, d in done])
+            raise
         dst = b + "/env"
         if not files.mv(p, str(proj / dst)):
             files.rmdir_quiet(str(proj / b))
