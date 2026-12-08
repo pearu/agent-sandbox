@@ -42,9 +42,13 @@ def _interrupted() -> None:
 
 
 def main(argv: list[str]) -> int:
+    # the streams first, for every verb: a closed or read-only fd 0-2 on /dev/null, the
+    # text streams utf-8 with surrogateescape (core.streams)
+    import importlib
+
+    importlib.import_module(_package().__name__ + ".core").streams()
     # `init ARGS...`: --init, handed over by the engine (_as_init_py); its words are its own
     if argv[:1] == ["init"]:
-        import importlib
         import os
 
         verb: Callable[..., int] = importlib.import_module(_package().__name__ + ".init").main

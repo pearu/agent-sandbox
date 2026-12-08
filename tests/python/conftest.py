@@ -23,3 +23,15 @@ def corpus(tmp_path_factory):
     once for the session, by the document's tests and the writer's."""
     import dotfile_corpus
     return dotfile_corpus.corpus(tmp_path_factory.mktemp("corpus"))
+
+
+@pytest.hookimpl(wrapper=True, trylast=True)
+def pytest_runtest_call(item):
+    """Each test runs with the streams as the entry point sets them (core.streams, T85):
+    utf-8 with surrogateescape, so a path's bytes are said as read. A hook, not a
+    fixture: capsys and capfd make their streams anew when the test's call starts, after
+    every fixture has run; this wrapper, the innermost (trylast), runs inside pytest's
+    capture wrapper and sets the streams the test writes to."""
+    from agent_sandbox import core
+    core.streams()
+    return (yield)

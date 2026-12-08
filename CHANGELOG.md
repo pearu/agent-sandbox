@@ -1878,6 +1878,16 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`asb --init` with its output or error stream closed, or the error stream open for
+  reading only, runs as with them open (T85).** When such a stream reached its Python
+  closed (`bash agent-sandbox --init ... >&-`), it ended in a traceback, status 1, and
+  wrote nothing; with stderr closed it ended at 1, saying nothing. With `2>&-`, bash 5.3
+  leaves the engine's own script on fd 2, read-only, and it ended at 120. Now each such
+  stream is opened on `/dev/null` first, for each of the package's verbs: what is said
+  there goes nowhere, and the run writes what it writes, with its status. The package's
+  self-check and its usage line do the same. (An `env` that opens `/dev/null` on a closed
+  stream itself, as uutils' does, hid this when the engine was run by its `#!` line.)
+
 - **`asb --init --shared-env OTHER` on a file holding no environment writes the editable
   sources' lines (T84).** After a first `--init MODEL --no-env`, it added the
   environment's other lines but named each `SRC/ = read-only` line (one per source of
