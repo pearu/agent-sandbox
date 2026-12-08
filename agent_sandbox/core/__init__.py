@@ -14,7 +14,6 @@ import re
 import subprocess
 import sys
 from collections.abc import Mapping
-from typing import TextIO
 
 from .external import process
 
@@ -64,29 +63,17 @@ def streams() -> None:
             stream.reconfigure(encoding=ENC, errors=ERRS)
 
 
-# CHANGE PLANNED (the restructuring of init; the user's note 4): say and msg become
-# print(..., file=sys.stderr, flush=True), with stdout and stderr reconfigured once at
-# the entry point (encoding utf-8, errors surrogateescape) so that a path's bytes round-
-# trip. That changes behaviour where a stream is closed (fd 1 closed: None has no
-# reconfigure) or not set up first (a surrogate printed as an escape), and the
-# self-check and usage writes with it; it waits for the restructuring's entry point.
-def _write(stream: TextIO, text: str) -> None:
-    """TEXT, as the bytes it was read from, to STREAM (sys.stderr or sys.stdout), flushed:
-    a child the caller starts next writes after it, as in the engine."""
-    stream.flush()
-    stream.buffer.write(text.encode(ENC, ERRS))
-    stream.buffer.flush()
-
-
 def say(text: str) -> None:
-    """TEXT to stderr as it is: the lines --init prints beside its messages."""
-    _write(sys.stderr, text)
+    """TEXT to stderr as it is: the lines --init prints beside its messages. Flushed: a
+    child the caller starts next writes after it, as in the engine. A path's bytes are
+    said as read (core.streams set stderr's surrogateescape)."""
+    print(text, end="", file=sys.stderr, flush=True)
 
 
 def msg(text: str) -> None:
     """`agent-sandbox: TEXT` on stderr, as the engine's _as_msg prints it outside the
     review's capture."""
-    say("agent-sandbox: %s\n" % text)
+    print("agent-sandbox: %s" % text, file=sys.stderr, flush=True)
 
 
 def read_text(path: StrPath) -> str:
