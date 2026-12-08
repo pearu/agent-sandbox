@@ -1,5 +1,6 @@
-"""The writes, in the engine's order, once every check has passed: a re-added instance's
-old clone moved to a backup first (a move that fails leaves everything as it was); then
+"""The writes, in the engine's order, once every check has passed: --no-env's moves of the
+Implementers' environments (T78) and a re-added instance's old clone moved to a backup
+first (a move that fails leaves everything as it was); then
 the file (renames, the removals, the new sections, the environment's lines); the
 files beside it (purpose files, removed ones); the clones and their environments; the
 declared paths, the inboxes, the scripts and tests; the coord index; .asb/.gitignore;
@@ -24,7 +25,7 @@ from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.document import Document, Kind, Line, Section
 from ..core.external import conda, git
-from . import envs, legacy
+from . import envs, legacy, noenv, rerun
 from .record import PATH as RECORD
 from .render import EnvDirs
 from .writer import in_project
@@ -56,15 +57,31 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
     # written nothing (a stale clone's backup included) and said no edit as made
     if c.writes:
         _guard(run.df, run.dftext)
+    # --no-env's removal (T78): each Implementer's environment directory, out of the way
+    moved = noenv.move(w, proj, list(c.moves), lambda inst: _backup_dir(w, proj, inst, clock))
     # an instance new to the file over anything of an old clone: backed up, every time
-    for inst, words in p.clones:
-        tpath, gdir, _ = syntax.clone_words(words)
-        if inst in run.existing.readd and any(os.path.lexists(in_project(proj, x.rstrip("/"))) for x in (tpath, gdir)):
-            _stale_clone(run, inst, tpath, gdir, clock)
+    try:
+        for inst, words in p.clones:
+            tpath, gdir, _ = syntax.clone_words(words)
+            if inst in run.existing.readd and any(os.path.lexists(in_project(proj, x.rstrip("/"))) for x in (tpath, gdir)):
+                _stale_clone(run, inst, tpath, gdir, clock)
+    except Refused:
+        noenv.put_back(proj, moved)  # the run changes nothing
+        raise
     for say in c.said:
         say()
+    if run.unenv is not None:
+        noenv.said_moved(moved, run.unenv.name)
     if c.writes:
-        w.dotfile(c.doc.text())
+        try:
+            w.dotfile(c.doc.text())
+        except (OSError, Refused):
+            # the one write failed: the moves made for it are put back (ruling 5, P1's on
+            # R1's N1): the file still names the environments, where they are again
+            if moved:
+                core.msg("--init: .agent-sandbox could not be written: the environments moved for it are put back")
+                noenv.put_back(proj, moved)
+            raise
         # the record of the models with the write that drops the marks (T68's Q-a: filled,
         # then the marks dropped): a run that fails after this write keeps the models known
         _record(w, proj, run.record_after.text(), run.untold)
@@ -140,6 +157,9 @@ class Composed:
     # head, in order, and whether one was added (the review then runs)
     based: tuple[str, ...] = ()
     base_added: bool = False
+    # --no-env's removal of an environment (T78): the Implementers' environment
+    # directories it moves, before the write
+    moves: tuple[noenv.Move, ...] = ()
 
 
 def _sections_of(text: str, owner: str) -> list[Section]:
@@ -178,6 +198,8 @@ def compose(run: Run) -> Composed:
     """The run's edits of .agent-sandbox, as one document (T83, A.4; P1's ruling 466):
     - the --env-dir rename of the instances' items (Section.changing, T83(b));
     - the sections a lowered count removes (Drop.remove, by name);
+    - with --no-env, the environment the file holds removed (noenv.edit, T78), and the
+      Implementers' environment directories it moves (Composed.moves);
     - --no-env's record removed where the project now has an environment, as --no-env
       wrote it; added with --no-env;
     - the new sections, each with its @owner line (a new file: the template's preamble
@@ -199,6 +221,13 @@ def compose(run: Run) -> Composed:
     for hd, mine in yours:
         # the user's lines that went with a removed section, said so they can be put back
         said.append(functools.partial(_said_yours, hd, mine))
+    moves: list[noenv.Move] = []
+    if (u := run.unenv) is not None:
+        doc, say, yours, moves = noenv.edit(doc, u, run.model, run.tpl_path, run.mpats, run.home, run.proj, run.dirs, rerun.Drop(run, u.prefix))
+        said.append(say)
+        said += [functools.partial(_said_yours, hd, mine) for hd, mine in yours]
+    elif run.h.no_env and (theirs := noenv.theirs(doc, run.mpats)):
+        said.append(functools.partial(noenv.said_theirs, theirs))  # the user's own sections naming an environment, none to remove (Q4)
     had_record = envs.has_no_env_record(run.doc)
     if run.env is not None and had_record:
         doc, ok = _unrecorded(doc)
@@ -230,7 +259,7 @@ def compose(run: Run) -> Composed:
     before = _without_marks(run.doc)[0] if text is not None else None
     writes = before is None or doc.text() != before.text()
     return Composed(doc, writes, tuple(said), marks if writes else 0, _layout_lines(run.dftext) if writes and run.dftext is not None else 0,
-                    tuple(based), base_added)
+                    tuple(based), base_added, tuple(moves))
 
 
 def _renamed(doc: Document, dirs: EnvDirs) -> Document:

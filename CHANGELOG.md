@@ -1214,6 +1214,27 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init MODEL --no-env` on a file holding an environment removes it, so a project's
+  environment is renamed in two runs (T78).** It was refused (exit 1). Now `--no-env`
+  leaves the file as a first `--init MODEL --no-env` writes it, and `--init MODEL --env
+  OTHER` (or `--shared-env OTHER`) then adds OTHER's lines.
+  - It removes the model's `[conda...]` sections, whole, and in its other sections each
+    line keyed by the environment's prefix or one of its editable sources. Your lines
+    in a removed section, and a line you changed, are said.
+  - In the own kind, each Implementer's environment directory moves to
+    `.asb/backup/implementer-N-TIME/env` first, so the next `--env OTHER` clones afresh.
+    A failed move puts back the others and writes nothing. A running role whose sandbox
+    holds that directory refuses the run: the Implementer's, or one that binds a
+    directory above it, the roles model's Supervisor (`.asb/impl/ = read-only`) among
+    them, so shut the Supervisor down too.
+  - Nothing outside the project is touched: not the environment, nor, with
+    `--shared-env`, another project's environment or its sources.
+  - A section of your own naming an environment is left and said, with or without one
+    to remove. In the model's sections, a line naming another built conda environment
+    is left and said. A file-wide `[conda]` naming one still refuses `--no-env`.
+  - `--env OTHER` on a file holding another environment is still refused; its message
+    names the two runs.
+
 - **`asb --init` without an environment writes none of its lines (T83(b), Q3).** It used
   to write them commented out: `# [conda:...]` sections and lines naming `ENVPATH`.
   - A later `--init --env NAME` (or `--shared-env`) adds them: the `[conda...]`

@@ -30,7 +30,7 @@ from .. import core
 from ..core import Refused, files, syntax, text as T
 from ..core.document import Document
 from ..core.external import git
-from . import checks, envs, legacy, plan, purpose, report, rerun, writes
+from . import checks, envs, legacy, noenv, plan, purpose, report, rerun, writes
 from .record import PATH as RECORD, Record
 from .handover import Handover
 from .render import EnvDirs, Renderer
@@ -80,6 +80,9 @@ class Run:
     # once the environment is resolved
     given: envs.Given | None
     env: envs.Resolved | None
+    # --no-env on a file whose model's sections hold an environment: the one it removes
+    # (noenv, T78); None: none, or no --no-env
+    unenv: noenv.Held | None
     dirs: EnvDirs
     render: Renderer
     # the plan (_plan_changes): the file as an earlier --init left it (rerun), the
@@ -225,7 +228,9 @@ class Run:
         self.record_after = after.adding(T.basename(self.model), self.mpats)
 
     def _env_given(self) -> None:
-        """The environment as the flags and the file give it, before conda is asked."""
+        """The environment as the flags and the file give it, before conda is asked; with
+        --no-env, the one the file holds, which the run removes (T78)."""
+        self.unenv = noenv.held(self.engine, self.proj, self.model, self.tpl_path, self.doc) if self.h.no_env else None
         self.given = envs.given(self)
 
     def _template(self) -> None:

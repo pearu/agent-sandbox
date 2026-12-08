@@ -101,9 +101,8 @@ def test_a_re_run_keeps_the_default_the_file_has_and_takes_none_after_no_env(hs)
     assert st == 0, said
     assert "the environment from .agent-sandbox's model 'roles' lines: --env proj-dev" in said and "the default," not in said
     assert hs.p(".agent-sandbox").read_bytes() == before
-    st, said = hs.init("roles --no-env", env)  # --no-env on a file with an environment: refused (351)
-    assert st == 1 and "--init: --no-env, and .agent-sandbox names an environment" in said
-    assert hs.p(".agent-sandbox").read_bytes() == before
+    # (its step "--no-env on a file with the environment: refused" (351) went with the
+    # refusal, T78: --no-env removes the environment now, test_init_noenv.py)
     _fresh(hs)
     shutil.rmtree(_prefix(hs).parent)
     st, _ = hs.init("roles --no-env", env)
@@ -308,14 +307,16 @@ def test_a_record_changed_by_hand_is_left_and_said(hs):
     assert b"prefix = -   # mine" in df.read_bytes()
 
 
-@pytest.mark.parametrize("file", ["--env dev", "[conda]\nname = mine\n", "[conda:x-*]\nprefix = /opt/env\n"])
-def test_no_env_on_a_file_that_names_an_environment_is_refused_as_another_env_is(hs, file):
+def test_no_env_on_a_file_whose_file_wide_conda_names_an_environment_is_refused(hs):
+    # T78 renamed this test (the user's rule, 478), and kept its one case that still holds
+    # (P1's ruling 486, F-c): a file-wide [conda] naming an environment refuses --no-env,
+    # as the record after it would cancel it for every role. Its other cases went with the
+    # refusal they pinned: `--env dev` (the model's own sections: --no-env removes the
+    # environment now, test_init_noenv.py's round trip) and `[conda:x-*] prefix = /opt/env`
+    # (a section of the user's own: left and named, Q4, test_init_noenv.py)
     env = _conda(hs)
     df = hs.p(".agent-sandbox")
-    if file.startswith("--env"):
-        st, _ = hs.init("roles " + file, env)
-    else:
-        df.write_text(file)
+    df.write_text("[conda]\nname = mine\n")
     before = df.read_bytes()
     st, said = hs.init("roles --no-env", env)
     assert st == 1

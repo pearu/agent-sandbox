@@ -89,6 +89,15 @@ def next_steps(run: Run, nmiss: int, left: Left) -> None:
         out.append("  - no --env: the file has none of the environment's lines (the [conda] sections, the lines\n")
         out.append("    naming its prefix); %s --init %s --env NAME, run again, adds them with NAME's prefix\n" % (inv, model))
         out.append("    and changes nothing else\n")
+    if (u := run.unenv) is not None:
+        # the way on from --no-env's removal (T78): another environment, in its own runs
+        steps = ["%s --init %s --env OTHER (or --shared-env OTHER) adds OTHER's lines" % (inv, model)]
+        if run.tpl.setup:
+            steps.append("%s --role %s claude builds an own one" % (inv, run.tpl.setup))
+        if "#@ clone" in run.tpl.text:
+            steps.append("%s --init %s again clones it for each Implementer" % (inv, model))
+        out.append("  - to move the project to another environment, OTHER, after %s --trust approves this file\n" % inv)
+        out.append("    without %s: %s; then %s --trust\n" % (u.name, "; ".join(steps), inv))
     if left.setup_left:
         out.append("  - the left-over setup role %s above: yours to remove\n" % left.setup_left)
     gh = any(x.key == "gh" and x.value in ("read-only", "read-write") for _, x in left.doc.items())

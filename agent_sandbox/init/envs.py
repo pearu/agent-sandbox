@@ -243,7 +243,7 @@ def given(run: Run) -> Given | None:
     none is refused."""
     h, environ = run.h, run.environ
     if h.no_env:
-        _no_env_refused(run.doc)
+        return None  # what the file holds is the removal's (noenv.held, T78)
     found = [(h.env, "", h.shared)] if h.env else _from_file(run.engine, run.proj, run.model, run.tpl_path, run.doc)
     if not found:
         default = _default(h, run.environ, run.doc, run.tpl_path, run.proj)
@@ -278,17 +278,6 @@ NO_ENV_RECORD = "# the project's environment: none (asb --init --no-env); asb --
 def has_no_env_record(doc: Document) -> bool:
     """Has the file read (DOC) --no-env's record, an active [conda] `prefix = -`?"""
     return any(s.name == "conda" and any(x.key == "prefix" and x.value == "-" for x in s.items()) for s in doc.sections)
-
-
-def _no_env_refused(doc: Document) -> None:
-    """--no-env on a file that names an environment -- an active `prefix` or `name` of a
-    [conda] or [conda:GLOB] section other than the record's `-` -- is refused (1), as --env
-    with another environment is: --init never rewrites an environment's lines."""
-    named = ["line %d: [%s] %s" % (x.number, s.name, x.norm) for s in doc.sections if s.header is not None and s.base == "conda"
-             for x in s.items() if x.key in ("prefix", "name") and x.value != "-"]
-    if named:
-        raise Refused(1, "--init: --no-env, and .agent-sandbox names an environment: --init never rewrites an environment's lines -- remove them yourself, or run --init without --no-env; nothing was written. The lines:",
-                      body=T.indented(named))
 
 
 def _default(h: Handover, environ: Mapping[str, str], doc: Document, tpl_path: str, proj: pathlib.Path) -> str:
@@ -619,10 +608,13 @@ def resolve(run: Run, g: Given, c: Conda, recorded: str) -> Resolved:
         if not built and (not run.tpl.setup or not base):
             raise Refused(1, "--init: --env %s: no conda environment at %s" % (env, p))
         envpath = p
-    # {editable} (#268): the sources of its editable installs outside this project
-    editable: tuple[str, ...] = ()
-    if _built(envpath):
-        proj = str(run.proj)
-        _, sources = run.engine.ask("editable", envpath or "")  # none: "", as the engine was asked
-        editable = tuple(s for s in sources if s and s != proj and not s.startswith((os.path.join(proj, ""), (envpath or "") + "/")))
+    editable = editable_sources(run.engine, run.proj, envpath) if _built(envpath) else ()
     return Resolved(g, c, recorded, envpath, editable)
+
+
+def editable_sources(engine: core.Engine, proj: pathlib.Path, envpath: str | None) -> tuple[str, ...]:
+    """{editable} (#268): the sources of the editable installs of the environment built at
+    ENVPATH, outside the project PROJ and the environment, asked of the ENGINE."""
+    p = str(proj)
+    _, sources = engine.ask("editable", envpath or "")  # none: "", as the engine was asked
+    return tuple(s for s in sources if s and s != p and not s.startswith((os.path.join(p, ""), (envpath or "") + "/")))
