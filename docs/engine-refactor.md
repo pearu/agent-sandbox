@@ -178,7 +178,13 @@ a keeper runs. Messages and files are byte for byte the engine's, with one diffe
 ruled: bash's own error for a missing `keeper/policy` is not said. The oracle (below)
 proved it on every `--init` of the unit suites. The tests that pinned the mechanism (a
 `date` stub for a backup's stamp, a wrapper of `_as_dotfile_read`) are pytest tests of the
-same behaviour now, the clock injected and the read hooked (`tests/python/`).
+same behaviour now, the clock injected and the read hooked (`tests/python/`). **Two checked
+writes of `.agent-sandbox`, until Stage 4:** `--init`'s is `core.files.write_checked`
+(T86): one `O_NOFOLLOW | O_NONBLOCK` open decides, and a failure is the one handler's
+line. `--apply`, `--trust` and `--setup-remote` keep the engine's `_as_dotfile_write`: an
+`lstat` compared with the open descriptor, a reopen through `/proc`, and its own words.
+Both write an existing file in place, keep its inode and mode, and note a hard link.
+They differ in how they check the file and in what a failure says.
 
 **The dot-file as a document** (`core/document.py`, `init`'s restructuring, T66 to T68):
 the project's `.agent-sandbox` read once as the launch's parser reads it, into sections,

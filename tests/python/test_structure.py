@@ -73,8 +73,8 @@ def _scoped(tree):
 # with a built environment `dev` and a conda that makes a clone's environment). A read is
 # an open of the project's .agent-sandbox for reading by the package that succeeds --
 # builtins.open with a mode that reads, or os.open without O_WRONLY or O_RDWR (since T75:
-# an open that fails, a first run's of no file, is none) -- but those inside the writer's
-# own write (Writer.dotfile, whose checked write opens the file to compare it); the reads
+# an open that fails, a first run's of no file, is none), the writer's own write's included
+# (since T86 its one open is for writing: it reads none, counted so); the reads
 # BEFORE the writes (until Run._writes begins) are counted apart, and exactly: since T75
 # the one read (Run._read) is all of them, 1 for a run that has a file, 0 for a first run;
 # the engine's own reads (conda-base, apply, review, trusted) are its queries, counted
@@ -137,7 +137,7 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
     env = {"MAMBA_ROOT_PREFIX": str(hs.h / "conda"), "CONDA_EXE": str(stub)}
     df = str(hs.p(".agent-sandbox"))
     log = {"reads": 0, "before": 0, "guard": 0, "writes": 0, "queries": []}
-    writing, wrote, guarding = [False], [False], [False]
+    wrote, guarding = [False], [False]
     real_open, real_osopen, real_dotfile, real_ask = builtins.open, os.open, writer.Writer.dotfile, core.Engine.ask
     real_writes = init.Run._writes
 
@@ -154,13 +154,13 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
 
     def opened(f, mode="r", *a, **k):
         fh = real_open(f, mode, *a, **k)
-        if is_df(f) and "r" in mode and not writing[0]:
+        if is_df(f) and "r" in mode:
             read()
         return fh
 
     def osopened(p, flags, *a, **k):
         fd = real_osopen(p, flags, *a, **k)
-        if is_df(p) and not flags & (os.O_WRONLY | os.O_RDWR) and not writing[0]:
+        if is_df(p) and not flags & (os.O_WRONLY | os.O_RDWR):
             read()
         return fd
 
@@ -170,11 +170,7 @@ def _counted(tmp_path, capfd, monkeypatch, steps):
 
     def dotfile(self, text):
         log["writes"] += 1
-        writing[0] = True
-        try:
-            return real_dotfile(self, text)
-        finally:
-            writing[0] = False
+        return real_dotfile(self, text)
 
     def ask(self, name, *a, **k):
         log["queries"].append(name)

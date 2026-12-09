@@ -381,7 +381,9 @@ binds_of() {
   init -- roles implementer=2
   chmod 644 "$PROJ/.agent-sandbox"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"agent-sandbox: $PROJ/.agent-sandbox could not be written: it is not writable (mode 444); nothing was written"* ]]
+  # T86: the one handler's line, the open's EACCES, in place of "could not be written: it
+  # is not writable (mode 444)", os.access's words (changed in place)
+  [[ "$output" == *"agent-sandbox: --init: $PROJ/.agent-sandbox: Permission denied; nothing was written -- put that right and run --init again"* ]]
   cmp "$H/before" "$PROJ/.agent-sandbox"
 }
 
