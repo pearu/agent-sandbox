@@ -260,27 +260,30 @@ def test_main_runs_init_by_its_verb(monkeypatch):
 nonroot = pytest.mark.skipif(os.getuid() == 0, reason="root ignores the permissions this takes away")
 
 
+# T85: was test_put_where_no_temporary_file_can_be_made_says_mktemps_error; its mktemp:
+# line is gone, and the OSError goes to the one handler
 @nonroot
-def test_put_where_no_temporary_file_can_be_made_says_mktemps_error(tmp_path, err):
+def test_put_where_no_temporary_file_can_be_made_raises_its_oserror(tmp_path, err):
     d = tmp_path / "d"
     d.mkdir()
     d.chmod(0o555)
     try:
-        with pytest.raises(Refused):
+        with pytest.raises(PermissionError):
             files.put(str(d / "f"), "x\n")
     finally:
         d.chmod(0o755)
-    assert err() == "mktemp: failed to create file via template '%s/.asb-init.XXXXXX': Permission denied\n" % d
+    assert err() == ""
 
 
-def test_put_whose_rename_fails_says_mvs_error_and_leaves_no_temporary(tmp_path, monkeypatch, err):
+# T85: was test_put_whose_rename_fails_says_mvs_error_and_leaves_no_temporary; its mv:
+# line is gone, and the OSError goes to the one handler
+def test_put_whose_rename_fails_raises_its_oserror_and_leaves_no_temporary(tmp_path, monkeypatch, err):
     def fail(a, b):
         raise PermissionError(13, "Permission denied")
     monkeypatch.setattr(files.os, "rename", fail)
-    with pytest.raises(Refused):
+    with pytest.raises(PermissionError):
         files.put(str(tmp_path / "f"), "x\n")
-    said = err()
-    assert said.startswith("mv: cannot move '%s/.asb-init." % tmp_path) and said.endswith("': Permission denied\n")
+    assert err() == ""
     assert os.listdir(tmp_path) == []
 
 

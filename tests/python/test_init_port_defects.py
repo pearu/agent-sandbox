@@ -121,20 +121,24 @@ class Full:
         raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
 
-def test_put_on_a_full_disk_says_cats_error_and_leaves_no_temporary(tmp_path, monkeypatch, err):
+# T85: was test_put_on_a_full_disk_says_cats_error_and_leaves_no_temporary; its cat: line
+# is gone, and the OSError goes to the one handler
+def test_put_on_a_full_disk_raises_its_oserror_and_leaves_no_temporary(tmp_path, monkeypatch, err):
     monkeypatch.setattr(files.os, "fdopen", lambda fd, mode: Full(fd))
-    with pytest.raises(Refused):
+    with pytest.raises(OSError) as e:
         files.put(str(tmp_path / "f"), "x\n")
-    assert err() == "cat: write error: No space left on device\n"
+    assert e.value.errno == errno.ENOSPC
+    assert err() == ""
     assert os.listdir(tmp_path) == []
 
 
-def test_put_over_a_directory_says_mvs_words(tmp_path, err):
+# T85: was test_put_over_a_directory_says_mvs_words; mv's words are gone, and the OSError
+# goes to the one handler
+def test_put_over_a_directory_raises_its_oserror_and_leaves_no_temporary(tmp_path, err):
     (tmp_path / "d").mkdir()
-    with pytest.raises(Refused):
+    with pytest.raises(IsADirectoryError):
         files.put(str(tmp_path / "d"), "x\n")
-    said = err()
-    assert said.startswith("mv: cannot overwrite directory '%s/d' with non-directory '%s/.asb-init." % (tmp_path, tmp_path))
+    assert err() == ""
     assert [n for n in os.listdir(tmp_path)] == ["d"]
 
 
