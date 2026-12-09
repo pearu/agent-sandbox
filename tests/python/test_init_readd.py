@@ -192,7 +192,8 @@ def test_an_old_clone_that_cannot_be_moved_nothing_written_the_run_fails_and_the
     hs.p(".asb/impl/2").chmod(0o555)
     st, out = hs.init("roles implementer=2")
     assert st != 0
-    assert "moving implementer-2's old clone .asb/impl/2 to %s/tree failed; nothing was written (.agent-sandbox unchanged)" % B in out
+    # T85: the error's text in the refusal, in place of mv's own line (changed in place)
+    assert "moving implementer-2's old clone .asb/impl/2 to %s/tree failed (Permission denied); nothing was written (.agent-sandbox unchanged)" % B in out
     assert hs.p(".agent-sandbox").read_bytes() == before
     assert not hs.p(".asb/roles/implementer-2.md").exists()
     assert os.listdir(hs.p(".asb/backup")) == []
@@ -208,7 +209,8 @@ def test_an_old_clone_that_cannot_be_moved_nothing_written_the_run_fails_and_the
     hs.p(".asb/git/2").chmod(0o555)
     st, out = hs.init("roles implementer=2")
     assert st != 0
-    assert "moving implementer-2's old history .asb/git/2 to %s-2/git failed; nothing was written (.agent-sandbox unchanged)" % B in out
+    # T85: the error's text in the refusal, in place of mv's own line (changed in place)
+    assert "moving implementer-2's old history .asb/git/2 to %s-2/git failed (Permission denied); nothing was written (.agent-sandbox unchanged)" % B in out
     assert hs.p(".agent-sandbox").read_bytes() == before
     assert hs.p(".asb/impl/2/old.txt").read_text() == "old2\n"
     assert not hs.p(B + "-2").exists()

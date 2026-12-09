@@ -290,10 +290,13 @@ def move(w: Writer, proj: pathlib.Path, moves: list[Move], backup: Callable[[str
             put_back(w, proj, [(src, d) for src, _, d in done])
             raise
         dst = b + "/env"
-        if not files.mv(p, str(proj / dst)):
+        try:
+            os.rename(p, proj / dst)
+        except OSError as e:
             files.rmdir_quiet(str(proj / b))
             put_back(w, proj, [(src, d) for src, _, d in done])  # a failed move back is said
-            raise Refused(1, "--init: moving %s's environment %s to %s failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (m.inst, m.prefix, dst))
+            raise Refused(1, "--init: moving %s's environment %s to %s failed (%s); nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (
+                m.inst, m.prefix, dst, e.strerror or e)) from e
         done.append((m.prefix, b, dst))
     return [(src, d) for src, _, d in done]
 
@@ -303,11 +306,13 @@ def put_back(w: Writer, proj: pathlib.Path, moved: list[tuple[str, str]]) -> Non
     nothing. A move back that fails is said, with where the environment is, and is a
     change that stays (W.changed)."""
     for src, dst in reversed(moved):
-        if files.mv(str(proj / dst), str(proj / src)):
-            files.rmdir_quiet(str(proj / dst.rsplit("/", 1)[0]))
-        else:
+        try:
+            os.rename(proj / dst, proj / src)
+        except OSError as e:
             w.changed = True
-            core.msg("--init: %s could not be put back: it is in %s" % (src, dst))
+            core.msg("--init: %s could not be put back (%s): it is in %s" % (src, e.strerror or e, dst))
+            continue
+        files.rmdir_quiet(str(proj / dst.rsplit("/", 1)[0]))
 
 
 def said_moved(moved: list[tuple[str, str]], name: str) -> None:

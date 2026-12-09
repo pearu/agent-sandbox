@@ -255,19 +255,6 @@ def absent(path: StrPath) -> bool:
     return os.path.islink(path) or not os.path.exists(path)
 
 
-# CHANGE PLANNED (the restructuring of init): os.rename, its OSError caught once by
-# writes._stale_clone to put things back and raised on to the one handler at the entry
-# point; no `mv:` line said here.
-def mv(src: str, dst: str) -> bool:
-    """`mv -T SRC DST`: a rename, said as mv says a failure."""
-    try:
-        os.rename(src, dst)
-        return True
-    except OSError as e:
-        say("mv: cannot move '%s' to '%s': %s\n" % (src, dst, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
-        return False
-
-
 def rmdir_quiet(path: str) -> None:
     with contextlib.suppress(OSError):
         os.rmdir(path)
