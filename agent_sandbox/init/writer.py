@@ -48,7 +48,7 @@ class Writer:
         there (a failure may have made a parent)."""
         if not os.path.isdir(path):
             self.changed = True
-        files.deprecated_mkdir_p(path)
+        os.makedirs(path, exist_ok=True)
 
     def mkdir(self, rel: str) -> None:
         self.nolink(rel)

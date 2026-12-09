@@ -148,7 +148,7 @@ def test_the_writer_counts_a_change_where_a_failure_may_have_begun_one(tmp_path,
         w.dotfile("x\n")
     assert w.changed  # an in-place write that fails may have written part
     w = Writer(tmp_path, {})
-    monkeypatch.setattr(files, "deprecated_mkdir_p", raising(OSError(28, "No space left on device")))
+    monkeypatch.setattr(os, "makedirs", raising(OSError(28, "No space left on device")))
     with pytest.raises(OSError):
         w.mkdir("b/c")
     assert w.changed  # a parent may have been made

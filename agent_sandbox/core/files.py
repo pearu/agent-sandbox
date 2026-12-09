@@ -81,30 +81,12 @@ def read_regular(path: StrPath) -> str:
         os.close(fd)
 
 
-# DEPRECATED (the user's ruling, T65): the restructuring of init replaces each use of this
-# with `os.makedirs(path, exist_ok=True)` and lets the standard exception (OSError)
-# propagate to one handler at the entry point, not a coreutils-style message per call;
-# its tests then expect that exception, and no `mkdir:` line. Until then it says mkdir's
-# message, as the engine's `mkdir -p` did, and the output stays the engine's.
-def deprecated_mkdir_p(path: str) -> None:
-    try:
-        os.makedirs(path, exist_ok=True)
-    except OSError as e:
-        where = getattr(e, "filename", None) or path
-        if e.errno == errno.ENOTDIR:  # GNU mkdir names the component that is not a directory
-            parts = path.split("/")
-            where = next((q for q in ("/".join(parts[:i]) for i in range(1, len(parts) + 1))
-                          if q and os.path.lexists(q) and not os.path.isdir(q)), where)
-        say("mkdir: cannot create directory '%s': %s\n" % (where, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
-        raise Refused(1)
-
-
 def put(path: str, data: str) -> bool:
     """PATH with DATA (str), through a temporary file beside it renamed into place; the
     same text writes nothing. Its directory is made. Whether it renamed (T85: the run's
     record of a change that stays)."""
     d = os.path.dirname(path)
-    deprecated_mkdir_p(d)
+    os.makedirs(d, exist_ok=True)
     try:
         fd, t = _temp(d, ".asb-init.")
     except OSError as e:

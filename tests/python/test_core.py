@@ -233,13 +233,17 @@ def test_deprecated_write_checked_says_a_hard_link_with_the_command_that_finds_i
                          f, core.deprecated_shell_quote(mnt, {}), core.deprecated_shell_quote(str(f), {}))
 
 
+# T85: test_deprecated_mkdir_p_says_mkdirs_failure is gone with the helper and its mkdir:
+# line (GNU mkdir's words); a directory --init cannot make raises its OSError, said by the
+# one handler (test_init_handler.py)
 @pytest.mark.parametrize("rel", ["file/sub", "file/sub/deeper"])
-def test_deprecated_mkdir_p_says_mkdirs_failure(tmp_path, err, rel):
-    # GNU `mkdir -p` names the component that is not a directory (revision 2, A)
+def test_a_directory_that_cannot_be_made_raises_its_oserror_and_says_nothing(tmp_path, err, rel):
+    from agent_sandbox.init.writer import Writer
     (tmp_path / "file").write_text("")
-    with pytest.raises(Refused):
-        files.deprecated_mkdir_p(str(tmp_path / rel))
-    assert err() == "mkdir: cannot create directory '%s/file': Not a directory\n" % tmp_path
+    with pytest.raises(NotADirectoryError) as e:
+        Writer(tmp_path, {}).mkdir(rel)
+    assert e.value.filename == str(tmp_path / "file/sub")  # the first directory it could not make
+    assert err() == ""
 
 
 def test_main_runs_init_by_its_verb(monkeypatch):

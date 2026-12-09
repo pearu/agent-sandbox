@@ -433,7 +433,7 @@ def _backup_dir(w: Writer, proj: pathlib.Path, inst: str, clock: Clock, what: st
     .asb/backup/INST-TIME[-N], made; its path in the project. Refused (1) when none can be
     made, in words naming WHAT."""
     w.nolink(".asb/backup/")
-    files.deprecated_mkdir_p(str(proj / ".asb/backup"))
+    os.makedirs(proj / ".asb/backup", exist_ok=True)
     ts = time.strftime("%Y%m%dT%H%M%SZ", clock())
     b, s = ".asb/backup/%s-%s" % (inst, ts), 1
     # CHANGE PLANNED (the restructuring of init): only FileExistsError tries the next name;
