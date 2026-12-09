@@ -633,20 +633,15 @@ def test_a_failed_write_after_the_moves_puts_them_back(hs, tmp_path, monkeypatch
     df = a.p(".agent-sandbox")
     before = df.read_bytes()
 
-    def boom(f, text, environ):  # the real Writer.dotfile; its helper fails
+    def boom(f, text, environ, begun):  # the real Writer.dotfile; its helper fails before it begins
         raise OSError(28, "No space left on device")
     monkeypatch.setattr(files, "deprecated_write_checked", boom)
     # T85: the OSError reaches the one handler (this asserted it propagated, pytest.raises:
-    # the missing handler, pinned): status 1 and its line. THE LINE IS FALSE here: it says
-    # "stopped partway, and what it wrote is kept" while the file is unchanged and the
-    # moves are put back -- Writer.dotfile counts a change before its helper begins, since
-    # an in-place write that fails may have written part. T86 (the checked write, which
-    # can say whether it began) must make it exact; this pins what the run says until then
-    # (the user's rule: a false message is a real bug; P1's ruling on R1's F2)
+    # the missing handler, pinned): status 1 and its line. T86: the true words, as the
+    # write never began (Writer.changed is set once it has)
     st, out = a.init("roles implementer=2 --no-env", env)
     assert st == 1
-    assert out.endswith("agent-sandbox: --init: No space left on device; --init stopped partway, and what it wrote is kept "
-                        "-- put that right and run --init again, which finishes the job\n")
+    assert out.endswith("agent-sandbox: --init: No space left on device; nothing was written -- put that right and run --init again\n")
     assert "--init: .agent-sandbox could not be written: the environments moved for it are put back" in out
     assert df.read_bytes() == before
     for n in (1, 2):

@@ -79,7 +79,10 @@ class Writer:
     def dotfile(self, text: str) -> None:
         """.agent-sandbox's new text (_as_dotfile_write), one kind of line end throughout
         (core.one_line_end, #534): CRLF when the text has a CRLF line end anywhere. A
-        change from its start: an in-place write that fails may have written part."""
-        self.changed = True
-        files.deprecated_write_checked(str(self.proj / ".agent-sandbox"), core.one_line_end(text), self.environ)
+        change once the write has begun -- its first byte in place, or a new file renamed
+        into place -- and not before: a failure before it has written nothing (T86)."""
+        files.deprecated_write_checked(str(self.proj / ".agent-sandbox"), core.one_line_end(text), self.environ, self._begun)
         self.wrote = True
+
+    def _begun(self) -> None:
+        self.changed = True

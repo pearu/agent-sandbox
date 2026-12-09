@@ -141,17 +141,52 @@ def test_the_writer_counts_a_change_where_one_stays(tmp_path):
 
 
 def test_the_writer_counts_a_change_where_a_failure_may_have_begun_one(tmp_path, monkeypatch):
-    from agent_sandbox.core import files
-    w = Writer(tmp_path, {})
-    monkeypatch.setattr(files, "deprecated_write_checked", raising(OSError(28, "No space left on device")))
-    with pytest.raises(OSError):
-        w.dotfile("x\n")
-    assert w.changed  # an in-place write that fails may have written part
+    # T86: its first case is gone -- the one write's helper failing, which asserted a
+    # change ("an in-place write that fails may have written part") for a helper that
+    # never began; the one write is counted once it has begun, the test below
     w = Writer(tmp_path, {})
     monkeypatch.setattr(os, "makedirs", raising(OSError(28, "No space left on device")))
     with pytest.raises(OSError):
         w.mkdir("b/c")
     assert w.changed  # a parent may have been made
+
+
+def test_the_writer_counts_the_one_write_once_it_has_begun_and_not_before(tmp_path, monkeypatch):
+    # T86 (the user's condition, inbox 512): .agent-sandbox is a change from its first
+    # byte in place, or once a new file is renamed into place; a failure before that point
+    # has written nothing, and says so
+    from agent_sandbox.core import Refused, files
+    df = tmp_path / ".agent-sandbox"
+    df.write_text("old\n")
+    w = Writer(tmp_path, {"TMPDIR": str(tmp_path / "nowhere")})
+    with pytest.raises(Refused):  # no recovery copy of the new text: before the first byte
+        w.dotfile("x\n")
+    assert not w.changed and df.read_text() == "old\n"
+    real = os.write
+
+    def full(fd, data):  # the first byte to the file fails
+        if os.readlink("/proc/self/fd/%d" % fd) == str(df):
+            raise OSError(28, "No space left on device")
+        return real(fd, data)
+    monkeypatch.setattr(files.os, "write", full)
+    w = Writer(tmp_path, {"TMPDIR": str(tmp_path)})
+    with pytest.raises(Refused):
+        w.dotfile("x\n")
+    assert w.changed  # it may be half-written
+    monkeypatch.undo()
+    df.unlink()
+    monkeypatch.setattr(files.os, "rename", raising(PermissionError(13, "Permission denied")))
+    w = Writer(tmp_path, {})
+    with pytest.raises(Refused):  # a new file whose rename fails: none there
+        w.dotfile("x\n")
+    assert not w.changed and not df.exists()
+    monkeypatch.undo()
+    w = Writer(tmp_path, {})
+    w.dotfile("x\n")
+    assert w.changed  # a new file, renamed into place
+    w = Writer(tmp_path, {})
+    w.dotfile("y\n")
+    assert w.changed and df.read_text() == "y\n"  # written in place
 
 
 # each place a change is counted, pinned where nothing else counts it first
