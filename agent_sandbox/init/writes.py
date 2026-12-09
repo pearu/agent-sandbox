@@ -348,7 +348,7 @@ def _guard(df: pathlib.Path, read: str | None) -> None:
     checked open; else refused (2), nothing written. A link, a file that is no regular file
     or one that cannot be read refuses too. THE WINDOW LEFT: an edit made between this
     compare, the first thing writes.write does, and the write's open
-    (deprecated_write_checked) -- a stale clone's move and the edits' messages come
+    (write_checked) -- a stale clone's move and the edits' messages come
     between -- is lost to the write, as T69's
     _as_trust_owner_drop names its own; one made after the write makes a file the review
     then shows."""

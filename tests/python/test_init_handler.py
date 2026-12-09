@@ -117,6 +117,52 @@ def test_the_handlers_line_on_a_closed_pipe_is_dropped_and_the_status_is_still_1
     assert p.returncode == 1
 
 
+# the one write of .agent-sandbox (T86): its failures are the handler's, worded by
+# whether the write had begun
+
+@pytest.mark.parametrize("how", ["not writable", "no recovery copy"])
+def test_the_one_write_that_fails_before_its_first_byte_says_nothing_was_written(hs, how):
+    assert hs.init("roles --no-env")[0] == 0
+    df = hs.p(".agent-sandbox")
+    before = hs.snap()
+    if how == "not writable":
+        if os.getuid() == 0:
+            pytest.skip("root writes a file of mode 444")
+        df.chmod(0o444)
+        st, out = hs.init("roles implementer=2")
+        df.chmod(0o644)
+        assert out.endswith("agent-sandbox: --init: %s: Permission denied; %s" % (df, NOTHING))
+    else:
+        st, out = hs.init("roles implementer=2", {"TMPDIR": str(hs.p("nowhere"))})
+        assert "\nagent-sandbox: --init: %s/tmp." % hs.p("nowhere") in out  # the copy it could not make
+        assert out.endswith(": No such file or directory; " + NOTHING)
+    assert st == 1
+    assert hs.snap() == before
+
+
+def test_the_one_write_that_fails_once_begun_says_where_its_text_is_and_stopped_partway(hs, monkeypatch):
+    from agent_sandbox.core import files
+    assert hs.init("roles --no-env")[0] == 0
+    df = hs.p(".agent-sandbox")
+    t = hs.p("tmp")
+    t.mkdir()
+    real = os.write
+
+    def full(fd, data):
+        if os.readlink("/proc/self/fd/%d" % fd) == str(df):
+            raise OSError(28, "No space left on device")
+        return real(fd, data)
+    monkeypatch.setattr(files.os, "write", full)
+    st, out = hs.init("roles implementer=2", {"TMPDIR": str(t)})
+    assert st == 1
+    [kept] = os.listdir(t)
+    assert "[connect:implementer-2]" in (t / kept).read_text()
+    assert out.endswith(
+        "agent-sandbox: %s could not be written in full, and may be half-written now. The text it was to have is kept in %s: put it "
+        "in place with  cat %s >%s  (or restore the file), then review it with --trust\n"
+        "agent-sandbox: --init: %s: No space left on device; %s" % (df, t / kept, t / kept, df, df, PARTWAY))
+
+
 # what counts as a change that stays (Writer.changed)
 
 def test_the_writer_counts_a_change_where_one_stays(tmp_path):
@@ -155,11 +201,11 @@ def test_the_writer_counts_the_one_write_once_it_has_begun_and_not_before(tmp_pa
     # T86 (the user's condition, inbox 512): .agent-sandbox is a change from its first
     # byte in place, or once a new file is renamed into place; a failure before that point
     # has written nothing, and says so
-    from agent_sandbox.core import Refused, files
+    from agent_sandbox.core import files
     df = tmp_path / ".agent-sandbox"
     df.write_text("old\n")
     w = Writer(tmp_path, {"TMPDIR": str(tmp_path / "nowhere")})
-    with pytest.raises(Refused):  # no recovery copy of the new text: before the first byte
+    with pytest.raises(FileNotFoundError):  # no recovery copy of the new text: before the first byte
         w.dotfile("x\n")
     assert not w.changed and df.read_text() == "old\n"
     real = os.write
@@ -170,14 +216,14 @@ def test_the_writer_counts_the_one_write_once_it_has_begun_and_not_before(tmp_pa
         return real(fd, data)
     monkeypatch.setattr(files.os, "write", full)
     w = Writer(tmp_path, {"TMPDIR": str(tmp_path)})
-    with pytest.raises(Refused):
+    with pytest.raises(OSError):
         w.dotfile("x\n")
     assert w.changed  # it may be half-written
     monkeypatch.undo()
     df.unlink()
     monkeypatch.setattr(files.os, "rename", raising(PermissionError(13, "Permission denied")))
     w = Writer(tmp_path, {})
-    with pytest.raises(Refused):  # a new file whose rename fails: none there
+    with pytest.raises(PermissionError):  # a new file whose rename fails: none there
         w.dotfile("x\n")
     assert not w.changed and not df.exists()
     monkeypatch.undo()

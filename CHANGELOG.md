@@ -1214,6 +1214,22 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` writes `.agent-sandbox` through one open; a failure is the one line
+  (T86).** Its write read the file, compared it with the path, and reopened it for
+  writing through `/proc`, after checks of its own. A failure said the engine's words:
+  "it is not writable (mode 444)", "became a symbolic link or another file", or a
+  `mktemp:`, `mv:` or `cat:` line. Now one open for writing decides, and it never
+  follows a link. Nothing there, or a link: a new file is written beside it and renamed
+  into place. A regular file: written in place, after a private copy of the new text, so
+  its inode and mode stay and a running sandbox's bind of it holds; a hard link is noted,
+  as before. Anything else (a FIFO) is refused. A failure is the one handler's line: the
+  file, the error, and "nothing was written" while the file is untouched, or "--init
+  stopped partway" once the write has begun, after the note, as before, that the file may
+  be half-written and where its text is kept. A file that can be written but not read is
+  no longer refused by the write, but `--init`'s read refuses it first. `--apply`,
+  `--trust` and `--setup-remote` keep the engine's own write, and its words, until it
+  moves to Python.
+
 - **`asb --init` says a file-system error in one line, with what it left (T85).** An
   error no step had words for (a full disk, a permission, a file that went away) ended
   in a Python traceback. Now it is one line, exit 1: the file, the error, and either

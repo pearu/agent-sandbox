@@ -81,7 +81,7 @@ class Writer:
         (core.one_line_end, #534): CRLF when the text has a CRLF line end anywhere. A
         change once the write has begun -- its first byte in place, or a new file renamed
         into place -- and not before: a failure before it has written nothing (T86)."""
-        files.deprecated_write_checked(str(self.proj / ".agent-sandbox"), core.one_line_end(text), self.environ, self._begun)
+        files.write_checked(str(self.proj / ".agent-sandbox"), core.one_line_end(text), self.environ, self._begun)
         self.wrote = True
 
     def _begun(self) -> None:

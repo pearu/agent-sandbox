@@ -1,7 +1,7 @@
-"""Safe I/O on a path a sandbox can write (#389): no symbolic link followed, the inode
-checked. asb runs on the host, in a project a role may have read-write, where a role can
-replace a path with a link (to a secret, to a directory outside) between a check and a
-write. So:
+"""Safe I/O on a path a sandbox can write (#389): no symbolic link followed, what is
+there checked through the descriptor. asb runs on the host, in a project a role may have
+read-write, where a role can replace a path with a link (to a secret, to a directory
+outside) between a check and a write. So:
 
 - first_link(ROOT, REL): the first component of ROOT/REL that is a link, checked again
   before each write;
@@ -10,12 +10,12 @@ write. So:
   running sandbox's single-file mount on PATH holds);
 - read_regular(PATH): its text, through one descriptor that is never a link's and is
   shown to be a regular file (--init's one read, T75);
-- deprecated_write_checked(F, TEXT): a file written through a descriptor shown to be F
-  itself (the engine's _as_dotfile_write); an existing file is written in place, same
-  inode, so a bind of it holds.
+- write_checked(F, TEXT): one open decides -- nothing there or a link, a new file beside
+  F renamed into place; a regular file, written in place through that descriptor, same
+  inode, so a bind of it holds. The engine's _as_dotfile_write, its bash twin for
+  --apply, --trust and --setup-remote, is another mechanism until Stage 4 (T86).
 
-A failure is said as the engine says it (its own words, or the tool's: mkdir, mv,
-mktemp, in the C locale's quoting) and raised as core.Refused(1)."""
+A failure raises its OSError, for the one handler (T85)."""
 
 from __future__ import annotations
 
@@ -27,21 +27,22 @@ import pathlib
 import secrets
 import stat
 import string
+import tempfile
 from collections.abc import Callable, Mapping
 
-from . import ERRS, ENC, Refused, StrPath, deprecated_shell_quote, msg, say
+from . import ERRS, ENC, StrPath, deprecated_shell_quote, msg
 
 _CHARS = string.ascii_letters + string.digits
 
 
-def _temp(d: str, prefix: str, n: int = 6, mode: int = 0o666) -> tuple[int, str]:
-    """A new file in D named PREFIX and N random characters, created with MODE, which the
+def _temp(d: str, prefix: str) -> tuple[int, str]:
+    """A new file in D named PREFIX and 6 random characters, created 0o666, which the
     umask narrows: a file renamed into place gets the umask's mode, as a new file the
-    shell writes does; a private temporary asks 0o600 (mktemp's)."""
+    shell writes does."""
     for _ in range(100):
-        p = os.path.join(d, f"{prefix}{''.join(secrets.choice(_CHARS) for _ in range(n))}")
+        p = os.path.join(d, f"{prefix}{''.join(secrets.choice(_CHARS) for _ in range(6))}")
         try:
-            return os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), p
+            return os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666), p
         except FileExistsError:
             pass
     raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), d)
@@ -57,10 +58,11 @@ def first_link(root: str, rel: str) -> str | None:
 
 
 class NotRegular(OSError):
-    """What read_regular found at a path is no regular file: WHAT it is instead."""
+    """What read_regular or write_checked found at a path is no regular file: WHAT it is
+    instead; PATH, when given, the file the error names."""
 
-    def __init__(self, what: str) -> None:
-        super().__init__(errno.EINVAL, "not a regular file (%s)" % what)
+    def __init__(self, what: str, path: str | None = None) -> None:
+        super().__init__(errno.EINVAL, "not a regular file (%s)" % what, path)
         self.what = what
 
 
@@ -74,7 +76,7 @@ def read_regular(path: StrPath) -> str:
     try:
         m = os.fstat(fd).st_mode
         if not stat.S_ISREG(m):
-            raise NotRegular("a directory" if stat.S_ISDIR(m) else "a FIFO" if stat.S_ISFIFO(m) else "a device or a socket")
+            raise NotRegular(_what(m))
         chunks = []
         while b := os.read(fd, 1 << 16):
             chunks.append(b)
@@ -109,123 +111,105 @@ def put(path: str, data: str) -> bool:
     return True
 
 
-def _fill(fd: int, t: str, raw: bytes) -> bool:
-    """The temporary file T (open at FD) with RAW, as the engine's `cat >"$t"` wrote it:
-    False on a failed write, cat's message said and the file removed (rm -f)."""
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(raw)
-        return True
-    except OSError as e:
-        say("cat: write error: %s\n" % os.strerror(e.errno))  # type: ignore[arg-type]  # OSError.errno may be None
-        if os.path.lexists(t):
-            os.unlink(t)
-        return False
+def _what(m: int) -> str:
+    """What a file of mode M is, that is no regular file."""
+    return "a directory" if stat.S_ISDIR(m) else "a FIFO" if stat.S_ISFIFO(m) else "a device or a socket"
 
 
-def _mv_says(t: str, path: str, e: OSError) -> None:
-    """What GNU `mv -f -T T PATH` says when the rename fails with E."""
-    if e.errno == errno.EISDIR or (os.path.isdir(path) and not os.path.islink(path)):
-        say("mv: cannot overwrite directory '%s' with non-directory '%s'\n" % (path, t))
-    else:
-        say("mv: cannot move '%s' to '%s': %s\n" % (t, path, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
+def _write_all(fd: int, raw: bytes) -> None:
+    """Every byte of RAW to FD: a write may take fewer bytes than given and say no error (a
+    full disk, the first time), as the engine's dd did not let pass; one that takes none
+    is ENOSPC."""
+    view = memoryview(raw)
+    while view:
+        n = os.write(fd, view)
+        if not n:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        view = view[n:]
 
 
-# DEPRECATED (the user's ruling, T65): the restructuring of init lets one
-# open(F, O_WRONLY | O_NOFOLLOW | O_NONBLOCK) decide: ENOENT or ELOOP, a new file beside F
-# renamed into place; else F written in place after S_ISREG on that descriptor -- with no
-# os.access, no reopen through /proc, no lstat to compare, and _in_place's own checks gone
-# with it. A failure raises the standard exception to the one handler at the entry point,
-# in place of the mktemp:, mv: and cat: lines; the messages and their tests change with it.
-# Until then it says what the engine's _as_dotfile_write said.
-def deprecated_write_checked(f: str, text: str, environ: Mapping[str, str] = os.environ,
-                             begun: Callable[[], object] = lambda: None) -> None:
-    """F's new text; on failure said, Refused(1). An existing regular file is written in
-    place through a descriptor shown to be F (a reader at that moment may see the new
-    text with a tail of the old); its mode stays. A new file is written beside it and
-    renamed into place. BEGUN is called once F may have changed: as the first byte goes
-    to it, or once the new file is renamed into place (T86); a failure before it has
-    left F as it was."""
+def _named(e: OSError, name: str) -> OSError:
+    """E with NAME as its file (a descriptor's write names none), for the one handler."""
+    return OSError(e.errno, e.strerror, name) if e.filename is None else e
+
+
+def write_checked(f: str, text: str, environ: Mapping[str, str] = os.environ,
+                  begun: Callable[[], object] = lambda: None) -> None:
+    """F's new TEXT (#389), where one open decides, O_NOFOLLOW (a link at F is never
+    followed) and O_NONBLOCK (a FIFO does not hang it). Nothing there, or a link (ENOENT,
+    ELOOP): a new file beside F, written whole and renamed into place, which replaces the
+    link. A regular file: written in place through that descriptor, so its inode and mode
+    stay and a bind of it holds (a reader at that moment may see the new text with a tail
+    of the old), after a private copy of TEXT (the user's D4); a hard link is noted.
+    Anything else there: NotRegular, naming F. O_NOFOLLOW covers F itself: its directories
+    are its caller's (--init's: the project, where it runs).
+
+    BEGUN is called once F may have changed: as the first byte goes to it, or once the new
+    file is renamed into place (T86). A failure raises its OSError, F named where a
+    descriptor's error names nothing (T85: the one handler says it); one after BEGUN in
+    place first says that F may be half-written and where its text is kept."""
     raw = text.encode(ENC, ERRS)
-    if os.path.isfile(f) and not os.path.islink(f):
-        return _in_place(f, raw, environ, begun)
-    d = os.path.dirname(f)
     try:
-        fd, t = _temp(d, ".agent-sandbox.")
+        fd = os.open(f, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError as e:
-        say("mktemp: failed to create file via template '%s/.agent-sandbox.XXXXXX': %s\n" % (d, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
-        msg("%s could not be written: no temporary file beside it; nothing was written" % f)
-        raise Refused(1)
-    # the engine: `if cat >"$t"; then ... mv -f -T -- "$t" "$f" && return 0; fi; rm -f -- "$t"`
-    if _fill(fd, t, raw):
-        try:
-            os.rename(t, f)
-            begun()
-            return
-        except OSError as e:
-            _mv_says(t, f, e)
-            os.unlink(t)
-    msg("%s could not be written; nothing was written" % f)
-    raise Refused(1)
-
-
-def _in_place(f: str, raw: bytes, environ: Mapping[str, str], begun: Callable[[], object]) -> None:
-    if not os.access(f, os.W_OK):
-        msg("%s could not be written: it is not writable (mode %o); nothing was written" % (f, os.stat(f).st_mode & 0o7777))
-        raise Refused(1)
+        if e.errno not in (errno.ENOENT, errno.ELOOP):
+            raise
+        return _beside(f, raw, begun)
     try:
-        tfd, t = _temp(environ.get("TMPDIR") or "/tmp", "tmp.", 10, 0o600)
-    except OSError:
-        msg("%s could not be written: no temporary file for its new text; nothing was written" % f)
-        raise Refused(1)
-    # the engine: `if ! cat >"$t" || ! exec {fd}<"$f"; then rm -f -- "$t"; ...`
-    if not _fill(tfd, t, raw):
-        msg("%s could not be written; nothing was written" % f)
-        raise Refused(1)
-    try:
-        fd = os.open(f, os.O_RDONLY)
-    except OSError:
-        os.unlink(t)
-        msg("%s could not be written; nothing was written" % f)
-        raise Refused(1)
-    try:
-        a = os.fstat(fd)
-        try:
-            b = os.lstat(f)
-            same = (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino) and not os.path.islink(f)
-        except OSError:
-            same = False
-        if not same:
-            os.unlink(t)
-            msg("%s became a symbolic link or another file while it was written; nothing was written" % f)
-            raise Refused(1)
-        try:
-            # the same file, opened for writing through its descriptor's /proc name: never
-            # through F's path, which may lead elsewhere by now
-            wfd = os.open("/proc/self/fd/%d" % fd, os.O_WRONLY)
-            try:
-                begun()
-                # all of it: a write may take fewer bytes than given and say no error (a
-                # full disk, the first time), as the engine's dd did not let pass
-                view = memoryview(raw)
-                while view:
-                    n = os.write(wfd, view)
-                    if not n:
-                        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
-                    view = view[n:]
-                os.ftruncate(wfd, len(raw))
-            finally:
-                os.close(wfd)
-        except OSError:
-            msg("%s could not be written in full, and may be half-written now. The text it was to have is kept in %s: put it in place with  cat %s >%s  (or restore the file), then review it with --trust" % (
-                f, t, deprecated_shell_quote(t, environ), deprecated_shell_quote(f, environ)))
-            raise Refused(1)
-        links = os.fstat(fd).st_nlink
-        os.unlink(t)
-        if links > 1:
-            msg(_link_note(f, links, environ))
+        m = os.fstat(fd).st_mode
+        if not stat.S_ISREG(m):
+            raise NotRegular(_what(m), f)
+        _in_place(f, fd, raw, environ, begun)
     finally:
         os.close(fd)
+
+
+def _beside(f: str, raw: bytes, begun: Callable[[], object]) -> None:
+    """F anew: a file beside it (the umask's mode, as a new file the shell writes) with RAW,
+    renamed into place; the file removed on a failure."""
+    fd, t = _temp(os.path.dirname(f), ".agent-sandbox.")
+    try:
+        try:
+            _write_all(fd, raw)
+        except OSError as e:
+            raise _named(e, t) from e
+        finally:
+            os.close(fd)
+        os.rename(t, f)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(t)
+        raise
+    begun()
+
+
+def _in_place(f: str, fd: int, raw: bytes, environ: Mapping[str, str], begun: Callable[[], object]) -> None:
+    """F, a regular file open at FD for writing, with RAW: a private copy of RAW first, in
+    $TMPDIR (mktemp's), kept if the write fails once begun and removed after it."""
+    cfd, copy = tempfile.mkstemp(prefix="tmp.", dir=environ.get("TMPDIR") or "/tmp")
+    try:
+        try:
+            _write_all(cfd, raw)
+        except OSError as e:
+            raise _named(e, copy) from e
+        finally:
+            os.close(cfd)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(copy)
+        raise
+    begun()
+    try:
+        _write_all(fd, raw)
+        os.ftruncate(fd, len(raw))
+    except OSError as e:
+        msg("%s could not be written in full, and may be half-written now. The text it was to have is kept in %s: put it in place with  cat %s >%s  (or restore the file), then review it with --trust" % (
+            f, copy, deprecated_shell_quote(copy, environ), deprecated_shell_quote(f, environ)))
+        raise _named(e, f) from e
+    links = os.fstat(fd).st_nlink
+    os.unlink(copy)
+    if links > 1:
+        msg(_link_note(f, links, environ))
 
 
 def _link_note(f: str, n: int, environ: Mapping[str, str]) -> str:

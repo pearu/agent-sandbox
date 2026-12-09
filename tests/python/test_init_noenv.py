@@ -635,7 +635,7 @@ def test_a_failed_write_after_the_moves_puts_them_back(hs, tmp_path, monkeypatch
 
     def boom(f, text, environ, begun):  # the real Writer.dotfile; its helper fails before it begins
         raise OSError(28, "No space left on device")
-    monkeypatch.setattr(files, "deprecated_write_checked", boom)
+    monkeypatch.setattr(files, "write_checked", boom)
     # T85: the OSError reaches the one handler (this asserted it propagated, pytest.raises:
     # the missing handler, pinned): status 1 and its line. T86: the true words, as the
     # write never began (Writer.changed is set once it has)
