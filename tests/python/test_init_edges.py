@@ -77,7 +77,29 @@ def test_a_backup_whose_every_name_is_taken_refuses_the_run(hs):
         hs.p("%s-%d" % (B, s)).mkdir()
     st, out = hs.init("roles implementer=2")
     assert st == 1
-    assert ("--init: no backup directory could be made for implementer-2's old clone under .asb/backup/ (%s-99 and 98 more names taken, or it is not writable); nothing was written -- make room there and run --init again" % B) in out
+    # T85: "or it is not writable" gone: only names taken refuse so (changed in place)
+    assert ("--init: no backup directory could be made for implementer-2's old clone under .asb/backup/ (%s-99 and 98 more names taken); nothing was written -- make room there and run --init again" % B) in out
+    assert hs.p(".asb/impl/2/.git").is_file()
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root ignores the permissions this takes away")
+def test_a_backup_directory_that_cannot_be_made_for_another_reason_is_the_handlers(hs):
+    # T85: only a name taken tries the next; .asb/backup/ not writable is the OSError, said
+    # by the one handler (it was 99 tries, then "names taken, or it is not writable")
+    st, _ = hs.init("roles implementer=2")
+    assert st == 0
+    st, _ = hs.init("roles implementer=1")
+    assert st == 0
+    before = hs.p(".agent-sandbox").read_bytes()
+    hs.p(".asb/backup").mkdir()
+    hs.p(".asb/backup").chmod(0o555)
+    try:
+        st, out = hs.init("roles implementer=2")
+    finally:
+        hs.p(".asb/backup").chmod(0o755)
+    assert st == 1
+    assert out.endswith("agent-sandbox: --init: %s/%s: Permission denied; nothing was written -- put that right and run --init again\n" % (hs.proj, B))
+    assert hs.p(".agent-sandbox").read_bytes() == before
     assert hs.p(".asb/impl/2/.git").is_file()
 
 

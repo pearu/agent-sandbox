@@ -274,7 +274,8 @@ def test_a_backup_directory_that_cannot_be_made_puts_back_those_made_and_writes_
         (b / n).mkdir()
     st, out = a.init("roles implementer=2 --no-env", env)
     assert st == 1
-    assert "--init: no backup directory could be made for implementer-2's environment under .asb/backup/ (.asb/backup/implementer-2-20260101T000000Z-99 and 98 more names taken, or it is not writable); nothing was written" in out
+    # T85: "or it is not writable" gone: only names taken refuse so (changed in place)
+    assert "--init: no backup directory could be made for implementer-2's environment under .asb/backup/ (.asb/backup/implementer-2-20260101T000000Z-99 and 98 more names taken); nothing was written" in out
     assert "old clone" not in out
     assert df.read_bytes() == before
     assert a.p(".asb/impl/1/.env/conda-meta").is_dir()  # put back
@@ -305,6 +306,27 @@ def test_an_interrupt_while_a_backup_directory_is_made_puts_back_those_made_and_
     assert (tmp_path / ".asb/impl/1/.env/conda-meta").is_dir()  # put back
     assert (tmp_path / ".asb/impl/2/.env/conda-meta").is_dir()  # never moved
     assert os.listdir(tmp_path / ".asb/backup") == []  # its emptied backup directory gone
+
+
+@pytest.mark.skipif(os.getuid() == 0, reason="root ignores the permissions this takes away")
+def test_a_backup_directory_not_writable_is_the_handlers_the_environments_where_they_were(hs, tmp_path):
+    # T85: .asb/backup/ not writable is the OSError, said by the one handler, nothing moved
+    a = hs()
+    env = _conda(a, tmp_path / "conda")
+    assert a.init("roles implementer=2 --env dev", env)[0] == 0
+    before = a.p(".agent-sandbox").read_bytes()
+    a.p(".asb/backup").mkdir()
+    a.p(".asb/backup").chmod(0o555)
+    try:
+        st, out = a.init("roles implementer=2 --no-env", env)
+    finally:
+        a.p(".asb/backup").chmod(0o755)
+    assert st == 1
+    assert out.endswith("agent-sandbox: --init: %s/.asb/backup/implementer-1-20260101T000000Z: Permission denied; "
+                        "nothing was written -- put that right and run --init again\n" % a.proj)
+    assert a.p(".agent-sandbox").read_bytes() == before
+    for n in (1, 2):
+        assert a.p(".asb/impl/%d/.env/conda-meta" % n).is_dir()
 
 
 def test_an_environment_that_cannot_be_put_back_is_said_where_it_is(hs, tmp_path, monkeypatch):
@@ -688,3 +710,30 @@ def test_a_users_own_section_naming_no_environment_is_not_named(hs, tmp_path):
     st, out = a.init("github --no-env", env)
     assert st == 0, out
     assert items(df.read_text(), "conda:x-*") == ["prefix = -"] and "your own sections" not in out
+
+
+def test_a_readded_instances_backup_directory_that_cannot_be_made_puts_back_the_moves(hs, tmp_path, monkeypatch):
+    # T85: _backup_dir raises its OSError for a directory it cannot make (not a name
+    # taken); a re-added instance's old clone asks for one after --no-env's moves, which
+    # are put back, so the handler's "nothing was written" is true (R1, as T87's B1)
+    import errno
+    a = hs()
+    env = _conda(a, tmp_path / "conda")
+    assert a.init("roles implementer=2 --env dev", env)[0] == 0
+    assert a.init("roles implementer=1", env)[0] == 0  # implementer-2's old clone left
+    df = a.p(".agent-sandbox")
+    before = df.read_bytes()
+    real = os.mkdir
+
+    def mkdir(p, *args, **kw):
+        if "implementer-2-" in os.fspath(p):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), os.fspath(p))
+        return real(p, *args, **kw)
+    monkeypatch.setattr(os, "mkdir", mkdir)
+    st, out = a.init("roles implementer=2 --no-env", env)
+    monkeypatch.setattr(os, "mkdir", real)
+    assert st == 1
+    assert out.endswith(": Permission denied; nothing was written -- put that right and run --init again\n")
+    assert df.read_bytes() == before
+    assert a.p(".asb/impl/1/.env/conda-meta").is_dir()  # put back
+    assert not any(os.listdir(a.p(".asb/backup/" + b)) for b in os.listdir(a.p(".asb/backup")))
