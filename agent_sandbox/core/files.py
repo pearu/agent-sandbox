@@ -84,31 +84,26 @@ def read_regular(path: StrPath) -> str:
 def put(path: str, data: str) -> bool:
     """PATH with DATA (str), through a temporary file beside it renamed into place; the
     same text writes nothing. Its directory is made. Whether it renamed (T85: the run's
-    record of a change that stays)."""
+    record of a change that stays). A failure raises its OSError, the temporary file
+    removed on the way out (T85: the one handler says it)."""
     d = os.path.dirname(path)
     os.makedirs(d, exist_ok=True)
-    try:
-        fd, t = _temp(d, ".asb-init.")
-    except OSError as e:
-        say("mktemp: failed to create file via template '%s/.asb-init.XXXXXX': %s\n" % (d, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
-        raise Refused(1)
+    fd, t = _temp(d, ".asb-init.")
     raw = data.encode(ENC, ERRS)
-    if not _fill(fd, t, raw):
-        raise Refused(1)
-    if os.path.isfile(path) and not os.path.islink(path):
-        try:
-            with open(path, "rb") as fh:
-                if fh.read() == raw:
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(raw)
+        if os.path.isfile(path) and not os.path.islink(path):
+            # an existing file that cannot be read is replaced, as before (not compared)
+            with contextlib.suppress(OSError), open(path, "rb") as cur:
+                if cur.read() == raw:
                     os.unlink(t)
                     return False
-        except OSError:
-            pass
-    try:
         os.rename(t, path)
-    except OSError as e:
-        _mv_says(t, path, e)
-        os.unlink(t)
-        raise Refused(1)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(t)
+        raise
     return True
 
 
