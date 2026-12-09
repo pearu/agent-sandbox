@@ -337,9 +337,6 @@ def _name(f: object) -> str:
     return os.fsdecode(f) if isinstance(f, (str, bytes, os.PathLike)) else str(f)
 
 
-# CHANGE PLANNED (the restructuring of init, A.4): the reads at and after the writes --
-# Completion's and Drop's re-reads, the appended sections', the index's and the report's --
-# go with the one write, which refuses a file changed since Run._read.
 def go(run: Run, clock: Clock) -> None:
     """The run: its phases, in order."""
     run._model()
