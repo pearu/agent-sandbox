@@ -81,13 +81,9 @@ class Purpose:
 
     def text(self, t: _Target) -> str:
         """The text written from T's source (_init_purpose's rendering). A source that
-        cannot be read ends the run at 1, as the engine's sed did under errexit (the file
-        at its path kept)."""
-        try:
-            raw = core.read_text(t.src)
-        except OSError as e:
-            core.say("sed: can't read %s: %s\n" % (t.src, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
-            raise core.Refused(1)
+        cannot be read raises its OSError, to the one handler (T85; it said sed's line),
+        the file at its path kept."""
+        raw = core.read_text(t.src)
         src = "".join(template.own_shared(core.lines(raw), self.run.tpl.keep, self.run.tpl.drop))
         return self.run.render.file(src, t.inst, t.n, t.handle)
 
