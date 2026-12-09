@@ -1214,6 +1214,12 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --init` says a file-system error in one line, with what it left (T85).** An
+  error no step had words for (a full disk, a permission, a file that went away) ended
+  in a Python traceback. Now it is one line, exit 1: the file, the error, and either
+  "nothing was written" or "--init stopped partway, and what it wrote is kept", with
+  what to do. A traceback now means a bug.
+
 - **`asb --init` refuses a file it renders from the model that it cannot read (T85).** A
   purpose file, prompt, start file or model script that is there but unreadable (mode
   000, say) passed as "changed since --init wrote it": kept, said so, exit 0, and a role's

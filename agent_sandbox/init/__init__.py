@@ -293,12 +293,10 @@ class Run:
         report.next_steps(self, report.missing(self, left.doc), left)
 
 
-# CHANGE PLANNED (the restructuring of init): main gets the one handler for an OSError that
-# no helper turned into a Refused -- one line and status 1, not a traceback -- and the
-# helpers then let theirs propagate (no coreutils-style line per call).
 def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = time.gmtime) -> int:
     """--init with the engine's hand-over ARGV; its status. CLOCK gives the time a backup
-    is named by (a test fixes it)."""
+    is named by (a test fixes it). An OSError no step made a refusal is the one handler's:
+    one line, status 1 (T85); any other exception is a bug, its traceback kept."""
     run = Run(Handover.parse(argv), dict(environ), cwd)
     try:
         go(run, clock)
@@ -309,6 +307,34 @@ def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = t
         if e.body:
             core.say(e.body)
         return e.status
+    except OSError as e:
+        _failed(e, run.writer.changed)
+        return 1
+
+
+def _failed(e: OSError, changed: bool) -> None:
+    """The one handler's line: the file E names (and the second, a rename's), the error,
+    and what the run left -- nothing, or (CHANGED) what it wrote, kept. If stderr itself
+    fails (a closed pipe), the line is dropped and stderr goes to /dev/null, so that
+    Python's flush at exit fails no more (status 120): the Python docs' idiom for EPIPE."""
+    what = e.strerror or str(e)
+    if e.filename is not None:
+        where = _name(e.filename) if e.filename2 is None else "%s -> %s" % (_name(e.filename), _name(e.filename2))
+        what = "%s: %s" % (where, what)
+    left = ("--init stopped partway, and what it wrote is kept -- put that right and run --init again, which finishes the job"
+            if changed else "nothing was written -- put that right and run --init again")
+    try:
+        core.msg("--init: %s; %s" % (what, left))
+    except OSError:
+        null = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(null, 2)
+        os.close(null)
+
+
+def _name(f: object) -> str:
+    """An OSError's filename as text: a path's bytes kept (surrogateescape), a descriptor
+    as its number."""
+    return os.fsdecode(f) if isinstance(f, (str, bytes, os.PathLike)) else str(f)
 
 
 # CHANGE PLANNED (the restructuring of init, A.4): the reads at and after the writes --

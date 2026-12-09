@@ -99,9 +99,10 @@ def deprecated_mkdir_p(path: str) -> None:
         raise Refused(1)
 
 
-def put(path: str, data: str) -> None:
+def put(path: str, data: str) -> bool:
     """PATH with DATA (str), through a temporary file beside it renamed into place; the
-    same text writes nothing. Its directory is made."""
+    same text writes nothing. Its directory is made. Whether it renamed (T85: the run's
+    record of a change that stays)."""
     d = os.path.dirname(path)
     deprecated_mkdir_p(d)
     try:
@@ -117,7 +118,7 @@ def put(path: str, data: str) -> None:
             with open(path, "rb") as fh:
                 if fh.read() == raw:
                     os.unlink(t)
-                    return
+                    return False
         except OSError:
             pass
     try:
@@ -126,6 +127,7 @@ def put(path: str, data: str) -> None:
         _mv_says(t, path, e)
         os.unlink(t)
         raise Refused(1)
+    return True
 
 
 def _fill(fd: int, t: str, raw: bytes) -> bool:

@@ -287,24 +287,26 @@ def move(w: Writer, proj: pathlib.Path, moves: list[Move], backup: Callable[[str
         except BaseException:
             # any failure of the move step puts back the moves made (ruling 5 of T78), so a
             # refusal's "nothing was written" is true: the backup directory's own (B1, T87)
-            put_back(proj, [(src, d) for src, _, d in done])
+            put_back(w, proj, [(src, d) for src, _, d in done])
             raise
         dst = b + "/env"
         if not files.mv(p, str(proj / dst)):
             files.rmdir_quiet(str(proj / b))
-            put_back(proj, [(src, d) for src, _, d in done])  # a failed move back is said
+            put_back(w, proj, [(src, d) for src, _, d in done])  # a failed move back is said
             raise Refused(1, "--init: moving %s's environment %s to %s failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (m.inst, m.prefix, dst))
         done.append((m.prefix, b, dst))
     return [(src, d) for src, _, d in done]
 
 
-def put_back(proj: pathlib.Path, moved: list[tuple[str, str]]) -> None:
+def put_back(w: Writer, proj: pathlib.Path, moved: list[tuple[str, str]]) -> None:
     """The moves MOVED (SRC, DST), undone, when a later step refuses the run: it changes
-    nothing. A move back that fails is said, with where the environment is."""
+    nothing. A move back that fails is said, with where the environment is, and is a
+    change that stays (W.changed)."""
     for src, dst in reversed(moved):
         if files.mv(str(proj / dst), str(proj / src)):
             files.rmdir_quiet(str(proj / dst.rsplit("/", 1)[0]))
         else:
+            w.changed = True
             core.msg("--init: %s could not be put back: it is in %s" % (src, dst))
 
 
