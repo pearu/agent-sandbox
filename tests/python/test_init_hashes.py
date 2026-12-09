@@ -153,7 +153,8 @@ def test_a_model_source_that_cannot_be_read_ends_the_run_before_anything_is_writ
     finally:
         src.chmod(0o644)
     assert st == 1
-    assert "sed: can't read %s: Permission denied\n" % src in out
+    # T85: the one handler's line, in place of sed's (changed in place): before any write
+    assert out.endswith("agent-sandbox: --init: %s: Permission denied; nothing was written -- put that right and run --init again\n" % src)
     assert hs.snap() == before
 
 
@@ -174,4 +175,4 @@ def test_a_removed_file_already_gone_has_its_model_source_left_unread(hs, tmp_pa
     finally:
         src.chmod(0o644)
     assert st == 0, out
-    assert "sed: can't read" not in out
+    assert "Permission denied" not in out  # T85: the handler's words, in place of sed's

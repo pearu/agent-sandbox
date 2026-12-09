@@ -321,9 +321,11 @@ def test_a_role_glob_with_no_extended_pattern_is_read(glob):
 
 # ---- a removed instance's file whose model source cannot be read (R1's F4) ----
 
-def test_unwrite_with_its_model_source_missing_says_seds_error_ends_at_1_and_keeps_the_file(tmp_path, err):
-    # the engine rendered the source (`sed -- SRC`) before it compared, under errexit: sed's
-    # line, the run ended at 1, the file and its record kept
+# T85: was test_unwrite_with_its_model_source_missing_says_seds_error_ends_at_1_and_keeps_the_file;
+# sed's line and the Refused(1) are gone: the OSError goes to the one handler
+def test_unwrite_with_its_model_source_missing_raises_its_oserror_and_keeps_the_file(tmp_path, err):
+    # the engine rendered the source (`sed -- SRC`) before it compared, under errexit: the
+    # run ends there, the file and its record kept
     import hashlib
     import types
     from agent_sandbox.init.render import Renderer
@@ -340,8 +342,8 @@ def test_unwrite_with_its_model_source_missing_says_seds_error_ends_at_1_and_kee
     f = types.SimpleNamespace(src=src, rel=".asb/roles/dev-2.md", inst="dev-2", n="2", handle="", addenda="")
     pur = purpose.Purpose(run)
     pur.read([f.rel])  # the hashes Run._checks reads before any write (T85): unwrite compares them
-    with pytest.raises(Refused) as e:
+    with pytest.raises(FileNotFoundError) as e:
         pur.unwrite(f)
-    assert e.value.status == 1
-    assert err() == "sed: can't read %s: No such file or directory\n" % src
+    assert e.value.filename == src
+    assert err() == ""
     assert (proj / ".asb/roles/dev-2.md").read_bytes() == text and (proj / ".asb/init.sums").read_text() == sums
