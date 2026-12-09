@@ -413,17 +413,31 @@ def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> Non
     w.nolink(T.dirname(tp))
     w.nolink(T.dirname(gd))
     b = _backup_dir(w, proj, inst, clock)
+    # each move a rename; one that fails puts back what was moved and refuses in its own
+    # words, the error's text in them (T85: no mv: line), from the OSError
     moved_tree = os.path.lexists(in_project(proj, tp))
-    if moved_tree and not files.mv(str(in_project(proj, tp)), str(proj / b / "tree")):
-        files.rmdir_quiet(str(proj / b))
-        raise Refused(1, "--init: moving %s's old clone %s to %s/tree failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, tp, b))
+    if moved_tree:
+        try:
+            os.rename(in_project(proj, tp), proj / b / "tree")
+        except OSError as e:
+            files.rmdir_quiet(str(proj / b))
+            raise Refused(1, "--init: moving %s's old clone %s to %s/tree failed (%s); nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (
+                inst, tp, b, e.strerror or e)) from e
     moved_git = os.path.lexists(in_project(proj, gd))
-    if moved_git and not files.mv(str(in_project(proj, gd)), str(proj / b / "git")):
-        # put the tree back where it was: the run changes nothing
-        if moved_tree and not files.mv(str(proj / b / "tree"), str(in_project(proj, tp))):
-            raise Refused(1, "--init: moving %s's old history %s to %s/git failed, and its tree could not be put back: it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (inst, gd, b, b))
-        files.rmdir_quiet(str(proj / b))
-        raise Refused(1, "--init: moving %s's old history %s to %s/git failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, gd, b))
+    if moved_git:
+        try:
+            os.rename(in_project(proj, gd), proj / b / "git")
+        except OSError as e:
+            # put the tree back where it was: the run changes nothing
+            if moved_tree:
+                try:
+                    os.rename(proj / b / "tree", in_project(proj, tp))
+                except OSError as e2:
+                    raise Refused(1, "--init: moving %s's old history %s to %s/git failed (%s), and its tree could not be put back (%s): it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (
+                        inst, gd, b, e.strerror or e, e2.strerror or e2, b)) from e2
+            files.rmdir_quiet(str(proj / b))
+            raise Refused(1, "--init: moving %s's old history %s to %s/git failed (%s); nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (
+                inst, gd, b, e.strerror or e)) from e
     w.changed = True  # the old clone moved: it stays where it went, whatever follows
     _say_moved(w, proj, inst, b, gd, moved_tree, moved_git)
 

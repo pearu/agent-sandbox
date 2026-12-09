@@ -251,7 +251,8 @@ def test_a_move_that_fails_puts_back_those_made_and_writes_nothing(hs, tmp_path)
     finally:
         os.chmod(a.p(".asb/impl/2"), 0o755)
     assert st == 1
-    assert "--init: moving implementer-2's environment .asb/impl/2/.env to .asb/backup/implementer-2-20260101T000000Z/env failed; nothing was written" in out
+    # T85: the error's text in the refusal, in place of mv's own line (changed in place)
+    assert "--init: moving implementer-2's environment .asb/impl/2/.env to .asb/backup/implementer-2-20260101T000000Z/env failed (Permission denied); nothing was written" in out
     assert df.read_bytes() == before
     assert a.p(".asb/impl/1/.env/conda-meta").is_dir()  # put back
     assert os.listdir(a.p(".asb/backup")) == []
@@ -304,6 +305,29 @@ def test_an_interrupt_while_a_backup_directory_is_made_puts_back_those_made_and_
     assert (tmp_path / ".asb/impl/1/.env/conda-meta").is_dir()  # put back
     assert (tmp_path / ".asb/impl/2/.env/conda-meta").is_dir()  # never moved
     assert os.listdir(tmp_path / ".asb/backup") == []  # its emptied backup directory gone
+
+
+def test_an_environment_that_cannot_be_put_back_is_said_where_it_is(hs, tmp_path, monkeypatch):
+    # implementer-1's environment moves, implementer-2's move fails, and the move back of
+    # implementer-1's fails too: said, with the error and where it is (T85: no mv: line)
+    from agent_sandbox.init import noenv
+    a = hs()
+    env = _conda(a, tmp_path / "conda")
+    assert a.init("roles implementer=2 --env dev", env)[0] == 0
+    real, n = os.rename, []
+
+    def rename(src, dst):
+        n.append(1)
+        if len(n) > 1:
+            raise PermissionError(13, "Permission denied")
+        return real(src, dst)
+    monkeypatch.setattr(noenv.os, "rename", rename)
+    st, out = a.init("roles implementer=2 --no-env", env)
+    assert st == 1
+    b = ".asb/backup/implementer-1-20260101T000000Z/env"
+    assert "--init: .asb/impl/1/.env could not be put back (Permission denied): it is in %s\n" % b in out
+    assert "moving implementer-2's environment .asb/impl/2/.env to .asb/backup/implementer-2-20260101T000000Z/env failed (Permission denied)" in out
+    assert a.p(b + "/conda-meta").is_dir()
 
 
 def test_a_link_at_the_prefix_is_left_never_followed_or_moved_and_named(hs, tmp_path):

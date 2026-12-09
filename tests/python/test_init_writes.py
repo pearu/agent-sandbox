@@ -266,7 +266,8 @@ def test_a_tree_that_cannot_be_put_back_is_said_where_it_is(hs, monkeypatch):
     st, out = hs.init("roles implementer=2")
     assert st == 1
     b = ".asb/backup/implementer-2-20260101T000000Z"
-    assert ("--init: moving implementer-2's old history .asb/git/2 to %s/git failed, and its tree could not be put back: it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (b, b)) in out
+    # T85: the error's text in the refusal, in place of mv's own line (changed in place)
+    assert ("--init: moving implementer-2's old history .asb/git/2 to %s/git failed (Permission denied), and its tree could not be put back (Permission denied): it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (b, b)) in out
     assert hs.p(b + "/tree/.git").exists()
 
 
