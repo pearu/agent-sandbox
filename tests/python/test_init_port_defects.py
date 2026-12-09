@@ -155,8 +155,10 @@ def test_deprecated_write_checked_in_place_on_a_full_tmpdir_says_cats_error_and_
     assert os.listdir(t) == [] and f.read_text() == "old\n"
 
 
+# T85: was test_a_migration_copy_that_cannot_be_removed_is_said_and_the_run_goes_on; its
+# rm: line is gone (the removal is unchecked, a suppressed OSError, as the engine's rm -f)
 @nonroot
-def test_a_migration_copy_that_cannot_be_removed_is_said_and_the_run_goes_on(hs):
+def test_a_migration_copy_that_cannot_be_removed_is_left_and_the_run_goes_on(hs):
     st, _ = hs.init("roles")
     assert st == 0
     hs.p(".asb/roles/supervisor.md").unlink()  # written anew: its migration copy then goes
@@ -164,13 +166,36 @@ def test_a_migration_copy_that_cannot_be_removed_is_said_and_the_run_goes_on(hs)
     mig.mkdir(exist_ok=True)
     (mig / "supervisor.md").write_text("old offer\n")
     mig.chmod(0o555)
-    st, out = hs.init("roles")
+    try:
+        st, out = hs.init("roles")
+    finally:
+        mig.chmod(0o755)
     assert st == 0
-    assert "rm: cannot remove '%s/.asb/migrate/supervisor.md': Permission denied\n" % hs.proj in out
+    assert "rm: cannot remove" not in out and "Permission denied" not in out
+    assert (mig / "supervisor.md").read_text() == "old offer\n"  # left
     assert "Next, yours:" in out
 
 
+@nonroot
+def test_a_removed_instances_migration_copy_that_cannot_be_removed_is_left_and_the_run_goes_on(hs):
+    # its purpose file removed with the instance; its copy's removal unchecked, as the
+    # engine's rm -f (T85: a suppressed OSError)
+    st, _ = hs.init("roles implementer=2")
+    assert st == 0
+    mig = hs.p(".asb/migrate")
+    mig.mkdir(exist_ok=True)
+    (mig / "implementer-2.md").write_text("old offer\n")
+    mig.chmod(0o555)
+    try:
+        st, out = hs.init("roles implementer=1")
+    finally:
+        mig.chmod(0o755)
+    assert st == 0, out
+    assert "removed .asb/roles/implementer-2.md" in out
+    assert (mig / "implementer-2.md").read_text() == "old offer\n"  # left
+
 # ---- an unreadable .agent-sandbox (#523 part 3): refused at the one read, with the reason ----
+
 
 @nonroot
 @pytest.mark.parametrize("words, status, said", [

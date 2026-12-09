@@ -10,6 +10,7 @@ kept so, with no addendum (#353), gets the migration offer: the model's text in
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import os
 from collections.abc import Iterable
@@ -182,7 +183,10 @@ class Purpose:
             return
         if t.addenda:
             w.nolink(mig)
-            w.rm(mig, fatal=False)
+            # a migration copy's removal is unchecked, as the engine's `rm -f` was: one that
+            # cannot be removed is left, and the run goes on
+            with contextlib.suppress(OSError):
+                w.rm(mig)
         w.nolink(".asb/init.sums")
         # its record replaced where it is, else appended: a record that did not change
         # leaves the file's text as it was, and put() then writes nothing (#389)
@@ -224,7 +228,8 @@ class Purpose:
             mig = ".asb/migrate/" + os.path.basename(f.rel)
             w.nolink(mig)
             if os.path.lexists(in_project(proj, mig)):
-                w.rm(mig, fatal=False)
+                with contextlib.suppress(OSError):  # unchecked, as above
+                    w.rm(mig)
         lns = self.sums_lines()
         if lns is None:
             return
