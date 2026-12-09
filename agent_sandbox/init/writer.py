@@ -62,12 +62,12 @@ class Writer:
         if files.put(path, data):
             self.changed = True
 
-    def rm(self, rel: str, fatal: bool = True) -> None:
-        """REL removed (files.rm; FATAL as there); a change once it is gone."""
+    def rm(self, rel: str) -> None:
+        """REL removed (files.rm); a change once it is gone."""
         path = in_project(self.proj, rel)
         there = os.path.lexists(path)
         try:
-            files.rm(str(path), fatal)
+            files.rm(str(path))
         finally:
             if there and not os.path.lexists(path):
                 self.changed = True

@@ -22,6 +22,7 @@ import contextlib
 import errno
 import itertools
 import os
+import pathlib
 import secrets
 import stat
 import string
@@ -289,17 +290,7 @@ def kind(path: str) -> str:
     return "neither a file nor a directory"
 
 
-# CHANGE PLANNED (the restructuring of init): `pathlib.Path(path).unlink(missing_ok=True)`,
-# any other OSError to the one handler at the entry point; no `rm:` line said here.
-def rm(path: str, fatal: bool = True) -> None:
-    """`rm -f PATH`, said as rm says a failure; FATAL: the run stops there (the engine's
-    `rm -f ... || return 1`), else it goes on (a migration copy's, whose `rm -f` the engine
-    did not check)."""
-    try:
-        os.unlink(path)
-    except FileNotFoundError:
-        pass
-    except OSError as e:
-        say("rm: cannot remove '%s': %s\n" % (path, os.strerror(e.errno)))  # type: ignore[arg-type]  # OSError.errno may be None
-        if fatal:
-            raise Refused(1)
+def rm(path: str) -> None:
+    """`rm -f PATH`: nothing there is no failure; any other raises its OSError (T85: the
+    one handler says it, or the caller suppresses it)."""
+    pathlib.Path(path).unlink(missing_ok=True)
