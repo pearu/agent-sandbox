@@ -65,8 +65,10 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
             tpath, gdir, _ = syntax.clone_words(words)
             if inst in run.existing.readd and any(os.path.lexists(in_project(proj, x.rstrip("/"))) for x in (tpath, gdir)):
                 _stale_clone(run, inst, tpath, gdir, clock)
-    except Refused:
-        noenv.put_back(w, proj, moved)  # the run changes nothing
+    except BaseException:
+        # any failure here puts back --no-env's moves, so the run changes nothing (T78's
+        # ruling 5, T87): a refusal, or an OSError for the one handler (_backup_dir's, T85)
+        noenv.put_back(w, proj, moved)
         raise
     for say in c.said:
         say()
@@ -444,24 +446,22 @@ def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> Non
 
 def _backup_dir(w: Writer, proj: pathlib.Path, inst: str, clock: Clock, what: str = "old clone") -> str:
     """A new backup directory for INST's WHAT (an old clone, or --no-env's environment),
-    .asb/backup/INST-TIME[-N], made; its path in the project. Refused (1) when none can be
-    made, in words naming WHAT."""
+    .asb/backup/INST-TIME[-N], made; its path in the project. Refused (1) when its 99 names
+    are taken, in words naming WHAT; any other failure (not writable, no space) raises its
+    OSError, to the one handler (T85)."""
     w.nolink(".asb/backup/")
     os.makedirs(proj / ".asb/backup", exist_ok=True)
     ts = time.strftime("%Y%m%dT%H%M%SZ", clock())
     b, s = ".asb/backup/%s-%s" % (inst, ts), 1
-    # CHANGE PLANNED (the restructuring of init): only FileExistsError tries the next name;
-    # any other OSError (not writable, no space) propagates to the one handler at the
-    # entry point, in place of the "names taken, or it is not writable" refusal below
     while True:
         try:
             os.mkdir(proj / b)
             break
-        except OSError:
+        except FileExistsError:
             w.nolink(".asb/backup/")
             s += 1
             if s >= 100:
-                raise Refused(1, "--init: no backup directory could be made for %s's %s under .asb/backup/ (%s and 98 more names taken, or it is not writable); nothing was written -- make room there and run --init again" % (inst, what, b))
+                raise Refused(1, "--init: no backup directory could be made for %s's %s under .asb/backup/ (%s and 98 more names taken); nothing was written -- make room there and run --init again" % (inst, what, b))
             b = ".asb/backup/%s-%s-%d" % (inst, ts, s)
     return b
 
