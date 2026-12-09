@@ -27,7 +27,7 @@ import pathlib
 import secrets
 import stat
 import string
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from . import ERRS, ENC, Refused, StrPath, deprecated_shell_quote, msg, say
 
@@ -138,14 +138,17 @@ def _mv_says(t: str, path: str, e: OSError) -> None:
 # with it. A failure raises the standard exception to the one handler at the entry point,
 # in place of the mktemp:, mv: and cat: lines; the messages and their tests change with it.
 # Until then it says what the engine's _as_dotfile_write said.
-def deprecated_write_checked(f: str, text: str, environ: Mapping[str, str] = os.environ) -> None:
+def deprecated_write_checked(f: str, text: str, environ: Mapping[str, str] = os.environ,
+                             begun: Callable[[], object] = lambda: None) -> None:
     """F's new text; on failure said, Refused(1). An existing regular file is written in
     place through a descriptor shown to be F (a reader at that moment may see the new
     text with a tail of the old); its mode stays. A new file is written beside it and
-    renamed into place."""
+    renamed into place. BEGUN is called once F may have changed: as the first byte goes
+    to it, or once the new file is renamed into place (T86); a failure before it has
+    left F as it was."""
     raw = text.encode(ENC, ERRS)
     if os.path.isfile(f) and not os.path.islink(f):
-        return _in_place(f, raw, environ)
+        return _in_place(f, raw, environ, begun)
     d = os.path.dirname(f)
     try:
         fd, t = _temp(d, ".agent-sandbox.")
@@ -157,6 +160,7 @@ def deprecated_write_checked(f: str, text: str, environ: Mapping[str, str] = os.
     if _fill(fd, t, raw):
         try:
             os.rename(t, f)
+            begun()
             return
         except OSError as e:
             _mv_says(t, f, e)
@@ -165,7 +169,7 @@ def deprecated_write_checked(f: str, text: str, environ: Mapping[str, str] = os.
     raise Refused(1)
 
 
-def _in_place(f: str, raw: bytes, environ: Mapping[str, str]) -> None:
+def _in_place(f: str, raw: bytes, environ: Mapping[str, str], begun: Callable[[], object]) -> None:
     if not os.access(f, os.W_OK):
         msg("%s could not be written: it is not writable (mode %o); nothing was written" % (f, os.stat(f).st_mode & 0o7777))
         raise Refused(1)
@@ -200,6 +204,7 @@ def _in_place(f: str, raw: bytes, environ: Mapping[str, str]) -> None:
             # through F's path, which may lead elsewhere by now
             wfd = os.open("/proc/self/fd/%d" % fd, os.O_WRONLY)
             try:
+                begun()
                 # all of it: a write may take fewer bytes than given and say no error (a
                 # full disk, the first time), as the engine's dd did not let pass
                 view = memoryview(raw)
