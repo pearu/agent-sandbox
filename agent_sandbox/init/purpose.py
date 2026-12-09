@@ -16,7 +16,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import files, text as T
+from ..core import text as T
 from . import template
 from .writer import in_project
 
@@ -161,7 +161,7 @@ class Purpose:
 
     def write(self, rel: str, t: _Target) -> None:
         """REL from T (its target), kept as fate() says (_init_purpose)."""
-        run, w, proj = self.run, self.run.writer, self.run.proj
+        run, w = self.run, self.run.writer
         mig = ".asb/migrate/" + os.path.basename(rel)
         w.nolink(rel)
         fate, s = self.fate(rel)
@@ -182,7 +182,7 @@ class Purpose:
             return
         if t.addenda:
             w.nolink(mig)
-            files.rm(str(in_project(proj, mig)), fatal=False)
+            w.rm(mig, fatal=False)
         w.nolink(".asb/init.sums")
         # its record replaced where it is, else appended: a record that did not change
         # leaves the file's text as it was, and put() then writes nothing (#389)
@@ -217,14 +217,14 @@ class Purpose:
         if cur != s and cur != rec:
             core.msg("kept %s: changed since --init wrote it, and %s is removed, so no role reads it now -- yours to remove (an instance added again later has it kept, as a changed purpose file is)" % (f.rel, f.inst))
             return
-        files.rm(str(in_project(proj, f.rel)))
+        w.rm(f.rel)
         w.wrote = True
         core.msg("removed " + f.rel)
         if f.addenda:
             mig = ".asb/migrate/" + os.path.basename(f.rel)
             w.nolink(mig)
             if os.path.lexists(in_project(proj, mig)):
-                files.rm(str(in_project(proj, mig)), fatal=False)
+                w.rm(mig, fatal=False)
         lns = self.sums_lines()
         if lns is None:
             return

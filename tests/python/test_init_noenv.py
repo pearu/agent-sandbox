@@ -580,25 +580,55 @@ def test_a_model_sections_line_naming_another_built_environment_is_left_and_name
 def test_a_failed_write_after_the_moves_puts_them_back(hs, tmp_path, monkeypatch):
     # P1's ruling on R1's N1 (R1's P4): the one write fails after the moves -- they are put
     # back, so the file, which still names the environment, finds it where it was
-    from agent_sandbox.init import writer
+    from agent_sandbox.core import files
     a = hs()
     env = _conda(a, tmp_path / "conda")
     assert a.init("roles implementer=2 --env dev", env)[0] == 0
     df = a.p(".agent-sandbox")
     before = df.read_bytes()
 
-    def boom(self, text):
+    def boom(f, text, environ):  # the real Writer.dotfile; its helper fails
         raise OSError(28, "No space left on device")
-    monkeypatch.setattr(writer.Writer, "dotfile", boom)
-    with pytest.raises(OSError):
-        a.init("roles implementer=2 --no-env", env)
-    out = a.capfd.readouterr()
-    out = out.out + out.err
+    monkeypatch.setattr(files, "deprecated_write_checked", boom)
+    # T85: the OSError reaches the one handler (this asserted it propagated, pytest.raises:
+    # the missing handler, pinned): status 1 and its line. THE LINE IS FALSE here: it says
+    # "stopped partway, and what it wrote is kept" while the file is unchanged and the
+    # moves are put back -- Writer.dotfile counts a change before its helper begins, since
+    # an in-place write that fails may have written part. T86 (the checked write, which
+    # can say whether it began) must make it exact; this pins what the run says until then
+    # (the user's rule: a false message is a real bug; P1's ruling on R1's F2)
+    st, out = a.init("roles implementer=2 --no-env", env)
+    assert st == 1
+    assert out.endswith("agent-sandbox: --init: No space left on device; --init stopped partway, and what it wrote is kept "
+                        "-- put that right and run --init again, which finishes the job\n")
     assert "--init: .agent-sandbox could not be written: the environments moved for it are put back" in out
     assert df.read_bytes() == before
     for n in (1, 2):
         assert a.p(".asb/impl/%d/.env/conda-meta" % n).is_dir()
     assert not any(os.listdir(a.p(".asb/backup/" + b)) for b in os.listdir(a.p(".asb/backup")))
+
+
+def test_a_failed_write_whose_moves_cannot_all_be_put_back_says_stopped_partway(hs, tmp_path, monkeypatch):
+    # T85: a move that cannot be put back stays (Writer.changed): the handler's "stopped
+    # partway", the environment where it went
+    from agent_sandbox.init import noenv, writer
+    a = hs()
+    env = _conda(a, tmp_path / "conda")
+    assert a.init("roles implementer=2 --env dev", env)[0] == 0
+    monkeypatch.setattr(writer.Writer, "dotfile", lambda self, text: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    real, n = os.rename, []
+
+    def rename(src, dst):  # the two moves; then each move back fails
+        n.append(1)
+        if len(n) > 2:
+            raise PermissionError(13, "Permission denied")
+        return real(src, dst)
+    monkeypatch.setattr(noenv.os, "rename", rename)
+    st, out = a.init("roles implementer=2 --no-env", env)
+    assert st == 1
+    assert ".asb/impl/2/.env could not be put back" in out
+    assert out.endswith("agent-sandbox: --init: No space left on device; --init stopped partway, and what it wrote is kept "
+                        "-- put that right and run --init again, which finishes the job\n")
 
 
 def test_the_shared_kind_moves_nothing_even_where_a_model_names_a_clones_prefix(hs, tmp_path):

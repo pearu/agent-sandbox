@@ -66,7 +66,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
             if inst in run.existing.readd and any(os.path.lexists(in_project(proj, x.rstrip("/"))) for x in (tpath, gdir)):
                 _stale_clone(run, inst, tpath, gdir, clock)
     except Refused:
-        noenv.put_back(proj, moved)  # the run changes nothing
+        noenv.put_back(w, proj, moved)  # the run changes nothing
         raise
     for say in c.said:
         say()
@@ -80,7 +80,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
             # R1's N1): the file still names the environments, where they are again
             if moved:
                 core.msg("--init: .agent-sandbox could not be written: the environments moved for it are put back")
-                noenv.put_back(proj, moved)
+                noenv.put_back(w, proj, moved)
             raise
         # the record of the models with the write that drops the marks (T68's Q-a: filled,
         # then the marks dropped): a run that fails after this write keeps the models known
@@ -108,7 +108,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         pur.write(rel, pur.targets[rel])
         f = in_project(proj, rel)
         if rel.startswith(".asb/bin/") and not os.path.islink(f) and os.path.isfile(f) and not os.access(f, os.X_OK):
-            os.chmod(f, 0o755)
+            w.chmod(rel, 0o755)
     # the file as the run left it, its document, for every reader after the writes (T83:
     # no re-read; the base lines are in it, T83(c))
     left.doc = doc = c.doc
@@ -124,7 +124,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
         if e.prefix.startswith(str(proj / ".asb") + "/"):
             w.nolink(str(pathlib.PurePath(e.prefix).relative_to(proj)))
         if not os.path.isdir(e.prefix):
-            files.deprecated_mkdir_p(e.prefix)
+            w.makedirs(e.prefix)
             a = "created empty"
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
             e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.mode == "sandbox" else "", run.invoked, run.tpl.setup))
@@ -424,6 +424,7 @@ def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> Non
             raise Refused(1, "--init: moving %s's old history %s to %s/git failed, and its tree could not be put back: it is in %s/tree; nothing else was written (.agent-sandbox unchanged)" % (inst, gd, b, b))
         files.rmdir_quiet(str(proj / b))
         raise Refused(1, "--init: moving %s's old history %s to %s/git failed; nothing was written (.agent-sandbox unchanged): make it movable and run --init again" % (inst, gd, b))
+    w.changed = True  # the old clone moved: it stays where it went, whatever follows
     _say_moved(w, proj, inst, b, gd, moved_tree, moved_git)
 
 
@@ -522,6 +523,7 @@ def _clone(run: Run, inst: str, words: str, left: Left) -> None:
         # by the file's prefix when the run took it from there: its name may be read under
         # the sandbox base, and conda resolves a name under its own (#427)
         src, sandbox, why = e.given.file_prefix or env, None, ""
+    w.changed = True  # a clone that fails may leave part of it
     if not conda.clone(src, str(in_project(proj, prefix)), run.environ, sandbox):
         raise Refused(1, "--init: '%s create --clone %s -p %s' failed%s" % (conda.tool(sandbox), src, prefix, why))
 
@@ -535,7 +537,8 @@ def _clone_tree(w: Writer, proj: pathlib.Path, inst: str, words: str, environ: M
     w.nolink(tp + "/.git")
     w.nolink(gd + "/")
     if not os.path.lexists(in_project(proj, tp) / ".git"):
-        files.deprecated_mkdir_p(str(in_project(proj, T.dirname(gd))))
+        w.makedirs(str(in_project(proj, T.dirname(gd))))
+        w.changed = True  # a clone that fails may leave part of it
         if not git.clone_shared(str(proj), str(in_project(proj, tp)), str(in_project(proj, gd)), br, environ):
             raise Refused(1, "--init: the clone for %s (%s) failed" % (inst, tp))
         # your git identity, into the clone's own config: inside, ~/.gitconfig is not there
