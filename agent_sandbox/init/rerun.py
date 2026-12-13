@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import pathlib
 import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
@@ -21,6 +22,7 @@ from .. import core
 from ..core import Refused, syntax, text as T
 from ..core.document import GAP, Document, Kind, Line, Section
 from . import legacy
+from .record import name_of
 
 if TYPE_CHECKING:
     from . import Run
@@ -88,8 +90,8 @@ def in_model(model: str, ex: Existing, record: Record, from_before_marks: bool) 
     """Has model MODEL run in this project before (T81)? The record names it; or, until
     A.4, a mark does; or, with neither a record nor a mark, the file is one from before the
     marks that is its own (FROM_BEFORE_MARKS, legacy's heuristic)."""
-    mb = T.basename(model)
-    if record.has(model) or any(T.basename(q) == mb for q in ex.marks if q):
+    mb = name_of(model)
+    if record.has(model) or any(name_of(q) == mb for q in ex.marks if q):
         return True
     return not record.models and not ex.marks and from_before_marks
 
@@ -145,7 +147,7 @@ def old_blocks(run: Run) -> None:
         old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, [(x.number, x.text) for x in legacy.numbered(run.doc)])]
         if old and any(owns(q, pats) for q in ex.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
-                T.basename(T.dirname(mt)), T.and_list(old)))
+                name_of(str(pathlib.PurePath(mt).parent)), T.and_list(old)))
 
 
 def owns(q: str, pats: Iterable[str]) -> bool:

@@ -15,6 +15,7 @@ again; after A.4 a fresh clone falls back to legacy.from_before_marks."""
 from __future__ import annotations
 
 import dataclasses
+import pathlib
 from collections.abc import Iterable
 
 from .. import core
@@ -22,6 +23,13 @@ from ..core import Refused, text as T
 
 PATH = ".asb/init.models"
 _HEAD = "# asb --init's record of the models run in this project (.asb/init.models): each model, then its role patterns\n"
+
+
+def name_of(model: str) -> str:
+    """A model's name, by which the record and the marks keep it: the last component of
+    MODEL as typed or written (pathlib's: `x/` and `x/.` are `x`); `.` for one that names
+    the current directory (`./`), which has none."""
+    return pathlib.PurePath(model).name or "."
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,11 +66,11 @@ class Record:
 
     def has(self, model: str) -> bool:
         """Does the record name the model MODEL (as given: compared by its basename)?"""
-        return T.basename(model) in self.names()
+        return name_of(model) in self.names()
 
     def others(self, model: str) -> list[tuple[str, tuple[str, ...]]]:
         """The models but MODEL (by its basename), each with its patterns."""
-        mb = T.basename(model)
+        mb = name_of(model)
         return [(n, p) for n, p in self.models if n != mb]
 
     def adding(self, name: str, pats: Iterable[str]) -> Record:

@@ -74,10 +74,9 @@ def test_bash_order_is_an_associative_arrays():
     assert T.bash_order(keys) == want
 
 
-@pytest.mark.parametrize("p", ["a/b", "a/b/", "a", "/", "/a", "roles/", "a//b"])
-def test_basename_dirname_are_the_tools(p):
-    assert T.basename(p) == bash('basename -- "$1"', p).strip()
-    assert T.dirname(p) == bash('dirname -- "$1"', p).strip()
+# T88: test_basename_dirname_are_the_tools is gone with the helpers (coreutils' basename and
+# dirname); a path's name and parent are pathlib's, and what --init reads by them is
+# test_init_paths.py's: a model's name (record.name_of) and a clone's parent
 
 
 # ---- the template ----

@@ -176,7 +176,7 @@ def edit(doc: Document, h: Held, model: str, tpl_path: str, mpats: list[str], ho
     directories (envs.env_dirs)."""
     tpl = Template(model, tpl_path, h.shared)
     tpl.parse()
-    r = Renderer(T.basename(str(proj)), home, h.name, h.prefix, "", list(h.editable or ()), dirs)
+    r = Renderer(proj.name, home, h.name, h.prefix, "", list(h.editable or ()), dirs)
     rendered = _rendered(tpl, r, doc)
     owned = list(envs._owned(doc, mpats))
     conda = [s for s in owned if s.base == "conda"]

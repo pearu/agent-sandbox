@@ -12,10 +12,11 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator
 
-from ..core import Refused, syntax, text as T
+from ..core import Refused, syntax
 from ..core.document import Document, Kind, Line
 from . import plan
 from .template import Template
+from .record import name_of
 
 
 def numbered(doc: Document) -> Iterator[Line]:
@@ -43,10 +44,10 @@ def region_suffixes(doc: Document, model: str) -> list[str]:
     """The role suffixes of the sections in model MODEL's marked regions (every mark naming
     it, by basename), in order, once each, but `default` and `*`: a model's role patterns
     where its template is not found (fill). Goes at A.4."""
-    mb, on, out = T.basename(model), False, []
+    mb, on, out = name_of(model), False, []
     for x in numbered(doc):
         if (m := syntax.mark_model(x.text)) is not None:
-            on = T.basename(m) == mb
+            on = name_of(m) == mb
         elif on and x.kind is Kind.HEADER:
             _, sep, g = x.name.partition(":")
             if sep and g not in ("default", "*") and g not in out:
@@ -65,7 +66,7 @@ def fill(doc: Document, models_dir: str) -> list[tuple[str, tuple[str, ...], boo
     out: list[tuple[str, tuple[str, ...], bool]] = []
     seen: set[str] = set()
     for m in marked(doc):
-        mb = T.basename(m)
+        mb = name_of(m)
         if mb in seen:
             continue
         seen.add(mb)

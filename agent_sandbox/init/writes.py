@@ -26,7 +26,7 @@ from ..core import Refused, files, syntax, text as T
 from ..core.document import Document, Kind, Line, Section
 from ..core.external import conda, git
 from . import envs, legacy, noenv, rerun
-from .record import PATH as RECORD
+from .record import PATH as RECORD, name_of
 from .render import EnvDirs
 from .writer import in_project
 
@@ -237,7 +237,7 @@ def compose(run: Run) -> Composed:
             "--init: removed from .agent-sandbox the record that this project has no environment ([conda] prefix = -, --no-env)" if ok
             else "--init: .agent-sandbox has --no-env's record, [conda] prefix = -, changed by hand: left as it is; remove it yourself, as this project now has an environment"))
     record = run.h.no_env and not had_record
-    new = _sections_of(p.new, T.basename(run.model)) if p.new else []
+    new = _sections_of(p.new, name_of(run.model)) if p.new else []
     if new:
         doc = doc.adding(*new)
     if text is None:
@@ -412,8 +412,8 @@ def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> Non
     and said (_init_stale_clone)."""
     w, proj = run.writer, run.proj
     tp, gd = tree.rstrip("/"), gdir.rstrip("/")
-    w.nolink(T.dirname(tp))
-    w.nolink(T.dirname(gd))
+    w.nolink(str(pathlib.PurePath(tp).parent))
+    w.nolink(str(pathlib.PurePath(gd).parent))
     b = _backup_dir(w, proj, inst, clock)
     # each move a rename; one that fails puts back what was moved and refuses in its own
     # words, the error's text in them (T85: no mv: line), from the OSError
@@ -551,7 +551,7 @@ def _clone_tree(w: Writer, proj: pathlib.Path, inst: str, words: str, environ: M
     w.nolink(tp + "/.git")
     w.nolink(gd + "/")
     if not os.path.lexists(in_project(proj, tp) / ".git"):
-        w.makedirs(str(in_project(proj, T.dirname(gd))))
+        w.makedirs(str(in_project(proj, str(pathlib.PurePath(gd).parent))))
         w.changed = True  # a clone that fails may leave part of it
         if not git.clone_shared(str(proj), str(in_project(proj, tp)), str(in_project(proj, gd)), br, environ):
             raise Refused(1, "--init: the clone for %s (%s) failed" % (inst, tp))

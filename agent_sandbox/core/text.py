@@ -1,8 +1,9 @@
 """The shell's ways with text, as the engine's bash and its tools have them, for every
 module of the package: `read`'s and awk's fields, bash's [[ == ]] patterns and globs,
-`sort`'s order, coreutils' basename, dirname and `realpath -m -s`, `tr -s`, the order of
-an associative array's keys; and a message's small pieces (a list said in words, a quoted
-word, an indented body). Moved from init/text.py (T65), with no change."""
+`sort`'s order, coreutils' `realpath -m -s`, `tr -s`, the order of an associative array's
+keys; and a message's small pieces (a list said in words, a quoted word, an indented body).
+Moved from init/text.py (T65), with no change. T88 replaces the shell's ways with the
+standard library's: a path's name and parent are pathlib's."""
 
 from __future__ import annotations
 
@@ -160,19 +161,6 @@ def glob(pattern: str) -> list[str]:
     # D is listed as it is, never read as a pattern (an escaped [ is one again, and its
     # parent would have to be listed); its slashes as given
     return collated([os.path.join(d, n) for n in _glob.glob(base, root_dir=d or ".")])
-
-
-def basename(path: str) -> str:
-    """`basename -- PATH`: its last component, trailing slashes ignored."""
-    return os.path.basename(path.rstrip("/")) or path[:1]
-
-
-def dirname(path: str) -> str:
-    """`dirname -- PATH`: `.` for a name without a slash."""
-    p = path.rstrip("/")
-    if "/" not in p:
-        return "/" if path.startswith("/") else "."
-    return os.path.dirname(p).rstrip("/") or "/"
 
 
 def squeeze(text: str) -> str:
