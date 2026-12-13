@@ -1,5 +1,5 @@
 """The shell's ways with text, as the engine's bash and its tools have them, for every
-module of the package: `read`'s and awk's fields, bash's [[ == ]] patterns and globs,
+module of the package: awk's fields, bash's [[ == ]] patterns and globs,
 `sort`'s order, coreutils' `realpath -m -s`, `tr -s`, the order of an associative array's
 keys; and a message's small pieces (a list said in words, a quoted word, an indented body).
 Moved from init/text.py (T65), with no change. T88 replaces the shell's ways with the
@@ -25,15 +25,7 @@ SPACE = " \t\n\v\f\r"  # [[:space:]] in the C locale
 S = "[ \t\n\v\f\r]"
 
 
-IFS = " \t\n"  # the shell's default IFS: what `read` and awk's default FS split on
-
-
-def read_fields(text: str, n: int) -> list[str]:
-    """`read -r V1 ... VN <<<"TEXT"` with the default IFS: TEXT split on runs of space,
-    tab and newline, nothing else, into N fields, the last one the rest of the line ("" for
-    a field the text lacks)."""
-    parts = re.split("[%s]+" % IFS, text.strip(IFS), maxsplit=n - 1)
-    return parts + [""] * (n - len(parts))
+IFS = " \t\n"  # the shell's default IFS: what awk's default FS splits on
 
 
 def awk_fields(line: str) -> list[str]:

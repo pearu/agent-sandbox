@@ -42,17 +42,23 @@ def hs(tmp_path, capfd):
                 os.chmod(p, os.stat(p).st_mode | stat.S_IRWXU)
 
 
-# ---- field splitting: bash's `read` and awk's FS split on space, tab and newline only ----
+# ---- field splitting: awk's FS splits on space, tab and newline only ----
 
-@pytest.mark.parametrize("w", ["a\vb c", "a\xa0b c", "x\x1cy\tz w", " t g  b r ", "a\rb c d"])
-def test_clone_words_split_as_bashs_read(w):
-    want = bash('read -r a b c <<<"$1"; printf "%s\\0%s\\0%s" "$a" "$b" "$c"', w).split("\0")
+# T88: a template's `#@ clone` words and a header's role suffix split on any blank, as
+# str.split splits (they split as bash's `read` did, on space, tab and newline only:
+# renamed from test_clone_words_split_as_bashs_read and test_role_of_splits_as_bashs_read,
+# the same inputs; a `\v`, `\r`, `\x1c` or `\xa0` now separates two words)
+@pytest.mark.parametrize("w, want", [("a\vb c", ["a", "b", "c"]), ("a\xa0b c", ["a", "b", "c"]),
+                                     ("x\x1cy\tz w", ["x", "y", "z w"]), (" t g  b r ", ["t", "g", "b r"]),
+                                     ("a\rb c d", ["a", "b", "c d"]), ("t g", ["t", "g", ""]), ("", ["", "", ""])])
+def test_clone_words_split_on_any_blank(w, want):
     assert list(clone_words(w)) == want
 
 
-@pytest.mark.parametrize("head, want", [("[x:a\rb]", ("a\rb", "single")), ("[x:a\vb-{n}]", ("a\vb", "multi")),
-                                        ("[x:a\xa0b-*]", ("a\xa0b", "group"))])
-def test_role_of_splits_as_bashs_read(head, want):
+@pytest.mark.parametrize("head, want", [("[x:a\rb]", ("a", "b single")), ("[x:a\vb-{n}]", ("a", "b multi")),
+                                        ("[x:a\xa0b-*]", ("a", "b group")), ("[x:a b]", ("a", "b single")),
+                                        ("[x:ab-{n}]", ("ab", "multi"))])
+def test_role_of_splits_on_any_blank(head, want):
     assert syntax.role_of(head) == want
 
 

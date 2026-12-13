@@ -1253,6 +1253,12 @@ names are gone; there are no aliases for removed names before 1.0.
   A record written before, with `.` or `..` for such a model, still reads as that
   model's, and the next run that writes `.agent-sandbox` rewrites the line with its
   name.
+- **`asb --init` splits a model's template words on any blank, as Python's `str.split`
+  does (T88).** A model's `#@ clone = TREE GITDIR BRANCH` words and a section's role
+  suffix were split as bash's `read` splits, on space, tab and newline only. Now a
+  vertical tab, a carriage return or a Unicode space separates two words too: a `#@
+  clone` line whose words one separates is cloned, where the clone failed. Every shipped
+  model reads the same.
 
 - **`asb --init` says a file-system error in one line, with what it left (T85).** An
   error no step had words for (a full disk, a permission, a file that went away) ended
