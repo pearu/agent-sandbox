@@ -31,7 +31,7 @@ from ..core import Refused, files, syntax, text as T
 from ..core.document import Document
 from ..core.external import git
 from . import checks, envs, legacy, noenv, plan, purpose, report, rerun, writes
-from .record import PATH as RECORD, Record, name_of
+from .record import PATH as RECORD, Record, name_of, run_dir
 from .handover import Handover
 from .render import EnvDirs, Renderer
 from .template import Template
@@ -110,6 +110,12 @@ class Run:
     @property
     def model(self) -> str:
         return self.h.model
+
+    @property
+    def here(self) -> str:
+        """The run's directory as the shell names it (record.run_dir): a model's path is
+        named against it (record.name_of)."""
+        return run_dir(self.environ, str(self.proj))
 
     @property
     def invoked(self) -> str:
@@ -213,24 +219,27 @@ class Run:
         # a [conda] section is none)
         r = Renderer(self.proj.name, self.home, "ENV", "ENVPATH")
         before = legacy.from_before_marks(tpl, ex.sufs, ex.marks, self.has, r.header)
-        ex.inmodel = rerun.in_model(self.model, ex, self.record, before)
+        here = self.here
+        mname = name_of(self.model, here)
+        self.record = self.record.resolving(self.model, mname)  # a `.` or `..` line from before T88
+        ex.inmodel = rerun.in_model(mname, here, ex, self.record, before)
         rerun.old_blocks(self)
-        rerun.overlap(self.model, self.mpats, ex, self.record)
+        rerun.overlap(self.model, mname, self.mpats, ex, self.record)
         after, self.untold = self.record, []
-        for name, pats, told in legacy.fill(self.doc, self.h.models_dir):
+        for name, pats, told in legacy.fill(self.doc, self.h.models_dir, here):
             if after.has(name):
                 continue
-            if name == name_of(self.model):
+            if name == mname:
                 pats, told = tuple(self.mpats), True  # this run's patterns, in the marks' order
             after = after.adding(name, pats)
             if not told:
                 self.untold.append(name)
-        self.record_after = after.adding(name_of(self.model), self.mpats)
+        self.record_after = after.adding(mname, self.mpats)
 
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked; with
         --no-env, the one the file holds, which the run removes (T78)."""
-        self.unenv = noenv.held(self.engine, self.proj, self.model, self.tpl_path, self.doc) if self.h.no_env else None
+        self.unenv = noenv.held(self.engine, self.proj, self.model, self.here, self.tpl_path, self.doc) if self.h.no_env else None
         self.given = envs.given(self)
 
     def _template(self) -> None:
@@ -260,7 +269,7 @@ class Run:
             return
         icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, g, self.doc)
         c = envs.conda(self.engine, self.proj, g, icb_base)
-        recorded = envs.record_base(self.tpl.text, self.model, self.invoked, g, c, call, self.doc)
+        recorded = envs.record_base(self.tpl.text, name_of(self.model, self.here), self.invoked, g, c, call, self.doc)
         self.env = e = envs.resolve(self, g, c, recorded)
         self.render = Renderer(name, self.home, g.name, e.prefix, recorded, list(e.editable), self.dirs)
 

@@ -67,7 +67,7 @@ class Move:
     prefix: str
 
 
-def held(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: str, doc: Document) -> Held | None:
+def held(engine: core.Engine, proj: pathlib.Path, model: str, here: str, tpl_path: str, doc: Document) -> Held | None:
     """The environment --no-env removes from the file DOC (envs._from_file, its refusals
     included); None: none. Refused (1) first where a file-wide [conda] names one (F-c)."""
     wide = ["line %d: [%s] %s" % (x.number, s.name, x.norm) for s in doc.sections if s.header is not None and s.name == "conda"
@@ -75,7 +75,7 @@ def held(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: str, doc
     if wide:
         raise Refused(1, "--init: --no-env, and .agent-sandbox names an environment: --init never rewrites an environment's lines -- remove them yourself, or run --init without --no-env; nothing was written. The lines:",
                       body=T.indented(wide))
-    found = envs._from_file(engine, proj, model, tpl_path, doc)
+    found = envs._from_file(engine, proj, model, here, tpl_path, doc)
     if not found:
         return None
     ((name, prefix, shared),) = found

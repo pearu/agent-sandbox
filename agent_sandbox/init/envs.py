@@ -25,7 +25,7 @@ from . import plan, rerun
 from .render import EnvDirs
 from .template import Template
 from .writer import in_project
-from .record import name_of
+from .record import name_of, run_dir
 
 if TYPE_CHECKING:
     from . import Run
@@ -98,7 +98,7 @@ def _lines(doc: Document) -> Iterator[Line]:
         yield from (x for x in s.body if isinstance(x, Line))
 
 
-def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: str, doc: Document) -> list[tuple[str, str, bool]]:
+def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, here: str, tpl_path: str, doc: Document) -> list[tuple[str, str, bool]]:
     """A re-run with neither --env nor --shared-env takes the environment, and its kind,
     from what the file declares in this model's sections (#427): the file is the policy the
     user approved, DOC as read (Run._read). [(NAME, PREFIX, SHARED)], or none. Read from
@@ -111,8 +111,9 @@ def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: st
         no own line exists, shared when no shared line does;
       - the name: the value a line written with {env} has, when it names the prefix as
         --env would; else the prefix's basename when that names it; else the prefix.
-    Two prefixes, both kinds, or no telling the kind: said, and 2 -- nothing is written."""
-    mb = name_of(model)
+    Two prefixes, both kinds, or no telling the kind: said, and 2 -- nothing is written.
+    HERE: the run's directory, which names the model (record.name_of)."""
+    mb = name_of(model, here)
     if not any(s.base == "conda" and s.glob not in ("*", "default") for s in doc.sections):
         return []  # no section of the kind a model owns, so no template to read for its patterns
     tpl = Template(model, tpl_path, False)
@@ -245,7 +246,7 @@ def given(run: Run) -> Given | None:
     h, environ = run.h, run.environ
     if h.no_env:
         return None  # what the file holds is the removal's (noenv.held, T78)
-    found = [(h.env, "", h.shared)] if h.env else _from_file(run.engine, run.proj, run.model, run.tpl_path, run.doc)
+    found = [(h.env, "", h.shared)] if h.env else _from_file(run.engine, run.proj, run.model, run.here, run.tpl_path, run.doc)
     if not found:
         default = _default(h, run.environ, run.doc, run.tpl_path, run.proj)
         if default:
@@ -303,8 +304,9 @@ def _default(h: Handover, environ: Mapping[str, str], doc: Document, tpl_path: s
     if any(_owned(doc, plan.role_patterns(tpl))):
         return ""
     # the legacy half, until A.4 drops the marks (T68's Q-a): a mark naming the model
-    mb = name_of(h.model)
-    if any((m := syntax.mark_model(x.text)) is not None and name_of(m) == mb for x in _lines(doc)):
+    here = run_dir(environ, str(proj))
+    mb = name_of(h.model, here)
+    if any((m := syntax.mark_model(x.text)) is not None and name_of(m, here) == mb for x in _lines(doc)):
         return ""
     return default_name(proj.name)
 
@@ -512,7 +514,7 @@ def conda(engine: core.Engine, proj: pathlib.Path, g: Given, icb_base: str) -> C
     return Conda(*f[:6])
 
 
-def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, call: list[str], doc: Document) -> str:
+def record_base(tpl_text: str, name: str, invoked: str, g: Given, c: Conda, call: list[str], doc: Document) -> str:
     """The base recorded (T57): whenever this --init resolves a bare name, or is given a
     base, `base = X` goes beside the environment's prefix in each of the model's [conda...]
     sections that has one. Given a base, a base line of the file's for one of the model's
@@ -535,7 +537,7 @@ def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, cal
     other = [d for gl, v, d in _base_items(doc) if v != rec and any(T.fnmatch(r, gl) for r in call)]
     if other:
         raise Refused(2, "--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
-            g.base_said, name_of(model), invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
+            g.base_said, name, invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
     return rec
 
 

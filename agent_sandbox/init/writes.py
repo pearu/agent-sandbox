@@ -237,7 +237,7 @@ def compose(run: Run) -> Composed:
             "--init: removed from .agent-sandbox the record that this project has no environment ([conda] prefix = -, --no-env)" if ok
             else "--init: .agent-sandbox has --no-env's record, [conda] prefix = -, changed by hand: left as it is; remove it yourself, as this project now has an environment"))
     record = run.h.no_env and not had_record
-    new = _sections_of(p.new, name_of(run.model)) if p.new else []
+    new = _sections_of(p.new, name_of(run.model, run.here)) if p.new else []
     if new:
         doc = doc.adding(*new)
     if text is None:

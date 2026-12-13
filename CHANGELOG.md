@@ -1247,7 +1247,12 @@ names are gone; there are no aliases for removed names before 1.0.
   not `.`. A model whose `#@ clone` paths end in `/.` is cloned, where the clone failed.
   A project at `/` has no directory name: the default environment's refusal names `''`
   (was `'/'`).
-  A model typed `./`, from inside its own directory, is still recorded as `.`.
+  A model is named by its path made absolute against the directory you run `--init`
+  in, as your shell names it (through a link too), so `./` and `x/..` name the
+  directory they lead to: `--init ./` inside `~/models/mine` records `mine`, not `.`.
+  A record written before, with `.` or `..` for such a model, still reads as that
+  model's, and the next run that writes `.agent-sandbox` rewrites the line with its
+  name.
 
 - **`asb --init` says a file-system error in one line, with what it left (T85).** An
   error no step had words for (a full disk, a permission, a file that went away) ended

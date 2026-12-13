@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import dataclasses
 import os
-import pathlib
 import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
@@ -86,12 +85,12 @@ def read_file(doc: Document) -> Existing:
     return ex
 
 
-def in_model(model: str, ex: Existing, record: Record, from_before_marks: bool) -> bool:
-    """Has model MODEL run in this project before (T81)? The record names it; or, until
-    A.4, a mark does; or, with neither a record nor a mark, the file is one from before the
-    marks that is its own (FROM_BEFORE_MARKS, legacy's heuristic)."""
-    mb = name_of(model)
-    if record.has(model) or any(name_of(q) == mb for q in ex.marks if q):
+def in_model(name: str, here: str, ex: Existing, record: Record, from_before_marks: bool) -> bool:
+    """Has the model named NAME (record.name_of) run in this project before (T81)? The
+    record names it; or, until A.4, a mark does (named against HERE, the run's directory);
+    or, with neither a record nor a mark, the file is one from before the marks that is its
+    own (FROM_BEFORE_MARKS, legacy's heuristic)."""
+    if record.has(name) or any(name_of(q, here) == name for q in ex.marks if q):
         return True
     return not record.models and not ex.marks and from_before_marks
 
@@ -147,7 +146,7 @@ def old_blocks(run: Run) -> None:
         old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, [(x.number, x.text) for x in legacy.numbered(run.doc)])]
         if old and any(owns(q, pats) for q in ex.sufs):
             raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
-                name_of(str(pathlib.PurePath(mt).parent)), T.and_list(old)))
+                name_of(os.path.dirname(mt), run.here), T.and_list(old)))
 
 
 def owns(q: str, pats: Iterable[str]) -> bool:
@@ -230,14 +229,15 @@ def _blocks_in_lines(blk: dict[str, list[re.Pattern[str]]], lines: Iterable[tupl
     return out
 
 
-def overlap(model: str, mpats: list[str], ex: Existing, record: Record) -> None:
+def overlap(model: str, name: str, mpats: list[str], ex: Existing, record: Record) -> None:
     """Two models' role patterns must not overlap: the same pattern, or one glob matching
-    the other (MODEL's: MPATS, its template's with the setup role, shared=False). Each
+    the other (MODEL's, as typed, named NAME: MPATS, its template's with the setup role,
+    shared=False). Each
     role suffix of the file: the model's own sections, from an earlier --init of it
     (ex.inmodel), are no collision -- a suffix the model owns that no other recorded model
     owns. And each other model the record names (T81): one whose pattern overlaps is
     refused even with none of its sections left; its line removed lifts it."""
-    others = record.others(model)
+    others = record.others(name)
     for q in ex.sufs:
         if ex.inmodel and owns(q, mpats) and not any(owns(q, p) for _, p in others):
             continue

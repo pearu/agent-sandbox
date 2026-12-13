@@ -1,5 +1,5 @@
 """The record of the models --init has run in this project (T81; T68's rulings, the user's
-decision of 450): .asb/init.models, one line per model -- its basename, as the marks
+decision of 450): .asb/init.models, one line per model -- its name (name_of), as the marks
 compare a model, then its role patterns (shared=False: the setup role included), blank-
 separated; a line beginning with `#` is a comment. With it, attribution by section name
 keeps the refusal of two models with one role pattern (rerun.overlap), and a re-run knows
@@ -15,8 +15,8 @@ again; after A.4 a fresh clone falls back to legacy.from_before_marks."""
 from __future__ import annotations
 
 import dataclasses
-import pathlib
-from collections.abc import Iterable
+import os
+from collections.abc import Iterable, Mapping
 
 from .. import core
 from ..core import Refused, text as T
@@ -25,11 +25,25 @@ PATH = ".asb/init.models"
 _HEAD = "# asb --init's record of the models run in this project (.asb/init.models): each model, then its role patterns\n"
 
 
-def name_of(model: str) -> str:
+def run_dir(environ: Mapping[str, str], cwd: str) -> str:
+    """The run's directory as the shell names it (`pwd`): $PWD when it names the same
+    directory as CWD (the process's, os.getcwd(): its device and inode), else CWD -- so a
+    directory reached through a link is named by the link, as the user typed it (T88)."""
+    pwd = environ.get("PWD", "")
+    try:
+        if pwd.startswith("/") and os.path.samefile(pwd, cwd):
+            return pwd
+    except OSError:
+        pass
+    return cwd
+
+
+def name_of(model: str, here: str) -> str:
     """A model's name, by which the record and the marks keep it: the last component of
-    MODEL as typed or written (pathlib's: `x/` and `x/.` are `x`); `.` for one that names
-    the current directory (`./`), which has none."""
-    return pathlib.PurePath(model).name or "."
+    MODEL, as typed or written, made absolute against HERE (run_dir) and normalised
+    lexically (T88: P1's rulings 525, 526) -- `./`, `x/.` and `x/..` name the directory
+    they lead to, never `.` or `..`; `/` for one that normalises to the root."""
+    return os.path.basename(os.path.normpath(os.path.join(here, model))) or "/"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -49,8 +63,8 @@ class Record:
                 continue
             name, *pats = x.split()
             why = ""
-            if "/" in name:
-                why = "a model's name has no '/'"
+            if "/" in name and name != "/":
+                why = "a model's name has no '/' (but `/`, the root's)"
             elif any("#" in p for p in pats):
                 why = "a role pattern has no '#'"
             elif any(n == name for n, _ in out):
@@ -64,14 +78,24 @@ class Record:
     def names(self) -> list[str]:
         return [n for n, _ in self.models]
 
-    def has(self, model: str) -> bool:
-        """Does the record name the model MODEL (as given: compared by its basename)?"""
-        return name_of(model) in self.names()
+    def has(self, name: str) -> bool:
+        """Does the record name the model named NAME (name_of)?"""
+        return name in self.names()
 
-    def others(self, model: str) -> list[tuple[str, tuple[str, ...]]]:
-        """The models but MODEL (by its basename), each with its patterns."""
-        mb = name_of(model)
-        return [(n, p) for n, p in self.models if n != mb]
+    def others(self, name: str) -> list[tuple[str, tuple[str, ...]]]:
+        """The models but the one named NAME, each with its patterns."""
+        return [(n, p) for n, p in self.models if n != name]
+
+    def resolving(self, model: str, name: str) -> Record:
+        """With a line written before T88 for MODEL, as typed, renamed NAME (its name_of),
+        in its place: a recorded `.` or `..` (the basename of a path ending in one) is the
+        model's whose typed path ends so, when the record has no NAME line already (P1's
+        rulings 525, 526). The run's record write writes it so; a run that writes nothing
+        leaves the file, read so again next time."""
+        old = model.rstrip("/").rsplit("/", 1)[-1]  # coreutils' basename, but of `/`
+        if old not in (".", "..") or old not in self.names() or name in self.names():
+            return self
+        return Record(tuple((name if n == old else n, p) for n, p in self.models))
 
     def adding(self, name: str, pats: Iterable[str]) -> Record:
         """With NAME's line PATS: in its place when it has one, else at the end."""
