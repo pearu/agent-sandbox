@@ -40,14 +40,15 @@ def marked(doc: Document) -> list[str]:
     return [m for x in numbered(doc) if x.kind is Kind.COMMENT and (m := syntax.mark_model(x.text)) is not None]
 
 
-def region_suffixes(doc: Document, model: str) -> list[str]:
+def region_suffixes(doc: Document, model: str, here: str) -> list[str]:
     """The role suffixes of the sections in model MODEL's marked regions (every mark naming
-    it, by basename), in order, once each, but `default` and `*`: a model's role patterns
-    where its template is not found (fill). Goes at A.4."""
-    mb, on, out = name_of(model), False, []
+    it, by record.name_of against HERE, the run's directory), in order, once each, but
+    `default` and `*`: a model's role patterns where its template is not found (fill).
+    Goes at A.4."""
+    mb, on, out = name_of(model, here), False, []
     for x in numbered(doc):
         if (m := syntax.mark_model(x.text)) is not None:
-            on = name_of(m) == mb
+            on = name_of(m, here) == mb
         elif on and x.kind is Kind.HEADER:
             _, sep, g = x.name.partition(":")
             if sep and g not in ("default", "*") and g not in out:
@@ -55,18 +56,18 @@ def region_suffixes(doc: Document, model: str) -> list[str]:
     return out
 
 
-def fill(doc: Document, models_dir: str) -> list[tuple[str, tuple[str, ...], bool]]:
+def fill(doc: Document, models_dir: str, here: str) -> list[tuple[str, tuple[str, ...], bool]]:
     """(NAME, PATTERNS, TOLD) of each model DOC's marks name, once each, in order: the
     record's first filling (T81, the ruling of 456), at each run that writes until A.4,
     whose first write runs it once more before it drops the marks. NAME is the model's
-    basename; PATTERNS its template's role patterns (shared=False, the setup role included)
+    name (record.name_of, against HERE, the run's directory); PATTERNS its template's role patterns (shared=False, the setup role included)
     when the model is found -- a path's `agent-sandbox`, else the one in MODELS_DIR --
     else the suffixes of its region's sections; TOLD is False when neither tells (no
     patterns: the model is recorded by its name alone)."""
     out: list[tuple[str, tuple[str, ...], bool]] = []
     seen: set[str] = set()
     for m in marked(doc):
-        mb = name_of(m)
+        mb = name_of(m, here)
         if mb in seen:
             continue
         seen.add(mb)
@@ -80,7 +81,7 @@ def fill(doc: Document, models_dir: str) -> list[tuple[str, tuple[str, ...], boo
             except (Refused, OSError):
                 pats = []
         if not pats:
-            pats = region_suffixes(doc, m)
+            pats = region_suffixes(doc, m, here)
         out.append((mb, tuple(pats), bool(pats)))
     return out
 
