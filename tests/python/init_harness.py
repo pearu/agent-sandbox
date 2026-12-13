@@ -49,14 +49,16 @@ class Harness:
         out, err = self.capfd.readouterr()
         return status, out + err
 
-    def running(self, role, policy=None, profile="claude"):
+    def running(self, role, policy=None, profile="claude", proj=None, binds=()):
         """A faked running sandbox of the project (init-mounts.bats' `running`): its
         keeper's id names a live process of this test's as its supervisor and its payload,
-        as the engine's _as_keeper_live checks them; POLICY, its keeper/policy."""
+        as the engine's _as_keeper_live checks them; POLICY, its keeper/policy. PROJ: another
+        project's, by its path (a str); BINDS: its keeper's records, (D, MODE, SELF, PATH)."""
         from agent_sandbox import core
-        sb = self.home / ".local/state/agent-sandbox" / profile / core.path_slug(str(self.proj)) / role
+        proj = str(self.proj) if proj is None else proj
+        sb = self.home / ".local/state/agent-sandbox" / profile / core.path_slug(proj) / role
         (sb / "keeper").mkdir(parents=True)
-        (sb / "project").write_text(str(self.proj) + "\n")
+        (sb / "project").write_bytes((proj + "\n").encode("utf-8", "surrogateescape"))
         p = subprocess.Popen(["sleep", "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.sleeps.append(p)
         with open("/proc/%d/stat" % p.pid) as fh:
@@ -64,7 +66,7 @@ class Harness:
         (sb / "keeper/id").write_text("%d %s %d %s %d %s\n" % (p.pid, st, p.pid, st, p.pid, st))
         if policy is not None:
             (sb / "keeper/policy").write_text(policy)
-        (sb / "keeper/binds").write_bytes(b"")
+        (sb / "keeper/binds").write_bytes("".join(x + "\0" for b in binds for x in b).encode("utf-8", "surrogateescape"))
         return p
 
     def stop(self):

@@ -566,7 +566,10 @@ EOF
   RUN_PROJ="$other" running default < <(printf 'rw\tro\ty\t%s\n' "$PROJ/.asb/roles/supervisor.md")
   init AGENT_SANDBOX_MODELS_DIR="$H/models" -- roles
   [ "$status" -eq 2 ]
-  [[ "$output" == *"  role 'default' of the project $(printf '%q' "$other"): .asb/roles/supervisor.md would become writable for it -- first: cd $(printf '%q' "$other") && "*" --role default --shutdown claude"* ]]
+  # T88: quoted as text.quote does: a word with a control character (the newline) as
+  # $'...', each one made visible -- here what printf %q gave too
+  local q="\$'$H/odd\\nname it\\'s \$HOME'"
+  [[ "$output" == *"  role 'default' of the project $q: .asb/roles/supervisor.md would become writable for it -- first: cd $q && "*" --role default --shutdown claude"* ]]
   # the cd, as printed, reaches that directory
   local cmd="${output#*-- first: cd }"
   cmd="${cmd%% && *}"

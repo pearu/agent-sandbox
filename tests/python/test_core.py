@@ -4,6 +4,7 @@ the write."""
 
 import errno
 import os
+import shlex
 import stat
 import subprocess
 import sys
@@ -78,18 +79,10 @@ def test_one_line_end_is_the_engines_write(tmp_path, text):
     assert core.line_end(text) == ("\r\n" if "\r\n" in text else "\n")
 
 
-WORDS = ["", "plain", "a b", "it's", "$HOME", "a\nb", "tab\there", "~home", "#x", "a#b", "x=y", "a,b",
-         "[ab]*?", "back\\slash", "ü", "\x01", "\udcff", "!bang", "{a}", "`cmd`", "a;b|c&d", "(x)"]
-
-
-@pytest.mark.parametrize("word", WORDS)
-@pytest.mark.parametrize("lang", ["", "C.UTF-8"])
-def test_deprecated_shell_quote_is_bashs_printf_q(word, lang):
-    env = {"PATH": "/usr/bin:/bin"}
-    if lang:
-        env["LC_ALL"] = lang
-    want = bash('printf "%q" "$1"', word, env=env)
-    assert core.deprecated_shell_quote(word, env) == want
+# T88: test_deprecated_shell_quote_is_bashs_printf_q is gone with the helper (bash's
+# `printf %q`, 22 words in two locales); --init's one quoter is text.quote, tested in
+# test_quote.py (shlex.quote's form, the $'...' form, bash reading each word back), and its
+# messages here and in init-mounts.bats
 
 
 def test_state_dir():
@@ -283,7 +276,7 @@ def test_write_checked_says_a_hard_link_with_the_command_that_finds_it(tmp_path,
     assert err() == ("agent-sandbox: warning — %s has 1 other name(s) (a hard link): written in place, each shows the new "
                      "text too, and anyone who can write one of them can change this file. asb cannot tell where they "
                      "are; this lists them: find %s -xdev -samefile %s 2>/dev/null\n") % (
-                         f, core.deprecated_shell_quote(mnt, {}), core.deprecated_shell_quote(str(f), {}))
+                         f, shlex.quote(mnt), "'%s'" % f)  # T88: the space quoted whole (was printf %q's a\\ b)
 
 
 # T85: test_deprecated_mkdir_p_says_mkdirs_failure is gone with the helper and its mkdir:

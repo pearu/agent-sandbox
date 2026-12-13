@@ -30,7 +30,8 @@ import string
 import tempfile
 from collections.abc import Callable, Mapping
 
-from . import ERRS, ENC, StrPath, deprecated_shell_quote, msg
+from . import ERRS, ENC, StrPath, msg
+from .text import quote
 
 _CHARS = string.ascii_letters + string.digits
 
@@ -204,15 +205,15 @@ def _in_place(f: str, fd: int, raw: bytes, environ: Mapping[str, str], begun: Ca
         os.ftruncate(fd, len(raw))
     except OSError as e:
         msg("%s could not be written in full, and may be half-written now. The text it was to have is kept in %s: put it in place with  cat %s >%s  (or restore the file), then review it with --trust" % (
-            f, copy, deprecated_shell_quote(copy, environ), deprecated_shell_quote(f, environ)))
+            f, copy, quote(copy), quote(f)))
         raise _named(e, f) from e
     links = os.fstat(fd).st_nlink
     os.unlink(copy)
     if links > 1:
-        msg(_link_note(f, links, environ))
+        msg(_link_note(f, links))
 
 
-def _link_note(f: str, n: int, environ: Mapping[str, str]) -> str:
+def _link_note(f: str, n: int) -> str:
     """The warning for a file written in place that has other names (a hard link): they
     show the new text too, and whoever can write one can change it (#389)."""
     out = ("warning — %s has %d other name(s) (a hard link): written in place, each shows the new text too, and "
@@ -223,7 +224,7 @@ def _link_note(f: str, n: int, environ: Mapping[str, str]) -> str:
     except OSError:
         m = ""
     if m:
-        return out + "; this lists them: find %s -xdev -samefile %s 2>/dev/null" % (deprecated_shell_quote(m, environ), deprecated_shell_quote(f, environ))
+        return out + "; this lists them: find %s -xdev -samefile %s 2>/dev/null" % (quote(m), quote(f))
     return out + " (the mount point of its filesystem, where a search for them would start, could not be read)"
 
 
