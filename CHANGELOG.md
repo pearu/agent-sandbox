@@ -1241,6 +1241,13 @@ names are gone; there are no aliases for removed names before 1.0.
   so the terminal shows it instead of acting on it, and the command still gives the word.
   The command name as typed is quoted too, in the `--apply` lines and the running role's
   command (it was bare).
+- **`asb --init` reads a path's name and parent as Python's `pathlib` does (T88).** They
+  were coreutils' `basename` and `dirname`. Three cases change. A model typed with a
+  trailing `/.` (`--init ~/models/mine/.`) is recorded in `.asb/init.models` as `mine`,
+  not `.`. A model whose `#@ clone` paths end in `/.` is cloned, where the clone failed.
+  A project at `/` has no directory name: the default environment's refusal names `''`
+  (was `'/'`).
+  A model typed `./`, from inside its own directory, is still recorded as `.`.
 
 - **`asb --init` says a file-system error in one line, with what it left (T85).** An
   error no step had words for (a full disk, a permission, a file that went away) ended

@@ -25,6 +25,7 @@ from . import plan, rerun
 from .render import EnvDirs
 from .template import Template
 from .writer import in_project
+from .record import name_of
 
 if TYPE_CHECKING:
     from . import Run
@@ -111,7 +112,7 @@ def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: st
       - the name: the value a line written with {env} has, when it names the prefix as
         --env would; else the prefix's basename when that names it; else the prefix.
     Two prefixes, both kinds, or no telling the kind: said, and 2 -- nothing is written."""
-    mb = T.basename(model)
+    mb = name_of(model)
     if not any(s.base == "conda" and s.glob not in ("*", "default") for s in doc.sections):
         return []  # no section of the kind a model owns, so no template to read for its patterns
     tpl = Template(model, tpl_path, False)
@@ -157,7 +158,7 @@ def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, tpl_path: st
         if "{env}" in line and not line.startswith("#@"):
             r = _pattern(line, p)
             cands += [m.group(1) for m in map(r.fullmatch, lall) if m]
-    cands.append(T.basename(p))
+    cands.append(pathlib.PurePath(p).name)
     env = _env_name(engine, proj, p, cands)
     core.msg("--init: the environment from .agent-sandbox's model '%s' lines: %s %s%s" % (
         mb, "--shared-env" if shared else "--env", env, "" if env == p else " (%s)" % p))
@@ -302,10 +303,10 @@ def _default(h: Handover, environ: Mapping[str, str], doc: Document, tpl_path: s
     if any(_owned(doc, plan.role_patterns(tpl))):
         return ""
     # the legacy half, until A.4 drops the marks (T68's Q-a): a mark naming the model
-    mb = T.basename(h.model)
-    if any((m := syntax.mark_model(x.text)) is not None and T.basename(m) == mb for x in _lines(doc)):
+    mb = name_of(h.model)
+    if any((m := syntax.mark_model(x.text)) is not None and name_of(m) == mb for x in _lines(doc)):
         return ""
-    return default_name(T.basename(str(proj)))
+    return default_name(proj.name)
 
 
 def default_name(basename: str) -> str:
@@ -534,7 +535,7 @@ def record_base(tpl_text: str, model: str, invoked: str, g: Given, c: Conda, cal
     other = [d for gl, v, d in _base_items(doc) if v != rec and any(T.fnmatch(r, gl) for r in call)]
     if other:
         raise Refused(2, "--init: %s: .agent-sandbox has a base line that gives roles of model '%s' the other conda base, and --init never changes a base line; nothing was written -- edit it or remove it, then %s --trust, or run --init with that base. The line%s:" % (
-            g.base_said, T.basename(model), invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
+            g.base_said, name_of(model), invoked, "s" if len(other) > 1 else ""), body=T.indented(other))
     return rec
 
 

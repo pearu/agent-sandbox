@@ -31,7 +31,7 @@ from ..core import Refused, files, syntax, text as T
 from ..core.document import Document
 from ..core.external import git
 from . import checks, envs, legacy, noenv, plan, purpose, report, rerun, writes
-from .record import PATH as RECORD, Record
+from .record import PATH as RECORD, Record, name_of
 from .handover import Handover
 from .render import EnvDirs, Renderer
 from .template import Template
@@ -211,7 +211,7 @@ class Run:
         # no environment yet: a header, as run.has compares it (no comment), names none; a
         # placeholder one, so a [conda] section's header is rendered too (T83(b): with none,
         # a [conda] section is none)
-        r = Renderer(T.basename(str(self.proj)), self.home, "ENV", "ENVPATH")
+        r = Renderer(self.proj.name, self.home, "ENV", "ENVPATH")
         before = legacy.from_before_marks(tpl, ex.sufs, ex.marks, self.has, r.header)
         ex.inmodel = rerun.in_model(self.model, ex, self.record, before)
         rerun.old_blocks(self)
@@ -220,12 +220,12 @@ class Run:
         for name, pats, told in legacy.fill(self.doc, self.h.models_dir):
             if after.has(name):
                 continue
-            if name == T.basename(self.model):
+            if name == name_of(self.model):
                 pats, told = tuple(self.mpats), True  # this run's patterns, in the marks' order
             after = after.adding(name, pats)
             if not told:
                 self.untold.append(name)
-        self.record_after = after.adding(T.basename(self.model), self.mpats)
+        self.record_after = after.adding(name_of(self.model), self.mpats)
 
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked; with
@@ -253,7 +253,7 @@ class Run:
     def _env_resolved(self) -> None:
         """The environment resolved: its conda base and its prefix; then the renderer,
         which has it."""
-        g, name = self.given, T.basename(str(self.proj))
+        g, name = self.given, self.proj.name
         if g is None:
             self.env = None
             self.render = Renderer(name, self.home, None, None, "", [], self.dirs)
