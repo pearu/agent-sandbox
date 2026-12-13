@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, syntax, text as T
+from ..core import Refused, files, syntax, text as T
 from ..core.document import GAP, Document, Kind, Line, Section
 from . import legacy
 from .record import name_of
@@ -138,7 +138,7 @@ def old_blocks(run: Run) -> None:
     ex = run.existing
     if not ex.sufs:
         return
-    cands = [run.tpl_path] + [d + "/agent-sandbox" for d in sorted(T.glob(run.h.models_dir + "/*"))]
+    cands = [run.tpl_path] + ["%s/%s/agent-sandbox" % (run.h.models_dir, n) for n in files.listed(run.h.models_dir)]
     for mt in cands:
         if not os.path.isfile(mt):
             continue

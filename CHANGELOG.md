@@ -1264,11 +1264,13 @@ names are gone; there are no aliases for removed names before 1.0.
   Every shipped model reads the same.
 - **`asb --init` orders what it lists by code point, not by the locale (T88).** The paths
   `.agent-sandbox` declares under `.asb/`, the running roles a refusal names, the names
-  said for a clone's environment directory, and the models looked at for old unsuffixed
-  sections were sorted as the shell's `sort` sorts in your locale. Now they are sorted
-  by code point, whatever the locale: in en_US.UTF-8, `.asb/X` comes before `.asb/a`.
-  The models are taken by their names: `a` before `a b`, which C and C.UTF-8 put the
-  other way (the glob sorted the whole path).
+  said for a clone's environment directory, the models looked at for old unsuffixed
+  sections, and a model's scripts (written to `.asb/bin/`, said, and recorded in
+  `.asb/init.sums`, whose new lines follow this order) were sorted as the shell's `sort`
+  and glob sort in your locale. Now they are sorted by code point, whatever the locale:
+  in en_US.UTF-8, `.asb/X` comes before `.asb/a`. The models are taken by their names:
+  `a` before `a b`, which C and C.UTF-8 put the other way (the glob sorted the whole
+  path).
   In C and C.UTF-8 nothing changes but a non-UTF-8 byte's place. The shipped models'
   list (`Shipped: ...`) keeps the shell's order, as the engine lists them.
 

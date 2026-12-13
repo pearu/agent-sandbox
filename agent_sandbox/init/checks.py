@@ -21,7 +21,7 @@ import stat
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, syntax, text as T
+from ..core import Refused, files, syntax, text as T
 from ..core.document import Document
 from ..core.external import git
 from . import noenv, purpose, writes
@@ -98,9 +98,9 @@ def paths(run: Run) -> None:
         sp.append(("f", gl))
     for _rn, gl in plan.gfiles:
         sp += [("f", gl), ("f", ".asb/migrate/" + os.path.basename(gl))]
-    for f in T.glob(mdir + "/bin/*"):
-        if os.path.isfile(f):
-            sp.append(("f", ".asb/bin/" + os.path.basename(f)))
+    for n in files.listed(mdir + "/bin"):
+        if os.path.isfile(mdir + "/bin/" + n):
+            sp.append(("f", ".asb/bin/" + n))
     if os.path.isfile(run.mroot / "tests"):
         sp.append(("f", ".asb/tests"))
     for _inst, words in plan.clones:

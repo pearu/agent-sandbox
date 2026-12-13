@@ -1,15 +1,15 @@
 """The shell's ways with text, as the engine's bash and its tools have them, for every
-module of the package: awk's fields, bash's [[ == ]] patterns and globs, `sort`'s order,
-coreutils' `realpath -m -s`, the order of an associative array's keys; and a message's
-small pieces (a list said in words, a quoted word, an indented body). Moved from
-init/text.py (T65), with no change. T88 replaces the shell's ways with the standard
-library's: a path's name and parent are pathlib's; a template's words split and squeezed
-as str.split splits them."""
+module of the package: awk's fields, bash's [[ == ]] patterns, `sort`'s order, coreutils'
+`realpath -m -s`, the order of an associative array's keys; and a message's small pieces
+(a list said in words, a quoted word, an indented body). Moved from init/text.py (T65),
+with no change. T88 replaces the shell's ways with the standard library's: a path's name
+and parent are pathlib's; a template's words split and squeezed as str.split splits them;
+a list is sorted by code point (`sort`'s order stays for _models' list, which the engine
+says too: D2), and a directory is listed, not globbed (files.listed)."""
 
 from __future__ import annotations
 
 import functools
-import glob as _glob
 import itertools
 import locale
 import os
@@ -144,16 +144,6 @@ def collated(words: Iterable[str], unique: bool = False) -> list[str]:
     key = _collate_key()
     out = sorted(words, key=key)
     return [next(g) for _, g in itertools.groupby(out, key)] if unique else out
-
-
-def glob(pattern: str) -> list[str]:
-    """bash's glob of PATTERN, a literal directory part and a last part of `*` or `-*`:
-    the matches, dot-names not among them, in the locale's order; none when nothing
-    matches."""
-    d, base = os.path.split(pattern)
-    # D is listed as it is, never read as a pattern (an escaped [ is one again, and its
-    # parent would have to be listed); its slashes as given
-    return collated([os.path.join(d, n) for n in _glob.glob(base, root_dir=d or ".")])
 
 
 def _fnv1(s: str) -> int:
