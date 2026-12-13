@@ -237,13 +237,13 @@ def running(run: Run) -> None:
                     break
         if not why:
             continue
-        who, cmd = "role '%s'" % role, "%s --role %s --shutdown %s" % (run.invoked, role, prof)
+        who, cmd = "role '%s'" % role, "%s --role %s --shutdown %s" % (T.quote(run.invoked), role, prof)
         if slug != core.path_slug(str(proj), run.environ):
             if a:
-                who += " of the project " + core.deprecated_shell_quote(a, run.environ)
-                cmd = "cd %s && %s" % (core.deprecated_shell_quote(a, run.environ), cmd)
+                who += " of the project " + T.quote(a)
+                cmd = "cd %s && %s" % (T.quote(a), cmd)
             else:
-                who += " of the project " + slug
+                who += " of the project " + T.quote(slug)
         hits.append("  %s: %s%s -- first: %s" % (who, ", ".join(why), old, cmd))
     if hits:
         core.msg("--init: nothing was written: this run would replace or remove a file bound into a running sandbox, which a host write breaks for it. End each role below, then run --init again:")

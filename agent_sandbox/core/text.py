@@ -12,6 +12,7 @@ import itertools
 import locale
 import os
 import re
+import shlex
 import string
 from collections.abc import Callable, Iterable, Sequence
 
@@ -205,9 +206,26 @@ def and_list(xs: Sequence[str]) -> str:
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
 
+# a control character: C0, DEL and C1, and a byte 0x80-0x9f that is no UTF-8 (read with
+# surrogateescape, it is written back as that byte, which a terminal reads as C1)
+_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\udc80-\udc9f]")
+_NAMED = {"\a": "\\a", "\b": "\\b", "\t": "\\t", "\n": "\\n", "\v": "\\v", "\f": "\\f", "\r": "\\r",
+          "\x1b": "\\E", "\\": "\\\\", "'": "\\'"}
+
+
 def quote(word: str) -> str:
-    """WORD quoted for a shell, '...' (_init_q)."""
-    return "'" + word.replace("'", "'\\''") + "'"
+    """WORD quoted for a shell, as a message or a command to type shows it: shlex.quote's
+    form; a word with a control character in it (_CONTROL) as $'...', each of those
+    characters made visible (\\n, \\E, \\xHH for each of its bytes), so the terminal shows
+    them instead of acting on them, and the command still gives the word."""
+    if not _CONTROL.search(word):
+        return shlex.quote(word)
+
+    def visible(m: re.Match[str]) -> str:
+        c = m[0]
+        return _NAMED.get(c) or "".join("\\x%02x" % b for b in c.encode(ENC, ERRS))
+
+    return "$'" + re.sub("[\\\\']|" + _CONTROL.pattern, visible, word) + "'"
 
 
 def indented(lines: Iterable[str]) -> str:

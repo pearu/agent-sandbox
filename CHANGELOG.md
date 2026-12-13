@@ -1229,6 +1229,18 @@ names are gone; there are no aliases for removed names before 1.0.
   no longer refused by the write, but `--init`'s read refuses it first. `--apply`,
   `--trust` and `--setup-remote` keep the engine's own write, and its words, until it
   moves to Python.
+- **`asb --init` quotes a word in its messages and `--apply` lines as Python's
+  `shlex.quote` does, and shows a control character (T88).** The `--apply` lines put each
+  header and line in `'...'`. The messages that name a path in a command (the
+  half-written `.agent-sandbox`'s `cat COPY >FILE`, the hard link's `find`, a running
+  role's `cd PROJECT && asb --role ...`) quoted it as bash's `printf %q`, with a
+  backslash before each special character (`my\ proj`). Now a word the shell reads as it
+  is stays bare (`--apply '[allow:gh-*]' .readthedocs.io`), and any other is quoted whole
+  (`'my proj'`). A word with a control character in it (C0, DEL, C1, or a byte 0x80-0x9f
+  that is no UTF-8) is written `$'...'` with each one made visible (`\n`, `\E`, `\x9b`),
+  so the terminal shows it instead of acting on it, and the command still gives the word.
+  The command name as typed is quoted too, in the `--apply` lines and the running role's
+  command (it was bare).
 
 - **`asb --init` says a file-system error in one line, with what it left (T85).** An
   error no step had words for (a full disk, a permission, a file that went away) ended

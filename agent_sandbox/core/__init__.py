@@ -143,55 +143,12 @@ def path_slug(path: str, env: Mapping[str, str] = os.environ) -> str:
     return "%s-%s" % (conv[:200], sha256_text(path)[:16])
 
 
-_BACKSLASHED = set(" \t\n'\"\\|&;()<>!{}*[]?^$`,")
-
-
 def _utf8_locale(env: Mapping[str, str]) -> bool:
     for k in ("LC_ALL", "LC_CTYPE", "LANG"):
         v = env.get(k)
         if v:
             return v.lower().replace("-", "").endswith("utf8")
     return False
-
-
-# DEPRECATED (the user's ruling, T65): the restructuring of init replaces this with
-# `shlex.quote`, whose quoting differs from bash's `printf %q`: the messages that show a
-# quoted word change, and their tests with them; run.invoked and the basename fallback in
-# checks.running's message are then quoted as the rest. Until then it quotes as the
-# engine's printf %q did (its callers are messages only).
-def deprecated_shell_quote(word: str, env: Mapping[str, str] = os.environ) -> str:
-    """WORD quoted as bash's `printf %q` quotes it: '' when empty; $'...' with escapes when
-    it holds a character the locale cannot print; else a backslash before each character
-    special to the shell (and before a leading `~` or `#`)."""
-    if word == "":
-        return "''"
-    utf8 = _utf8_locale(env)
-
-    def printable(c: str) -> bool:
-        if utf8 and not ("\udc80" <= c <= "\udcff"):
-            return c.isprintable() or c == " "
-        return " " <= c <= "~"
-
-    if not all(printable(c) for c in word):
-        out: list[str] = []
-        named = {"\a": "\\a", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t",
-                 "\v": "\\v", "\\": "\\\\", "'": "\\'", "\x1b": "\\E"}
-        for c in word:
-            if c in named:
-                out.append(named[c])
-            elif printable(c):
-                out.append(c)
-            else:
-                for b in c.encode(ENC, ERRS):
-                    out.append("\\%03o" % b)
-        return "$'" + "".join(out) + "'"
-    out = []
-    for i, c in enumerate(word):
-        if c in _BACKSLASHED or (i == 0 and c in "~#"):
-            out.append("\\" + c)
-        else:
-            out.append(c)
-    return "".join(out)
 
 
 class Engine:
