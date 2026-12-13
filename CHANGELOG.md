@@ -1283,7 +1283,8 @@ names are gone; there are no aliases for removed names before 1.0.
   directories the file gives as `.`, `..` or `.git`, the lowest instance's is refused
   first, not the one bash's internal order of names gave (`implementer-2` before
   `implementer-1`), and so is the first of those `--env-dir` finds built at a name the
-  file gives.
+  file gives. The instances `--env-dir` renames are said by number for a role
+  whose name has a dash too (`code-rev-2` before `code-rev-10`, which came first).
 
 - **`asb --init` says a file-system error in one line, with what it left (T85).** An
   error no step had words for (a full disk, a permission, a file that went away) ended
