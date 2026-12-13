@@ -10,7 +10,8 @@ behaviour change against its base, pinned here:
                               put implementer-2 first);
   envs._conda_instances       a numbered role's instances by their number: `-2` before
                               `-10` (the collation put `-10` first);
-  writes' renamed message     by the instance number (test below).
+  writes' renamed message     by the instance number: code-rev-2 before code-rev-10
+                              (`sort -t- -k2 -n` read no number from a dashed role's).
 The roles set to 0 (plan.py) are taken in the template's order, as they were added; what
 is removed is said in the file's order either way, so nothing said changes (measured)."""
 
@@ -87,3 +88,25 @@ def test_a_numbered_roles_conda_instances_are_by_their_number():
     call = envs._conda_instances(tpl, doc)
     impl = [x for x in call if x.startswith("implementer-")]
     assert impl == ["implementer-1", "implementer-2", "implementer-10"]
+
+
+def test_the_renamed_environment_directories_are_said_by_instance_number(hs, tmp_path):
+    # writes: --env-dir's renamed instances by envs.instance_number. `sort -t- -k2 -n`
+    # (writes._dash_key) read the number from the second dash field, so a role named with a
+    # dash had none: code-rev-10 came before code-rev-2, by name
+    import shutil
+    m = tmp_path / "m/model"
+    shutil.copytree(os.path.join(ROOT, "models/roles"), m)
+    t = (m / "agent-sandbox").read_text()
+    (m / "agent-sandbox").write_text(t.replace("implementer", "code-rev"))
+    for d in ("roles", "serve"):
+        os.rename(m / d / "implementer.md", m / d / "code-rev.md")
+    env = _conda(hs)
+    st, out = hs.init("%s code-rev=10 --env dev" % m, env)
+    assert st == 0, out
+    for n in range(1, 11):
+        shutil.rmtree(hs.p(".asb/impl/%d/.env" % n), ignore_errors=True)
+    st, out = hs.init("%s code-rev=10 --env dev --env-dir _env" % m, env)
+    assert st == 0, out
+    names = " ".join("code-rev-%d" % n for n in range(1, 11))
+    assert "--init: renamed in .agent-sandbox the environment's directory of %s to _env" % names in out

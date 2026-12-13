@@ -215,7 +215,7 @@ def compose(run: Run) -> Composed:
     doc = Document.parse("".join(x + "\n" for x in run.tpl.pre)) if text is None else Document.parse(text)
     if run.dirs.renamed:
         doc = _renamed(doc, run.dirs)
-        names = " ".join(sorted(run.dirs.renamed, key=_dash_key))
+        names = " ".join(sorted(run.dirs.renamed, key=envs.instance_number))
         said.append(lambda: core.msg("--init: renamed in .agent-sandbox the environment's directory of %s to %s (--env-dir; none was built at the old name)" % (names, run.dirs.envdir)))
     doc, gone, yours = run.drop.remove(doc)
     if gone:
@@ -393,12 +393,6 @@ def _make_declared(w: Writer, proj: pathlib.Path, decls: list[str], inboxes: lis
     for f in inboxes:
         if files.absent(in_project(proj, f)):
             w.put(f, "")
-
-
-def _dash_key(en: str) -> tuple[int, str]:
-    """`sort -t- -k2 -n`'s order of an instance's name: by its number, then its name."""
-    m = re.match(r"-?[0-9]+", en.partition("-")[2])
-    return (int(m[0]) if m else 0, en)
 
 
 def _stale_clone(run: Run, inst: str, tree: str, gdir: str, clock: Clock) -> None:
