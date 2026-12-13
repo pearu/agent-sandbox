@@ -60,7 +60,7 @@ def missing(run: Run, doc: Document) -> int:
         if miss := _lacks(doc, hd, rendered):
             groups.setdefault(hd, {}).update(dict.fromkeys(miss))
     n = sum(map(len, groups.values()))
-    applies = "".join("    %s --apply %s\n" % (run.invoked, " ".join(map(T.quote, [hd, *ls]))) for hd, ls in groups.items())
+    applies = "".join("    %s --apply %s\n" % (T.quote(run.invoked), " ".join(map(T.quote, [hd, *ls]))) for hd, ls in groups.items())
     if n:
         core.say("\n")
         core.msg("--init: %d line%s model '%s' has now that your .agent-sandbox lacks -- --init does not write into an existing file; add %s with:" % (
