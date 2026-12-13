@@ -1277,6 +1277,13 @@ names are gone; there are no aliases for removed names before 1.0.
   path).
   In C and C.UTF-8 nothing changes but a non-UTF-8 byte's place. The shipped models'
   list (`Shipped: ...`) keeps the shell's order, as the engine lists them.
+- **Where several apply, `asb --init` names the first in the file's order or by instance
+  number (T88).** Two models' role patterns that overlap are refused naming the file's
+  first section that collides, not the alphabetically first. Of a clone's environment
+  directories the file gives as `.`, `..` or `.git`, the lowest instance's is refused
+  first, not the one bash's internal order of names gave (`implementer-2` before
+  `implementer-1`), and so is the first of those `--env-dir` finds built at a name the
+  file gives.
 
 - **`asb --init` says a file-system error in one line, with what it left (T85).** An
   error no step had words for (a full disk, a permission, a file that went away) ended

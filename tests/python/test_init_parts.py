@@ -68,10 +68,9 @@ def test_fnmatch_is_bashs(name, pat):
     assert T.fnmatch(name, pat) == want
 
 
-def test_bash_order_is_an_associative_arrays():
-    keys = ["implementer-1", "implementer-2", "implementer-3", "planner-1", "reviewer-12", "gh-fix-3", "a", "b"]
-    want = bash('declare -A a; for k in "$@"; do a[$k]=1; done; echo "${!a[@]}"', *keys).split()
-    assert T.bash_order(keys) == want
+# T88: test_bash_order_is_an_associative_arrays is gone with the helper (bash's order of an
+# associative array's keys); "the first" is the instance number or the template's order
+# (D2), test_init_order.py's
 
 
 # T88: test_basename_dirname_are_the_tools is gone with the helpers (coreutils' basename and
