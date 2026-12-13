@@ -138,7 +138,7 @@ def old_blocks(run: Run) -> None:
     ex = run.existing
     if not ex.sufs:
         return
-    cands = [run.tpl_path] + T.collated([d + "/agent-sandbox" for d in T.glob(run.h.models_dir + "/*")])
+    cands = [run.tpl_path] + [d + "/agent-sandbox" for d in sorted(T.glob(run.h.models_dir + "/*"))]
     for mt in cands:
         if not os.path.isfile(mt):
             continue

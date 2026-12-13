@@ -75,7 +75,7 @@ def _decls(doc: Document) -> list[str]:
     for x in xs:
         if ".." in x.key.split("/"):
             raise Refused(2, "--init: .agent-sandbox declares a path under .asb/ with '..' in it: '%s'. --init makes the paths the file declares under .asb/, and only there: remove the line, or write the path without '..', and run --init again; nothing was written" % x.norm)
-    return T.collated([x.key for x in xs], unique=True)
+    return sorted({x.key for x in xs})
 
 
 def paths(run: Run) -> None:
@@ -177,8 +177,8 @@ def running(run: Run) -> None:
     proj, sd = run.proj, core.state_dir(run.environ)
     under = os.path.join(str(proj), "")  # a path in the project starts so: "/" for the root
     readds = _readd_roots(run)
-    # one glob, STATE/*/-*/*/, sorted whole as the shell sorts it
-    cands = [sb for sb in (x[:-1] for x in T.collated(glob.glob(glob.escape(sd) + "/*/-*/*/")))
+    # one glob, STATE/*/-*/*/, sorted whole, by code point
+    cands = [sb for sb in (x[:-1] for x in sorted(glob.glob(glob.escape(sd) + "/*/-*/*/")))
              if not os.path.islink(sb) and _ROLE.fullmatch(os.path.basename(sb))]
     if not cands:
         return
