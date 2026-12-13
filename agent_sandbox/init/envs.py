@@ -126,11 +126,11 @@ def _from_file(engine: core.Engine, proj: pathlib.Path, model: str, here: str, t
     lines, lall = [], []  # (no, an item as the parser reads it); every header and item squeezed, its comment kept
     for s in _owned(doc, plan.role_patterns(tpl)):
         assert s.header is not None  # _owned yields sections with a header
-        lall.append(T.squeeze(s.header.edged))
+        lall.append(_squeezed(s.header.edged))
         for x in s.items():
-            n = T.squeeze(x.norm)
+            n = _squeezed(x.norm)
             lines.append((x.number, n))
-            lall.append(T.squeeze(x.edged))
+            lall.append(_squeezed(x.edged))
             if s.base == "conda" and x.key == "prefix":
                 v = x.value
                 # --init writes {envpath} absolute and compares the prefix as written, so a `~`
@@ -212,17 +212,24 @@ def _is_shared(traw: list[str], lines: list[tuple[int, str]], p: str, mb: str) -
     raise Refused(2, "--init: .agent-sandbox's model '%s' lines name the environment %s, and nothing in them tells whether it is the project's own or another project's; nothing was written -- run it with the one you mean, --env NAME (the project's own) or --shared-env NAME (another project's)" % (mb, p))
 
 
+def _squeezed(text: str) -> str:
+    """TEXT's words joined by one space, its edges gone: split on the launch's blank (T.S),
+    as the parser reads the file -- a no-break space or U+3000 stays inside a word, as in
+    the path a file's line names (T88)."""
+    return " ".join(w for w in re.split(T.S, text) if w)
+
+
 def _norm(line: str) -> str:
     """A template's line as the parser would read it, its blanks squeezed: no comment, none
     around it."""
-    return T.squeeze(syntax.norm(line))
+    return _squeezed(syntax.norm(line))
 
 
 def _pattern(line: str, p: str) -> re.Pattern[str]:
     """A line of the template as a pattern: {envpath} P, {env} a word captured, {n}
     digits, any other placeholder a word without a slash (_ief_ere)."""
     out = []
-    for i, part in enumerate(re.split(r"(\{[a-z]*\})", T.squeeze(line))):
+    for i, part in enumerate(re.split(r"(\{[a-z]*\})", _squeezed(line))):
         if i % 2 == 0:
             out.append(re.escape(part))
         elif part == "{envpath}":
