@@ -6,7 +6,11 @@ non-UTF-8 byte sorted as a byte):
   checks._decls          the .asb/ paths the file declares: `.asb/X` before `.asb/a`;
   checks.running         the running roles said: another project `B...` before `a...`;
   envs (env_dirs)        the names said in the `'.'` refusal: `.asb/impl/1/B` before `a`;
-  rerun.old_blocks       the models' templates looked at: `B` before `a`.
+  rerun.old_blocks       the models' templates looked at: `B` before `a`; and by their
+                         names, `a` before `a b` (the glob sorted the whole path);
+  the model's scripts    written, said and recorded in .asb/init.sums, and checked
+                         as paths the run makes: `Zed` before `inbox-wait` (files.listed,
+                         for the glob of bin/*).
 `_models` (the models' list cli says too) stays the locale's (D2): test_init_parts.py's
 test_the_models_listed_are_the_engines_list_in_its_order."""
 
@@ -139,6 +143,23 @@ def test_the_running_roles_are_said_in_code_point_order(hs, en_us, tmp_path):
     assert [x.split()[5].rstrip(":") for x in said] == [str(hs.h / "Bee"), str(hs.h / "ant")]
 
 
+def test_the_models_scripts_are_written_and_recorded_in_code_point_order(hs, en_us, tmp_path):
+    # files.listed (the glob of bin/* it replaces had the locale's order): the scripts are
+    # written, said and recorded in .asb/init.sums by code point -- `Zed` before `inbox-wait`
+    m = tmp_path / "m/roles"
+    shutil.copytree(os.path.join(ROOT, "models/roles"), m)
+    for name in ("Zed", "zz", ".hidden"):
+        (m / "bin" / name).write_text("#!/bin/sh\n")
+    st, out = hs.init("%s --no-env" % m)
+    assert st == 0, out
+    want = sorted(n for n in os.listdir(m / "bin") if not n.startswith("."))
+    assert want[0] == "Zed" and T.collated(want)[0] != "Zed"
+    said = [x.split("wrote .asb/bin/", 1)[1] for x in out.split("\n") if "wrote .asb/bin/" in x]
+    assert said == want
+    sums = [x.split()[1] for x in hs.p(".asb/init.sums").read_text().split("\n") if x.split()[1:2] and x.split()[1].startswith(".asb/bin/")]
+    assert sums == [".asb/bin/" + n for n in want]
+
+
 def test_the_models_are_looked_at_by_their_names(hs, tmp_path, each_locale):
     # by the names, where the glob sorted the whole path: in C and C.UTF-8 (and in commit
     # 1's sorted() of the whole paths) `a b/agent-sandbox` came before `a/agent-sandbox`, a
@@ -156,3 +177,16 @@ def test_the_models_are_looked_at_by_their_names(hs, tmp_path, each_locale):
     out, err = hs.capfd.readouterr()
     assert st == 1, out + err
     assert "this .agent-sandbox has model 'a''s common sections unsuffixed" in out + err
+
+
+def test_the_first_script_path_in_the_way_is_said_in_code_point_order(hs, en_us, tmp_path):
+    # checks (the paths a run makes): the model's scripts by files.listed's order, so of two
+    # .asb/bin/ paths that are directories where a script goes, `Zed` is refused first
+    m = tmp_path / "m/roles"
+    shutil.copytree(os.path.join(ROOT, "models/roles"), m)
+    (m / "bin" / "Zed").write_text("#!/bin/sh\n")
+    for name in ("Zed", "inbox-wait"):
+        hs.p(".asb/bin/%s/x" % name).mkdir(parents=True)
+    st, out = hs.init("%s --no-env" % m)
+    assert st != 0, out
+    assert ".asb/bin/Zed" in out and ".asb/bin/inbox-wait" not in out

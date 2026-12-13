@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import text as T
+from ..core import files, text as T
 from . import template
 from .writer import in_project
 
@@ -130,9 +130,9 @@ class Purpose:
         for rn, gl in run.plan.gfiles:
             self.targets[gl] = _Target("%s/roles/%s.md" % (mdir, rn), rn, "", "", rn)
             self.order1.append(gl)
-        for f in T.glob(mdir + "/bin/*"):
-            if os.path.isfile(f):
-                rel = ".asb/bin/" + os.path.basename(f)
+        for n in files.listed(mdir + "/bin"):
+            if os.path.isfile(f := mdir + "/bin/" + n):
+                rel = ".asb/bin/" + n
                 self.targets[rel] = _Target(f)
                 self.order2.append(rel)
         if os.path.isfile(run.mroot / "tests"):

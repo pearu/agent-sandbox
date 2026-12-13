@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ..core import Refused, syntax, text as T
+from ..core import Refused, files, syntax, text as T
 from .rerun import RmFile
 
 if TYPE_CHECKING:
@@ -216,8 +216,7 @@ def outputs(plan: Plan, mdir: str, model: str) -> None:
     # a removed instance's (its role's: the name before its number), or a role set to 0's
     out += [(f.rel, "%s's file from the model's %s, removed" % (f.inst, f.src.removeprefix(mdir + "/")),
              f.inst.rsplit("-", 1)[0] if f.n else f.inst) for f in plan.rmfiles]
-    out += [(".asb/bin/" + os.path.basename(f), "the model's bin/" + os.path.basename(f), "")
-            for f in T.glob(mdir + "/bin/*") if os.path.isfile(f)]
+    out += [(".asb/bin/" + n, "the model's bin/" + n, "") for n in files.listed(mdir + "/bin") if os.path.isfile(mdir + "/bin/" + n)]
     if os.path.isfile(mdir + "/tests"):
         out.append((".asb/tests", "the model's tests", ""))
     if os.path.isfile(mdir + "/coord/COORDINATION.md"):

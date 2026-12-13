@@ -5,6 +5,8 @@ outside) between a check and a write. So:
 
 - first_link(ROOT, REL): the first component of ROOT/REL that is a link, checked again
   before each write;
+- listed(D): the names in a directory, but dot-names, by code point (none for one that
+  cannot be listed);
 - put(PATH, DATA): written to a temporary file beside PATH and renamed into place, which
   replaces a link planted since, never follows it; the same text renames nothing (a
   running sandbox's single-file mount on PATH holds);
@@ -56,6 +58,17 @@ def first_link(root: str, rel: str) -> str | None:
         if os.path.islink(os.path.join(root, sub)):
             return sub
     return None
+
+
+def listed(d: str) -> list[str]:
+    """The names in the directory D, dot-names not among them, by code point (T88: the
+    shell's glob of D/* was in the locale's order). D is listed as it is, never read as a
+    pattern. A D that is missing or cannot be listed has none, as the glob had none: the
+    one failure here that raises nothing."""
+    try:
+        return sorted(n for n in os.listdir(d) if not n.startswith("."))
+    except OSError:
+        return []
 
 
 class NotRegular(OSError):

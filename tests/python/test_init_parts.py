@@ -15,7 +15,7 @@ import pytest
 from agent_sandbox import core
 from agent_sandbox.core import Refused
 from agent_sandbox.init import checks, rerun
-from agent_sandbox.core import syntax, text as T
+from agent_sandbox.core import files, syntax, text as T
 from agent_sandbox.init.render import Renderer
 from agent_sandbox.init.template import Template
 from agent_sandbox.init.writer import Writer
@@ -282,8 +282,11 @@ def test_a_directory_at_agent_sandbox_is_refused_by_the_one_read_before_anything
     assert not hs.p(".asb").exists()
 
 
+# T88: the two T.glob tests are retargeted at files.listed, which replaces the glob of
+# DIR/* (renamed from test_glob_reads_its_directory_part_literally_... and
+# test_glob_keeps_its_directory_part_as_given; the same directories)
 @pytest.mark.skipif(os.getuid() == 0, reason="root lists a directory whatever its mode")
-def test_glob_reads_its_directory_part_literally_where_its_parent_cannot_be_listed(tmp_path):
+def test_listed_reads_its_directory_literally_where_its_parent_cannot_be_listed(tmp_path):
     # a model under a directory named with [ or *, whose parent may be searched but not
     # listed (mode 0311): the directory is listed as it is, never matched as a pattern
     # (an escaped [ is a pattern again, and its parent would have to be listed)
@@ -293,18 +296,17 @@ def test_glob_reads_its_directory_part_literally_where_its_parent_cannot_be_list
     os.chmod(tmp_path / "p", 0o311)
     try:
         for name in ("m[1]", "m*x"):
-            d = "%s/p/%s/bin" % (tmp_path, name)
-            assert T.glob(d + "/*") == [d + "/tool"]
+            assert files.listed("%s/p/%s/bin" % (tmp_path, name)) == ["tool"]
     finally:
         os.chmod(tmp_path / "p", 0o755)
 
 
-def test_glob_keeps_its_directory_part_as_given(tmp_path):
+def test_listed_takes_its_directory_as_given_and_leaves_out_dot_names(tmp_path):
     (tmp_path / ".h[x]" / "m").mkdir(parents=True)
     (tmp_path / ".h[x]" / "m" / "a").write_text("")
     (tmp_path / ".h[x]" / "m" / ".dot").write_text("")
-    d = "%s//.h[x]//m" % tmp_path
-    assert T.glob(d + "/*") == [d + "/a"]
+    assert files.listed("%s//.h[x]//m" % tmp_path) == ["a"]
+    assert files.listed("%s/none" % tmp_path) == [] and files.listed("%s/.h[x]/m/a" % tmp_path) == []
 
 
 @pytest.mark.parametrize("loc", ["C", "C.UTF-8", "en_US.UTF-8"])
