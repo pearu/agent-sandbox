@@ -158,7 +158,8 @@ def test_a_record_of_dot_is_another_model_to_one_typed_otherwise(hs):
     _as_main_recorded(hs, "roles", ".")
     st, out = hs.init("%s --no-env" % m)
     assert st == 1, out
-    assert "uses role pattern gate, and this .agent-sandbox already has sections for gate" in out
+    # the file's first colliding section (T88's "the first"), where the sorted first, gate, was
+    assert "uses role pattern planner-*, and this .agent-sandbox already has sections for planner-*" in out
     assert _record(hs)[0].split()[0] == "."
 
 

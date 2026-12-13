@@ -1,16 +1,16 @@
 """The shell's ways with text, as the engine's bash and its tools have them, for every
 module of the package: awk's fields, bash's [[ == ]] patterns, `sort`'s order, coreutils'
-`realpath -m -s`, the order of an associative array's keys; and a message's small pieces
-(a list said in words, a quoted word, an indented body). Moved from init/text.py (T65),
-with no change. T88 replaces the shell's ways with the standard library's: a path's name
-and parent are pathlib's; a template's words split and squeezed as str.split splits them;
-a list is sorted by code point (`sort`'s order stays for _models' list, which the engine
-says too: D2), and a directory is listed, not globbed (files.listed)."""
+`realpath -m -s`; and a message's small pieces (a list said in words, a quoted word, an
+indented body). Moved from init/text.py (T65), with no change. T88 replaces the shell's
+ways with the standard library's: a path's name and parent are pathlib's; a template's
+words split and squeezed as str.split splits them; a list is sorted by code point
+(`sort`'s order stays for _models' list, which the engine says too: D2), a directory is
+listed, not globbed (files.listed), and "the first" of several is the file's, the
+template's or the instance number's, not bash's order of an associative array's keys."""
 
 from __future__ import annotations
 
 import functools
-import itertools
 import locale
 import os
 import re
@@ -121,10 +121,6 @@ def _glob_re(p: str) -> str:
     return _GLOB.sub(_repl, p)
 
 
-# CHANGE PLANNED (the restructuring of init): a C.* locale (C.UTF-8) collates as bytes, as
-# glibc's sort does there; strxfrm on a surrogate-escaped name orders by code point, so a
-# non-UTF-8 byte sorts apart from `sort`'s place for it. Until then only C and POSIX are
-# bytes, as the port had it.
 @functools.cache
 def _collate_key() -> Callable[[str], str | bytes]:
     """The key `sort` orders by in this locale (LC_COLLATE, read once)."""
@@ -138,27 +134,11 @@ def _collate_key() -> Callable[[str], str | bytes]:
     return key
 
 
-def collated(words: Iterable[str], unique: bool = False) -> list[str]:
+def collated(words: Iterable[str]) -> list[str]:
     """WORDS in `sort`'s order (the locale's collation, as the shell's sort and globs have
-    it), `sort -u` with UNIQUE."""
-    key = _collate_key()
-    out = sorted(words, key=key)
-    return [next(g) for _, g in itertools.groupby(out, key)] if unique else out
-
-
-def _fnv1(s: str) -> int:
-    h = 2166136261
-    for b in s.encode(ENC, ERRS):
-        h = ((h * 16777619) & 0xFFFFFFFF) ^ b
-    return h
-
-
-def bash_order(keys: Sequence[str]) -> list[str]:
-    """KEYS (in the order they were added) in the order bash lists an associative array's
-    keys, `${!a[@]}`: its 1,024 buckets by FNV-1 hash, the newest first within one (bash
-    5.2 and 5.3 alike). The engine's --init said the first of them where several applied;
-    its port says the same one."""
-    return sorted(reversed(keys), key=lambda k: _fnv1(k) & 1023)
+    it): init._models' alone, the list the engine says too (D2; every other list is by code
+    point, T88)."""
+    return sorted(words, key=_collate_key())
 
 
 def realpath_s(cwd: str, path: str) -> str:

@@ -80,6 +80,13 @@ class Resolved:
     editable: tuple[str, ...]
 
 
+def instance_number(en: str) -> tuple[int, str, str]:
+    """An instance's name ROLE-N in D2's order: by its number N, then N as written, then
+    the name."""
+    n = en.rsplit("-", 1)[1]
+    return int(n), n, en
+
+
 def _owned(doc: Document, mpats: list[str]) -> Iterator[Section]:
     """The sections of DOC that a model with the role patterns MPATS owns, by name (T68,
     the user's decision of 381/383): its role suffix is one of MPATS, or a name one of them
@@ -380,13 +387,10 @@ def env_dirs(run: Run, doc: Document, shared: bool) -> EnvDirs:
     if h.envdir_set:
         envdir = h.envdir
     elif edn:
-        def number(en: str) -> tuple[int, str, str]:
-            n = en.rsplit("-", 1)[1]
-            return int(n), n, en
-        envdir = edn[min(edn, key=number)]
+        envdir = edn[min(edn, key=instance_number)]
     else:
         envdir = ".env"
-    for en in T.bash_order(list(edn)):
+    for en in sorted(edn, key=instance_number):
         r.of[en] = edn[en]
         if not h.envdir_set or edn[en] == envdir:
             # a name the file gives, kept: held to --env-dir's rule, as the file's (2), before
@@ -502,7 +506,7 @@ def _conda_instances(tpl: Template, doc: Document) -> list[str]:
         call.append(ci)
         if tpl.kind[rn] == "multi":
             inst = re.compile(r"%s-[0-9]+" % re.escape(rn))
-            found = T.collated([s.glob for s in doc.sections if s.base == "conda" and inst.fullmatch(s.glob)], unique=True)
+            found = sorted({s.glob for s in doc.sections if s.base == "conda" and inst.fullmatch(s.glob)}, key=instance_number)
             for cn in found:
                 if cn == ci or (rn in tpl.given and int(cn.rsplit("-", 1)[1]) > tpl.count[rn]):
                     continue

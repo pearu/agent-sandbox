@@ -79,8 +79,9 @@ def read_file(doc: Document) -> Existing:
         if sep:
             syntax.no_extglob(x, ".agent-sandbox, section [%s]" % n)
             sufs.append(x)
-    # the role suffixes the file has, but `default` (the unnamed role's) and `*` (the user's)
-    ex.sufs = T.collated([x for x in sufs if x not in ("default", "*")], unique=True)
+    # the role suffixes the file has, but `default` (the unnamed role's) and `*` (the user's),
+    # once each, in the file's order (D2: the first said is the file's first)
+    ex.sufs = list(dict.fromkeys(x for x in sufs if x not in ("default", "*")))
     ex.marks = legacy.marked(doc)
     return ex
 

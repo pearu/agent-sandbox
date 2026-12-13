@@ -94,7 +94,7 @@ def walk(run: Run, scoped: list[str]) -> None:
                     plan.new += a + "\n"
             # a role set to 0 by a re-run: its copy goes, as a first --init with 0 has none
             # (the lead stays with the block, before the next pattern's copy)
-            for rn2 in T.bash_order(ex.rezero):
+            for rn2 in ex.rezero:
                 for k in range(i, j + 1):
                     hd = heads[k].partition("]")[0] + ":" + rn2 + "-*]"
                     run.drop.add(r.kept(hd, bodies[k]), "")
