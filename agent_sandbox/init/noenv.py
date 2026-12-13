@@ -135,7 +135,7 @@ def _moves(tpl: Template, r: Renderer, doc: Document, conda: list[Section]) -> t
             continue
         assert rn is not None
         # the role's clone tree, as its sections' `#@ clone` line names it
-        tree = next((w.split()[0] for k, hk in enumerate(tpl.heads) if syntax.role_of(hk) == (rn, "multi")
+        tree = next((syntax.clone_words(w)[0] for k, hk in enumerate(tpl.heads) if syntax.role_of(hk) == (rn, "multi")
                      if (w := syntax.hash_value(tpl.bodies[k], "clone"))), "")
         for line in tpl.bodies[i].split("\n"):
             if syntax.key(line) != "prefix" or "{envdir}" not in line:

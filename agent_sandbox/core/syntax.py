@@ -13,7 +13,7 @@ import re
 from collections.abc import Iterable
 
 from . import Refused
-from .text import S, SPACE, read_fields
+from .text import S, SPACE
 
 
 def header(line: str) -> str:
@@ -57,7 +57,7 @@ def role_of(head: str) -> tuple[str, str] | tuple[None, None]:
         out = "%s group" % suf[:-2]
     else:
         out = "%s single" % suf
-    name, kind = read_fields(out, 2)  # read_fields gives N fields, always
+    name, kind = (out.split(maxsplit=1) + [""])[:2]  # the suffix's first word, then the rest
     return name, kind
 
 
@@ -119,6 +119,7 @@ def first_value(body: str, name: str) -> str:
 
 
 def clone_words(words: str) -> tuple[str, str, str]:
-    """`#@ clone = TREE GITDIR BRANCH` as `read -r tpath gdir br` reads it."""
-    tree, gitdir, branch = read_fields(words, 3)
+    """`#@ clone = TREE GITDIR BRANCH`'s words, split on blanks as str.split splits: the
+    last the rest of the line, "" for a word the line lacks."""
+    tree, gitdir, branch = (words.strip().split(maxsplit=2) + ["", "", ""])[:3]
     return tree, gitdir, branch
