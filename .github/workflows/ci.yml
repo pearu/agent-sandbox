@@ -165,6 +165,7 @@ jobs:
           systemctl --user is-active --quiet agent-sandbox-mitmproxy.service
           echo "the unit is active under real user systemd"
       - name: The installed proxy enforces the allowlist
+        id: proxy
         run: |
           set -euo pipefail
           ca="$HOME/.mitmproxy/mitmproxy-ca-cert.pem"
@@ -199,6 +200,18 @@ jobs:
           fi
           grep -q 403 /tmp/blocked.err && echo "non-allowed host refused at CONNECT (403)"
           rm -rf "$sess"
+      # What tells the addon's refusal from a failed lookup or connection. The service is
+      # stopped first: its output is written to the journal in blocks, so a running proxy's
+      # last lines are not there yet; --sync waits for what it writes as it stops.
+      - name: Why the proxy check failed
+        if: failure() && steps.proxy.outcome == 'failure'
+        run: |
+          systemctl --user stop agent-sandbox-mitmproxy.service || true
+          sudo journalctl --sync || true
+          sudo journalctl --no-pager -o short-iso _SYSTEMD_USER_UNIT=agent-sandbox-mitmproxy.service \
+            >/tmp/proxy.log || true
+          tests/helpers/proxy-diagnosis.sh api.github.com "$HOME/.config/agent-sandbox" \
+            "$HOME/.local/share/agent-sandbox/proxy-env/bin/python3" /tmp/proxy.log
       - name: Stop the service
         if: always()
         run: systemctl --user stop agent-sandbox-mitmproxy.service || true

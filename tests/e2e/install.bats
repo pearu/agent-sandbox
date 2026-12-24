@@ -191,12 +191,24 @@ teardown_file() {
   grep -q '^--user is-active --quiet agent-sandbox-mitmproxy.service$' "$SYSTEMCTL_SHIM_LOG"
 }
 
+# proxy_diagnosis HOST -- printed when HOST, allowed, got no answer through the installed proxy:
+# what tells the addon's refusal from a failed lookup or connection. It decides nothing.
+proxy_diagnosis() {
+  local mitmdump
+  mitmdump="$(readlink -f "$H/.local/share/agent-sandbox/proxy-env/bin/mitmdump")"
+  "$BATS_TEST_DIRNAME/../helpers/proxy-diagnosis.sh" "$1" "$H/.config/agent-sandbox" \
+    "${mitmdump%/*}/python3" "$SYSTEMCTL_SHIM_STATE/agent-sandbox-mitmproxy.service.log"
+}
+
 @test "the installed unit runs a proxy that enforces the installed allowlist" {
   local out
   out=$(cat "$E/install1.out")
   [[ "$out" == *"agent-sandbox-mitmproxy.service is active"* ]]
   grep -i 'proxy\|allowlist' <<<"$out" # shown if an assertion below fails
-  [[ "$out" == *"proxy reaches an allowlisted host (api.github.com)"* ]]
+  [[ "$out" == *"proxy reaches an allowlisted host (api.github.com)"* ]] || {
+    proxy_diagnosis api.github.com
+    false
+  }
   # the installer's own negative smoke check asserts the other half of the contract
   [[ "$out" == *"proxy refuses a non-allowlisted host (example.com blocked at CONNECT)"* ]]
   [[ "$out" == *"proxy refuses a client with no session token (407)"* ]]
