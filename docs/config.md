@@ -378,7 +378,13 @@ Sections:
   `/start`, in that session (claude: `.claude/commands/start.md` in the launch's
   briefing directory, added with `--add-dir`), so after `/clear` at the role's terminal
   `/start` runs it as a turn again without a relaunch; only where the first turn is
-  given, and only for a role with a `start`.
+  given, and only for a role with a `start`. Claude Code 2.1.326 and later ask at each
+  start whether you trust a directory added so ("Adding a new directory:
+  /run/agent-sandbox"); asb records its own as trusted in the role's config file, and
+  says so once. Under `config = read-write` or `read-only`, or `--preset native`, that
+  file is your own and asb writes nothing there, so Claude Code asks each time; to stop
+  it, add `"/run/agent-sandbox": {"hasTrustDialogAccepted": true}` to `projects` in your
+  `~/.claude.json` yourself.
 
   ```ini
   [briefing:planner-*]
@@ -1705,11 +1711,13 @@ channel. Inside the sandbox it is at `~/.claude/.claude.json`, and
 
 - **`seed-only`** (the default under `inherit` and `shared`) is the role's own
   copy, made once: every top-level key, and of the per-project entries only
-  this project's. After that it is Claude Code's alone. The engine never reads
-  or writes anything inside it again, so a user-level MCP server added from
-  inside the sandbox stays, and one you add natively later does not arrive. If
-  the native file has no entry for the project yet, Claude Code asks about
-  folder trust once, inside, and records the answer in the role's copy.
+  this project's. After that it is Claude Code's: asb takes nothing more from the
+  native file, so a user-level MCP server added from inside the sandbox stays, and
+  one you add natively later does not arrive. asb itself writes there only what it
+  records as trusted ([connections.md](connections.md), "Workspace trust") and, at a
+  change of account, one time stamp. Where neither the native file nor asb records the
+  project, Claude Code asks about folder trust once, inside, and records the answer in
+  the role's copy.
 - **`copy`** is seeded the same way and takes your native file's changes only
   while the role's copy is unchanged, which in practice is never: Claude Code
   rewrites the file at every launch, so `copy` would warn at every launch.

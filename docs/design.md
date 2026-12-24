@@ -104,7 +104,12 @@ nothing of it is left once the role's launch ends.
   servers that file enables, and plugins load without Claude Code's prompt, inside the
   sandbox whose policy the approval covers; `.agent-sandbox`'s review does not show
   them. No key turns it off: to keep Claude Code's prompt, run the role with `config =
-  read-write` or `--preset native`, where nothing is written.
+  read-write` or `--preset native`, where nothing is written. One directory of asb's own
+  is recorded there too, in any role: `/run/agent-sandbox`, the briefing directory, when
+  the launch or join passes it with `--add-dir` for `/start`, since Claude Code 2.1.326
+  and later ask about each added directory. It needs no consent of the user's: asb
+  writes it, and inside it is read-only but for the summary line's directory. The record
+  covers what is below it (a join's own directory) and nothing beside it.
 - **What went.** The wrapper machinery that sandboxed each worker from a daemon on
   the host: `--wrap`, `CLAUDE_CODE_PROCESS_WRAPPER`, the per-`--bg` project record,
   the pool reap and the daemon restart, and the `sandbox` scope that made it opt-in
