@@ -866,6 +866,11 @@ foreground/background scope axis and the `<scope>` key segment it planned are wi
   not show them. A plain launch (role `default`) keeps Claude Code's prompt, and so
   does any role whose config is `read-write` or under `--preset native`: nothing is
   written to the native file, which is the way to keep the prompt.
+  asb's own briefing directory, `/run/agent-sandbox`, is recorded in the same stores, in
+  any role, when a launch or join adds it for `/start` (`[briefing] start`): Claude Code
+  2.1.326 and later ask about each added directory. No other one is recorded; under
+  `read-write` and `native` Claude Code asks about this one too
+  ([config.md](config.md) gives the entry to add by hand).
 - The wrapper machinery went: `--wrap`, `CLAUDE_CODE_PROCESS_WRAPPER`, the per-`--bg`
   project record and the pool clearing compensated for a daemon on the host. With it
   went `--sandbox`, `AGENT_SANDBOX_CLAUDE_SANDBOX` and `[claude] sandbox` (each refused,

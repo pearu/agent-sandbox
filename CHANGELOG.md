@@ -1933,6 +1933,19 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **A role with a start text no longer stops at Claude Code's "Adding a new directory:
+  /run/agent-sandbox" at every launch (T91).** Since 2.1.326 Claude Code asks whether you
+  trust each directory given with `--add-dir`, with "No, exit" selected, and a Yes holds
+  for that session alone. asb passes its own briefing directory so, for `/start`, in
+  every interactive session of a role with a `[briefing] start`: each such launch and
+  join stopped there. Now a launch or join that passes it records that directory, and no
+  other, as trusted in the role's own config file (`own`, `seed-only`, `copy` or
+  `copy-on-write`) when it is not there, in any role, and says it once: `recorded asb's
+  briefing directory, /run/agent-sandbox, as trusted by Claude Code in role 'R' (it holds
+  /start)`. A directory you add yourself is still asked about. Under `config =
+  read-write` or `--preset native` the file is your own: nothing is written, and Claude
+  Code asks (`docs/config.md`, under `start`, gives the entry to add by hand).
+
 - **`asb --init` with its output or error stream closed, or the error stream open for
   reading only, runs as with them open (T85).** When such a stream reached its Python
   closed (`bash agent-sandbox --init ... >&-`), it ended in a traceback, status 1, and

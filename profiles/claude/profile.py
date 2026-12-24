@@ -3,8 +3,8 @@ Code's own JSON, one subcommand each.
 
     profile.py config-view SOURCE VIEW --project DIR
     profile.py history-view SOURCE VIEW --project DIR
-    profile.py trust-recorded FILE --project DIR
-    profile.py mark-trust FILE --project DIR
+    profile.py trust-recorded FILE DIR...
+    profile.py mark-trust FILE DIR...
     profile.py merge-settings --ours JSON --user VALUE --out FILE
     profile.py forget-profile FILE
     profile.py serve-result FILE
@@ -74,21 +74,26 @@ def history_view(source, view, project):
     return 0
 
 
-def trust_recorded(path, project):
-    """Exit 0 when the config FILE records PROJECT's workspace trust, else 1."""
+def trust_recorded(path, dirs):
+    """Exit 0 when the config FILE records each of DIRS as trusted, else 1, printing
+    `yes` or `no` for each, a line each, in order. An unreadable FILE records none."""
     try:
         data = _load_json(path)
     except (OSError, ValueError):
-        return 1
+        data = None
     projects = data.get("projects") if isinstance(data, dict) else None
-    entry = projects.get(project) if isinstance(projects, dict) else None
-    return 0 if isinstance(entry, dict) and entry.get("hasTrustDialogAccepted") else 1
+    entries = [projects.get(d) if isinstance(projects, dict) else None for d in dirs]
+    recorded = [isinstance(e, dict) and bool(e.get("hasTrustDialogAccepted")) for e in entries]
+    if all(recorded):
+        return 0
+    print("\n".join("yes" if r else "no" for r in recorded))
+    return 1
 
 
-def mark_trust(path, project):
-    """Record PROJECT's workspace trust in the config FILE, IN PLACE: the file is
-    bind-mounted into a running launch, and a rename would leave the launch on the
-    old one."""
+def mark_trust(path, dirs):
+    """Record each of DIRS as trusted in the config FILE, in one write, IN PLACE: the
+    file is bind-mounted into a running launch, and a rename would leave the launch on
+    the old one."""
     try:
         data = _load_json(path)
     except (OSError, ValueError):
@@ -98,10 +103,11 @@ def mark_trust(path, project):
     projects = data.setdefault("projects", {})
     if not isinstance(projects, dict):
         projects = data["projects"] = {}
-    entry = projects.setdefault(project, {})
-    if not isinstance(entry, dict):
-        entry = projects[project] = {}
-    entry["hasTrustDialogAccepted"] = True
+    for d in dirs:
+        entry = projects.setdefault(d, {})
+        if not isinstance(entry, dict):
+            entry = projects[d] = {}
+        entry["hasTrustDialogAccepted"] = True
     with open(path, "r+", encoding="utf-8") as fh:
         fh.seek(0)
         json.dump(data, fh)
@@ -317,9 +323,9 @@ def main(argv):
         if cmd in ("config-view", "history-view") and len(rest) == 2 and "project" in opts:
             fn = config_view if cmd == "config-view" else history_view
             return fn(rest[0], rest[1], opts["project"])
-        if cmd in ("trust-recorded", "mark-trust") and len(rest) == 1 and "project" in opts:
+        if cmd in ("trust-recorded", "mark-trust") and len(rest) >= 2 and not opts:
             fn = trust_recorded if cmd == "trust-recorded" else mark_trust
-            return fn(rest[0], opts["project"])
+            return fn(rest[0], rest[1:])
         if cmd == "serve-result" and len(rest) == 1 and not opts:
             return serve_result(rest[0])
         if cmd == "forget-profile" and len(rest) == 1 and not opts:

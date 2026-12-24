@@ -76,29 +76,47 @@ pyget() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(eva
 
 @test "trust-recorded and mark-trust: recorded in place, everything else kept" {
   printf '%s' '{"keep":1,"projects":{"/p/other":{"x":2}}}' >"$T/c.json"
-  run py trust-recorded "$T/c.json" --project /p/mine
+  run py trust-recorded "$T/c.json" /p/mine
   [ "$status" -eq 1 ]
   local inode
   inode="$(stat -c %i "$T/c.json")"
-  run py mark-trust "$T/c.json" --project /p/mine
+  run py mark-trust "$T/c.json" /p/mine
   [ "$status" -eq 0 ]
   [ "$(stat -c %i "$T/c.json")" = "$inode" ] # in place: a bind-mounted file stays the one bound
-  run py trust-recorded "$T/c.json" --project /p/mine
+  run py trust-recorded "$T/c.json" /p/mine
   [ "$status" -eq 0 ]
   [ "$(pyget "$T/c.json" 'd["keep"], d["projects"]["/p/other"]')" = "(1, {'x': 2})" ]
+}
+
+@test "trust-recorded and mark-trust: several directories, one answer each in order, one write" {
+  printf '%s' '{"projects":{"/a":{"hasTrustDialogAccepted":true},"/b":{"hasTrustDialogAccepted":false,"x":1}}}' >"$T/c.json"
+  run py trust-recorded "$T/c.json" /b /a /c
+  [ "$status" -eq 1 ]
+  [ "$output" = $'no\nyes\nno' ]
+  run py mark-trust "$T/c.json" /b /c
+  [ "$status" -eq 0 ]
+  [ "$(pyget "$T/c.json" 'sorted(d["projects"].items())')" = "[('/a', {'hasTrustDialogAccepted': True}), ('/b', {'hasTrustDialogAccepted': True, 'x': 1}), ('/c', {'hasTrustDialogAccepted': True})]" ]
+  run py trust-recorded "$T/c.json" /b /a /c
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run py trust-recorded "$T/missing.json" /a /b # unreadable: recorded for none
+  [ "$status" -eq 1 ]
+  [ "$output" = $'no\nno' ]
+  run py trust-recorded "$T/c.json" # no directory: a usage error, not "all recorded"
+  [ "$status" -eq 2 ]
 }
 
 @test "mark-trust: a config that is not an object, or has no usable projects, becomes one" {
   for body in '[]' '{"projects":[]}' '{"projects":{"/p":"str"}}' 'garbage'; do
     printf '%s' "$body" >"$T/c.json"
-    run py mark-trust "$T/c.json" --project /p
+    run py mark-trust "$T/c.json" /p
     [ "$status" -eq 0 ]
-    run py trust-recorded "$T/c.json" --project /p
+    run py trust-recorded "$T/c.json" /p
     [ "$status" -eq 0 ]
   done
-  run py trust-recorded "$T/missing.json" --project /p
+  run py trust-recorded "$T/missing.json" /p
   [ "$status" -eq 1 ]
-  run py mark-trust "$T/missing.json" --project /p # nothing to write in place
+  run py mark-trust "$T/missing.json" /p # nothing to write in place
   [ "$status" -eq 1 ]
 }
 

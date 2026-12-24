@@ -306,34 +306,56 @@ _claude_config_prepare() {
 #   (measured, 2.1.283); the user running `claude --bg` in this folder is the consent.
 # One line when it writes; both cases at once say the approval. Under `inherit` the
 # seed carries the native entry's trust, so a project trusted natively needs nothing.
+#
+# And asb's own briefing directory, whenever this invocation passes it with --add-dir
+# (_claude_added_dir, for `/start`), in any role: since 2.1.326 Claude Code asks "Is this
+# a directory you created or one you trust?" of each --add-dir directory not recorded as
+# trusted, "No, exit" selected, and a Yes holds for that session alone (measured,
+# 2.1.358). The directory is asb's, so no consent is asked for: neither the approval nor
+# the role matters. The record covers what is below it, so a join's own directory there
+# needs none, and no directory beside it: one the user adds is still asked about.
+#
 # Only in a store the role owns (`own`, `seed-only`, `copy`, `copy-on-write`, which on
 # a file is `copy`): never the native file, which `read-write` and `native` bind --
-# the way to keep Claude Code's prompt.
+# the way to keep Claude Code's prompt, for the briefing directory too.
 # shellcheck disable=SC2154
 profile_before_join() {
-  local a is_bg=0 is_role=0 why="" mode store proj
+  local a is_bg=0 is_role=0 why="" mode store proj said
+  local added="${_claude_added_dir:-}"
+  local -a dirs=() mark=()
   for a in "$@"; do [[ "$a" == --bg ]] && is_bg=1; done
   # A management verb (`claude agents`, ...) is no session, and shows no prompt.
   [[ "${_role:-default}" != default ]] && ((! ${_do_verb:-0})) && is_role=1
-  ((is_role || is_bg)) || return 0
+  ((is_role || is_bg)) || [[ -n "$added" ]] || return 0
   mode="${_connect_mode[config]:-}"
   case "$mode" in own | seed-only | copy | copy-on-write) ;; *) return 0 ;; esac
   proj="$(_as_project_dir)"
   store="$(_as_channel_store config "$profile_base/.claude.json" "$mode")"
   [[ -f "$store" ]] || return 0
   # Recorded already, as at every launch after a role's first: before the approval's
-  # digest, which reads the dot-file and every purpose file it names (#411).
-  _claude_py trust-recorded "$store" --project "$proj" 2>/dev/null && return 0
-  if ((is_role)) && ! _as_inside_sandbox && _as_dotfile_trusted "$proj" "$proj/.agent-sandbox"; then
-    why="its .agent-sandbox is approved"
-  elif ((is_bg)); then
-    why="a --bg cannot ask"
+  # digest, which reads the dot-file and every purpose file it names (#411). One call
+  # answers for both directories: a word each, in order, when one is not recorded.
+  [[ -z "$added" ]] || dirs+=("$added")
+  if ((is_role || is_bg)); then dirs+=("$proj"); fi
+  said="$(_claude_py trust-recorded "$store" "${dirs[@]}" 2>/dev/null)" && return 0
+  if [[ -n "$added" ]]; then
+    if [[ "${said%%$'\n'*}" == yes ]]; then added=""; else mark+=("$added"); fi
   fi
-  [[ -n "$why" ]] || return 0
-  if _claude_py mark-trust "$store" --project "$proj" 2>/dev/null; then
-    _as_msg "recorded workspace trust for $proj in role '${_role:-default}' ($why)"
+  if ((is_role || is_bg)) && [[ "${said##*$'\n'}" != yes ]]; then
+    if ((is_role)) && ! _as_inside_sandbox && _as_dotfile_trusted "$proj" "$proj/.agent-sandbox"; then
+      why="its .agent-sandbox is approved"
+    elif ((is_bg)); then
+      why="a --bg cannot ask"
+    fi
+    [[ -z "$why" ]] || mark+=("$proj")
+  fi
+  ((${#mark[@]})) || return 0
+  if _claude_py mark-trust "$store" "${mark[@]}" 2>/dev/null; then
+    [[ -z "$why" ]] || _as_msg "recorded workspace trust for $proj in role '${_role:-default}' ($why)"
+    [[ -z "$added" ]] || _as_msg "recorded asb's briefing directory, $added, as trusted by Claude Code in role '${_role:-default}' (it holds /start)"
   else
-    _as_msg "could not record workspace trust for '$proj' in $store"
+    [[ -z "$why" ]] || _as_msg "could not record workspace trust for '$proj' in $store"
+    [[ -z "$added" ]] || _as_msg "could not record asb's briefing directory, $added, as trusted in $store; Claude Code may ask about it"
   fi
   return 0
 }
@@ -459,9 +481,13 @@ profile_telemetry_hosts() {
 # the user's own under inherit and native. Only where the first turn would be given
 # (_claude_start_ok): --add-dir takes several values, so it is never followed by a
 # word that is not an option, and a print run or a subcommand has no use for it.
+# Claude Code asks about a directory added so, so _claude_added_dir names INSIDE_DIR when
+# it is, for profile_before_join, which records it as trusted: never a join's own
+# directory below it, or each join would leave an entry.
 profile_briefing_args() {
   local inside="$1"
   shift
+  _claude_added_dir=""
   # Where this invocation's own file goes: _brief_out_host is a directory the engine
   # has in view at _brief_out_inside -- the briefing directory itself for the launch
   # that starts the keeper, a directory of its own inside it for a later join, whose
@@ -662,6 +688,7 @@ profile_briefing_args() {
       && printf -- '---\ndescription: The start text of role %s, as a turn (after /clear)\ndisable-model-invocation: true\n---\n\n%s\n' \
         "${_role:-default}" "$_start_text" >"$_brief_out_host/.claude/commands/start.md"; then
       profile_briefing_argv+=(--add-dir "$_brief_out_inside")
+      _claude_added_dir="$inside"
     else
       _as_msg "briefing: cannot write the /start command to $_brief_out_host; continuing without it"
     fi
