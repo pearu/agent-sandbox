@@ -406,7 +406,10 @@ fired_clean() {
   [ "$st" -ne 0 ]
   [[ -n "${AGENT_SANDBOX_KCOV:-}" ]] || [ "$(grep -c '^+*[0-9]*: _as_session_cleanup$' "$H/trace")" -eq 1 ]
   # Again, the cleanup held at its removal of the session directory, and sent TERMs there.
-  rm="$(command -v rm)"
+  # The system's rm, as the launch would find it without the stub: the first on the test's
+  # own PATH may be a wrapper that looks for the next rm on PATH, which is this stub
+  # (Claude Code 2.1.358's guard, in its shell), and the two would start each other.
+  rm="$(PATH=/usr/bin:/bin command -v rm)"
   cat >"$H/bin/rm" <<X
 #!/bin/bash
 set +x
@@ -509,7 +512,7 @@ handover_live() {
   # the supervisor's removal of the session directory, once the start is let go, is held
   # until the test has seen the launch still waiting for it (a launch that ended before
   # its keeper had is then seen)
-  rm="$(command -v rm)"
+  rm="$(PATH=/usr/bin:/bin command -v rm)" # not a wrapper of it on the test's own PATH (above)
   cat >"$H/bin/rm" <<X
 #!/bin/bash
 set +x
