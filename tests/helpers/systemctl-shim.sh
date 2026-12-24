@@ -50,8 +50,10 @@ case $cmd in
     exec_line=${exec_line#ExecStart=}
     exec_line=${exec_line//%h/$HOME}
     mkdir -p "$SYSTEMCTL_SHIM_STATE"
+    # Unbuffered: a Python whose output is a file writes it out in blocks, so the log of a
+    # proxy still running would be empty when a failed check reads it (proxy-diagnosis.sh).
     # shellcheck disable=SC2086  # the unit's command line is word-split, as systemd would
-    nohup $exec_line >"$SYSTEMCTL_SHIM_STATE/$unit.log" 2>&1 &
+    PYTHONUNBUFFERED=1 nohup $exec_line >"$SYSTEMCTL_SHIM_STATE/$unit.log" 2>&1 &
     echo $! >"$pidfile"
     ;;
   is-active)
