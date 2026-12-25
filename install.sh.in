@@ -1661,6 +1661,7 @@ addon_failed() {
 cat >"$ADDON_NEW" <<'ADDON_EOF' || addon_failed
 @@INCLUDE components/allowlist_addon.py@@
 ADDON_EOF
+sync -- "$ADDON_NEW" || : # its bytes on the disk before its name, for a power loss; no reason to stop when it fails
 mv -f -T -- "$ADDON_NEW" "$ADDON" || addon_failed
 ok "wrote $ADDON"
 
