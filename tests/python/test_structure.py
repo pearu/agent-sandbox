@@ -312,6 +312,7 @@ SENTINELS = {
     ("agent_sandbox/core/policy.py", "one"): "none: no line gives the key, or the one that holds says none (T95)",
     ("agent_sandbox/core/policy.py", "resolved"): "none: '' for the value that says none, as bash keeps it (T95)",
     ("agent_sandbox/core/files.py", "first_link"): "none: no component is a link",
+    ("agent_sandbox/core/files.py", "read_dotfile"): "none: there is no .agent-sandbox (T95)",
     ("agent_sandbox/core/policy.py", "aside"): "none: a line bash applies as it parses (T95; until Stage 5a)",
     ("agent_sandbox/core/syntax.py", "extglob"): "none: '' for a glob with no extended pattern (T95)",
     ("agent_sandbox/core/syntax.py", "header"): "none: not a header",
