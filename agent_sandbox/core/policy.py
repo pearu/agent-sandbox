@@ -78,6 +78,7 @@ class Grammar:
     suffix: Suffix
     keys: Mapping[str, Key]
     split: Callable[[str, Line], tuple[str, str]]
+    bare: bool = False  # its header says something with no line under it (Header.says)
     # Transitional, until Stage 5a: bash keeps this section's role lines aside and reads
     # them for the launch's role alone, so what is wrong with one is said then, last.
     aside: bool = False
@@ -191,7 +192,7 @@ SECTIONS: dict[str, Grammar] = {
     "permissions": Grammar(Suffix.OVER, _LINES, _whole, aside=True),
     "briefing": Grammar(Suffix.KEPT, {
         "mode": Key(Take.ONE, _unsuffixed("briefing", "mode", "the briefing's mode")),
-        "file": _ONE, "start": _ONE, "context": _ONE, "asking": _ONE}, _pair),
+        "file": _ONE, "start": _ONE, "context": _ONE, "asking": _ONE}, _pair, bare=True),
     "serve": Grammar(Suffix.KEPT, {"watch": _ONE, "prompt": _ONE}, _pair),
     "agent": Grammar(Suffix.OVER, {
         "command": Key(Take.ONE, _some("command", "agent", "AGENT [ARGS]")),
@@ -200,10 +201,10 @@ SECTIONS: dict[str, Grammar] = {
         "auto-compact": Key(Take.ONE, _some("auto-compact", "value", AUTO_COMPACT_VALUES + ", or - for none")),
         "context-plan": Key(Take.ONE, _some("context-plan", "value", "PERCENT%, or - for none")),
         "context-rescue": Key(Take.ONE, _some("context-rescue", "value", "TOKENS, or - for none"))}, _pair),
-    "share-memory": Grammar(Suffix.NONE, {LIST: Key(Take.MANY, home=True)}, _whole),
+    "share-memory": Grammar(Suffix.NONE, {LIST: Key(Take.MANY, home=True)}, _whole, bare=True),
     "seccomp": Grammar(Suffix.NONE, {"mode": _ONE}, _pair),
     "overlay": Grammar(Suffix.NONE, {"mode": _ONE}, _pair),
-    "remote": Grammar(Suffix.NAME, _LINES, _whole),
+    "remote": Grammar(Suffix.NAME, _LINES, _whole, bare=True),
     "channel": Grammar(Suffix.NAME, _LINES, _whole),
     "preset": Grammar(Suffix.NAME, _LINES, _whole),
 }
@@ -229,6 +230,14 @@ class Header:
     def names_roles(self) -> bool:
         """Is it taken, with a role glob?"""
         return not self.said and self.suffix is not None and SECTIONS[self.name].suffix is not Suffix.NAME
+
+    @property
+    def says(self) -> bool:
+        """Does the header alone say something: `[share-memory]` that nothing is shared,
+        `[remote:x]` that x is one, `[briefing:x]` that x is briefed? Of a section that
+        takes a suffix, only a header that has one."""
+        g = SECTIONS.get(self.name)
+        return not self.said and g is not None and g.bare and (self.suffix is not None or g.suffix is Suffix.NONE)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
