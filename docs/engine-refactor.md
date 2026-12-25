@@ -50,9 +50,21 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 
 ## The rules (the user's, for every stage)
 
-- **The tests rule.** Existing tests don't change until the last stage, but for two routes,
-  each taken by a later stage's first step, for the code that stage moves ("the pins, just
-  in time"):
+- **The tests rule.** Each port moves its own tests to pytest, in its own stage. A bash test
+  may be dropped only when all of these hold:
+  - **the same coverage, written down:** a table of each bash test, the Python tests that
+    replace it, and each thing it checks; what is not carried over is named, with a reason;
+  - **both pass,** in one run on the same commit;
+  - **both catch the same bugs:** each deliberate break the bash test catches is caught by
+    its replacement too, the original bug among them where the test was written for one;
+  - **the reviewer confirms it,** with breaks of its own choosing;
+  - **the removal is a commit of its own,** easy to undo.
+
+  Tests that run the real `asb` from start to finish stay for now, a small set per
+  feature, until the bash side of the hand-over (arguments, exit codes, streams,
+  environment) is gone. A test of a bash function that stays, or of a launch, keeps its
+  form until the stage that moves what it tests. Two kinds of test are freed by a stage's
+  first step, for the code that stage moves ("the pins, just in time"):
   - a test that calls an internal function is rewritten to drive `asb` once the kcov
     coverage of that function is equal or better (`scripts/func-coverage.py --compare`);
     or the function moves to Python at once, its bash function calling the Python;
@@ -86,7 +98,7 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 4 | the project's file: dotfile, profile, trust, the links' record | | | | | | | | |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
 | 6 | what runs processes: measured, then decided | | | | | | | | |
-| last | the bridges, the leaf helpers and the duplicated tests removed | | | | | | | | |
+| last | the bridges and the leaf helpers removed | | | | | | | | |
 
 How each column is measured:
 - **Bash lines, Python lines, transitional:** `scripts/engine-size.py`.
