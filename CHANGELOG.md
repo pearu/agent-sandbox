@@ -26,9 +26,7 @@ names are gone; there are no aliases for removed names before 1.0.
 - **A second security fix in the same addon, by the same `install.sh`: the proxy passes
   HTTP only,** with HTTPS and WebSocket. **Another protocol sent through the proxy to an
   allowed host, SSH or DNS in a tunnel say, no longer passes.** asb's own SSH (`[ssh]`,
-  `--ssh`) does not go through the proxy and is as before. If you use mitmproxy yourself:
-  `tcp_hosts`, `ignore_hosts`, `allow_hosts` and `stream_large_bodies` of your
-  `~/.mitmproxy/config.yaml` no longer apply to asb's proxy.
+  `--ssh`) does not go through the proxy and is as before.
 - **A third, by the same `install.sh`: names, paths and the `Host` header are compared as
   a server takes them.** **A request that names another host than the one it is sent to, in
   its `Host` header, its target or its TLS server name, is refused with a 403 that names
@@ -39,9 +37,10 @@ names are gone; there are no aliases for removed names before 1.0.
   `retrieve-only` git's fetch is the request that git sends, and **a GET or a HEAD with a
   body is refused,** which a search API that takes one meets, and so is a request with an
   `X-HTTP-Method-Override` header or its like. A header with a line end or a
-  NUL in its value is refused, and `validate_inbound_headers` of your
-  `~/.mitmproxy/config.yaml` no longer applies to asb's proxy. Control characters of a
-  request are written as `\xNN` in the logs.
+  NUL in its value is refused. Control characters of a request are written as `\xNN` in the
+  logs.
+- **asb's proxy no longer reads your own mitmproxy configuration,**
+  `~/.mitmproxy/config.yaml`; it reads the one in `~/.config/agent-sandbox/mitmproxy`.
 - **A line of `.agent-sandbox` that ends in a character cut short no longer takes the next
   line with it.** Under bash before 5.3, in a UTF-8 locale, a line whose last byte begins a
   character that does not end (an `é` saved in another encoding, a cut at a length) was

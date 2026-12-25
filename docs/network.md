@@ -82,15 +82,19 @@ replaced by `proxy-env` and removed, #504) and runs it as the systemd user servi
 ```
 mitmdump --listen-host 127.0.0.1 --listen-port 8888 --set block_global=false \
          --set termlog_verbosity=info --set flow_detail=0 --set http2=false \
+         --set confdir=~/.config/agent-sandbox/mitmproxy \
          -s ~/.config/agent-sandbox/allowlist_addon.py
 ```
 
 The proxy passes HTTP, HTTPS and WebSocket, and nothing else: another protocol in a tunnel,
 SSH or DNS say, does not pass, to an allowed host either. The addon sees to it, whatever the
-command line or mitmproxy's own `config.yaml` says: `tcp_hosts`, `ignore_hosts` and
+command line or a `config.yaml` says: `tcp_hosts`, `ignore_hosts` and
 `allow_hosts` are emptied, `stream_large_bodies` is off, and
 `validate_inbound_headers` is on. (asb's own SSH does not go
 through the proxy: [ssh.md](ssh.md).)
+
+asb's proxy reads the `config.yaml` in its own directory,
+`~/.config/agent-sandbox/mitmproxy`, and not the one in your `~/.mitmproxy`.
 
 ### Its port
 

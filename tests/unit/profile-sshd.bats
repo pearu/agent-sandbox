@@ -74,8 +74,10 @@ while True:
 S
   chmod +x "$H/bin/pasta" "$H/bin/nft" "$H/bin/ip" "$H/bin/sshd" "$H/bin/ssh-keygen" "$H/bin/fake-mitmdump"
   make_fake_ca "$H/ca.pem"
-  mkdir -p "$H/home/.config/agent-sandbox"
+  mkdir -p "$H/home/.config/agent-sandbox/mitmproxy" "$H/home/.mitmproxy"
   : >"$H/home/.config/agent-sandbox/allowlist_addon.py"
+  : >"$H/home/.mitmproxy/mitmproxy-ca.pem"
+  ln -s "$H/home/.mitmproxy/mitmproxy-ca.pem" "$H/home/.config/agent-sandbox/mitmproxy/mitmproxy-ca.pem"
   PROJ="$(cd "$H/proj" && pwd -P)"
   printf 'ssh-ed25519 AAAAkey1 someone@there\n' >"$H/keys"
   PORT="$(free_port)"
@@ -283,7 +285,7 @@ EOF
   [[ "$output" == *"sshd: proxy of its own at 127.0.0.1:$PORT"* ]]
   [[ "$output" != *"is in use"* ]]
   mapfile -t M <"$H/mitm.argv"
-  [ "${M[*]}" = "--listen-host 127.0.0.1 --listen-port $PORT --set block_global=false --set termlog_verbosity=info --set flow_detail=0 --set http2=false -s $H/home/.config/agent-sandbox/allowlist_addon.py" ]
+  [ "${M[*]}" = "--listen-host 127.0.0.1 --listen-port $PORT --set block_global=false --set termlog_verbosity=info --set flow_detail=0 --set http2=false --set confdir=$H/home/.config/agent-sandbox/mitmproxy -s $H/home/.config/agent-sandbox/allowlist_addon.py" ]
   grep -qx "AGENT_SANDBOX_SESSION_BASE=$(role_dir)/sessions" "$H/mitm.env"
   grep -qx "HOME=$H/home" "$H/mitm.env"
   run ! grep -q '^BWRAP_DUMP=' "$H/mitm.env" # nothing else of the launching shell's
@@ -324,6 +326,18 @@ s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(600)' "$PORT" &
   [ "$got" -gt "$PORT" ]
   [[ "$output" == *"sshd: proxy of its own at 127.0.0.1:$got (the account's port, $PORT, is in use)"* ]]
   grep -A1 -x HTTPS_PROXY "$H/argv" | tail -1 | grep -qE ":$got\$"
+}
+
+@test "sshd: no proxy of its own without the link to the CA, or with one that leads nowhere: refused, naming install.sh" {
+  policy
+  local ca="$H/home/.config/agent-sandbox/mitmproxy/mitmproxy-ca.pem" how
+  for how in "$H/home/.mitmproxy/mitmproxy-ca.pem" "$ca"; do # the CA gone, then the link too
+    rm "$how"
+    sshd_launch -- --agent-port 40123
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"$ca, the link to the proxy's CA, is missing or leads nowhere: run install.sh"* ]]
+    [ ! -e "$H/mitm.argv" ]
+  done
 }
 
 @test "sshd: a proxy of its own that does not come up refuses the launch, naming the keeper's log" {
