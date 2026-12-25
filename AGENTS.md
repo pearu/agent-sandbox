@@ -251,7 +251,7 @@ If you are an agent running inside this sandbox while maintaining it:
 - **asb's Python** (#504): all of the engine's Python (join.py, connect-sync.py, the
   inline blocks, a profile's helper) runs through `_as_python`, from asb's own
   conda-forge environment under `~/.local/share/agent-sandbox/python-env` (Python 3.13+,
-  standard library only), isolated (`-I`), never the host's `python3`. install.sh is the
+  standard library only), isolated (`-I`, and `-S`: no site-packages), never the host's `python3`. install.sh is the
   only thing that builds it; the engine checks it at its start and refuses, naming
   install.sh. It is never bound into a sandbox, in any preset but `native`, which binds
   the host's `$HOME` whole, the engine's own copy with it; so code running after

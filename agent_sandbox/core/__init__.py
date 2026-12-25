@@ -8,14 +8,11 @@ surrogateescape and written back as the same bytes, never as an escape."""
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import os
 import re
-import subprocess
 import sys
 from collections.abc import Mapping
 
-from .external import process
 
 # a path, as text or as a pathlib.Path: what open() and os's functions take
 type StrPath = str | os.PathLike[str]
@@ -119,11 +116,15 @@ def tilde(path: str, home: str) -> str:
 def sha256_file(path: StrPath) -> str:
     """The SHA-256 of the file at PATH, in hex. A file that cannot be read raises its
     OSError: the caller decides what that means (T85)."""
+    import hashlib  # here and below: the engine's first question, at every launch, needs none
+
     with open(path, "rb") as fh:
         return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def sha256_text(text: str) -> str:
+    import hashlib
+
     return hashlib.sha256(text.encode(ENC, ERRS)).hexdigest()
 
 
@@ -168,6 +169,10 @@ class Engine:
         """(status, fields) of the query NAME with ARGS; ENV adds to the environment; QUIET:
         its messages not said (the engine's `2>/dev/null`); STDIN: a text the query reads on
         its standard input, as its bytes were read (None: this process's own)."""
+        import subprocess
+
+        from .external import process
+
         full = dict(self.env)
         full.update(env or {})
         self.asked.append(name)

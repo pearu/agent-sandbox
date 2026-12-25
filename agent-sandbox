@@ -855,7 +855,8 @@ _as_python_not_inside() {
 
 # _as_python ARGS... -- the only way the engine runs Python: asb's environment's
 # interpreter by its absolute path, isolated (-I: nothing from the working directory, the
-# user's site or PYTHON* variables), or the words of AGENT_SANDBOX_TEST_PYTHON when set
+# user's site or PYTHON* variables; -S: nor from the environment's own site-packages, since
+# all of it is the standard library's, which saves a quarter of a start), or the words of AGENT_SANDBOX_TEST_PYTHON when set
 # (scripts/coverage.sh sets coverage_run.py there, so the code is measured where it runs;
 # a test sets a failing stand-in). The override changes the words only: the environment
 # is still checked at the start. Every caller goes through here (tests/unit/harness.bats
@@ -875,7 +876,7 @@ _as_python() {
     # shellcheck disable=SC2086 # the override is words: an interpreter and its options
     $AGENT_SANDBOX_TEST_PYTHON "$@" || rc=$?
   else
-    "$_as_py_cur/env/bin/python3" -I "$@" || rc=$?
+    "$_as_py_cur/env/bin/python3" -I -S "$@" || rc=$?
   fi
   ((rc)) || return 0
   local _as_py_err
@@ -1361,8 +1362,10 @@ _as_dotfile_ask() {
     f="${f%/profile.sh}" && f="${f##*/}"
     [[ ! -r "${profile_dir:-}/$f/profile.sh" || "$f" == agent ]] || names+=("$f") # agent is reserved (#355)
   done
+  f="${engine:-${BASH_SOURCE[0]}}"
+  [[ "$f" == */* ]] || f="./$f"
   mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" \
-    | _as_python "$(dirname -- "${engine:-${BASH_SOURCE[0]}}")/agent_sandbox/__main__.py" dotfile "$HOME" "$(_as_state_dir)" "${asked[@]}" ${names[@]+"${names[@]}"})
+    | _as_python "${f%/*}/agent_sandbox/__main__.py" dotfile "$HOME" "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox" "${asked[@]}" ${names[@]+"${names[@]}"})
   local base=${#_as_df_steps[@]}
   for ((i = 0; i + 2 < ${#got[@]}; i += 3)); do
     if [[ "${got[i]}" == login ]]; then # after every file

@@ -71,7 +71,7 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
   - a test that pins the mechanism (`tests/mechanism-pins.tsv`) is replaced, by name, with
     a Python test of the same behaviour, in that stage's pull request.
 - **Python runs from asb's own environment** (Stage 1 built it: `install.sh`), Python
-  3.13 or newer, isolated (`-I`), the standard library only at runtime, through the
+  3.13 or newer, isolated (`-I -S`), the standard library only at runtime, through the
   engine's `_as_python` alone. Nothing of asb's runs on the host's `python3` since
   Stage 1, so its Python may use 3.13.
 - **Every stage is measured before and after:** the line count by module, with the
