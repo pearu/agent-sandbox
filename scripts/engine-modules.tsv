@@ -68,6 +68,7 @@ _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
 _as_dotfile_ask	dotfile	47	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
+_as_dotfile_logins	dotfile	27	transitional (5a): whose logins' dates the first question asks for, from the line's words (_role_flag, _agent_flag, _account_flag)
 _as_dotfile_first	dotfile	10	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
 _as_dotfile_play	dotfile	38	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	16	transitional (5a): the answer for a file, played

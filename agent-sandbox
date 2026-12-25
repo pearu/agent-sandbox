@@ -1311,6 +1311,9 @@ _as_dotfile_kv() {
 # describes. _as_df_cur: those of the file parsed last. Kept by the text, not the name: a
 # file that has changed since is asked about again, and a copy of one is not.
 _as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
+# The dates of the logins that came with the first answer (_as_login_expiry): FILE<TAB>KEYPATH
+# and the date, in turn.
+_as_df_logins=()
 
 # _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
 # be read. No process, and no here-string, which wants room for a temporary file: without
@@ -1336,16 +1339,20 @@ _as_dotfile_find() {
 
 # _as_dotfile_ask OWN FILE [OWN FILE...] -- ask what each FILE says, in one start of asb's
 # Python, and keep the answers. OWN: `agent` for a profile's own file, whose [agent] is the
-# profile's, else empty. A FILE that is not there, or that has been asked about as it is
-# now, is not asked. Asked first in the invocation's main process (_as_dotfile_first), since
+# profile's (Python is told the profile, the file's directory), else empty. A FILE that is
+# not there, or that has been asked about as it is now, is not asked. The caller's
+# _df_asked, if any: whose logins' dates to bring (profile/login.py's Asked).
+# Asked first in the invocation's main process (_as_dotfile_first), since
 # an answer that a subshell gets is lost with it. Python that fails, or answers for fewer
 # files, is said, and 1: with no answer there is no policy, and never an empty one.
 _as_dotfile_ask() {
   local _dt f i start=0 n=0
-  local -a ask=() keys=() got=() names=()
+  local -a ask=() keys=() got=() names=() asked=(${_df_asked[@]+"${_df_asked[@]}"})
+  ((${#asked[@]} == 4)) || asked=("" "" "" "")
   while (($#)); do
     if [[ -f "$2" && -r "$2" ]] && _as_dotfile_text "$2" && ! _as_dotfile_find "$1:$_dt"; then
-      ask+=("$1" "$_dt") keys+=("$1:$_dt")
+      f="${2%/*}"
+      ask+=("${1:+${f##*/}}" "$_dt") keys+=("$1:$_dt")
     fi
     shift 2
   done
@@ -1355,9 +1362,14 @@ _as_dotfile_ask() {
     [[ ! -r "${profile_dir:-}/$f/profile.sh" || "$f" == agent ]] || names+=("$f") # agent is reserved (#355)
   done
   mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" \
-    | _as_python "$(dirname -- "${engine:-${BASH_SOURCE[0]}}")/agent_sandbox/__main__.py" dotfile "$HOME" ${names[@]+"${names[@]}"})
+    | _as_python "$(dirname -- "${engine:-${BASH_SOURCE[0]}}")/agent_sandbox/__main__.py" dotfile "$HOME" "$(_as_state_dir)" "${asked[@]}" ${names[@]+"${names[@]}"})
   local base=${#_as_df_steps[@]}
   for ((i = 0; i + 2 < ${#got[@]}; i += 3)); do
+    if [[ "${got[i]}" == login ]]; then # after every file
+      ((n < ${#keys[@]})) || _as_df_logins+=("${got[i + 1]}" "${got[i + 2]}")
+      start=$((i + 3))
+      continue
+    fi
     [[ "${got[i + 1]}" == end ]] || continue
     ((n < ${#keys[@]})) || break
     _as_df_texts+=("${keys[n]}") _as_df_places+=("$((base + start)) $((i - start))")
@@ -1383,6 +1395,30 @@ _as_dotfile_why() {
     _as_msg_refused "asb could not read what $1 says"
   fi
   return 1
+}
+
+# _as_dotfile_logins -- whose logins' dates this invocation will ask for, into the caller's
+# _df_asked: --list's, or the one of the launch that the line makes, by the role, the agent
+# and the account it names; none for what makes no launch. What the line leaves to the file
+# Python takes from there. A wrong guess costs a start (_as_login_expiry), no more.
+# shellcheck disable=SC2034,SC2154 # the caller's; the engine's locals, by dynamic scope
+_as_dotfile_logins() {
+  local role="${_role_flag:-}" p="$profile" _lp_val=""
+  _df_asked=("" "" "" "")
+  if [[ -n "$_do_list" ]]; then
+    _df_asked[0]="$_do_list"
+    return 0
+  fi
+  ((! (_do_check || _do_trust || _do_status || _do_shutdown || _do_delete || _roles_set || _do_login))) \
+    && [[ -z "$_reset_connection$_setup_remote" ]] && ((! ${#_apply_words[@]} && ! ${#_install[@]})) || return 0
+  ((_role_flag_set)) || role="${AGENT_SANDBOX_ROLE:-}"
+  if [[ -z "$p" && -n "${1:-}" ]]; then
+    p="${1##*/}"
+  elif [[ -z "$p" ]] && _as_role_form_pick --agent "${role:-default}" ${_agent_flag[@]+"${_agent_flag[@]}"} 2>/dev/null; then
+    p="${_lp_val##*/}"
+  fi
+  _as_role_form_pick --account "${role:-default}" ${_account_flag[@]+"${_account_flag[@]}"} 2>/dev/null || _lp_val=""
+  _df_asked=(launch "$role" "$p" "$_lp_val")
 }
 
 # _as_dotfile_first [PROJECT] -- the first question, before anything parses: every profile's
@@ -2980,27 +3016,21 @@ _as_account_dir() {
 # printed, logged or kept.
 _as_login_expiry() {
   (($#)) || return 0
-  _as_python - "$@" <<'PY'
-import json, os, stat, sys
-
-args = sys.argv[1:]
-for path, keypath in zip(args[0::2], args[1::2]):
-    node = None
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as fh:
-            if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
-                node = json.loads(fh.read(1 << 20))
-    except (OSError, ValueError, RecursionError):
-        node = None
-    for key in keypath.split("."):
-        node = node.get(key) if isinstance(node, dict) else None
-    # node is now the value at KEYPATH alone; it is printed only when it is a number.
-    if isinstance(node, (int, float)) and not isinstance(node, bool) and 0 <= node < 10**15:
-        print(int(node))
-    else:
-        print("")
-PY
+  # the first answer's (_as_dotfile_first), when it has every one
+  local i j
+  local -a got=()
+  for ((i = 1; i < $#; i += 2)); do
+    for ((j = 0; j < ${#_as_df_logins[@]}; j += 2)); do
+      [[ "${_as_df_logins[j]}" == "${!i}"$'\t'"${*:i+1:1}" ]] || continue
+      got+=("${_as_df_logins[j + 1]}")
+      break
+    done
+  done
+  if ((${#got[@]} * 2 == $#)); then
+    printf '%s\n' "${got[@]}"
+    return 0
+  fi
+  _as_python "$(dirname -- "${engine:-${BASH_SOURCE[0]}}")/agent_sandbox/__main__.py" login-expiry "$@"
 }
 
 # _as_login_due MS -- the login's state at its expiry MS (epoch milliseconds, from
@@ -18393,6 +18423,8 @@ agent_sandbox() (
     # What the dot-files say, asked once, here in the main process (_as_dotfile_ask): the
     # project's and the profiles', the profiles' alone where the project's is not read, and
     # none for a verb that reads none.
+    local -a _df_asked=()
+    _as_dotfile_logins "$@"
     if ((_do_login || _set_default || ${#_install[@]})); then
       _as_dotfile_first || return 1
     elif ((! _do_init)); then

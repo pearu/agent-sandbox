@@ -223,6 +223,8 @@ into the `_df_*` variables it reads. `_as_dotfile_parse` looks the file's text u
 answers the invocation has, so an edit is always asked about; the first question
 (`_as_dotfile_first`), in the invocation's main process, asks for the project's file and every
 profile's own in one start of Python, since an answer that a subshell gets is lost with it. The
+date the login of the launch's role expires, or `--list`'s, comes with it (`profile/login.py`), so
+the question costs a launch no start: that one was for the date. The
 answer is steps (`dotfile/bridge.py`: the variables' names and their packing, and no rule of the
 file); a role's lines of the sections bash applies last are played by `_as_dotfile_apply_role`,
 which matches the globs. A step's variable is checked to be a `_df_` name. With no answer a
