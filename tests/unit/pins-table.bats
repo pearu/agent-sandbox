@@ -141,7 +141,7 @@ for line in open(sys.argv[1]):
         continue
     f, t = line.split("\t")[:2]
     src = open(f).read()
-    if t != "(every test)" and not any(s in src for s in (f"@test \"{t}\"", f"@test '"'"'{t}'"'"'", f"--description \"{t}\"")):
+    if t != "(every test)" and not any(s in src for s in (f"@test \"{t}\"", f"@test '"'"'{t}'"'"'", f"--description \"{t}\"", f"def {t}(")):
         print(f"{f}: no test {t!r}")
 ' "$REPO_ROOT/tests/mechanism-pins.tsv"
   [ "$status" -eq 0 ]
