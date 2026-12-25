@@ -1,17 +1,28 @@
-"""Transitional (#504, Stages 4a to 5a): the names the bash that remains knows a dot-file's
-values by, its _df_* variables, and how each value is packed in one. Deleted with that bash
-at Stage 5a, so no rule of the file is here: which lines apply, in what order and what they
-mean together is core/policy.py's, and no branch below asks for a section or a key
-(tests/python/test_policy.py)."""
+"""Transitional (#504, Stages 4a to 5a): what a dot-file says, as steps for the bash that
+remains: the names it knows the file's values by, its _df_* variables, and how each value is
+packed in one. Deleted with that bash at Stage 5a, so no rule of the file is here: which
+lines apply, in what order and what they mean together is core/policy.py's, and no branch
+below asks for a section or a key (tests/python/test_policy.py).
+
+THE QUESTION (main, `dotfile` in __main__.py; the engine's _as_dotfile_ask): argv, HOME and
+the installed profiles' names; stdin, OWN and TEXT of each file, each NUL-ended, OWN
+`agent` for a profile's own file and empty for a project's. One start answers for every file
+an invocation reads.
+
+THE ANSWER: for each file, in order, its steps, three NUL-ended fields each, then the step
+`-`, `end`, ``. The fields: WHEN the step is played, `-` as the file is parsed, `:GLOB` as a
+role that GLOB matches is applied, `@NAME` as the file is parsed for the profile NAME; WHAT,
+an act and its variable, or `!` for a notice of the file's faults; the VALUE."""
 
 from __future__ import annotations
 
 import enum
+import sys
 from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
-from ..core import policy
-from ..core.policy import LIST, Entry, Header
+from ..core import ENC, ERRS, policy
+from ..core.policy import LIST, Entry, Header, Policy
 
 
 class Do(enum.Enum):
@@ -113,12 +124,40 @@ def of_entry(e: Entry, home: str) -> Iterator[Step]:
         yield Step(do, name, form.format(glob=e.glob, key=e.key, value=policy.resolved(e, home)))
 
 
-def of_profile(entries: Iterable[Entry], profile: str) -> Iterator[Step]:
-    """What lines of profiles' own sections give bash; PROFILE, the one that launches ("":
-    none, the review)."""
-    for e in entries:
-        pair = "%s=%s" % (e.key, e.value)
-        if e.section == profile:
-            yield Step(Do.ADD, "_df_profile_kv", pair)
-        yield Step(Do.ADD, "_df_profile_pairs", "%s\t%s" % (e.section, e.key))
-        yield Step(Do.ADD, "_df_profile_vals", "%s\t%s" % (e.section, pair))
+def of_profile(e: Entry) -> Iterator[Step]:
+    """What a line of a profile's own section gives the review; to a launch of that profile
+    it is _df_profile_kv's too (answer)."""
+    yield Step(Do.ADD, "_df_profile_pairs", "%s\t%s" % (e.section, e.key))
+    yield Step(Do.ADD, "_df_profile_vals", "%s\t%s=%s" % (e.section, e.key, e.value))
+
+
+def answer(p: Policy, home: str) -> Iterator[str]:
+    """P's steps, in the file's order, as the fields the engine plays."""
+    for x in p.lines:
+        when, glob = "-", p.aside(x)
+        if glob is not None:
+            when = ":" + glob
+            yield from ("-", "+_df_role_lines", "%s\t%s\t%s" % (glob, policy.section_of(x), x.line.norm))
+        steps: Iterable[Step] = ()
+        if isinstance(x, Header):
+            steps = of_header(x)
+        elif isinstance(x, Entry) and x.section in p.profiles:
+            yield from ("@" + x.section, "+_df_profile_kv", "%s=%s" % (x.key, x.value))
+            steps = of_profile(x)
+        elif isinstance(x, Entry):
+            steps = of_entry(x, home)
+        for do, name, value in steps:
+            yield from (when, do.value + name, value)
+        for text in x.said:
+            yield from (when, "!", ".agent-sandbox: " + text)
+
+
+def main(argv: list[str]) -> int:
+    home, *profiles = argv
+    asked = sys.stdin.buffer.read().decode(ENC, ERRS).split("\0")[:-1]
+    out: list[str] = []
+    for own, text in zip(asked[::2], asked[1::2], strict=True):
+        out += answer(policy.read_own(text) if own else policy.read(text, profiles), home)
+        out += ("-", "end", "")
+    sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(ENC, ERRS))
+    return 0

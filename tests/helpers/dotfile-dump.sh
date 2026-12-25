@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# dotfile-dump.sh ENGINE VIEWS FILE... -- what the engine's own reader makes of each FILE, for
-# tests/python/test_policy.py (#504, Stage 4a; gone with that reader). VIEWS, blank-separated:
+# dotfile-dump.sh ENGINE VIEWS FILE... -- what the engine has of each FILE as it plays the
+# bridge's answer, for tests/python/test_policy.py (#504, Stage 4a; gone with the bridge, at
+# Stage 5a). VIEWS, blank-separated:
 #   own       a profile's own file (_as_profile_dotfile's parse, where [agent] is the profile's),
 #             every role's lines with it
 #   review    every role's lines, [claude] and [sshd] being profiles' (_as_trust_notes')
@@ -13,7 +14,7 @@
 set -uo pipefail
 # shellcheck source=/dev/null
 source "$1"
-views="$2"
+engine="$1" profile_dir="${1%/*}/profiles" views="$2"
 shift 2
 
 ARRAYS=(_df_allow _df_deny _df_share _df_forward _df_env_set _df_env_set_by _df_env_refuse _df_channel_lines
@@ -100,6 +101,14 @@ dump() { # FILE VIEW
   [[ "$2" != =* ]] || picks "$role"
   printf '\0'
 }
+
+# every file in one start for each kind it is read as, as a launch asks for its own
+ask=()
+for f; do
+  [[ " $views " != *" own "* ]] || ask+=(agent "$f")
+  [[ "$views" == own ]] || ask+=("" "$f")
+done
+_as_dotfile_ask "${ask[@]}" || exit 1
 
 for f; do
   for v in $views; do dump "$f" "$v"; done

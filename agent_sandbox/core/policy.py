@@ -1,8 +1,5 @@
 """What a .agent-sandbox SAYS (#504, Stage 4a): each line of core.document's given its
-meaning, once, as the engine's _as_dotfile_parse, _as_dotfile_line and
-_as_dotfile_apply_role give it. Nothing launches from here yet: the engine reads the file
-itself until it asks this reader (dotfile/bridge.py), and tests/python/test_policy.py holds
-the two to one answer.
+meaning, once. The engine asks it (dotfile/bridge.py); --init reads a file by it itself.
 
 THE GRAMMAR is one table, SECTIONS: what a section's suffix is, how a line of it splits,
 which keys it takes, and for each key whether a later line replaces an earlier one or adds
@@ -347,6 +344,13 @@ class Policy:
         """The role suffixes, in file order: a launch's role must match one, if any is."""
         return tuple(x.glob for x in self.lines if isinstance(x, Header) and x.names_roles)
 
+    def aside(self, x: Item) -> str | None:
+        """The role glob of X, a line the bash that remains applies for the launch's role
+        alone, after every other (Grammar.aside); None for any other line."""
+        section, glob = _place(x)
+        kept = glob != "*" and not isinstance(x, Header) and self._is(section, Suffix.OVER) and SECTIONS[section].aside
+        return glob if kept else None
+
     def for_role(self, role: str) -> View:
         return self._view(lambda glob: glob == "*" or fnmatch(role, glob))
 
@@ -370,6 +374,11 @@ class Policy:
             if applies or not aside:
                 said[aside].extend(x.said)
         return View(tuple(lines[0] + lines[1]), tuple(said[0] + said[1]), self.profiles)
+
+
+def section_of(x: Item) -> str:
+    """The name of the section X is a header of, or a line of, without its suffix."""
+    return _place(x)[0]
 
 
 def _place(x: Item) -> tuple[str, str]:

@@ -1234,10 +1234,12 @@ _as_query() {
       ;;
     review)
       # PROJECT -- _as_trust_review
+      _as_dotfile_first "$1" || return
       _as_trust_review "$1"
       ;;
     trusted)
       # PROJECT -- _as_dotfile_trusted: 0 when the file as it is now is the approved one
+      _as_dotfile_first "$1" || return
       _as_dotfile_trusted "$1" "$1/.agent-sandbox"
       ;;
     # end transitional
@@ -1271,7 +1273,7 @@ _as_dotfile_agent() {
   local -a _df_gpu_devices=()
   local -a _df_remote=()
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$1" 2>/dev/null
+  _as_dotfile_parse "$1" 2>/dev/null || return 1
   printf '%s\n' "$_df_role"
   ((${#_df_agent[@]} == 0)) || printf '%s\n' "${_df_agent[@]}"
 }
@@ -1287,7 +1289,7 @@ _as_dotfile_role_globs() {
   local -a _df_gpu_devices=()
   local -a _df_remote=()
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$1" 2>/dev/null
+  _as_dotfile_parse "$1" 2>/dev/null || return 1
   ((${#_df_role_globs[@]} == 0)) || printf '%s\n' "${_df_role_globs[@]}" | sort -u
 }
 
@@ -1301,144 +1303,142 @@ _as_dotfile_kv() {
   cv="${cv%"${cv##*[![:space:]]}"}"
 }
 
-# _as_dotfile_lines FILE -- FILE's lines into the caller's _dl_lines, but for the empty
-# ones; a NUL is dropped. Not a `read` loop: bash before 5.3 takes the newline after a
-# character that is cut short for a part of it, and gives the line and the next as one.
-# Split in the shell, with no here-string: a large one needs room for a temporary file, and
-# without it the file would read as empty. 1 when FILE cannot be read.
-# shellcheck disable=SC2034,SC2206 # the caller's; split at the newlines, with no globbing
-_as_dotfile_lines() {
+# ----- the bridge (#504): what a dot-file says is the Python package's (core/policy.py); the
+# bash that remains asks it, and plays the answer into its _df_* variables -----
+# transitional: 5a
+# The answers this invocation has: the files asked about, each as OWN:TEXT, and where each
+# one's steps are, `START COUNT` of _as_df_steps, whose fields agent_sandbox/dotfile/bridge.py
+# describes. _as_df_cur: those of the file parsed last. Kept by the text, not the name: a
+# file that has changed since is asked about again, and a copy of one is not.
+_as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
+
+# _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
+# be read. No process, and no here-string, which wants room for a temporary file: without
+# it the file would read as empty.
+_as_dotfile_text() {
   local -a parts=()
-  local - IFS="" text
+  local IFS=""
   mapfile -d '' parts <"$1" || return 1
-  text="${parts[*]-}"
-  set -f
-  IFS=$'\n'
-  _dl_lines=($text)
+  # shellcheck disable=SC2034 # the caller's
+  _dt="${parts[*]-}"
 }
 
-# Parse the .agent-sandbox at $1 into the caller's _df_* arrays and scalars. An
-# INI-like format: `[section]` headers (allow, share-memory, ro, rw, forward,
-# conda, net, seccomp), one item per line beneath ([conda], [net] and [seccomp]
-# take `key = value` lines), `#` starts a comment (whole-line or trailing),
-# blank lines ignored, and a line `@owner [= MODEL]` is a directive about its section,
-# none of its items (_as_dotfile_directive_name; any other `@` line is read as before).
-# Data only -- lines are matched, never executed. One item per line means paths
-# and hosts keep any spaces.
-_as_dotfile_parse() {
-  local file="$1" line section="" ck cv sglob="*" _dd_name
-  local -a _dl_lines=()
-  _as_dotfile_lines "$file" || return 1
-  for line in ${_dl_lines[@]+"${_dl_lines[@]}"}; do
-    line="${line%%#*}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" ]] && continue
-    if [[ "$line" == '['*']' ]]; then
-      section="${line#\[}"
-      section="${section%]}"
-      section="${section//[[:space:]]/}"
-      # A ROLE SUFFIX, `[<section>:<glob>]`: that section for the roles the glob
-      # matches. [sandbox] and [connect] lines are kept with their glob and matched
-      # where they are read; [allow], [deny], [env], [conda] and [net] lines (#221)
-      # are kept aside and applied after the whole file, in file order, for the
-      # launch's role (_as_dotfile_apply_role), so a key there overrides the
-      # unsuffixed one and a list adds to it. On any other section the suffix is
-      # said and the section skipped, never quietly applied to every role.
-      sglob="*"
-      if [[ "$section" == *:* ]] && ! _as_dotfile_is_profile "$section"; then
-        sglob="${section#*:}"
-        section="${section%%:*}"
-        case "$section" in
-          sandbox | connect | allow | deny | env | conda | net | gpu | ssh | permissions) _df_role_globs+=("$sglob") ;;
-          briefing)
-            # [briefing:<glob>] (#222): those roles are briefed from a purpose file,
-            # `file = PATH` or .asb/roles/{role}.md, present even with no line.
-            _df_role_globs+=("$sglob")
-            _df_briefing_globs+=("$sglob")
-            ;;
-          # [serve:<glob>] (#277): what `--serve` waits on and says, for those roles.
-          serve) _df_role_globs+=("$sglob") ;;
-          agent)
-            # [agent:<glob>] (#355): those roles' agent. In a profile's own dot-file,
-            # [agent] is the profile's section (_as_profile_dotfile), which takes no suffix.
-            if [[ "${profile:-}" == agent ]]; then
-              _as_msg_warning ".agent-sandbox: [agent:$sglob] -- a profile's [agent] section does not take a role suffix; ignoring the section"
-              section="-skip-"
-              continue
-            fi
-            _df_role_globs+=("$sglob")
-            ;;
-          preset)
-            # [preset:<name>] is a preset's rungs in a profile's dot-file (#191).
-            [[ "$sglob" =~ ^(isolated|inherit|shared)$ ]] || {
-              _as_msg_warning ".agent-sandbox: [preset:$sglob] -- a preset section is one of isolated, inherit, shared; ignoring the section"
-              section="-skip-"
-              continue
-            }
-            ;;
-          remote)
-            # [remote:<alias>] is not a role suffix but a remote login's name (#344): a
-            # word an ssh alias takes, with no role suffix after it. The header is kept
-            # (`ALIAS<TAB>`), so an empty section or a second one of the name is seen.
-            [[ "$sglob" =~ ^[A-Za-z0-9._-]+$ ]] || {
-              _as_msg_warning ".agent-sandbox: [remote:$sglob] -- a remote's name is letters, digits, '-', '_' and '.' (it takes no role suffix); ignoring the section"
-              section="-skip-"
-              continue
-            }
-            _df_remote+=("$sglob"$'\t')
-            ;;
-          channel)
-            # [channel:<name>] is not a role suffix but a channel's name (#190): a
-            # profile's dot-file declares its channel table this way.
-            [[ "$sglob" =~ ^[a-z][a-z0-9_-]*$ ]] || {
-              _as_msg_warning ".agent-sandbox: [channel:$sglob] -- a channel name is a lowercase word; ignoring the section"
-              section="-skip-"
-              continue
-            }
-            ;;
-          *)
-            _as_msg_warning ".agent-sandbox: [$section:$sglob] -- [$section] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section"
-            section="-skip-"
-            continue
-            ;;
-        esac
-      fi
-      _as_dotfile_is_profile "$section" && continue # a profile's own section; see below
-      case "$section" in
-        allow | share-memory | env | conda | net | seccomp | briefing | connect | overlay | sandbox | deny | gpu | ssh | permissions | serve | agent) [[ "$section" == share-memory ]] && _df_share_set=1 ;;
-        channel | preset | remote)
-          [[ "$sglob" != "*" ]] || {
-            _as_msg_warning ".agent-sandbox: [$section] needs a name, [$section:<name>]; ignoring the section"
-            section="-skip-"
-          }
-          ;;
-        proxy-ca | profile-dir | session-base)
-          _as_msg_warning ".agent-sandbox: [$section] is not allowed here; it is a command-line/environment knob only"
-          ;;
-        *) _as_msg_warning ".agent-sandbox: ignoring unknown section [$section]" ;;
-      esac
-      continue
+# _as_dotfile_find KEY -- set _as_df_cur to the answer for KEY, an OWN:TEXT; 1: none.
+_as_dotfile_find() {
+  local i
+  for ((i = 0; i < ${#_as_df_texts[@]}; i++)); do
+    [[ "${_as_df_texts[i]}" == "$1" ]] || continue
+    _as_df_cur="${_as_df_places[i]}"
+    return 0
+  done
+  return 1
+}
+
+# _as_dotfile_ask OWN FILE [OWN FILE...] -- ask what each FILE says, in one start of asb's
+# Python, and keep the answers. OWN: `agent` for a profile's own file, whose [agent] is the
+# profile's, else empty. A FILE that is not there, or that has been asked about as it is
+# now, is not asked. Asked first in the invocation's main process (_as_dotfile_first), since
+# an answer that a subshell gets is lost with it. Python that fails, or answers for fewer
+# files, is said, and 1: with no answer there is no policy, and never an empty one.
+_as_dotfile_ask() {
+  local _dt f i start=0 n=0
+  local -a ask=() keys=() got=() names=()
+  while (($#)); do
+    if [[ -f "$2" && -r "$2" ]] && _as_dotfile_text "$2" && ! _as_dotfile_find "$1:$_dt"; then
+      ask+=("$1" "$_dt") keys+=("$1:$_dt")
     fi
-    # A DIRECTIVE (T69), `@owner [= MODEL]`: a line about its section, never one of its
-    # entries, in every section kind -- so it is read before the line is dispatched, and
-    # never kept aside with a role section's lines. A launch reads nothing from it. Above
-    # the first header it is dispatched, and said, as any line there is.
-    if [[ -n "$section" && "$line" == @* ]] && _as_dotfile_directive_name "$line"; then
-      continue
-    fi
-    case "$section" in
-      allow | deny | env | conda | net | gpu | ssh | permissions)
-        if [[ "$sglob" != "*" ]]; then
-          _df_role_lines+=("$sglob"$'\t'"$section"$'\t'"$line")
-          continue
-        fi
+    shift 2
+  done
+  ((${#keys[@]})) || return 0
+  for f in "${profile_dir:-}"/*/profile.sh; do
+    f="${f%/profile.sh}" && f="${f##*/}"
+    [[ ! -r "${profile_dir:-}/$f/profile.sh" || "$f" == agent ]] || names+=("$f") # agent is reserved (#355)
+  done
+  mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" \
+    | _as_python "$(dirname -- "${engine:-${BASH_SOURCE[0]}}")/agent_sandbox/__main__.py" dotfile "$HOME" ${names[@]+"${names[@]}"})
+  local base=${#_as_df_steps[@]}
+  for ((i = 0; i + 2 < ${#got[@]}; i += 3)); do
+    [[ "${got[i + 1]}" == end ]] || continue
+    ((n < ${#keys[@]})) || break
+    _as_df_texts+=("${keys[n]}") _as_df_places+=("$((base + start)) $((i - start))")
+    n=$((n + 1)) start=$((i + 3))
+  done
+  _as_df_steps+=(${got[@]+"${got[@]}"})
+  ((n == ${#keys[@]} && start == ${#got[@]})) && return 0
+  _as_msg_refused "asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
+  return 1
+}
+
+# _as_dotfile_first [PROJECT] -- the first question, before anything parses: every profile's
+# own file and, with a PROJECT, its .agent-sandbox. 1 when there was no answer.
+_as_dotfile_first() {
+  local f
+  local -a ask=()
+  for f in "$profile_dir"/*/agent-sandbox; do ask+=(agent "$f"); done
+  [[ -z "${1:-}" ]] || ask+=("" "$1/.agent-sandbox")
+  _as_dotfile_ask ${ask[@]+"${ask[@]}"}
+}
+
+# _as_dotfile_play WHEN [ROLE] -- play the steps of the file parsed last into the caller's
+# _df_* variables: `-`, those of the parse; `:`, those of the lines kept aside for the roles
+# whose glob matches ROLE (`--all`: every role's). A step names its variable, and only a
+# _df_ name is taken: the file is read before it is approved.
+_as_dotfile_play() {
+  local i when what name
+  local end=$((${_as_df_cur% *} + ${_as_df_cur#* }))
+  for ((i = ${_as_df_cur% *}; i < end; i += 3)); do
+    when="${_as_df_steps[i]}" what="${_as_df_steps[i + 1]}"
+    case "$when" in
+      -) [[ "$1" == - ]] || continue ;;
+      @*) [[ "$1" == - && "${when#@}" == "${profile:-}" ]] || continue ;;
+      :*)
+        # shellcheck disable=SC2053 # the glob is the pattern
+        [[ "$1" == : && ("$2" == --all || "$2" == ${when#:}) ]] || continue
         ;;
     esac
-    _as_dotfile_line "$section" "$sglob" "$line"
+    if [[ "$what" == "!" ]]; then
+      _as_msg_warning "${_as_df_steps[i + 2]}"
+      continue
+    fi
+    [[ "$what" =~ ^[=+.]_df_[a-z_]+$ ]] || {
+      _as_msg_refused "internal: asb's Python named '$what', which is no variable of a dot-file's"
+      return 1
+    }
+    name="${what:1}"
+    case "$what" in
+      =*) printf -v "$name" '%s' "${_as_df_steps[i + 2]}" ;;
+      .*) printf -v "$name" '%s%s' "${!name-}" "${_as_df_steps[i + 2]}" ;;
+      +*)
+        local -n _dp_list="$name"
+        _dp_list+=("${_as_df_steps[i + 2]}")
+        unset -n _dp_list
+        ;;
+    esac
   done
   return 0
 }
+
+# _as_dotfile_parse FILE -- what the .agent-sandbox FILE says, into the caller's _df_* arrays
+# and scalars; what is wrong with it is said. A role's lines of the sections that are kept
+# aside wait in _df_role_lines for _as_dotfile_apply_role. 1, and nothing set, when FILE
+# cannot be read or there is no answer for it.
+_as_dotfile_parse() {
+  local _dt own=""
+  [[ "${profile:-}" != agent ]] || own=agent # _as_profile_dotfile
+  _as_df_cur=""                              # never the file before's, where this one gives none
+  _as_dotfile_text "$1" || return 1
+  if ! _as_dotfile_find "$own:$_dt"; then
+    _as_dotfile_ask "$own" "$1" && _as_dotfile_find "$own:$_dt" || return 1
+  fi
+  _as_dotfile_play -
+}
+
+# _as_dotfile_apply_role ROLE -- the lines of the file parsed last that were kept aside,
+# those of the sections whose role glob matches ROLE, in file order, after the unsuffixed
+# ones (#221): a key overrides, a list adds. `--all`: every one, for the review, which reads
+# the whole file whatever role launches it.
+_as_dotfile_apply_role() { [[ -z "$_as_df_cur" ]] || _as_dotfile_play : "$1"; }
+# end transitional
 
 # _as_dotfile_directive_name LINE -- is LINE (`@` first, the comment and the leading blanks
 # gone) a directive (T69)? It is one only by its name, one of a fixed set, `owner` (`@owner
@@ -1452,375 +1452,6 @@ _as_dotfile_directive_name() {
   _dd_name="${_dd_name%%=*}"
   _dd_name="${_dd_name//[[:space:]]/}"
   [[ "$_dd_name" == owner ]]
-}
-
-# _as_dotfile_line SECTION GLOB LINE -- one line of a dot-file's SECTION into the
-# caller's _df_* state. GLOB is the section's role suffix, `*` for none.
-_as_dotfile_line() {
-  local section="$1" sglob="$2" line="$3" ck cv _df_w _df_bad
-  local -a _df_words=()
-  case "$section" in
-    -skip-) ;;
-    channel) _df_channel_lines+=("$sglob"$'\t'"$line") ;;
-    preset) _df_preset_lines+=("$sglob"$'\t'"$line") ;;
-    allow) _df_allow+=("$line") ;;
-    deny) _df_deny+=("$line") ;;
-    # [ssh]: one host per line, as `--ssh HOST` takes it; kept with its section's
-    # glob, so --check and the briefing can say where a host came from.
-    ssh) _df_ssh+=("$sglob"$'\t'"$line") ;;
-    # [permissions]: one agent permission rule per line, in the agent's own syntax
-    # (Claude Code's permissions.allow: `Bash(git push:*)`, `Read`), kept with its
-    # section's glob for the review and --check; the profile hands them to the agent.
-    permissions) _df_perm+=("$sglob"$'\t'"$line") ;;
-    # [remote:<alias>] (#344): a remote login's description, kept line by line with its
-    # name; the review checks and says every line (_as_remote_notes). No launch reads it.
-    remote) _df_remote+=("$sglob"$'\t'"$line") ;;
-    share-memory) _df_share+=("${line/#\~/$HOME}") ;;
-    env)
-      # [env] (#177): `NAME` forwards it when set in the launching shell (several per
-      # line); `NAME = VALUE` sets it; `-NAME` refuses it, never forwarded. A
-      # project's file may only forward; setting and refusing are a profile's -- but
-      # setting is the project's too under a profile that says so (profile_project_env_set,
-      # #335), and the review says for which roles (_df_env_set_by keeps the glob).
-      if [[ "$line" == -* ]]; then
-        ck="${line#-}"
-        ck="${ck//[[:space:]]/}"
-        if [[ "$ck" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-          _df_env_refuse+=("$ck")
-        else
-          _as_msg_warning ".agent-sandbox: [env] '$line' does not name a variable; ignoring"
-        fi
-      elif [[ "$line" == *=* ]]; then
-        _as_dotfile_kv "$line"
-        if [[ "$ck" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-          _df_env_set+=("$ck=$cv")
-          _df_env_set_by+=("$sglob"$'\t'"$ck=$cv")
-        else
-          _as_msg_warning ".agent-sandbox: [env] '$ck' is not a variable name; ignoring: $line"
-        fi
-      else
-        _df_forward+=("$line")
-      fi
-      ;;
-    conda)
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [conda] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          # One env: `name` (under a conda base) or `prefix` (a path, #221), whichever
-          # comes later -- for a role, its own over the file's.
-          name) _df_conda_name="$cv" _df_conda_prefix="" ;;
-          # `prefix = -` is none: --init --no-env's record of a project with no environment (T77)
-          prefix)
-            if [[ "$cv" == - ]]; then cv=""; fi
-            _df_conda_prefix="$cv" _df_conda_name=""
-            ;;
-          write) _df_conda_write="$cv" ;;
-          pkgs) _df_conda_pkgs="${cv/#\~/$HOME}" ;;
-          base) _df_conda_base="$cv" ;; # host | sandbox: whose conda (_as_conda_mode)
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [conda] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    net)
-      # The network mode, and strict-mode ports (validated with the flags and
-      # knobs at launch).
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [net] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          mode) _df_net_mode="$cv" ;;
-          # Retrieve only (#223): every method but GET and HEAD refused to every host but
-          # the profile's own; a GraphQL query passes, a mutation does not.
-          retrieve-only) _df_net_retrieve_only="$cv" ;;
-          # Every public host (the market model): the allowlist does not gate this
-          # session; [deny], the non-public refusal and the session's other lines do.
-          # Every value is kept for the review: a later role's line must not hide a widening.
-          hosts) _df_net_hosts="$cv" _df_hosts_seen+=" $cv" ;;
-          # Git's transport over HTTPS (#224): `refuse` stops it to any host; `fetch`
-          # refuses only a push. SSH is [ssh]'s, whatever this says (#293).
-          git) _df_net_git="$cv" ;;
-          host-port) _df_net_host_port+=("$cv") ;;
-          agent-port) _df_net_agent_port+=("$cv") ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [net] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    gpu)
-      # The host's GPUs, passed in by default; `mode = off` keeps them out, and
-      # `devices` names which nodes are theirs (#335), replacing the default list.
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [gpu] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          mode) _df_gpu_mode="$cv" ;;
-          devices) _as_gpu_devices_line "$sglob" "$cv" ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [gpu] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    seccomp)
-      # The syscall filter's state (validated with the knob at launch).
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [seccomp] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          mode) _df_seccomp_mode="$cv" ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [seccomp] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    "") _as_msg_warning ".agent-sandbox: ignoring '$line' before any [section]" ;;
-    sandbox)
-      # The sandbox's own key and position. `role` is parsed and reserved; only
-      # `default` exists until roles land.
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [sandbox] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          preset) _df_preset_by+=("$sglob"$'\t'"$cv") ;;
-          role)
-            if [[ "$sglob" == "*" ]]; then
-              _df_role="$cv"
-            else
-              _as_msg_warning ".agent-sandbox: [sandbox:$sglob] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring"
-            fi
-            ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [sandbox] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    overlay)
-      # What `copy-on-write` is implemented with (validated at launch, with the knob).
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [overlay] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          mode) _df_overlay_mode="$cv" ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [overlay] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    connect)
-      # channel = mode [source] [scope]. Collected here, validated at launch, with
-      # the flag and the environment, so one code path decides every form.
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [connect] expects 'channel = mode [source] [scope]', ignoring: $line"
-      else
-        _df_connect+=("$sglob"$'\t'"$line")
-      fi
-      ;;
-    briefing)
-      # Whether to tell the agent what its sandbox allows (validated at launch).
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [briefing] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          mode)
-            if [[ "$sglob" == "*" ]]; then
-              _df_briefing_mode="$cv"
-            else
-              _as_msg_warning ".agent-sandbox: [briefing:$sglob] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring"
-            fi
-            ;;
-          # The purpose file (#222): `{role}` is the role's name. In the unsuffixed
-          # section, every role is briefed from it.
-          file) _df_briefing_files+=("$sglob"$'\t'"$cv") ;;
-          # The first turn at an interactive start: a file in the project, `{role}` the
-          # role's name; the latest line matching the role wins (_as_briefing_start_resolve).
-          start) _df_briefing_start+=("$sglob"$'\t'"$cv") ;;
-          # The context file (#456): a file in the project, `{role}` the role's name; the
-          # latest line matching the role wins (_as_briefing_context_resolve).
-          context) _df_briefing_context+=("$sglob"$'\t'"$cv") ;;
-          # The asking file (#485): a file in the project, `{role}` the role's name; the
-          # latest line matching the role wins (_as_briefing_asking_resolve).
-          asking) _df_briefing_asking+=("$sglob"$'\t'"$cv") ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [briefing] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    serve)
-      # [serve] and [serve:<glob>] (#277): what `asb --role R --serve CMD` waits on, and
-      # what it says at each turn -- two paths in the project, kept with the section's
-      # glob; the latest line matching the role wins, key by key (_as_serve_resolve).
-      # `watch` alone is a watch only: the role's watcher is enforced, it is not served.
-      if [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [serve] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          watch)
-            _df_serve+=("$sglob"$'\t'watch$'\t'"$cv")
-            ;;
-          prompt)
-            _df_serve+=("$sglob"$'\t'prompt$'\t'"$cv")
-            ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [serve] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    agent)
-      # [agent] and [agent:<glob>] (#355): the role's agent and the native arguments
-      # always passed to it, `command = AGENT [ARGS]`, words split at blanks, its
-      # account, `account = NAME` or `-`, the accounts it may be moved to at a restart,
-      # `accounts = NAME...` (#482), its effort level, `effort = LEVEL` or `-`, and
-      # whether it compacts on its own, `auto-compact = on|off|idle-off` or `-`; kept
-      # with the section's glob, in file order. While a profile's own dot-file is read,
-      # `profile` is `agent` (_as_profile_dotfile) and [agent] is that profile's
-      # section: its keys go to the profile, as any profile-named section's do.
-      if [[ "${profile:-}" == agent ]]; then
-        _as_dotfile_profile_line "$section" "$line"
-      elif [[ "$line" != *=* ]]; then
-        _as_msg_warning ".agent-sandbox: [agent] expects 'key = value', ignoring: $line"
-      else
-        _as_dotfile_kv "$line"
-        case "$ck" in
-          command)
-            if [[ -z "$cv" ]]; then
-              _as_msg_warning ".agent-sandbox: [agent] command names no agent (command = AGENT [ARGS]); ignoring"
-            else
-              _df_agent+=("$sglob"$'\t'command$'\t'"$cv")
-            fi
-            ;;
-          account)
-            # The role's account (#355): a directory under the agent's state, its
-            # login's one home; `-` is the base, overriding an account a weaker line names.
-            if [[ "$cv" == - ]] || _as_role_name_ok "$cv"; then
-              _df_agent+=("$sglob"$'\t'account$'\t'"$cv")
-            else
-              _as_msg_warning ".agent-sandbox: [agent] account = $cv: not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring"
-            fi
-            ;;
-          accounts)
-            # The accounts a restart marker may move the role to (#482), besides its launch
-            # account: names, or `-`, the base, at blanks. Read by the host side of
-            # `asb --roles` alone, at a restart (_as_roles_account_ok); a launch ignores it.
-            read -r -a _df_words <<<"$cv"
-            _df_bad=""
-            for _df_w in ${_df_words[@]+"${_df_words[@]}"}; do
-              [[ "$_df_w" == - ]] || _as_role_name_ok "$_df_w" || _df_bad+="${_df_bad:+, }'$_df_w'"
-            done
-            if ((${#_df_words[@]} == 0)); then
-              _as_msg_warning ".agent-sandbox: [agent] accounts names no account (accounts = NAME..., - for the base); ignoring"
-            elif [[ -n "$_df_bad" ]]; then
-              _as_msg_warning ".agent-sandbox: [agent] accounts = $cv: $_df_bad not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring the line"
-            else
-              _df_agent+=("$sglob"$'\t'accounts$'\t'"${_df_words[*]}")
-            fi
-            ;;
-          effort)
-            # The role's effort level, agent-neutral: the agent's profile gives it to its
-            # agent (profile_effort_args, _as_effort_apply); `-`, none, the agent's own.
-            # Kept as written: one that is not a level (_as_effort_ok) is the review's to
-            # refuse, and a launch's.
-            if [[ -z "$cv" ]]; then
-              _as_msg_warning ".agent-sandbox: [agent] effort names no level (effort = $(_as_effort_levels), or - for none); ignoring"
-            else
-              _df_agent+=("$sglob"$'\t'effort$'\t'"$cv")
-            fi
-            ;;
-          auto-compact)
-            # Whether the role's agent compacts on its own (#438), agent-neutral: the
-            # agent's profile gives it (profile_auto_compact_args, _as_auto_compact_apply);
-            # `-`, none, the agent's own. Kept as written, as effort is.
-            if [[ -z "$cv" ]]; then
-              _as_msg_warning ".agent-sandbox: [agent] auto-compact names no value (auto-compact = $(_as_auto_compact_values), or - for none); ignoring"
-            else
-              _df_agent+=("$sglob"$'\t'auto-compact$'\t'"$cv")
-            fi
-            ;;
-          context-plan | context-rescue)
-            # The role's context levels (#456), agent-neutral: where its agent's profile
-            # writes `plan` and `rescue` in the context file ([briefing] context,
-            # _as_context_resolve); `-`, never. Kept as written, as effort is.
-            if [[ -z "$cv" ]]; then
-              _as_msg_warning ".agent-sandbox: [agent] $ck names no value ($ck = $([[ "$ck" == context-plan ]] && printf 'PERCENT%%' || printf 'TOKENS'), or - for none); ignoring"
-            else
-              _df_agent+=("$sglob"$'\t'"$ck"$'\t'"$cv")
-            fi
-            ;;
-          *) _as_msg_warning ".agent-sandbox: ignoring unknown [agent] key '$ck'" ;;
-        esac
-      fi
-      ;;
-    *) _as_dotfile_profile_line "$section" "$line" ;;
-  esac
-  return 0
-}
-
-# _as_dotfile_profile_line SECTION LINE -- a line of a section named after a profile
-# (the active one at a launch; any, at the review). The engine does not interpret
-# these: it collects the pairs and hands them to the profile, which is the only thing
-# that knows what its agent keeps where (docs/profiles.md). At a launch, another
-# profile's section is skipped; the review checks every profile's.
-_as_dotfile_profile_line() {
-  local section="$1" line="$2" ck cv
-  _as_dotfile_is_profile "$section" || return 0
-  if [[ "$line" != *=* ]]; then
-    _as_msg_warning ".agent-sandbox: [$section] expects 'key = value', ignoring: $line"
-  else
-    _as_dotfile_kv "$line"
-    [[ "$section" == "${profile:-}" ]] && _df_profile_kv+=("$ck=$cv")
-    _df_profile_pairs+=("$section"$'\t'"$ck")
-    _df_profile_vals+=("$section"$'\t'"$ck=$cv")
-  fi
-  return 0
-}
-
-# _as_gpu_devices_line GLOB VALUE -- one `[gpu] devices = NODE ...` line (#335) into the
-# caller's _df_gpu_devices, as `GLOB<TAB>the entries kept`. The line replaces the list
-# (a later line, or a role's, is the one that applies); the entries are node paths or
-# globs, split on spaces, expanded at launch. A `--dev-bind` of any path is a widening, so
-# an entry outside /dev/, or with a `..` component, is said and ignored; the rest stand.
-_as_gpu_devices_line() {
-  local g="$1" sec="[gpu]" e kept=""
-  local -a ents=()
-  [[ "$g" == "*" ]] || sec="[gpu:$g]"
-  read -r -a ents <<<"$2"
-  for e in ${ents[@]+"${ents[@]}"}; do
-    if [[ "$e" != /dev/?* ]]; then
-      _as_msg_warning ".agent-sandbox: $sec devices '$e': not a node under /dev/; ignoring it"
-    elif [[ "/$e/" == */../* ]]; then
-      _as_msg_warning ".agent-sandbox: $sec devices '$e': a '..' component; ignoring it"
-    else
-      kept+="${kept:+ }$e"
-    fi
-  done
-  _df_gpu_devices+=("$g"$'\t'"$kept")
-}
-
-# _as_dotfile_apply_role ROLE -- the role-suffixed [allow], [deny], [env], [conda],
-# [net], [gpu], [ssh] and [permissions] lines (#221) whose glob matches ROLE, in file
-# order, after the unsuffixed ones: a key overrides, a list adds. `--all` applies every
-# one, for the review, which reads the whole file whatever role launches it.
-_as_dotfile_apply_role() {
-  local role="$1" e g rest
-  for e in ${_df_role_lines[@]+"${_df_role_lines[@]}"}; do
-    g="${e%%$'\t'*}" rest="${e#*$'\t'}"
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "$role" == --all || "$role" == $g ]] || continue
-    _as_dotfile_line "${rest%%$'\t'*}" "$g" "${rest#*$'\t'}"
-  done
-  return 0
-}
-
-# _as_dotfile_is_profile NAME -- does [NAME] name a profile's section? The active
-# profile's at a launch; at the review, any of _df_profile_names.
-_as_dotfile_is_profile() {
-  [[ -n "$1" ]] || return 1
-  [[ "$1" == "${profile:-}" ]] && return 0
-  local n
-  for n in ${_df_profile_names[@]+"${_df_profile_names[@]}"}; do
-    [[ "$1" == "$n" ]] && return 0
-  done
-  return 1
 }
 
 # A .agent-sandbox must be plain text: tab, newline, printable ASCII and bytes
@@ -2537,7 +2168,7 @@ _as_profile_dotfile() {
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
   local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
   local profile=agent # the section the parse hands over as the profile's
-  _as_dotfile_parse "$file"
+  _as_dotfile_parse "$file" || return 1
   for kv in ${_df_profile_kv[@]+"${_df_profile_kv[@]}"}; do
     k="${kv%%=*}" v="${kv#*=}"
     read -r -a words <<<"$v"
@@ -3620,7 +3251,7 @@ _as_resolve_bin() {
 # the approved policy. COPIES, a directory _as_trust_purpose_take filled, gives the
 # purpose files' paths and content instead of the files there now (T70).
 _as_trust_digest() {
-  local proj="$1" file="$2" copies="${3:-}" sum f src i=0
+  local proj="$1" file="$2" copies="${3:-}" sum f src i=0 list
   sum="$(_as_sha256_file "$file")"
   [[ -n "$sum" ]] || return 1
   local -a files=()
@@ -3630,7 +3261,8 @@ _as_trust_digest() {
   # wherever it stands (`[ briefing ]`); a line more costs a parse, a line fewer an
   # approval without its purpose files.
   elif grep -qE '^[[:space:]]*\[[[:space:]]*b[[:space:]]*r[[:space:]]*i[[:space:]]*e[[:space:]]*f[[:space:]]*i[[:space:]]*n[[:space:]]*g' -- "$file" 2>/dev/null; then
-    mapfile -t files < <(_as_dotfile_briefing_files "$proj" "$file")
+    list="$(_as_dotfile_briefing_files "$proj" "$file")" || return 1 # no approval without them
+    [[ -z "$list" ]] || mapfile -t files <<<"$list"
   fi
   # No purpose file there (none named, or none written yet): the file's own SHA-256,
   # what an approval recorded before #222. Writing one later changes the digest.
@@ -3689,7 +3321,10 @@ _as_trust_record() {
 }
 _as_trust_record_in() {
   local cwd="$1" file="$2" dir="$3" rec="$4" copies="$5" f src i=0
-  local -a files=() # by mapfile: see _as_dotfile_lines
+  # Lists of paths are read by mapfile, here and below, not by a `read` loop: bash before
+  # 5.3 takes the newline after a character that is cut short for a part of it, and gives
+  # the line and the next as one.
+  local -a files=()
   mkdir -p -- "$dir" 2>/dev/null || return 1
   # stage
   _tr_fail="$rec.approved"
@@ -3737,7 +3372,7 @@ _as_dotfile_briefing_files() {
   local -a _df_gpu_devices=()
   local -a _df_remote=()
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$2" 2>/dev/null
+  _as_dotfile_parse "$2" 2>/dev/null || return 1
   _as_briefing_files "$1" "${3:-}"
 }
 
@@ -3787,7 +3422,7 @@ _as_trust_notes() {
     _df_profile_names+=("$(basename -- "$(dirname -- "$f")")")
     while IFS= read -r line; do facts+=("$line"); done < <(_as_profile_facts "$f")
   done
-  _as_dotfile_parse "$file" # what it ignores, it says
+  _as_dotfile_parse "$file" || return 1 # what it ignores, it says
   # [allow] and [deny] (#491): a note per host, for the roles it is for, as a launch takes
   # them (#221): an unsuffixed line for every role, a section's for its glob's roles. The
   # unsuffixed are what the parse has kept before the roles' lines are applied.
@@ -4266,8 +3901,8 @@ _as_trust_prompt_seen() {
 # copies, and the yes records them. A file that cannot be read is said, with the reason, 1.
 _as_trust_purpose_take() {
   local f i=0
-  local -a files=() # by mapfile: see _as_dotfile_lines
-  _as_dotfile_briefing_files "$1" "$2" >"$3/list"
+  local -a files=() # by mapfile: see _as_trust_record_in
+  _as_dotfile_briefing_files "$1" "$2" >"$3/list" || return 1
   mapfile -t files <"$3/list" || return 1
   for f in ${files[@]+"${files[@]}"}; do
     _as_trust_take "$f" "$3/$i" || return 1
@@ -4280,7 +3915,7 @@ _as_trust_purpose_take() {
 # The first that is not is said, by its own path, and 1: nothing is approved.
 _as_trust_purpose_clean() {
   local f kind i=0
-  local -a files=() # by mapfile: see _as_dotfile_lines
+  local -a files=() # by mapfile: see _as_trust_record_in
   mapfile -t files <"$1/list" || return 1
   for f in ${files[@]+"${files[@]}"}; do
     kind="purpose file"
@@ -4341,7 +3976,7 @@ _as_trust_purpose_same() {
 _to_text="" _to_n=0
 _as_trust_owner_text() {
   local line x nl _dd_name
-  local -a lines=() # by mapfile: see _as_dotfile_lines
+  local -a lines=() # by mapfile: see _as_trust_record_in
   _to_text="" _to_n=0
   mapfile lines <"$1" || return 1
   for line in ${lines[@]+"${lines[@]}"}; do
@@ -4449,7 +4084,7 @@ _as_trust_show_review() {
   # The purpose files it briefs roles from (#222), and the project's addenda to them
   # (#353), part of what is approved. Against an approval, those unchanged in one line.
   local f now copy kind i=0
-  local -a _rv_kept=() files=() # by mapfile: see _as_dotfile_lines
+  local -a _rv_kept=() files=() # by mapfile: see _as_trust_record_in
   mapfile -t files < <(if [[ -n "${3:-}" ]]; then cat -- "$3/list"; else _as_dotfile_briefing_files "$cwd" "$text"; fi)
   for f in ${files[@]+"${files[@]}"}; do
     now="$f"
@@ -10404,7 +10039,7 @@ _as_asking_resolve() {
 # With `unread`: instead, each *.addendum.md in those directories that no role reads.
 _as_briefing_files() {
   local proj="$1" g e pat f dir name
-  local -a globs=() out=() dirs=() globbed=() # by mapfile: see _as_dotfile_lines
+  local -a globs=() out=() dirs=() globbed=() # by mapfile: see _as_trust_record_in
   globs=(${_df_briefing_globs[@]+"${_df_briefing_globs[@]}"})
   for e in ${_df_briefing_files[@]+"${_df_briefing_files[@]}"}; do
     [[ "${e%%$'\t'*}" == "*" ]] && globs+=("*")
@@ -12808,7 +12443,7 @@ _as_check_remotes() {
   local -a _df_remote=()
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
   local a first=1 _rm_host _rm_sshport _rm_account _rm_port _rm_gpu _rm_bad _rm_scratch _rm_allow _rm_env
-  _as_dotfile_parse "$1" 2>/dev/null
+  _as_dotfile_parse "$1" 2>/dev/null || return 1
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
     _as_remote_eval "$a"
@@ -13092,7 +12727,7 @@ _as_setup_remote() {
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
   local _rm_host _rm_sshport _rm_account _rm_port _rm_bad _rm_gpu _rm_scratch _rm_allow _rm_env rnames="" have=""
   if [[ -f "$file" ]]; then
-    _as_dotfile_parse "$file" 2>/dev/null
+    _as_dotfile_parse "$file" 2>/dev/null || return 1
     rnames="$(_as_remote_names)"
   fi
   [[ -z "$rnames" ]] || have=" (it has: $(paste -sd' ' - <<<"$rnames"))"
@@ -13205,7 +12840,7 @@ _as_setup_remote_alias() {
   local -a _df_remote=()
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
   local _rm_host _rm_sshport _rm_account _rm_port _rm_bad _rm_gpu _rm_scratch _rm_allow _rm_env
-  _as_dotfile_parse "$file" 2>/dev/null
+  _as_dotfile_parse "$file" 2>/dev/null || return 1
   if grep -qxF -- "$alias" <<<"$(_as_remote_names dups)"; then
     _as_msg "--setup-remote: [remote:$alias] is written more than once in .agent-sandbox; rename or remove one"
     return 2
@@ -13819,7 +13454,7 @@ if [ -r "$hk" ]; then say hostkey "$(head -n 1 -- "$hk")"; else say error "no ho
 # the section allows none: the proxy there lets that file's hosts through every session
 d=""
 if [ -r "$HOME/.config/agent-sandbox/allowlist.txt" ]; then
-  mapfile -t lines < <(tr -d '\0' <"$HOME/.config/agent-sandbox/allowlist.txt") # not `read`: see _as_dotfile_lines
+  mapfile -t lines < <(tr -d '\0' <"$HOME/.config/agent-sandbox/allowlist.txt") # not `read`: see _as_trust_record_in
   for l in ${lines[@]+"${lines[@]}"}; do
     l="${l%%#*}" l="${l//[[:space:]]/}"
     case "$l" in "" | .* | example.com) continue ;; esac
@@ -13980,7 +13615,7 @@ _as_remote_account() {
     return 1
   fi
   rm -f -- "$err"
-  mapfile -t lines <<<"$out" # not `read`: see _as_dotfile_lines
+  mapfile -t lines <<<"$out" # not `read`: see _as_trust_record_in
   for x in "${lines[@]}"; do
     k="${x%%$'\t'*}" v="${x#*$'\t'}"
     case "$k" in
@@ -15896,7 +15531,7 @@ _as_dotfile_role_envpath() {
   local -a _df_gpu_devices=()
   local -a _df_remote=()
   local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$1" 2>/dev/null
+  _as_dotfile_parse "$1" 2>/dev/null || return 1
   _as_dotfile_apply_role "$2" 2>/dev/null
   if [[ -n "$_df_conda_prefix" ]]; then
     printf '%s' "${_df_conda_prefix/#\~/$HOME}"
@@ -18732,8 +18367,17 @@ agent_sandbox() (
   # own usage (`asb --help`, --engine-help; --version returned above), and not inside a
   # sandbox, where an asb runs what it names and there is no environment.
   if ((! _do_engine_help)) && ! [[ -z "$profile" && ("${1:-}" == -h || "${1:-}" == --help) ]] \
-    && ! _as_inside_sandbox; then
-    _as_py_check || return 1
+    && { ! _as_inside_sandbox || _as_python_here; }; then
+    _as_inside_sandbox || _as_py_check || return 1
+    # What the dot-files say, asked once, here in the main process (_as_dotfile_ask): the
+    # project's and the profiles', the profiles' alone where the project's is not read, and
+    # none for a verb that reads none.
+    if ((_do_login || _set_default || ${#_install[@]})); then
+      _as_dotfile_first || return 1
+    elif ((! _do_init)); then
+      # no answer stops all but what stops, or looks at, what runs: that goes on without it
+      _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || return 1
+    fi
   fi
   # ---- --all (#491): the whole review, where there is a review ----
   if ((_review_all)) && ! ((_do_trust || _do_check || ${#_apply_words[@]})); then
@@ -19387,7 +19031,7 @@ agent_sandbox() (
   source "$profile_file"
   # The profile's own dot-file, beside its script (#181): what the profile states as
   # data rather than code.
-  _as_profile_dotfile "$profile_dir/$profile/agent-sandbox" || return 1
+  _as_profile_dotfile "$profile_dir/$profile/agent-sandbox" || ((_do_shutdown || _do_status)) || return 1
   if ((_do_resume && ! ${#profile_resume[@]})); then
     _as_msg "--resume: profile '$profile' says nothing of how to resume a session ([agent] resume)"
     return 2
@@ -19607,7 +19251,8 @@ agent_sandbox() (
   elif [[ -n "${AGENT_SANDBOX_ROLE:-}" ]]; then
     _pre_role="$AGENT_SANDBOX_ROLE"
   elif [[ -f "$_dotfile" ]] && _as_dotfile_trusted "$_proj" "$_dotfile"; then
-    _pre_role="$(_as_dotfile_parse "$_dotfile" 2>/dev/null && printf '%s' "$_df_role")"
+    # no answer for it: as an edit not approved, it cannot say which role is meant
+    _pre_role="$(_as_dotfile_parse "$_dotfile" 2>/dev/null && printf '%s' "$_df_role")" || _pre_known=0
   elif [[ -f "$_trust_rec" ]]; then
     _pre_known=0 # the role would come from an edit not approved, or a file now missing
   fi
@@ -19660,7 +19305,12 @@ agent_sandbox() (
       _as_dotfile_clean "$_df_src" || return 1 # an approval recorded by other means does not get such a file honoured
       # Quietly: what the file's own text gets wrong, and what it means, the review
       # said when it was approved (_as_trust_notes); a launch does not repeat it.
-      _as_dotfile_parse "$_df_src" 2>/dev/null
+      # With no answer there is no policy, so nothing is launched under none; a verb that
+      # stops or looks at what runs goes on, as with a file it cannot read.
+      _as_dotfile_parse "$_df_src" 2>/dev/null || ((_do_manage)) || {
+        _as_msg_refused "asb could not read what $_df_src says; nothing is launched"
+        return 1
+      }
       # The role's own [allow], [deny], [env], [conda] and [net] lines (#221), over the
       # file's: the role as _as_role_resolve will name it below, which refuses a name
       # no section matches before anything here is used.

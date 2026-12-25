@@ -214,10 +214,19 @@ document given its meaning once. One table holds the grammar: what a section's s
 keys, whether a later line replaces an earlier one or adds to it, and what lines mean together
 (a conda environment's name or its prefix, `-` for none, `~`). The policy is total: a line that
 is refused or ignored is in it, with why, so that an approval can be over all the file says.
-`for_role(ROLE)` gives what applies to a role, in the order it applies. Nothing launches from
-it yet; `tests/python/test_policy.py` holds it to the engine's reader, for every variable of the
-parse, every warning and every pick, role by role in three locales, but for the differences it
-lists. `dotfile/bridge.py` has the names of bash's variables, and no rule; it goes at Stage 5a.
+`for_role(ROLE)` gives what applies to a role, in the order it applies. No bash reads a line of
+the file for its meaning any more; `tests/python/test_policy.py` holds this reader to the answers
+the bash one gave, recorded before it went.
+
+**The bridge, until Stage 5a:** the bash that remains asks what a file says and plays the answer
+into the `_df_*` variables it reads. `_as_dotfile_parse` looks the file's text up among the
+answers the invocation has, so an edit is always asked about; the first question
+(`_as_dotfile_first`), in the invocation's main process, asks for the project's file and every
+profile's own in one start of Python, since an answer that a subshell gets is lost with it. The
+answer is steps (`dotfile/bridge.py`: the variables' names and their packing, and no rule of the
+file); a role's lines of the sections bash applies last are played by `_as_dotfile_apply_role`,
+which matches the globs. A step's variable is checked to be a `_df_` name. With no answer a
+launch, a review and an approval refuse: there is never an empty policy.
 
 **Two things the program keeps true.** The version has one source, `VERSION`: the
 engine's `--version`, the package's `__version__` and the installed copy's read the file

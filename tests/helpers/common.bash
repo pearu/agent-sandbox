@@ -19,6 +19,9 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/wait.bash" || return 1
 # asb's Python environment in a fake home (#504): python_env_in.
 # shellcheck source=tests/helpers/python-env.bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/python-env.bash" || return 1
+# engine_copy and dotfile_grammar.
+# shellcheck source=tests/helpers/engine-files.bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/engine-files.bash" || return 1
 
 # engine_cmd [CMD] -- set ENGINE_CMD to the words that start the engine (CMD, default
 # $ENGINE) inside a test's own `env -i`, the one definition of how a launch is traced:
@@ -70,10 +73,14 @@ python_cmd() {
 }
 
 # Source the engine. When sourced it only defines its functions (the run guard
-# compares BASH_SOURCE to $0), so helpers can be called directly.
+# compares BASH_SOURCE to $0), so helpers can be called directly. What they ask of asb's
+# Python is run by the suites' own, in this shell alone: an engine a test launches has the
+# environment of its fake home (python_env_in).
 source_engine() {
   # shellcheck disable=SC1090
   source "$ENGINE"
+  : "${AGENT_SANDBOX_TEST_PYTHON:=$(command -v python3) -I}"
+  export -n AGENT_SANDBOX_TEST_PYTHON
 }
 
 # require_host REASON -- skip the test, saying "runs only on the host: REASON", when the
@@ -405,6 +412,7 @@ engine_bg() {
       AGENT_SANDBOX_KEEPER_GRACE=0 AGENT_SANDBOX_SESSION_BASE="$H/base" AGENT_SANDBOX_SECCOMP_DIR="$H/no-such-seccomp" \
       AGENT_SANDBOX_PRESET="${TEST_PRESET-shared}" AGENT_SANDBOX_VERBOSE=on ${TZ+"TZ=$TZ"} "${envs[@]}" "${ENGINE_CMD[@]}" "$@"
   ) </dev/null >"$H/bg.out" 2>&1 3>&- &
+  # shellcheck disable=SC2031 # the line above's: the subshell's own is another, in the engine it follows
   BG_PID=$!
   # the join on the record, or the launch's end before it
   wait_until -m "the background launch joined, or ended" _engine_bg_settled && [[ -s "$H/join.bg" ]] && return 0

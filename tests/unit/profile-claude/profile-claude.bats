@@ -352,8 +352,7 @@ CHECK
 @test "[agent] resume: the profile's resume verb is --continue, read by a launch and emitted by _as_profile_facts (#355)" {
   grep -qxF 'resume = --continue' "$REPO_ROOT/profiles/claude/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
   )
   grep -qxF "$(printf 'resume\tclaude\t--continue')" "$H/facts"
@@ -362,8 +361,7 @@ CHECK
   printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
   )
   run ! grep -q '^resume' "$H/facts2"
@@ -377,8 +375,7 @@ CHECK
   grep -qxF 'account-paths = .credentials.json .oauth_refresh.lock .oauth_refresh.lock.owner' "$REPO_ROOT/profiles/claude/agent-sandbox"
   grep -qxF 'visible = ide' "$REPO_ROOT/profiles/claude/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
   )
   grep -qxF "$(printf 'account-paths\tclaude\t.credentials.json\t.oauth_refresh.lock\t.oauth_refresh.lock.owner')" "$H/facts"
@@ -387,8 +384,7 @@ CHECK
   printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
   )
   run ! grep -q '^account-paths' "$H/facts2"
@@ -396,8 +392,7 @@ CHECK
 @test "[agent] account-expiry: the login's expiry key, emitted by _as_profile_facts; a line of another shape is said and ignored (#355)" {
   grep -qxF 'account-expiry = .credentials.json claudeAiOauth.refreshTokenExpiresAt' "$REPO_ROOT/profiles/claude/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
   )
   grep -qxF "$(printf 'account-expiry\tclaude\t.credentials.json\tclaudeAiOauth.refreshTokenExpiresAt')" "$H/facts"
@@ -405,8 +400,7 @@ CHECK
   printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\naccount-expiry = only-a-file\n' >"$H/profiles2/other/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
     # shellcheck disable=SC2034 # the profile _as_profile_dotfile names in what it says
     local profile=other
@@ -421,8 +415,7 @@ CHECK
 @test "[agent] login-renew: what renews the base's login, emitted by _as_profile_facts; a value with a tab is said and ignored (#355)" {
   grep -qxF 'login-renew = /login' "$REPO_ROOT/profiles/claude/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
   )
   grep -qxF "$(printf 'login-renew\tclaude\t/login')" "$H/facts"
@@ -431,16 +424,14 @@ CHECK
   printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\nlogin-renew = sign in   again\n' >"$H/profiles2/other/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
   )
   grep -qxF "$(printf 'login-renew\tother\tsign in   again')" "$H/facts2"
   # a tab in it: said, ignored, not emitted
   printf '[agent]\nlogin-renew = run\t/login\n' >"$H/profiles2/other/agent-sandbox"
   (
-    # shellcheck disable=SC1090
-    source "$ENGINE"
+    source_engine
     _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts3"
     # shellcheck disable=SC2034 # the profile _as_profile_dotfile names in what it says
     local profile=other

@@ -125,7 +125,8 @@ refused_cleanly() {
 
 @test "a current environment of Python 3.13 or newer passes, and the launch goes on" {
   fake_env 3.13.0
-  run_engine JOIN_EXIT=0 -- asb claude --version
+  # (the fake environment's python3 does not run: another does what it is asked)
+  run_engine JOIN_EXIT=0 AGENT_SANDBOX_TEST_PYTHON="python3 -I" -- asb claude --version
   [ "$status" -eq 0 ]
   [[ "$output" != *"asb's Python environment"* ]]
   [ -s "$H/argv" ]

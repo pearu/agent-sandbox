@@ -1,15 +1,10 @@
 """The dot-file document (core.document), #504 T67, T68: the reader of the dot-files the
-bash wrote and users edit, and its structure. On the corpus (dotfile_corpus: real files
-mutated, a fixed seed), every line read as bash's own parser reads it; each reading the
-parser has, on its single lines; the sections, their leads, owners and bodies; the
-problems a hand-edited file shows. A failure names the corpus file, BASE.MUTATION. The
-writer's own tests: test_document_writer.py."""
-
-import collections
+bash wrote and users edit, and its structure: each reading a line has; the sections, their
+leads, owners and bodies; the problems a hand-edited file shows. That a file's lines are
+read as the bash parser before it read them is test_policy.py's, by its recorded answers.
+The writer's own tests: test_document_writer.py."""
 
 import pytest
-
-import dotfile_corpus
 
 from agent_sandbox.core import ENC, ERRS
 from agent_sandbox.core.document import GAP, Document, Kind, Line
@@ -20,24 +15,6 @@ def _text(raw):
 
 
 # ---- the document ---------------------------------------------------------------------
-
-
-def test_every_line_is_read_as_bashs_parser_reads_it(corpus, tmp_path):
-    # bash files a role-suffixed [allow], [conda]... line apart, so the items are
-    # compared as a multiset; a NUL bash's `read` drops, and so does the reading
-    names = sorted(corpus)
-    paths = []
-    for n in names:
-        (tmp_path / n).write_bytes(corpus[n])
-        paths.append(str(tmp_path / n))
-    got = dotfile_corpus.bash_items(paths)
-    assert len(got) == len(names) > 300
-    bad = []
-    for n, b in zip(names, got):
-        d = [(s.name, x.norm) for s, x in Document.parse(_text(corpus[n])).items()]
-        if collections.Counter(b) != collections.Counter(d):
-            bad.append(n)
-    assert not bad
 
 
 @pytest.mark.parametrize("line, kind, norm, name, comment", [
@@ -187,11 +164,9 @@ def test_an_owner_line_is_its_sections_owner_and_none_of_its_items():
 
 
 @pytest.mark.parametrize("text", ["@owner = m\n[a]\n", "[]\n@owner = m\n", "[ ]\n@owner = m\n"])
-def test_an_owner_line_where_a_section_has_no_name_is_an_item_as_to_bash(text, tmp_path):
+def test_an_owner_line_where_a_section_has_no_name_is_an_item(text):
     doc = Document.parse(text)
     assert [x.norm for _, x in doc.items()] == ["@owner = m"] and not any(s.owner for s in doc.sections)
-    (tmp_path / "f").write_text(text)
-    assert [x for _, x in dotfile_corpus.bash_items([str(tmp_path / "f")])[0]] == ["@owner = m"]
 
 
 def test_a_line_beginning_with_a_bracket_is_marked_so_a_header_or_not():

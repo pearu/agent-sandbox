@@ -2136,7 +2136,7 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
 
 @test "[agent] command: parsed with its section's glob, in file order; the unsuffixed one is every role's (#355)" {
   printf '[agent]\ncommand = claude\n[agent:r]\ncommand = claude --model x\n[agent:q*]\ncommand =\n' >"$PROJ/.agent-sandbox"
-  run bash -c '
+  AGENT_SANDBOX_TEST_PYTHON="python3 -I" run bash -c '
     source "$1"
     _df_role_globs=() _df_agent=()
     _as_dotfile_parse "$2"

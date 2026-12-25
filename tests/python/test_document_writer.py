@@ -6,16 +6,14 @@ with a line in every section kind; in the C locale and a UTF-8 one; LF and CRLF;
 @owner line in every section, as --init will add them."""
 
 import dataclasses
-import collections
 import os
 import subprocess
 
 import pytest
 
-import dotfile_corpus
 from conftest import ROOT
 
-from agent_sandbox.core import ENC, ERRS
+from agent_sandbox.core import ENC, ERRS, policy
 from agent_sandbox.core.document import GAP, Document, Kind, Line, Section
 from agent_sandbox.core.text import BLANKS
 
@@ -62,31 +60,17 @@ def _variants(text):
     return {"written": doc.text(), "crlf": Document(doc.sections, True).text(), "owned": _owned(doc).text()}
 
 
-@pytest.mark.parametrize("locale", ["C", "C.UTF-8"])
-def test_bash_reads_what_the_writer_writes_as_it_read_the_file(inputs, tmp_path, locale):
-    # the launch's parser, which --check, --trust's notes and the conda-base query read
-    # through: the sequence of (section, line) of every item it reads, in its order (a
-    # later key wins), the file before and each writing of it; and the document's own
-    # reading of what it wrote, as a multiset (bash files role lines apart, after)
-    names = sorted(inputs)
-    texts = {}
-    for n in names:
-        texts[(n, "in")] = inputs[n]
-        for v, t in _variants(inputs[n]).items():
-            texts[(n, v)] = t
-    keys = sorted(texts)
-    paths = []
-    for i, k in enumerate(keys):
-        p = tmp_path / str(i)
-        p.write_bytes(texts[k].encode(ENC, ERRS))
-        paths.append(str(p))
-    got = dict(zip(keys, dotfile_corpus.bash_items(paths, locale)))
-    bad = [(n, v) for n in names for v in ("written", "crlf", "owned") if got[(n, v)] != got[(n, "in")]]
+def test_a_launch_reads_what_the_writer_writes_as_it_read_the_file(inputs):
+    # the policy, which the engine and --init read a file by: every line that says something,
+    # with its section, its value and what is wrong with it, in the file's order (a later key
+    # wins), the file before and each writing of it
+    def says(text):
+        return [(type(x).__name__, policy.section_of(x), getattr(x, "glob", ""), getattr(x, "key", ""), getattr(x, "value", ""), x.line.norm, x.said)
+                for x in policy.read(text, ("claude", "sshd")).lines]
+
+    bad = [(n, v) for n, t in inputs.items() for v, w in _variants(t).items() if says(w) != says(t)]
     assert not bad
-    doc = [(n, v) for n in names for v in ("written", "crlf", "owned")
-           if collections.Counter((s.name, x.norm) for s, x in Document.parse(texts[(n, v)]).items()) != collections.Counter(got[(n, v)])]
-    assert not doc
-    assert len(names) > 300
+    assert len(inputs) > 300
 
 
 def _content(text):
