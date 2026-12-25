@@ -12,14 +12,14 @@ setup() {
   # from the check's first variable to the end of its if
   sed -n '/^probe_token=""$/,/^fi$/p' "$INSTALL" >"$T/check.sh"
   grep -q '^proxy_no_answer() {$' "$T/check.sh"
-  # curl: its -w format with the case's two codes; the request with no token gets 407
+  # curl: its -w format with the case's two codes; the request with no token gets $anon
   cat >"$T/bin/curl" <<X
 #!/bin/bash
 f="" url="\${!#}"
 for ((i = 1; i <= \$#; i++)); do [[ "\${!i}" == -w ]] && { j=\$((i + 1)); f="\${!j}"; }; done
 printf '%s\n' "\$*" >>"$T/curls"
 source "$T/case"
-if [[ "\$*" != *":x@"* ]]; then code=000 connect=407
+if [[ "\$*" != *":x@"* ]]; then code=000 connect="\$anon"
 elif [[ "\$url" == https://example.com/ ]]; then code="\$other" connect=403
 else for s in "$T"/base/session.*/refused.log; do [[ -f "\$s" ]] && printf '%b' "\$refused" >>"\$s"; done
 fi
@@ -29,9 +29,9 @@ printf '%s' "\${f//%\{http_connect\}/\$connect}"
 X
   chmod +x "$T/bin/curl"
 }
-# answer CODE CONNECT [REFUSED] -- what the proxy answers for api.github.com, and the lines the
-# addon writes in the session's refused.log
-answer() { printf 'code=%q connect=%q refused=%q other=000\n' "$1" "$2" "${3:-}" >"$T/case"; }
+# answer CODE CONNECT [REFUSED [ANON]] -- what the proxy answers for api.github.com, the lines the
+# addon writes in the session's refused.log, and the answer to a CONNECT with no token (407)
+answer() { printf 'code=%q connect=%q refused=%q other=000 anon=%q\n' "$1" "$2" "${3:-}" "${4:-407}" >"$T/case"; }
 blocked() { printf '2026-12-25T09:00:00\t%s\t%s\t%s\n' "$@" >>"$T/cfg/blocked.log"; }
 # check -- the installer's code, under its own shell options and message functions
 check() {
@@ -118,6 +118,32 @@ the install goes on" ]
   check
   says "no answer from the proxy within 15 s: it is not running (check 'systemctl --user status agent-sandbox-mitmproxy'), or it was still looking up or connecting to api.github.com (this machine's DNS, network or firewall)"
   grep -q -- '--max-time 15 ' "$T/curls" # the 15 s said
+}
+
+@test "the check with no token, and no answer to it: it shows nothing, and no SECURITY line" {
+  answer 000 000 "" 000
+  check
+  [ "$status" -eq 0 ]
+  [ "$output" = "[warn] no answer from the proxy within 15 s: it is not running (check 'systemctl --user status agent-sandbox-mitmproxy'), or it was still looking up or connecting to api.github.com (this machine's DNS, network or firewall)
+[warn] whether the proxy refuses a client with no session token is not known: it gave that check no answer
+the install goes on" ]
+  answer 200 200 "" 000 # also when the first check got its answer
+  check
+  [ "$output" = "[ok] proxy reaches an allowlisted host (api.github.com) -- HTTP 200
+[ok] proxy refuses a non-allowlisted host (example.com blocked at CONNECT)
+[warn] whether the proxy refuses a client with no session token is not known: it gave that check no answer
+the install goes on" ]
+}
+
+@test "the check with no token, any other answer than 407: the SECURITY line as it was" {
+  local c
+  for c in 200 403 502; do
+    answer 200 200 "" "$c"
+    check
+    [ "$status" -eq 0 ]
+    [ "$(grep -F '[warn]' <<<"$output")" = "[warn] SECURITY: a client with no session token got '$c' through the proxy, not 407 -- a session's [deny] and retrieve-only can be bypassed; check $T/cfg/allowlist_addon.py is loaded" ]
+    [ "${lines[-1]}" = "the install goes on" ]
+  done
 }
 
 @test "anything else: the old words, with the code" {

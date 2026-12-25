@@ -1989,6 +1989,10 @@ else
     -o /dev/null -w '%{http_connect}' https://api.github.com/ 2>/dev/null || true)"
   if [[ "$anon_code" == 407 ]]; then
     ok "proxy refuses a client with no session token (407)"
+  elif [[ "$anon_code" == 000 ]]; then
+    # No answer lets nothing through, and says nothing of what an answer would be. A running
+    # proxy gives none either while a name lookup holds it, so not that it is down.
+    warn "whether the proxy refuses a client with no session token is not known: it gave that check no answer"
   else
     warn "SECURITY: a client with no session token got '$anon_code' through the proxy, not 407 -- a session's [deny] and retrieve-only can be bypassed; check $CONFIG_DIR/allowlist_addon.py is loaded"
   fi
