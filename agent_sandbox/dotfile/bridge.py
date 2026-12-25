@@ -87,12 +87,10 @@ NAMES: dict[tuple[str, str], tuple[tuple[Do, str, str], ...]] = {
     ("preset", LIST): _array("_df_preset_lines", _BY_GLOB),
 }
 
-# A section -> what its header alone gives; SUFFIXES, only one with a suffix.
+# A section -> what its header alone gives, where it says something (Header.says).
 HEADERS: dict[str, tuple[tuple[Do, str, str], ...]] = {
     "share-memory": ((Do.SET, "_df_share_set", "1"),),
     "remote": _array("_df_remote", "{glob}\t"),
-}
-SUFFIXES: dict[str, tuple[tuple[Do, str, str], ...]] = {
     "briefing": _array("_df_briefing_globs", "{glob}"),
 }
 
@@ -101,8 +99,9 @@ def of_header(x: Header) -> Iterator[Step]:
     """What a header that is taken gives bash."""
     if x.names_roles:
         yield Step(Do.ADD, "_df_role_globs", x.glob)
-    for do, name, form in HEADERS.get(x.name, ()) + (() if x.suffix is None else SUFFIXES.get(x.name, ())):
-        yield Step(do, name, form.format(glob=x.glob))
+    if x.says:
+        for do, name, form in HEADERS[x.name]:
+            yield Step(do, name, form.format(glob=x.glob))
 
 
 def of_entry(e: Entry, home: str) -> Iterator[Step]:

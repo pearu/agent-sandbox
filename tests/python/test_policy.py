@@ -305,6 +305,15 @@ def test_a_line_that_is_not_read_says_why():
         ("net", "[net] expects 'key = value', ignoring: c"), ("", "ignoring 'd' before any [section]")]
 
 
+def test_a_header_that_says_something_alone():
+    def says(text):
+        return [x.line.norm for x in policy.read(text, PROFILES).lines if x.says]
+
+    every = "".join("[%s]\n[%s:shared]\n" % (n, n) for n in SECTIONS)
+    assert says(every) == ["[briefing:shared]", "[share-memory]", "[remote:shared]"]
+    assert says("[remote:a/b]\n[remote]\n[claude]\n[foo]\n[]\n") == []  # refused, a profile's, and none
+
+
 # ---- a view, asked ------------------------------------------------------------------------
 
 
@@ -378,7 +387,8 @@ def test_the_values_a_message_lists_are_the_engine_s():
 
 def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     assert set(bridge.NAMES) == {(n, k) for n, g in SECTIONS.items() for k in g.keys}
-    rows = [*bridge.NAMES.values(), *bridge.HEADERS.values(), *bridge.SUFFIXES.values()]
+    assert set(bridge.HEADERS) == {n for n, g in SECTIONS.items() if g.bare}
+    rows = [*bridge.NAMES.values(), *bridge.HEADERS.values()]
     names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv", "_df_profile_pairs", "_df_profile_vals"}
     with open(ENGINE, encoding="utf-8") as fh:
         parse = fh.read().split("\n_as_dotfile_agent() {\n")[1].split("\n}\n")[0]
