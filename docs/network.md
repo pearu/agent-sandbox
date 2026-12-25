@@ -152,6 +152,8 @@ DNS rebinding) is refused with a `502` and a `DEST` line in the log; the proxy
 runs on the host, so these are never legitimate egress targets. To reach a
 host-local service from a sandbox, use `--host-port` in `strict` mode (above),
 not the allowlist.
+A machine whose DNS answers an allowed name with a local address (a DNS filter, a
+local proxy) meets this too: `install.sh`'s check of the proxy names the address then.
 
 Refusals are appended to `~/.config/agent-sandbox/blocked.log` as
 `timestamp  host  method  path`; `tail -f` it to see what the agent is reaching

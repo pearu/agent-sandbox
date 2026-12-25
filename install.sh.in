@@ -1895,9 +1895,51 @@ fi
 # installer, in the session base the engine and the addon both use, removed after --
 # and a last one, without a token, checks that an anonymous client is refused.
 probe_token=""
-proxy_get() { # $1 = url; echoes the HTTP code (000 = refused/failed)
+proxy_get() { # $1 = url; echoes the HTTP code (000 = refused/failed), or what $2, curl's -w, says
+  local show='%{http_code}'
+  [[ -z "${2:-}" ]] || show="$2"
   curl -sS --cacert "$PROXY_CA" --proxy "http://${probe_token:+$probe_token:x@}127.0.0.1:$PROXY_PORT" --max-time 15 \
-    -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true
+    -o /dev/null -w "$show" "$1" 2>/dev/null || true
+}
+# proxy_no_answer HOST CODE CONNECT SESSION -- warn why HOST, asked for through the proxy by
+# the probe session in the directory SESSION, gave no usable answer. CODE is the HTTP status
+# and CONNECT the proxy's own answer to the CONNECT, 000 for none (it answers only once it has
+# connected, so also when it was still trying at curl's --max-time). The addon writes a refusal
+# of a session's request in that session's refused.log, and the address it refused in
+# blocked.log.
+proxy_no_answer() {
+  local host="$1" code="$2" connect="$3" session="$4" why addr is
+  local unit=agent-sandbox-mitmproxy
+  if [[ "$code" != 000 ]]; then
+    warn "unexpected response from $host via the proxy: '$code'"
+    return 0
+  fi
+  why="$(awk -F'\t' -v h="$host" '$2 == h { w = $4 } END { print w }' "$session/refused.log" 2>/dev/null)" || why=""
+  case "$why:$connect" in
+    non-public:*)
+      addr="$(awk -F'\t' -v h="$host" '$2 == h && $3 == "DEST" { a = $4 } END { sub(/ .*/, "", a); print a }' "$CONFIG_DIR/blocked.log" 2>/dev/null)" || addr=""
+      is="an address that is not public"
+      [[ -z "$addr" ]] || is="$addr, not a public address"
+      warn "the proxy refused $host: on this machine the name resolves to $is, and the proxy connects no sandbox to one (docs/network.md). The proxy's service and its allowlist are fine; look at what answers this machine's DNS (a filter, a local proxy, /etc/hosts)"
+      ;;
+    allowlist:*)
+      warn "the proxy refused $host: it is not in $CONFIG_DIR/allowlist.txt, which a re-run keeps as it is. If you did not take it out on purpose, add it there"
+      ;;
+    :407)
+      warn "the proxy did not know the installer's own probe session, made in ${session%/*}, so it did not try $host"
+      ;;
+    :502)
+      # Not TLS, which fails after the CONNECT. And the proxy writes its log in blocks, so a
+      # running one's last lines are not in the journal yet (measured, mitmproxy 12.3.2).
+      warn "the proxy could not connect to $host: the name lookup or the connection failed. The reason is in the proxy's log, journalctl --user -u $unit, but maybe only after the service restarts (it is written in blocks)"
+      ;;
+    :000)
+      warn "no answer from the proxy within 15 s: it is not running (check 'systemctl --user status $unit'), or it was still looking up or connecting to $host (this machine's DNS, network or firewall)"
+      ;;
+    *)
+      warn "no answer through the proxy (its answer to CONNECT: $connect); check 'systemctl --user status $unit' and that $host is in $CONFIG_DIR/allowlist.txt"
+      ;;
+  esac
 }
 probe_session=""
 probe_session_begin() {
@@ -1915,6 +1957,7 @@ probe_session_begin() {
   printf '%s %s\n' "$$" "$(awk '{print $22}' "/proc/$$/stat")" >"$probe_session/owner.id"
   printf '%s\n' "$probe_token" >"$probe_session/proxy.token"
   : >"$probe_session/allow.txt"
+  : >"$probe_session/refused.log" # there, so the addon says in it why it refused (proxy_no_answer)
 }
 if ((DRY_RUN)); then
   info "(dry-run) proxy request skipped"
@@ -1925,7 +1968,8 @@ elif ! command -v curl >/dev/null; then
 elif ! probe_session_begin; then
   warn "could not make a probe session to check the proxy with; skipping the proxy check"
 else
-  reach_code="$(proxy_get https://api.github.com/)"
+  reach="$(proxy_get https://api.github.com/ '%{http_code} %{http_connect}')"
+  reach_code="${reach%% *}"
   case "$reach_code" in
     [1-5][0-9][0-9])
       ok "proxy reaches an allowlisted host (api.github.com) -- HTTP $reach_code"
@@ -1937,8 +1981,7 @@ else
         warn "SECURITY: non-allowlisted example.com returned HTTP $block_code through the proxy — the allowlist is NOT enforcing; check $CONFIG_DIR/allowlist_addon.py is loaded"
       fi
       ;;
-    000) warn "no answer through the proxy; check 'systemctl --user status agent-sandbox-mitmproxy' and that api.github.com is in $CONFIG_DIR/allowlist.txt" ;;
-    *) warn "unexpected response from api.github.com via the proxy: '$reach_code'" ;;
+    *) proxy_no_answer api.github.com "$reach_code" "${reach#* }" "$probe_session" ;;
   esac
   rm -rf -- "$probe_session"
   probe_token=""
