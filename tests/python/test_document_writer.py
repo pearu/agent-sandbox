@@ -17,7 +17,7 @@ from conftest import ROOT
 
 from agent_sandbox.core import ENC, ERRS
 from agent_sandbox.core.document import GAP, Document, Kind, Line, Section
-from agent_sandbox.core.text import SPACE
+from agent_sandbox.core.text import BLANKS
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
 
@@ -138,10 +138,9 @@ def test_every_line_it_writes_ends_in_the_files_kind_of_line_end(inputs):
 
 
 def test_it_writes_no_blank_at_a_lines_edge_but_the_indentation(inputs):
-    # the layout's blanks are a tab and the line end; U+3000, a blank to bash in a UTF-8
-    # locale and not to the document, is never one the writer adds (T68: a named
-    # difference that goes with bash's reader)
-    edge = SPACE + "　"
+    # the layout's blanks are a tab and the line end; those of the file's own lines' edges,
+    # U+3000 among them (T95), are gone
+    edge = BLANKS
     bad = []
     for n, t in inputs.items():
         for x in Document.parse(t).text().split("\n"):
@@ -151,8 +150,10 @@ def test_it_writes_no_blank_at_a_lines_edge_but_the_indentation(inputs):
     assert not bad
 
 
-def test_an_items_own_ideographic_space_is_its_text_and_kept():
-    assert Document.parse("[a]\n　x = 1　\n").text() == "[a]\n\t　x = 1　\n"
+def test_an_ideographic_space_is_a_blank_at_an_edge_and_text_inside():
+    # at a line's edges a blank as any other, which the layout drops; between, the item's own
+    # text (the user's word of 561)
+    assert Document.parse("[a]\n\u3000x = 1\u30002\u3000\n").text() == "[a]\n\tx = 1\u30002\n"
 
 
 def test_the_layout():

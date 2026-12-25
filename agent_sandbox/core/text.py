@@ -6,9 +6,9 @@ by code point; a directory is listed (files.listed); "the first" of several is t
 file's, the template's or the instance number's.
 
 What stays, and why:
-- S and SPACE: the blank a launch reads .agent-sandbox with ([[:space:]] in the C locale).
-  A line is read, and squeezed (envs._squeezed), on this blank, not on str.split's: a
-  no-break space or U+3000 stays inside a word, as in a path the file names;
+- BLANKS: the blanks of a line of .agent-sandbox, at its edges and inside a name, in every
+  locale; S and SPACE: the ASCII ones, on which --init squeezes a line (envs._squeezed), not
+  on str.split's: a no-break space or U+3000 stays inside a word, as in a path the file names;
 - IFS and awk_fields: the fields of .asb/init.sums, whose lines the engine's awk wrote and
   read (purpose.py), until #504's last stage;
 - fnmatch and _glob_re: bash's [[ == ]] patterns, which a launch matches the file's role
@@ -32,6 +32,11 @@ from collections.abc import Callable, Iterable, Sequence
 from . import ENC, ERRS
 
 SPACE = " \t\n\v\f\r"  # [[:space:]] in the C locale
+
+# The blanks of a line of .agent-sandbox, in every locale (#504, the user's word of 561): SPACE,
+# and the blanks a UTF-8 locale's [[:space:]] has besides, the ideographic space U+3000 among
+# them; not the no-break ones (U+00A0, U+2007, U+202F), which are text there too.
+BLANKS = SPACE + "\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
 
 
 S = "[ \t\n\v\f\r]"

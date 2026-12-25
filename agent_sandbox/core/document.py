@@ -9,10 +9,11 @@ line an edit made). The parser's reading of a line, taken from _as_dotfile_parse
 - a NUL is dropped (bash's `read` drops it); the text keeps it;
 - the comment is everything from the first `#` (`${line%%#*}`), wherever it stands; its
   text, the blanks around it gone, is the line's `comment`;
-- the blanks around what is left go: [[:space:]] in the C locale (text.SPACE), a CR at
-  the line's end among them, so a CRLF file reads as the LF one does. In a UTF-8 locale
-  bash's class has the Unicode spaces too (U+3000): a named difference, every Python
-  reader's, which goes with bash's reader (Stages 4, 5a);
+- the blanks around what is left go (text.BLANKS), a CR at the line's end among them, so a
+  CRLF file reads as the LF one does. They are the same in every locale: those bash's
+  [[:space:]] has in a UTF-8 one, U+3000 among them. bash reads the ones that are not
+  ASCII as text in the C locale, and in a UTF-8 one on a line that has a byte that is not
+  UTF-8: a named difference, which goes with bash's reader (Stage 4);
 - nothing left: a blank line, or a comment when the line had a `#`;
 - `[...]` left: a header, its name the text inside with every blank gone; a role suffix
   is the name's part after its first `:` (`[conda:x-*]` is `conda` for `x-*`). A header
@@ -58,7 +59,7 @@ import enum
 from collections.abc import Iterable, Iterator
 
 from . import line_end
-from .text import SPACE
+from .text import BLANKS
 
 
 class Kind(enum.Enum):
@@ -69,8 +70,9 @@ class Kind(enum.Enum):
 
 
 def _squash(x: str) -> str:
-    """X with every blank gone (bash's `${x//[[:space:]]/}`)."""
-    return "".join(c for c in x if c not in SPACE)
+    """X with every blank gone (bash's `${x//[[:space:]]/}`): a header's name, a key, a
+    directive's name, a variable's after `-`."""
+    return "".join(c for c in x if c not in BLANKS)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -90,7 +92,7 @@ class Line:
     def read(cls, text: str, number: int = 0) -> Line:
         x = text.replace("\0", "")
         before, _, after = x.partition("#")
-        norm, comment = before.strip(SPACE), after.strip(SPACE)
+        norm, comment = before.strip(BLANKS), after.strip(BLANKS)
         if not norm:
             return cls(text, number, Kind.COMMENT if "#" in x else Kind.BLANK, "", "", comment, False)
         if norm[0] == "[":
@@ -109,7 +111,7 @@ class Line:
     @property
     def value(self) -> str:
         """An item's VALUE, the blanks around it gone (_as_dotfile_kv's cv)."""
-        return self.norm.partition("=")[2].strip(SPACE)
+        return self.norm.partition("=")[2].strip(BLANKS)
 
     @property
     def is_owner(self) -> bool:
@@ -120,7 +122,7 @@ class Line:
     @property
     def edged(self) -> str:
         """The text between its edges: what the writer writes of it."""
-        return self.text.strip(SPACE)
+        return self.text.strip(BLANKS)
 
 
 class _Gap:
@@ -196,7 +198,7 @@ class Section:
         if y.is_owner and self.header is not None:
             raise ValueError("an @owner line is the section's owner, not an item: %r" % text)
         if item.comment and "#" not in text:
-            y = _item("%s  # %s" % (text.strip(SPACE), item.comment))
+            y = _item("%s  # %s" % (text.strip(BLANKS), item.comment))
         hit = [i for i, z in enumerate(self.body) if z is item]
         if not hit:
             raise ValueError("not an item of [%s]: %r" % (self.name, item.text))
@@ -363,7 +365,7 @@ class Document:
             for x in s.items():
                 if x.is_owner:
                     out.append(Problem(x, "an @owner line is a directive only in a section with a name: here it is an item, %s" % (
-                        "above every header" if s.header is None else "of [%s]" % s.header.norm[1:-1].strip(SPACE))))
+                        "above every header" if s.header is None else "of [%s]" % s.header.norm[1:-1].strip(BLANKS))))
                 elif x.bracket:
                     out.append(Problem(x, "a line that begins with '[' and is no header (a header is `[NAME]`, the whole line): it is an item %s" % (
                         "above every header" if s.header is None else "of [%s]" % s.name)))
