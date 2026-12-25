@@ -269,6 +269,35 @@ probe_session() {
   grep -q $'\t127.0.0.1\t' "$blog"
 }
 
+@test "what the installed proxy cannot judge or log, it refuses" {
+  # With the real mitmproxy, since it is the one that goes on with a request when a hook
+  # raises. nosuch.invalid has no address, so a request that passed would answer 502 and
+  # reach nobody.
+  local blog="$H/.config/agent-sandbox/blocked.log" auth why code
+  probe_session
+  auth="Proxy-Authorization: Basic $(printf 'e2eprobe:x' | base64)"
+  # a method that is not UTF-8, and a path that is not
+  run curl -sS --proxy "$PX" --max-time 20 -o /dev/null -w '%{http_code}' -X $'G\xffT' http://nosuch.invalid/method
+  [ "$output" = 403 ]
+  run curl -sS --noproxy '*' --max-time 20 -o /dev/null -w '%{http_code}' -H "$auth" -H 'Host: nosuch.invalid' \
+    --request-target $'/path\xff' "http://127.0.0.1:$PP/"
+  [ "$output" = 403 ]
+  grep -qF $'\tnosuch.invalid\tG\\xffT\t/method' "$blog"
+  grep -qF $'\tnosuch.invalid\tGET\t/path\\xff' "$blog"
+  # a blocked.log that cannot be written: a directory in its place, never /dev/full, which
+  # has no end when read. The proxy's own port is the loopback destination to refuse.
+  printf '127.0.0.1\n' >>"$H/.config/agent-sandbox/allowlist.txt"
+  mv "$blog" "$blog.kept"
+  mkdir "$blog"
+  code="$(curl -sS --proxy "$PX" --max-time 20 -o /dev/null -w '%{http_code}' http://nosuch.invalid/unlogged)" || :
+  why="$(curl -sS --noproxy '' --proxy "$PX" --max-time 20 "http://127.0.0.1:$PP/unlogged")" || :
+  rmdir "$blog"
+  mv "$blog.kept" "$blog"
+  rm -rf "$SESS"
+  [ "$code" = 403 ]
+  [[ "$why" == *"refused connection to a non-public address (127.0.0.1)"* ]]
+}
+
 # agent_setup NAME -- the adapter in use, under the throwaway HOME, and where setup_file
 # planted its fake: TEST_LAUNCHER (the command), TEST_BIN (the binary), TEST_LINK (what the
 # command pointed at then).

@@ -7,9 +7,11 @@
 # An allowed host gets no answer for one of these (components/allowlist_addon.py):
 # (a) the addon refused it: server_connect refuses a host when ANY address its name resolves
 #     to is not public, and writes a DEST line, with that address, in blocked.log;
-# (b) the proxy could not connect: the lookup, the connection or TLS failed. No DEST line;
+# (b) the addon could not judge it, and refused: its lookup of the name failed (a DEST line), or
+#     a list could not be read. The line ends in `not judged`, and the proxy's log has the cause;
+# (c) the proxy could not connect: the connection or TLS failed. No DEST line;
 #     the reason is in the proxy's own log.
-# (c) the addon refused its name (a CONNECT line) or did not know the session (that line ends in
+# (d) the addon refused its name (a CONNECT line) or did not know the session (that line ends in
 #     `no session`, as the line a check's own probe with no token leaves), or no proxy ran.
 #
 # CONFIG_DIR holds blocked.log. PROXY_PYTHON is the interpreter the proxy runs on: what
@@ -63,11 +65,13 @@ else
   echo "(empty, or no such file: $log)"
 fi
 
-if awk -F'\t' '$3 == "DEST" { found = 1 } END { exit !found }' <<<"$lines"; then
+if awk -F'\t' '$3 == "DEST" && $5 != "not judged" { found = 1 } END { exit !found }' <<<"$lines"; then
   echo "=== a DEST line: the addon refused $host for the non-public address on that line ==="
+elif awk -F'\t' '$5 == "not judged" { found = 1 } END { exit !found }' <<<"$lines"; then
+  echo "=== a line ending in 'not judged': the addon could not judge $host and refused it. Its lookup failed (a DEST line), or a list could not be read; the proxy's log has the cause ==="
 elif awk -F'\t' 'NF && $5 != "no session" { found = 1 } END { exit !found }' <<<"$lines"; then
   echo "=== no DEST line, but the addon refused $host by name (its lines above): the allowlist or the session's rules, not the network ==="
 else
-  echo "=== no DEST line: the addon refused no address of $host. The lookup, the connection or TLS failed (the proxy's log), or the proxy did not run or did not know the session ==="
+  echo "=== no DEST line: the addon refused no address of $host. The connection or TLS failed (the proxy's log), or the proxy did not run or did not know the session ==="
 fi
 exit 0

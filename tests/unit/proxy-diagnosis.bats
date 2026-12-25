@@ -31,7 +31,7 @@ line() { printf '2026-12-25T00:00:00\t%s\t%s\t%s\n' "$@"; }
   [[ "${lines[-1]}" == "=== a DEST line: the addon refused localhost for the non-public address on that line ===" ]]
 }
 
-@test "no DEST line for the host: the lookup, the connection or TLS, with each one's own words" {
+@test "no DEST line for the host: the connection or TLS, with each one's own words" {
   {
     line other.example DEST '10.0.0.1 (from other.example)'
     line nosuch.invalid CONNECT $'-\tno session' # a check's probe with no token
@@ -43,7 +43,20 @@ line() { printf '2026-12-25T00:00:00\t%s\t%s\t%s\n' "$@"; }
   [[ "$output" == *"getaddrinfo failed: gaierror: "* ]]
   [[ "$output" == *"curl: (6) "* ]]
   [[ "$output" == *"error establishing server connection: [Errno -3] no name"* ]]
-  [[ "${lines[-1]}" == "=== no DEST line: the addon refused no address of nosuch.invalid. The lookup, the connection or TLS failed "*", or the proxy did not run or did not know the session ===" ]]
+  [[ "${lines[-1]}" == "=== no DEST line: the addon refused no address of nosuch.invalid. The connection or TLS failed "*", or the proxy did not run or did not know the session ===" ]]
+}
+
+@test "a line that ends in 'not judged': the addon's own refusal, no address or rule blamed" {
+  {
+    line nosuch.invalid CONNECT $'-\tno session'
+    line nosuch.invalid DEST $'-\tnot judged'
+  } >"$T/cfg/blocked.log"
+  diagnose nosuch.invalid
+  [ "$status" -eq 0 ]
+  [[ "${lines[-1]}" == "=== a line ending in 'not judged': the addon could not judge nosuch.invalid and refused it. Its lookup failed "* ]]
+  line nosuch.invalid DEST '10.0.0.1 (from nosuch.invalid)' >>"$T/cfg/blocked.log" # and one that names an address
+  diagnose nosuch.invalid
+  [[ "${lines[-1]}" == "=== a DEST line: the addon refused nosuch.invalid for the non-public address on that line ===" ]]
 }
 
 @test "the host refused by name: said so, and the network is not blamed" {

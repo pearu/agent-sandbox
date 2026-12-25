@@ -54,6 +54,13 @@ every PUBLIC host and nothing on this machine or its LAN.
 No restart needed when editing the allowlist; the file is re-read on
 each request.
 
+WHAT THE PROXY CANNOT JUDGE, IT REFUSES. mitmproxy logs an exception that an addon's
+hook raises and goes on with the request, so a hook that decides carries a guard
+(`_refuses_with`) that turns any exception into a refusal, "not judged" in blocked.log.
+A refusal is set before it is logged, and a log that cannot be written changes nothing.
+A list that is there but cannot be read refuses, whichever list it is: read as empty, a
+[deny] or a git refusal would be lost in silence. So does a name that cannot be looked up.
+
 The allowlist decides on the destination the proxy actually dials, not on a
 client-supplied Host header: `GET http://<dest>/` with `Host: <allowlisted>`
 is judged on <dest>. And because the proxy runs on the host, a destination that
@@ -82,10 +89,13 @@ from __future__ import annotations
 
 import base64
 import datetime
+import functools
 import ipaddress
 import logging
 import os
+import re
 import socket
+from collections.abc import Callable
 from pathlib import Path
 
 from mitmproxy import http
@@ -112,6 +122,31 @@ def _session_base() -> Path:
 
 
 SESSION_BASE = _session_base()
+
+
+class _Unreadable(Exception):
+    """What the addon needs and cannot have: a list that is there and cannot be read, a
+    name's address. Its text is for the client too: the file's or the host's name and the
+    reason, no path."""
+
+
+def _read_lines(path: Path) -> list[str] | None:
+    """The lines of `path`, or None when there is no such file. A byte that is not UTF-8
+    stays in its own line (as a surrogate), so it spoils that line and no other."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="surrogateescape")
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise _Unreadable(f"{path.name} cannot be read ({e.strerror})") from e
+    return text.splitlines()
+
+
+def _shown(text: str) -> str:
+    """`text` as it can be written anywhere: a byte that was not UTF-8, which mitmproxy
+    and `_read_lines` keep as a surrogate, is shown as \\xNN."""
+    text = re.sub(r"[\udc80-\udcff]", lambda m: f"\\x{ord(m[0]) - 0xDC00:02x}", text)
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def _owner_alive(owner_file: Path) -> bool:
@@ -154,43 +189,61 @@ def _token_from(flow: http.HTTPFlow) -> str | None:
 
 def _strip_proxy_auth(flow: http.HTTPFlow) -> None:
     """Never forward the session token upstream."""
-    try:
-        if "Proxy-Authorization" in flow.request.headers:
-            del flow.request.headers["Proxy-Authorization"]
-    except Exception:
-        pass
+    if "Proxy-Authorization" in flow.request.headers:
+        del flow.request.headers["Proxy-Authorization"]
 
 
-def _session_allow(token: str | None) -> list[str]:
-    """--allow lines of the single live session whose proxy.token matches `token`.
-    No token, or no live match, means no per-session grants (global list only), so
-    one session's --allow is never visible to another."""
-    return _session_lines(token, "allow.txt")
-
-
-def _session_deny(token: str | None) -> list[str]:
-    """[deny] lines of the live session whose proxy.token matches `token` (#221):
-    hosts taken out of what the global allowlist and the session's own grant, for
-    that session only. The engine has already left out any that would take a host
-    the agent's profile needs."""
-    return _session_lines(token, "deny.txt")
-
-
-def _session_retrieve_only(token: str | None) -> list[str] | None:
-    """The live session's retrieve-only exemptions (#223), or None when it is not
-    retrieve-only. The file's presence turns it on; its lines are the hosts it does
-    not apply to -- the agent profile's own (its API), which the agent cannot work
-    without."""
+def _session_dir(token: str | None) -> Path | None:
+    """The directory of the live session whose proxy.token matches `token`, or None. The
+    one identity the proxy has. A hook asks once and reads the session's lists from the
+    answer: a second search that failed would lose them."""
     if not token or not SESSION_BASE.is_dir():
         return None
     for session in sorted(SESSION_BASE.glob("session.*")):
-        tok, ro, owner = session / "proxy.token", session / "retrieve-only.txt", session / "owner.id"
+        tok, owner = session / "proxy.token", session / "owner.id"
         try:
-            if tok.is_file() and owner.is_file() and tok.read_text().strip() == token and _owner_alive(owner):
-                return ro.read_text().splitlines() if ro.is_file() else None
+            if (
+                tok.is_file()
+                and owner.is_file()
+                and tok.read_text(encoding="utf-8", errors="surrogateescape").strip() == token
+                and _owner_alive(owner)
+            ):
+                return session
         except OSError:
             continue
     return None
+
+
+def _session_lines(session: Path | None, name: str) -> list[str] | None:
+    """The lines of the session's file `name`; None without the file, or a session."""
+    return None if session is None else _read_lines(session / name)
+
+
+def _session_has(session: Path | None, name: str) -> bool:
+    """Does the session have the file `name`? One whose presence is what counts is read
+    all the same, so that one that is there and unreadable refuses."""
+    return _session_lines(session, name) is not None
+
+
+def _session_allow(session: Path | None) -> list[str]:
+    """--allow lines of the session. No session means no per-session grants (global list
+    only), so one session's --allow is never visible to another."""
+    return _session_lines(session, "allow.txt") or []
+
+
+def _session_deny(session: Path | None) -> list[str]:
+    """[deny] lines of the session (#221): hosts taken out of what the global allowlist
+    and the session's own grant, for that session only. The engine has already left out
+    any that would take a host the agent's profile needs."""
+    return _session_lines(session, "deny.txt") or []
+
+
+def _session_retrieve_only(session: Path | None) -> list[str] | None:
+    """The session's retrieve-only exemptions (#223), or None when it is not
+    retrieve-only. The file's presence turns it on; its lines are the hosts it does
+    not apply to -- the agent profile's own (its API), which the agent cannot work
+    without."""
+    return _session_lines(session, "retrieve-only.txt")
 
 
 # GraphQL, for `gh` (#223): it reads issues and pull requests by POSTing a query to
@@ -227,7 +280,6 @@ def _graphql_reads_only(body: bytes) -> bool:
     request names: conservative, since a document is cheap to resend as a query.
     A body that is not a GraphQL request refuses too."""
     import json
-    import re
 
     try:
         payload = json.loads(body or b"null")
@@ -245,9 +297,9 @@ def _graphql_reads_only(body: bytes) -> bool:
     return True
 
 
-def _retrieve_refusal(flow: http.HTTPFlow, token: str | None) -> str | None:
+def _retrieve_refusal(flow: http.HTTPFlow, session: Path) -> str | None:
     """Why a retrieve-only session's request is refused, or None to let it pass."""
-    exempt = _session_retrieve_only(token)
+    exempt = _session_retrieve_only(session)
     if exempt is None:
         return None
     host, method = flow.request.host, flow.request.method.upper()
@@ -269,61 +321,6 @@ def _retrieve_refusal(flow: http.HTTPFlow, token: str | None) -> str | None:
     return f"{method} (this session is retrieve-only: GET and HEAD only)"
 
 
-def _session_live(token: str | None) -> bool:
-    """Is `token` the token of a live session? The one identity the proxy has."""
-    if not token or not SESSION_BASE.is_dir():
-        return False
-    for session in sorted(SESSION_BASE.glob("session.*")):
-        tok, owner = session / "proxy.token", session / "owner.id"
-        try:
-            if tok.is_file() and owner.is_file() and tok.read_text().strip() == token and _owner_alive(owner):
-                return True
-        except OSError:
-            continue
-    return False
-
-
-def _session_dir(token: str | None) -> Path | None:
-    """The directory of the live session whose proxy.token matches `token`, or None."""
-    if not token or not SESSION_BASE.is_dir():
-        return None
-    for session in sorted(SESSION_BASE.glob("session.*")):
-        tok, owner = session / "proxy.token", session / "owner.id"
-        try:
-            if tok.is_file() and owner.is_file() and tok.read_text().strip() == token and _owner_alive(owner):
-                return session
-        except OSError:
-            continue
-    return None
-
-
-def _session_has(token: str | None, name: str) -> bool:
-    """Does the live session whose proxy.token matches `token` have the file `name`?"""
-    if not token or not SESSION_BASE.is_dir():
-        return False
-    for session in sorted(SESSION_BASE.glob("session.*")):
-        tok, f, owner = session / "proxy.token", session / name, session / "owner.id"
-        try:
-            if tok.is_file() and owner.is_file() and tok.read_text().strip() == token and _owner_alive(owner):
-                return f.is_file()
-        except OSError:
-            continue
-    return False
-
-
-def _refuse_anonymous(flow: http.HTTPFlow, host: str, method: str, path: str) -> None:
-    """407 with a Basic challenge, for a request that belongs to no live session."""
-    _log_blocked(host, method, path, "no session")
-    flow.response = http.Response.make(
-        407,
-        (
-            f"agent-sandbox: a request to {host!r} with no live session's token. The proxy serves\n"
-            "agent-sandbox sessions only, which carry theirs in the proxy URL.\n"
-        ).encode(),
-        {"Content-Type": "text/plain; charset=utf-8", "Proxy-Authenticate": 'Basic realm="agent-sandbox"'},
-    )
-
-
 GIT_SERVICES = ("git-upload-pack", "git-receive-pack")
 
 
@@ -337,11 +334,7 @@ def _is_git_transport(flow: http.HTTPFlow) -> bool:
         return True
     if path.endswith(tuple("/" + svc for svc in GIT_SERVICES)):
         return True
-    ua = ""
-    try:
-        ua = flow.request.headers.get("User-Agent", "") or ""
-    except Exception:
-        pass
+    ua = flow.request.headers.get("User-Agent", "") or ""
     return ua.lower().startswith("git/")
 
 
@@ -365,25 +358,6 @@ def _is_git_fetch(flow: http.HTTPFlow) -> bool:
     return path.endswith("/git-upload-pack")
 
 
-def _session_lines(token: str | None, name: str) -> list[str]:
-    if not token or not SESSION_BASE.is_dir():
-        return []
-    for session in sorted(SESSION_BASE.glob("session.*")):
-        tok, allow, owner = session / "proxy.token", session / name, session / "owner.id"
-        try:
-            if (
-                tok.is_file()
-                and allow.is_file()
-                and owner.is_file()
-                and tok.read_text().strip() == token
-                and _owner_alive(owner)
-            ):
-                return allow.read_text().splitlines()
-        except OSError:
-            continue
-    return []
-
-
 def _parse(lines: list[str], exact: set[str], suffix: list[str]) -> None:
     """Add allowlist lines to (exact_hosts, suffix_patterns).
 
@@ -401,19 +375,18 @@ def _parse(lines: list[str], exact: set[str], suffix: list[str]) -> None:
             exact.add(line)
 
 
-def _is_denied(host: str, token: str | None) -> bool:
+def _is_denied(host: str, session: Path) -> bool:
     exact: set[str] = set()
     suffix: list[str] = []
-    _parse(_session_deny(token), exact, suffix)
+    _parse(_session_deny(session), exact, suffix)
     return _is_allowed(host, exact, suffix)
 
 
-def _load_allowlist(token: str | None = None) -> tuple[set[str], list[str]]:
+def _load_allowlist(session: Path | None = None) -> tuple[set[str], list[str]]:
     exact: set[str] = set()
     suffix: list[str] = []
-    if ALLOWLIST_PATH.exists():
-        _parse(ALLOWLIST_PATH.read_text().splitlines(), exact, suffix)
-    _parse(_session_allow(token), exact, suffix)
+    _parse(_read_lines(ALLOWLIST_PATH) or [], exact, suffix)
+    _parse(_session_allow(session), exact, suffix)
     return exact, suffix
 
 
@@ -446,9 +419,8 @@ def _forbidden_destination(host: str) -> str | None:
     under DNS rebinding) would otherwise reach a host-local service. This is the
     destination-IP check the name gate cannot do.
 
-    A resolution failure returns None (not forbidden): there is nothing to reach,
-    and mitmproxy's own connect will fail it. Only an address that resolves and is
-    non-public is refused.
+    A lookup that fails raises, and the hook's guard refuses: mitmproxy looks the name up
+    again to connect, so an address nobody has judged is not dialed.
     """
     try:
         ipaddress.ip_address(host)  # already a literal IP?
@@ -456,103 +428,169 @@ def _forbidden_destination(host: str) -> str | None:
     except ValueError:
         try:
             candidates = [ai[4][0] for ai in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)]
-        except OSError:
-            return None
+        except OSError as e:
+            raise _Unreadable(f"{host} cannot be looked up ({e.strerror})") from e
     for ip in candidates:
         if not _addr_is_public(ip):
             return f"{ip} (from {host})" if ip != host else ip
     return None
 
 
-def _log_blocked(host: str, method: str, path: str, why: str = "") -> None:
-    BLOCKED_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+def _say(text: str, exc: Exception | None = None) -> None:
+    """A line in the proxy's own log. Never raises."""
+    try:
+        logger.warning("agent-sandbox: %s", _shown(text), exc_info=exc)
+    except Exception:
+        pass
+
+
+def _append(log: Path, fields: list[str]) -> None:
     ts = datetime.datetime.now().isoformat(timespec="seconds")
-    with BLOCKED_LOG_PATH.open("a") as fh:
-        fh.write(f"{ts}\t{host}\t{method}\t{path}" + (f"\t{why}" if why else "") + "\n")
+    with log.open("a", encoding="utf-8") as fh:
+        fh.write(_shown("\t".join([ts, *fields])) + "\n")
 
 
-def _log_refused(token: str | None, host: str, method: str, why: str) -> None:
+def _log_blocked(host: str, method: str, path: str, why: str = "") -> None:
+    """A refusal's line in blocked.log. Never raises: the refusal stands without it, and
+    the proxy's own log has it instead."""
+    fields = [host, method, path] + ([why] if why else [])
+    try:
+        BLOCKED_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _append(BLOCKED_LOG_PATH, fields)
+    except Exception as e:
+        _say(f"{BLOCKED_LOG_PATH.name} cannot be written ({e}); refused: {' '.join(fields)}")
+
+
+def _log_refused(session: Path | None, host: str, method: str, why: str) -> None:
     """Append a refusal to its session's own refused.log, which the engine binds
     read-only into that sandbox. Only when the engine created the file (the
     session's briefing is on), and best-effort: a failure to write never changes
     the response."""
+    if session is None:
+        return
     try:
-        session = _session_dir(token)
-        if session is None:
-            return
         log = session / "refused.log"
-        if not log.is_file():
-            return
-        ts = datetime.datetime.now().isoformat(timespec="seconds")
-        with log.open("a") as fh:
-            fh.write(f"{ts}\t{host}\t{method}\t{why}\n")
-    except OSError:
-        pass
+        if log.is_file():
+            _append(log, [host, method, why])
+    except Exception as e:
+        _say(f"a session's refused.log cannot be written ({e})")
 
 
+def _answer(flow: http.HTTPFlow, status: int, text: str, headers: dict[str, str] | None = None) -> None:
+    """Refuse the request: a response set here is the client's, and nothing goes upstream.
+    Always before the refusal is logged."""
+    flow.response = http.Response.make(
+        status, _shown(text).encode(), {"Content-Type": "text/plain; charset=utf-8", **(headers or {})}
+    )
+
+
+def _refuse_anonymous(flow: http.HTTPFlow, host: str, method: str, path: str) -> None:
+    """407 with a Basic challenge, for a request that belongs to no live session."""
+    _answer(
+        flow,
+        407,
+        f"agent-sandbox: a request to {host!r} with no live session's token. The proxy serves\n"
+        "agent-sandbox sessions only, which carry theirs in the proxy URL.\n",
+        {"Proxy-Authenticate": 'Basic realm="agent-sandbox"'},
+    )
+    _log_blocked(host, method, path, "no session")
+
+
+def _refuses_with(refusal: Callable) -> Callable:
+    """The guard of a hook that decides: whatever the hook raises, `refusal` refuses. A
+    new hook that decides needs it too (tests/unit/addon.bats asks for it)."""
+
+    def guard(hook: Callable) -> Callable:
+        @functools.wraps(hook)
+        def guarded(event) -> None:
+            try:
+                hook(event)
+            except Exception as e:
+                refusal(event, e)
+
+        return guarded
+
+    return guard
+
+
+def _not_judged(what: str, e: Exception) -> str:
+    """What the client is told; an exception of our own code is only in the proxy's log."""
+    reason = str(e) if isinstance(e, _Unreadable) else "the proxy's log says why"
+    return f"agent-sandbox: the proxy could not judge this {what}, so it is refused: {reason}."
+
+
+def _refuse_flow(flow: http.HTTPFlow, e: Exception) -> None:
+    flow.response = http.Response.make(403, b"agent-sandbox: refused.\n")  # first, and nothing in it can fail
+    _answer(flow, 403, _not_judged("request", e) + "\n")
+    host, method = flow.request.host, flow.request.method
+    _say(f"could not judge {method} to {host}, refused: {e}", None if isinstance(e, _Unreadable) else e)
+    _log_blocked(host, method, flow.request.path or "-", "not judged")
+
+
+def _refuse_dial(data, e: Exception) -> None:
+    data.server.error = "agent-sandbox: refused."  # first, and nothing in it can fail
+    data.server.error = _not_judged("connection", e)
+    host = str(data.server.address[0])
+    _say(f"could not judge the connection to {host}, refused: {e}", None if isinstance(e, _Unreadable) else e)
+    _log_blocked(host, "DEST", "-", "not judged")
+
+
+@_refuses_with(_refuse_flow)
 def request(flow: http.HTTPFlow) -> None:
     # flow.request.host is the request-line authority -- where mitmproxy actually
     # opens the connection. pretty_host would return the Host HEADER instead, and
     # a client can send any Host header it likes: `GET http://dest/` with
     # `Host: <allowlisted>` made pretty_host allowlisted while the connection went
     # to dest, bypassing egress entirely for plain HTTP. Gate the connect target.
-    host = flow.request.host
+    host, method, path = flow.request.host, flow.request.method, flow.request.path
     token = _token_from(flow)
     if token is None:  # inner request of an HTTPS tunnel: inherit the CONNECT's token
         cid = getattr(getattr(flow, "client_conn", None), "id", None)
         token = _conn_token.get(cid) if cid is not None else None
     _strip_proxy_auth(flow)
-    if not _session_live(token):
-        _refuse_anonymous(flow, host, flow.request.method, flow.request.path)
+    session = _session_dir(token)
+    if session is None:
+        _refuse_anonymous(flow, host, method, path)
         return
-    if _is_denied(host, token):
-        _log_blocked(host, flow.request.method, flow.request.path)
-        _log_refused(token, host, flow.request.method, "[deny]")
-        flow.response = http.Response.make(
-            403,
-            f"agent-sandbox: host {host!r} is denied for this session ([deny] in .agent-sandbox).\n".encode(),
-            {"Content-Type": "text/plain; charset=utf-8"},
-        )
+    if _is_denied(host, session):
+        _answer(flow, 403, f"agent-sandbox: host {host!r} is denied for this session ([deny] in .agent-sandbox).\n")
+        _log_blocked(host, method, path)
+        _log_refused(session, host, method, "[deny]")
         return
-    exact, suffix = _load_allowlist(token)
-    if _is_allowed(host, exact, suffix) or _session_has(token, "hosts-public.txt"):
+    exact, suffix = _load_allowlist(session)
+    if _is_allowed(host, exact, suffix) or _session_has(session, "hosts-public.txt"):
         # The git lines first: retrieve-only passes git's fetch (#280), so [net] git = refuse
         # must have refused it already, and a push under git = fetch is named as one.
-        if _is_git_transport(flow) and _session_has(token, "git-refuse.txt"):
+        if _is_git_transport(flow) and _session_has(session, "git-refuse.txt"):
             why, reason = "git's transport (this session's [net] git = refuse)", "git refuse"
-        elif _is_git_push(flow) and _session_has(token, "git-push-refuse.txt"):
+        elif _is_git_push(flow) and _session_has(session, "git-push-refuse.txt"):
             why, reason = "a git push (this session's [net] git = fetch: it fetches, it does not push)", "git push"
         else:
-            why, reason = _retrieve_refusal(flow, token), "retrieve-only"
+            why, reason = _retrieve_refusal(flow, session), "retrieve-only"
         if why is None:
             return
-        _log_blocked(host, flow.request.method, flow.request.path)
-        _log_refused(token, host, flow.request.method, reason)
-        flow.response = http.Response.make(
-            403,
-            f"agent-sandbox: {why} to {host!r} refused.\n".encode(),
-            {"Content-Type": "text/plain; charset=utf-8"},
-        )
+        _answer(flow, 403, f"agent-sandbox: {why} to {host!r} refused.\n")
+        _log_blocked(host, method, path)
+        _log_refused(session, host, method, reason)
         return
-    _log_blocked(host, flow.request.method, flow.request.path)
-    _log_refused(token, host, flow.request.method, "allowlist")
-    flow.response = http.Response.make(
+    _answer(
+        flow,
         403,
-        (
-            f"agent-sandbox: host {host!r} is not in the allowlist.\n"
-            f"To allow it, add a line to {ALLOWLIST_PATH}:\n"
-            f"    {host}        (exact)\n"
-            f"    .{host}       (and all subdomains)\n"
-            f"or relaunch with:  --allow {host}   (this session only)\n"
-        ).encode(),
-        {"Content-Type": "text/plain; charset=utf-8"},
+        f"agent-sandbox: host {host!r} is not in the allowlist.\n"
+        f"To allow it, add a line to {ALLOWLIST_PATH}:\n"
+        f"    {host}        (exact)\n"
+        f"    .{host}       (and all subdomains)\n"
+        f"or relaunch with:  --allow {host}   (this session only)\n",
     )
+    _log_blocked(host, method, path)
+    _log_refused(session, host, method, "allowlist")
 
 
 def client_disconnected(client) -> None:
     _conn_token.pop(getattr(client, "id", None), None)
 
 
+@_refuses_with(_refuse_flow)
 def http_connect(flow: http.HTTPFlow) -> None:
     """Refuse CONNECT to a non-allowed host before any upstream connection."""
     host = flow.request.host
@@ -561,23 +599,21 @@ def http_connect(flow: http.HTTPFlow) -> None:
     if cid is not None and token:
         _conn_token[cid] = token  # inner tunnel requests inherit this
     _strip_proxy_auth(flow)
-    if not _session_live(token):
+    session = _session_dir(token)
+    if session is None:
         _refuse_anonymous(flow, host, "CONNECT", "-")
         return
-    denied = _is_denied(host, token)
-    exact, suffix = _load_allowlist(token)
-    if not denied and (_is_allowed(host, exact, suffix) or _session_has(token, "hosts-public.txt")):
+    denied = _is_denied(host, session)
+    exact, suffix = _load_allowlist(session)
+    if not denied and (_is_allowed(host, exact, suffix) or _session_has(session, "hosts-public.txt")):
         return
-    _log_blocked(host, "CONNECT", "-")
-    _log_refused(token, host, "CONNECT", "[deny]" if denied else "allowlist")
     why = "denied for this session ([deny] in .agent-sandbox)" if denied else "not in the allowlist"
-    flow.response = http.Response.make(
-        403,
-        f"agent-sandbox: host {host!r} is {why}.\n".encode(),
-        {"Content-Type": "text/plain; charset=utf-8"},
-    )
+    _answer(flow, 403, f"agent-sandbox: host {host!r} is {why}.\n")
+    _log_blocked(host, "CONNECT", "-")
+    _log_refused(session, host, "CONNECT", "[deny]" if denied else "allowlist")
 
 
+@_refuses_with(_refuse_dial)
 def server_connect(data) -> None:
     """Refuse to dial any destination that resolves to a non-public address,
     whatever the allowlist says about its name. Fires once per upstream
@@ -591,16 +627,16 @@ def server_connect(data) -> None:
     host = address[0]
     reason = _forbidden_destination(host)
     if reason:
+        server.error = (
+            f"agent-sandbox: refused connection to a non-public address ({reason}). "
+            f"The proxy only reaches public hosts on the allowlist."
+        )
         _log_blocked(host, "DEST", reason)
         # Attributed through the tunnel's CONNECT token, when there was one (HTTPS);
         # a plain-HTTP request's token is not kept per connection, so its non-public
         # refusal is in blocked.log only.
         cid = getattr(getattr(data, "client", None), "id", None)
-        _log_refused(_conn_token.get(cid) if cid is not None else None, host, "DEST", "non-public")
-        server.error = (
-            f"agent-sandbox: refused connection to a non-public address ({reason}). "
-            f"The proxy only reaches public hosts on the allowlist."
-        )
+        _log_refused(_session_dir(_conn_token.get(cid)) if cid is not None else None, host, "DEST", "non-public")
 
 
 def responseheaders(flow: http.HTTPFlow) -> None:

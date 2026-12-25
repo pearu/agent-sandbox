@@ -22,6 +22,15 @@ m.ALLOWLIST_PATH = m.CONFIG_DIR / "allowlist.txt"
 m.BLOCKED_LOG_PATH = m.CONFIG_DIR / "blocked.log"
 
 
+def fire(hook, event):
+    """Run a hook as mitmproxy does (addonmanager.safecall): an exception is logged, and
+    the request goes on as if the hook had said nothing."""
+    try:
+        getattr(m, hook)(event)
+    except Exception as e:
+        print(f"Addon error: {type(e).__name__}", file=sys.stderr)
+
+
 class Conn:
     def __init__(self, cid):
         self.id = cid
@@ -88,24 +97,24 @@ elif scenario == "allowed":
 elif scenario == "owner_alive":
     show(alive=m._owner_alive(Path(args[0])))
 elif scenario == "session_allow":
-    show(lines="|".join(m._session_allow(args[0] if args else None)))
+    show(lines="|".join(m._session_allow(m._session_dir(args[0] if args else None))))
 elif scenario == "allowed_tok":
-    exact, suffix = m._load_allowlist(args[0])
+    exact, suffix = m._load_allowlist(m._session_dir(args[0]))
     for h in args[1:]:
         show(**{h: m._is_allowed(h, exact, suffix)})
 elif scenario == "connect_tok":
     f = Flow(args[1], "CONNECT", "-", _auth(args[0]))
-    m.http_connect(f)
+    fire("http_connect", f)
     show(blocked=f.response is not None, status=getattr(f.response, "status_code", None))
 elif scenario == "request_tok":
     f = Flow(args[1], "GET", "/", _auth(args[0]))
-    m.request(f)
+    fire("request", f)
     show(blocked=f.response is not None,
          body=(f.response.content.decode() if f.response else "").splitlines()[0] if f.response else "")
 elif scenario == "request_body":
     # token host method path body
     f = Flow(args[1], args[2], args[3], _auth(args[0]), content=args[4].encode() if len(args) > 4 else b"")
-    m.request(f)
+    fire("request", f)
     show(blocked=f.response is not None,
          body=(f.response.content.decode() if f.response else "").splitlines()[0] if f.response else "")
 elif scenario == "request_ua":
@@ -114,39 +123,39 @@ elif scenario == "request_ua":
     if len(args) > 4 and args[4]:
         h["User-Agent"] = args[4]
     f = Flow(args[1], args[2], args[3], h)
-    m.request(f)
+    fire("request", f)
     show(blocked=f.response is not None,
          body=(f.response.content.decode() if f.response else "").splitlines()[0] if f.response else "")
 elif scenario == "tunnel_tok":
     # CONNECT carries the token; the inner request does not, and must inherit it.
     c = Flow(args[1], "CONNECT", "-", _auth(args[0]), cid="tc")
-    m.http_connect(c)
+    fire("http_connect", c)
     r = Flow(args[2], "GET", "/", {}, cid="tc")
-    m.request(r)
+    fire("request", r)
     show(connect_blocked=c.response is not None, request_blocked=r.response is not None)
 elif scenario == "disconnect_tok":
     # CONNECT stashes the token for the tunnel; after the client disconnects the
     # stash is dropped, so a later request on that conn id is untagged (blocked).
     c = Flow(args[1], "CONNECT", "-", _auth(args[0]), cid="dc")
-    m.http_connect(c)
+    fire("http_connect", c)
     m.client_disconnected(Conn("dc"))
     r = Flow(args[1], "GET", "/", {}, cid="dc")
-    m.request(r)
+    fire("request", r)
     show(after_disconnect_blocked=r.response is not None)
 elif scenario == "connect_badauth":
     # A malformed Proxy-Authorization is ignored (treated as no token).
     f = Flow(args[0], "CONNECT", "-", {"Proxy-Authorization": "garbage not-base64"})
-    m.http_connect(f)
+    fire("http_connect", f)
     show(blocked=f.response is not None)
 elif scenario == "request":
     f = Flow(args[0], args[1] if len(args) > 1 else "GET", args[2] if len(args) > 2 else "/", _session())
-    m.request(f)
+    fire("request", f)
     show(blocked=f.response is not None,
          status=getattr(f.response, "status_code", None),
          body=(f.response.content.decode() if f.response else "").splitlines()[0] if f.response else "")
 elif scenario == "connect":
     f = Flow(args[0], "CONNECT", "-", _session())
-    m.http_connect(f)
+    fire("http_connect", f)
     show(blocked=f.response is not None, status=getattr(f.response, "status_code", None),
          challenge=(f.response.headers.get("Proxy-Authenticate", "") if f.response else ""))
 elif scenario == "responseheaders":
@@ -157,7 +166,7 @@ elif scenario == "responseheaders":
 elif scenario == "request_spoof":
     # request-line host = args[0] (real dest), Host header = args[1] (spoof).
     f = Flow(args[0], "GET", "/SECRET", _session(), pretty_host=args[1])
-    m.request(f)
+    fire("request", f)
     show(blocked=f.response is not None,
          gated_host=args[0], header_host=args[1])
 elif scenario == "public":
@@ -170,22 +179,87 @@ elif scenario == "forbidden":
 elif scenario == "server_connect":
     # args[0] host, args[1] port; literal or (with resolve) a name
     d = ConnData((args[0], int(args[1]) if len(args) > 1 else 443))
-    m.server_connect(d)
+    fire("server_connect", d)
     show(aborted=d.server.error is not None, error=(d.server.error or ""))
 elif scenario == "server_connect_resolve":
-    # NAME IP1 [IP2...] : monkeypatch getaddrinfo so a name resolves to given IPs
+    # NAME [IP...] : monkeypatch getaddrinfo so a name resolves to given IPs; with none,
+    # its lookup fails
     name, ips = args[0], args[1:]
-    m.socket.getaddrinfo = lambda host, *a, **k: [(2, 1, 6, "", (ip, 0)) for ip in ips]
+
+    def lookup(host, *a, **k):
+        if not ips:
+            raise m.socket.gaierror(m.socket.EAI_AGAIN, "Temporary failure in name resolution")
+        return [(2, 1, 6, "", (ip, 0)) for ip in ips]
+
+    m.socket.getaddrinfo = lookup
     d = ConnData((name, 443))
-    m.server_connect(d)
-    show(aborted=d.server.error is not None)
+    fire("server_connect", d)
+    show(aborted=d.server.error is not None, error=(d.server.error or ""))
 elif scenario == "tunnel_dest":
     # token host: a CONNECT that passes, then the upstream dial of that tunnel to a
     # non-public address -- the refusal is attributed through the CONNECT's token.
     c = Flow(args[1], "CONNECT", "-", _auth(args[0]), cid="td")
-    m.http_connect(c)
+    fire("http_connect", c)
     d = ConnData((args[1], 443), cid="td")
-    m.server_connect(d)
+    fire("server_connect", d)
     show(connect_blocked=c.response is not None, aborted=d.server.error is not None)
+elif scenario == "request_undecodable":
+    # token host method path: a body whose Content-Encoding mitmproxy cannot decode, where
+    # reading `content` raises ValueError.
+    class Undecodable(Req):
+        content = property(lambda self: (_ for _ in ()).throw(ValueError("unknown encoding")), lambda self, v: None)
+
+    f = Flow(args[1])
+    f.request = Undecodable(args[1], args[2], args[3], _auth(args[0]))
+    fire("request", f)
+    show(blocked=f.response is not None, status=getattr(f.response, "status_code", None))
+elif scenario == "upstream_headers":
+    # token host: what is left of the client's headers when the hooks have let it pass
+    c = Flow(args[1], "CONNECT", "-", _auth(args[0]), cid="uh")
+    fire("http_connect", c)
+    r = Flow(args[1], "GET", "/", {**_auth(args[0]), "Accept": "*/*"}, cid="uh")
+    fire("request", r)
+    show(blocked=c.response is not None or r.response is not None,
+         connect=",".join(c.request.headers), request=",".join(r.request.headers))
+elif scenario == "hooks":
+    # every hook the addon has, and whether it carries the guard
+    fns = {n: f for n, f in vars(m).items() if callable(f) and getattr(f, "__module__", "") == "addon" and n[0] != "_"}
+    show(**{n: hasattr(f, "__wrapped__") for n, f in sorted(fns.items())})
+elif scenario == "faults":
+    # HOOK HOST [METHOD PATH]: each of the addon's own functions in turn raises. `reached`
+    # names those the hook called, `open` those after which nothing was refused, `early`
+    # the logs written before the refusal was set.
+    hook, host, *rest = args
+    reached, opened, early = [], [], []
+
+    def refused():
+        return (ev.server.error if hook == "server_connect" else ev.response) is not None
+
+    names = [n for n, f in vars(m).items() if callable(f) and getattr(f, "__module__", "") == "addon" and n[0] == "_" and not isinstance(f, type)]
+    for name in names:
+        # alone, then with the guard's own words failing beside it
+        for also in (name, "_not_judged"):
+            real, calls = {n: getattr(m, n) for n in (name, also)}, []
+
+            def broken(*a, _calls=calls, **k):
+                _calls.append(refused())
+                raise RuntimeError("put in by the test")
+
+            for n in real:
+                setattr(m, n, broken)
+            if hook == "server_connect":
+                ev = ConnData((host, 443), cid="fc")
+            else:
+                ev = Flow(host, *(rest or ["GET", "/"]), headers=_session(), content=b'{"query":"mutation { a }"}')
+            fire(hook, ev)
+            for n, f in real.items():
+                setattr(m, n, f)
+            if calls and also == name:
+                reached.append(name)
+            if calls and not refused():
+                opened.append(name)
+            if calls and name.startswith("_log_") and not calls[0]:
+                early.append(name)
+    show(reached=",".join(reached), open=",".join(opened), early=",".join(early))
 else:
     sys.exit(f"unknown scenario {scenario}")
