@@ -1419,6 +1419,11 @@ trust_signalled() {
   wait "$pid" || status=$?
 }
 
+# copies_gone -- the review's copies are no more. A TERM and a hang-up go to the whole
+# group: the engine's outer bash, which trust_signalled waits for, can end before the inner
+# one, which removes them, so those are waited for. A ^C ends the outer one last.
+copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
+
 @test "--trust: a ^C, a TERM or a hang-up while it asks removes the review's copies, and ends as the signal does (T70)" {
   purpose_a
   trust_signalled INT
@@ -1426,10 +1431,10 @@ trust_signalled() {
   [ -z "$(ls -A "$H/tmp")" ]
   trust_signalled TERM
   [ "$status" -eq 143 ]
-  [ -z "$(ls -A "$H/tmp")" ]
+  wait_until copies_gone
   trust_signalled HUP
   [ "$status" -eq 129 ]
-  [ -z "$(ls -A "$H/tmp")" ]
+  wait_until copies_gone
 }
 
 @test "--trust removes the review's copies whatever the answer, and for a file it cannot read (T70)" {

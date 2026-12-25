@@ -310,32 +310,39 @@ EOF
   run ! approved
 }
 
-# best_of F -- the least of three runs of _as_trust_owner_text on F, in microseconds, into
-# $best (one run can be slowed by a load the test does not control)
-best_of() {
-  local t0 t
-  best=""
-  for _ in 1 2 3; do
-    t0="${EPOCHREALTIME//[!0-9]/}"
-    _as_trust_owner_text "$1"
-    t=$((${EPOCHREALTIME//[!0-9]/} - t0))
-    [[ -n "$best" ]] && ((best <= t)) || best="$t"
-  done
+# removal_of ENGINE SMALL BIG -- in a bash of its own, where bats' trace of each command does
+# not run (it took minutes for these files' lines, and no time of the engine's): for each
+# file, the least of three runs of _as_trust_owner_text, in microseconds (one run can be
+# slowed by a load the test does not control), the lines it took out, and the bytes left
+removal_of() {
+  # shellcheck disable=SC2016 # the inner bash's
+  bash -c '
+    source "$1"
+    for f in "$2" "$3"; do
+      best=""
+      for _ in 1 2 3; do
+        t0="${EPOCHREALTIME//[!0-9]/}"
+        _as_trust_owner_text "$f"
+        t=$((${EPOCHREALTIME//[!0-9]/} - t0))
+        [[ -n "$best" ]] && ((best <= t)) || best="$t"
+      done
+      echo "$best $_to_n ${#_to_text}"
+    done
+  ' _ "$@"
 }
 
-# shellcheck disable=SC2154 # _to_n and _to_text: set by the engine's _as_trust_owner_text
 @test "the @owner removal is linear in the file's size (T69)" {
-  source_engine
-  local small="$BATS_TEST_TMPDIR/small" big="$BATS_TEST_TMPDIR/big" i best ts tb
+  local small="$BATS_TEST_TMPDIR/small" big="$BATS_TEST_TMPDIR/big" i ts tb n len
   for ((i = 0; i < 2000; i++)); do printf '[allow]\n@owner = m\nhost%d.example\n' "$i"; done >"$small"
   for ((i = 0; i < 8; i++)); do cat -- "$small"; done >"$big"
-  best_of "$small"
-  ts="$best"
-  [ "$_to_n" -eq 2000 ]
-  best_of "$big"
-  tb="$best"
-  [ "$_to_n" -eq 16000 ]
-  [ "${#_to_text}" -eq $(($(wc -c <"$big") - 16000 * 11)) ]
+  run removal_of "$ENGINE" "$small" "$big"
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 2 ]
+  read -r ts n _ <<<"${lines[0]}"
+  [ "$n" -eq 2000 ]
+  read -r tb n len <<<"${lines[1]}"
+  [ "$n" -eq 16000 ]
+  [ "$len" -eq $(($(wc -c <"$big") - 16000 * 11)) ]
   # eight times the text, about eight times the time; a cut of the text at each line, as
   # the first version had, takes about 64 times
   echo "small $ts us, big $tb us (each the best of three)" >&2
