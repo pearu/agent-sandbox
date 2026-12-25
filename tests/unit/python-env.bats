@@ -184,6 +184,48 @@ refused_cleanly() {
   [[ "$output" == "agent-sandbox: asb's Python environment is missing: "* ]]
 }
 
+# inside ARGS... -- asb ARGS in the project, as in a sandbox with no Python of asb's
+inside() {
+  # shellcheck disable=SC2016 # the inner bash's
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c \
+    'cd "$1" && source "$2" && _as_pid1_bwrap() { return 0; }; agent_sandbox "${@:3}"' _ "$H/proj" "$ENGINE" "$@"
+}
+
+@test "inside a sandbox without asb's Python: a named command and --exec run, saying the dot-file was not read; what needs it is the host's" {
+  rm -rf "$PE"
+  mkdir -p "$H/proj"
+  printf '#!/bin/sh\necho "agent: $*"\n' >"$H/bin/claude"
+  chmod +x "$H/bin/claude"
+  local note="agent-sandbox: note: .agent-sandbox is not read here: asb's Python environment is the host's, and is not inside a sandbox" w
+  inside claude -p hello
+  [ "$status" -eq 0 ]
+  [ "$output" = "agent: -p hello" ] # no file: nothing to say
+  printf '[agent]\ncommand = claude\neffort = high\n' >"$H/proj/.agent-sandbox"
+  inside claude -p hello
+  [ "$status" -eq 0 ]
+  [ "$output" = "$note"$'\n'"agent: -p hello" ]
+  inside --preset none claude x
+  [ "$output" = "$note"$'\n'"agent: x" ]
+  inside --profile claude --exec echo ran
+  [ "$status" -eq 0 ]
+  [ "$output" = "$note"$'\nran' ]
+  # the version asb installed, as a launch runs it, before PATH's
+  local inst="$H/home/.local/state/agent-sandbox/claude/install"
+  mkdir -p "$inst/9.9.9"
+  printf '#!/bin/sh\necho "installed: $*"\n' >"$inst/9.9.9/claude"
+  chmod +x "$inst/9.9.9/claude"
+  ln -sfn 9.9.9 "$inst/current"
+  inside claude x
+  [ "$output" = "$note"$'\n'"installed: x" ]
+  # the agent is the file's to name; the rest reads the file, or a role's stores
+  for w in "" "--check" "--trust" "--check claude" "--resume claude" "--profile claude --status" "--profile claude --shutdown" "--role r --serve claude"; do
+    # shellcheck disable=SC2086 # the words, split
+    inside $w
+    [ "$status" -eq 1 ]
+    [ "$output" = "agent-sandbox: asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host" ]
+  done
+}
+
 @test "inside a sandbox --list and --list-all refuse, saying they run on the host" {
   rm -rf "$PE"
   local w

@@ -839,6 +839,20 @@ _as_py_check() {
   fi
 }
 
+# _as_python_here -- is there a Python for _as_python to run? On the host the check at the
+# start says so (_as_py_check); inside a sandbox asb's environment is there under the
+# `native` preset alone.
+_as_python_here() {
+  local _as_py_cur
+  _as_py_dir
+  [[ -n "${AGENT_SANDBOX_TEST_PYTHON:-}" || -x "$_as_py_cur/env/bin/python3" ]]
+}
+
+# _as_python_not_inside -- the refusal of what needs it, inside a sandbox where it is not.
+_as_python_not_inside() {
+  _as_msg_refused "asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host"
+}
+
 # _as_python ARGS... -- the only way the engine runs Python: asb's environment's
 # interpreter by its absolute path, isolated (-I: nothing from the working directory, the
 # user's site or PYTHON* variables), or the words of AGENT_SANDBOX_TEST_PYTHON when set
@@ -853,8 +867,8 @@ _as_python() {
   _as_py_dir
   # Inside a sandbox asb's environment, the host's, is not there, and install.sh can't
   # put it there: say that, never "Run install.sh", and start nothing (#504).
-  if [[ -z "${AGENT_SANDBOX_TEST_PYTHON:-}" && ! -x "$_as_py_cur/env/bin/python3" ]] && _as_inside_sandbox; then
-    _as_msg_refused "asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host"
+  if ! _as_python_here && _as_inside_sandbox; then
+    _as_python_not_inside
     return 1
   fi
   if [[ -n "${AGENT_SANDBOX_TEST_PYTHON:-}" ]]; then
@@ -18918,6 +18932,28 @@ agent_sandbox() (
         shift
         ;;
     esac
+  fi
+  # ---- inside a sandbox, with no Python of asb's there (#504) ----
+  # A checkout of agent-sandbox in a role's project: its asb cannot say what .agent-sandbox
+  # says. It runs what the line names, CMD or --exec's command, as any asb inside a sandbox
+  # does (#197), and says that the file was not read; what needs the file, or a role's
+  # stores, is the host's. --list, --init, --setup-remote and --apply refuse by themselves.
+  if _as_inside_sandbox && ! _as_python_here && [[ -z "$_do_list$_setup_remote" ]] && ((! _do_init && ! ${#_apply_words[@]})); then
+    if ((_do_trust || _do_check || _do_status || _do_shutdown || _do_delete || _do_summarize || _do_serve || _do_resume || _roles_set)) \
+      || [[ -n "$_reset_connection" ]] || { [[ -z "$_cmd_word" ]] && ((! _do_exec || ! $#)) && [[ "${1:-}" != -h && "${1:-}" != --help ]]; }; then
+      _as_python_not_inside
+      return 1
+    fi
+    if ((_do_exec)) || [[ -n "$_cmd_word" ]]; then
+      if ((! _do_exec)); then
+        # the version asb installed, as a launch runs it (#6), where there is one; else PATH's
+        { [[ "$_cmd_word" != */* ]] && _as_installed_bin "$_cmd_word" "$_cmd_word" 2>/dev/null; } \
+          || profile="" _as_resolve_bin "$_cmd_word" || return 1
+        set -- "$profile_bin" "$@"
+      fi
+      [[ ! -f .agent-sandbox ]] || _as_msg "note: .agent-sandbox is not read here: asb's Python environment is the host's, and is not inside a sandbox"
+      exec "$@"
+    fi
   fi
   # ---- the role's agent (#355): --agent, [agent:<glob>] command, [agent] command ----
   # With no CMD on the line, a launch runs the role's agent: CMD becomes its first word
