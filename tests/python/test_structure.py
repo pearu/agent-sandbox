@@ -77,7 +77,7 @@ def _scoped(tree):
 # (since T86 its one open is for writing: it reads none, counted so); the reads
 # BEFORE the writes (until Run._writes begins) are counted apart, and exactly: since T75
 # the one read (Run._read) is all of them, 1 for a run that has a file, 0 for a first run;
-# the engine's own reads (conda-base, apply, review, trusted) are its queries, counted
+# the engine's own reads (apply, review, trusted) are its queries, counted
 # there. A write is a call of Writer.dotfile. A query is a call of core.Engine.ask, by its
 # name. The last of a kind's steps is counted; the steps before it make the file it reads.
 # `!rm REL` removes a clone's environment, so --env-dir may rename its lines.
@@ -97,27 +97,26 @@ KINDS = {
     "first, github, env": (["github --env dev"], 0, 0, 1, ["conda", "prefix", "editable"]),
     "first, market": (["market"], 0, 0, 1, []),
     "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 1, 0, ["clean"]),
-    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["clean", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["clean", "conda-names", "conda-base", "conda", "prefix", "editable"]),
-    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["clean", "conda", "prefix", "editable"]),
+    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["clean", "conda-names", "conda", "prefix", "editable"]),
+    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["clean", "conda", "prefix", "editable", "prefix"]),
     "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 1, 1, 1,
-                                         ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+                                         ["clean", "conda", "prefix", "editable", "prefix"]),
     "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 1, 1, ["clean"]),
     "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, ["clean"]),
     "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 1, 1, 1,
-                                  ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+                                  ["clean", "conda", "prefix", "editable", "prefix"]),
     "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 1, 1,
-                                 ["clean", "conda-base", "conda", "prefix", "editable", "review", "trusted", "trusted"]),
+                                 ["clean", "conda", "prefix", "editable", "review", "trusted", "trusted"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        1, 1, 1, ["clean", "conda-base", "conda", "prefix", "editable", "prefix"]),
+        1, 1, 1, ["clean", "conda", "prefix", "editable", "prefix"]),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
 # _as_query; a new query is added here with its rule)
 QUERIES = {
     "conda": "_as_conda_mode, _as_conda_root, _as_micromamba_bin, _as_sandbox_env_prefix (net, Stage 5a)",
-    "conda-base": "_as_init_conda_base: _as_dotfile_parse, _as_dotfile_apply_role, _as_conda_mode (dotfile, net)",
     "conda-names": "_as_conda_base, _as_sandbox_env_prefix (net, Stage 5a)",
     "prefix": "_as_conda_prefix_ok (net, Stage 5a)",
     "editable": "_as_env_editable_sources (net, Stage 5a)",
@@ -327,6 +326,7 @@ SENTINELS = {
     ("agent_sandbox/init/envs.py", "_first"): "none: no pattern matches",
     ("agent_sandbox/init/writes.py", "_conda_section"): "none: no base item, or an empty one (T82: syntax.conda_section's, moved)",
     ("agent_sandbox/init/envs.py", "_default"): "none: '' for no default environment (T77)",
+    ("agent_sandbox/init/envs.py", "conda_base"): "none: '' for no [conda] base of the file's for the model's roles (T95)",
     ("agent_sandbox/init/envs.py", "given"): "none: no environment, the stage's absence (T76: run.given)",
     ("agent_sandbox/init/noenv.py", "held"): "none: no environment in the file for --no-env to remove (T78: run.unenv)",
     ("agent_sandbox/init/purpose.py", "recorded"): "none: '' for no record",

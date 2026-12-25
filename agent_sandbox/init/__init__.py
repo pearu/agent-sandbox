@@ -267,7 +267,7 @@ class Run:
             self.env = None
             self.render = Renderer(name, self.home, None, None, "", [], self.dirs)
             return
-        icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, g, self.doc)
+        icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, g, self.doc, self.dftext)
         c = envs.conda(self.engine, self.proj, g, icb_base)
         recorded = envs.record_base(self.tpl.text, name_of(self.model, self.here), self.invoked, g, c, call, self.doc)
         self.env = e = envs.resolve(self, g, c, recorded)

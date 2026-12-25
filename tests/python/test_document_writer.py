@@ -225,16 +225,6 @@ def test_the_approvals_removal_of_owner_lines_reads_them_indented(corpus, tmp_pa
         assert rest == plain, n
 
 
-def test_the_conda_base_lister_reads_base_lines_indented(tmp_path):
-    # _as_init_conda_base's own awk, on its refusal path: two bases for one name
-    doc = Document.new().adding(Section.new("conda:x-*", ["prefix = /e", "base = host"], "m"),
-                                Section.new("conda:y-*", ["prefix = /e", "base = sandbox"], "m"))
-    (tmp_path / "f").write_text(doc.text())
-    st, _, err = _bash('_as_conda_mode() { _conda_mode="$1"; }; _as_init_conda_base "$1" m e x-1 y-1', str(tmp_path / "f"))
-    assert st == 2
-    assert "line 4, in [conda:x-*]: base = host" in err and "line 9, in [conda:y-*]: base = sandbox" in err
-
-
 def test_apply_adds_to_the_layout_and_the_next_write_lays_its_lines_out(tmp_path):
     # --apply (_as_apply) on a file the writer wrote: its line goes after the section's
     # last item, unindented, before the comments that end it; a new section after an

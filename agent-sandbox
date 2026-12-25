@@ -1195,13 +1195,6 @@ _as_query() {
       pfx="$(_as_sandbox_env_prefix "${2:-}" "${3:-}")"
       printf '%s\0' "$_conda_mode" "$_conda_mode_src" "$_conda_hbase" "$root" "$mm" "$pfx"
       ;;
-    conda-base)
-      # SHARED FILE MODEL ENV ROLE... -- _as_init_conda_base: the base FILE gives the ROLEs
-      local _init_shared="${1:-0}" _icb_base=""
-      shift
-      _as_init_conda_base "$@" || return
-      printf '%s\0' "$_icb_base"
-      ;;
     conda-names)
       # PROJECT NAME... -- _as_conda_base, then _as_sandbox_env_prefix NAME PROJECT each
       local nm
@@ -10462,68 +10455,6 @@ _as_models_list() {
   for d in "$(_as_models_dir)"/*/agent-sandbox; do
     [[ -f "$d" ]] && basename -- "$(dirname -- "$d")"
   done | paste -sd' '
-}
-
-# transitional: 5a -- asked by the Python --init (_as_query conda-base), as net's parse
-# _as_init_conda_base FILE MODEL ENV ROLE... -- the [conda] base a bare --env ENV (or
-# --shared-env ENV) of an --init of MODEL resolves under (#432): each ROLE's, as its launch
-# takes it -- FILE's [conda] base, the role's own section's over the file's
-# (_as_dotfile_apply_role), wherever in FILE the line is -- for _as_conda_mode, which puts
-# AGENT_SANDBOX_CONDA_BASE first. Sets _icb_base, empty for none. When the ROLEs' bases
-# differ (a role-scoped [conda:GLOB] base), one name cannot name one environment under
-# both: said, naming the lines, and 2 -- nothing is written. FILE is read once.
-_as_init_conda_base() {
-  local file="$1" model="$2" env="$3"
-  shift 3
-  _icb_base=""
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_env_set_by=() _df_env_refuse=() _df_channel_lines=() _df_preset_lines=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_profile_pairs=() _df_profile_vals=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_hosts_seen="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$file" 2>/dev/null
-  _icb_base="$_df_conda_base"
-  (($#)) || return 0
-  local fbase="$_df_conda_base" r m l
-  local _conda_mode="" _conda_mode_src="" _conda_hbase=""
-  local -a ms=()
-  local -A mode_of=() raw_of=() roles_of=()
-  for r; do
-    _df_conda_base="$fbase"
-    _as_dotfile_apply_role "$r" 2>/dev/null
-    if [[ -z "${mode_of[x$_df_conda_base]:-}" ]]; then
-      _as_conda_mode "$_df_conda_base" 2>/dev/null
-      mode_of[x$_df_conda_base]="$_conda_mode"
-    fi
-    m="${mode_of[x$_df_conda_base]}"
-    [[ -n "${raw_of[$m]+x}" ]] || raw_of[$m]="$_df_conda_base" ms+=("$m")
-    roles_of[$m]+=" $r"
-  done
-  _icb_base="${raw_of[${ms[0]}]}"
-  ((${#ms[@]} > 1)) || return 0
-  local flag=--env
-  ((${_init_shared:-0})) && flag=--shared-env
-  _as_msg "--init: $flag $env: .agent-sandbox gives the roles of model '$(basename -- "$model")' two conda bases -- ${ms[0]} for${roles_of[${ms[0]}]}, ${ms[1]} for${roles_of[${ms[1]}]} -- and one name cannot name one environment under both; nothing was written -- give the environment by its path, $flag PATH, or make the base lines agree. The [conda] base lines:"
-  # the lines: each [conda] or [conda:GLOB] base line, read as _as_dotfile_parse reads it,
-  # whose section applies to one of the ROLEs
-  while IFS=$'\t' read -r l m r; do
-    for m in "$@"; do
-      # shellcheck disable=SC2053 # the glob is the pattern
-      [[ "$m" == $l ]] || continue
-      printf '    %s\n' "$r" >&2
-      break
-    done
-  done < <(awk '
-    { x = $0; sub(/\r$/, "", x); sub(/#.*/, "", x); gsub(/^[ \t]+|[ \t]+$/, "", x) }
-    x == "" { next }
-    x ~ /^\[.*\]$/ { s = x; gsub(/[ \t]/, "", s); s = substr(s, 2, length(s) - 2); next }
-    (s == "conda" || s ~ /^conda:/) && x ~ /^base[ \t]*=/ {
-      g = (s == "conda") ? "*" : substr(s, 7)
-      print g "\t-\tline " NR ", in [" s "]: " x
-    }' "$file")
-  return 2
 }
 
 # _as_init_py MODEL ENV [ROLE=N...] -- --init, handed over to the package (#504 Stage 3a,

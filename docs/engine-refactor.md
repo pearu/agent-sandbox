@@ -182,8 +182,7 @@ Python asks the engine:** `ENGINE __query INVOKED NAME ARG...` (core.Engine), an
 arms is a call of the function that owns the rule and nothing more, its answer fields on
 stdout ended by NULs, the function's own messages on stderr, stdin the caller's (the review
 asks on the user's terminal); each is marked with the stage that removes it: `conda`,
-`conda-base` (`_as_init_conda_base`, kept in bash behind it), `conda-names`, `prefix` and
-`editable` 5a; `apply`, `review` and `trusted` 4; `keeper-live` stays. The shipped
+`conda-names`, `prefix` and `editable` 5a; `apply`, `review` and `trusted` 4; `keeper-live` stays. The shipped
 models' list the Python makes itself, as `_as_models_list` does. The Python reads the keepers' records itself (`keeper/binds`, `keeper/policy`,
 `project`, as `_as_keeper_binds` and `_as_keeper_policy` write them) and asks only whether
 a keeper runs. Messages and files are byte for byte the engine's, with one difference,
