@@ -210,6 +210,16 @@ bash's reader:** the blanks of a line are the same in every locale, those a laun
 `core/text.py`). bash reads these as text in the C locale, and in a UTF-8 one on a line with a
 byte that is not UTF-8. The writer never adds one.
 
+**What the dot-file says** (`core/policy.py`, Stage 4a): the policy, each line of the
+document given its meaning once. One table holds the grammar: what a section's suffix is, its
+keys, whether a later line replaces an earlier one or adds to it, and what lines mean together
+(a conda environment's name or its prefix, `-` for none, `~`). The policy is total: a line that
+is refused or ignored is in it, with why, so that an approval can be over all the file says.
+`for_role(ROLE)` gives what applies to a role, in the order it applies. Nothing launches from
+it yet; `tests/python/test_policy.py` holds it to the engine's reader, for every variable of the
+parse, every warning and every pick, role by role in three locales, but for the differences it
+lists. `dotfile/bridge.py` has the names of bash's variables, and no rule; it goes at Stage 5a.
+
 **Two things the program keeps true.** The version has one source, `VERSION`: the
 engine's `--version`, the package's `__version__` and the installed copy's read the file
 beside them, and no code holds the release as a literal. `install.sh` installs from one

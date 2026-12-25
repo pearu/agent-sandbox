@@ -24,7 +24,10 @@
 #
 # FUNCTION	FILE	TESTS	USE	KIND	MODULE	STAGE	ROUTE	NOTE
 _as_base_bind	tests/unit/accounts.bats	3	call	binds and pins	connect	5a	drive asb	
+_as_briefing_asking_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
+_as_briefing_context_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_briefing_pins	tests/unit/briefing.bats	1	call	binds and pins	briefing	5a	drive asb	
+_as_briefing_start_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_bwrap_check	tests/unit/installer.bats	1	call	leaf	launch	5a	leaf, until the last stage	asks bwrap its version: execute side
 _as_bwrap_nargs	tests/unit/ro-pins.bats	1	call	binds and pins	launch	5a	drive asb	reads _as_bwrap_table; its one caller is _as_ro_pins
 _as_bwrap_options	tests/unit/init-mounts.bats	3	call,define,text	binds and pins	launch	5a	drive asb	replaced by init-mounts.bats (define, declare -f) to see each option the launch passes: also in mechanism-pins
@@ -33,10 +36,13 @@ _as_ca_check	tests/unit/helpers.bats	3	call	leaf	net	last	leaf, until the last s
 _as_ca_env	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
 _as_channel_store	tests/unit/routing.bats	1	define	leaf	connect	last	leaf, until the last stage	replaced by the test (define): also in mechanism-pins
 _as_connect_bind_path	tests/unit/accounts.bats	1	call	binds and pins	connect	5a	drive asb	
+_as_dotfile_apply_role	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	4	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_dotfile_line	tests/unit/docs.bats	1	source	pure logic	dotfile	4	Python at once	docs.bats reads its source for the keys it knows: also in mechanism-pins
 _as_dotfile_link_note	tests/unit/init-mounts.bats	1	call	leaf	dotfile	last	leaf, until the last stage	also shipped to a remote host by declare -f (_as_remote_*_script): bash while the remote side is
+_as_dotfile_parse	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	4	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_dotfile_parse	tests/unit/dotfile-cut-lines.bats	2	call	pure logic	dotfile	4	Python at once	a NUL dropped, and a large file with no room for a temporary file, read under a bash of its own; sets its caller's _df_* variables
 _as_dotfile_parse	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	sets its caller's _df_* variables: the wrapper needs the bridge (plan section 7.1)
+_as_dotfile_pick	tests/helpers/dotfile-dump.sh	0	call	pure logic	profile	4	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_dotfile_read	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
 _as_dotfile_read	tests/unit/init-paths.bats	2	define,text	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
 _as_dotfile_trusted	tests/integration/dotfile.bats	1	call	pure logic	trust	4	Python at once	called inside a real sandbox (no trust store there) after sourcing a copy of the engine
@@ -63,6 +69,7 @@ _as_maybe_inside	tests/helpers/common.bash	0	call	leaf	core	last	leaf, until the
 _as_msg	tests/helpers/adapters.bash	0	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
 _as_msg	tests/unit/dotfile-review.bats	1	source	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
 _as_msg	tests/unit/profile-contract.bats	1	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
+_as_msg_warning	tests/helpers/dotfile-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_one	tests/unit/traps.bats	5	call	leaf	core	last	leaf, until the last stage	named in traps.bats' probe text as a form the trap lint accepts: a word of the lint, not a call
 _as_path_protected	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
 _as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
@@ -99,6 +106,7 @@ _as_serve_failed	tests/unit/serve.bats	1	call	process machinery	serve	6	stays
 _as_serve_foreign	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
 _as_serve_put	tests/unit/serve.bats	2	call	process machinery	serve	6	stays	
 _as_serve_reset	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
+_as_serve_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	serve	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_serve_text	tests/unit/serve.bats	1	call	pure logic	serve	6	stays	the plan lists it as pure logic, but serve stays bash (its Stage 6 recommendation): it moves only if Stage 6 decides so
 _as_session_base	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
 _as_session_begin	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	

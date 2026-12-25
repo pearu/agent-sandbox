@@ -51,7 +51,8 @@ def awk_fields(line: str) -> list[str]:
 
 
 def fnmatch(name: str, pattern: str) -> bool:
-    """bash's [[ NAME == PATTERN ]] with PATTERN a glob: *, ?, [...]."""
+    """bash's [[ NAME == PATTERN ]] with PATTERN a glob: *, ?, [...]. Not its extended
+    patterns, @(a|b) and the like, which bash matches there and this reads as characters."""
     return re.fullmatch(_glob_re(pattern), name, re.S) is not None
 
 
