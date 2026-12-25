@@ -63,6 +63,10 @@ def _dotfile(argv: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["dotfile"]:  # at every launch, and over in 20 ms: no garbage to look for
+        import gc
+
+        gc.disable()
     # the streams first, for every verb: a closed or read-only fd 0-2 on /dev/null, the
     # text streams utf-8 with surrogateescape (core.streams)
     import importlib
