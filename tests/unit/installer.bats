@@ -1816,6 +1816,7 @@ two_agents() {
   mkdir -p "$SRC/profiles/other" "$T/bin"
   cp "$REPO_ROOT/install.sh" "$REPO_ROOT/agent-sandbox" "$REPO_ROOT/VERSION" "$SRC/"
   cp -r "$REPO_ROOT/profiles/claude" "$REPO_ROOT/profiles/sshd" "$SRC/profiles/"
+  cp -r "$REPO_ROOT/agent_sandbox" "$SRC/"
   printf ':\n' >"$SRC/profiles/other/profile.sh"
   printf '[agent]\ncommand = otherbin\n' >"$SRC/profiles/other/agent-sandbox"
   printf '#!/bin/sh\n' >"$T/bin/otherbin"

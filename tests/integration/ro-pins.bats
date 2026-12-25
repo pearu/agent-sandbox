@@ -69,12 +69,11 @@ teardown() {
   return 0
 }
 
-# ref_engine -- REF: a copy of the engine without the pin step, beside a copy of its
-# components (join.py).
+# ref_engine -- REF: a copy of the engine without the pin step, beside copies of
+# what it reads next to itself.
 ref_engine() {
   local d="$BATS_TEST_TMPDIR/ref"
-  mkdir -p "$d"
-  cp -r "$(dirname "$ENGINE")/components" "$d/"
+  engine_copy "$d"
   sed 's/^  _as_ro_pins _bwrap_opts _pinned_opts _pinned || return 1$/  _pinned_opts=("${_bwrap_opts[@]}") # no pins/' "$ENGINE" >"$d/agent-sandbox"
   chmod +x "$d/agent-sandbox"
   [ "$(grep -c '# no pins$' "$d/agent-sandbox")" -eq 1 ]

@@ -16,7 +16,7 @@ it as one.
 | `agent-sandbox` | The engine (bash). Provider-agnostic: bwrap layout, network modes, CA handling, SSH broker + janitor, conda passthrough, launch. Security-sensitive. |
 | `profiles/<name>/profile.sh`, `profiles/<name>/agent-sandbox` | One provider profile per agent: its script and its own dot-file (#181). `profiles/claude/` is the flagship; `profile.sh` documents the profile contract in its header. |
 | `components/` | The files the installer places on a host: the mitmproxy allowlist addon, the starter allowlist, the systemd unit template, AppArmor profiles. **Source of truth.** |
-| `agent_sandbox/` | The engine's Python package (#504): run by its path with asb's own Python environment (install.sh builds it), standard library only. Stage 1 holds its skeleton: the version and the self-check install.sh's deep check runs. |
+| `agent_sandbox/` | The engine's Python package (#504): run by its path with asb's own Python environment (install.sh builds it), standard library only. It holds `--init` (`init/`), what a `.agent-sandbox` says (`core/policy.py`), which the engine asks through `dotfile/bridge.py`, and the self-check install.sh's deep check runs. |
 | `install.sh.in` | The installer template, with `@@INCLUDE components/...@@` markers. **Source of truth.** |
 | `install.sh` | **Generated** by `scripts/bundle.sh` from the two above. Never edit it by hand; edit the template or a component and rebundle. It is committed so `curl -fsSL .../install.sh | bash` works from one self-contained file. A normal run copies the engine + profiles under `~/.local/share/agent-sandbox/app` and points the launcher there (a true install, source-independent); `--dev` symlinks the launcher at the checkout for development. |
 | `scripts/bundle.sh` | Regenerates `install.sh`. Idempotent. |
@@ -165,7 +165,8 @@ number.
   dev box nothing is found, so such a test passes locally by accident.
 - **A test must fail when the bug it guards is re-introduced.** Check that with
   a mutation: copy `agent-sandbox` into a directory that has a `profiles`
-  symlink to the repo's and a copy (never a link) of its `models` and `components`
+  symlink to the repo's and a copy (never a link) of its `models`, `components` and
+  `agent_sandbox`
   (the `init-*.bats` suites copy the engine's `models` and write in the copy),
   re-introduce the bug there, and run the guarding test
   with `AGENT_SANDBOX_TEST_ENGINE=/path/to/copy` (`AGENT_SANDBOX_TEST_ADDON` for

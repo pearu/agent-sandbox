@@ -91,9 +91,7 @@ same() {
 # reads next to itself.
 ref_engine() {
   local d="$BATS_TEST_TMPDIR/ref"
-  mkdir -p "$d"
-  cp -r "$(dirname "$ENGINE")/profiles" "$(dirname "$ENGINE")/components" "$(dirname "$ENGINE")/models" "$d/"
-  cp "$(dirname "$ENGINE")/VERSION" "$d/" 2>/dev/null || true
+  engine_copy "$d"
   sed 's/^  _as_ro_pins _bwrap_opts _pinned_opts _pinned || return 1$/  _pinned_opts=("${_bwrap_opts[@]}") # no pins/' "$ENGINE" >"$d/agent-sandbox"
   chmod +x "$d/agent-sandbox"
   [ "$(grep -c '# no pins$' "$d/agent-sandbox")" -eq 1 ]

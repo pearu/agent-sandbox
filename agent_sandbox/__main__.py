@@ -56,6 +56,11 @@ def main(argv: list[str]) -> int:
             return verb(argv[1:], environ=os.environ, cwd=os.getcwd())  # the process's, chosen here
         except KeyboardInterrupt:
             _interrupted()
+    # `dotfile HOME PROFILE...`: what the dot-files on stdin say, for the engine
+    # (_as_dotfile_ask); transitional, until Stage 5a
+    if argv[:1] == ["dotfile"]:
+        dotfile: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".dotfile.bridge").main
+        return dotfile(argv[1:])
     if argv != ["self-check"]:
         print("usage: python3 -I agent_sandbox/__main__.py self-check", file=sys.stderr)
         return 2

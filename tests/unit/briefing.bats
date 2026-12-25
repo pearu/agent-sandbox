@@ -1541,9 +1541,7 @@ login_file() {
 @test "the pins are computed once per launch, on its final list, in every network mode, and the briefing names them" {
   # an engine that counts its pin computations (beside copies of what it reads)
   local e="$BATS_TEST_TMPDIR/counting" mode n
-  mkdir -p "$e"
-  cp -r "$(dirname "$ENGINE")/profiles" "$(dirname "$ENGINE")/components" "$(dirname "$ENGINE")/models" "$e/"
-  cp "$(dirname "$ENGINE")/VERSION" "$e/" 2>/dev/null || true
+  engine_copy "$e"
   # (the refusals-only check before a source is read -- _as_ro_pins' 4th argument -- is
   # not a computation of the pins)
   sed 's/^_as_ro_pins() {$/&\n  [ -n "${4:-}" ] || echo pins >>"${PINS_COUNT:?}"/' "$ENGINE" >"$e/agent-sandbox"

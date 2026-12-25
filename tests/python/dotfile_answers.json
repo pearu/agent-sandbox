@@ -1,0 +1,2466 @@
+{
+"generated": {
+"generated-95-00000": "212aa352645162cb",
+"generated-95-00001": "8515a79172b94416",
+"generated-95-00002": "3f4cbe6aa87f27d1",
+"generated-95-00003": "97bc68daeb6c0ede",
+"generated-95-00004": "7d6c1a5c8c67609b",
+"generated-95-00005": "d45f08ab723180e3",
+"generated-95-00006": "ed4d74c49f572d37",
+"generated-95-00007": "47ec762f873f154d",
+"generated-95-00008": "f1a0a332fd9721f0",
+"generated-95-00009": "149850e9c8697b7c",
+"generated-95-00010": "053df7cdc6d349bb",
+"generated-95-00011": "7b2d304755011fba",
+"generated-95-00012": "85f0e3087de09eea",
+"generated-95-00013": "c0314e2d622a46cb",
+"generated-95-00014": "7ffac403b93e467a",
+"generated-95-00015": "6e9c840960daa469",
+"generated-95-00016": "d7fe10173ca3a2c0",
+"generated-95-00017": "bec703d22ae29652",
+"generated-95-00018": "54e15b09ce553d58",
+"generated-95-00019": "9f12a5572d135e7f",
+"generated-95-00020": "0678d013e9dfba17",
+"generated-95-00021": "38ee4776dbd015df",
+"generated-95-00022": "87e77be081c8837e",
+"generated-95-00023": "526094e132b81dc3",
+"generated-95-00024": "f163f66fa3e15f24",
+"generated-95-00025": "39be1dd0d49f4cec",
+"generated-95-00026": "dbadb88320f78eac",
+"generated-95-00027": "25721f1fa59d6f4a",
+"generated-95-00028": "5e326e02f543f8b0",
+"generated-95-00029": "76aa1faa0b1c6f96",
+"generated-95-00030": "c51d259c1d57cb92",
+"generated-95-00031": "81139ae0db0abfd4",
+"generated-95-00032": "eebfebca579de3e5",
+"generated-95-00033": "2e03e134b85b6bf6",
+"generated-95-00034": "c1db5354a828ce44",
+"generated-95-00035": "db677969f017da3d",
+"generated-95-00036": "0dc0528f30fde685",
+"generated-95-00037": "2860399ea84a2bbd",
+"generated-95-00038": "6e9bef90e46f1e01",
+"generated-95-00039": "33c540d6653dcfc9",
+"generated-95-00040": "4d0e50b48582a4b7",
+"generated-95-00041": "ced48af4c9463623",
+"generated-95-00042": "8659e3c03fc9bb16",
+"generated-95-00043": "3b853b4ac0d3fb62",
+"generated-95-00044": "fb89d81fd806de2a",
+"generated-95-00045": "8ab4121bce4879b5",
+"generated-95-00046": "1d11ed4f1dc1f18d",
+"generated-95-00047": "505d6e20dad518c6",
+"generated-95-00048": "0eb9c09cff6e7859",
+"generated-95-00049": "b308756c2074b4bb",
+"generated-95-00050": "02cfe90e0d426410",
+"generated-95-00051": "9417e969ade59092",
+"generated-95-00052": "d5e7c28c9afc594e",
+"generated-95-00053": "64a6bd5dd57d6013",
+"generated-95-00054": "5d16c47495aa2b4d",
+"generated-95-00055": "bfcb1b5c3887fb34",
+"generated-95-00056": "94d267bf5459e805",
+"generated-95-00057": "240419f8e2706017",
+"generated-95-00058": "c8079db7594f4538",
+"generated-95-00059": "f37cd8f2fd0454a8",
+"generated-95-00060": "83d3c9db8f4c0d92",
+"generated-95-00061": "6c30b9ad4f09864e",
+"generated-95-00062": "e1ff336681c62806",
+"generated-95-00063": "e9a2974667c48451",
+"generated-95-00064": "93dea9470705cb7a",
+"generated-95-00065": "1416a3b186f6733c",
+"generated-95-00066": "8422e32c0824775b",
+"generated-95-00067": "c7909b228584a727",
+"generated-95-00068": "3d26d62a344fbd76",
+"generated-95-00069": "91b0ecf4eda4bde8",
+"generated-95-00070": "7cc23ae905d2a08f",
+"generated-95-00071": "b1abb4288eeb9fe5",
+"generated-95-00072": "acb54304e8b776ee",
+"generated-95-00073": "67ae95daf6747a69",
+"generated-95-00074": "3d16442da570d5ce",
+"generated-95-00075": "88e8475ca4e89b72",
+"generated-95-00076": "cdb677596a3beb30",
+"generated-95-00077": "57371eab4953dff4",
+"generated-95-00078": "ab4d0a6aaa3f8b73",
+"generated-95-00079": "563a87fe3964e6c3",
+"generated-95-00080": "d2a3720d8598d2c3",
+"generated-95-00081": "d96c39370181dcfb",
+"generated-95-00082": "125d64ba17d9508e",
+"generated-95-00083": "6db03927495984b7",
+"generated-95-00084": "7a0657be0f4d477e",
+"generated-95-00085": "7668a9a2f6509d05",
+"generated-95-00086": "abcfec67e5b1820f",
+"generated-95-00087": "2c9f816995b56078",
+"generated-95-00088": "b27fc297efe2fdaf",
+"generated-95-00089": "11c71ad31f9bd3b4",
+"generated-95-00090": "c4ebfee2a1a109cd",
+"generated-95-00091": "ea891fe9a023fc74",
+"generated-95-00092": "db38052f5a87f443",
+"generated-95-00093": "79aee0afe370f258",
+"generated-95-00094": "ad2f4ac330c5845f",
+"generated-95-00095": "a5e52a95dc4d2d97",
+"generated-95-00096": "88c692b995f1bece",
+"generated-95-00097": "da8dbaa05f95a62d",
+"generated-95-00098": "5a33f6f2a91f7df5",
+"generated-95-00099": "fd55cdbc4a8a5cd3",
+"generated-95-00100": "ac0a21ed3b42196e",
+"generated-95-00101": "b85bc404d9726820",
+"generated-95-00102": "399f1b4149413f02",
+"generated-95-00103": "73450a0a8a2772e6",
+"generated-95-00104": "28b76ced42e333ec",
+"generated-95-00105": "a05014f8bc676a5f",
+"generated-95-00106": "8add420ec4f1f829",
+"generated-95-00107": "057edb24bf2d6c66",
+"generated-95-00108": "78eccb5d3e824b0e",
+"generated-95-00109": "3eb11a45e51ac303",
+"generated-95-00110": "c7b7b459f71d57df",
+"generated-95-00111": "1487a4e6724361fe",
+"generated-95-00112": "686e5327bce536d9",
+"generated-95-00113": "f2d13dc4a554d1a0",
+"generated-95-00114": "35f2a8c7e0b06af5",
+"generated-95-00115": "2115e076804f12ba",
+"generated-95-00116": "cf99a4be832e2b84",
+"generated-95-00117": "6fac5966eedd1091",
+"generated-95-00118": "d4b0c7511f7c1446",
+"generated-95-00119": "4f9653f8ed049bd1",
+"generated-95-00120": "d87a5127949c17f4",
+"generated-95-00121": "3f47632e7e05417b",
+"generated-95-00122": "2caa6ace7322e6a0",
+"generated-95-00123": "6e75842596f272c1",
+"generated-95-00124": "430d3fb449738daa",
+"generated-95-00125": "c3292b96ca68196c",
+"generated-95-00126": "6718126974e866e2",
+"generated-95-00127": "7003974bcac3ef85",
+"generated-95-00128": "caa4f0639b47b528",
+"generated-95-00129": "0849120c2f27a4d4",
+"generated-95-00130": "938841aef929dc6f",
+"generated-95-00131": "1e0c5763a1bf37db",
+"generated-95-00132": "aea1ce20dd2e4d86",
+"generated-95-00133": "5c931c402f32d0dd",
+"generated-95-00134": "02721510c18540d4",
+"generated-95-00135": "ce4e8ac8458876dd",
+"generated-95-00136": "00764c77efcc704b",
+"generated-95-00137": "c0d9555425cbdf62",
+"generated-95-00138": "0536fea25acbc3f0",
+"generated-95-00139": "372f205b24a391c2",
+"generated-95-00140": "ee79c8733bb115c4",
+"generated-95-00141": "4b0a38d5b753d7b5",
+"generated-95-00142": "9648e9c03654960c",
+"generated-95-00143": "77e8bf7e07893b52",
+"generated-95-00144": "ed1b5e03018a8beb",
+"generated-95-00145": "81cc4daeed1bcdbb",
+"generated-95-00146": "b27514e443a2f951",
+"generated-95-00147": "a551a8a0ead1c345",
+"generated-95-00148": "0f9d21e4cc9ef750",
+"generated-95-00149": "0cea4a7b490b57e6",
+"generated-95-00150": "484451296131555d",
+"generated-95-00151": "edf5c045a0205f6b",
+"generated-95-00152": "d0b17c10754092b0",
+"generated-95-00153": "a24b60a3285f7c42",
+"generated-95-00154": "22c74ad115260b4a",
+"generated-95-00155": "4544e79742063b44",
+"generated-95-00156": "485397451be16c46",
+"generated-95-00157": "b4e31a3dc22955f2",
+"generated-95-00158": "72e94dd040817699",
+"generated-95-00159": "1fa79a865311ff45",
+"generated-95-00160": "73dc52ee55731c00",
+"generated-95-00161": "75cb11b843b2ea09",
+"generated-95-00162": "45339bcd621676d6",
+"generated-95-00163": "92810d9d7bcedbfc",
+"generated-95-00164": "a44d6dd0e7bdeb39",
+"generated-95-00165": "d16243452d3c5d89",
+"generated-95-00166": "17411933a8d195d2",
+"generated-95-00167": "978243b7a818fe83",
+"generated-95-00168": "8a3590d8c8ed59fa",
+"generated-95-00169": "b86b195666a7570d",
+"generated-95-00170": "d33a7e71cb559836",
+"generated-95-00171": "94c09c6f6d71605f",
+"generated-95-00172": "fe1c49bf0c755472",
+"generated-95-00173": "16e344546da838eb",
+"generated-95-00174": "24bfd6ef4323c03c",
+"generated-95-00175": "f1e1e127578cec06",
+"generated-95-00176": "9e34b688e33d4273",
+"generated-95-00177": "c0e9cbf0a48fd27a",
+"generated-95-00178": "e25003932995c255",
+"generated-95-00179": "7d505177dc6f6f01",
+"generated-95-00180": "f10c3d71edd97f72",
+"generated-95-00181": "87767e06eef19653",
+"generated-95-00182": "3e7cef95e0a5f896",
+"generated-95-00183": "faac225661c5cef9",
+"generated-95-00184": "6b67a8f63215a67c",
+"generated-95-00185": "84c4761f86c17069",
+"generated-95-00186": "29e0caf84f61ec2a",
+"generated-95-00187": "0cd5895eb4d94675",
+"generated-95-00188": "0874681970b338d4",
+"generated-95-00189": "2e788e389fd34b43",
+"generated-95-00190": "66808be39532e8d9",
+"generated-95-00191": "b1e42b7a1b066e5b",
+"generated-95-00192": "1bbbdc8fe0800b61",
+"generated-95-00193": "cd2c973895c6f251",
+"generated-95-00194": "4970637affef5b77",
+"generated-95-00195": "fc0cc6a992e296a0",
+"generated-95-00196": "c1336105104df747",
+"generated-95-00197": "63eaa95db7a3abb9",
+"generated-95-00198": "a0d60d44742a9e2c",
+"generated-95-00199": "cee026801dd366ad",
+"generated-95-00200": "10d400473d27bc76",
+"generated-95-00201": "ed5068abbccc403c",
+"generated-95-00202": "a3ff9c5c41ecf6af",
+"generated-95-00203": "17d6b68f6a43f0ac",
+"generated-95-00204": "a5752229d0b7e4ae",
+"generated-95-00205": "03235e223c464cd1",
+"generated-95-00206": "70cb6b0a9c3a746b",
+"generated-95-00207": "a8b6661cb544516a",
+"generated-95-00208": "5504c94b9c70d9c7",
+"generated-95-00209": "6cef22e5aa5d77d0",
+"generated-95-00210": "8d3333e2a07d9f76",
+"generated-95-00211": "b19d3181148e4042",
+"generated-95-00212": "74ea7b485499042b",
+"generated-95-00213": "a4db0a078cbe034b",
+"generated-95-00214": "0a3f5a1a64f58a52",
+"generated-95-00215": "6925711f985be00b",
+"generated-95-00216": "7e9ea5301dade929",
+"generated-95-00217": "bdd29efb3237976b",
+"generated-95-00218": "e771a0a8428f88da",
+"generated-95-00219": "ab6a9eef05bcb601",
+"generated-95-00220": "a40f880624adee70",
+"generated-95-00221": "ada4a5862038964e",
+"generated-95-00222": "8ecebc61089548cd",
+"generated-95-00223": "656256936d2ff3d7",
+"generated-95-00224": "96303189ebdd4a35",
+"generated-95-00225": "53732c7202bad010",
+"generated-95-00226": "78107b6a3f898c16",
+"generated-95-00227": "94942716cabe71bf",
+"generated-95-00228": "6cb8a2cc5fd15e6a",
+"generated-95-00229": "eb014bf023a31428",
+"generated-95-00230": "11e75b6fbe5a0525",
+"generated-95-00231": "e58f90a0cbb99a25",
+"generated-95-00232": "d7c8f73efb994b0a",
+"generated-95-00233": "d7effb2dccfb28f3",
+"generated-95-00234": "b3c96ff85ba7cc6f",
+"generated-95-00235": "f3c7f50fe87ff264",
+"generated-95-00236": "4d213dc95de6069d",
+"generated-95-00237": "6676137be3f6ee49",
+"generated-95-00238": "1cfe5f46c1f5fcab",
+"generated-95-00239": "9d569601c86e04fb",
+"generated-95-00240": "aa5356b4cb8fae8d",
+"generated-95-00241": "4fae7b0a2229b000",
+"generated-95-00242": "cec93150b527499c",
+"generated-95-00243": "7a00e35b0228539d",
+"generated-95-00244": "a6622dd36011cfad",
+"generated-95-00245": "c7617ed7b5928fed",
+"generated-95-00246": "397faaa2a7ec1706",
+"generated-95-00247": "bbbaad47cf35bb46",
+"generated-95-00248": "dfb9ba066961fbb6",
+"generated-95-00249": "87685047c59019b3",
+"generated-95-00250": "04f86ec43ed82baf",
+"generated-95-00251": "241b7da00fc131ef",
+"generated-95-00252": "39330384ad6fe77f",
+"generated-95-00253": "6ac6d36dce8c70b3",
+"generated-95-00254": "da30ad987909bedc",
+"generated-95-00255": "bf31886f34ab8083",
+"generated-95-00256": "20f433980ae3ce49",
+"generated-95-00257": "d2c2f62c93dedc66",
+"generated-95-00258": "faf86a22b2905fac",
+"generated-95-00259": "241f019e13b10c0d",
+"generated-95-00260": "e4883f43221cfa80",
+"generated-95-00261": "c82d4999ca6e431d",
+"generated-95-00262": "6f947349d33dd433",
+"generated-95-00263": "ceebe95f1bcd8279",
+"generated-95-00264": "418d52fc48ac551e",
+"generated-95-00265": "23a1005ceb4ea9a4",
+"generated-95-00266": "2027b2f20c2f5c20",
+"generated-95-00267": "369fa0ee3b5544c4",
+"generated-95-00268": "78b7e4709a60c7ec",
+"generated-95-00269": "9deaa65980782512",
+"generated-95-00270": "96a83699d389747c",
+"generated-95-00271": "5da0df4da86caffd",
+"generated-95-00272": "42b1bc5d33679c7c",
+"generated-95-00273": "2513c86877d06cb0",
+"generated-95-00274": "0c73473019cd53bc",
+"generated-95-00275": "e6077cd2de14abc5",
+"generated-95-00276": "e50cd2c49a3e53ec",
+"generated-95-00277": "4af1a21bfd9a0678",
+"generated-95-00278": "6d68efc3cf7a1f2a",
+"generated-95-00279": "433b02d80e34712f",
+"generated-95-00280": "3565c8f442af5cc6",
+"generated-95-00281": "20cb2d92b061be73",
+"generated-95-00282": "19456b7c2c20220d",
+"generated-95-00283": "a8a09c6b2e621138",
+"generated-95-00284": "a42f7b112c2118ff",
+"generated-95-00285": "b07de5e387ffd838",
+"generated-95-00286": "0e0fd5180c0a2e7a",
+"generated-95-00287": "73fb547e6327b3ca",
+"generated-95-00288": "91089d26b752c721",
+"generated-95-00289": "e6347605b5a6c772",
+"generated-95-00290": "df9b88f0e38e2c7c",
+"generated-95-00291": "c3e3cc6eceadae5c",
+"generated-95-00292": "e8de5cd8cf6a3626",
+"generated-95-00293": "57b7a0d0fdd4fae7",
+"generated-95-00294": "a0ef0e01b340ddf9",
+"generated-95-00295": "380fc1d49dd4e8c9",
+"generated-95-00296": "f34d1b2d95ecbb35",
+"generated-95-00297": "654186b6973aefd5",
+"generated-95-00298": "88099f7c765eff7f",
+"generated-95-00299": "6ca071639b095a75",
+"generated-95-00300": "61e69f1c33d6d705",
+"generated-95-00301": "3eaf42926ae0408b",
+"generated-95-00302": "10682530ed4e9395",
+"generated-95-00303": "682572e87fcf20dc",
+"generated-95-00304": "2046759483e11d60",
+"generated-95-00305": "c2902364a88e1840",
+"generated-95-00306": "9d6b0b1040795cf7",
+"generated-95-00307": "bc95a5098c6e10c0",
+"generated-95-00308": "dad6a8db37a8b676",
+"generated-95-00309": "6bd2a84563e66a65",
+"generated-95-00310": "e9aac33e7a5c4238",
+"generated-95-00311": "b88d0d4f2e69871b",
+"generated-95-00312": "7b90bec85be52a14",
+"generated-95-00313": "771aec7f19c13626",
+"generated-95-00314": "f0c3e359b29362a0",
+"generated-95-00315": "307a27204f06b754",
+"generated-95-00316": "4e72cf66d0ef4da3",
+"generated-95-00317": "d8d3ec31122ba2ab",
+"generated-95-00318": "f7653aa9f165dd5a",
+"generated-95-00319": "b98b994354af4b39",
+"generated-95-00320": "61141ac234d54195",
+"generated-95-00321": "088c705bcf526ff5",
+"generated-95-00322": "d461d25de94d3568",
+"generated-95-00323": "52c5145cd8d0aa20",
+"generated-95-00324": "5cae405d3ba131b3",
+"generated-95-00325": "6fecace93c67f3e1",
+"generated-95-00326": "29d6c84713377b1a",
+"generated-95-00327": "185a930026587623",
+"generated-95-00328": "1d2972fff71634a0",
+"generated-95-00329": "ada075a6dedb7e24",
+"generated-95-00330": "116dec8aba213694",
+"generated-95-00331": "c6f52cf7ac169400",
+"generated-95-00332": "41de64d6742559cb",
+"generated-95-00333": "878bc1f2a1fdb26c",
+"generated-95-00334": "da167bd0ac903c4e",
+"generated-95-00335": "3e57e36ceccdcea9",
+"generated-95-00336": "03b95735b81b9385",
+"generated-95-00337": "c64eda8d14cd1181",
+"generated-95-00338": "76df87d8b642ce60",
+"generated-95-00339": "5ba986ba0163f098",
+"generated-95-00340": "7470c741f7e7bc1d",
+"generated-95-00341": "50974b7664eaa29b",
+"generated-95-00342": "71bbba8f42bc7f2d",
+"generated-95-00343": "fb3fb2dc99e3fe02",
+"generated-95-00344": "dc36ce3c40c2beb9",
+"generated-95-00345": "3fb3fa13018efd4c",
+"generated-95-00346": "bec9a93f51cef4eb",
+"generated-95-00347": "78c6e799086a56d0",
+"generated-95-00348": "06e9950b7d91b0e4",
+"generated-95-00349": "f210c021c8ab3cdd",
+"generated-95-00350": "7deacb34f378b940",
+"generated-95-00351": "59e9dc61120cf714",
+"generated-95-00352": "1813ce0c70d3f0cb",
+"generated-95-00353": "72c5a1eb0c46468a",
+"generated-95-00354": "9f1eac9805efa294",
+"generated-95-00355": "46f88d329c36f417",
+"generated-95-00356": "e62653a826cdb5fc",
+"generated-95-00357": "1f8087776eebfabe",
+"generated-95-00358": "e33ace8e3a65c589",
+"generated-95-00359": "9ade238b2f56593f",
+"generated-95-00360": "6fd0618ead0780b4",
+"generated-95-00361": "085517ff874156a6",
+"generated-95-00362": "a857a3577ac81506",
+"generated-95-00363": "b8d659e6748e01b5",
+"generated-95-00364": "6362a8b578be282e",
+"generated-95-00365": "4557081175b6ab7c",
+"generated-95-00366": "16fd4846166843a4",
+"generated-95-00367": "16b46428a7a04ab6",
+"generated-95-00368": "96072d4cf3ef7568",
+"generated-95-00369": "145d5cf73c2ce02c",
+"generated-95-00370": "2264f570ab2ef5ff",
+"generated-95-00371": "d7319a089958ef15",
+"generated-95-00372": "3b6769a14c409871",
+"generated-95-00373": "d8895b7ddcfc4b4f",
+"generated-95-00374": "39a284bcb15ed236",
+"generated-95-00375": "0b7469563d6936e6",
+"generated-95-00376": "741a87c3fc057e35",
+"generated-95-00377": "811a0261e15c2452",
+"generated-95-00378": "3527d288f570305f",
+"generated-95-00379": "40e8939ed9f05230",
+"generated-95-00380": "c6b121e4ab65d620",
+"generated-95-00381": "3b85e66d1b4adbb7",
+"generated-95-00382": "455609859fb30e74",
+"generated-95-00383": "eb96356a22bff28f",
+"generated-95-00384": "b634e130325c9e5c",
+"generated-95-00385": "fc55d3a314087070",
+"generated-95-00386": "984f2633f0b8b931",
+"generated-95-00387": "50d7334a7855bcdd",
+"generated-95-00388": "86a59d3450242b11",
+"generated-95-00389": "376977e88d68d7cb",
+"generated-95-00390": "25eb6b73f6fb1a34",
+"generated-95-00391": "280e1ec8bbb22699",
+"generated-95-00392": "0dc7492f02324ee4",
+"generated-95-00393": "25b1089686a765f6",
+"generated-95-00394": "490c899b0625aa90",
+"generated-95-00395": "bc6d39d9d96ec303",
+"generated-95-00396": "b6594c7d38f85b2b",
+"generated-95-00397": "5af32466e65ec216",
+"generated-95-00398": "78cfcc4cfd81f216",
+"generated-95-00399": "e0b7790a41880637"
+},
+"hand": {
+"a bad header of each kind": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: ignoring unknown section []",
+".agent-sandbox: ignoring 'x' before any [section]",
+".agent-sandbox: [:] -- [] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [:x] -- [] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: ignoring unknown section [foo]",
+".agent-sandbox: [foo:p] -- [foo] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [claude:p] -- [claude] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [share-memory:p] -- [share-memory] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [proxy-ca] is not allowed here; it is a command-line/environment knob only",
+".agent-sandbox: [proxy-ca:p] -- [proxy-ca] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [remote] needs a name, [remote:<name>]; ignoring the section",
+".agent-sandbox: [channel] needs a name, [channel:<name>]; ignoring the section",
+".agent-sandbox: [preset] needs a name, [preset:<name>]; ignoring the section",
+".agent-sandbox: [remote:a/b] -- a remote's name is letters, digits, '-', '_' and '.' (it takes no role suffix); ignoring the section",
+".agent-sandbox: [remote:*] -- a remote's name is letters, digits, '-', '_' and '.' (it takes no role suffix); ignoring the section",
+".agent-sandbox: [channel:A] -- a channel name is a lowercase word; ignoring the section",
+".agent-sandbox: [channel:*] -- a channel name is a lowercase word; ignoring the section",
+".agent-sandbox: [preset:x] -- a preset section is one of isolated, inherit, shared; ignoring the section",
+".agent-sandbox: [preset:] -- a preset section is one of isolated, inherit, shared; ignoring the section"
+]
+},
+"review": "own"
+},
+"a line with no = in each section of keys": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_forward": [
+"x"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [sandbox] expects 'key = value', ignoring: x",
+".agent-sandbox: [conda] expects 'key = value', ignoring: x",
+".agent-sandbox: [net] expects 'key = value', ignoring: x",
+".agent-sandbox: [gpu] expects 'key = value', ignoring: x",
+".agent-sandbox: [briefing] expects 'key = value', ignoring: x",
+".agent-sandbox: [serve] expects 'key = value', ignoring: x",
+".agent-sandbox: [agent] expects 'key = value', ignoring: x",
+".agent-sandbox: [seccomp] expects 'key = value', ignoring: x",
+".agent-sandbox: [overlay] expects 'key = value', ignoring: x"
+]
+},
+"review": "own"
+},
+"a list's line in each list": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_allow": [
+"x = y",
+"~/z"
+],
+"_df_channel_lines": [
+"isolated\tx = y",
+"isolated\t~/z"
+],
+"_df_connect": [
+"*\tx = y"
+],
+"_df_deny": [
+"x = y",
+"~/z"
+],
+"_df_perm": [
+"*\tx = y",
+"*\t~/z"
+],
+"_df_preset_lines": [
+"isolated\tx = y",
+"isolated\t~/z"
+],
+"_df_remote": [
+"isolated\t",
+"isolated\tx = y",
+"isolated\t~/z"
+],
+"_df_share": [
+"x = y",
+"/home/u/z"
+],
+"_df_share_set": [
+"1"
+],
+"_df_ssh": [
+"*\tx = y",
+"*\t~/z"
+],
+"said": [
+".agent-sandbox: [connect] expects 'channel = mode [source] [scope]', ignoring: ~/z"
+]
+},
+"review": "own"
+},
+"a remote's header, twice": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_remote": [
+"h\t",
+"h\thost = a",
+"h\t",
+"g\t",
+"g\treach = b"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"a role's faults are said for that role": {
+"=": "=implementer-1",
+"=impl-1": {
+"_df_role_globs": [
+"impl-*"
+],
+"_df_role_lines": [
+"p\tnet\tx",
+"impl-*\tenv\t-1",
+"impl-*\tenv\t1=2"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [net] expects 'key = value', ignoring: y",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring",
+".agent-sandbox: ignoring unknown [briefing] key 'z'",
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring",
+".agent-sandbox: [env] '-1' does not name a variable; ignoring",
+".agent-sandbox: [env] '1' is not a variable name; ignoring: 1=2"
+]
+},
+"=implementer-1": {
+"_df_role_lines": [
+"p\tnet\tx",
+"impl-*\tenv\t-1",
+"impl-*\tenv\t1=2"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [net] expects 'key = value', ignoring: y",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring",
+".agent-sandbox: ignoring unknown [briefing] key 'z'",
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring"
+]
+},
+"=nobody": "=implementer-1",
+"=p": {
+"_df_briefing_globs": [
+"p"
+],
+"_df_role_globs": [
+"p",
+"p",
+"p"
+],
+"_df_role_lines": [
+"p\tnet\tx",
+"impl-*\tenv\t-1",
+"impl-*\tenv\t1=2"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [net] expects 'key = value', ignoring: y",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring",
+".agent-sandbox: ignoring unknown [briefing] key 'z'",
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring",
+".agent-sandbox: [net] expects 'key = value', ignoring: x"
+]
+},
+"own": {
+"_df_briefing_globs": [
+"p"
+],
+"_df_role_globs": [
+"p",
+"impl-*",
+"p",
+"p"
+],
+"_df_role_lines": [
+"p\tnet\tx",
+"impl-*\tenv\t-1",
+"impl-*\tenv\t1=2"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [net] expects 'key = value', ignoring: y",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring",
+".agent-sandbox: ignoring unknown [briefing] key 'z'",
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring",
+".agent-sandbox: [net] expects 'key = value', ignoring: x",
+".agent-sandbox: [env] '-1' does not name a variable; ignoring",
+".agent-sandbox: [env] '1' is not a variable name; ignoring: 1=2"
+]
+},
+"review": "own"
+},
+"a role's line above the file's": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_agent": [
+"*\tcommand\t2",
+"*\taccount\t2",
+"*\taccounts\t2",
+"*\teffort\t2",
+"*\tauto-compact\t2",
+"*\tcontext-plan\t2",
+"*\tcontext-rescue\t2"
+],
+"_df_briefing_asking": [
+"*\t2"
+],
+"_df_briefing_context": [
+"*\t2"
+],
+"_df_briefing_files": [
+"*\t2"
+],
+"_df_briefing_mode": [
+"2"
+],
+"_df_briefing_start": [
+"*\t2"
+],
+"_df_conda_base": [
+"2"
+],
+"_df_conda_pkgs": [
+"2"
+],
+"_df_conda_prefix": [
+"2"
+],
+"_df_conda_write": [
+"2"
+],
+"_df_env_set": [
+"forward=2",
+"set=2",
+"refuse=2"
+],
+"_df_env_set_by": [
+"*\tforward=2",
+"*\tset=2",
+"*\trefuse=2"
+],
+"_df_gpu_devices": [
+"*\t"
+],
+"_df_gpu_mode": [
+"2"
+],
+"_df_hosts_seen": [
+" 2"
+],
+"_df_net_agent_port": [
+"2"
+],
+"_df_net_git": [
+"2"
+],
+"_df_net_host_port": [
+"2"
+],
+"_df_net_hosts": [
+"2"
+],
+"_df_net_mode": [
+"2"
+],
+"_df_net_retrieve_only": [
+"2"
+],
+"_df_preset_by": [
+"*\t2"
+],
+"_df_role": [
+"2"
+],
+"_df_role_lines": [
+"p\tenv\tforward = 1",
+"p\tenv\tset = 1",
+"p\tenv\trefuse = 1",
+"p\tconda\tname = 1",
+"p\tconda\tprefix = 1",
+"p\tconda\twrite = 1",
+"p\tconda\tpkgs = 1",
+"p\tconda\tbase = 1",
+"p\tnet\tmode = 1",
+"p\tnet\tretrieve-only = 1",
+"p\tnet\thosts = 1",
+"p\tnet\tgit = 1",
+"p\tnet\thost-port = 1",
+"p\tnet\tagent-port = 1",
+"p\tgpu\tmode = 1",
+"p\tgpu\tdevices = 1"
+],
+"_df_serve": [
+"*\twatch\t2",
+"*\tprompt\t2"
+],
+"_df_share_set": [
+"0"
+],
+"one:agent.account": [
+"2"
+],
+"one:agent.accounts": [
+"2"
+],
+"one:agent.auto-compact": [
+"2"
+],
+"one:agent.command": [
+"2"
+],
+"one:agent.context-plan": [
+"2"
+],
+"one:agent.context-rescue": [
+"2"
+],
+"one:agent.effort": [
+"2"
+],
+"one:briefing.asking": [
+"2"
+],
+"one:briefing.context": [
+"2"
+],
+"one:briefing.file": [
+"2"
+],
+"one:briefing.start": [
+"2"
+],
+"one:sandbox.preset": [
+"2"
+],
+"one:serve.prompt": [
+"2"
+],
+"one:serve.watch": [
+"2"
+],
+"said": [
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring",
+".agent-sandbox: [gpu] devices '2': not a node under /dev/; ignoring it",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": {
+"_df_agent": [
+"p\tcommand\t1",
+"*\tcommand\t2",
+"p\taccount\t1",
+"*\taccount\t2",
+"p\taccounts\t1",
+"*\taccounts\t2",
+"p\teffort\t1",
+"*\teffort\t2",
+"p\tauto-compact\t1",
+"*\tauto-compact\t2",
+"p\tcontext-plan\t1",
+"*\tcontext-plan\t2",
+"p\tcontext-rescue\t1",
+"*\tcontext-rescue\t2"
+],
+"_df_briefing_asking": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_context": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_files": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_globs": [
+"p",
+"p",
+"p",
+"p",
+"p"
+],
+"_df_briefing_mode": [
+"2"
+],
+"_df_briefing_start": [
+"p\t1",
+"*\t2"
+],
+"_df_conda_base": [
+"1"
+],
+"_df_conda_pkgs": [
+"1"
+],
+"_df_conda_prefix": [
+"1"
+],
+"_df_conda_write": [
+"1"
+],
+"_df_env_set": [
+"forward=2",
+"set=2",
+"refuse=2",
+"forward=1",
+"set=1",
+"refuse=1"
+],
+"_df_env_set_by": [
+"*\tforward=2",
+"*\tset=2",
+"*\trefuse=2",
+"p\tforward=1",
+"p\tset=1",
+"p\trefuse=1"
+],
+"_df_gpu_devices": [
+"*\t",
+"p\t"
+],
+"_df_gpu_mode": [
+"1"
+],
+"_df_hosts_seen": [
+" 2 1"
+],
+"_df_net_agent_port": [
+"2",
+"1"
+],
+"_df_net_git": [
+"1"
+],
+"_df_net_host_port": [
+"2",
+"1"
+],
+"_df_net_hosts": [
+"1"
+],
+"_df_net_mode": [
+"1"
+],
+"_df_net_retrieve_only": [
+"1"
+],
+"_df_preset_by": [
+"p\t1",
+"*\t2"
+],
+"_df_role": [
+"2"
+],
+"_df_role_globs": [
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p"
+],
+"_df_role_lines": [
+"p\tenv\tforward = 1",
+"p\tenv\tset = 1",
+"p\tenv\trefuse = 1",
+"p\tconda\tname = 1",
+"p\tconda\tprefix = 1",
+"p\tconda\twrite = 1",
+"p\tconda\tpkgs = 1",
+"p\tconda\tbase = 1",
+"p\tnet\tmode = 1",
+"p\tnet\tretrieve-only = 1",
+"p\tnet\thosts = 1",
+"p\tnet\tgit = 1",
+"p\tnet\thost-port = 1",
+"p\tnet\tagent-port = 1",
+"p\tgpu\tmode = 1",
+"p\tgpu\tdevices = 1"
+],
+"_df_serve": [
+"p\twatch\t1",
+"*\twatch\t2",
+"p\tprompt\t1",
+"*\tprompt\t2"
+],
+"_df_share_set": [
+"0"
+],
+"one:agent.account": [
+"1"
+],
+"one:agent.accounts": [
+"1"
+],
+"one:agent.auto-compact": [
+"1"
+],
+"one:agent.command": [
+"1"
+],
+"one:agent.context-plan": [
+"1"
+],
+"one:agent.context-rescue": [
+"1"
+],
+"one:agent.effort": [
+"1"
+],
+"one:briefing.asking": [
+"2"
+],
+"one:briefing.context": [
+"2"
+],
+"one:briefing.file": [
+"2"
+],
+"one:briefing.start": [
+"2"
+],
+"one:sandbox.preset": [
+"2"
+],
+"one:serve.prompt": [
+"2"
+],
+"one:serve.watch": [
+"2"
+],
+"said": [
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring",
+".agent-sandbox: [gpu] devices '2': not a node under /dev/; ignoring it",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring",
+".agent-sandbox: [gpu:p] devices '1': not a node under /dev/; ignoring it"
+]
+},
+"own": {
+"_df_briefing_asking": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_context": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_files": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_globs": [
+"p",
+"p",
+"p",
+"p",
+"p"
+],
+"_df_briefing_mode": [
+"2"
+],
+"_df_briefing_start": [
+"p\t1",
+"*\t2"
+],
+"_df_conda_base": [
+"1"
+],
+"_df_conda_pkgs": [
+"1"
+],
+"_df_conda_prefix": [
+"1"
+],
+"_df_conda_write": [
+"1"
+],
+"_df_env_set": [
+"forward=2",
+"set=2",
+"refuse=2",
+"forward=1",
+"set=1",
+"refuse=1"
+],
+"_df_env_set_by": [
+"*\tforward=2",
+"*\tset=2",
+"*\trefuse=2",
+"p\tforward=1",
+"p\tset=1",
+"p\trefuse=1"
+],
+"_df_gpu_devices": [
+"*\t",
+"p\t"
+],
+"_df_gpu_mode": [
+"1"
+],
+"_df_hosts_seen": [
+" 2 1"
+],
+"_df_net_agent_port": [
+"2",
+"1"
+],
+"_df_net_git": [
+"1"
+],
+"_df_net_host_port": [
+"2",
+"1"
+],
+"_df_net_hosts": [
+"1"
+],
+"_df_net_mode": [
+"1"
+],
+"_df_net_retrieve_only": [
+"1"
+],
+"_df_preset_by": [
+"p\t1",
+"*\t2"
+],
+"_df_profile_kv": [
+"command=2",
+"account=2",
+"accounts=2",
+"effort=2",
+"auto-compact=2",
+"context-plan=2",
+"context-rescue=2"
+],
+"_df_profile_pairs": [
+"agent\tcommand",
+"agent\taccount",
+"agent\taccounts",
+"agent\teffort",
+"agent\tauto-compact",
+"agent\tcontext-plan",
+"agent\tcontext-rescue"
+],
+"_df_profile_vals": [
+"agent\tcommand=2",
+"agent\taccount=2",
+"agent\taccounts=2",
+"agent\teffort=2",
+"agent\tauto-compact=2",
+"agent\tcontext-plan=2",
+"agent\tcontext-rescue=2"
+],
+"_df_role": [
+"2"
+],
+"_df_role_globs": [
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p"
+],
+"_df_role_lines": [
+"p\tenv\tforward = 1",
+"p\tenv\tset = 1",
+"p\tenv\trefuse = 1",
+"p\tconda\tname = 1",
+"p\tconda\tprefix = 1",
+"p\tconda\twrite = 1",
+"p\tconda\tpkgs = 1",
+"p\tconda\tbase = 1",
+"p\tnet\tmode = 1",
+"p\tnet\tretrieve-only = 1",
+"p\tnet\thosts = 1",
+"p\tnet\tgit = 1",
+"p\tnet\thost-port = 1",
+"p\tnet\tagent-port = 1",
+"p\tgpu\tmode = 1",
+"p\tgpu\tdevices = 1"
+],
+"_df_serve": [
+"p\twatch\t1",
+"*\twatch\t2",
+"p\tprompt\t1",
+"*\tprompt\t2"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring",
+".agent-sandbox: [gpu] devices '2': not a node under /dev/; ignoring it",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring",
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [gpu:p] devices '1': not a node under /dev/; ignoring it"
+]
+},
+"review": {
+"_df_agent": [
+"p\tcommand\t1",
+"*\tcommand\t2",
+"p\taccount\t1",
+"*\taccount\t2",
+"p\taccounts\t1",
+"*\taccounts\t2",
+"p\teffort\t1",
+"*\teffort\t2",
+"p\tauto-compact\t1",
+"*\tauto-compact\t2",
+"p\tcontext-plan\t1",
+"*\tcontext-plan\t2",
+"p\tcontext-rescue\t1",
+"*\tcontext-rescue\t2"
+],
+"_df_briefing_asking": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_context": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_files": [
+"p\t1",
+"*\t2"
+],
+"_df_briefing_globs": [
+"p",
+"p",
+"p",
+"p",
+"p"
+],
+"_df_briefing_mode": [
+"2"
+],
+"_df_briefing_start": [
+"p\t1",
+"*\t2"
+],
+"_df_conda_base": [
+"1"
+],
+"_df_conda_pkgs": [
+"1"
+],
+"_df_conda_prefix": [
+"1"
+],
+"_df_conda_write": [
+"1"
+],
+"_df_env_set": [
+"forward=2",
+"set=2",
+"refuse=2",
+"forward=1",
+"set=1",
+"refuse=1"
+],
+"_df_env_set_by": [
+"*\tforward=2",
+"*\tset=2",
+"*\trefuse=2",
+"p\tforward=1",
+"p\tset=1",
+"p\trefuse=1"
+],
+"_df_gpu_devices": [
+"*\t",
+"p\t"
+],
+"_df_gpu_mode": [
+"1"
+],
+"_df_hosts_seen": [
+" 2 1"
+],
+"_df_net_agent_port": [
+"2",
+"1"
+],
+"_df_net_git": [
+"1"
+],
+"_df_net_host_port": [
+"2",
+"1"
+],
+"_df_net_hosts": [
+"1"
+],
+"_df_net_mode": [
+"1"
+],
+"_df_net_retrieve_only": [
+"1"
+],
+"_df_preset_by": [
+"p\t1",
+"*\t2"
+],
+"_df_role": [
+"2"
+],
+"_df_role_globs": [
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p",
+"p"
+],
+"_df_role_lines": [
+"p\tenv\tforward = 1",
+"p\tenv\tset = 1",
+"p\tenv\trefuse = 1",
+"p\tconda\tname = 1",
+"p\tconda\tprefix = 1",
+"p\tconda\twrite = 1",
+"p\tconda\tpkgs = 1",
+"p\tconda\tbase = 1",
+"p\tnet\tmode = 1",
+"p\tnet\tretrieve-only = 1",
+"p\tnet\thosts = 1",
+"p\tnet\tgit = 1",
+"p\tnet\thost-port = 1",
+"p\tnet\tagent-port = 1",
+"p\tgpu\tmode = 1",
+"p\tgpu\tdevices = 1"
+],
+"_df_serve": [
+"p\twatch\t1",
+"*\twatch\t2",
+"p\tprompt\t1",
+"*\tprompt\t2"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [sandbox:p] role -- the default role is a key of the unsuffixed [sandbox] only; ignoring",
+".agent-sandbox: [gpu] devices '2': not a node under /dev/; ignoring it",
+".agent-sandbox: [briefing:p] mode -- the briefing's mode is a key of the unsuffixed [briefing] only; ignoring",
+".agent-sandbox: [gpu:p] devices '1': not a node under /dev/; ignoring it"
+]
+}
+},
+"accounts and their blanks": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_agent": [
+"*\taccounts\ta - b.c"
+],
+"_df_share_set": [
+"0"
+],
+"one:agent.accounts": [
+"a - b.c"
+],
+"said": [
+".agent-sandbox: [agent] accounts names no account (accounts = NAME..., - for the base); ignoring",
+".agent-sandbox: [agent] accounts = a !b -x -: '!b', '-x' not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring the line",
+".agent-sandbox: [agent] account = _x: not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": {
+"_df_agent": [
+"*\taccounts\ta - b.c",
+"p\taccount\t-"
+],
+"_df_role_globs": [
+"p"
+],
+"_df_share_set": [
+"0"
+],
+"one:agent.account": [
+"-"
+],
+"one:agent.accounts": [
+"a - b.c"
+],
+"said": [
+".agent-sandbox: [agent] accounts names no account (accounts = NAME..., - for the base); ignoring",
+".agent-sandbox: [agent] accounts = a !b -x -: '!b', '-x' not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring the line",
+".agent-sandbox: [agent] account = _x: not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring"
+]
+},
+"own": {
+"_df_profile_kv": [
+"accounts=a \t -   b.c"
+],
+"_df_profile_pairs": [
+"agent\taccounts"
+],
+"_df_profile_vals": [
+"agent\taccounts=a \t -   b.c"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section"
+]
+},
+"review": {
+"_df_agent": [
+"*\taccounts\ta - b.c",
+"p\taccount\t-"
+],
+"_df_role_globs": [
+"p"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [agent] accounts names no account (accounts = NAME..., - for the base); ignoring",
+".agent-sandbox: [agent] accounts = a !b -x -: '!b', '-x' not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring the line",
+".agent-sandbox: [agent] account = _x: not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring"
+]
+}
+},
+"an account's length": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_agent": [
+"*\taccount\tnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+],
+"_df_share_set": [
+"0"
+],
+"one:agent.account": [
+"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+],
+"said": [
+".agent-sandbox: [agent] account = mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm: not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": "=impl-1",
+"own": {
+"_df_profile_kv": [
+"account=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+"account=mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+],
+"_df_profile_pairs": [
+"agent\taccount",
+"agent\taccount"
+],
+"_df_profile_vals": [
+"agent\taccount=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+"agent\taccount=mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": {
+"_df_agent": [
+"*\taccount\tnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [agent] account = mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm: not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring"
+]
+}
+},
+"an empty section of each kind": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_briefing_globs": [
+"*"
+],
+"_df_remote": [
+"p\t"
+],
+"_df_role_globs": [
+"*",
+"*",
+"*",
+"*",
+"*",
+"*",
+"*",
+"*",
+"*",
+"*",
+"*",
+"*",
+"*"
+],
+"_df_share_set": [
+"1"
+],
+"said": [
+".agent-sandbox: [share-memory:p] -- [share-memory] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [share-memory:*] -- [share-memory] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [seccomp:p] -- [seccomp] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [seccomp:*] -- [seccomp] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [overlay:p] -- [overlay] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [overlay:*] -- [overlay] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [remote] needs a name, [remote:<name>]; ignoring the section",
+".agent-sandbox: [remote:*] -- a remote's name is letters, digits, '-', '_' and '.' (it takes no role suffix); ignoring the section",
+".agent-sandbox: [channel] needs a name, [channel:<name>]; ignoring the section",
+".agent-sandbox: [channel:*] -- a channel name is a lowercase word; ignoring the section",
+".agent-sandbox: [preset] needs a name, [preset:<name>]; ignoring the section",
+".agent-sandbox: [preset:p] -- a preset section is one of isolated, inherit, shared; ignoring the section",
+".agent-sandbox: [preset:*] -- a preset section is one of isolated, inherit, shared; ignoring the section"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": "review",
+"own": {
+"_df_briefing_globs": [
+"p",
+"*"
+],
+"_df_remote": [
+"p\t"
+],
+"_df_role_globs": [
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*"
+],
+"_df_share_set": [
+"1"
+],
+"said": [
+".agent-sandbox: [agent:p] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:*] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [share-memory:p] -- [share-memory] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [share-memory:*] -- [share-memory] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [seccomp:p] -- [seccomp] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [seccomp:*] -- [seccomp] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [overlay:p] -- [overlay] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [overlay:*] -- [overlay] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [remote] needs a name, [remote:<name>]; ignoring the section",
+".agent-sandbox: [remote:*] -- a remote's name is letters, digits, '-', '_' and '.' (it takes no role suffix); ignoring the section",
+".agent-sandbox: [channel] needs a name, [channel:<name>]; ignoring the section",
+".agent-sandbox: [channel:*] -- a channel name is a lowercase word; ignoring the section",
+".agent-sandbox: [preset] needs a name, [preset:<name>]; ignoring the section",
+".agent-sandbox: [preset:p] -- a preset section is one of isolated, inherit, shared; ignoring the section",
+".agent-sandbox: [preset:*] -- a preset section is one of isolated, inherit, shared; ignoring the section"
+]
+},
+"review": {
+"_df_briefing_globs": [
+"p",
+"*"
+],
+"_df_remote": [
+"p\t"
+],
+"_df_role_globs": [
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*",
+"p",
+"*"
+],
+"_df_share_set": [
+"1"
+],
+"said": [
+".agent-sandbox: [share-memory:p] -- [share-memory] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [share-memory:*] -- [share-memory] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [seccomp:p] -- [seccomp] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [seccomp:*] -- [seccomp] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [overlay:p] -- [overlay] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [overlay:*] -- [overlay] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do); ignoring the section",
+".agent-sandbox: [remote] needs a name, [remote:<name>]; ignoring the section",
+".agent-sandbox: [remote:*] -- a remote's name is letters, digits, '-', '_' and '.' (it takes no role suffix); ignoring the section",
+".agent-sandbox: [channel] needs a name, [channel:<name>]; ignoring the section",
+".agent-sandbox: [channel:*] -- a channel name is a lowercase word; ignoring the section",
+".agent-sandbox: [preset] needs a name, [preset:<name>]; ignoring the section",
+".agent-sandbox: [preset:p] -- a preset section is one of isolated, inherit, shared; ignoring the section",
+".agent-sandbox: [preset:*] -- a preset section is one of isolated, inherit, shared; ignoring the section"
+]
+}
+},
+"an empty value over a value": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_agent": [
+"*\tcommand\t1",
+"*\taccount\t1",
+"*\taccounts\t1",
+"*\teffort\t1",
+"*\tauto-compact\t1",
+"*\tcontext-plan\t1",
+"*\tcontext-rescue\t1"
+],
+"_df_briefing_asking": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_context": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_files": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_start": [
+"*\t1",
+"*\t"
+],
+"_df_gpu_devices": [
+"*\t",
+"*\t"
+],
+"_df_hosts_seen": [
+" 1 "
+],
+"_df_net_agent_port": [
+"1",
+""
+],
+"_df_net_host_port": [
+"1",
+""
+],
+"_df_preset_by": [
+"*\t1",
+"*\t"
+],
+"_df_serve": [
+"*\twatch\t1",
+"*\twatch\t",
+"*\tprompt\t1",
+"*\tprompt\t"
+],
+"_df_share_set": [
+"0"
+],
+"one:agent.account": [
+"1"
+],
+"one:agent.accounts": [
+"1"
+],
+"one:agent.auto-compact": [
+"1"
+],
+"one:agent.command": [
+"1"
+],
+"one:agent.context-plan": [
+"1"
+],
+"one:agent.context-rescue": [
+"1"
+],
+"one:agent.effort": [
+"1"
+],
+"said": [
+".agent-sandbox: [gpu] devices '1': not a node under /dev/; ignoring it",
+".agent-sandbox: [agent] command names no agent (command = AGENT [ARGS]); ignoring",
+".agent-sandbox: [agent] account = : not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring",
+".agent-sandbox: [agent] accounts names no account (accounts = NAME..., - for the base); ignoring",
+".agent-sandbox: [agent] effort names no level (effort = low medium high xhigh max, or - for none); ignoring",
+".agent-sandbox: [agent] auto-compact names no value (auto-compact = on off idle-off, or - for none); ignoring",
+".agent-sandbox: [agent] context-plan names no value (context-plan = PERCENT%, or - for none); ignoring",
+".agent-sandbox: [agent] context-rescue names no value (context-rescue = TOKENS, or - for none); ignoring"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": "=impl-1",
+"own": {
+"_df_briefing_asking": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_context": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_files": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_start": [
+"*\t1",
+"*\t"
+],
+"_df_gpu_devices": [
+"*\t",
+"*\t"
+],
+"_df_hosts_seen": [
+" 1 "
+],
+"_df_net_agent_port": [
+"1",
+""
+],
+"_df_net_host_port": [
+"1",
+""
+],
+"_df_preset_by": [
+"*\t1",
+"*\t"
+],
+"_df_profile_kv": [
+"command=1",
+"command=",
+"account=1",
+"account=",
+"accounts=1",
+"accounts=",
+"effort=1",
+"effort=",
+"auto-compact=1",
+"auto-compact=",
+"context-plan=1",
+"context-plan=",
+"context-rescue=1",
+"context-rescue="
+],
+"_df_profile_pairs": [
+"agent\tcommand",
+"agent\tcommand",
+"agent\taccount",
+"agent\taccount",
+"agent\taccounts",
+"agent\taccounts",
+"agent\teffort",
+"agent\teffort",
+"agent\tauto-compact",
+"agent\tauto-compact",
+"agent\tcontext-plan",
+"agent\tcontext-plan",
+"agent\tcontext-rescue",
+"agent\tcontext-rescue"
+],
+"_df_profile_vals": [
+"agent\tcommand=1",
+"agent\tcommand=",
+"agent\taccount=1",
+"agent\taccount=",
+"agent\taccounts=1",
+"agent\taccounts=",
+"agent\teffort=1",
+"agent\teffort=",
+"agent\tauto-compact=1",
+"agent\tauto-compact=",
+"agent\tcontext-plan=1",
+"agent\tcontext-plan=",
+"agent\tcontext-rescue=1",
+"agent\tcontext-rescue="
+],
+"_df_serve": [
+"*\twatch\t1",
+"*\twatch\t",
+"*\tprompt\t1",
+"*\tprompt\t"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [gpu] devices '1': not a node under /dev/; ignoring it"
+]
+},
+"review": {
+"_df_agent": [
+"*\tcommand\t1",
+"*\taccount\t1",
+"*\taccounts\t1",
+"*\teffort\t1",
+"*\tauto-compact\t1",
+"*\tcontext-plan\t1",
+"*\tcontext-rescue\t1"
+],
+"_df_briefing_asking": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_context": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_files": [
+"*\t1",
+"*\t"
+],
+"_df_briefing_start": [
+"*\t1",
+"*\t"
+],
+"_df_gpu_devices": [
+"*\t",
+"*\t"
+],
+"_df_hosts_seen": [
+" 1 "
+],
+"_df_net_agent_port": [
+"1",
+""
+],
+"_df_net_host_port": [
+"1",
+""
+],
+"_df_preset_by": [
+"*\t1",
+"*\t"
+],
+"_df_serve": [
+"*\twatch\t1",
+"*\twatch\t",
+"*\tprompt\t1",
+"*\tprompt\t"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [gpu] devices '1': not a node under /dev/; ignoring it",
+".agent-sandbox: [agent] command names no agent (command = AGENT [ARGS]); ignoring",
+".agent-sandbox: [agent] account = : not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring",
+".agent-sandbox: [agent] accounts names no account (accounts = NAME..., - for the base); ignoring",
+".agent-sandbox: [agent] effort names no level (effort = low medium high xhigh max, or - for none); ignoring",
+".agent-sandbox: [agent] auto-compact names no value (auto-compact = on off idle-off, or - for none); ignoring",
+".agent-sandbox: [agent] context-plan names no value (context-plan = PERCENT%, or - for none); ignoring",
+".agent-sandbox: [agent] context-rescue names no value (context-rescue = TOKENS, or - for none); ignoring"
+]
+}
+},
+"conda: - is no prefix, and clears the name": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_role_lines": [
+"p\tconda\tname = b"
+],
+"_df_share_set": [
+"0"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": "own",
+"own": {
+"_df_conda_name": [
+"b"
+],
+"_df_role_globs": [
+"p"
+],
+"_df_role_lines": [
+"p\tconda\tname = b"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"conda: a role with none": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_conda_prefix": [
+"/p"
+],
+"_df_role_lines": [
+"p\tconda\tprefix = -"
+],
+"_df_share_set": [
+"0"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": "own",
+"own": {
+"_df_role_globs": [
+"p"
+],
+"_df_role_lines": [
+"p\tconda\tprefix = -"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"conda: a role's prefix over the file's name": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_conda_name": [
+"a"
+],
+"_df_role_lines": [
+"p\tconda\tprefix = /p"
+],
+"_df_share_set": [
+"0"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": "own",
+"own": {
+"_df_conda_prefix": [
+"/p"
+],
+"_df_role_globs": [
+"p"
+],
+"_df_role_lines": [
+"p\tconda\tprefix = /p"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"conda: name = - is a name": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_conda_name": [
+"-"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"conda: name, then prefix": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_conda_prefix": [
+"/p"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"conda: prefix, then name": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_conda_name": [
+"a"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"devices, some of them wrong": {
+"=": "=implementer-1",
+"=impl-1": {
+"_df_gpu_devices": [
+"*\t/dev/a /dev/..a",
+"impl-*\t"
+],
+"_df_role_globs": [
+"impl-*"
+],
+"_df_role_lines": [
+"p\tgpu\tdevices = x",
+"impl-*\tgpu\tdevices ="
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [gpu] devices '/dev/': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/etc': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/../x': a '..' component; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/b/..': a '..' component; ignoring it"
+]
+},
+"=implementer-1": {
+"_df_gpu_devices": [
+"*\t/dev/a /dev/..a"
+],
+"_df_role_lines": [
+"p\tgpu\tdevices = x",
+"impl-*\tgpu\tdevices ="
+],
+"_df_share_set": [
+"0"
+],
+"one:gpu.devices": [
+"/dev/a /dev/..a"
+],
+"said": [
+".agent-sandbox: [gpu] devices '/dev/': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/etc': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/../x': a '..' component; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/b/..': a '..' component; ignoring it"
+]
+},
+"=nobody": "=implementer-1",
+"=p": {
+"_df_gpu_devices": [
+"*\t/dev/a /dev/..a",
+"p\t"
+],
+"_df_role_globs": [
+"p"
+],
+"_df_role_lines": [
+"p\tgpu\tdevices = x",
+"impl-*\tgpu\tdevices ="
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [gpu] devices '/dev/': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/etc': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/../x': a '..' component; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/b/..': a '..' component; ignoring it",
+".agent-sandbox: [gpu:p] devices 'x': not a node under /dev/; ignoring it"
+]
+},
+"own": {
+"_df_gpu_devices": [
+"*\t/dev/a /dev/..a",
+"p\t",
+"impl-*\t"
+],
+"_df_role_globs": [
+"p",
+"impl-*"
+],
+"_df_role_lines": [
+"p\tgpu\tdevices = x",
+"impl-*\tgpu\tdevices ="
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [gpu] devices '/dev/': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/etc': not a node under /dev/; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/../x': a '..' component; ignoring it",
+".agent-sandbox: [gpu] devices '/dev/b/..': a '..' component; ignoring it",
+".agent-sandbox: [gpu:p] devices 'x': not a node under /dev/; ignoring it"
+]
+},
+"review": "own"
+},
+"env, each form": {
+"=": "=impl-1",
+"=impl-1": {
+"_df_env_refuse": [
+"A",
+"A_B"
+],
+"_df_env_set": [
+"A=1",
+"AB=1 = 2",
+"A="
+],
+"_df_env_set_by": [
+"*\tA=1",
+"*\tAB=1 = 2",
+"*\tA="
+],
+"_df_forward": [
+"A",
+"A B"
+],
+"_df_role_lines": [
+"p\tenv\tA = 2",
+"p\tenv\t-A",
+"p\tenv\tC"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [env] '--A' does not name a variable; ignoring",
+".agent-sandbox: [env] '-' does not name a variable; ignoring",
+".agent-sandbox: [env] '-1' does not name a variable; ignoring",
+".agent-sandbox: [env] '-A=1' does not name a variable; ignoring",
+".agent-sandbox: [env] '1A' is not a variable name; ignoring: 1A = 1",
+".agent-sandbox: [env] '' is not a variable name; ignoring: = 1"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=impl-1",
+"=p": "own",
+"own": {
+"_df_env_refuse": [
+"A",
+"A_B",
+"A"
+],
+"_df_env_set": [
+"A=1",
+"AB=1 = 2",
+"A=",
+"A=2"
+],
+"_df_env_set_by": [
+"*\tA=1",
+"*\tAB=1 = 2",
+"*\tA=",
+"p\tA=2"
+],
+"_df_forward": [
+"A",
+"A B",
+"C"
+],
+"_df_role_globs": [
+"p"
+],
+"_df_role_lines": [
+"p\tenv\tA = 2",
+"p\tenv\t-A",
+"p\tenv\tC"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [env] '--A' does not name a variable; ignoring",
+".agent-sandbox: [env] '-' does not name a variable; ignoring",
+".agent-sandbox: [env] '-1' does not name a variable; ignoring",
+".agent-sandbox: [env] '-A=1' does not name a variable; ignoring",
+".agent-sandbox: [env] '1A' is not a variable name; ignoring: 1A = 1",
+".agent-sandbox: [env] '' is not a variable name; ignoring: = 1"
+]
+},
+"review": "own"
+},
+"names at their limits": {
+"=": "review",
+"=impl-1": "review",
+"=implementer-1": "review",
+"=nobody": "review",
+"=p": "review",
+"own": {
+"_df_channel_lines": [
+"a-_9\tx"
+],
+"_df_env_refuse": [
+"AB"
+],
+"_df_profile_kv": [
+"accounts=a \t b!  c"
+],
+"_df_profile_pairs": [
+"agent\taccounts"
+],
+"_df_profile_vals": [
+"agent\taccounts=a \t b!  c"
+],
+"_df_remote": [
+"a.b-c_D9\t",
+"a.b-c_D9\thost = a"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [channel:1a] -- a channel name is a lowercase word; ignoring the section"
+]
+},
+"review": {
+"_df_channel_lines": [
+"a-_9\tx"
+],
+"_df_env_refuse": [
+"AB"
+],
+"_df_remote": [
+"a.b-c_D9\t",
+"a.b-c_D9\thost = a"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [channel:1a] -- a channel name is a lowercase word; ignoring the section",
+".agent-sandbox: [agent] accounts = a \t b!  c: 'b!' not an account name (a letter or digit, then letters, digits, '.', '_' or '-'), nor '-', the base; ignoring the line"
+]
+}
+},
+"no newline at the end": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_allow": [
+"a"
+],
+"_df_share_set": [
+"0"
+]
+},
+"review": "own"
+},
+"two globs that match one role": {
+"=": "=p",
+"=impl-1": {
+"_df_agent": [
+"*-1\taccount\tb",
+"impl*\taccount\tc"
+],
+"_df_allow": [
+"b",
+"a",
+"c"
+],
+"_df_hosts_seen": [
+" public x"
+],
+"_df_net_hosts": [
+"x"
+],
+"_df_net_mode": [
+"b"
+],
+"_df_role_globs": [
+"impl*",
+"*-1",
+"*-1",
+"impl*",
+"impl*",
+"*-1"
+],
+"_df_role_lines": [
+"impl*\tnet\tmode = a",
+"impl*\tnet\thosts = public",
+"*-1\tnet\tmode = b",
+"*-1\tnet\thosts = x",
+"impl*\tallow\ta",
+"*-1\tallow\tc"
+],
+"_df_share_set": [
+"0"
+],
+"one:agent.account": [
+"c"
+]
+},
+"=implementer-1": "=impl-1",
+"=nobody": "=p",
+"=p": {
+"_df_allow": [
+"b"
+],
+"_df_role_lines": [
+"impl*\tnet\tmode = a",
+"impl*\tnet\thosts = public",
+"*-1\tnet\tmode = b",
+"*-1\tnet\thosts = x",
+"impl*\tallow\ta",
+"*-1\tallow\tc"
+],
+"_df_share_set": [
+"0"
+]
+},
+"own": {
+"_df_allow": [
+"b",
+"a",
+"c"
+],
+"_df_hosts_seen": [
+" public x"
+],
+"_df_net_hosts": [
+"x"
+],
+"_df_net_mode": [
+"b"
+],
+"_df_role_globs": [
+"impl*",
+"*-1",
+"impl*",
+"*-1"
+],
+"_df_role_lines": [
+"impl*\tnet\tmode = a",
+"impl*\tnet\thosts = public",
+"*-1\tnet\tmode = b",
+"*-1\tnet\thosts = x",
+"impl*\tallow\ta",
+"*-1\tallow\tc"
+],
+"_df_share_set": [
+"0"
+],
+"said": [
+".agent-sandbox: [agent:*-1] -- a profile's [agent] section does not take a role suffix; ignoring the section",
+".agent-sandbox: [agent:impl*] -- a profile's [agent] section does not take a role suffix; ignoring the section"
+]
+},
+"review": {
+"_df_agent": [
+"*-1\taccount\tb",
+"impl*\taccount\tc"
+],
+"_df_allow": [
+"b",
+"a",
+"c"
+],
+"_df_hosts_seen": [
+" public x"
+],
+"_df_net_hosts": [
+"x"
+],
+"_df_net_mode": [
+"b"
+],
+"_df_role_globs": [
+"impl*",
+"*-1",
+"*-1",
+"impl*",
+"impl*",
+"*-1"
+],
+"_df_role_lines": [
+"impl*\tnet\tmode = a",
+"impl*\tnet\thosts = public",
+"*-1\tnet\tmode = b",
+"*-1\tnet\thosts = x",
+"impl*\tallow\ta",
+"*-1\tallow\tc"
+],
+"_df_share_set": [
+"0"
+]
+}
+},
+"~ in and out of place": {
+"=": "own",
+"=impl-1": "own",
+"=implementer-1": "own",
+"=nobody": "own",
+"=p": "own",
+"own": {
+"_df_allow": [
+"~/x"
+],
+"_df_conda_base": [
+"~"
+],
+"_df_conda_pkgs": [
+"/home/u/p"
+],
+"_df_share": [
+"/home/u",
+"/home/u/a",
+"/home/ub",
+"a~"
+],
+"_df_share_set": [
+"1"
+]
+},
+"review": "own"
+}
+}
+}

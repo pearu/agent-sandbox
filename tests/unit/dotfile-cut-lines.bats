@@ -104,7 +104,7 @@ launch() { run_engine LC_ALL=C.UTF-8 -- asb "$@" claude --version; }
 # allowed_and_denied BASH FILE -- the parse of FILE under BASH: its [allow] and [deny] items
 allowed_and_denied() {
   # shellcheck disable=SC2016 # the other bash's
-  LC_ALL=C.UTF-8 "$1" -c 'source "$1"; _as_dotfile_parse "$2"; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$2"
+  LC_ALL=C.UTF-8 AGENT_SANDBOX_TEST_PYTHON="python3 -I" "$1" -c 'source "$1"; _as_dotfile_parse "$2"; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$2"
 }
 
 @test "a NUL in a line is dropped, and the rest of the line is read" {
@@ -117,7 +117,7 @@ allowed_and_denied() {
   # over 64 KiB, what a here-string puts in a pipe; the limit stands in for a full disk
   { printf '[allow]\na.example\n' && printf '# %0100d\n' {1..2000} && printf '[deny]\nb.example\n'; } >"$D"
   # shellcheck disable=SC2016 # the inner bash's
-  run bash -c 'trap "" XFSZ; ulimit -f 1; source "$1"; _as_dotfile_parse "$2"; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$D"
+  AGENT_SANDBOX_TEST_PYTHON="python3 -I" run bash -c 'trap "" XFSZ; ulimit -f 1; source "$1"; _as_dotfile_parse "$2"; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$D"
   [ "$output" = "allow: a.example deny: b.example" ]
 }
 

@@ -2020,6 +2020,11 @@ names are gone; there are no aliases for removed names before 1.0.
   not the model's. A model that `.asb/init.models` records has had its sections per role
   from the start, so an unsuffixed one is yours, and is left. In a file with no record
   `--init` cannot tell, and still refuses; it now says so, and what to do in either case.
+- **A launch reads `.agent-sandbox` the same in every locale (T95).** The file is read by asb's
+  Python now, not by bash. In the C locale a Unicode blank at a line's edge was text, and in
+  C.UTF-8 an account's name with a letter outside ASCII was refused; both are taken in every
+  locale. The name of a variable, a remote or a channel is ASCII in every one. And a `~` in
+  `[share-memory]` or `[conda] pkgs` is the right path when the home's own path has a `&`.
 - **`asb --init` reads a Unicode blank in `.agent-sandbox` as a launch does (T95).** A launch
   in a UTF-8 locale takes U+3000, the ideographic space, and fourteen other blanks as it takes a
   space: at a line's edge, and inside a section's name or a key. `--init` read them as text, so a

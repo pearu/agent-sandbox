@@ -1,20 +1,31 @@
-"""What a .agent-sandbox says (agent_sandbox/core/policy.py, #504, Stage 4a), proven against
-the engine's own reader: tests/helpers/dotfile-dump.sh sources the engine and dumps every
-_df_* variable its parse and _as_dotfile_apply_role leave for a role, every warning, and what
-its readers pick; the same is made here from Policy.for_role(ROLE) and the bridge's names
-(dotfile/bridge.py), and the two are one, file by file and role by role, in three locales.
+"""What a .agent-sandbox says (agent_sandbox/core/policy.py, #504, Stage 4a), and what the
+engine has of it.
 
-Nothing is masked. Two arrays are put in one order first: bash keeps [agent]'s lines in the
-file's order and applies the suffixed ones last where it reads them (_as_dotfile_pick), a view
-has them last already. The bash reader is deleted once the engine asks this one."""
+THE READER is held to the one it replaced: dotfile_answers.json has every _df_* variable
+that bash's parse and its _as_dotfile_apply_role left for a role, and every warning, of the
+files by hand (HAND) and of 400 generated ones, as recorded from the last engine that read
+the file itself, in the C locale; the same is made here from Policy.for_role(ROLE) and the
+bridge's names. A reading that changes on purpose changes its answer there.
+
+THE BRIDGE: tests/helpers/dotfile-dump.sh sources the engine, asks and plays the answer
+(_as_dotfile_ask, _as_dotfile_play), and dumps the same variables and what the readers that
+are bash's still pick from them; they are what the policy says, file by file and role by
+role, in three locales.
+
+Two arrays are put in one order first: bash keeps [agent]'s lines in the file's order and
+applies the suffixed ones last where it reads them (_as_dotfile_pick), a view has them last
+already."""
 
 import ast
 import collections
 import functools
+import hashlib
+import json
 import os
 import pathlib
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -28,6 +39,7 @@ from dotfile_generated import generated
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
 DUMP = os.path.join(ROOT, "tests", "helpers", "dotfile-dump.sh")
+ANSWERS = pathlib.Path(__file__).with_name("dotfile_answers.json")
 HOME = "/home/u"
 PROFILES = ("claude", "sshd")
 
@@ -71,7 +83,7 @@ def text_of(data):
 
 
 def bash_reads(tmp_path, files, views=VIEWS, loc="C", home=HOME):
-    """{(name, view): {variable: values}} as the engine's reader has it, FILES' bytes by name."""
+    """{(name, view): {variable: values}} as the engine has it, FILES' bytes by name."""
     names = {}
     for i, (name, data) in enumerate(files.items()):
         p = tmp_path / ("%05d" % i)
@@ -82,7 +94,8 @@ def bash_reads(tmp_path, files, views=VIEWS, loc="C", home=HOME):
     for i in range(n):  # each into a file: one that waits for its reader would hold the rest up
         with open(tmp_path / ("dump.%d" % i), "wb") as fh:
             ps.append(subprocess.Popen(["bash", DUMP, ENGINE, " ".join(views), *paths[i::n]], stdout=fh, stderr=subprocess.DEVNULL,
-                                       env={"PATH": os.environ["PATH"], "HOME": home, "LC_ALL": loc}))
+                                       env={"PATH": os.environ["PATH"], "HOME": home, "LC_ALL": loc,
+                                            "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I"}))
     out = {}
     for i, p in enumerate(ps):
         assert p.wait() == 0
@@ -112,27 +125,30 @@ SCALARS = {name for row in bridge.NAMES.values() for do, name, _ in row if do is
 
 
 @functools.cache  # the same in every locale
-def python_reads(text, view_name):
-    """The same, from the policy, its view and the bridge's names."""
+def python_reads(text, view_name, launching=PROFILES):
+    """The same, from the policy, its view and the bridge's names. LAUNCHING: the profiles
+    whose sections a launch knows; the engine asks for every installed one's, and bash's own
+    reader knew the launching one's alone."""
     own = view_name == "own"
     launch = view_name[:1] == "="
-    p = policy.read_own(text) if own else policy.read(text, PROFILES[:1] if launch else PROFILES)
+    p = policy.read_own(text) if own else policy.read(text, launching if launch else PROFILES)
     v = p.for_role(view_name[1:]) if launch else p.everyone()
     steps = [bridge.Step(bridge.Do.SET, "_df_share_set", "0")]
     for x in v.lines:
         if isinstance(x, Header):
             steps += bridge.of_header(x)
         elif x.section in p.profiles:
-            steps += bridge.of_profile([x], "agent" if own else "claude" if launch else "")
+            if x.section == ("agent" if own else "claude" if launch else ""):
+                steps.append(bridge.Step(bridge.Do.ADD, "_df_profile_kv", "%s=%s" % (x.key, x.value)))
+            steps += bridge.of_profile(x)
         else:
             steps += bridge.of_entry(x, HOME)
     out = played(steps)
     out["said"] = [".agent-sandbox: " + x for x in v.notices]
     out["_df_role_lines"] = []
     for x in p.lines:  # those bash keeps aside: the table's mark
-        section, glob = policy._place(x)
-        if not isinstance(x, Header) and section not in p.profiles and section in SECTIONS and SECTIONS[section].aside and glob != "*":
-            out["_df_role_lines"].append("%s\t%s\t%s" % (glob, section, x.line.norm))
+        if (glob := p.aside(x)) is not None:
+            out["_df_role_lines"].append("%s\t%s\t%s" % (glob, policy.section_of(x), x.line.norm))
     if not launch:
         out["the file's role globs"] = list(p.role_globs)
     else:
@@ -199,45 +215,69 @@ def locale_or_skip(loc):
         pytest.skip("no locale %s here" % loc)
 
 
-# ---- the reader against bash's -----------------------------------------------------------
+# ---- the reader against the one it replaced -----------------------------------------------
+
+
+def test_every_view_of_a_file_by_hand_is_what_bash_made_of_it():
+    was = json.loads(ANSWERS.read_text())["hand"]
+    assert set(was) == set(HAND)
+    for name, text in HAND.items():
+        for view in VIEWS:
+            got = was[name][view]
+            got = was[name][got] if isinstance(got, str) else got  # a view equal to another
+            assert python_reads(text, view, PROFILES[:1]) == as_bash_has_it(got, view), (name, view)
+
+
+def test_every_view_of_a_generated_file_is_what_bash_made_of_it():
+    # by a digest of the seven views, each as as_bash_has_it has it
+    was = json.loads(ANSWERS.read_text())["generated"]
+    got = generated(400)
+    assert set(was) == set(got)
+    bad = []
+    for name, data in got.items():
+        x = {v: python_reads(text_of(data), v, PROFILES[:1]) for v in VIEWS}
+        if hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16] != was[name]:
+            bad.append(name)
+    assert bad == []
+
+
+# ---- the bridge: what the engine has is what the policy says --------------------------------
 
 
 @pytest.mark.parametrize("loc", ["C", "C.UTF-8", "en_US.UTF-8"])
-def test_every_view_is_what_bash_makes_of_the_file(tmp_path, files, loc):
+def test_every_view_the_engine_plays_is_the_policys(tmp_path, files, loc):
     locale_or_skip(loc)
     assert differ(tmp_path, files, loc=loc) == []
 
 
-# The differences, each ruled (#504, T95): a file, the locales in which bash reads it
-# otherwise, and what Python makes of it, the same in every locale.
-UTF8 = {"C.UTF-8", "en_US.UTF-8"}
-DIFFERENCES = {
+# What the locale decided when bash read the file, and does not now (#504, T95, each ruled): a
+# file, and what it says in every locale.
+READINGS = {
     "a wide blank at a line's edge, and in a name, is a blank": (
-        "\u3000[al\u2003low]\u3000\nx\u3000\n\u2028y z\n", {"C"}, {"_df_allow": ["x", "y z"]}),
+        "\u3000[al\u2003low]\u3000\nx\u3000\n\u2028y z\n", {"_df_allow": ["x", "y z"]}),
     "the same on a line with a byte that is not UTF-8": (
-        b"[allow]\nx\xff\xe3\x80\x80\n", {"C"} | UTF8, {"_df_allow": ["x\udcff"]}),
+        b"[allow]\nx\xff\xe3\x80\x80\n", {"_df_allow": ["x\udcff"]}),
     "an account's name may have letters of any alphabet": (
-        "[agent]\naccount = \u00e9\naccounts = - \u00e9.1\n", {"C", "C.UTF-8"}, {"_df_agent": ["*\taccount\t\u00e9", "*\taccounts\t- \u00e9.1"]}),
-    "of any alphabet, one that bash's own range has in no locale": (
-        "[agent]\naccount = \u03b1\n", {"C"} | UTF8, {"_df_agent": ["*\taccount\t\u03b1"]}),
-    "a variable's name is ASCII": ("[env]\n\u00e9 = 1\n-\u00e9\nA = 1\n", {"en_US.UTF-8"}, {"_df_env_set": ["A=1"]}),
-    "a remote's name is ASCII": ("[remote:\u00e9]\nhost = a\n", {"en_US.UTF-8"}, {}),
-    "a channel's name is ASCII": ("[channel:\u00e9]\na\n", {"en_US.UTF-8"}, {}),
+        "[agent]\naccount = \u00e9\naccounts = - \u00e9.1\n[agent:p]\naccount = \u03b1\n",
+        {"_df_agent": ["*\taccount\t\u00e9", "*\taccounts\t- \u00e9.1", "p\taccount\t\u03b1"]}),
+    "a variable's name is ASCII": ("[env]\n\u00e9 = 1\n-\u00e9\nA = 1\n", {"_df_env_set": ["A=1"]}),
+    "a remote's name is ASCII": ("[remote:\u00e9]\nhost = a\n", {}),
+    "a channel's name is ASCII": ("[channel:\u00e9]\na\n", {}),
 }
 
 
 @pytest.mark.parametrize("loc", ["C", "C.UTF-8", "en_US.UTF-8"])
-@pytest.mark.parametrize("name", DIFFERENCES)
-def test_the_named_differences_are_these_in_these_locales(tmp_path, name, loc):
+def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc):
     locale_or_skip(loc)
-    text, where, says = DIFFERENCES[name]
-    data = text if isinstance(text, bytes) else text.encode()
-    assert bool(differ(tmp_path, {name: data}, ["review"], loc)) == (loc in where)
-    got = python_reads(text_of(data), "review")
-    assert {k: v for k, v in got.items() if k in {"_df_allow", "_df_agent", "_df_env_set", "_df_remote", "_df_channel_lines"}} == says
+    data = {name: text if isinstance(text, bytes) else text.encode() for name, (text, _) in READINGS.items()}
+    assert differ(tmp_path, data, loc=loc) == []
+    got = bash_reads(tmp_path, data, ["review"], loc)
+    keys = {"_df_allow", "_df_agent", "_df_env_set", "_df_remote", "_df_channel_lines"}
+    assert {n: {k: v for k, v in got[n, "review"].items() if k in keys} for n in READINGS} == {n: says for n, (_, says) in READINGS.items()}
 
 
 # The role globs that bash matches and text.fnmatch does not: GLOB, ROLE, the locales.
+UTF8 = {"C.UTF-8", "en_US.UTF-8"}
 GLOBS = [("!(impl-*)", "p", {"C"} | UTF8), ("@(p|q)", "p", {"C"} | UTF8), ("impl-+([0-9])", "impl-1", {"C"} | UTF8),
          ("[[:alpha:]]", "\u00e9", UTF8)]
 
@@ -265,12 +305,12 @@ def test_a_line_that_ends_inside_a_character_ends_there(tmp_path, loc, cut):
 
 
 def test_a_home_with_an_ampersand_is_that_home(tmp_path):
-    # bash 5.2 and newer read a `&` in ${line/#\~/$HOME} as the text replaced: /home/a~b
+    # which bash 5.2 and newer made /home/a~b (`&` is the text replaced, in ${line/#\~/$HOME})
     home, text = "/home/a&b", "[share-memory]\n~/m\n[conda]\npkgs = ~/p\n"
     v = policy.read(text).everyone()
     assert [policy.resolved(e, home) for e in v.entries] == [home + "/m", home + "/p"]
     got = bash_reads(tmp_path, {"f": text.encode()}, ["review"], home=home)["f", "review"]
-    assert got["_df_share"] in (["/home/a~b/m"], ["/home/a&b/m"])
+    assert got["_df_share"] == ["/home/a&b/m"] and got["_df_conda_pkgs"] == ["/home/a&b/p"]
 
 
 # ---- the policy is total -----------------------------------------------------------------

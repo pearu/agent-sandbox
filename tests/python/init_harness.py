@@ -7,6 +7,7 @@ over (here: Harness.init's own parse of the same words)."""
 import os
 import shlex
 import subprocess
+import sys
 import time
 
 from agent_sandbox import init
@@ -31,7 +32,9 @@ class Harness:
             d.mkdir(parents=True)
         self.proj = self.proj.resolve()
         self.capfd = capfd
-        self.environ = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.bin}
+        # (the engine's queries ask what the file says: this Python answers)
+        self.environ = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.bin,
+                        "AGENT_SANDBOX_TEST_PYTHON": os.environ.get("AGENT_SANDBOX_TEST_PYTHON") or sys.executable + " -I"}
         for args in (["init", "-q"], ["config", "user.name", "tester"], ["config", "user.email", "tester@example.org"],
                      ["commit", "-q", "--allow-empty", "-m", "init"]):
             subprocess.run(["git", "-C", str(self.proj), *args], check=True, env=self.environ)

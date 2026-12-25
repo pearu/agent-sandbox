@@ -36,13 +36,15 @@ _as_ca_check	tests/unit/helpers.bats	3	call	leaf	net	last	leaf, until the last s
 _as_ca_env	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
 _as_channel_store	tests/unit/routing.bats	1	define	leaf	connect	last	leaf, until the last stage	replaced by the test (define): also in mechanism-pins
 _as_connect_bind_path	tests/unit/accounts.bats	1	call	binds and pins	connect	5a	drive asb	
-_as_dotfile_apply_role	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	4	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
-_as_dotfile_line	tests/unit/docs.bats	1	source	pure logic	dotfile	4	Python at once	docs.bats reads its source for the keys it knows: also in mechanism-pins
+_as_dotfile_apply_role	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_policy.py; goes with the bridge (Stage 5a)
+_as_dotfile_ask	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_policy.py; goes with the bridge (Stage 5a)
+_as_dotfile_ask	tests/unit/dotfile-bridge.bats	1	define	pure logic	dotfile	5a	Python at once	fails, for an approval's digest with no list of the purpose files: also in mechanism-pins
 _as_dotfile_link_note	tests/unit/init-mounts.bats	1	call	leaf	dotfile	last	leaf, until the last stage	also shipped to a remote host by declare -f (_as_remote_*_script): bash while the remote side is
-_as_dotfile_parse	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	4	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
-_as_dotfile_parse	tests/unit/dotfile-cut-lines.bats	2	call	pure logic	dotfile	4	Python at once	a NUL dropped, and a large file with no room for a temporary file, read under a bash of its own; sets its caller's _df_* variables
+_as_dotfile_parse	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_policy.py; goes with the bridge (Stage 5a)
+_as_dotfile_parse	tests/unit/dotfile-cut-lines.bats	3	source	pure logic	dotfile	4	Python at once	the text a file is asked by: a NUL dropped, whole where there is no room for a temporary file, no glob of it expanded
 _as_dotfile_parse	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	sets its caller's _df_* variables: the wrapper needs the bridge (plan section 7.1)
-_as_dotfile_pick	tests/helpers/dotfile-dump.sh	0	call	pure logic	profile	4	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
+_as_dotfile_pick	tests/helpers/dotfile-dump.sh	0	call	pure logic	profile	4	Python at once	what bash's own picks take of the bridge's answer, dumped for tests/python/test_policy.py
+_as_dotfile_play	tests/unit/dotfile-bridge.bats	1	call	pure logic	dotfile	5a	Python at once	a step that names no _df_ variable; goes with the bridge
 _as_dotfile_read	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
 _as_dotfile_read	tests/unit/init-paths.bats	2	define,text	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
 _as_dotfile_trusted	tests/integration/dotfile.bats	1	call	pure logic	trust	4	Python at once	called inside a real sandbox (no trust store there) after sourcing a copy of the engine
@@ -114,12 +116,14 @@ _as_session_cleanup	tests/unit/session-signals.bats	13	trace	process machinery	k
 _as_session_exit	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays	
 _as_session_signal	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays	
 _as_session_sweep	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
+_as_sha256_file	tests/unit/dotfile-bridge.bats	1	call	leaf	core	last	leaf, until the last stage	
 _as_split	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
 _as_ssh_pick_key	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
 _as_ssh_sysconfig_copies	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
 _as_state_dir	tests/unit/placeholders.bats	6	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
 _as_summarize_forget	tests/unit/role-verbs.bats	1	call	process machinery	serve	6	stays	runs an inline python3 block: Stage 1 moves that block to asb's environment, not the function
 _as_system_ca_bundle	tests/unit/helpers.bats	4	call	leaf	net	last	leaf, until the last stage	
+_as_trust_digest	tests/unit/dotfile-bridge.bats	1	call	pure logic	trust	4	Python at once	the digest fails with no answer for the file
 _as_trust_owner_text	tests/unit/dotfile-directive.bats	1	call	pure logic	trust	4	Python at once	the removal's linear-time test calls it on two files; sets its caller's _to_text and _to_n
 agent_sandbox	tests/unit/dotfile.bats	3	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/flags.bats	1	call	entry	launch	5a	stays	sourced mode: bash -c "source '$ENGINE'; agent_sandbox ..." runs the launch as a shell function would

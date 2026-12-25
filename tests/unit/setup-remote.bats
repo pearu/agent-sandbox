@@ -544,6 +544,7 @@ p='agent-sandbox: remote r1:'
   mkdir -p "$app" "$H/home/.local/share/agent-sandbox"
   cp "$ENGINE" "$app/agent-sandbox"
   ln -s "$REPO_ROOT/profiles" "$app/profiles"
+  ln -s "$REPO_ROOT/agent_sandbox" "$app/agent_sandbox"
   remote_host bwrap=missing pasta=missing profiles=
   section
   printf 'version\t1\ncheckout\t%s\n' "$REPO_ROOT" >"$H/home/.local/share/agent-sandbox/install.manifest"

@@ -51,7 +51,7 @@ profile_get() {
   local name="$1"
   shift
   # shellcheck disable=SC2016 # for the inner bash
-  env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c '
+  env -i HOME="$HOME" PATH=/usr/bin:/bin AGENT_SANDBOX_TEST_PYTHON="${AGENT_SANDBOX_TEST_PYTHON:-$(command -v python3) -I}" bash -c '
     engine=$1 dir=$2 name=$3
     shift 3
     source "$engine"
@@ -72,7 +72,7 @@ profile_get() {
 # each (HOME and the working directory as for profile_get).
 profile_facts() {
   # shellcheck disable=SC2016 # for the inner bash
-  env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c 'source "$1"; _as_profile_facts "$2"' _ \
+  env -i HOME="$HOME" PATH=/usr/bin:/bin AGENT_SANDBOX_TEST_PYTHON="${AGENT_SANDBOX_TEST_PYTHON:-$(command -v python3) -I}" bash -c 'source "$1"; _as_profile_facts "$2"' _ \
     "$ENGINE" "$REPO_ROOT/profiles/$1/profile.sh" | awk -F'\t' -v k="$2" -v n="$1" '
       $1 == k && $2 == n { s = ""; for (i = 3; i <= NF; i++) s = s (i > 3 ? "\t" : "") $i; print s }'
 }
