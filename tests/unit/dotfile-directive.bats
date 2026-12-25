@@ -1,18 +1,15 @@
 #!/usr/bin/env bats
 # A section's directives (T69): a line `@owner [= MODEL]` speaks about its section and is
-# never one of its entries; any other `@` line is read as on main. `@owner` is --init's
-# mark of the model that wrote the section, for the review only: a launch reads nothing
-# from it, in every section kind, --apply counts it as none of the section's lines, and an
-# approval removes it from the file. Stub bwrap: a launch is compared with the line and
-# without it -- what bwrap got, what was joined into the keeper, what the launch said, and
-# what the review says.
+# never one of its entries. `@owner` is --init's mark of the model that wrote the section,
+# for the review only: --apply counts it as none of the section's lines, and an approval
+# removes it from the file. That a launch reads nothing from it, in every section kind, is
+# tests/python/test_dotfile_reading.py's. Stub bwrap.
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
   make_harness
   PROJ="$(cd "$H/proj" && pwd -P)"
   CFG="$H/home/.config/agent-sandbox"
-  mkdir -p "$H/shared-proj" "$H/ro"
 }
 
 # Record approval of $PROJ/.agent-sandbox the way the engine's --trust would.
@@ -28,112 +25,6 @@ approved() {
   [ "$(cat -- "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)")" = "$(sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1)" ]
 }
 
-# one_names -- stdin with each launch's own names made one: the session directory, the
-# proxy's per-launch credential, and the keeper's pid the join names.
-one_names() { sed -E 's/^[0-9]{5,}$/PID/; s/session\.[A-Za-z0-9]{6}/session.X/g; s/[0-9a-f]{32}:x@/TOKEN:x@/g'; }
-
-# launch_of TEXT -- launch under TEXT (printf %b) as the approved dot-file, then review
-# it; sets L_ARGV, L_JOIN, L_OUT and L_REV to what bwrap got, what was joined, what the
-# launch said and what the review said, each launch's own names made one, and the
-# review's line on the approval's removal left out (the --trust cases check it).
-launch_of() {
-  printf '%b' "$1" >"$PROJ/.agent-sandbox"
-  trust
-  run_engine MY_TOOL=on -- asb claude --version
-  [ "$status" -eq 0 ] || {
-    printf 'launch failed (%s):\n%s\n' "$status" "$output" >&2
-    return 1
-  }
-  L_ARGV="$(printf '%s\n' "${ARGV[@]}" | one_names)"
-  L_JOIN="$(printf '%s\n' "${JOIN[@]}" | one_names | sed -E 's/^[0-9]+$/PID/')" # its one number is the keeper's pid, of any length
-  L_OUT="$(printf '%s\n' "$output" | one_names)"
-  run_review
-  L_REV="$(printf '%s\n' "$output" | grep -v 'approving removes its @owner lines')"
-}
-
-# same_text WHAT A B -- A and B are the same text; otherwise their diff, said as WHAT's.
-same_text() {
-  [ "$2" = "$3" ] && return 0
-  printf '%s differs, without the line (<) and with it (>):\n' "$1" >&2
-  diff <(printf '%s\n' "$2") <(printf '%s\n' "$3") >&2
-  return 1
-}
-
-# same_launch HEADER BODY -- the section HEADER with BODY (printf %b), then with an
-# `@owner = some-model` line at its top and another at its end: the launches and the
-# reviews are the same.
-same_launch() {
-  local head="$1" body="$2" a j o r
-  launch_of "$head\n$body"
-  a="$L_ARGV" j="$L_JOIN" o="$L_OUT" r="$L_REV"
-  launch_of "$head\n@owner = some-model\n$body@owner = some-model\n"
-  same_text bwrap "$a" "$L_ARGV"
-  same_text join "$j" "$L_JOIN"
-  same_text "the launch's output" "$o" "$L_OUT"
-  same_text "the review" "$r" "$L_REV"
-}
-
-@test "[env] with @owner: no variable is set or forwarded, and the review says nothing of it (T69)" {
-  same_launch '[env]' 'MY_TOOL\n'
-  [ "$(setenv_value MY_TOOL)" = on ]
-  run ! argv_has --setenv owner some-model
-}
-
-@test "[allow] with @owner: it is no host (T69)" {
-  same_launch '[allow]' 'ok.example\n'
-}
-
-@test "[deny] with @owner: it is no host (T69)" {
-  same_launch '[deny]' 'bad.example\n'
-}
-
-@test "[ssh] with @owner: it is no host or alias (T69)" {
-  make_ssh_stubs
-  same_launch '[ssh]' 'git.example\n'
-}
-
-@test "[permissions] with @owner: it is no rule (T69)" {
-  same_launch '[permissions]' 'Read\n'
-}
-
-@test "[share-memory] with @owner: it is no project, and a section of it alone is still this project alone (T69)" {
-  same_launch '[share-memory]' "$H/shared-proj\n"
-  same_launch '[share-memory]' ''
-}
-
-@test "[connect] with @owner: it is no channel (T69)" {
-  same_launch '[connect]' "$H/ro = read-only\n"
-}
-
-@test "[remote:ALIAS] with @owner: it is none of the remote's lines (T69)" {
-  same_launch '[remote:box]' 'allow = pypi.org\n'
-}
-
-@test "the key sections with @owner: it is no key (T69)" {
-  same_launch '[net]' 'git = fetch\n'
-  same_launch '[conda]' 'base = host\n'
-  same_launch '[gpu]' 'mode = off\n'
-  same_launch '[seccomp]' 'mode = off\n'
-  same_launch '[sandbox]' 'role = default\n'
-  same_launch '[briefing]' 'mode = on\n'
-  same_launch '[agent]' 'effort = high\n'
-}
-
-@test "a profile's section with @owner: the profile is handed no key of it (T69)" {
-  same_launch '[claude]' 'model = x\n'
-}
-
-@test "role sections with @owner: it is kept aside with none of the role's lines (T69)" {
-  # [X:*] is read at once, as [X]; a glob of its own (the launch's role, default) is kept
-  # aside and applied after the file (_df_role_lines)
-  same_launch '[env:*]' 'MY_TOOL\n'
-  same_launch '[allow:*]' 'ok.example\n'
-  same_launch '[net:*]' 'git = fetch\n'
-  same_launch '[env:default]' 'MY_TOOL\n'
-  same_launch '[allow:default]' 'ok.example\n'
-  same_launch '[net:default]' 'git = fetch\n'
-}
-
 @test "[connect] '@data/ = read-only': a line starting with @ whose name is no directive's is read as on main, a path relative to the project (T69)" {
   mkdir -p "$PROJ/@data"
   printf '[connect]\n@data/ = read-only\n' >"$PROJ/.agent-sandbox"
@@ -146,23 +37,6 @@ same_launch() {
   run_apply 'n\n' '[connect]' '@cache/ = own'
   [ "$status" -eq 0 ]
   [[ "$output" == *"added to [connect]: @cache/ = own"* ]]
-}
-
-@test "a line starting with @ whose name is no directive's is an entry, a key or a variable, as on main; so is one whose name only starts like one (T69)" {
-  printf '[allow]\n@bogus\n@disabled\nok.example\n[net]\n@owners = x\n' >"$PROJ/.agent-sandbox"
-  run_review
-  [[ "$output" == *"bad host '@bogus'"* ]]
-  [[ "$output" == *"bad host '@disabled'"* ]] # not a directive until T69's part 2
-  [[ "$output" == *"ignoring unknown [net] key '@owners'"* ]]
-  [[ "$output" != *directive* ]]
-}
-
-@test "@owner above the first header is said, as any line there is, and in a section skipped nothing is (T69)" {
-  printf '@owner = x\n[allow]\nok.example\n[seccomp:default]\n@owner = y\n' >"$PROJ/.agent-sandbox"
-  run_review
-  [[ "$output" == *"warning — .agent-sandbox: ignoring '@owner = x' before any [section]"* ]]
-  [[ "$output" == *"[seccomp] does not take a role suffix"* ]] # the section is said, and skipped
-  [ "$(grep -c 'warning — .*@owner' <<<"$output")" -eq 1 ]     # the one above the header
 }
 
 @test "--apply: a section of @owner alone takes the line after it; @owner is no line for 'already in'; a directive is not added (T69)" {

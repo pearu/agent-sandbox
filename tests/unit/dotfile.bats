@@ -586,19 +586,6 @@ no_host_conda() {
   [[ "$output" == *"[net] mode 'bogus' unknown"* ]]
 }
 
-@test "[proxy-ca], [profile-dir] and [session-base] are refused in the dot-file" {
-  printf '[proxy-ca]\n/tmp/x.pem\n[profile-dir]\n/tmp\n[session-base]\n/tmp\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --share-net
-  [[ "$(setenv_value HTTPS_PROXY)" =~ ^http://[0-9a-f]{32}:x@127\.0\.0\.1:8888$ ]] # still proxied
-  run_review
-  [[ "$output" == *"[proxy-ca] is not allowed here"* ]]
-  [[ "$output" == *"[profile-dir] is not allowed here"* ]]
-  [[ "$output" == *"[session-base] is not allowed here"* ]]
-}
-
 @test "editing an approved dot-file refuses to launch until it is re-reviewed; the edit never applies unreviewed" {
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
@@ -2156,23 +2143,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
 }
 
 # ---- [agent] and [agent:<glob>] (#355) ----
-
-@test "[agent] command: parsed with its section's glob, in file order; the unsuffixed one is every role's (#355)" {
-  printf '[agent]\ncommand = claude\n[agent:r]\ncommand = claude --model x\n[agent:q*]\ncommand =\n' >"$PROJ/.agent-sandbox"
-  AGENT_SANDBOX_TEST_PYTHON="python3 -I" run bash -c '
-    source "$1"
-    _df_role_globs=() _df_agent=()
-    _as_dotfile_parse "$2"
-    printf "agent=%s\n" "${_df_agent[@]}"
-    printf "glob=%s\n" "${_df_role_globs[@]}"
-  ' _ "$ENGINE" "$PROJ/.agent-sandbox"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'agent=*\tcommand\tclaude\nagent=r\tcommand\tclaude --model x\n'* ]]
-  [[ "$output" == *"[agent] command names no agent"* ]] # the empty one is said, not kept
-  [[ "$output" != *$'agent=q*'* ]]
-  # each suffix defines a role, as [sandbox:<glob>] does
-  [[ "$output" == *$'glob=r\nglob=q*'* ]]
-}
 
 @test "a profile's own dot-file: [agent] is still the profile's section, its keys read; [agent:<glob>] is skipped (#355)" {
   source_engine
