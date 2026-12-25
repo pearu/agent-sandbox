@@ -8,6 +8,9 @@ Wants=network-online.target
 Type=simple
 # http2=false: mitmproxy's HTTP/2 path is pure Python and an order of magnitude
 # slower than HTTP/1.1; with response streaming in the addon this is near-native.
+# confdir: a directory of asb's own, so ~/.mitmproxy/config.yaml is not read. Its CA is a link
+# to the one in ~/.mitmproxy; without it mitmproxy makes another, which no sandbox trusts.
+ExecStartPre=/usr/bin/test -r %h/.config/agent-sandbox/mitmproxy/mitmproxy-ca.pem
 ExecStart=@MITMDUMP@ \
     --listen-host 127.0.0.1 \
     --listen-port @PROXY_PORT@ \
@@ -15,6 +18,7 @@ ExecStart=@MITMDUMP@ \
     --set termlog_verbosity=info \
     --set flow_detail=0 \
     --set http2=false \
+    --set confdir=%h/.config/agent-sandbox/mitmproxy \
     -s %h/.config/agent-sandbox/allowlist_addon.py
 Restart=on-failure
 RestartSec=2s

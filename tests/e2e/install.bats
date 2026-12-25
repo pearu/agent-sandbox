@@ -364,6 +364,8 @@ done
 
 @test "re-running install.sh reuses the proxy environment and CA, keeps the allowlist, restarts the service" {
   echo "my.custom.host" >>"$H/.config/agent-sandbox/allowlist.txt"
+  local ca
+  ca="$(sha256sum "$H/.mitmproxy/mitmproxy-ca.pem" "$H/.mitmproxy/mitmproxy-ca-cert.pem")"
   run_install "$E/install2.out"
   [ "$(cat "$E/install2.out.rc")" -eq 0 ] || {
     cat "$E/install2.out"
@@ -385,6 +387,13 @@ done
   # stays up
   wait_until -m "the restarted proxy on 127.0.0.1:$PP" accepting "$PP"
   "$B/systemctl" --user is-active --quiet agent-sandbox-mitmproxy.service
+  # the CA is as it was, and the proxy signs with it: the installer's request to an allowed
+  # host verifies the handshake against it
+  [ "$(sha256sum "$H/.mitmproxy/mitmproxy-ca.pem" "$H/.mitmproxy/mitmproxy-ca-cert.pem")" = "$ca" ]
+  [[ "$out" == *"proxy reaches an allowlisted host (api.github.com)"* ]] || {
+    proxy_diagnosis api.github.com
+    false
+  }
 }
 
 @test "re-running install.sh detects a broken proxy environment and recreates it" {

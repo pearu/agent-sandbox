@@ -1734,7 +1734,20 @@ printf '%s\n' "$PROXY_PORT" >"$PROXY_PORT_FILE"
 chmod 0644 "$PROXY_PORT_FILE"
 ok "proxy port $PROXY_PORT ($PROXY_PORT_WHY), in $PROXY_PORT_FILE"
 
-# 7d. systemd user unit (static but for its paths and port; safe to overwrite)
+# 7d. the proxy's own configuration directory, mitmproxy's `confdir` at every start, so that
+# it does not read the user's ~/.mitmproxy/config.yaml. The CA stays in ~/.mitmproxy, where
+# the engine and the running sandboxes know it, and is linked here: a proxy without the link
+# would make a CA that no sandbox trusts.
+PROXY_CONF="$CONFIG_DIR/mitmproxy"
+{
+  mkdir -p -- "$PROXY_CONF" && chmod 700 -- "$PROXY_CONF" \
+    && ln -s -f -T -- "${PROXY_CA%/*}/mitmproxy-ca.pem" "$PROXY_CONF/mitmproxy-ca.pem.new.$$" \
+    && mv -f -T -- "$PROXY_CONF/mitmproxy-ca.pem.new.$$" "$PROXY_CONF/mitmproxy-ca.pem" \
+    && { ((DRY_RUN)) || [[ -r "$PROXY_CONF/mitmproxy-ca.pem" ]]; }
+} || err "$PROXY_CONF/mitmproxy-ca.pem, the link to the proxy's CA in ${PROXY_CA%/*}, could not be made or leads nowhere; nothing was restarted"
+ok "linked $PROXY_CONF/mitmproxy-ca.pem to the proxy's CA"
+
+# 7e. systemd user unit (static but for its paths and port; safe to overwrite)
 cat >"$SYSTEMD_DIR/agent-sandbox-mitmproxy.service" <<'UNIT_EOF'
 @@INCLUDE components/agent-sandbox-mitmproxy.service@@
 UNIT_EOF

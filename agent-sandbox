@@ -15575,10 +15575,11 @@ _as_port_owned() {
 # set _own_proxy (the mitmdump) and _proxy_port, which the strict chain and the proxy URL
 # then use: the account's port (_as_proxy_port, in _proxy_port on entry) when nothing
 # listens there, else the next one above it that is free. Says the launch line. Refuses
-# without a mitmdump or the installed addon. Reads and sets the engine's locals.
+# without a mitmdump, the installed addon or the link to the CA (without which mitmproxy
+# makes one that no sandbox trusts). Reads and sets the engine's locals.
 # shellcheck disable=SC2154
 _as_own_proxy_plan() {
-  local acct="$_proxy_port" p="$_proxy_port" note="" addon
+  local acct="$_proxy_port" p="$_proxy_port" note="" addon ca
   _own_proxy="$(_as_mitmdump)" || {
     if [[ -n "${AGENT_SANDBOX_MITMDUMP:-}" ]]; then
       _as_msg "profile '$profile' runs a proxy of its own, and AGENT_SANDBOX_MITMDUMP=$AGENT_SANDBOX_MITMDUMP is not an executable file"
@@ -15590,6 +15591,11 @@ _as_own_proxy_plan() {
   addon="$(_as_config_dir)/allowlist_addon.py"
   [[ -r "$addon" ]] || {
     _as_msg "profile '$profile' runs a proxy of its own, and its addon $addon is missing: run install.sh"
+    return 1
+  }
+  ca="$(_as_config_dir)/mitmproxy/mitmproxy-ca.pem"
+  [[ -r "$ca" ]] || {
+    _as_msg "profile '$profile' runs a proxy of its own, and $ca, the link to the proxy's CA, is missing or leads nowhere: run install.sh"
     return 1
   }
   if _as_port_listening "$p"; then
@@ -15616,14 +15622,15 @@ _as_own_proxy_plan() {
 _as_own_proxy_start() {
   local i
   printf 'agent-sandbox: proxy of its own: %s on 127.0.0.1:%s, sessions in %s\n' "$_own_proxy" "$_proxy_port" "$(_as_session_base)"
-  local _op_user _op_base _op_addon
+  local _op_user _op_base _op_addon _op_conf
   _op_user="${USER:-$(id -un)}" || :
   _op_base="$(_as_session_base)" || :
   _op_addon="$(_as_config_dir)/allowlist_addon.py" || :
+  _op_conf="$(_as_config_dir)/mitmproxy" || :
   env -i HOME="$HOME" USER="$_op_user" PATH="$PATH" AGENT_SANDBOX_SESSION_BASE="$_op_base" \
     PYTHONUNBUFFERED=1 "$_own_proxy" --listen-host 127.0.0.1 --listen-port "$_proxy_port" \
     --set block_global=false --set termlog_verbosity=info --set flow_detail=0 --set http2=false \
-    -s "$_op_addon" &
+    --set confdir="$_op_conf" -s "$_op_addon" &
   _own_proxy_pid=$!
   for ((i = 0; i < 100; i++)); do
     kill -0 "$_own_proxy_pid" 2>/dev/null || break

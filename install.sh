@@ -4473,7 +4473,20 @@ printf '%s\n' "$PROXY_PORT" >"$PROXY_PORT_FILE"
 chmod 0644 "$PROXY_PORT_FILE"
 ok "proxy port $PROXY_PORT ($PROXY_PORT_WHY), in $PROXY_PORT_FILE"
 
-# 7d. systemd user unit (static but for its paths and port; safe to overwrite)
+# 7d. the proxy's own configuration directory, mitmproxy's `confdir` at every start, so that
+# it does not read the user's ~/.mitmproxy/config.yaml. The CA stays in ~/.mitmproxy, where
+# the engine and the running sandboxes know it, and is linked here: a proxy without the link
+# would make a CA that no sandbox trusts.
+PROXY_CONF="$CONFIG_DIR/mitmproxy"
+{
+  mkdir -p -- "$PROXY_CONF" && chmod 700 -- "$PROXY_CONF" \
+    && ln -s -f -T -- "${PROXY_CA%/*}/mitmproxy-ca.pem" "$PROXY_CONF/mitmproxy-ca.pem.new.$$" \
+    && mv -f -T -- "$PROXY_CONF/mitmproxy-ca.pem.new.$$" "$PROXY_CONF/mitmproxy-ca.pem" \
+    && { ((DRY_RUN)) || [[ -r "$PROXY_CONF/mitmproxy-ca.pem" ]]; }
+} || err "$PROXY_CONF/mitmproxy-ca.pem, the link to the proxy's CA in ${PROXY_CA%/*}, could not be made or leads nowhere; nothing was restarted"
+ok "linked $PROXY_CONF/mitmproxy-ca.pem to the proxy's CA"
+
+# 7e. systemd user unit (static but for its paths and port; safe to overwrite)
 cat >"$SYSTEMD_DIR/agent-sandbox-mitmproxy.service" <<'UNIT_EOF'
 [Unit]
 Description=mitmproxy enforcing allowlist for the agent sandbox
@@ -4485,6 +4498,9 @@ Wants=network-online.target
 Type=simple
 # http2=false: mitmproxy's HTTP/2 path is pure Python and an order of magnitude
 # slower than HTTP/1.1; with response streaming in the addon this is near-native.
+# confdir: a directory of asb's own, so ~/.mitmproxy/config.yaml is not read. Its CA is a link
+# to the one in ~/.mitmproxy; without it mitmproxy makes another, which no sandbox trusts.
+ExecStartPre=/usr/bin/test -r %h/.config/agent-sandbox/mitmproxy/mitmproxy-ca.pem
 ExecStart=@MITMDUMP@ \
     --listen-host 127.0.0.1 \
     --listen-port @PROXY_PORT@ \
@@ -4492,6 +4508,7 @@ ExecStart=@MITMDUMP@ \
     --set termlog_verbosity=info \
     --set flow_detail=0 \
     --set http2=false \
+    --set confdir=%h/.config/agent-sandbox/mitmproxy \
     -s %h/.config/agent-sandbox/allowlist_addon.py
 Restart=on-failure
 RestartSec=2s

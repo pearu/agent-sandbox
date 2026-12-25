@@ -23,8 +23,9 @@ setup() {
   fi
   make_integration </dev/null
   PROJ="$(cd "$IWORK" && pwd -P)"
-  mkdir -p "$PROJ/tmp" "$I/keys" "$IHOME/.config/agent-sandbox"
-  : >"$IHOME/.config/agent-sandbox/allowlist_addon.py" # the engine checks it is installed
+  mkdir -p "$PROJ/tmp" "$I/keys" "$IHOME/.config/agent-sandbox/mitmproxy"
+  : >"$IHOME/.config/agent-sandbox/allowlist_addon.py" # the engine checks that both are installed
+  : >"$IHOME/.config/agent-sandbox/mitmproxy/mitmproxy-ca.pem"
   make_fake_ca "$I/ca.pem"
   ssh-keygen -q -t ed25519 -N '' -C sshd-test -f "$I/keys/client" </dev/null
   cp "$I/keys/client.pub" "$I/keys/authorized"

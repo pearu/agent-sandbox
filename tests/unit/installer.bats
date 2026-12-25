@@ -166,6 +166,37 @@ X
   cmp "$addon" "$REPO_ROOT/components/allowlist_addon.py"
 }
 
+@test "the proxy's configuration directory is asb's own, its CA a link to the one in ~/.mitmproxy: made, made again, put over a file; the unit names it and asks for the link" {
+  local d="$T/home/.config/agent-sandbox/mitmproxy" ca="$T/home/.mitmproxy/mitmproxy-ca.pem" how pre
+  local unit="$T/home/.config/systemd/user/agent-sandbox-mitmproxy.service"
+  mkdir -p "$T/home/.mitmproxy"
+  echo "the CA" >"$ca"
+  for how in first again over-a-file; do
+    if [ "$how" = over-a-file ]; then # a CA that a proxy made without the link
+      rm "$d/mitmproxy-ca.pem"
+      echo "another CA" >"$d/mitmproxy-ca.pem"
+      chmod 755 "$d"
+    fi
+    dry
+    [ "$status" -eq 0 ]
+    [ "$(stat -c %a "$d")" = 700 ]
+    [ "$(readlink "$d/mitmproxy-ca.pem")" = "$ca" ]
+    [ "$(ls -A "$d")" = mitmproxy-ca.pem ]
+    [ "$(cat "$ca")" = "the CA" ]
+  done
+  grep -qF -- ' --set confdir=%h/.config/agent-sandbox/mitmproxy ' "$unit"
+  # the unit's check, run as systemd would
+  pre="$(sed -n 's/^ExecStartPre=//p' "$unit")"
+  [ -n "$pre" ]
+  # shellcheck disable=SC2086 # split into words, as systemd does
+  run ${pre//%h/"$T/home"}
+  [ "$status" -eq 0 ]
+  rm "$ca"
+  # shellcheck disable=SC2086
+  run ${pre//%h/"$T/home"}
+  [ "$status" -eq 1 ]
+}
+
 @test "two installs at once: the one does not put the other's half-written addon in place" {
   # the first has written its file and waits to rename it until the second is midway in its
   # own, whose write then fails
