@@ -4355,6 +4355,7 @@ def server_connect(data) -> None:
 def responseheaders(flow: http.HTTPFlow) -> None:
     flow.response.stream = True
 ADDON_EOF
+sync -- "$ADDON_NEW" || : # its bytes on the disk before its name, for a power loss; no reason to stop when it fails
 mv -f -T -- "$ADDON_NEW" "$ADDON" || addon_failed
 ok "wrote $ADDON"
 

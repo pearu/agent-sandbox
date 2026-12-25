@@ -90,6 +90,37 @@ systemctl_stub() {
   [ "$(cd "${addon%/*}" && echo allowlist_addon*)" = allowlist_addon.py ]
 }
 
+@test "the proxy's new addon is on the disk before it takes the old one's name" {
+  dry
+  [ "$status" -eq 0 ]
+  local addon="$T/home/.config/agent-sandbox/allowlist_addon.py"
+  printf 'the old addon\n' >"$addon"
+  mkdir -p "$T/home/.local/bin"
+  # what is synced, a copy of it as it is then, and of what has the addon's name then
+  cat >"$T/home/.local/bin/sync" <<'X'
+#!/bin/sh
+case "$*" in
+  *"/allowlist_addon.py.new."*)
+    for f; do :; done
+    cp "$f" "$HOME/synced" && cp "$HOME/.config/agent-sandbox/allowlist_addon.py" "$HOME/named"
+    ;;
+esac
+exec /usr/bin/sync "$@"
+X
+  chmod +x "$T/home/.local/bin/sync"
+  dry
+  [ "$status" -eq 0 ]
+  cmp "$T/home/synced" "$REPO_ROOT/components/allowlist_addon.py"
+  [ "$(cat "$T/home/named")" = "the old addon" ]
+  cmp "$addon" "$REPO_ROOT/components/allowlist_addon.py"
+  # a sync that fails is no reason to stop
+  printf 'the old addon\n' >"$addon"
+  printf '#!/bin/sh\necho "sync: put in by the test" >&2\nexit 1\n' >"$T/home/.local/bin/sync"
+  dry
+  [ "$status" -eq 0 ]
+  cmp "$addon" "$REPO_ROOT/components/allowlist_addon.py"
+}
+
 @test "a write or a rename of the proxy's addon that fails leaves the old one, says so, and ends the install before any restart" {
   systemctl_stub
   dry
