@@ -61,11 +61,31 @@ def test_every_line_is_read_as_bashs_parser_reads_it(corpus, tmp_path):
     ("# [conda]x", Kind.COMMENT, "", "", "[conda]x"),
     ("# x", Kind.COMMENT, "", "", "x"),
     ("a\0b = 1", Kind.ITEM, "ab = 1", "", ""),
-    ("\u3000[conda]", Kind.ITEM, "\u3000[conda]", "", ""),
 ])
 def test_a_line_is_read_as_the_parser_reads_it(line, kind, norm, name, comment):
     x = Line.read(line, 7)
     assert (x.text, x.number, x.kind, x.norm, x.name, x.comment) == (line, 7, kind, norm, name, comment)
+
+
+@pytest.mark.parametrize("line, kind, norm, name, comment", [
+    ("\u3000[conda]", Kind.HEADER, "[conda]", "conda", ""),
+    ("[\u2003con\u3000da\u1680]\u205f", Kind.HEADER, "[\u2003con\u3000da\u1680]", "conda", ""),
+    ("\u2028x = 1\u3000# \u3000c", Kind.ITEM, "x = 1", "", "c"),
+    ("\u3000", Kind.BLANK, "", "", ""),
+    # the no-break ones, and what str.strip takes besides, are text
+    ("\xa0x\u202f", Kind.ITEM, "\xa0x\u202f", "", ""),
+    ("\u2007x", Kind.ITEM, "\u2007x", "", ""),
+    ("\x85x\x1c", Kind.ITEM, "\x85x\x1c", "", ""),
+])
+def test_a_blank_that_is_not_ascii_is_a_blank_in_every_locale(line, kind, norm, name, comment):
+    # bash's in a UTF-8 locale (the user's word of 561)
+    x = Line.read(line, 7)
+    assert (x.kind, x.norm, x.name, x.comment) == (kind, norm, name, comment)
+
+
+def test_a_wide_blank_beside_the_equals_sign_is_no_part_of_the_key_or_the_value():
+    x = Line.read("a\u3000b\u2003=\u3000c\u3000d\u2007")
+    assert (x.key, x.value) == ("ab", "c\u3000d\u2007")
 
 
 @pytest.mark.parametrize("line", ["# [conda:x-1]", "#  [conda] # c", "# []", "\t# [conda:x-1]"])
