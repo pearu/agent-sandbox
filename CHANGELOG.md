@@ -1260,6 +1260,12 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **An `asb` inside a sandbox with no Python of asb's there runs what the line names, and
+  does not read `.agent-sandbox` (T95).** That is a checkout of agent-sandbox in a role's
+  project; an installed `asb` is not inside a sandbox, except under `native`, which has its
+  Python too. `asb CMD` and `--exec` run the command and say that the file was not read, so
+  its effort level is not applied. `--check`, `--trust`, a role verb and an `asb` with no
+  command refuse there: they run on the host.
 - **`asb --init` writes `.agent-sandbox` through one open; a failure is the one line
   (T86).** Its write read the file, compared it with the path, and reopened it for
   writing through `/proc`, after checks of its own. A failure said the engine's words:

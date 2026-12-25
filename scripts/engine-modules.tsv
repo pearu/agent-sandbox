@@ -29,6 +29,8 @@ _as_msg_refused	core	4
 (after _as_msg_refused)	core	12	asb's Python environment (#504): the section's comment and _AS_PY_NEED, the oldest Python the engine needs
 _as_py_dir	core	4	
 _as_py_check	core	42	the start's check of asb's Python environment, before any verb or launch
+_as_python_here	core	9	
+_as_python_not_inside	core	5	
 _as_python	core	26	
 _as_one	core	12	
 (after _as_one)	core	14	_as_quiet=1 and its comment: the verbosity state _as_info reads
