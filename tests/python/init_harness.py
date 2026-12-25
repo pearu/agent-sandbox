@@ -40,12 +40,14 @@ class Harness:
     def p(self, rel):
         return self.proj / rel
 
-    def init(self, words, extra_env=None):
-        """`asb --init WORDS` in the project: (status, what it said on stdout and stderr)."""
-        argv = handover(shlex.split(words))
+    def init(self, words, extra_env=None, models=None, cwd=None):
+        """`asb --init WORDS` in the project, or in CWD: (status, what it said on stdout and
+        stderr). MODELS: the models' directory (AGENT_SANDBOX_MODELS_DIR), the shipped ones'
+        by default."""
+        argv = handover(shlex.split(words), models)
         env = dict(self.environ, **(extra_env or {}))
         self.capfd.readouterr()
-        status = init.main(argv, environ=env, cwd=str(self.proj), clock=clock)
+        status = init.main(argv, environ=env, cwd=str(cwd or self.proj), clock=clock)
         out, err = self.capfd.readouterr()
         return status, out + err
 
@@ -95,9 +97,9 @@ class Harness:
                               env=self.environ, check=True).stdout.decode().strip()
 
 
-def handover(words):
+def handover(words, models=None):
     """The engine's hand-over for `--init WORDS` (its flag parse, as cli does it)."""
-    h = {"--engine": ENGINE, "--invoked": "agent-sandbox", "--models-dir": os.path.join(ROOT, "models"),
+    h = {"--engine": ENGINE, "--invoked": "agent-sandbox", "--models-dir": str(models or os.path.join(ROOT, "models")),
          "--model": words[0], "--env": "", "--shared": "0", "--gpu": "", "--env-dir": "", "--env-dir-set": "0",
          "--conda-base": "", "--conda-base-set": "0", "--no-env": "0"}
     counts, i = [], 1
