@@ -4,9 +4,8 @@ resolved under and recorded beside it, its directory in each Implementer's clone
 ({envdir}), and the sources of its editable installs ({editable}).
 
 The conda rules are net's, in bash until Stage 5a: the base that applies, the host's
-base, the conda root, a name's prefix under it, the prefix's length check, the editable
-sources, and the one parse of the file's [conda] base (_as_init_conda_base) are asked of
-the engine (core.Engine), never decided here."""
+base, the conda root, a name's prefix under it, the prefix's length check and the editable
+sources are asked of the engine (core.Engine), never decided here."""
 
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, StrPath, syntax, text as T
+from ..core import Refused, StrPath, policy, syntax, text as T
 from ..core.document import Document, Line, Section
 from . import plan, rerun
 from .render import EnvDirs
@@ -467,21 +466,42 @@ def _built(path: StrPath | None) -> bool:
     return os.path.isdir(f"{path or ''}/conda-meta")
 
 
-def conda_base(run: Run, g: Given, doc: Document) -> tuple[str, list[str]]:
-    """The base that applies to a bare name (#432): the one the model's roles launch with,
-    the file's [conda] base included, asked of the engine (_as_init_conda_base, with net's
-    parse): each role this --init writes a [conda...] section for, one instance of a
-    numbered or globbed one, and every instance the file has a section of (but one a
-    given count removes). Two bases for them refuse a bare name; a path, or the file's
-    own environment, takes the base silently. (BASE, INSTANCES): the file's base for them
-    ("": none), and those instances. G: the environment given; DOC: the file as read
-    (Run._read), which exists; the engine's query reads it itself."""
+def conda_base(run: Run, g: Given, doc: Document, text: str) -> tuple[str, list[str]]:
+    """The base that applies to a bare name (#432): the file's [conda] base as the launches
+    of the model's roles take it, the role's own section's over the file's. The roles: each
+    this --init writes a [conda...] section for, one instance of a numbered or globbed one,
+    and every instance the file has a section of (but one a given count removes). Two bases
+    for them refuse a bare name, 2, naming the lines; a path, or the file's own environment,
+    takes the engine's default silently. (BASE, INSTANCES): the file's base for them, as
+    written ("": none), and those instances. G: the environment given; DOC and TEXT: the
+    file as read (Run._read), which exists."""
     call = _conda_instances(run.tpl, doc)
-    quiet = "/" in g.name or bool(g.file_prefix)
-    st, f = run.engine.ask("conda-base", "1" if g.shared else "0", str(run.df), run.model, g.name, *call, quiet=quiet)
-    if st and not quiet:
-        raise Refused(st)
-    return (f[0] if f else ""), call
+    p = policy.read(text)
+    if not call:  # the file's own line, whatever a role's says
+        own = [e.value for e in p.everyone().entries if (e.section, e.glob, e.key) == ("conda", "*", "base")]
+        return (own[-1] if own else ""), call
+    held = {r: p.for_role(r).one("conda", "base") for r in call}
+    raw = {r: "" if e is None else e.value for r, e in held.items()}
+    if len(set(raw.values())) == 1:
+        return raw[call[0]], call
+    # two spellings of one base (a name that is none, which the engine ignores) are one
+    mode: dict[str, str] = {}
+    for v in dict.fromkeys(raw.values()):
+        st, f = run.engine.ask("conda", v, quiet=True)
+        if st or not f:
+            raise Refused(1)
+        mode[v] = f[0]
+    roles: dict[str, list[str]] = {}
+    for r in call:
+        roles.setdefault(mode[raw[r]], []).append(r)
+    if len(roles) == 1:
+        return raw[call[0]], call
+    if "/" in g.name or g.file_prefix:
+        return "", call
+    flag = "--shared-env" if g.shared else "--env"
+    raise Refused(2, "--init: %s %s: .agent-sandbox gives the roles of model '%s' two conda bases -- %s -- and one name cannot name one environment under both; nothing was written -- give the environment by its path, %s PATH, or make the base lines agree. The [conda] base lines:" % (
+        flag, g.name, os.path.basename(run.model), ", ".join("%s for %s" % (m, " ".join(rs)) for m, rs in roles.items()), flag),
+        body=T.indented([d for gl, _, d in _base_items(doc) if any(T.fnmatch(r, gl) for r in call)]))
 
 
 def _conda_instances(tpl: Template, doc: Document) -> list[str]:

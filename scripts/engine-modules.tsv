@@ -309,7 +309,6 @@ _as_briefing_files	briefing	40	every purpose file the dot-file can name; read by
 (after _as_briefing_files)	init	4	the init section's banner
 _as_models_dir	init	21	its header comment is the --init banner (#225)
 _as_models_list	init	8	also used in agent_sandbox's --init usage message
-_as_init_conda_base	init	62	transitional (5a): the Python --init asks it (_as_query conda-base); its one parse of the file is net's and dotfile's
 _as_init_py	init	19	the hand-over to the package (#504 Stage 3a): agent_sandbox/init/ is --init
 (after _as_init_py)	roles	4	the roles section's banner
 _as_role_name_ok	roles	5	the role-name rule; 11 callers (roles, serve, remote, trust)
