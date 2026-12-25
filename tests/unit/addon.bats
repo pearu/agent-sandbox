@@ -473,3 +473,178 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
   [ ! -s "$R" ]
   [ "$(grep -c $'\tprefix.dev\tCONNECT\t-$' "$CFG/blocked.log")" -eq 2 ]
 }
+
+@test "the session's token never goes upstream: it is taken off a CONNECT and a request that pass" {
+  run drive upstream_headers LIVE api.github.com
+  [ "$output" = $'blocked=False\nconnect=\nrequest=Accept' ]
+}
+
+# What the proxy cannot judge, it refuses. The driver runs a hook as mitmproxy does: an
+# exception is logged and the request goes on, so a hook that fails shows as blocked=False.
+
+@test "every hook that decides carries the guard; a new hook has to be named here" {
+  run drive hooks
+  [ "$status" -eq 0 ]
+  # the two without it decide nothing: one forgets a closed connection's token, the other
+  # streams the response of a request that was judged
+  [ "$output" = $'client_disconnected=False\nhttp_connect=True\nrequest=True\nresponseheaders=False\nserver_connect=True' ]
+}
+
+# faults_refused REACHED HOOK HOST [METHOD PATH] -- with each of the addon's own functions
+# failing in turn, the hook refuses, no log comes before the refusal, and the hook did call
+# each function of REACHED.
+faults_refused() {
+  local fn out want="$1"
+  shift
+  out="$(drive faults "$@" 2>&1)" || return 1
+  [[ "$out" == *$'\nopen=\nearly=' ]] || {
+    echo "$*: $out"
+    return 1
+  }
+  for fn in $want; do
+    [[ "$out" =~ (reached=|,)$fn(,|$'\n') ]] || {
+      echo "$*: not reached: $fn"
+      return 1
+    }
+  done
+}
+
+@test "a hook refuses whichever of the addon's own functions fails, and logs only what it has refused" {
+  # an allowed host, in a session whose lists refuse the request in the end
+  : >"$BASE/session.live/retrieve-only.txt"
+  : >"$BASE/session.live/refused.log"
+  printf 'denied.example\n' >"$BASE/session.live/deny.txt"
+  faults_refused "_token_from _strip_proxy_auth _session_dir _owner_alive _is_denied _load_allowlist _read_lines _parse
+    _is_allowed _is_git_transport _session_has _is_git_push _retrieve_refusal _answer _log_blocked _log_refused" \
+    request api.github.com POST /x/y.git/git-receive-pack
+  faults_refused "_is_git_fetch _graphql_reads_only _graphql_strip" request api.github.com POST /graphql
+  faults_refused "_answer _log_blocked _log_refused" request blocked.invalid
+  faults_refused "_answer _log_blocked _log_refused" request denied.example
+  DRIVE_TOKEN='' faults_refused "_refuse_anonymous _log_blocked" request api.github.com
+  faults_refused "_session_dir _is_denied _load_allowlist _session_has _log_blocked _log_refused" http_connect blocked.invalid
+  DRIVE_TOKEN='' faults_refused "_refuse_anonymous _log_blocked" http_connect api.github.com
+  faults_refused "_forbidden_destination _addr_is_public _log_blocked _log_refused" server_connect 127.0.0.1
+}
+
+@test "a request whose method or path is not UTF-8 is refused like any other, and logged with its bytes shown" {
+  local R="$BASE/session.live/refused.log"
+  : >"$R"
+  printf 'denied.example\n' | tee "$BASE/session.live/deny.txt" >>"$CFG/allowlist.txt"
+  run drive request blocked.invalid $'G\xffT' /x
+  [[ "$output" == *"status=403"* && "$output" == *"body=agent-sandbox: host 'blocked.invalid' is not in the allowlist."* ]]
+  run drive request blocked.invalid GET $'/\xff'
+  [[ "$output" == *"status=403"* && "$output" == *"is not in the allowlist."* ]]
+  run drive request denied.example $'P\xe9ST' /
+  [[ "$output" == *"status=403"* && "$output" == *"is denied for this session"* ]]
+  DRIVE_TOKEN='' run drive request api.github.com GET $'/\xff'
+  [[ "$output" == *"status=407"* ]]
+  run cut -f2- "$CFG/blocked.log"
+  [ "$output" = $'blocked.invalid\tG\\xffT\t/x\nblocked.invalid\tGET\t/\\xff\ndenied.example\tP\\xe9ST\t/\napi.github.com\tGET\t/\\xff\tno session' ]
+  run cut -f2- "$R"
+  [ "$output" = $'blocked.invalid\tG\\xffT\tallowlist\nblocked.invalid\tGET\tallowlist\ndenied.example\tP\\xe9ST\t[deny]' ]
+}
+
+@test "retrieve-only and the git refusals hold for a path or a method that is not UTF-8" {
+  printf 'github.com\n' >>"$CFG/allowlist.txt"
+  : >"$BASE/session.live/retrieve-only.txt"
+  run drive request api.github.com POST $'/repos/x/issues?\xff'
+  [[ "$output" == *"status=403"* && "$output" == *"POST (this session is retrieve-only"* ]]
+  run drive request api.github.com $'P\xffST' /repos/x/issues
+  [[ "$output" == *"status=403"* && "$output" == *'P\xffST (this session is retrieve-only'* ]]
+  rm "$BASE/session.live/retrieve-only.txt"
+  : >"$BASE/session.live/git-push-refuse.txt"
+  run drive request github.com POST $'/x/y.git/git-receive-pack?\xff'
+  [[ "$output" == *"status=403"* && "$output" == *"git = fetch"* ]]
+  : >"$BASE/session.live/git-refuse.txt"
+  run drive request github.com POST $'/x/y.git/git-upload-pack?\xff'
+  [[ "$output" == *"status=403"* && "$output" == *"git's transport"* ]]
+}
+
+@test "a retrieve-only session's GraphQL body that cannot be read is refused" {
+  : >"$BASE/session.live/retrieve-only.txt"
+  run drive request_undecodable LIVE api.github.com POST /graphql # its Content-Encoding is unknown
+  [[ "$output" == *"status=403"* ]]
+  grep -q $'\tapi.github.com\tPOST\t/graphql\tnot judged$' "$CFG/blocked.log"
+  run drive request_body LIVE api.github.com POST /graphql "$(printf '%0100000d' 0 | tr 0 '[')" # nested too deep to parse
+  [[ "$output" == *"blocked=True"* ]]
+}
+
+@test "a blocked.log that cannot be written changes no refusal, and the proxy's own log has the line" {
+  # A directory in its place. Never a link to /dev/full: a read of that has no end. The
+  # limit is for a mistake there.
+  ulimit -v 4000000
+  mkdir "$CFG/blocked.log"
+  run drive request blocked.invalid POST /v1/x
+  [[ "$output" == *"status=403"* && "$output" == *"body=agent-sandbox: host 'blocked.invalid' is not in the allowlist."* ]]
+  [[ "$output" == *"blocked.log cannot be written"*"refused: blocked.invalid POST /v1/x"* ]]
+  run drive connect blocked.invalid
+  [[ "$output" == *"status=403"* ]]
+  DRIVE_TOKEN='' run drive request api.github.com
+  [[ "$output" == *"status=407"* ]]
+  DRIVE_TOKEN='' run drive connect api.github.com
+  [[ "$output" == *"status=407"* ]]
+  run drive server_connect 127.0.0.1 9099
+  [[ "$output" == *"aborted=True"* && "$output" == *"error=agent-sandbox: refused connection to a non-public address (127.0.0.1)."* ]]
+  printf 'denied.example\n' | tee "$BASE/session.live/deny.txt" >>"$CFG/allowlist.txt"
+  run drive request denied.example
+  [[ "$output" == *"status=403"* && "$output" == *"is denied for this session"* ]]
+  : >"$BASE/session.live/retrieve-only.txt"
+  run drive request api.github.com POST /repos/x/issues
+  [[ "$output" == *"status=403"* && "$output" == *"retrieve-only"* ]]
+}
+
+@test "a byte that is not UTF-8 in allowlist.txt spoils its own line and no other" {
+  printf '# caf\xe9\nev\xe9.example\nlast.example\n' >>"$CFG/allowlist.txt"
+  run drive request blocked.invalid
+  [[ "$output" == *"status=403"* && "$output" == *"is not in the allowlist."* ]]
+  run drive connect blocked.invalid
+  [[ "$output" == *"status=403"* ]]
+  run drive request api.github.com # a line before it
+  [[ "$output" == *"blocked=False"* && "$output" != *"Addon error"* ]]
+  run drive connect last.example # and one after it
+  [[ "$output" == *"blocked=False"* && "$output" != *"Addon error"* ]]
+  run drive connect ev.example
+  [[ "$output" == *"status=403"* ]]
+}
+
+@test "an allowlist.txt that cannot be read refuses, and the 403 and the proxy's log say so; none at all is an empty one" {
+  rm "$CFG/allowlist.txt"
+  run drive request api.github.com
+  [[ "$output" == *"status=403"* && "$output" == *"is not in the allowlist."* ]]
+  mkdir "$CFG/allowlist.txt"
+  run drive request api.github.com
+  [[ "$output" == *"status=403"* ]]
+  [[ "$output" == *"body=agent-sandbox: the proxy could not judge this request, so it is refused: allowlist.txt cannot be read (Is a directory)."* ]]
+  [[ "$output" == *"could not judge GET to api.github.com, refused: allowlist.txt cannot be read (Is a directory)"* ]]
+  run drive connect api.github.com
+  [[ "$output" == *"status=403"* ]]
+  grep -q $'\tapi.github.com\tGET\t/\tnot judged$' "$CFG/blocked.log"
+}
+
+@test "a session's list that is there and cannot be read refuses, never lost in silence" {
+  local f
+  printf 'github.com\n' >>"$CFG/allowlist.txt"
+  run drive request github.com POST /x/y.git/git-receive-pack
+  [[ "$output" == *"blocked=False"* ]] # with none of them
+  for f in deny.txt git-refuse.txt git-push-refuse.txt retrieve-only.txt; do
+    mkdir "$BASE/session.live/$f"
+    run drive request github.com POST /x/y.git/git-receive-pack
+    [[ "$output" == *"status=403"* && "$output" == *"$f cannot be read (Is a directory)"* ]] || {
+      echo "$f: $output"
+      false
+    }
+    rmdir "$BASE/session.live/$f"
+  done
+  mkdir "$BASE/session.live/deny.txt"
+  run drive connect github.com
+  [[ "$output" == *"status=403"* ]]
+}
+
+@test "server_connect refuses a destination it cannot look up as a name" {
+  # a label longer than a name can have: the lookup raises UnicodeError, not OSError
+  run drive server_connect "$(printf 'a%.0s' {1..70}).example.org"
+  [[ "$output" == *"aborted=True"* && "$output" == *"could not judge this connection"* ]]
+  run drive server_connect_resolve unknown.example # and one that raises OSError
+  [[ "$output" == *"aborted=True"* && "$output" == *"unknown.example cannot be looked up (Temporary failure in name resolution)"* ]]
+  grep -q $'\tunknown.example\tDEST\t-\tnot judged$' "$CFG/blocked.log"
+}

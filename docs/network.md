@@ -162,6 +162,13 @@ allowlist the file grows without bound; if that matters, point `logrotate` at it
 or truncate it between sessions (`: > ~/.config/agent-sandbox/blocked.log`). It
 holds only refused destinations, no payloads.
 
+What the proxy cannot judge, it refuses. When the addon fails on a request, or a list it
+needs is there but cannot be read, the client gets a 403 that says so (a 502 when it is the
+connection, such as to a name whose lookup fails), the line in
+`blocked.log` ends in `not judged`, and the proxy's own log has the cause
+(`journalctl --user -u agent-sandbox-mitmproxy`). A `blocked.log` that cannot be written
+changes no refusal: the line goes to the proxy's own log instead.
+
 ## Refusals reach the session
 
 A 403 in the middle of a command reads to an agent like an outage to route around:

@@ -9,6 +9,18 @@ break compatibility.
 Roles, the keeper, and the claude profile as data. Several defaults change and several
 names are gone; there are no aliases for removed names before 1.0.
 
+### Security
+
+- **A security fix in the egress proxy's addon: run `install.sh` again to have it.** The
+  proxy runs the copy of the addon that `install.sh` puts in `~/.config/agent-sandbox`,
+  and nothing says that the copy is old. The addon now answers a request before it logs
+  the refusal, and a hook of the addon that fails refuses: the client gets a 403 that
+  says the proxy could not judge the request, `blocked.log` a line ending in
+  `not judged`, and the proxy's own log
+  (`journalctl --user -u agent-sandbox-mitmproxy`) the cause. A list that is there but
+  cannot be read, `allowlist.txt` or a session's own, refuses the same way and is named.
+  A name that cannot be looked up is refused, with a 502.
+
 ### Breaking
 
 - **A model's environment under agent-sandbox's conda root launches; each project's
