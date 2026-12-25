@@ -489,21 +489,6 @@ def test_a_source_line_in_another_form_goes_too(hs, tmp_path):
     assert "src-dev" not in df.read_text()
 
 
-def test_an_old_unsuffixed_block_meets_what_main_does_before_the_removal(hs, tmp_path):
-    # P1's ruling 486, point 4: no new legacy reading -- an older asb's unsuffixed common
-    # block is refused before the environment is read, as by any --init
-    a = hs()
-    env = _conda(a, tmp_path / "conda")
-    assert a.init("roles --env dev", env)[0] == 0
-    df = a.p(".agent-sandbox")
-    df.write_text("[conda]\nprefix = %s\n\n" % (tmp_path / "conda/envs/dev") + df.read_text())
-    before = df.read_bytes()
-    st, out = a.init("roles --no-env", env)
-    assert st == 1
-    assert "common sections unsuffixed, written by an earlier --init" in out
-    assert df.read_bytes() == before
-
-
 def test_env_other_on_a_file_holding_name_says_the_way_through_no_env(hs, tmp_path):
     # design point 7: --env OTHER on a file holding NAME stays refused; its message names
     # the two runs

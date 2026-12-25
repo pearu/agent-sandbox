@@ -275,7 +275,7 @@ def test_an_old_blocks_refusal_comes_before_the_default_environment_is_said(hs):
     # behaviour change (init-models.bats 84 on the oracle): main said the default first
     hs.p(".agent-sandbox").write_text("[connect]\nproject = read-only\n[net]\nretrieve-only = on\n[connect:planner-*]\n.asb/plan/ = read-write\n")
     st, out = hs.init("github")
-    assert st == 1 and "has model 'roles''s common sections unsuffixed" in out
+    assert st == 1 and "looks like model 'roles''s common sections" in out
     assert "default" not in out
 
 
