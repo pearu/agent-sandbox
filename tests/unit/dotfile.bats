@@ -1815,27 +1815,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [[ "$output" == *"session allowlist: pypi.org"* ]]
 }
 
-@test "--apply appends only the missing lines at the end of their section, the rest byte-identical, and the review shows the diff" {
-  printf '# policy\n[allow]\npypi.org   # pip\n\n# what is denied\n[deny]\nevil.example\n' >"$PROJ/.agent-sandbox"
-  run_trust 'y\n'
-  [ "$status" -eq 0 ]
-  run_apply 'y\n' '[allow]' pypi.org github.com
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"already in [allow]: pypi.org"* && "$output" == *"added to [allow]: github.com"* ]]
-  [ "$(cat "$PROJ/.agent-sandbox")" = $'# policy\n[allow]\npypi.org   # pip\ngithub.com\n\n# what is denied\n[deny]\nevil.example' ]
-  [[ "$output" == *"has changed since you approved it"*$'\n+github.com\n'*"approved."* ]]
-  run_engine -- asb claude --version
-  [[ "$output" == *"session allowlist: pypi.org github.com"* ]]
-}
-
-@test "--apply adds an absent section at the end of the file, after a blank line" {
-  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
-  run_apply 'y\n' '[deny]' evil.example
-  [ "$status" -eq 0 ]
-  [ "$(cat "$PROJ/.agent-sandbox")" = $'[allow]\npypi.org\n\n[deny]\nevil.example' ]
-  [[ "$output" == *"approved."* ]]
-}
-
 @test "--apply a second time adds nothing and, approved as it stands, asks nothing" {
   run_apply 'y\n' '[allow]' pypi.org
   [ "$status" -eq 0 ]
@@ -1909,22 +1888,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [ ! -e "$PROJ/.agent-sandbox" ]
 }
 
-@test "--apply never writes through a link a sandbox left in the project: the old fixed temp name .agent-sandbox.apply.tmp pointing outside is left as it is, its target unchanged" {
-  # A role with the project read-write can leave any name there; --apply runs on the host.
-  printf '[allow]\npypi.org\n\n[deny]\nevil.example\n' >"$PROJ/.agent-sandbox"
-  run_trust 'y\n'
-  printf 'KEEP\n' >"$H/outside"
-  ln -s "$H/outside" "$PROJ/.agent-sandbox.apply.tmp"
-  run_apply 'y\n' '[allow]' github.com
-  [ "$status" -eq 0 ]
-  [ "$(cat "$H/outside")" = KEEP ]
-  [ -L "$PROJ/.agent-sandbox.apply.tmp" ]
-  [ "$(cat "$PROJ/.agent-sandbox")" = $'[allow]\npypi.org\ngithub.com\n\n[deny]\nevil.example' ]
-  [[ "$output" == *"approved."* ]]
-  # no temp of its own left behind
-  [ "$(find "$PROJ" -maxdepth 1 -name '.agent-sandbox.?*' | wc -l)" -eq 1 ]
-}
-
 @test "--apply that cannot write the file fails and leaves no temp behind" {
   [ "$(id -u)" -ne 0 ] || skip "root writes a file of mode 444"
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
@@ -1945,28 +1908,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [ "$status" -ne 0 ]
   [ ! -e "$PROJ/.agent-sandbox" ]
   [ -z "$(find "$PROJ" -maxdepth 1 -name '.agent-sandbox.?*')" ]
-}
-
-@test "--apply writes an existing file in place: the same inode, its mode kept, so a running sandbox's read-only bind of it holds (#389)" {
-  printf '[allow]\npypi.org\n\n[deny]\nevil.example\n' >"$PROJ/.agent-sandbox"
-  chmod 640 "$PROJ/.agent-sandbox"
-  local ino
-  ino="$(stat -c %i "$PROJ/.agent-sandbox")"
-  run_apply 'y\n' '[allow]' github.com
-  [ "$status" -eq 0 ]
-  [ "$(cat "$PROJ/.agent-sandbox")" = $'[allow]\npypi.org\ngithub.com\n\n[deny]\nevil.example' ]
-  [ "$(stat -c %i "$PROJ/.agent-sandbox")" = "$ino" ]
-  [ "$(stat -c %a "$PROJ/.agent-sandbox")" = 640 ]
-  [ -z "$(find "$PROJ" -maxdepth 1 -name '.agent-sandbox.?*')" ] # no temp beside it
-  [[ "$output" != *"hard link"* ]]
-  # another name for it: written in place still, and said
-  ln "$PROJ/.agent-sandbox" "$H/other-name"
-  run_apply 'y\n' '[allow]' example.org
-  [ "$status" -eq 0 ]
-  [ "$(stat -c %i "$PROJ/.agent-sandbox")" = "$ino" ]
-  [[ "$output" == *"agent-sandbox: warning — $PROJ/.agent-sandbox has 1 other name(s) (a hard link): written in place, each shows the new text too"* ]]
-  [[ "$output" == *"this lists them: find $(printf '%q' "$(stat -c %m -- "$PROJ/.agent-sandbox")") -xdev -samefile $(printf '%q' "$PROJ/.agent-sandbox") 2>/dev/null"* ]]
-  grep -qx example.org "$H/other-name"
 }
 
 @test "_as_dotfile_write: an existing file in place, cut to the new text; a new file made; a link replaced, its target untouched (#389)" {

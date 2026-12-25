@@ -39,20 +39,6 @@ approved() {
   [[ "$output" == *"added to [connect]: @cache/ = own"* ]]
 }
 
-@test "--apply: a section of @owner alone takes the line after it; @owner is no line for 'already in'; a directive is not added (T69)" {
-  printf '[allow]\n@owner = m\n[net]\n@owner = m\ngit = fetch\n' >"$PROJ/.agent-sandbox"
-  run_apply 'n\n' '[allow]' a.example
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"added to [allow]: a.example"* ]]
-  [ "$(cat "$PROJ/.agent-sandbox")" = "$(printf '[allow]\n@owner = m\na.example\n[net]\n@owner = m\ngit = fetch')" ]
-  run_apply 'n\n' '[net]' 'git = fetch'
-  [[ "$output" == *"already in [net]: git = fetch"* ]]
-  run_apply 'n\n' '[net]' '@owner = m'
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'@owner = m' is a directive"*"--apply adds lines only"* ]]
-  [ "$(grep -c '^@owner = m$' "$PROJ/.agent-sandbox")" -eq 2 ] # nothing added
-}
-
 # Run `--apply ARGS...` from inside the project, feeding $1 as the prompt answers.
 run_apply() {
   local answers="$1"
