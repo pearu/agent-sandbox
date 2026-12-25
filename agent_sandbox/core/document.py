@@ -69,9 +69,10 @@ class Kind(enum.Enum):
     ITEM = "item"
 
 
-def _squash(x: str) -> str:
-    """X with every blank gone (bash's `${x//[[:space:]]/}`): a header's name, a key, a
-    directive's name, a variable's after `-`."""
+def squash(x: str) -> str:
+    """X with every blank gone (bash's `${x//[[:space:]]/}`): the one reading of a name with
+    blanks inside it -- a header's, a key's, a directive's, and a variable's after `-` in
+    [env] (core/policy.py)."""
     return "".join(c for c in x if c not in BLANKS)
 
 
@@ -97,7 +98,7 @@ class Line:
             return cls(text, number, Kind.COMMENT if "#" in x else Kind.BLANK, "", "", comment, False)
         if norm[0] == "[":
             if len(norm) >= 2 and norm[-1] == "]":
-                return cls(text, number, Kind.HEADER, norm, _squash(norm[1:-1]), comment, True)
+                return cls(text, number, Kind.HEADER, norm, squash(norm[1:-1]), comment, True)
             return cls(text, number, Kind.ITEM, norm, "", comment, True)
         return cls(text, number, Kind.ITEM, norm, "", comment, False)
 
@@ -106,7 +107,7 @@ class Line:
         """An item's key, `KEY = VALUE`'s KEY with every blank gone (_as_dotfile_kv's ck);
         "" for none: a line with no `=`, or not an item."""
         k, sep, _ = self.norm.partition("=")
-        return _squash(k) if sep and self.kind is Kind.ITEM else ""
+        return squash(k) if sep and self.kind is Kind.ITEM else ""
 
     @property
     def value(self) -> str:
@@ -117,7 +118,7 @@ class Line:
     def is_owner(self) -> bool:
         """Is it an @owner line: an item `@` + a name `owner` (before any `=`, its blanks
         gone, as _as_dotfile_directive_name reads it)? A directive in a section with a name."""
-        return self.kind is Kind.ITEM and self.norm[:1] == "@" and _squash(self.norm[1:].partition("=")[0]) == "owner"
+        return self.kind is Kind.ITEM and self.norm[:1] == "@" and squash(self.norm[1:].partition("=")[0]) == "owner"
 
     @property
     def edged(self) -> str:
