@@ -251,6 +251,13 @@ STUB
   [[ "$output" == *"[deny] .anthropic.com would take the profile's own host"* ]]
   run ! grep -qx 'files.example.org' "$H/probe"
   [ "$(sed -n '/^== deny.txt$/,$p' "$H/probe" | sed 1d | paste -sd' ')" = "pypi.org github.com" ]
+  # whatever the case, as the proxy compares names: a line in capitals would take the host too
+  dotfile $'[deny]\nPyPI.org\nAPI.Anthropic.com\n.ANTHROPIC.com\n'
+  run_engine BWRAP_PROBE="$H/probe" -- asb --role reviewer claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[deny] API.Anthropic.com would take the profile's own host"* ]]
+  [[ "$output" == *"[deny] .ANTHROPIC.com would take the profile's own host"* ]]
+  [ "$(sed -n '/^== deny.txt$/,$p' "$H/probe" | sed 1d | paste -sd' ')" = PyPI.org ]
 }
 
 @test "[net:<role>] retrieve-only = on: the session's file names only the profile's hosts; other roles have none (#223)" {

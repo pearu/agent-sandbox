@@ -15362,10 +15362,12 @@ _as_ssh_sysconfig_copies() {
 }
 
 # _as_deny_takes DENY HOST -- would the [deny] host DENY take HOST (one of the profile's
-# own)? The same name, or either a `.domain` the other is under.
+# own)? The same name, or either a `.domain` the other is under, whatever the case, as the
+# proxy compares them.
 _as_deny_takes() {
-  local dn="${1#.}" hn="${2#.}"
-  [[ "$hn" == "$dn" || ("$1" == .* && "$hn" == *".$dn") || ("$2" == .* && "$dn" == *".$hn") ]]
+  local d="${1,,}" h="${2,,}"
+  local dn="${d#.}" hn="${h#.}"
+  [[ "$hn" == "$dn" || ("$d" == .* && "$hn" == *".$dn") || ("$h" == .* && "$dn" == *".$hn") ]]
 }
 
 # The session's identity at the proxy: mint a per-session token, and write this
