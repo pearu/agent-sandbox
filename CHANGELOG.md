@@ -153,6 +153,10 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **Claude Code 2.1.358 is in the claude profile's versions table: tested live, not the
+  pin (T91).** `asb --install claude@2.1.358` installs it without calling it untested,
+  and a launch says `agent: claude, running 2.1.358, pinned 2.1.321`, with no `(untested
+  with asb)`. `asb --install claude` still installs the pin, 2.1.321.
 - **Every session under the claude profile is told how to write an `rm` that Claude
   Code's removal check can read (T74).** Claude Code stops an `rm` whose target it
   cannot know before the command runs, and waits for a person to approve it; a role with
