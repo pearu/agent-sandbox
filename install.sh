@@ -3492,8 +3492,18 @@ install_seccomp
 section "Config files"
 mkdir -p "$CONFIG_DIR" "$SYSTEMD_DIR"
 
-# 7a. allowlist_addon.py (static content; safe to overwrite on every run)
-cat >"$CONFIG_DIR/allowlist_addon.py" <<'ADDON_EOF'
+# 7a. allowlist_addon.py (static content; safe to replace on every run). The running proxy
+# loads the file again when it changes, so it is written beside the old one, by a name that
+# another install.sh does not write to, and renamed over it: the proxy finds the one or the
+# other, whole. A write that fails is told here, not left to `set -e`: the old one stays, and
+# the install ends before anything is restarted.
+ADDON="$CONFIG_DIR/allowlist_addon.py"
+ADDON_NEW="$ADDON.new.$$"
+addon_failed() {
+  rm -f -- "$ADDON_NEW" 2>/dev/null || :
+  err "$ADDON could not be written (above: why). The one that was there is as it was, and nothing was restarted; run install.sh again when it can be"
+}
+cat >"$ADDON_NEW" <<'ADDON_EOF' || addon_failed
 """
 mitmproxy addon for agent-sandbox — host allowlist enforcement.
 
@@ -4138,7 +4148,8 @@ def server_connect(data) -> None:
 def responseheaders(flow: http.HTTPFlow) -> None:
     flow.response.stream = True
 ADDON_EOF
-ok "wrote $CONFIG_DIR/allowlist_addon.py"
+mv -f -T -- "$ADDON_NEW" "$ADDON" || addon_failed
+ok "wrote $ADDON"
 
 # 7b. allowlist.txt: the generic starter is written only if absent (re-runs keep
 # your edits). A profile's hosts are its dot-file's [allow], opened per launch.

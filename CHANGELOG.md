@@ -20,6 +20,9 @@ names are gone; there are no aliases for removed names before 1.0.
   (`journalctl --user -u agent-sandbox-mitmproxy`) the cause. A list that is there but
   cannot be read, `allowlist.txt` or a session's own, refuses the same way and is named.
   A name that cannot be looked up is refused, with a 502.
+- **`install.sh` puts the proxy's addon in place by a rename,** a part of the same security
+  fix. It is written beside the old one first, so an install that fails midway, on a full
+  disk say, leaves the old addon as it was, says so, and restarts nothing.
 
 ### Breaking
 

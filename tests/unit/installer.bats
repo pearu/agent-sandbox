@@ -75,6 +75,99 @@ systemctl_stub() {
   grep -q '^my.custom.host$' "$T/home/.config/agent-sandbox/allowlist.txt"
 }
 
+@test "the proxy's addon is replaced by a rename: a reader of the old one has it whole, the path has the new one, nothing is left beside it" {
+  dry
+  [ "$status" -eq 0 ]
+  local addon="$T/home/.config/agent-sandbox/allowlist_addon.py" fd
+  printf 'the old addon\n' >"$addon"
+  exec {fd}<"$addon"
+  dry
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"wrote $addon"* ]]
+  [ "$(cat <&"$fd")" = "the old addon" ]
+  exec {fd}<&-
+  cmp "$addon" "$REPO_ROOT/components/allowlist_addon.py"
+  [ "$(cd "${addon%/*}" && echo allowlist_addon*)" = allowlist_addon.py ]
+}
+
+@test "a write or a rename of the proxy's addon that fails leaves the old one, says so, and ends the install before any restart" {
+  systemctl_stub
+  dry
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"systemctl --user daemon-reload"* ]] # what a run that goes on says
+  local addon="$T/home/.config/agent-sandbox/allowlist_addon.py" how
+  printf 'the old addon\n' >"$addon"
+  for how in cut rename; do
+    if [ "$how" = cut ]; then
+      # as a disk that fills midway: a cat that writes the first 8 KiB of the addon, and fails
+      cat >"$T/home/.local/bin/cat" <<'X'
+#!/bin/sh
+case "$(readlink /proc/$$/fd/1)" in
+  */allowlist_addon.py*) head -c 8192 && echo "cat: write error: No space left on device" >&2 && exit 1 ;;
+esac
+exec /usr/bin/cat "$@"
+X
+      chmod +x "$T/home/.local/bin/cat"
+    else
+      rm "$T/home/.local/bin/cat"
+      cat >"$T/home/.local/bin/mv" <<'X'
+#!/bin/sh
+case "$*" in */allowlist_addon.py) echo "mv: put in by the test" >&2 && exit 1 ;; esac
+exec /usr/bin/mv "$@"
+X
+      chmod +x "$T/home/.local/bin/mv"
+    fi
+    dry
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"$addon could not be written"* ]]
+    [[ "$output" != *"systemctl --user"* && "$output" != *"(re)start"* ]]
+    [ "$(cat "$addon")" = "the old addon" ]
+    [ "$(cd "${addon%/*}" && echo allowlist_addon*)" = allowlist_addon.py ]
+  done
+  rm "$T/home/.local/bin/mv" "$addon"
+  mkdir "$addon" # which a rename does not replace, nor go into
+  dry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$addon could not be written"* ]]
+  rmdir "$addon"
+  dry # and once it can be written, it is
+  [ "$status" -eq 0 ]
+  cmp "$addon" "$REPO_ROOT/components/allowlist_addon.py"
+}
+
+@test "two installs at once: the one does not put the other's half-written addon in place" {
+  # the first has written its file and waits to rename it until the second is midway in its
+  # own, whose write then fails
+  mkdir -p "$T/home/.local/bin"
+  cat >"$T/home/.local/bin/mv" <<'X'
+#!/bin/sh
+case "$*" in
+  */allowlist_addon.py)
+    : >"$HOME/written"
+    n=0
+    while [ ! -e "$HOME/midway" ] && [ "$n" -lt 600 ]; do n=$((n + 1)) && sleep 0.05; done # wait-ok: for the second install
+    ;;
+esac
+exec /usr/bin/mv "$@"
+X
+  cat >"$T/home/.local/bin/cat" <<'X'
+#!/bin/sh
+case "$(readlink /proc/$$/fd/1)" in
+  */allowlist_addon.py*) [ ! -e "$HOME/written" ] || { head -c 8192 && : >"$HOME/midway" && sleep 1 && exit 1; } ;; # wait-ok: the first renames meanwhile
+esac
+exec /usr/bin/cat "$@"
+X
+  chmod +x "$T/home/.local/bin/"{mv,cat}
+  local n=0 first
+  env -i HOME="$T/home" PATH="$T/home/.local/bin:/usr/bin:/bin" "$REPO_ROOT/install.sh" --dry-run >"$T/first" 2>&1 3>&- &
+  first=$!
+  while [ ! -e "$T/home/written" ] && ((n++ < 600)); do sleep 0.05; done # wait-ok: for the first install
+  dry
+  [ "$status" -eq 1 ]
+  wait "$first"
+  cmp "$T/home/.config/agent-sandbox/allowlist_addon.py" "$REPO_ROOT/components/allowlist_addon.py"
+}
+
 @test "--dev points asb at the checkout and warns; a later true install re-points it to the copy" {
   dry -- --dev
   [ "$status" -eq 0 ]
