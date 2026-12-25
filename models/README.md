@@ -75,7 +75,8 @@ A model directory holds:
   `[x:default]` and `[x:*]` are nobody's. Any model's `--init` refuses a file that has a
   scoped model's block unsuffixed -- this model's or a shipped one's -- next to sections
   of that model's roles, as the --init before this wrote it: remove those blocks (or
-  start from a fresh file) and run it again. `.asb/.gitignore` keeps `.asb/` out of git.
+  start from a fresh file) and run it again. A model the record names is not looked at
+  so: its sections were per role from the start, and an unsuffixed one is yours. `.asb/.gitignore` keeps `.asb/` out of git.
   Every path the written file declares under `.asb/` is created.
 - `roles/<role>.md` -- one purpose file per role, written per instance to
   `.asb/roles/<instance>.md` with the same placeholders; `[briefing:<role>]` injects it

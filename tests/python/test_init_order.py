@@ -108,7 +108,7 @@ def test_the_models_templates_are_looked_at_in_code_point_order(hs, en_us, tmp_p
     st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), clock=clock)
     out, err = hs.capfd.readouterr()
     assert st == 1, out + err
-    assert "this .agent-sandbox has model 'B''s common sections unsuffixed" in out + err
+    assert "this .agent-sandbox has unsuffixed what looks like model 'B''s common sections" in out + err
 
 
 def _running_other(hs, proj, role, binds):
@@ -176,7 +176,7 @@ def test_the_models_are_looked_at_by_their_names(hs, tmp_path, each_locale):
     st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), clock=clock)
     out, err = hs.capfd.readouterr()
     assert st == 1, out + err
-    assert "this .agent-sandbox has model 'a''s common sections unsuffixed" in out + err
+    assert "this .agent-sandbox has unsuffixed what looks like model 'a''s common sections" in out + err
 
 
 def test_the_first_script_path_in_the_way_is_said_in_code_point_order(hs, en_us, tmp_path):

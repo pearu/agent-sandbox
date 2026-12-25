@@ -216,8 +216,9 @@ def test_a_file_from_before_the_record_is_the_models_by_a_role_section_of_its_ow
 
 # ---- a file an --init before #267 wrote: its common sections unsuffixed ------------------------------
 
-OLD = ("agent-sandbox: --init: this .agent-sandbox has model 'roles''s common sections unsuffixed, written by an earlier --init, so they reach "
-       "every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model\n")
+OLD = ("agent-sandbox: --init: this .agent-sandbox has unsuffixed what looks like model 'roles''s common sections, as an old --init wrote them: %s. "
+       "It reaches every role of every model. If an --init wrote it, remove it (or start from a fresh file) and run --init again, which writes it per "
+       "role pattern of the model. If it is yours, move its lines under the roles they are for, such as %s:ROLE], and run --init again\n")
 
 
 @pytest.mark.parametrize("model", ["roles", "github"])
@@ -235,7 +236,7 @@ OLD = ("agent-sandbox: --init: this .agent-sandbox has model 'roles''s common se
 def test_an_old_common_block_is_refused_by_any_models_init_naming_it(hs, text, blocks, model):
     """The whole of what is said, and nothing made: no .asb/ either."""
     write(hs, text)
-    assert refused(hs, model) == OLD % blocks
+    assert refused(hs, model) == OLD % (blocks, blocks.split("]")[0])
     assert not hs.p(".asb").exists()
 
 

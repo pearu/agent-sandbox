@@ -135,19 +135,24 @@ def old_blocks(run: Run) -> None:
     this one or a shipped one with `#@ scope`; its block is in the file when a section
     under one of the block's headers (commented out or not) has a line of the block's own
     section -- its placeholders matching any text -- beside a section suffixed for one of
-    its role patterns."""
+    its role patterns.
+
+    A model the record names is passed over (T98): only a run that this check let through
+    writes the record, so that model's sections were per role from then on, and an
+    unsuffixed one is the user's. Without a record nothing tells the two apart."""
     ex = run.existing
     if not ex.sufs:
         return
     cands = [run.tpl_path] + ["%s/%s/agent-sandbox" % (run.h.models_dir, n) for n in files.listed(run.h.models_dir)]
     for mt in cands:
-        if not os.path.isfile(mt):
+        name = name_of(os.path.dirname(mt), run.here)
+        if run.record.has(name) or not os.path.isfile(mt):
             continue
         pats, blk = _template_blocks(core.read_lines(mt))
-        old = ["%s block at line %s" % (hd, q) for q, hd in _blocks_in_lines(blk, [(x.number, x.text) for x in legacy.numbered(run.doc)])]
+        old = _blocks_in_lines(blk, [(x.number, x.text) for x in legacy.numbered(run.doc)])
         if old and any(owns(q, pats) for q in ex.sufs):
-            raise Refused(1, "--init: this .agent-sandbox has model '%s''s common sections unsuffixed, written by an earlier --init, so they reach every role of every model: remove its unsuffixed %s (or start from a fresh file) and run --init again, which writes them per role pattern of the model" % (
-                name_of(os.path.dirname(mt), run.here), T.and_list(old)))
+            raise Refused(1, "--init: this .agent-sandbox has unsuffixed what looks like model '%s''s common sections, as an old --init wrote them: %s. It reaches every role of every model. If an --init wrote it, remove it (or start from a fresh file) and run --init again, which writes it per role pattern of the model. If it is yours, move its lines under the roles they are for, such as %s:ROLE], and run --init again" % (
+                name, T.and_list(["%s block at line %s" % (hd, q) for q, hd in old]), old[0][1][:-1]))
 
 
 def owns(q: str, pats: Iterable[str]) -> bool:

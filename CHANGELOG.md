@@ -1965,6 +1965,13 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`asb --init`, run again, no longer takes a section of your own for one of its own.** A
+  file with your own `[net]` and `mode = strict` in it took a model's sections at the first
+  `--init`, and every later one, of any model, refused it: the block was "written by an
+  earlier --init" and to be removed, which would have taken `strict` from the roles that are
+  not the model's. A model that `.asb/init.models` records has had its sections per role
+  from the start, so an unsuffixed one is yours, and is left. In a file with no record
+  `--init` cannot tell, and still refuses; it now says so, and what to do in either case.
 - **`install.sh` says why its check of the proxy got no answer (T93).** Whatever went
   wrong it said "no answer through the proxy", to check the service, and that
   api.github.com is in `allowlist.txt`. Where a DNS filter or a local proxy answers the

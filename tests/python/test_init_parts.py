@@ -267,7 +267,7 @@ def test_an_old_inits_unsuffixed_block_is_found_in_a_crlf_file_as_in_its_lf_twin
     hs.p(".agent-sandbox").write_bytes(text.encode())
     st, out = hs.init("roles")
     assert st == 1
-    assert "remove its unsuffixed [net] block at line 1 (or start from a fresh file)" in out
+    assert "as an old --init wrote them: [net] block at line 1. It reaches" in out
     assert hs.p(".agent-sandbox").read_bytes() == text.encode()
 
 
