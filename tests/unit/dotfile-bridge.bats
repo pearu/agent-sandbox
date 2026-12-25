@@ -113,6 +113,25 @@ approve() {
   [ "$_df_net_mode|$_df_hosts_seen|${_df_allow[*]}|${#_df_allow[@]}" = "strict| a b|a b c|2" ]
 }
 
+@test "why a file is refused is said of plain text alone: one with a control character gets that refusal, and its bytes reach no terminal" {
+  printf '[deny:!(\033[2J)]\nx.example\n' >"$D"
+  local w
+  for w in "claude --version" --check --trust --list "--profile claude --shutdown"; do
+    # shellcheck disable=SC2086 # the words, split
+    asb $w
+    [[ "$output" == *".agent-sandbox contains control characters"* ]]
+    [[ "$output" != *$'\033'* ]]
+  done
+}
+
+@test "--apply of a section that is refused says why it is not approved" {
+  printf '[allow]\na.example\n' >"$D"
+  approve
+  asb --apply '[deny:!(x)]' b.example
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the role glob '!(x)' uses an extended pattern"*"not approved"* ]]
+}
+
 @test "a running role is stopped, and looked at, when Python cannot answer" {
   engine_bg -- asb claude --version
   printf '#!/bin/bash\nexit 1\n' >"$H/instead"
@@ -128,8 +147,8 @@ approve() {
   [[ "$output" == *"not running"* ]]
 }
 
-@test "a file that changes after the first question is asked about again: with no answer then, nothing is launched" {
-  local rec
+@test "a file that changes after the first question is asked about again: with no answer then, or a refusal, nothing is launched" {
+  local how rec
   rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$PROJ" && pwd -P)" | sha256sum | cut -d' ' -f1)"
   mkdir -p "${rec%/*}"
   # the first digest after the first question finds another file there: the approved one
@@ -138,7 +157,7 @@ approve() {
 [ ! -e "$H/once" ] || [ ! -e "$H/next" ] || mv "$H/next" "$D"
 PATH=/usr/bin:/bin exec sha256sum "\$@"
 X
-  # Python answers once
+  # Python answers once; after that it does as HOW says
   cat >"$H/instead" <<X
 #!/bin/bash
 [ ! -e "$H/once" ] || [ ! -e "$H/fails" ] || exit 1
@@ -146,12 +165,41 @@ touch "$H/once"
 exec "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I "\$@"
 X
   chmod +x "$H/bin/sha256sum" "$H/instead"
-  printf '[net]\nmode = none\n' >"$H/next"
-  touch "$H/fails"
-  sha256sum <"$H/next" | cut -d' ' -f1 >"$rec"
-  printf '[allow]\na.example\n' >"$D"
-  asb claude --version
-  [ ! -e "$H/next" ] # it was there
-  [ "$status" -eq 1 ]
-  [ ! -s "$H/argv" ]
+  for how in fails refused; do
+    rm -f "$H/once" "$H/fails"
+    printf '[net]\nmode = none\n' >"$H/next"
+    if [ "$how" = fails ]; then touch "$H/fails"; else printf '[deny:!(x)]\nb.example\n' >>"$H/next"; fi
+    sha256sum <"$H/next" | cut -d' ' -f1 >"$rec"
+    printf '[allow]\na.example\n' >"$D"
+    asb claude --version
+    [ ! -e "$H/next" ] # it was there
+    [ "$status" -eq 1 ]
+    [ ! -s "$H/argv" ]
+    [[ "$how" = fails || "$output" == *"uses an extended pattern"* ]]
+  done
+}
+
+@test "a running role is looked at and stopped under an approved file that asb refuses now, and under one Python has no answer for" {
+  local how rec
+  rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$PROJ" && pwd -P)" | sha256sum | cut -d' ' -f1)"
+  for how in fails refused; do
+    printf '[allow]\na.example\n[sandbox]\nrole = r\n[deny:r]\nb.example\n' >"$D"
+    approve
+    engine_bg -- asb claude --version
+    if [ "$how" = fails ]; then
+      printf '#!/bin/bash\nexit 1\n' >"$H/instead"
+      chmod +x "$H/instead"
+    else # approved by an asb that read it
+      printf '[sandbox]\nrole = r\n[deny:!(x)]\nb.example\n' >"$D"
+      sha256sum <"$D" | cut -d' ' -f1 >"$rec"
+    fi
+    asb --profile claude --status
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"role 'r' of "*": running since "* ]]
+    asb --profile claude --shutdown
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"role 'r': ended"* ]]
+    rm -f "$H/instead" "$H/hold"
+    wait "$BG_PID" || : # before the next one takes its place
+  done
 }

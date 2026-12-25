@@ -22,7 +22,9 @@ import enum
 import re
 from collections.abc import Callable, Iterable, Mapping
 
+from . import Refused
 from .document import Document, Line, squash
+from .syntax import extglob
 from .text import and_list, awk_fields, fnmatch
 
 LIST = ""  # the key of a list's entries: the line is the value
@@ -392,7 +394,9 @@ def _place(x: Item) -> tuple[str, str]:
 
 
 def read(text: str, profiles: Iterable[str] = ()) -> Policy:
-    """A project's file. PROFILES: whose sections are read, as KEY = VALUE lines; one named
+    """A project's file. Refused (1) where a header's role glob has an extended pattern:
+    bash matched one and this reader does not, so a [deny] under it would be lost, and with
+    a warning alone too (the user's ruling, T95). PROFILES: whose sections are read, as KEY = VALUE lines; one named
     as a section of the engine's is not (the engine's is)."""
     return _read(text, frozenset(profiles) - SECTIONS.keys())
 
@@ -414,7 +418,10 @@ def _read(text: str, profiles: frozenset[str]) -> Policy:
         if s.header is not None:
             try:
                 _take(name, suffix, profiles)
-                out.append(Header(name, suffix, s.header))
+                h = Header(name, suffix, s.header)
+                if h.names_roles and (why := extglob(h.glob, ".agent-sandbox, line %d, section [%s]" % (s.header.number, s.name), "asb")):
+                    raise Refused(1, why)
+                out.append(h)
             except _Bad as e:
                 taken = False
                 out.append(Header(name, suffix, s.header, (str(e),)))

@@ -64,13 +64,21 @@ def role_of(head: str) -> tuple[str, str] | tuple[None, None]:
 _EXTGLOB = re.compile(r"[?*+@!]\(")
 
 
+def extglob(glob: str, where: str, who: str) -> str:
+    """Why GLOB, the role glob of the header WHERE, is refused, when it has one of bash's
+    extended patterns; "" for one that has none. WHO refuses it."""
+    if not _EXTGLOB.search(glob):
+        return ""
+    return "%s: the role glob '%s' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which %s does not support: write it with *, ? and [...]" % (where, glob, who)
+
+
 def no_extglob(glob: str, where: str) -> None:
     """Refused (1) when GLOB, a section header's role glob, has one of bash's extended
     patterns -- @( ), !( ), +( ), ?( ), *( ) -- which the engine's [[ == ]] matched and
     fnmatch does not: a deliberate difference from the bash (#504, T65), said where the
     header is read. WHERE names the header for the message."""
-    if _EXTGLOB.search(glob):
-        raise Refused(1, "--init: %s: the role glob '%s' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which --init does not support: write it with *, ? and [...]" % (where, glob))
+    if why := extglob(glob, where, "--init"):
+        raise Refused(1, "--init: " + why)
 
 
 MARK = re.compile(r"^# ---- (written|added) by asb --init (.*) ----$")

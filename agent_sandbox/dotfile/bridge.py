@@ -12,7 +12,8 @@ an invocation reads.
 THE ANSWER: for each file, in order, its steps, three NUL-ended fields each, then the step
 `-`, `end`, ``. The fields: WHEN the step is played, `-` as the file is parsed, `:GLOB` as a
 role that GLOB matches is applied, `@NAME` as the file is parsed for the profile NAME; WHAT,
-an act and its variable, or `!` for a notice of the file's faults; the VALUE."""
+an act and its variable, or `!` for a notice of the file's faults; the VALUE. A file that is
+refused has one step, `-`, `refused` and why."""
 
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ import sys
 from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
-from ..core import ENC, ERRS, policy
+from ..core import ENC, ERRS, Refused, policy
 from ..core.policy import LIST, Entry, Header, Policy
 
 
@@ -157,7 +158,10 @@ def main(argv: list[str]) -> int:
     asked = sys.stdin.buffer.read().decode(ENC, ERRS).split("\0")[:-1]
     out: list[str] = []
     for own, text in zip(asked[::2], asked[1::2], strict=True):
-        out += answer(policy.read_own(text) if own else policy.read(text, profiles), home)
+        try:
+            out += answer(policy.read_own(text) if own else policy.read(text, profiles), home)
+        except Refused as e:
+            out += ("-", "refused", e.messages[0])
         out += ("-", "end", "")
     sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(ENC, ERRS))
     return 0

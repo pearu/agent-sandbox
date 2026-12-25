@@ -2132,6 +2132,29 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [[ "$output" == *$'\n  gpu: on -- /dev/full\n  gpu devices: /dev/full -- AGENT_SANDBOX_GPU_DEVICES\n'* ]]
 }
 
+@test "a role glob with an extended pattern refuses the file by its line: at a launch, --check, --trust and --apply; --shutdown and --list go on without it" {
+  engine_cmd
+  approve() { bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"; }
+  local said="agent-sandbox: .agent-sandbox, line 3, section [deny:!(impl-*)]: the role glob '!(impl-*)' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which asb does not support: write it with *, ? and [...]"
+  printf '[allow]\na.example\n[deny:impl-*]\nb.example\n' >"$PROJ/.agent-sandbox"
+  run approve
+  [ "$status" -eq 0 ]
+  printf '[allow]\na.example\n[deny:!(impl-*)]\nb.example\n' >"$PROJ/.agent-sandbox"
+  local w
+  for w in "claude --version" "--role x claude" "--check claude" "--trust" "--apply [allow] c.example"; do
+    # shellcheck disable=SC2086 # the words, split
+    run_engine -- asb $w
+    [ "$status" -eq 1 ]
+    [[ "$output" == "$said" ]]
+    [ ! -s "$H/argv" ]
+  done
+  [ "$(grep -c c.example "$PROJ/.agent-sandbox")" -eq 0 ]
+  run_engine -- asb --profile claude --shutdown
+  [[ "$output" == "$said"$'\n'*"no role of this project is running"* ]]
+  run_engine -- asb --list
+  [[ "$output" == "$said"* && "$output" != "$said" ]]
+}
+
 # ---- [agent] and [agent:<glob>] (#355) ----
 
 @test "[agent] command: parsed with its section's glob, in file order; the unsuffixed one is every role's (#355)" {
