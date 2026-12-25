@@ -169,19 +169,10 @@ class Run:
         character a launch and the review refuse (the engine's rule, asked of the text
         read); the problems of a file edited by hand (Document.problems) are said, and the
         run goes on: a launch reads the file the same way, and the review is the gate."""
-        try:
-            text = files.read_regular(self.df)
-        except FileNotFoundError:
+        text = files.read_dotfile(self.df, "init")
+        if text is None:
             self.dftext, self.doc = None, Document.new()
             return
-        except files.NotRegular as e:
-            raise Refused(2, "--init: .agent-sandbox is not a regular file (it is %s): replace it with one, or remove it, and run --init again; nothing was written" % e.what)
-        except OSError as e:
-            # A sandbox with the project read-write can make .agent-sandbox a link (to
-            # ~/.bashrc, say) where there was none: asb never writes the policy through one.
-            if e.errno == errno.ELOOP:
-                raise Refused(2, "--init: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --init again")
-            raise Refused(2, "--init: .agent-sandbox could not be read: %s; nothing was written" % (e.strerror or e))
         st, _ = self.engine.ask("clean", stdin=text)
         if st:
             raise Refused(2)

@@ -11,11 +11,13 @@ outside) between a check and a write. So:
   replaces a link planted since, never follows it; the same text renames nothing (a
   running sandbox's single-file mount on PATH holds);
 - read_regular(PATH): its text, through one descriptor that is never a link's and is
-  shown to be a regular file (--init's one read, T75);
+  shown to be a regular file (--init's one read, T75); read_dotfile(PATH, VERB): that of
+  .agent-sandbox, its failures as the refusals --init and --apply say;
 - write_checked(F, TEXT): one open decides -- nothing there or a link, a new file beside
   F renamed into place; a regular file, written in place through that descriptor, same
   inode, so a bind of it holds. The engine's _as_dotfile_write, its bash twin for
-  --apply, --trust and --setup-remote, is another mechanism until Stage 4 (T86).
+  --trust's removal of the owner lines (until Stage 4c) and for the script --setup-remote
+  sends (3b), is another mechanism (T86).
 
 A failure raises its OSError, for the one handler (T85)."""
 
@@ -32,7 +34,7 @@ import string
 import tempfile
 from collections.abc import Callable, Mapping
 
-from . import ERRS, ENC, StrPath, msg
+from . import ERRS, ENC, Refused, StrPath, msg
 from .text import quote
 
 _CHARS = string.ascii_letters + string.digits
@@ -97,6 +99,23 @@ def read_regular(path: StrPath) -> str:
         return b"".join(chunks).decode(ENC, ERRS)
     finally:
         os.close(fd)
+
+
+def read_dotfile(path: StrPath, verb: str) -> str | None:
+    """The text of the .agent-sandbox at PATH, as --VERB reads it before it writes there
+    (read_regular); None when there is none. Refused (2): a link -- a sandbox with the
+    project read-write can leave one, to ~/.bashrc say, and asb never writes the policy
+    through it --, what is no regular file, and one that cannot be read."""
+    try:
+        return read_regular(path)
+    except FileNotFoundError:
+        return None
+    except NotRegular as e:
+        raise Refused(2, "--%s: .agent-sandbox is not a regular file (it is %s): replace it with one, or remove it, and run --%s again; nothing was written" % (verb, e.what, verb)) from e
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            raise Refused(2, "--%s: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --%s again" % (verb, verb)) from e
+        raise Refused(2, "--%s: .agent-sandbox could not be read: %s; nothing was written" % (verb, e.strerror or e)) from e
 
 
 def put(path: str, data: str) -> bool:
