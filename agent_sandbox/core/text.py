@@ -1,12 +1,23 @@
-"""The shell's ways with text, as the engine's bash and its tools have them, for every
-module of the package: awk's fields, bash's [[ == ]] patterns, `sort`'s order, coreutils'
-`realpath -m -s`; and a message's small pieces (a list said in words, a quoted word, an
-indented body). Moved from init/text.py (T65), with no change. T88 replaces the shell's
-ways with the standard library's: a path's name and parent are pathlib's; a template's
-words split and squeezed as str.split splits them; a list is sorted by code point
-(`sort`'s order stays for _models' list, which the engine says too: D2), a directory is
-listed, not globbed (files.listed), and "the first" of several is the file's, the
-template's or the instance number's, not bash's order of an associative array's keys."""
+"""Text helpers for every module of the package, and what is left there of the shell's
+ways. T88 (#504) replaced the rest with the standard library's: a quoted word is
+shlex.quote's, or $'...' with its control characters shown (quote); a path's name and
+parent are pathlib's; a template's words split as str.split splits them; a list is sorted
+by code point; a directory is listed (files.listed); "the first" of several is the
+file's, the template's or the instance number's.
+
+What stays, and why:
+- S and SPACE: the blank a launch reads .agent-sandbox with ([[:space:]] in the C locale).
+  A line is read, and squeezed (envs._squeezed), on this blank, not on str.split's: a
+  no-break space or U+3000 stays inside a word, as in a path the file names;
+- IFS and awk_fields: the fields of .asb/init.sums, whose lines the engine's awk wrote and
+  read (purpose.py), until #504's last stage;
+- fnmatch and _glob_re: bash's [[ == ]] patterns, which a launch matches the file's role
+  globs with, until Stage 5a (D3);
+- collated: `sort`'s order for the list of the shipped models (init._models) alone, since the
+  engine says that list too (D2);
+- realpath_s: a leading `//` read as `/`, as the engine's `realpath -m -s` reads it, where
+  os.path.normpath keeps it;
+- and_list, indented and quote: a message's small pieces, not the shell's."""
 
 from __future__ import annotations
 
