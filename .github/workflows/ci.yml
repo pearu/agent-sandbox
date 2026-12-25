@@ -128,6 +128,9 @@ jobs:
         with:
           environment-file: environment.yml
           cache-environment: true
+      # GitHub's own proxy on some runners; see the script, which says when to remove this.
+      - name: The runner's usual resolver, where api.github.com resolves to the runner itself
+        run: .github/actions/runner-dns/runner-dns.sh
       - name: End-to-end installer test (shim for systemd)
         run: micromamba run -n agent-sandbox tests/run.sh e2e
 
@@ -155,6 +158,9 @@ jobs:
           done
           XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \
             systemctl --user is-system-running || true
+      # GitHub's own proxy on some runners; see the script, which says when to remove this.
+      - name: The runner's usual resolver, where api.github.com resolves to the runner itself
+        run: .github/actions/runner-dns/runner-dns.sh
       - name: Install for real with the runner's user systemd
         run: |
           set -euo pipefail
