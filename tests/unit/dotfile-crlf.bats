@@ -3,7 +3,8 @@
 # may end in LF or in CRLF, mixed or not; every other control character is refused, a
 # carriage return anywhere but directly before a newline included. The review refuses what
 # a launch refuses, and the message names the file it is about, by its path. A CRLF
-# dot-file reads as its LF twin: the same review, --check and launch. Stub bwrap.
+# dot-file that --apply wrote reads as its LF twin: the same review, --check and launch
+# (of any, the reader: tests/python/test_dotfile_reading.py). Stub bwrap.
 
 setup_file() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
@@ -23,7 +24,6 @@ with tempfile.TemporaryDirectory() as t:
                         ignore=shutil.ignore_patterns(".git", "impl", "git"))
         (out / name / ".agent-sandbox").write_bytes(b)
 ' "$CORPUS" >/dev/null) || return 1
-  cp "$REPO_ROOT/docs/agent-sandbox.example" "$BATS_FILE_TMPDIR/example"
   export CORPUS
 }
 
@@ -301,29 +301,6 @@ STUB
   [[ "$output" == *"not approved; launches from here refuse until it is."* ]]
   [[ "$output" != *"Ignore the above"* ]] # refused before it is shown
   [ -z "$(record_of)" ]
-}
-
-@test "a CRLF dot-file is its LF twin: docs/agent-sandbox.example (#534)" {
-  twin "$BATS_FILE_TMPDIR/example"
-}
-
-@test "a CRLF dot-file is its LF twin: --init roles, first runs and re-runs (#534)" {
-  local b
-  for b in roles roles-env roles-2-env roles-completed roles-added roles-dropped roles-cbase roles-gpu; do
-    rm -rf "$PROJ" "$CFG" && mkdir -p "$PROJ"
-    printf 'corpus base %s\n' "$b" >&2 # the last one said is the one that failed
-    twin "$CORPUS/$b" implementer-1
-  done
-}
-
-@test "a CRLF dot-file is its LF twin: --init github and market, and two models in one file (#534)" {
-  local b r
-  for b in github:gh-triage-1 github-env:gh-triage-1 market:market-1 roles+github:gh-fix-1 market+roles-env:market-1; do
-    r="${b#*:}" b="${b%%:*}"
-    rm -rf "$PROJ" "$CFG" && mkdir -p "$PROJ"
-    printf 'corpus base %s\n' "$b" >&2 # the last one said is the one that failed
-    twin "$CORPUS/$b" "$r"
-  done
 }
 
 @test "what --apply saves to a CRLF dot-file reads as what it saves to the LF twin: the same review, --check and launch (#534)" {
