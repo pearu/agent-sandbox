@@ -22,6 +22,36 @@ m.ALLOWLIST_PATH = m.CONFIG_DIR / "allowlist.txt"
 m.BLOCKED_LOG_PATH = m.CONFIG_DIR / "blocked.log"
 
 
+# mitmproxy configures an addon as it loads it. RAWTCP is how its options for raw bytes stand
+# then: on, or `off`, or `stuck`, on and not to be set off, or `none`, no such option.
+RAW = {"rawtcp": True, "tcp_hosts": ["a"], "ignore_hosts": ["b"], "allow_hosts": ["c"], "stream_large_bodies": "1"}
+
+
+class Options:
+    def __init__(self, how):
+        if how != "none":
+            self.__dict__.update({n: v if how != "off" else type(v)() for n, v in RAW.items()})
+        self.__dict__["how"] = how
+
+    def __setattr__(self, name, value):
+        if self.how != "stuck":
+            self.__dict__[name] = value
+
+
+def configure():
+    if not hasattr(m, "configure"):
+        return
+    try:
+        m.configure(set())
+    except Exception as e:
+        print(f"Addon error: {type(e).__name__}", file=sys.stderr)
+
+
+if hasattr(m, "ctx"):
+    m.ctx.options = Options(os.environ.get("RAWTCP", "on"))
+configure()
+
+
 def fire(hook, event):
     """Run a hook as mitmproxy does (addonmanager.safecall): an exception is logged, and
     the request goes on as if the hook had said nothing."""
@@ -221,6 +251,23 @@ elif scenario == "upstream_headers":
     fire("request", r)
     show(blocked=c.response is not None or r.response is not None,
          connect=",".join(c.request.headers), request=",".join(r.request.headers))
+elif scenario == "http_only":
+    # the options after mitmproxy has configured the addon, and each after someone sets it again
+    show(**{n: getattr(m.ctx.options, n) for n in RAW})
+    for n, v in RAW.items():
+        setattr(m.ctx.options, n, v)
+        configure()
+        show(**{f"{n}_again": getattr(m.ctx.options, n)})
+elif scenario == "dns":
+    class Dns:
+        server_conn, killed = Srv(("api.github.com", 53)), False
+
+        def kill(self):
+            self.killed = True
+
+    f = Dns()
+    fire("dns_request", f)
+    show(killed=f.killed)
 elif scenario == "hooks":
     # every hook the addon has, and whether it carries the guard
     fns = {n: f for n, f in vars(m).items() if callable(f) and getattr(f, "__module__", "") == "addon" and n[0] != "_"}

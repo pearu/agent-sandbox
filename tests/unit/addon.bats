@@ -11,6 +11,7 @@ setup() {
   mkdir -p "$CFG" "$BASE" "$BATS_TEST_TMPDIR/stub/mitmproxy"
   cp "$BATS_TEST_DIRNAME/../helpers/mitmproxy_stub.py" "$BATS_TEST_TMPDIR/stub/mitmproxy/http.py"
   : >"$BATS_TEST_TMPDIR/stub/mitmproxy/__init__.py"
+  echo 'options = None  # the driver gives them' >"$BATS_TEST_TMPDIR/stub/mitmproxy/ctx.py"
   export ADDON_STUB_DIR="$BATS_TEST_TMPDIR/stub" AGENT_SANDBOX_SESSION_BASE="$BASE"
   printf '# comment\napi.github.com   # trailing\n\n.example.org\n' >"$CFG/allowlist.txt"
   # The proxy serves live sessions only: the plain scenarios speak for this one, owned
@@ -485,9 +486,10 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
 @test "every hook that decides carries the guard; a new hook has to be named here" {
   run drive hooks
   [ "$status" -eq 0 ]
-  # the two without it decide nothing: one forgets a closed connection's token, the other
-  # streams the response of a request that was judged
-  [ "$output" = $'client_disconnected=False\nhttp_connect=True\nrequest=True\nresponseheaders=False\nserver_connect=True' ]
+  # the four without it decide nothing: one forgets a closed connection's token, one streams
+  # the response of a request that was judged, one refuses all it is asked, and until
+  # configure is done the others refuse
+  [ "$output" = $'client_disconnected=False\nconfigure=False\ndns_request=False\nhttp_connect=True\nrequest=True\nresponseheaders=False\nserver_connect=True' ]
 }
 
 # faults_refused REACHED HOOK HOST [METHOD PATH] -- with each of the addon's own functions
@@ -647,4 +649,29 @@ faults_refused() {
   run drive server_connect_resolve unknown.example # and one that raises OSError
   [[ "$output" == *"aborted=True"* && "$output" == *"unknown.example cannot be looked up (Temporary failure in name resolution)"* ]]
   grep -q $'\tunknown.example\tDEST\t-\tnot judged$' "$CFG/blocked.log"
+}
+
+@test "the proxy passes HTTP only: each option for raw bytes is set off as the addon is loaded, and again when it is set" {
+  run drive http_only
+  [ "$output" = $'rawtcp=False\ntcp_hosts=[]\nignore_hosts=[]\nallow_hosts=[]\nstream_large_bodies=None\nrawtcp_again=False\ntcp_hosts_again=[]\nignore_hosts_again=[]\nallow_hosts_again=[]\nstream_large_bodies_again=None' ]
+  RAWTCP=off run drive request api.github.com
+  [[ "$output" == *"blocked=False"* ]]
+}
+
+@test "a DNS message in a tunnel is refused, and logged" {
+  run drive dns
+  [ "$output" = "killed=True" ]
+  grep -q $'\tapi.github.com\tDNS\t-\tnot HTTP$' "$CFG/blocked.log"
+}
+
+@test "a proxy that cannot be held to HTTP refuses everything, and says why" {
+  local how
+  for how in stuck none; do
+    RAWTCP="$how" run drive request api.github.com
+    [[ "$output" == *"status=403"* && "$output" == *"it is refused: the proxy could not be held to HTTP."* ]]
+    RAWTCP="$how" run drive connect api.github.com
+    [[ "$output" == *"status=403"* ]]
+    RAWTCP="$how" run drive server_connect 93.184.216.34 443
+    [[ "$output" == *"aborted=True"* ]]
+  done
 }

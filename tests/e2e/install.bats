@@ -298,6 +298,28 @@ probe_session() {
   [[ "$why" == *"refused connection to a non-public address (127.0.0.1)"* ]]
 }
 
+@test "the installed proxy passes HTTP and WebSocket in a tunnel, and nothing that it takes for another protocol" {
+  # the installed mitmdump and addon, in a proxy of the test's own: tests/helpers/proxy_tunnels.py
+  local kind name opt
+  for opt in rawtcp=false rawtcp=true tcp_hosts=. stream_large_bodies=1; do # as the command line may say; the addon decides
+    run python3 "$BATS_TEST_DIRNAME/../helpers/proxy_tunnels.py" "$H/.local/share/agent-sandbox/proxy-env/bin/mitmdump" \
+      "$H/.config/agent-sandbox/allowlist_addon.py" --set "$opt"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    for kind in plain tls; do
+      [[ $'\n'"$output" == *$'\n'"$kind GET"$'\tarrives\tHTTP/1.1 200 OK'* ]]
+      [[ $'\n'"$output" == *$'\n'"$kind WebSocket"$'\tarrives\t101, echo hi'* ]]
+      for name in POST push; do
+        [[ $'\n'"$output" == *$'\n'"$kind $name"$'\tnothing\tHTTP/1.1 403 Forbidden'* ]]
+        [[ $'\n'"$output" == *$'\n'"$kind $name after a CRLF"$'\tnothing\t'* ]]
+        [[ $'\n'"$output" == *$'\n'"$kind $name, its first byte alone"$'\tnothing\t'* ]]
+      done
+    done
+    [[ $'\n'"$output" == *$'\n'"plain raw bytes after an Upgrade"$'\tnothing\t101'* ]]
+    [[ $'\n'"$output" == *$'\n'"plain DNS"$'\tnothing\t'* ]]
+  done
+}
+
 # agent_setup NAME -- the adapter in use, under the throwaway HOME, and where setup_file
 # planted its fake: TEST_LAUNCHER (the command), TEST_BIN (the binary), TEST_LINK (what the
 # command pointed at then).

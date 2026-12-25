@@ -85,6 +85,12 @@ mitmdump --listen-host 127.0.0.1 --listen-port 8888 --set block_global=false \
          -s ~/.config/agent-sandbox/allowlist_addon.py
 ```
 
+The proxy passes HTTP, HTTPS and WebSocket, and nothing else: another protocol in a tunnel,
+SSH or DNS say, does not pass, to an allowed host either. The addon sees to it, whatever the
+command line or mitmproxy's own `config.yaml` says: `tcp_hosts`, `ignore_hosts` and
+`allow_hosts` are emptied, and `stream_large_bodies` is off. (asb's own SSH does not go
+through the proxy: [ssh.md](ssh.md).)
+
 ### Its port
 
 The proxy's port is `install.sh`'s choice (#335), one account's proxy per port, so a
