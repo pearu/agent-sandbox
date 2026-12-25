@@ -23,3 +23,6 @@ installed for asb (`asb --install claude`, under
   unit and integration tests missed. An agent that is not ready here skips, saying
   why; `AGENT_SANDBOX_LIVE_AGENTS="claude"` runs only the agents named, and fails one
   that is not ready.
+  Each turn puts a `#` line in the output with the version the launch says it runs and
+  the end of the reply: a version goes in a profile's `versions` table when these pass
+  with it and none of the agent's tests skipped.
