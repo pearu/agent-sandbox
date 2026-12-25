@@ -2,8 +2,8 @@
 # asb --init MODEL [ROLE=N ...] [--env NAME] (#225): a project's .agent-sandbox, .asb/,
 # purpose files, coord index and clones, written from a development model. Real git;
 # conda is a stub that records what it was asked and makes the prefix.
-# This file: the roles model -- its files, its counts, its environment, a file from an older
-# model. The words of its texts and of docs/roles.md: tests/python/test_roles_texts.py and
+# This file: the roles model -- its files, its review, its environment. Its counts, and a file from an older
+# model: tests/python/test_init_rerun.py; the words of its texts and of docs/roles.md: test_roles_texts.py and
 # test_model_sections.py (T94).
 # The helpers several of the init-*.bats files use: tests/helpers/init.bash.
 load "$BATS_TEST_DIRNAME/../helpers/init"
@@ -75,24 +75,6 @@ teardown() {
   [ -z "$(git -C "$PROJ" status --porcelain --untracked-files=all -- .asb)" ]
   run ! grep -qF '.asb' "$PROJ/.git/info/exclude"
   [ ! -e "$H/home/.config/agent-sandbox/trust" ] # it approves nothing
-}
-
-@test "counts: none given is one of each; 0 leaves a role out; an unknown role, a bad count or two Supervisors are refused" {
-  init -- roles reviewer=0
-  [ "$status" -eq 0 ]
-  grep -qxF '[connect:planner-1]' "$PROJ/.agent-sandbox"
-  run ! grep -qF '[connect:planner-2]' "$PROJ/.agent-sandbox"
-  run ! grep -qF 'reviewer' "$PROJ/.agent-sandbox"
-  rm -rf "$PROJ/.agent-sandbox" "$PROJ/.asb"
-  init -- roles tester=1
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"has no role 'tester' (it has: planner implementer reviewer supervisor gate setup)"* ]]
-  init -- roles supervisor=2
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"0 or 1 for supervisor"* ]]
-  init -- roles planner=x
-  [ "$status" -ne 0 ]
-  [ ! -e "$PROJ/.agent-sandbox" ]
 }
 
 @test "a model whose roles share an initial is refused; so is an unknown model, and a cloning model below a repository's top" {
@@ -226,57 +208,4 @@ teardown() {
   [ "$status" -eq 0 ]
   # the same sections and items (T83(b): the [conda:...] sections at the file's end)
   diff <(dot_items "$df") <(dot_items "$H/rerun")
-}
-
-# effort_of HEADER FILE -- the effort line's value under HEADER in FILE, comments dropped.
-effort_of() {
-  dot_view "$2" | sed -n "/^$(printf '%s' "$1" | sed 's/[][*.]/\\&/g')/,/^\[/{s/^effort = \([a-z]*\).*/\1/p}" # T83: dot_view
-}
-
-@test "the roles model on a file written before the effort levels: --init adds the [agent:...] sections it lacks, and an existing [agent:ROLE] section without effort gets its --apply line" {
-  init -- roles planner=1 implementer=1 reviewer=1
-  [ "$status" -eq 0 ]
-  local df="$PROJ/.agent-sandbox"
-  # a file from before: no [agent:...] section; the gate's agent named by the user
-  sed -i '/^\[agent:/,/^[[:space:]]*auto-compact = /d; /^[[:space:]]*context-plan = /d; /^[[:space:]]*context-rescue = /d' "$df" # T83: items indented
-  run ! grep -q '^[[:space:]]*effort = ' "$df"
-  printf '[agent:gate]\ncommand = claude --model x\n' >>"$df"
-  cp "$df" "$H/before"
-  init -- roles planner=1 implementer=1 reviewer=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"added to .agent-sandbox: [agent:planner-*] [agent:implementer-*] [agent:reviewer-*] [agent:supervisor] [agent:setup]"* ]]
-  # nothing before it changed (T83: in what it says; the file is in --init's layout)
-  dot_equal <(dot_view "$df" | head -n "$(dot_view "$H/before" | wc -l)") "$H/before"
-  [ "$(effort_of '[agent:supervisor]' "$df")" = medium ]
-  grep -qxF "    agent-sandbox --apply '[agent:gate]' 'effort = low' 'auto-compact = off' 'context-plan = 85%' 'context-rescue = 25000'" <<<"$output"
-}
-
-@test "the roles model with a role's effort = - (no level, the agent's own): a second --init leaves the file byte-identical, the section being there, and offers no --apply line for it" {
-  init -- roles planner=1 implementer=1 reviewer=1
-  [ "$status" -eq 0 ]
-  local df="$PROJ/.agent-sandbox"
-  sed -i '/^\[agent:gate\]$/,/^[[:space:]]*effort = /s/^\([[:space:]]*\)effort = .*/\1effort = -/' "$df" # T83: an item indented
-  [ "$(effort_of '[agent:gate]' "$df")" = "" ]                                                           # (effort_of reads letters: - is none of them)
-  dot_view "$df" | grep -A1 -x '\[agent:gate\]' | grep -qx 'effort = -'
-  cp "$df" "$H/before"
-  init -- roles planner=1 implementer=1 reviewer=1
-  [ "$status" -eq 0 ]
-  cmp "$df" "$H/before"
-  [[ "$output" != *"[agent:gate]"* ]]
-  # and the review accepts it
-  run_review
-  [[ "$output" == *"[agent:gate] effort = -: the roles gate run at their agent's own effort level"* ]]
-  [[ "$output" != *"not an effort level"* ]]
-}
-
-@test "the roles model on a file written before the Supervisor's watch was enforced: --init adds [serve:supervisor], watch = .agent-sandbox, and says so" {
-  init -- roles planner=1 implementer=1 reviewer=1
-  [ "$status" -eq 0 ]
-  local df="$PROJ/.agent-sandbox"
-  sed -i '/^\[serve:supervisor\]/,/^[[:space:]]*watch = .agent-sandbox$/d' "$df" # T83: items indented
-  run ! grep -qF '[serve:supervisor]' "$df"
-  init -- roles planner=1 implementer=1 reviewer=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"added to .agent-sandbox: [serve:supervisor]"* ]]
-  [ "$(section '[serve:supervisor]' "$df")" = 'watch = .agent-sandbox' ]
 }
