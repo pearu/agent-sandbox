@@ -74,15 +74,13 @@ _as_dotfile_play	dotfile	38	transitional (5a): plays the steps into the callers'
 _as_dotfile_parse	dotfile	16	transitional (5a): the answer for a file, played
 _as_dotfile_apply_role	dotfile	6	transitional (5a): state: _as_df_cur, the file parsed last
 (after _as_dotfile_apply_role)	dotfile	2	the end of the bridge
-_as_dotfile_directive_name	dotfile	14	is LINE a directive (the fixed set, owner); writes its caller's _dd_name by dynamic scope; also _as_apply's and _as_trust_owner_text's
+_as_dotfile_directive_name	dotfile	14	is LINE a directive (the fixed set, owner); writes its caller's _dd_name by dynamic scope; _as_trust_owner_text's
 _as_dotfile_clean	dotfile	17	the file's plain-text rule; used by trust review, --check, the launch and --init
-_as_dotfile_write	dotfile	80	its header comment block sits after _as_apply's (16914-16920 is _as_apply's header, misplaced above it)
+_as_dotfile_write	dotfile	80	
 _as_dotfile_put	dotfile	80	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	16	
 _as_dotfile_read	dotfile	19	
-_as_apply	dotfile	151	--apply's writing of lines; it ends in the trust review and a note per live keeper. state: profile_dir (section names), _ap_from_setup (remote's --setup-remote)
-_as_apply/_ap_in	dotfile	6	
-_as_apply/_ap_norm	dotfile	6	writes its caller's n by dynamic scope
+_as_apply	dotfile	40	transitional (4c): --apply handed to the package (dotfile/apply.py), then the trust review and a note per live keeper. state: profile_dir, engine, _ap_from_setup (remote's --setup-remote)
 (after _as_apply)	profile	5	the profile section's banner
 _as_list_profiles	profile	10	
 _as_perm_rule_ok	profile	9	a [permissions] rule's shape; the rules go to _permission_rules, which profiles/claude/profile.sh reads; also used by trust notes

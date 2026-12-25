@@ -95,7 +95,8 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 2b | the package's plumbing: pytest, its coverage, the boundary check | 23,584 | 85 | 0 | as 2a: the engine is untouched | not measured: no command changes | as 2a | as 2a | 2,154 tests, 255 s |
 | 3a | `--init` in Python (`agent_sandbox/init/`), the engine call, the no-link file I/O in `core` | 21,149 | 3,539 | 110 | 566 / 912 / 911 | not measured: a launch runs no `--init` | 257 / 338 / 338 | 3 / 13 / 13 | 2,144 tests, 207 s |
 | 3b-3d | the verbs off the launch path: remote, install, roles | | | | | | | | |
-| 4 | the project's file: dotfile, profile, trust, the links' record | | | | | | | | |
+| 4a | `.agent-sandbox` read, and `--apply`, in Python (`core/policy.py`, `dotfile/`) | 21,066 | 6,627 | 285 | not measured apart | 410 / 700, from 399 / 695 just before; a role's: 596 / 887, from 593 / 894 | not measured | as before | 2,203 tests |
+| 4b, 4c | the project's file: profile; trust, the links' record | | | | | | | | |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
 | 6 | what runs processes: measured, then decided | | | | | | | | |
 | last | the bridges and the leaf helpers removed | | | | | | | | |
@@ -182,7 +183,7 @@ Python asks the engine:** `ENGINE __query INVOKED NAME ARG...` (core.Engine), an
 arms is a call of the function that owns the rule and nothing more, its answer fields on
 stdout ended by NULs, the function's own messages on stderr, stdin the caller's (the review
 asks on the user's terminal); each is marked with the stage that removes it: `conda`,
-`conda-names`, `prefix` and `editable` 5a; `apply`, `review` and `trusted` 4; `keeper-live` stays. The shipped
+`conda-names`, `prefix` and `editable` 5a; `clean`, `review` and `trusted` 4; `keeper-live` stays. The shipped
 models' list the Python makes itself, as `_as_models_list` does. The Python reads the keepers' records itself (`keeper/binds`, `keeper/policy`,
 `project`, as `_as_keeper_binds` and `_as_keeper_policy` write them) and asks only whether
 a keeper runs. Messages and files are byte for byte the engine's, with one difference,
@@ -190,9 +191,9 @@ ruled: bash's own error for a missing `keeper/policy` is not said. The oracle (b
 proved it on every `--init` of the unit suites. The tests that pinned the mechanism (a
 `date` stub for a backup's stamp, a wrapper of `_as_dotfile_read`) are pytest tests of the
 same behaviour now, the clock injected and the read hooked (`tests/python/`). **Two checked
-writes of `.agent-sandbox`, until Stage 4:** `--init`'s is `core.files.write_checked`
-(T86): one `O_NOFOLLOW | O_NONBLOCK` open decides, and a failure is the one handler's
-line. `--apply`, `--trust` and `--setup-remote` keep the engine's `_as_dotfile_write`: an
+writes of `.agent-sandbox`, until Stage 4c and 3b:** `--init`'s and `--apply`'s is
+`core.files.write_checked` (T86): one `O_NOFOLLOW | O_NONBLOCK` open decides, and a failure
+is one line. `--trust` and `--setup-remote`'s script keep the engine's `_as_dotfile_write`: an
 `lstat` compared with the open descriptor, a reopen through `/proc`, and its own words.
 Both write an existing file in place, keep its inode and mode, and note a hard link.
 They differ in how they check the file and in what a failure says.
@@ -229,6 +230,13 @@ answer is steps (`dotfile/bridge.py`: the variables' names and their packing, an
 file); a role's lines of the sections bash applies last are played by `_as_dotfile_apply_role`,
 which matches the globs. A step's variable is checked to be a `_df_` name. With no answer a
 launch, a review and an approval refuse: there is never an empty policy.
+
+**`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
+place, which the document finds; the lines put into the text as it was read, never the
+document's own layout, so every other byte stays; the write; and what is said of them. Its
+status tells bash a refusal (2) or a write that failed (1), a word on stdout that there was
+nothing to add, and `_as_apply` goes on to the review in its own process. That tail goes
+to Python with the review, in Stage 4c.
 
 **Two things the program keeps true.** The version has one source, `VERSION`: the
 engine's `--version`, the package's `__version__` and the installed copy's read the file

@@ -1535,15 +1535,8 @@ _as_dotfile_clean() { # $1 = file, $2 = NAME
   return 0
 }
 
-# _as_apply CWD HEADER LINE... -- --apply: add LINEs to the section HEADER of CWD's
-# .agent-sandbox, then run the review --trust runs on the result. THE REVIEW IS THE
-# GATE, NOT THE TYPING: the briefing prints this command for a blocked session to hand
-# the user, so a line is never retyped by hand into the wrong section. The lines are
-# not checked here beyond being there; the review shows the file and the parser's own
-# warnings. Uses the engine's profile_dir and invoked by dynamic scope.
-# shellcheck disable=SC2154
-# _as_dotfile_write FILE < TEXT -- FILE's new text (--init, --apply, --setup-remote's
-# policy); on failure 1, said.
+# _as_dotfile_write FILE < TEXT -- FILE's new text (the approval's, --setup-remote's
+# policy); on failure 1, said. Python's is core.files.write_checked (--init, --apply).
 #
 # AN EXISTING FILE IS WRITTEN IN PLACE (#389): same inode, never a rename over it. A
 # running sandbox has the dot-file bound read-only as a single file, and a rename over
@@ -1693,136 +1686,27 @@ _as_dotfile_read() {
   return "$rc"
 }
 
+# _as_apply CWD HEADER LINE... -- --apply: add LINEs to the section HEADER of CWD's
+# .agent-sandbox (agent_sandbox/dotfile/apply.py, which says what it did), then run the
+# review --trust runs on the result. THE REVIEW IS THE GATE, NOT THE TYPING: the briefing
+# prints this command for a blocked session to hand the user, so a line is never retyped by
+# hand into the wrong section. 1: the file could not be written; 2: refused, nothing
+# written. Uses the engine's profile_dir, engine and invoked by dynamic scope.
+# transitional: 4c (the review, and what follows it)
+# shellcheck disable=SC2154
 _as_apply() {
-  local cwd="$1" head="$2" file name glob l n i at=-1 ins=-1 cur="" f d r p _dd_name
-  shift 2
+  local cwd="$1" head="$2" file glob="" said d r p
   file="$cwd/.agent-sandbox"
   if _as_inside_sandbox; then
     _as_msg "--apply runs on the host: it changes the policy a sandbox runs under."
     return 1
   fi
-  if [[ -L "$file" ]]; then
-    _as_msg "--apply: .agent-sandbox is a symbolic link, and asb does not write through one: replace it with a regular file and run --apply again"
-    return 2
+  said="$(_as_python "$(dirname -- "$engine")/agent_sandbox/__main__.py" apply "$profile_dir" "$cwd" "${@:2}")" || return
+  if [[ "$said" == nothing ]] && _as_dotfile_trusted "$cwd" "$file"; then
+    _as_msg "this exact content is already approved."
+    return 0
   fi
-  local -a names=(allow deny share-memory env conda net gpu ssh permissions seccomp overlay sandbox connect briefing serve remote agent) lines=() have=() add=() addn=()
-  for f in "${profile_dir:-}"/*/profile.sh; do
-    [[ -r "$f" ]] && names+=("$(basename -- "$(dirname -- "$f")")")
-  done
-  if [[ ! "$head" =~ ^\[([a-z][a-z0-9_-]*)(:([^][[:space:]]+))?\]$ ]]; then
-    _as_msg "--apply: '$head' is not a section header -- [NAME] or [NAME:ROLE-GLOB], brackets included, quoted: --apply '[allow]' example.com"
-    return 2
-  fi
-  name="${BASH_REMATCH[1]}" glob="${BASH_REMATCH[3]}"
-  _ap_in() { # WORD LIST... -- is WORD one of LIST?
-    local w="$1" x
-    shift
-    for x in "$@"; do [[ "$x" == "$w" ]] && return 0; done
-    return 1
-  }
-  if ! _ap_in "$name" "${names[@]}"; then
-    _as_msg "--apply: [$name] is not a section of .agent-sandbox (sections: $(printf '[%s] ' "${names[@]}" | sed 's/ $//'))"
-    return 2
-  fi
-  if [[ "$name" == remote ]]; then
-    # [remote:ALIAS] (#344): the suffix is the remote's name, not a role glob, and it is
-    # required; the lines are its `key = value` lines, which the review says one by one.
-    if [[ ! "$glob" =~ ^[A-Za-z0-9._-]+$ ]]; then
-      _as_msg "--apply: [remote] takes the remote's name, letters, digits, '-', '_' and '.': --apply '[remote:ALIAS]' 'allow = HOST ...'"
-      return 2
-    fi
-  elif [[ -n "$glob" ]]; then
-    case "$name" in
-      sandbox | connect | allow | deny | env | conda | net | gpu | ssh | permissions | briefing | serve | agent) ;;
-      *)
-        _as_msg "--apply: [$name] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, permissions, briefing, serve and agent do)"
-        return 2
-        ;;
-    esac
-  fi
-  # A line as the parser reads it: no comment, no surrounding blanks.
-  _ap_norm() {
-    n="${1%%#*}"
-    n="${n#"${n%%[![:space:]]*}"}"
-    n="${n%"${n##*[![:space:]]}"}"
-  }
-  # The file's text, read through a descriptor shown to be the file: what is read goes
-  # into its new text.
-  local text=""
-  if [[ -f "$file" ]]; then
-    text="$(_as_dotfile_read "$file" && printf x)" || :
-    [[ "$text" == *x ]] || {
-      _as_msg "--apply: .agent-sandbox became a symbolic link while --apply ran; nothing added to it"
-      return 2
-    }
-    text="${text%x}"
-    mapfile -t lines < <(printf '%s' "$text")
-  fi
-  local first_role=0
-  if [[ -n "$glob" && "$name" != remote ]]; then
-    first_role=1
-    for l in ${lines[@]+"${lines[@]}"}; do
-      _ap_norm "$l"
-      [[ "${n//[[:space:]]/}" =~ ^\[(sandbox|connect|allow|deny|env|conda|net|gpu|ssh|permissions|briefing|serve|agent):.+\]$ ]] && first_role=0
-    done
-  fi
-  # The section's last occurrence, and its last line that is not blank or a comment:
-  # a comment just above the next header is that header's.
-  for i in "${!lines[@]}"; do
-    _ap_norm "${lines[i]}"
-    if [[ "$n" == '['*']' ]]; then
-      cur="${n//[[:space:]]/}"
-      [[ "$cur" == "$head" ]] && at="$i" ins="$i"
-      continue
-    fi
-    [[ "$cur" == "$head" && -n "$n" ]] || continue
-    have+=("$n")
-    ins="$i"
-  done
-  for l in "$@"; do
-    _ap_norm "$l"
-    [[ -n "$n" ]] || {
-      _as_msg "--apply: an empty line; give each line as it would appear in the file"
-      return 2
-    }
-    if [[ "$n" == @* ]] && _as_dotfile_directive_name "$n"; then
-      _as_msg "--apply: '$n' is a directive, which speaks about a section and is none of its lines; --apply adds lines only"
-      return 2
-    fi
-    if _ap_in "$n" ${have[@]+"${have[@]}"}; then
-      _as_msg "already in $head: $n"
-    else
-      add+=("$l")
-      have+=("$n")
-      addn+=("$n")
-    fi
-  done
-  if ((${#add[@]} == 0)); then
-    _as_msg "nothing to add: $head has every line already."
-    if _as_dotfile_trusted "$cwd" "$file"; then
-      _as_msg "this exact content is already approved."
-      return 0
-    fi
-  else
-    ((first_role)) && _as_msg "warning — $head is this file's first role section: once there is one, a role name that matches no role section is refused, the default role's included (docs/config.md, Roles); [connect:*] keeps every name admitted."
-    if [[ ! -f "$file" ]]; then
-      printf '%s\n' "$head" "${add[@]}" | _as_dotfile_write "$file" || return 1
-      _as_msg "created $file"
-    elif ((at < 0)); then
-      {
-        printf '%s' "$text"
-        if ((${#lines[@]})) && [[ -n "${lines[-1]//[[:space:]]/}" ]]; then printf '\n'; fi
-        printf '%s\n' "$head" "${add[@]}"
-      } | _as_dotfile_write "$file" || return 1
-    else
-      {
-        printf '%s\n' "${lines[@]:0:ins+1}" "${add[@]}"
-        if ((ins + 1 < ${#lines[@]})); then printf '%s\n' "${lines[@]:ins+1}"; fi
-      } | _as_dotfile_write "$file" || return 1
-    fi
-    # said once the file has them, never before a write that fails
-    for n in "${addn[@]}"; do _as_msg "added to $head: $n"; done
-  fi
+  [[ "$head" != *:* ]] || glob="${head#*:}" glob="${glob%]}"
   _as_trust_review "$cwd" || return $?
   # --setup-remote DEST (#344) appends its section through this, and says what follows
   [[ -z "${_ap_from_setup:-}" ]] || return 0
@@ -1831,7 +1715,7 @@ _as_apply() {
     return 0
   fi
   # A remote's section applies where it is set up: --apply never reaches another host.
-  if [[ "$name" == remote ]]; then
+  if [[ "$head" == "[remote:"* ]]; then
     _as_msg "then: $invoked --setup-remote $glob"
     return 0
   fi
