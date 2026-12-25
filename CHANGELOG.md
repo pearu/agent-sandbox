@@ -53,6 +53,8 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Breaking
 
+- **A role glob in `.agent-sandbox` with one of bash's extended patterns, `[deny:!(x)]` or
+  `[allow:@(a|b)]`, refuses the file until it is rewritten with `*`, `?` and `[...]` (T95).**
 - **A model's environment under agent-sandbox's conda root launches; each project's
   environments are its own.** Under `[conda] base = sandbox`, `asb --init MODEL --env
   NAME` made the environment at `~/.local/share/agent-sandbox/conda/envs/NAME` and wrote

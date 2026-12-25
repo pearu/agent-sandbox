@@ -276,20 +276,28 @@ def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc)
     assert {n: {k: v for k, v in got[n, "review"].items() if k in keys} for n in READINGS} == {n: says for n, (_, says) in READINGS.items()}
 
 
-# The role globs that bash matches and text.fnmatch does not: GLOB, ROLE, the locales.
-UTF8 = {"C.UTF-8", "en_US.UTF-8"}
-GLOBS = [("!(impl-*)", "p", {"C"} | UTF8), ("@(p|q)", "p", {"C"} | UTF8), ("impl-+([0-9])", "impl-1", {"C"} | UTF8),
-         ("[[:alpha:]]", "\u00e9", UTF8)]
-
-
 @pytest.mark.parametrize("loc", ["C", "C.UTF-8", "en_US.UTF-8"])
-@pytest.mark.parametrize("glob, role, where", GLOBS)
-def test_a_role_glob_that_bash_alone_matches(tmp_path, glob, role, where, loc):
+def test_a_class_in_a_role_glob_is_ascii_to_the_policy_and_the_locales_to_bash(tmp_path, loc):
+    # the one difference left while bash matches the globs (until Stage 5a): a role `\u00e9`
     locale_or_skip(loc)
-    text = "[deny:%s]\nx.org\n" % glob
-    was = bash_reads(tmp_path, {"f": text.encode()}, ["=" + role], loc)["f", "=" + role]
-    assert ("_df_deny" in was) == (loc in where)
-    assert "_df_deny" not in python_reads(text, "=" + role)
+    text = "[deny:[[:alpha:]]]\nx.org\n"
+    was = bash_reads(tmp_path, {"f": text.encode()}, ["=\u00e9"], loc)["f", "=\u00e9"]
+    assert ("_df_deny" in was) == (loc != "C")
+    assert "_df_deny" not in python_reads(text, "=\u00e9")
+
+
+@pytest.mark.parametrize("glob", ["!(impl-*)", "@(p|q)", "impl-+([0-9])", "a?(b)", "*(a|b)"])
+@pytest.mark.parametrize("section", ["deny", "agent", "briefing"])
+def test_a_role_glob_with_an_extended_pattern_refuses_the_file(section, glob):
+    # bash matched it, and this reader does not: a [deny] under it would deny no one
+    text = "[allow]\na.org\n[ %s : %s ]  # c\nx = 1\n" % (section, glob)
+    for read in (policy.read, policy.read_own) if section != "agent" else (policy.read,):
+        with pytest.raises(core.Refused) as e:
+            read(text)
+        assert e.value.messages == (".agent-sandbox, line 3, section [%s:%s]: the role glob '%s' uses an extended pattern (@( ), !( ), +( ), ?( ) "
+                                    "or *( )), which asb does not support: write it with *, ? and [...]" % (section, glob, glob),)
+    # no role glob: the name of a remote, and a header that is refused for another reason
+    assert len(policy.read("[remote:@(a)]\n[foo:@(a)]\n[%s:a(b)]\n" % section).lines) == 3
 
 
 @pytest.mark.parametrize("cut", [b"\xc3", b"\xe6\xbc", b"\xf0\x9f\x98"])

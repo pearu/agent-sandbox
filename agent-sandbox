@@ -1369,14 +1369,33 @@ _as_dotfile_ask() {
   return 1
 }
 
+# _as_dotfile_why FILE -- say why FILE, a project's, gives no policy: Python's reason when it
+# refused the file, else that it could not be read. 1; 0, nothing said: it gives one.
+_as_dotfile_why() {
+  local _dt i
+  if _as_dotfile_text "$1" 2>/dev/null && _as_dotfile_find ":$_dt"; then
+    i="${_as_df_cur% *}"
+    [[ "${_as_df_steps[i + 1]:-}" == refused ]] || return 0
+    # the reason has the header as written: said of a file of plain text alone
+    _as_dotfile_clean "$1" || return 1
+    _as_msg_refused "${_as_df_steps[i + 2]}"
+  else
+    _as_msg_refused "asb could not read what $1 says"
+  fi
+  return 1
+}
+
 # _as_dotfile_first [PROJECT] -- the first question, before anything parses: every profile's
-# own file and, with a PROJECT, its .agent-sandbox. 1 when there was no answer.
+# own file and, with a PROJECT, its .agent-sandbox. 1 when there was no answer, and when the
+# PROJECT's file is refused, which is said.
 _as_dotfile_first() {
   local f
   local -a ask=()
   for f in "$profile_dir"/*/agent-sandbox; do ask+=(agent "$f"); done
   [[ -z "${1:-}" ]] || ask+=("" "$1/.agent-sandbox")
-  _as_dotfile_ask ${ask[@]+"${ask[@]}"}
+  _as_dotfile_ask ${ask[@]+"${ask[@]}"} || return 1
+  # (one that cannot be read is each verb's to say)
+  [[ -z "${1:-}" || ! -f "$1/.agent-sandbox" || ! -r "$1/.agent-sandbox" ]] || _as_dotfile_why "$1/.agent-sandbox"
 }
 
 # _as_dotfile_play WHEN [ROLE] -- play the steps of the file parsed last into the caller's
@@ -1400,6 +1419,7 @@ _as_dotfile_play() {
       _as_msg_warning "${_as_df_steps[i + 2]}"
       continue
     fi
+    [[ "$what" != refused ]] || return 1 # _as_dotfile_why says it
     [[ "$what" =~ ^[=+.]_df_[a-z_]+$ ]] || {
       _as_msg_refused "internal: asb's Python named '$what', which is no variable of a dot-file's"
       return 1
@@ -3838,6 +3858,7 @@ _as_trust_prompt_seen() {
   local cwd="$1" file="$2" seen="$3" copies="$4" ans
   _as_dotfile_clean "$seen" || return 1
   _as_trust_purpose_take "$cwd" "$seen" "$copies" || {
+    _as_dotfile_why "$seen" || : # a file that --apply has just made one that is refused
     _tp_wfail=1
     return 1
   }
@@ -18375,8 +18396,8 @@ agent_sandbox() (
     if ((_do_login || _set_default || ${#_install[@]})); then
       _as_dotfile_first || return 1
     elif ((! _do_init)); then
-      # no answer stops all but what stops, or looks at, what runs: that goes on without it
-      _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || return 1
+      # one refused stops all but what stops, or looks at, what runs: that goes on without it
+      _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || [[ -n "$_do_list" ]] || return 1
     fi
   fi
   # ---- --all (#491): the whole review, where there is a review ----
@@ -19308,7 +19329,7 @@ agent_sandbox() (
       # With no answer there is no policy, so nothing is launched under none; a verb that
       # stops or looks at what runs goes on, as with a file it cannot read.
       _as_dotfile_parse "$_df_src" 2>/dev/null || ((_do_manage)) || {
-        _as_msg_refused "asb could not read what $_df_src says; nothing is launched"
+        _as_dotfile_why "$_df_src" || :
         return 1
       }
       # The role's own [allow], [deny], [env], [conda] and [net] lines (#221), over the
