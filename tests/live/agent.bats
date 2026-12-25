@@ -65,9 +65,20 @@ reach() {
   env AGENT_SANDBOX_NET="$mode" timeout 120 "$ENGINE" "$@" "${TEST_LIVE_ARGV[@]}" </dev/null
 }
 
+# live_said WHAT -- put in the TAP, passed or failed, what bats shows of a failed test only:
+# the version the launch says it runs, and the reply's last line. A version goes in a
+# profile's versions table on this suite's run, so the run has to show which one it was.
+live_said() {
+  local v
+  v="$(grep -m 1 -F 'agent-sandbox: agent: ' <<<"$output")" \
+    || v="no version line (a launch says none for the profile's pin)"
+  printf '# %s, %s: %s; reply: %.120s\n' "$TEST_AGENT" "$1" "${v#agent-sandbox: }" "${output##*$'\n'}" >&3
+}
+
 live_proxy() {
   live_setup "$1"
   run reach proxy
+  live_said 'proxy'
   [ "$status" -eq 0 ]
   [[ "${output,,}" == *ok* ]]
 }
@@ -75,6 +86,7 @@ live_proxy() {
 live_proxy_allow() {
   live_setup "$1"
   run reach proxy --allow example.com
+  live_said 'proxy + --allow'
   [ "$status" -eq 0 ]
   [[ "${output,,}" == *ok* ]]
 }
@@ -83,6 +95,7 @@ live_strict() {
   live_setup "$1"
   strict_available
   run reach strict
+  live_said 'strict'
   [ "$status" -eq 0 ]
   [[ "${output,,}" == *ok* ]]
 }
@@ -91,6 +104,7 @@ live_strict_allow() {
   live_setup "$1"
   strict_available
   run reach strict --allow example.com
+  live_said 'strict + --allow'
   [ "$status" -eq 0 ]
   [[ "${output,,}" == *ok* ]]
 }
@@ -99,6 +113,7 @@ live_proxy_seccomp() {
   live_setup "$1"
   seccomp_available
   AGENT_SANDBOX_SECCOMP=on run reach proxy
+  live_said 'proxy + seccomp'
   [ "$status" -eq 0 ]
   [[ "${output,,}" == *ok* ]]
 }
@@ -108,6 +123,7 @@ live_strict_seccomp() {
   seccomp_available
   strict_available
   AGENT_SANDBOX_SECCOMP=on run reach strict
+  live_said 'strict + seccomp'
   [ "$status" -eq 0 ]
   [[ "${output,,}" == *ok* ]]
 }
@@ -122,6 +138,7 @@ live_briefing() {
   live_setup "$1"
   test_live_turn "$test_live_briefing_ask Reply with the path and nothing else."
   run env AGENT_SANDBOX_NET=proxy timeout 120 "$ENGINE" "${TEST_LIVE_ARGV[@]}" </dev/null
+  live_said 'briefing'
   [ "$status" -eq 0 ]
   [[ "$output" == *"$test_live_briefing_marker"* ]]
 }
@@ -130,6 +147,7 @@ live_briefing_off() {
   live_setup "$1"
   test_live_turn "$test_live_briefing_ask Reply with the path, or the single word none."
   run env AGENT_SANDBOX_NET=proxy AGENT_SANDBOX_BRIEFING=off timeout 120 "$ENGINE" "${TEST_LIVE_ARGV[@]}" </dev/null
+  live_said 'briefing off'
   [ "$status" -eq 0 ]
   [[ "$output" != *"$test_live_briefing_marker"* ]]
 }
