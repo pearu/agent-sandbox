@@ -1964,7 +1964,9 @@ names are gone; there are no aliases for removed names before 1.0.
   name, and refuses the address, by its own rule. Now it names the address and says so.
   It also tells apart a name that is not in `allowlist.txt`, a probe session the proxy
   did not know, a lookup or a connection that failed, and no answer in 15 s, from a proxy
-  that does not run or is still trying.
+  that does not run or is still trying. And where the check of a client with no session
+  token gets no answer, it no longer says "SECURITY: ... can be bypassed", but that it
+  shows nothing.
   What the proxy lets through is unchanged, and so is how the install ends.
 
 - **A role with a start text no longer stops at Claude Code's "Adding a new directory:
