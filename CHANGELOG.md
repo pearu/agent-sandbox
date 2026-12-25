@@ -1942,6 +1942,16 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`install.sh` says why its check of the proxy got no answer (T93).** Whatever went
+  wrong it said "no answer through the proxy", to check the service, and that
+  api.github.com is in `allowlist.txt`. Where a DNS filter or a local proxy answers the
+  name with a local address, all three were beside the point: the proxy runs and has the
+  name, and refuses the address, by its own rule. Now it names the address and says so.
+  It also tells apart a name that is not in `allowlist.txt`, a probe session the proxy
+  did not know, a lookup or a connection that failed, and no answer in 15 s, from a proxy
+  that does not run or is still trying.
+  What the proxy lets through is unchanged, and so is how the install ends.
+
 - **A role with a start text no longer stops at Claude Code's "Adding a new directory:
   /run/agent-sandbox" at every launch (T91).** Since 2.1.326 Claude Code asks whether you
   trust each directory given with `--add-dir`, with "No, exit" selected, and a Yes holds
