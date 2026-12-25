@@ -205,11 +205,10 @@ before each header, the file's one kind of line end), which bash reads exactly a
 read the file: a test runs the engine's parser on what it writes. **While bash reads the
 file (until Stages 4 and 5a), the layout stays within today's syntax.** Then the format is
 free, and today's reading becomes the reader of old files. **A named difference goes with
-bash's reader:** in a UTF-8 locale a launch's `[[:space:]]` takes U+3000, the ideographic
-space, as a blank, at a line's edge and inside a section's name, a key or a directive's
-name, where every blank goes; the document, and every Python reader, reads it as text
-(`　[conda]　` is a header to such a launch, an item to the document; `[con　da]` is
-`[conda]` to it, a section `con　da` to the document). The writer never adds one.
+bash's reader:** the blanks of a line are the same in every locale, those a launch's
+`[[:space:]]` has in a UTF-8 one, U+3000 and fourteen others besides the ASCII ones (`BLANKS` in
+`core/text.py`). bash reads these as text in the C locale, and in a UTF-8 one on a line with a
+byte that is not UTF-8. The writer never adds one.
 
 **Two things the program keeps true.** The version has one source, `VERSION`: the
 engine's `--version`, the package's `__version__` and the installed copy's read the file

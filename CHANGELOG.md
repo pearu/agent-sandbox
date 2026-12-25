@@ -1996,6 +1996,11 @@ names are gone; there are no aliases for removed names before 1.0.
   not the model's. A model that `.asb/init.models` records has had its sections per role
   from the start, so an unsuffixed one is yours, and is left. In a file with no record
   `--init` cannot tell, and still refuses; it now says so, and what to do in either case.
+- **`asb --init` reads a Unicode blank in `.agent-sandbox` as a launch does (T95).** A launch
+  in a UTF-8 locale takes U+3000, the ideographic space, and fourteen other blanks as it takes a
+  space: at a line's edge, and inside a section's name or a key. `--init` read them as text, so a
+  header or a line with one beside it was another to it than to the launch. Now they are blanks
+  to it in every locale. A no-break space is text, to both, as it was.
 - **`install.sh` says why its check of the proxy got no answer (T93).** Whatever went
   wrong it said "no answer through the proxy", to check the service, and that
   api.github.com is in `allowlist.txt`. Where a DNS filter or a local proxy answers the
