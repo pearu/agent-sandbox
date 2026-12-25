@@ -3567,6 +3567,12 @@ A refusal is set before it is logged, and a log that cannot be written changes n
 A list that is there but cannot be read refuses, whichever list it is: read as empty, a
 [deny] or a git refusal would be lost in silence. So does a name that cannot be looked up.
 
+THE PROXY PASSES HTTP ONLY, WebSocket with it. mitmproxy relays bytes in a tunnel that it
+does not take for HTTP as they are, and calls no hook here that judges a request; so its
+options for that are set off (`configure`), whatever the command line or its config.yaml
+says, and until they are, every request is refused. What it takes for DNS, by the port, is
+refused too (`dns_request`).
+
 The allowlist decides on the destination the proxy actually dials, not on a
 client-supplied Host header: `GET http://<dest>/` with `Host: <allowlisted>`
 is judged on <dest>. And because the proxy runs on the host, a destination that
@@ -3604,7 +3610,7 @@ import socket
 from collections.abc import Callable
 from pathlib import Path
 
-from mitmproxy import http
+from mitmproxy import ctx, http
 
 
 CONFIG_DIR = Path.home() / ".config" / "agent-sandbox"
@@ -3632,7 +3638,7 @@ SESSION_BASE = _session_base()
 
 class _Unreadable(Exception):
     """What the addon needs and cannot have: a list that is there and cannot be read, a
-    name's address. Its text is for the client too: the file's or the host's name and the
+    name's address, a proxy that passes HTTP only. Its text is for the client too: the file's or the host's name and the
     reason, no path."""
 
 
@@ -4002,14 +4008,52 @@ def _refuse_anonymous(flow: http.HTTPFlow, host: str, method: str, path: str) ->
     _log_blocked(host, method, path, "no session")
 
 
+# mitmproxy's options by which bytes pass unjudged, and what each is held to: what it does
+# not take for HTTP; hosts named by the user, whose every byte passes; and a request's body
+# over a size, which it sends on, the headers with it, before it calls `request`.
+_RAW_OPTIONS = {
+    "rawtcp": False,
+    "tcp_hosts": [],
+    "ignore_hosts": [],
+    "allow_hosts": [],
+    "stream_large_bodies": None,
+}
+
+# Is the proxy held to HTTP? Set by `configure`, which mitmproxy calls as it loads this
+# file, before any request.
+_http_only = False
+
+
+def configure(updated) -> None:
+    """Hold the proxy to HTTP: _RAW_OPTIONS, at the start and whenever an option changes. An
+    exception here (a mitmproxy that has no such option) ends a proxy that is starting; one
+    that runs, and loads this file again, goes on, and each hook below refuses."""
+    global _http_only
+    _http_only = False
+    for name, held in _RAW_OPTIONS.items():
+        if getattr(ctx.options, name):
+            setattr(ctx.options, name, held)
+    _http_only = not any(getattr(ctx.options, name) for name in _RAW_OPTIONS)
+
+
+def dns_request(flow) -> None:
+    """Refuse a DNS message: mitmproxy takes a tunnel to port 53 or 5353 for DNS, whatever
+    rawtcp says, and no other hook here is asked."""
+    flow.kill()  # first: nothing goes upstream
+    _log_blocked(str(flow.server_conn.address[0]), "DNS", "-", "not HTTP")
+
+
 def _refuses_with(refusal: Callable) -> Callable:
-    """The guard of a hook that decides: whatever the hook raises, `refusal` refuses. A
-    new hook that decides needs it too (tests/unit/addon.bats asks for it)."""
+    """The guard of a hook that decides: whatever the hook raises, `refusal` refuses, and
+    everything while the proxy is not held to HTTP. A new hook that decides needs it too
+    (tests/unit/addon.bats asks for it)."""
 
     def guard(hook: Callable) -> Callable:
         @functools.wraps(hook)
         def guarded(event) -> None:
             try:
+                if not _http_only:
+                    raise _Unreadable("the proxy could not be held to HTTP")
                 hook(event)
             except Exception as e:
                 refusal(event, e)

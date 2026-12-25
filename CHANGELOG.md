@@ -23,6 +23,12 @@ names are gone; there are no aliases for removed names before 1.0.
 - **`install.sh` puts the proxy's addon in place by a rename,** a part of the same security
   fix. It is written beside the old one first, so an install that fails midway, on a full
   disk say, leaves the old addon as it was, says so, and restarts nothing.
+- **A second security fix in the same addon, by the same `install.sh`: the proxy passes
+  HTTP only,** with HTTPS and WebSocket. **Another protocol sent through the proxy to an
+  allowed host, SSH or DNS in a tunnel say, no longer passes.** asb's own SSH (`[ssh]`,
+  `--ssh`) does not go through the proxy and is as before. If you use mitmproxy yourself:
+  `tcp_hosts`, `ignore_hosts`, `allow_hosts` and `stream_large_bodies` of your
+  `~/.mitmproxy/config.yaml` no longer apply to asb's proxy.
 - **A line of `.agent-sandbox` that ends in a character cut short no longer takes the next
   line with it.** Under bash before 5.3, in a UTF-8 locale, a line whose last byte begins a
   character that does not end (an `é` saved in another encoding, a cut at a length) was
