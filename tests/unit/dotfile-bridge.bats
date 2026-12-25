@@ -13,6 +13,7 @@ setup() {
   cat >"$H/py-stub" <<X
 #!/bin/bash
 case "\$1" in *__main__.py) echo "\$2" ;; *) echo other ;; esac >>"$H/ran"
+[[ "\$2" != dotfile ]] || echo "\$5" >"$H/whose" # whose logins' dates it is to bring
 [[ "\$2" != dotfile || ! -x "$H/instead" ]] || exec "$H/instead" "\$@"
 exec "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I "\$@"
 X
@@ -39,18 +40,37 @@ approve() {
   bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust >/dev/null 2>&1' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
 }
 
-@test "one question an invocation: a launch with no file and with one, --check, --trust, --list; none for what reads no file" {
-  local w
+login() { # DIR -- a login there, due in 3 days
+  mkdir -p "$1"
+  printf '{"claudeAiOauth":{"refreshTokenExpiresAt":%s}}\n' "$((($(date +%s) + 3 * 86400) * 1000))" >"$1/.credentials.json"
+}
+
+@test "one question an invocation, and the login's date comes with it: a launch on the base, on the file's account and on the line's; --list; none for what reads no file" {
+  login "$H/home/.claude"
+  login "$H/home/.local/state/agent-sandbox/claude/accounts/work"
   asb claude --version # no file
   [ "$status" -eq 0 ]
   [ "$RAN" = dotfile ]
-  printf '[sandbox]\nrole = r\n[deny:r]\nx.example\n' >"$D"
+  printf '[sandbox]\nrole = r\n[agent:r]\naccount = work\n[deny]\nx.example\n' >"$D"
   approve
-  for w in "claude --version" "--check claude" --trust --list; do
+  asb claude --version
+  [ "$status" -eq 0 ]
+  [ "$RAN" = dotfile ]
+  asb --role x --account x=work claude --version
+  [ "$status" -ne 0 ] # no section names x
+  asb --account - claude --version
+  [ "$status" -eq 0 ]
+  [ "$RAN" = dotfile ]
+  asb --list
+  [[ "$output" == *", base, login due in "*" days"* ]]
+  [ "$RAN" = dotfile ]
+  [ "$(cat "$H/whose")" = here ]
+  local w
+  for w in "--check claude" --trust; do # a review reads no login
     # shellcheck disable=SC2086 # the words, split
     asb $w
-    [ "$status" -eq 0 ]
     [ "$RAN" = dotfile ]
+    [ -z "$(cat "$H/whose")" ]
   done
   asb --engine-help
   [ -z "$RAN" ]

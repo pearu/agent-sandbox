@@ -4,10 +4,9 @@ packed in one. Deleted with that bash at Stage 5a, so no rule of the file is her
 lines apply, in what order and what they mean together is core/policy.py's, and no branch
 below asks for a section or a key (tests/python/test_policy.py).
 
-THE QUESTION (main, `dotfile` in __main__.py; the engine's _as_dotfile_ask): argv, HOME and
-the installed profiles' names; stdin, OWN and TEXT of each file, each NUL-ended, OWN
-`agent` for a profile's own file and empty for a project's. One start answers for every file
-an invocation reads.
+THE QUESTION (`dotfile` in __main__.py; the engine's _as_dotfile_ask): on stdin, OWN and TEXT
+of each file, each NUL-ended, OWN the profile's name for a profile's own file and empty for a
+project's. One start answers for every file an invocation reads.
 
 THE ANSWER: for each file, in order, its steps, three NUL-ended fields each, then the step
 `-`, `end`, ``. The fields: WHEN the step is played, `-` as the file is parsed, `:GLOB` as a
@@ -18,7 +17,6 @@ refused has one step, `-`, `refused` and why."""
 from __future__ import annotations
 
 import enum
-import sys
 from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
@@ -153,15 +151,21 @@ def answer(p: Policy, home: str) -> Iterator[str]:
             yield from (when, "!", ".agent-sandbox: " + text)
 
 
-def main(argv: list[str]) -> int:
-    home, *profiles = argv
-    asked = sys.stdin.buffer.read().decode(ENC, ERRS).split("\0")[:-1]
-    out: list[str] = []
-    for own, text in zip(asked[::2], asked[1::2], strict=True):
+def ask(asked: bytes, profiles: list[str]) -> list[tuple[str, Policy | Refused]]:
+    """The files the engine ASKED about, read: (OWN, what the file says, or why it is
+    refused) of each."""
+    fields = asked.decode(ENC, ERRS).split("\0")[:-1]
+    out: list[tuple[str, Policy | Refused]] = []
+    for own, text in zip(fields[::2], fields[1::2], strict=True):
         try:
-            out += answer(policy.read_own(text) if own else policy.read(text, profiles), home)
+            out.append((own, policy.read_own(text) if own else policy.read(text, profiles)))
         except Refused as e:
-            out += ("-", "refused", e.messages[0])
-        out += ("-", "end", "")
-    sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(ENC, ERRS))
-    return 0
+            out.append((own, e))
+    return out
+
+
+def fields(read: list[tuple[str, Policy | Refused]], home: str) -> Iterator[str]:
+    """The answer for the files READ."""
+    for _, p in read:
+        yield from ("-", "refused", p.messages[0]) if isinstance(p, Refused) else answer(p, home)
+        yield from ("-", "end", "")

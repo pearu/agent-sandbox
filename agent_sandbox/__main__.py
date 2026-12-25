@@ -41,6 +41,27 @@ def _interrupted() -> None:
     signal.raise_signal(signal.SIGINT)
 
 
+def _dotfile(argv: list[str]) -> int:
+    """`dotfile HOME STATE WHOSE ROLE PROFILE ACCOUNT NAME...`: what the dot-files on stdin
+    say, for the engine (_as_dotfile_ask), and the dates of the logins this invocation will
+    ask for (profile/login.py's Asked), each as `login`, FILE<TAB>KEYPATH and the date. NAME:
+    the installed profiles. Transitional, until Stage 5a."""
+    import importlib
+    import os
+
+    pkg = _package().__name__
+    core, bridge, login = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".profile.login"))
+    home, state, whose, role, profile, account, *names = argv
+    read = bridge.ask(sys.stdin.buffer.read(), names)
+    out = list(bridge.fields(read, home))
+    says = {own: p for own, p in read if not isinstance(p, core.Refused)}
+    asked = login.Asked(whose, role, profile, account)
+    for path, keypath, date in login.first(asked, state, home, os.getcwd(), os.environ, says.pop("", None), says):
+        out += ("login", "%s\t%s" % (path, keypath), date)
+    sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(core.ENC, core.ERRS))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     # the streams first, for every verb: a closed or read-only fd 0-2 on /dev/null, the
     # text streams utf-8 with surrogateescape (core.streams)
@@ -56,11 +77,13 @@ def main(argv: list[str]) -> int:
             return verb(argv[1:], environ=os.environ, cwd=os.getcwd())  # the process's, chosen here
         except KeyboardInterrupt:
             _interrupted()
-    # `dotfile HOME PROFILE...`: what the dot-files on stdin say, for the engine
-    # (_as_dotfile_ask); transitional, until Stage 5a
     if argv[:1] == ["dotfile"]:
-        dotfile: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".dotfile.bridge").main
-        return dotfile(argv[1:])
+        return _dotfile(argv[1:])
+    # `login-expiry FILE KEYPATH...`: when logins expire, one that the first answer lacks
+    # (_as_login_expiry)
+    if argv[:1] == ["login-expiry"]:
+        login: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".profile.login").main
+        return login(argv[1:])
     if argv != ["self-check"]:
         print("usage: python3 -I agent_sandbox/__main__.py self-check", file=sys.stderr)
         return 2
