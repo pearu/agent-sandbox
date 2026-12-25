@@ -16,7 +16,7 @@
 # succeeded, say. PostToolUse consumes: it advances STATE past the new lines, so they
 # are never reported later, and prints nothing. PostToolUseFailure reports. The rule
 # is the same for every reason (allowlist, [deny], retrieve-only, git refuse, git
-# push, non-public). Every refusal is still in refused.log and the host's blocked.log,
+# push, Host header, non-public). Every refusal is still in refused.log and the host's blocked.log,
 # so the user's view is unchanged; this changes only what the agent is told
 # mid-command.
 #
@@ -85,9 +85,10 @@ while IFS=$'\t' read -r _ host _ why _; do
       note="$host was refused by the sandbox ($why) during this command."
       ask=" The user adds the host, on the host, with: asb --apply '$section' $host. It applies once this role is restarted${restart:+: $restart}, then launched again -- a launch that joins a session of this role still running keeps the old policy."
       ;;
-    "[deny]" | retrieve-only | "git refuse" | "git push" | non-public)
+    "[deny]" | retrieve-only | "git refuse" | "git push" | "Host header" | non-public)
       owner="the project's policy"
       [[ "$why" == non-public ]] && owner="the sandbox's policy (a local or LAN address)"
+      [[ "$why" == "Host header" ]] && owner="the sandbox's policy (the request named another host than the one it was sent to)"
       note="$host was refused by $owner ($why) during this command; --apply does not lift it." ask=""
       ;;
     *) continue ;;

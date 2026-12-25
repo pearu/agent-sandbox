@@ -26,14 +26,14 @@ import threading
 import time
 from pathlib import Path
 
-GET = b"GET /x HTTP/1.1\r\nHost: h\r\n\r\n"
-POST = b"POST /issues HTTP/1.1\r\nHost: h\r\nContent-Length: 2\r\n\r\n{}"
+GET = b"GET /x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+POST = b"POST /issues HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{}"
 PUSH = POST.replace(b"/issues", b"/x.git/git-receive-pack")
-UPGRADE = b"GET /x HTTP/1.1\r\nHost: h\r\nConnection: Upgrade\r\nUpgrade: raw\r\n\r\n"
+UPGRADE = b"GET /x HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: raw\r\n\r\n"
 DNS = b"\0\x1d\0\x07\x01\0\0\x01\0\0\0\0\0\0\x07example\x03com\0\0\x10\0\x01"  # a query, by its length
 WS_KEY = b"dGhlIHNhbXBsZSBub25jZQ=="
 WS = (
-    b"GET /ws HTTP/1.1\r\nHost: h\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+    b"GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
     b"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + WS_KEY + b"\r\n\r\n"
 )
 WS_HI = b"\x81\x82\x01\x02\x03\x04" + bytes([ord("h") ^ 1, ord("i") ^ 2])  # "hi", masked
@@ -110,7 +110,7 @@ def through(proxy, port, token, parts, tls):
         if tls:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
-            sock = ctx.wrap_socket(sock, server_hostname="localhost")
+            sock = ctx.wrap_socket(sock)  # no server name: the host is an address
         for i, part in enumerate(parts):
             time.sleep(0.3 if i else 0)  # wait-ok: the proxy is to read the first piece alone
             sock.sendall(part)

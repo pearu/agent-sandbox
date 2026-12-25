@@ -29,6 +29,19 @@ names are gone; there are no aliases for removed names before 1.0.
   `--ssh`) does not go through the proxy and is as before. If you use mitmproxy yourself:
   `tcp_hosts`, `ignore_hosts`, `allow_hosts` and `stream_large_bodies` of your
   `~/.mitmproxy/config.yaml` no longer apply to asb's proxy.
+- **A third, by the same `install.sh`: names, paths and the `Host` header are compared as
+  a server takes them.** **A request that names another host than the one it is sent to, in
+  its `Host` header, its target or its TLS server name, is refused with a 403 that names
+  both;** a client that does so on purpose, a test of a virtual host say, meets it. Hosts
+  are compared whatever their case, final dot or `xn--` form, in `allowlist.txt`, `[allow]`
+  and `[deny]` alike, so a line in capitals now counts. Under `retrieve-only` and
+  `[net] git` a push and a GraphQL document are read the way a server reads them; under
+  `retrieve-only` git's fetch is the request that git sends, and **a GET or a HEAD with a
+  body is refused,** which a search API that takes one meets, and so is a request with an
+  `X-HTTP-Method-Override` header or its like. A header with a line end or a
+  NUL in its value is refused, and `validate_inbound_headers` of your
+  `~/.mitmproxy/config.yaml` no longer applies to asb's proxy. Control characters of a
+  request are written as `\xNN` in the logs.
 - **A line of `.agent-sandbox` that ends in a character cut short no longer takes the next
   line with it.** Under bash before 5.3, in a UTF-8 locale, a line whose last byte begins a
   character that does not end (an `é` saved in another encoding, a cut at a length) was

@@ -367,7 +367,9 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
   [ "$status" -eq 0 ]
   [[ "$output" == *"blocked=True"* ]] # judged on the real destination
   run drive request_spoof api.github.com evil.example
-  [[ "$output" == *"blocked=False"* ]] # allowlisted real destination passes
+  [[ "$output" == *"blocked=True"* ]] # and a header that names another host than it is refused
+  run drive request_spoof api.github.com api.github.com
+  [[ "$output" == *"blocked=False"* ]]
 }
 
 @test "_addr_is_public: public routable yes; loopback, private, link-local, ULA no" {
@@ -653,7 +655,7 @@ faults_refused() {
 
 @test "the proxy passes HTTP only: each option for raw bytes is set off as the addon is loaded, and again when it is set" {
   run drive http_only
-  [ "$output" = $'rawtcp=False\ntcp_hosts=[]\nignore_hosts=[]\nallow_hosts=[]\nstream_large_bodies=None\nrawtcp_again=False\ntcp_hosts_again=[]\nignore_hosts_again=[]\nallow_hosts_again=[]\nstream_large_bodies_again=None' ]
+  [ "$output" = $'rawtcp=False\ntcp_hosts=[]\nignore_hosts=[]\nallow_hosts=[]\nstream_large_bodies=None\nvalidate_inbound_headers=True\nrawtcp_again=False\ntcp_hosts_again=[]\nignore_hosts_again=[]\nallow_hosts_again=[]\nstream_large_bodies_again=None\nvalidate_inbound_headers_again=True' ]
   RAWTCP=off run drive request api.github.com
   [[ "$output" == *"blocked=False"* ]]
 }
@@ -674,4 +676,326 @@ faults_refused() {
     RAWTCP="$how" run drive server_connect 93.184.216.34 443
     [[ "$output" == *"aborted=True"* ]]
   done
+}
+
+# A request is compared as a server takes it: what refuses reads loosely, what allows exactly.
+
+@test "a host is the same host in capitals, with a final dot, in full-width letters, with a soft hyphen, or as xn--" {
+  local h
+  printf '.up.example\nCAPS.Example\nbücher.example\n.straße.example\n' >>"$CFG/allowlist.txt"
+  printf 'gist.up.example\nCAPITAL.up.example\n.bücher.up.example\n' >"$BASE/session.live/deny.txt"
+  for h in gist.up.example GIST.up.example gist.up.example. gist.UP.example ｇｉｓｔ.up.example $'gi\u00adst.up.example' \
+    'gist.up.example。' capital.up.example xn--bcher-kva.up.example a.XN--BCHER-KVA.up.example a.bücher.up.example; do
+    run drive request "$h"
+    [[ "$output" == *"status=403"* && "$output" == *"is denied for this session"* ]] || {
+      echo "request to $h: $output"
+      false
+    }
+    run drive connect "$h"
+    [[ "$output" == *"status=403"* ]]
+  done
+  for h in ok.up.example caps.example caps.example. xn--bcher-kva.example bücher.example a.strasse.example API.github.com; do
+    run drive connect "$h"
+    [[ "$output" == *"blocked=False"* ]] || {
+      echo "CONNECT $h: $output"
+      false
+    }
+  done
+  # none of the lines, the last no name that a lookup takes
+  for h in upxexample notcaps.example a.bücher.example "$(printf 'a%.0s' {1..70}).example"; do
+    run drive connect "$h"
+    [[ "$output" == *"status=403"* ]]
+  done
+}
+
+@test "a push is refused however its path is written; a page that names the service passes" {
+  local p
+  printf 'github.com\n' >>"$CFG/allowlist.txt"
+  : >"$BASE/session.live/git-push-refuse.txt"
+  for p in /r.git/git-receive-pack /r.git/git%2Dreceive-pack /r.git/git%252Dreceive-pack /r.git/%25252525252567it-receive-pack /r.git/%2525252525252525252525252567it-receive-pack \
+    /r.git/%67it-receive-pack?x "/r.git/git-receive-pack;a=1" /r.git/GIT-RECEIVE-PACK /r.git/git-receive-pack/ /r.git//git-receive-pack \
+    /r.git/git-receive-pack/. /r.git/git-receive-pack/y/.. /r.git/git-receive-pack%20 /r.git/git-receive-pack. "/r.git/git-receive-pack#y" \
+    /r.git/git-receive-pack%23y /r.git/git-receive-pack%3Fy /a%3Fb/git-receive-pack /a%23b/git-receive-pack '/r.git\git-receive-pack' \
+    /r.git/git-receive-pack%00 "/r.git/info/refs?service=git-receive-pack" "/r.git/info/refs?service=git%2Dreceive-pack" \
+    "/r.git/info//refs?service=git-receive-pack" "/r.git/INFO/refs/?a=b&service=GIT-receive-pack" /r.git/info/refs%3Fservice=git-receive-pack; do
+    run drive request_ua LIVE github.com POST "$p" ''
+    [[ "$output" == *"blocked=True"* && "$output" == *"git = fetch"* ]] || {
+      echo "$p: $output"
+      false
+    }
+  done
+  for p in /docs/git-receive-pack.txt /docs/git-receive-pack/ja /search?q=git-receive-pack /r.git/git-upload-pack /x%20y/z \
+    "/r.git/info/refs?service=git-upload-pack" /; do
+    run drive request_ua LIVE github.com POST "$p" ''
+    [[ "$output" == *"blocked=False"* ]] || {
+      echo "$p: $output"
+      false
+    }
+  done
+  # git = refuse: the fetch too, as loosely
+  : >"$BASE/session.live/git-refuse.txt"
+  run drive request_ua LIVE github.com POST /r.git/git%2Dupload-pack/ ''
+  [[ "$output" == *"git's transport"* ]]
+}
+
+@test "retrieve-only lets a POST pass as git's fetch only at the path git writes" {
+  local p
+  printf 'github.com\n' >>"$CFG/allowlist.txt"
+  : >"$BASE/session.live/retrieve-only.txt"
+  for p in /x/y.git/git-upload-pack /my%20project/_git/y/git-upload-pack /~me/y/git-upload-pack; do
+    run drive request_ua LIVE github.com POST "$p" 'git/2.43.0'
+    [[ "$output" == *"blocked=False"* ]] || {
+      echo "$p: $output"
+      false
+    }
+  done
+  for p in "/issues#/git-upload-pack" "/issues;/git-upload-pack" /issues%3B/git-upload-pack /issues%23/git-upload-pack /issues%3F/git-upload-pack /issues%253F/git-upload-pack \
+    /a/../issues/git-upload-pack /a/%2e%2e/git-upload-pack '/issues\git-upload-pack/git-upload-pack' /x.git/git%2Dupload-pack \
+    /x.git/GIT-upload-pack /x.git/git-upload-pack/; do
+    run drive request_ua LIVE github.com POST "$p" 'git/2.43.0'
+    [[ "$output" == *"blocked=True"* && "$output" == *"retrieve-only"* ]] || {
+      echo "$p: $output"
+      false
+    }
+  done
+  for p in PUT PATCH DELETE; do # a file of that name, say
+    run drive request_ua LIVE github.com "$p" /repos/o/r/contents/git-upload-pack ''
+    [[ "$output" == *"blocked=True"* && "$output" == *"$p (this session is retrieve-only"* ]]
+  done
+}
+
+@test "retrieve-only takes for git's fetch the one request that git sends, not every request to a path of that name" {
+  local git='Content-Type: application/x-git-upload-pack-request' json='Content-Type: application/json' m p h
+  printf 'git.example\n' >>"$CFG/allowlist.txt"
+  : >"$BASE/session.live/retrieve-only.txt"
+  run drive request_with LIVE git.example POST /x/y.git/git-upload-pack 0000 "$git"
+  [[ "$output" == *"status=None"* ]]
+  while IFS='|' read -r m p h; do
+    run drive request_with LIVE git.example "$m" "$p" '{}' "$h"
+    [[ "$output" == *"status=403"* && "$output" == *"$m (this session is retrieve-only: GET and HEAD only)"* ]] || {
+      echo "$m $p $h: $output"
+      false
+    }
+  done <<X
+PUT|/repos/o/r/contents/git-upload-pack|$json
+PUT|/repos/o/r/contents/git-upload-pack|$git
+DELETE|/repos/o/r/contents/git-upload-pack|$git
+PATCH|/repos/o/r/labels/git-upload-pack|$json
+POST|/api/v4/projects/1/repository/files/git-upload-pack|$json
+POST|/files/git-upload-pack?content=x|$git
+POST|/issues?title=/git-upload-pack|$git
+POST|/x/y.git/info/refs?service=git-upload-pack|$git
+POST|/x/y.git/git-upload-pack|X-Other: none
+X
+}
+
+@test "retrieve-only refuses a GET or a HEAD that has a body, and says why; without a body, or in another session, it passes" {
+  local m
+  : >"$BASE/session.live/retrieve-only.txt"
+  for m in GET HEAD; do
+    run drive request_with LIVE api.github.com "$m" /x '{}' 'Content-Length: 2'
+    [[ "$output" == *"status=403"* && "$output" == *"$m with a body (this session is retrieve-only: a read has none)"* ]]
+    run drive request_with LIVE api.github.com "$m" /x '' 'Transfer-Encoding: chunked' # of no bytes even
+    [[ "$output" == *"status=403"* ]]
+    run drive request_with LIVE api.github.com "$m" /x '' 'Content-Length: 0'
+    [[ "$output" == *"status=None"* ]]
+    run drive request_with LIVE api.github.com "$m" /x ''
+    [[ "$output" == *"status=None"* ]]
+  done
+  echo api.github.com >"$BASE/session.live/retrieve-only.txt" # the profile's own host
+  run drive request_with LIVE api.github.com GET /x '{}' 'Content-Length: 2'
+  [[ "$output" == *"status=None"* ]]
+  rm "$BASE/session.live/retrieve-only.txt"
+  run drive request_with LIVE api.github.com GET /x '{}' 'Content-Length: 2'
+  [[ "$output" == *"status=None"* ]]
+}
+
+@test "a GraphQL document is read by its own rules for strings and comments" {
+  local out
+  # one JSON string to a line: those that write, then those that only read
+  out="$(
+    drive reads_only <<'X'
+"mutation { a }"
+"query Q { a(x: \"\"\" \\\"\"\" \"\"\") } mutation M { b }"
+"#x\rmutation M { b }"
+"#x\nsubscription { b }"
+"{ a(x: 1\"\"mutation: 2) }"
+"{ a(x: \"\\\\\") } mutation { b }"
+"{ a(x: \"\"\"\"\"\") } mutation { b }"
+"{ a }"
+"{ a(x: \"mutation\") }"
+"{ a(x: \"\"\" mutation \\\"\"\" mutation \"\"\") }"
+"{ a } # mutation"
+"{ a # mutation \" \n }"
+"{ mutations }"
+"{ a(x: \"\\\" mutation\") }"
+X
+  )"
+  [ "$out" = "$(printf 'False\n%.0s' {1..7} && printf 'True\n%.0s' {1..7})" ]
+  # a key that comes twice: one server takes the first, another the last
+  : >"$BASE/session.live/retrieve-only.txt"
+  run drive request_body LIVE api.github.com POST /graphql '{"query":"mutation { a }","query":"{ a }"}'
+  [[ "$output" == *"blocked=True"* ]]
+  run drive request_body LIVE API.github.com POST /graphql '{"query":"{ a }","variables":{"a":{"b":1},"c":{"b":1},"A":2}}'
+  [[ "$output" == *"blocked=False"* ]]
+}
+
+@test "a GraphQL request that a server may read otherwise than the proxy does not pass as a query" {
+  local q='{"query":"{ a }"}' how
+  : >"$BASE/session.live/retrieve-only.txt"
+  for how in "" "Content-Encoding gzip" "Content-Encoding Identity" "Content-Type application/x-www-form-urlencoded"; do
+    # shellcheck disable=SC2086 # a name and a value, or nothing
+    run drive request_body LIVE api.github.com POST /graphql "$q" $how
+    [[ "$output" == *"blocked=False"* ]] || {
+      echo "$how: $output"
+      false
+    }
+  done
+  # and what a search may have in its text
+  for how in 'b&c=query; d' 'parse & query & plan' 'a; query; b' 'https://x.example/?a=1&query=foo'; do
+    # shellcheck disable=SC2016 # GraphQL's own $
+    run drive request_body LIVE api.github.com POST /graphql '{"query":"query S($query: String!) { a(x: $query) }","variables":{"query":"'"$how"'"}}'
+    [[ "$output" == *"blocked=False"* ]] || {
+      echo "$how: $output"
+      false
+    }
+  done
+  for how in quopri br deflate "gzip, gzip"; do
+    run drive request_body LIVE api.github.com POST /graphql "$q" Content-Encoding "$how"
+    [[ "$output" == *"blocked=True"* && "$output" == *"retrieve-only"* ]] || {
+      echo "$how: $output"
+      false
+    }
+  done
+  run drive request_body LIVE api.github.com POST '/graphql?query=mutation%7Ba%7D' "$q"
+  [[ "$output" == *"blocked=True"* ]]
+  for how in '{"query":"{ a }","Query":"mutation { a }"}' '{"query":"{ a }","x":"&query=mutation { a }&y="}' '{"query":"{ a }","x":"&%71uery=mutation { a }&y="}' \
+    '{"query":"{ a }","x":";query=mutation { a };y="}' '{"query":"{ a }","x":"&+query=mutation { a }&y="}' \
+    '{"query":"{ a }","x":"&query={a(x:%22;%22)}%6Dutation{b}&y="}'; do
+    run drive request_body LIVE api.github.com POST /graphql "$how"
+    [[ "$output" == *"blocked=True"* ]] || {
+      echo "$how: $output"
+      false
+    }
+  done
+}
+
+@test "retrieve-only refuses a request with a header that names another method, whatever passes without it" {
+  local git='Content-Type: application/x-git-upload-pack-request' h
+  printf 'git.example\n' >>"$CFG/allowlist.txt"
+  : >"$BASE/session.live/retrieve-only.txt"
+  for h in X-HTTP-Method-Override X-HTTP-Method X-Method-Override x-http-method-override X_HTTP_Method_Override; do
+    run drive request_with LIVE git.example GET /x '' "$h: DELETE"
+    [[ "$output" == *"status=403"* && "$output" == *"a request whose $h header names another method (this session is retrieve-only: it reads)"* ]] || {
+      echo "$h: $output"
+      false
+    }
+  done
+  run drive request_with LIVE git.example HEAD /x '' 'X-HTTP-Method: GET' # no value is looked at
+  [[ "$output" == *"status=403"* ]]
+  run drive request_with LIVE git.example POST /x/y.git/git-upload-pack 0000 "$git" 'X-HTTP-Method-Override: PUT'
+  [[ "$output" == *"status=403"* && "$output" == *"names another method"* ]]
+  run drive request_with LIVE api.github.com POST /graphql '{"query":"{ a }"}' 'X-HTTP-Method-Override: PUT'
+  [[ "$output" == *"status=403"* && "$output" == *"names another method"* ]]
+  run drive request_with LIVE git.example GET /x '' 'X-HTTP-Methods: DELETE' # another header
+  [[ "$output" == *"status=None"* ]]
+  rm "$BASE/session.live/retrieve-only.txt"
+  run drive request_with LIVE git.example GET /x '' 'X-HTTP-Method-Override: DELETE'
+  [[ "$output" == *"status=None"* ]]
+}
+
+@test "a GraphQL body passes as a query only as UTF-8, by its header and by its bytes" {
+  local q='{"query":"{ a }"}' h
+  : >"$BASE/session.live/retrieve-only.txt"
+  for h in application/json 'application/json; charset=utf-8' 'application/json;charset="UTF-8"' 'application/json; charset = utf-8'; do
+    run drive request_body LIVE api.github.com POST /graphql "$q" Content-Type "$h"
+    [[ "$output" == *"blocked=False"* ]] || {
+      echo "$h: $output"
+      false
+    }
+  done
+  for h in 'application/json; charset=utf-7' 'application/json; charset=utf-16' "application/json; charset*=UTF-8''utf-7" 'application/json; charset=' \
+    'application/json; charset=utf-8; charset=utf-7' 'application/json; charset=utf-8x' "application/json; charset='utf-8'"; do
+    run drive request_body LIVE api.github.com POST /graphql "$q" Content-Type "$h"
+    [[ "$output" == *"blocked=True"* && "$output" == *"retrieve-only"* ]] || {
+      echo "$h: $output"
+      false
+    }
+  done
+  run drive graphql_bytes
+  [ "$output" = $'utf-8=True\nutf-8-sig=False\nutf-16=False\nutf-16-le=False\nutf-32-be=False\nlatin-1=False\nempty=False' ]
+}
+
+@test "a request with a line end or a NUL in a header's value is refused; a folded line passes" {
+  local v
+  for v in $'a\rHost: evil.example' $'a\nHost: evil.example' $'a\r\nHost: evil.example' $'\r' 'a\0Host: evil.example'; do
+    run drive request_body LIVE api.github.com GET / '' X-A "$v"
+    [[ "$output" == *"blocked=True"* && "$output" == *"its header X-A has a line end or a NUL in it"* ]] || {
+      echo "${v@Q}: $output"
+      false
+    }
+  done
+  run drive request_body LIVE api.github.com GET / '' X-A $'a\r\n b\tc'
+  [[ "$output" == *"blocked=False"* ]]
+}
+
+@test "a host's name of more than 255 characters is refused, in a session that may reach every public host too; a list's line may be of any length" {
+  : >"$BASE/session.live/hosts-public.txt"
+  printf 'gist.example\n' >"$BASE/session.live/deny.txt"
+  run drive folding gist.example 200 # as a lookup takes it, the denied name
+  [[ "$output" == *"request=403"*"denied for this session"*"http_connect=403"*"denied for this session"* && "$output" == *"named=403"* ]]
+  run drive folding gist.example 60000 # longer than a name can be
+  [[ "$output" == *"request=403"*"a host's name of more than 255 characters."*"http_connect=403"*"more than 255 characters."* && "$output" == *"named=403"* ]]
+  run drive folding other.example 300 # denied by no line
+  [[ "$output" == *"request=403"*"http_connect=403"* ]]
+  printf 'g%0400dist.example\n' 0 | sed $'s/0/\u00ad/g' >"$BASE/session.live/deny.txt"
+  run drive folding gist.example 0
+  [[ "$output" == *"request=403"*"denied for this session"*"http_connect=403"*"denied for this session"* ]]
+}
+
+@test "a request that names another host than the one it is sent to is refused, and both are named" {
+  local R="$BASE/session.live/refused.log" h
+  : >"$R"
+  printf '2606:4700::1111\n' >>"$CFG/allowlist.txt"
+  for h in - api.github.com api.github.com:443 api.github.com:8080 API.GitHub.com api.github.com. api.github.com:; do
+    run drive names_host api.github.com "$h"
+    [[ "$output" == *"status=None"* ]] || {
+      echo "$h: $output"
+      false
+    }
+  done
+  run drive names_host 2606:4700::1111 '[2606:4700::1111]:443'
+  [[ "$output" == *"status=None"* ]]
+  run drive names_host api.github.com api.github.com "api.github.com:443" api.github.com # all three, and all the same
+  [[ "$output" == *"status=None"* ]]
+  [ ! -s "$R" ]
+  run drive names_host api.github.com evil.example
+  [[ "$output" == *"status=403"* && "$output" == *"body=agent-sandbox: a request to 'api.github.com' that names another host, 'evil.example', is refused."* ]]
+  for h in 'api.github.com, api.github.com' 'api.github.com, evil.example' $'api.github.com\r\n evil.example' '' gist.github.com \
+    '[api.github.com' 'api.github.com:80:80' 'x@api.github.com' api.github.com/ '[2606:4700::1111]'; do
+    run drive names_host api.github.com "$h"
+    [[ "$output" == *"status=403"* && "$output" == *"names another host"* ]] || {
+      echo "$h: $output"
+      false
+    }
+  done
+  run drive names_host api.github.com api.github.com evil.example:443 # the target a whole URL
+  [[ "$output" == *"status=403"* && "$output" == *"'evil.example:443'"* ]]
+  run drive names_host api.github.com api.github.com '' evil.example # the TLS server name
+  [[ "$output" == *"status=403"* && "$output" == *"'evil.example'"* ]]
+  grep -q $'\tapi.github.com\tGET\t/\tHost: evil.example$' "$CFG/blocked.log"
+  [ "$(cut -f2- "$R" | sort -u)" = $'api.github.com\tGET\tHost header' ]
+}
+
+@test "a control character of a request is written as its number, in each log, and a field stays a field" {
+  local R="$BASE/session.live/refused.log"
+  : >"$R"
+  run drive request blocked.invalid $'G\e[2JT' $'/a\tb\nc\x7f\u009bd\u00e9'
+  [[ "$output" == *"status=403"* ]]
+  [ "$(cut -f2- "$CFG/blocked.log")" = $'blocked.invalid\tG\\x1b[2JT\t/a\\x09b\\x0ac\\x7f\\x9bdé' ]
+  [ "$(cut -f2- "$R")" = $'blocked.invalid\tG\\x1b[2JT\tallowlist' ]
+  rm "$CFG/blocked.log"
+  mkdir "$CFG/blocked.log" # and the proxy's own log, which has the line then
+  run drive request blocked.invalid $'G\e[2JT' /
+  [[ "$output" == *'refused: blocked.invalid G\x1b[2JT /'* && "$output" != *$'\e'* ]]
 }

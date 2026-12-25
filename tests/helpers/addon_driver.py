@@ -24,13 +24,13 @@ m.BLOCKED_LOG_PATH = m.CONFIG_DIR / "blocked.log"
 
 # mitmproxy configures an addon as it loads it. RAWTCP is how its options for raw bytes stand
 # then: on, or `off`, or `stuck`, on and not to be set off, or `none`, no such option.
-RAW = {"rawtcp": True, "tcp_hosts": ["a"], "ignore_hosts": ["b"], "allow_hosts": ["c"], "stream_large_bodies": "1"}
+RAW = {"rawtcp": True, "tcp_hosts": ["a"], "ignore_hosts": ["b"], "allow_hosts": ["c"], "stream_large_bodies": "1", "validate_inbound_headers": False}
 
 
 class Options:
     def __init__(self, how):
         if how != "none":
-            self.__dict__.update({n: v if how != "off" else type(v)() for n, v in RAW.items()})
+            self.__dict__.update({n: v if how != "off" else n == "validate_inbound_headers" or type(v)() for n, v in RAW.items()})
         self.__dict__["how"] = how
 
     def __setattr__(self, name, value):
@@ -62,8 +62,14 @@ def fire(hook, event):
 
 
 class Conn:
-    def __init__(self, cid):
+    def __init__(self, cid, sni=None):
         self.id = cid
+        self.sni = sni  # the TLS server name the client gave, inside a tunnel
+
+
+class Headers(dict):
+    def items(self, multi=False):  # mitmproxy's: MULTI gives a header that comes twice, twice
+        return super().items()
 
 
 class Req:
@@ -74,10 +80,11 @@ class Req:
         # destination gate must survive; default them equal for every other test.
         self.host = host
         self.pretty_host = pretty_host if pretty_host is not None else host
+        self.authority = ""  # a target written as a whole URL inside a tunnel keeps its own
         self.method = method
         self.path = path
-        self.headers = headers if headers is not None else {}
-        self.content = content
+        self.headers = Headers(headers or {})
+        self.content = self.raw_content = content
 
 
 class Flow:
@@ -142,8 +149,9 @@ elif scenario == "request_tok":
     show(blocked=f.response is not None,
          body=(f.response.content.decode() if f.response else "").splitlines()[0] if f.response else "")
 elif scenario == "request_body":
-    # token host method path body
-    f = Flow(args[1], args[2], args[3], _auth(args[0]), content=args[4].encode() if len(args) > 4 else b"")
+    # token host method path body [NAME VALUE]: a header beside the token's, `\0` in VALUE a NUL
+    extra = {args[5]: args[6].replace("\\0", "\0")} if len(args) > 6 else {}
+    f = Flow(args[1], args[2], args[3], {**_auth(args[0]), **extra}, content=args[4].encode() if len(args) > 4 else b"")
     fire("request", f)
     show(blocked=f.response is not None,
          body=(f.response.content.decode() if f.response else "").splitlines()[0] if f.response else "")
@@ -152,6 +160,8 @@ elif scenario == "request_ua":
     h = _auth(args[0])
     if len(args) > 4 and args[4]:
         h["User-Agent"] = args[4]
+        if args[4].startswith("git/") and args[2] == "POST":  # as git's own has it (git 2.56)
+            h["Content-Type"] = f"application/x-{args[3].rsplit('/', 1)[-1]}-request"
     f = Flow(args[1], args[2], args[3], h)
     fire("request", f)
     show(blocked=f.response is not None,
@@ -195,7 +205,7 @@ elif scenario == "responseheaders":
     show(stream=f.response.stream)
 elif scenario == "request_spoof":
     # request-line host = args[0] (real dest), Host header = args[1] (spoof).
-    f = Flow(args[0], "GET", "/SECRET", _session(), pretty_host=args[1])
+    f = Flow(args[0], "GET", "/SECRET", {**_session(), "Host": args[1]}, pretty_host=args[1])
     fire("request", f)
     show(blocked=f.response is not None,
          gated_host=args[0], header_host=args[1])
@@ -233,6 +243,36 @@ elif scenario == "tunnel_dest":
     d = ConnData((args[1], 443), cid="td")
     fire("server_connect", d)
     show(connect_blocked=c.response is not None, aborted=d.server.error is not None)
+elif scenario == "names_host":
+    # HOST [Host-header [AUTHORITY [TLS-NAME]]]: a request connected to HOST, `-` for no header; two
+    # Host headers are one to the addon, as mitmproxy gives them: `a, b`
+    f = Flow(args[0], "GET", "/", {**_session(), **({} if args[1] == "-" else {"Host": args[1]})})
+    f.request.authority = args[2] if len(args) > 2 else ""
+    f.client_conn.sni = args[3] if len(args) > 3 else None
+    fire("request", f)
+    show(status=getattr(f.response, "status_code", None), body=f.response.content.decode().splitlines()[0] if f.response else "")
+elif scenario == "folding":
+    # HOST: a request and a CONNECT to HOST, with N soft hyphens put in after its first letter
+    n, h = int(args[1]), args[0]
+    h = h[0] + "\u00ad" * n + h[1:]
+    for hook in ("request", "http_connect"):
+        f = Flow(h, "GET", "/", _session())
+        fire(hook, f)
+        show(**{hook: getattr(f.response, "status_code", None), "why": f.response.content.decode().splitlines()[0][-60:] if f.response else ""})
+    f = Flow("api.github.com", "GET", "/", {**_session(), "Host": h})
+    fire("request", f)
+    show(named=getattr(f.response, "status_code", None))
+elif scenario == "graphql_bytes":
+    # one query, with an accent in it, in several encodings
+    for enc in ("utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-32-be", "latin-1"):
+        show(**{enc: m._graphql_reads_only('{"query":"{ a(x: \\"é\\") }"}'.encode(enc))})
+    show(empty=m._graphql_reads_only(b""))
+elif scenario == "reads_only":
+    # each document on stdin, one to a line as a JSON string: does its body read only?
+    import json
+
+    for line in sys.stdin:
+        print(m._graphql_reads_only(json.dumps({"query": json.loads(line)}).encode()))
 elif scenario == "request_undecodable":
     # token host method path: a body whose Content-Encoding mitmproxy cannot decode, where
     # reading `content` raises ValueError.
@@ -243,6 +283,11 @@ elif scenario == "request_undecodable":
     f.request = Undecodable(args[1], args[2], args[3], _auth(args[0]))
     fire("request", f)
     show(blocked=f.response is not None, status=getattr(f.response, "status_code", None))
+elif scenario == "request_with":
+    # token host method path body [NAME: VALUE]...
+    f = Flow(args[1], args[2], args[3], {**_auth(args[0]), **dict(a.split(": ", 1) for a in args[5:])}, content=args[4].encode())
+    fire("request", f)
+    show(status=getattr(f.response, "status_code", None), body=f.response.content.decode().splitlines()[0] if f.response else "")
 elif scenario == "upstream_headers":
     # token host: what is left of the client's headers when the hooks have let it pass
     c = Flow(args[1], "CONNECT", "-", _auth(args[0]), cid="uh")

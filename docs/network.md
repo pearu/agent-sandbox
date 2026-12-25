@@ -88,7 +88,8 @@ mitmdump --listen-host 127.0.0.1 --listen-port 8888 --set block_global=false \
 The proxy passes HTTP, HTTPS and WebSocket, and nothing else: another protocol in a tunnel,
 SSH or DNS say, does not pass, to an allowed host either. The addon sees to it, whatever the
 command line or mitmproxy's own `config.yaml` says: `tcp_hosts`, `ignore_hosts` and
-`allow_hosts` are emptied, and `stream_large_bodies` is off. (asb's own SSH does not go
+`allow_hosts` are emptied, `stream_large_bodies` is off, and
+`validate_inbound_headers` is on. (asb's own SSH does not go
 through the proxy: [ssh.md](ssh.md).)
 
 ### Its port
@@ -146,7 +147,14 @@ Enforcement happens twice:
    connection, so a blocked host never sees a handshake from your machine. The
    client sees `CONNECT tunnel failed, response 403`.
 2. **Per request**, inside an allowed tunnel and for plain HTTP. This keeps
-   per-path logging and refuses a `Host` header naming another host.
+   per-path logging, and refuses a request that names another host than the one it is
+   sent to: in its `Host` header, in a target written as a whole URL, or as its TLS server
+   name. The port may differ, and a request with no `Host` passes. A header with a line end
+   or a NUL in its value is refused too.
+
+Names are compared as a lookup takes them: capitals, a final dot and the letters of an
+internationalised name (`bücher.example` for `xn--bcher-kva.example`) make no difference,
+in a list or in a request.
 
 The allowlist gates **public** hosts only. Independently, the proxy refuses to
 connect to any destination that resolves to a **non-public** address — loopback
@@ -173,7 +181,8 @@ needs is there but cannot be read, the client gets a 403 that says so (a 502 whe
 connection, such as to a name whose lookup fails), the line in
 `blocked.log` ends in `not judged`, and the proxy's own log has the cause
 (`journalctl --user -u agent-sandbox-mitmproxy`). A `blocked.log` that cannot be written
-changes no refusal: the line goes to the proxy's own log instead.
+changes no refusal: the line goes to the proxy's own log instead. A control character in
+a request is written as `\xNN`, so the file is safe to `tail`.
 
 ## Refusals reach the session
 
@@ -183,8 +192,8 @@ With the briefing on, the engine creates an empty `refused.log` in the session d
 and binds that one file read-only at `/run/agent-sandbox/refused.log`; the addon appends
 each refusal attributed to the session (by its proxy token) to it, as
 `timestamp  host  method  why`, where `why` is `allowlist`, `[deny]`, `retrieve-only`,
-`git refuse`, `git push` or `non-public` (the last for HTTPS only, through the tunnel's
-token). The claude profile's hook runs after every Bash call, on `PostToolUse` and
+`git refuse`, `git push`, `Host header` (the request named another host) or `non-public`
+(the last for HTTPS only, through the tunnel's token). The claude profile's hook runs after every Bash call, on `PostToolUse` and
 `PostToolUseFailure` (a broken command usually exits nonzero), and takes the lines that
 are new since the previous call. It reports them only after a command that failed
 (#304): a refusal during a command that exited 0 did not affect the task, so on
@@ -196,7 +205,7 @@ rather than instructions: the host was refused, going on with a mirror, another 
 or another tool for the same thing is going on without it and is the user's decision,
 the user adds the host with `asb --apply '[allow]' HOST` (`[allow:ROLE]` where the
 dot-file has role sections), and the session continues without it only once the user has
-said so. A policy refusal (`[deny]`, `retrieve-only`, git, `non-public`) says instead
+said so. A policy refusal (`[deny]`, `retrieve-only`, git, `Host header`, `non-public`) says instead
 that `--apply` does not lift it. Only the host, checked as a hostname, and a known
 reason reach that text. A refusal of a host the agent reaches on its own, not for the
 command (telemetry, error reports: the profile's `profile_telemetry_hosts`, which the
@@ -288,7 +297,10 @@ session's token, at each request inside a tunnel, so a refusal names the method 
 lands in `blocked.log`. GraphQL is the one exception it reads a body for: `gh` reads
 issues and pull requests through POSTs to `api.github.com/graphql`, so a request there
 passes when every operation in its document is a query, and is refused when one is a
-mutation or a subscription (strings and comments do not count). Git's smart-HTTP fetch
+mutation or a subscription (strings and comments do not count). A GET or a HEAD with a
+body is refused, since a read has none: a search API that takes its query in a GET's body
+is refused too. So is a request with a header that names another method
+(`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`), whatever it says. Git's smart-HTTP fetch
 is a POST too, to `git-upload-pack`, and it reads as a query does (#280): under
 `git = fetch` or `git = allow` the upload-pack advertisement and endpoint pass, so the
 session can `git clone`, `git fetch` and `pip install git+https://...`; under
