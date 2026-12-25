@@ -23,6 +23,15 @@ names are gone; there are no aliases for removed names before 1.0.
 - **`install.sh` puts the proxy's addon in place by a rename,** a part of the same security
   fix. It is written beside the old one first, so an install that fails midway, on a full
   disk say, leaves the old addon as it was, says so, and restarts nothing.
+- **A line of `.agent-sandbox` that ends in a character cut short no longer takes the next
+  line with it.** Under bash before 5.3, in a UTF-8 locale, a line whose last byte begins a
+  character that does not end (an `é` saved in another encoding, a cut at a length) was
+  read as one with the line below it, so that line was lost: with a `[deny]` header there,
+  the hosts it denies were allowed. The review's yes, which takes out the `@owner` lines, could take
+  the line below one out of the file. A purpose file whose path ends so was not shown, nor
+  part of the approval. `--setup-remote` read the account's policy, keys file and allowlist
+  the same way. Each such line now ends where it ends, whatever the bash. A file with such a
+  line is read otherwise than before under those versions: look at it with `asb --check`.
 
 ### Breaking
 

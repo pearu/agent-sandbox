@@ -77,7 +77,8 @@ if [[ -n "$acct" ]]; then
   printf '%s\n' "${orig[*]}" >>"$PROBE_H/acct.argvs"
   printf '%s\n' "$cmd" >>"$PROBE_H/acct.cmds"
   [[ -n "${ACCT_FAIL:-}" ]] && { echo "tob@qgpu3: Permission denied (publickey)." >&2; exit 255; }
-  env -i HOME="$AH" PATH="$PROBE_H/acct-bin:/usr/bin:/bin" PROBE_H="$PROBE_H" INSTALL_RC="${INSTALL_RC:-0}" ASB_RC="${ASB_RC:-0}" /bin/bash -c "$cmd"
+  # ACCT_LC: the account's locale (none: C)
+  env -i ${ACCT_LC:+"LC_ALL=$ACCT_LC"} HOME="$AH" PATH="$PROBE_H/acct-bin:/usr/bin:/bin" PROBE_H="$PROBE_H" INSTALL_RC="${INSTALL_RC:-0}" ASB_RC="${ASB_RC:-0}" /bin/bash -c "$cmd"
   rc=$?
   if [[ "$cmd" == *"tar -xf"* && -f "$AH/.local/share/agent-sandbox/src/install.sh" ]]; then
     cp "$PROBE_H/stub-install.sh" "$AH/.local/share/agent-sandbox/src/install.sh"
@@ -845,6 +846,31 @@ W
   cmp "$BATS_TEST_TMPDIR/config.orig" "$H/home/.ssh/config.before-agent-sandbox" # backed up once
   [ "$(wc -l <"$H/home/.ssh/known_hosts")" -eq 1 ]
   run ! grep -E 'trust|shutdown|--role r1$' "$H/asb.calls"
+}
+
+@test "--setup-remote: a policy line that ends in a cut character is a line like any other: run again, the policy is unchanged; a line added below it there is said and taken out" {
+  require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
+  bash52 # on both sides: this one's asb, and the account's bash
+  ln -s "$BASH52" "$H/bin/bash"
+  ln -s "$BASH52" "$H/acct-bin/bash"
+  remote_host
+  PORT=2222 section 'account = tob' 'scratch = ~/bench' $'env = WORD=caf\xc3' 'env = OTHER=1'
+  mkdir -p "$R/home/tob/.config/agent-sandbox"
+  printf '# caf\xc3\nfirst.example\nsecond.example\n' >"$R/home/tob/.config/agent-sandbox/allowlist.txt"
+  setup_remote LC_ALL=C.UTF-8 ACCT_LC=C.UTF-8
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$p check: https://first.example/ (the first host of tob's allowlist.txt there)"* ]]
+  local there="$R/home/tob/bench/.agent-sandbox"
+  grep -qxaF $'WORD = caf\xc3' "$there"
+  setup_remote LC_ALL=C.UTF-8 ACCT_LC=C.UTF-8
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$p the policy $there: unchanged"* ]]
+  [[ "$output" == *"$p up to date: the login is running"* ]]
+  LC_ALL=C sed -i $'/^WORD = caf/a ADDED=1' "$there"
+  setup_remote LC_ALL=C.UTF-8 ACCT_LC=C.UTF-8
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$p the policy $there: changed:"$'\n'"$p   -ADDED=1"$'\n'* ]]
+  run ! grep -a ADDED "$there"
 }
 
 @test "--setup-remote: a changed section: the diff of the two policies said, approved again, shut down and relaunched (#344)" {

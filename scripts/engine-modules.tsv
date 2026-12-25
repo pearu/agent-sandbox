@@ -61,6 +61,7 @@ _as_query	core	81	the engine's answers to the package's queries (D1 of Stage 3a)
 _as_dotfile_agent	dotfile	16	a quiet parse returning _df_role and _df_agent; callers launch, roles, --check feed _as_agent_resolve; state: _df_*
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
 _as_dotfile_kv	dotfile	10	
+_as_dotfile_lines	dotfile	11	the file's lines for _as_dotfile_parse, split without `read` (bash before 5.3 joins a line that ends in a cut character with the next); writes its caller's _dl_lines
 _as_dotfile_parse	dotfile	121	
 _as_dotfile_directive_name	dotfile	14	is LINE a directive (the fixed set, owner); writes its caller's _dd_name by dynamic scope; also _as_apply's and _as_trust_owner_text's
 _as_dotfile_line	dotfile	297	

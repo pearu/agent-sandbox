@@ -35,6 +35,7 @@ _as_channel_store	tests/unit/routing.bats	1	define	leaf	connect	last	leaf, until
 _as_connect_bind_path	tests/unit/accounts.bats	1	call	binds and pins	connect	5a	drive asb	
 _as_dotfile_line	tests/unit/docs.bats	1	source	pure logic	dotfile	4	Python at once	docs.bats reads its source for the keys it knows: also in mechanism-pins
 _as_dotfile_link_note	tests/unit/init-mounts.bats	1	call	leaf	dotfile	last	leaf, until the last stage	also shipped to a remote host by declare -f (_as_remote_*_script): bash while the remote side is
+_as_dotfile_parse	tests/unit/dotfile-cut-lines.bats	2	call	pure logic	dotfile	4	Python at once	a NUL dropped, and a large file with no room for a temporary file, read under a bash of its own; sets its caller's _df_* variables
 _as_dotfile_parse	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	sets its caller's _df_* variables: the wrapper needs the bridge (plan section 7.1)
 _as_dotfile_read	tests/unit/dotfile.bats	1	call	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
 _as_dotfile_read	tests/unit/init-paths.bats	2	define,text	pure logic	dotfile	4	Python at once	init-paths.bats replaces it (define, declare -f) to race a link swap: also in mechanism-pins
@@ -91,6 +92,7 @@ _as_proxy_port	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last
 _as_python	tests/unit/harness.bats	1	source	leaf	core	1	stays	harness.bats reads its source; Stage 1 changes which Python it runs: also in mechanism-pins
 _as_python	tests/unit/python-env.bats	1	call	leaf	core	last	leaf, until the last stage	inside a sandbox (the engine sourced, _as_pid1_bwrap replaced) it says the environment is the host's, with no probe (#504, R1's F4)
 _as_remote_say	tests/unit/dotfile-review.bats	1	source	leaf	remote	3b	leaf, until the last stage	dotfile-review.bats reads its source: also in mechanism-pins
+_as_remote_state_script	tests/unit/dotfile-cut-lines.bats	1	call	leaf	remote	3b	leaf, until the last stage	the script the account's bash runs, run here by a bash 5.2: the lines of the remote's policy and keys file
 _as_ro_pins	tests/unit/briefing.bats	1	source	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
 _as_ro_pins	tests/unit/ro-pins.bats	64	call	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
 _as_serve_failed	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	

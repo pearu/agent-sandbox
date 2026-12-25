@@ -1294,6 +1294,22 @@ _as_dotfile_kv() {
   cv="${cv%"${cv##*[![:space:]]}"}"
 }
 
+# _as_dotfile_lines FILE -- FILE's lines into the caller's _dl_lines, but for the empty
+# ones; a NUL is dropped. Not a `read` loop: bash before 5.3 takes the newline after a
+# character that is cut short for a part of it, and gives the line and the next as one.
+# Split in the shell, with no here-string: a large one needs room for a temporary file, and
+# without it the file would read as empty. 1 when FILE cannot be read.
+# shellcheck disable=SC2034,SC2206 # the caller's; split at the newlines, with no globbing
+_as_dotfile_lines() {
+  local -a parts=()
+  local - IFS="" text
+  mapfile -d '' parts <"$1" || return 1
+  text="${parts[*]-}"
+  set -f
+  IFS=$'\n'
+  _dl_lines=($text)
+}
+
 # Parse the .agent-sandbox at $1 into the caller's _df_* arrays and scalars. An
 # INI-like format: `[section]` headers (allow, share-memory, ro, rw, forward,
 # conda, net, seccomp), one item per line beneath ([conda], [net] and [seccomp]
@@ -1304,7 +1320,9 @@ _as_dotfile_kv() {
 # and hosts keep any spaces.
 _as_dotfile_parse() {
   local file="$1" line section="" ck cv sglob="*" _dd_name
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  local -a _dl_lines=()
+  _as_dotfile_lines "$file" || return 1
+  for line in ${_dl_lines[@]+"${_dl_lines[@]}"}; do
     line="${line%%#*}"
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
@@ -1411,7 +1429,7 @@ _as_dotfile_parse() {
         ;;
     esac
     _as_dotfile_line "$section" "$sglob" "$line"
-  done <"$file"
+  done
   return 0
 }
 
@@ -3664,6 +3682,7 @@ _as_trust_record() {
 }
 _as_trust_record_in() {
   local cwd="$1" file="$2" dir="$3" rec="$4" copies="$5" f src i=0
+  local -a files=() # by mapfile: see _as_dotfile_lines
   mkdir -p -- "$dir" 2>/dev/null || return 1
   # stage
   _tr_fail="$rec.approved"
@@ -3671,12 +3690,13 @@ _as_trust_record_in() {
   # The approved purpose files too (#222), so the next review can show what changed.
   _tr_fail="$rec.purpose"
   rm -rf -- "$rec.purpose.tmp" 2>/dev/null || return 1
-  while IFS= read -r f; do
+  mapfile -t files < <(if [[ -n "$copies" ]]; then cat -- "$copies/list"; else _as_dotfile_briefing_files "$cwd" "$file"; fi)
+  for f in ${files[@]+"${files[@]}"}; do
     [[ -n "$f" ]] || continue
     src="$f"
     [[ -z "$copies" ]] || src="$copies/$i" i=$((i + 1))
     { mkdir -p -- "$rec.purpose.tmp" && cp -T -- "$src" "$rec.purpose.tmp/$(_as_sha256_str "$f")"; } 2>/dev/null || return 1
-  done < <(if [[ -n "$copies" ]]; then cat -- "$copies/list"; else _as_dotfile_briefing_files "$cwd" "$file"; fi)
+  done
   _tr_fail="$rec"
   { : >"$rec.tmp"; } 2>/dev/null || return 1
   _as_trust_digest "$cwd" "$file" "$copies" >"$rec.tmp" || return 1
@@ -4239,11 +4259,13 @@ _as_trust_prompt_seen() {
 # copies, and the yes records them. A file that cannot be read is said, with the reason, 1.
 _as_trust_purpose_take() {
   local f i=0
+  local -a files=() # by mapfile: see _as_dotfile_lines
   _as_dotfile_briefing_files "$1" "$2" >"$3/list"
-  while IFS= read -r f; do
+  mapfile -t files <"$3/list" || return 1
+  for f in ${files[@]+"${files[@]}"}; do
     _as_trust_take "$f" "$3/$i" || return 1
     i=$((i + 1))
-  done <"$3/list"
+  done
 }
 
 # _as_trust_purpose_clean COPIES -- is each purpose file and addendum the review took
@@ -4251,12 +4273,14 @@ _as_trust_purpose_take() {
 # The first that is not is said, by its own path, and 1: nothing is approved.
 _as_trust_purpose_clean() {
   local f kind i=0
-  while IFS= read -r f; do
+  local -a files=() # by mapfile: see _as_dotfile_lines
+  mapfile -t files <"$1/list" || return 1
+  for f in ${files[@]+"${files[@]}"}; do
     kind="purpose file"
     [[ "$f" != *.addendum.md ]] || kind=addendum
     _as_dotfile_clean "$1/$i" "$kind $(_as_tilde "$f")" || return 1
     i=$((i + 1))
-  done <"$1/list"
+  done
 }
 
 # _as_trust_take FILE COPY -- purpose file FILE read once into COPY; when it cannot be read,
@@ -4310,13 +4334,12 @@ _as_trust_purpose_same() {
 _to_text="" _to_n=0
 _as_trust_owner_text() {
   local line x nl _dd_name
+  local -a lines=() # by mapfile: see _as_dotfile_lines
   _to_text="" _to_n=0
-  while :; do
+  mapfile lines <"$1" || return 1
+  for line in ${lines[@]+"${lines[@]}"}; do
     nl=$'\n'
-    if ! IFS= read -r line; then
-      [[ -n "$line" ]] || break
-      nl=""
-    fi
+    if [[ "$line" == *$'\n' ]]; then line="${line%$'\n'}"; else nl=""; fi
     x="${line%%#*}"
     x="${x#"${x%%[![:space:]]*}"}"
     if [[ "$x" == @* ]] && _as_dotfile_directive_name "$x"; then
@@ -4324,8 +4347,7 @@ _as_trust_owner_text() {
     else
       _to_text+="$line$nl"
     fi
-    [[ -n "$nl" ]] || break
-  done <"$1"
+  done
 }
 
 # _as_trust_seen_same FILE SEEN -- at the yes of the review: is FILE still SEEN, the text
@@ -4420,8 +4442,9 @@ _as_trust_show_review() {
   # The purpose files it briefs roles from (#222), and the project's addenda to them
   # (#353), part of what is approved. Against an approval, those unchanged in one line.
   local f now copy kind i=0
-  local -a _rv_kept=()
-  while IFS= read -r f; do
+  local -a _rv_kept=() files=() # by mapfile: see _as_dotfile_lines
+  mapfile -t files < <(if [[ -n "${3:-}" ]]; then cat -- "$3/list"; else _as_dotfile_briefing_files "$cwd" "$text"; fi)
+  for f in ${files[@]+"${files[@]}"}; do
     now="$f"
     [[ -z "${3:-}" ]] || now="$3/$i" i=$((i + 1))
     [[ -n "$f" && "$_rv_how" != same ]] || continue
@@ -4446,17 +4469,18 @@ _as_trust_show_review() {
         _as_trust_show "$now"
       } >&2
     fi
-  done < <(if [[ -n "${3:-}" ]]; then cat -- "$3/list"; else _as_dotfile_briefing_files "$cwd" "$text"; fi)
+  done
   if ((${#_rv_kept[@]})); then
     n="${#_rv_kept[@]} files"
     ((${#_rv_kept[@]} > 1)) || n="1 file"
     printf -v t '%s, ' "${_rv_kept[@]}"
     _as_review_line info "approved, unchanged: ${t%, } ($n)"
   fi
-  while IFS= read -r f; do
+  mapfile -t files < <(_as_dotfile_briefing_files "$cwd" "$text" unread)
+  for f in ${files[@]+"${files[@]}"}; do
     [[ -n "$f" ]] || continue
     (printf '\naddendum %s: no role reads it -- no [briefing] section names a role or an instance %s (an addendum is <role>.addendum.md or <instance>.addendum.md beside the purpose file).\n' "$(_as_tilde "$f")" "$(basename -- "$f" .addendum.md)") >&2
-  done < <(_as_dotfile_briefing_files "$cwd" "$text" unread)
+  done
   # The notes: each a "KIND<TAB>TEXT" record, or "raw<TAB>TEXT" for what reached stderr
   # outside _as_msg (a tool's own message), shown as it came.
   local -a _rv_now=() _rv_was=() _rv_gone=()
@@ -10373,7 +10397,7 @@ _as_asking_resolve() {
 # With `unread`: instead, each *.addendum.md in those directories that no role reads.
 _as_briefing_files() {
   local proj="$1" g e pat f dir name
-  local -a globs=() out=() dirs=()
+  local -a globs=() out=() dirs=() globbed=() # by mapfile: see _as_dotfile_lines
   globs=(${_df_briefing_globs[@]+"${_df_briefing_globs[@]}"})
   for e in ${_df_briefing_files[@]+"${_df_briefing_files[@]}"}; do
     [[ "${e%%$'\t'*}" == "*" ]] && globs+=("*")
@@ -10384,13 +10408,14 @@ _as_briefing_files() {
     pat="$(_as_briefing_abs "$proj" "${pat//\{role\}/$g}")"
     dir="$(dirname -- "$pat")" dirs+=("$dir")
     name="$(_as_briefing_role_of "$g" "")"
-    while IFS= read -r f; do
-      [[ -f "$f" ]] && out+=("$(realpath -m -s -- "$f")")
-    done < <(
+    mapfile -t globbed < <(
       compgen -G "$pat" || true
       compgen -G "$dir/$g.addendum.md" || true
       [[ -n "$name" ]] && compgen -G "$dir/$name.addendum.md" || true
     )
+    for f in ${globbed[@]+"${globbed[@]}"}; do
+      [[ -f "$f" ]] && out+=("$(realpath -m -s -- "$f")")
+    done
   done
   if [[ "${2:-}" == unread ]]; then
     local -A seen=()
@@ -13734,6 +13759,8 @@ _as_remote_state_script() {
   declare -f _as_path_slug _as_sha256_str
   cat <<'STATE'
 say() { printf '%s\t%s\n' "$1" "$2"; }
+lines=() # a file's, by mapfile: `read` before bash 5.3 joins a line that ends in a cut character with the next;
+# through tr, since mapfile ends a line at a NUL, which `read` drops
 S="$HOME/.local/share/agent-sandbox"
 asb="$HOME/.local/bin/asb"
 case "$scratch" in "~") p="$HOME" ;; "~/"*) p="$HOME/${scratch#\~/}" ;; *) p="$scratch" ;; esac
@@ -13750,11 +13777,13 @@ st="${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox/sshd/$(_as_path_slug "$r
 if [ -d "$st" ]; then say store yes; else say store no; fi
 if [ -f "$p/.agent-sandbox" ]; then
   say policy_file yes
-  while IFS= read -r l || [ -n "$l" ]; do say policy "$l"; done <"$p/.agent-sandbox"
+  mapfile -t lines < <(tr -d '\0' <"$p/.agent-sandbox")
+  for l in ${lines[@]+"${lines[@]}"}; do say policy "$l"; done
 fi
 k="$HOME/.config/agent-sandbox/asb-$alias-keys"
 if [ -f "$k" ]; then
-  while IFS= read -r l || [ -n "$l" ]; do say keys "$l"; done <"$k"
+  mapfile -t lines < <(tr -d '\0' <"$k")
+  for l in ${lines[@]+"${lines[@]}"}; do say keys "$l"; done
 fi
 r=no
 if [ -x "$asb" ] && [ -d "$p" ]; then
@@ -13845,11 +13874,12 @@ if [ -r "$hk" ]; then say hostkey "$(head -n 1 -- "$hk")"; else say error "no ho
 # the section allows none: the proxy there lets that file's hosts through every session
 d=""
 if [ -r "$HOME/.config/agent-sandbox/allowlist.txt" ]; then
-  while IFS= read -r l || [ -n "$l" ]; do
+  mapfile -t lines < <(tr -d '\0' <"$HOME/.config/agent-sandbox/allowlist.txt") # not `read`: see _as_dotfile_lines
+  for l in ${lines[@]+"${lines[@]}"}; do
     l="${l%%#*}" l="${l//[[:space:]]/}"
     case "$l" in "" | .* | example.com) continue ;; esac
     d="$l" && break
-  done <"$HOME/.config/agent-sandbox/allowlist.txt"
+  done
 fi
 say allow_default "$d"
 say end ok
@@ -13963,7 +13993,7 @@ _as_remote_known_hosts() {
 _as_remote_account() {
   local acct dest co cohow desc k v w x out err rc=0 setup=0
   local -A S=()
-  local -a sopts=(-T -o BatchMode=yes -o ConnectTimeout=15 ${sp[@]+"${sp[@]}"}) gids=() pol_old=() keys_old=()
+  local -a sopts=(-T -o BatchMode=yes -o ConnectTimeout=15 ${sp[@]+"${sp[@]}"}) gids=() pol_old=() keys_old=() lines=()
   acct="${_rm_account:-$ruser}" dest="${_rm_host#*@}"
   local scratch="${_rm_scratch:-~/$alias}"
   _as_msg "$p the account's part, over ssh as $acct to $dest (ssh $spo-l $acct $dest; BatchMode; never sudo)"
@@ -14005,14 +14035,16 @@ _as_remote_account() {
     return 1
   fi
   rm -f -- "$err"
-  while IFS=$'\t' read -r k v; do
+  mapfile -t lines <<<"$out" # not `read`: see _as_dotfile_lines
+  for x in "${lines[@]}"; do
+    k="${x%%$'\t'*}" v="${x#*$'\t'}"
     case "$k" in
       policy) pol_old+=("$v") ;;
       keys) keys_old+=("$v") ;;
       gpuid) gids+=("$v") ;;
       ?*) S[$k]="$v" ;;
     esac
-  done <<<"$out"
+  done
   local rscratch="${S[scratch]:-}" home="${S[home]:-}"
   if [[ -z "$rscratch" || "$rscratch" == "${home%/}" || "${S[scratch_real]:-}" == "${home%/}" || "$rscratch" == / ]]; then
     _as_msg "$p scratch = $scratch is $acct's home there ($home): the login's one writable place is a project directory, never the home itself"
