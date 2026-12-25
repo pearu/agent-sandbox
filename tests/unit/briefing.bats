@@ -867,7 +867,7 @@ CHECK
   [ "$(cat "$S")" = 2 ]
   # every policy reason is consumed the same way after a success...
   local why n=2
-  for why in '[deny]' retrieve-only 'git refuse' 'git push' non-public; do
+  for why in '[deny]' retrieve-only 'git refuse' 'git push' 'Host header' non-public; do
     printf '2026-10-30T10:02:00\tshop.example\tPOST\t%s\n' "$why" >>"$D/refused.log"
     n=$((n + 1))
     run bash "$hook" PostToolUse "$D" "$S"
@@ -876,7 +876,7 @@ CHECK
     [ "$(cat "$S")" = "$n" ]
   done
   # ...and reported after a failure
-  for why in '[deny]' retrieve-only 'git refuse' 'git push' non-public; do
+  for why in '[deny]' retrieve-only 'git refuse' 'git push' 'Host header' non-public; do
     printf '2026-10-30T10:03:00\tshop.example\tPOST\t%s\n' "$why" >>"$D/refused.log"
     n=$((n + 1))
     run bash "$hook" PostToolUseFailure "$D" "$S"

@@ -20,8 +20,8 @@ Blocked requests return HTTP 403 and are logged to
 review what the agent tried to reach and decide whether to add it.
 A refusal that belongs to a live session is ALSO appended to that session's own
 <session dir>/refused.log, when the engine created one ("<ts>\t<host>\t<method>\t<why>",
-why one of allowlist, [deny], retrieve-only, git refuse, git push, non-public): the
-engine binds that one file read-only into the sandbox, so the session learns at
+why one of allowlist, [deny], retrieve-only, git refuse, git push, Host header,
+non-public): the engine binds that one file read-only into the sandbox, so the session learns at
 once what it was refused (the claude profile's PostToolUse hook reports it).
 blocked.log itself records every session of every project and is never bound in.
 
@@ -67,6 +67,14 @@ options for that are set off (`configure`), whatever the command line or its con
 says, and until they are, every request is refused. What it takes for DNS, by the port, is
 refused too (`dns_request`).
 
+A REQUEST IS COMPARED AS A SERVER TAKES IT: what refuses reads loosely, what allows reads
+exactly. Names, a list's and a request's, are folded as a lookup folds them (`_as_dns`). A
+git push is known however its path is written (`_names_service`); a fetch, which passes a
+retrieve-only session, only as git writes it; nor does a GET with a body pass there. A
+GraphQL document is read by its own rules for strings and comments. And a request that
+names another host than the one connected to, in its Host header, its target or its TLS
+server name, is refused: behind one server it would be that host's.
+
 The allowlist decides on the destination the proxy actually dials, not on a
 client-supplied Host header: `GET http://<dest>/` with `Host: <allowlisted>`
 is judged on <dest>. And because the proxy runs on the host, a destination that
@@ -103,6 +111,7 @@ import re
 import socket
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import unquote
 
 from mitmproxy import ctx, http
 
@@ -153,6 +162,35 @@ def _shown(text: str) -> str:
     and `_read_lines` keep as a surrogate, is shown as \\xNN."""
     text = re.sub(r"[\udc80-\udcff]", lambda m: f"\\x{ord(m[0]) - 0xDC00:02x}", text)
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _field(text: str) -> str:
+    """`_shown`, for a field of a log line: its control characters (C0, DEL, C1) as \\xNN too,
+    so that it stays in its field and its line, and does nothing to a terminal."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda m: f"\\x{ord(m[0]):02x}", _shown(text))
+
+
+def _as_dns(name: str) -> str:
+    """`_folded`, for a name that a client sends. One longer than a DNS name can be is refused,
+    not compared: its folding takes seconds, and unfolded it would match no [deny] line,
+    where a lookup, which drops soft hyphens, may still take it for the denied name."""
+    if len(name) > 255:
+        raise _Unreadable("a host's name of more than 255 characters")
+    return _folded(name)
+
+
+@functools.lru_cache(maxsize=4096)
+def _folded(name: str) -> str:
+    """`name` as a lookup compares it: IDNA's folding done (letters to xn--, full-width forms
+    and soft hyphens gone), no case, no final dot. A leading dot, a list's "and its
+    subdomains", is kept. A name that no lookup takes is compared as it is."""
+    dot = "." if name.startswith(".") else ""
+    name = name[len(dot) :]
+    try:
+        name = name.encode("idna").decode("ascii")
+    except UnicodeError:
+        pass
+    return dot + name.lower().removesuffix(".")
 
 
 def _owner_alive(owner_file: Path) -> bool:
@@ -252,6 +290,9 @@ def _session_retrieve_only(session: Path | None) -> list[str] | None:
     return _session_lines(session, "retrieve-only.txt")
 
 
+# Headers by which some servers take a request for one of another method, in lower case.
+METHOD_HEADERS = {"x-http-method-override", "x-http-method", "x-method-override"}
+
 # GraphQL, for `gh` (#223): it reads issues and pull requests by POSTing a query to
 # api.github.com/graphql, and writes them by POSTing a mutation to the same place.
 GRAPHQL_HOSTS = {"api.github.com"}
@@ -260,24 +301,65 @@ GRAPHQL_PATHS = {"/graphql", "/api/graphql"}
 
 def _graphql_strip(doc: str) -> str:
     """A GraphQL document with its strings and comments removed, so a keyword can
-    only be matched where it is syntax."""
+    only be matched where it is syntax. A string leaves a space: its neighbours are two
+    words. A block string does not end at three quotes after a backslash; a comment
+    ends at a line feed or a carriage return."""
     out, i, n = [], 0, len(doc)
     while i < n:
         if doc.startswith('"""', i):
             j = doc.find('"""', i + 3)
+            while j > 0 and doc[j - 1] == "\\":
+                j = doc.find('"""', j + 3)
             i = n if j < 0 else j + 3
+            out.append(" ")
         elif doc[i] == '"':
             j = i + 1
             while j < n and doc[j] != '"':
                 j += 2 if doc[j] == "\\" else 1
             i = j + 1
+            out.append(" ")
         elif doc[i] == "#":
-            j = doc.find("\n", i)
-            i = n if j < 0 else j
+            while i < n and doc[i] not in "\n\r":
+                i += 1
         else:
             out.append(doc[i])
             i += 1
     return "".join(out)
+
+
+def _once(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """A JSON object whose keys come once: of two, one server takes the first, another the
+    last."""
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("a key comes twice")
+    return dict(pairs)
+
+
+def _graphql_as_judged(flow: http.HTTPFlow) -> bool:
+    """Does a server read the document that `_graphql_reads_only` is given? Not surely when the
+    target has a query, which some take before the body's; when the body's type names another
+    charset than UTF-8, by which `_graphql_reads_only` reads it; when it is encoded, unless by
+    gzip: a server that does not decode it reads other bytes than mitmproxy, which takes any
+    codec of Python's for one; or when the body read as a form, its fields between `&` or
+    between `&` and `;`, has a `query` that writes. One in the text of a search does not."""
+    if flow.request.path not in GRAPHQL_PATHS:
+        return False
+    kind = flow.request.headers.get("Content-Type", "").lower()
+    if re.findall(r"charset *= *\"?([^\s\";,]*)", kind) != ["utf-8"] * kind.count("charset"):
+        return False
+    if flow.request.headers.get("Content-Encoding", "identity").strip().lower() not in ("identity", "gzip"):
+        return False
+    form = (flow.request.content or b"").decode("latin-1").replace("+", " ")
+    for field in form.split("&") + re.split("[&;]", form):
+        name, _, value = field.partition("=")
+        if unquote(name).strip().lower() == "query" and _graphql_writes(unquote(value)):
+            return False
+    return True
+
+
+def _graphql_writes(doc: str) -> bool:
+    """Has the document a mutation or a subscription, as a word of its syntax?"""
+    return re.search(r"\b(mutation|subscription)\b", _graphql_strip(doc)) is not None
 
 
 def _graphql_reads_only(body: bytes) -> bool:
@@ -288,17 +370,20 @@ def _graphql_reads_only(body: bytes) -> bool:
     import json
 
     try:
-        payload = json.loads(body or b"null")
+        # decoded here: json.loads takes bytes for UTF-16 or UTF-32 too, by a guess
+        payload = json.loads(body.decode("utf-8"), object_pairs_hook=_once)
     except ValueError:
         return False
     items = payload if isinstance(payload, list) else [payload]
     if not items:
         return False
     for item in items:
-        doc = item.get("query") if isinstance(item, dict) else None
+        if not isinstance(item, dict) or [k for k in item if k.lower() == "query"] != ["query"]:
+            return False  # `Query` beside it: some servers' keys have no case
+        doc = item["query"]
         if not isinstance(doc, str):
             return False
-        if re.search(r"\b(mutation|subscription)\b", _graphql_strip(doc)):
+        if _graphql_writes(doc):
             return False
     return True
 
@@ -316,12 +401,19 @@ def _retrieve_refusal(flow: http.HTTPFlow, session: Path) -> str | None:
         return None
     if _is_git_push(flow):  # whatever [net] git says: a retrieve-only session never pushes
         return "a git push (this session is retrieve-only: it reads, it does not publish)"
+    for name in flow.request.headers.keys():
+        if name.lower().replace("_", "-") in METHOD_HEADERS:
+            return f"a request whose {name} header names another method (this session is retrieve-only: it reads)"
     # A fetch reads, as a query does (#280); the request handler refused it already
     # where [net] git = refuse.
-    if method in ("GET", "HEAD") or _is_git_fetch(flow):
+    if method in ("GET", "HEAD"):
+        if _has_body(flow):  # a server that does not read it takes it for the next request
+            return f"{method} with a body (this session is retrieve-only: a read has none)"
         return None
-    if method == "POST" and host in GRAPHQL_HOSTS and flow.request.path.split("?", 1)[0] in GRAPHQL_PATHS:
-        if _graphql_reads_only(getattr(flow.request, "content", b"")):
+    if _is_git_fetch(flow):
+        return None
+    if method == "POST" and _as_dns(host) in GRAPHQL_HOSTS and flow.request.path.split("?", 1)[0] in GRAPHQL_PATHS:
+        if _graphql_as_judged(flow) and _graphql_reads_only(getattr(flow.request, "content", b"")):
             return None
         return "a GraphQL mutation (this session is retrieve-only: it reads, it does not publish)"
     return f"{method} (this session is retrieve-only: GET and HEAD only)"
@@ -330,15 +422,47 @@ def _retrieve_refusal(flow: http.HTTPFlow, session: Path) -> str | None:
 GIT_SERVICES = ("git-upload-pack", "git-receive-pack")
 
 
+def _decoded(text: str) -> str | None:
+    """`text` with its %-encoding undone until it stays the same; None when that takes more
+    rounds than anyone has use for."""
+    for _ in range(8):
+        text, was = unquote(text), text
+        if text == was:
+            return text
+    return None
+
+
+def _names_service(target: str, services: tuple[str, ...]) -> bool:
+    """Is `target` an endpoint of git's `services`, or its advertisement, however it is
+    written? For a refusal, so read loosely: a server may decode it, fold its case, take \\
+    for /, drop empty, `.` and `..` segments, a `;parameter`, blanks and dots at a segment's
+    end, and end the path at a `?` or `#` that was encoded."""
+    path, _, query = target.partition("?")
+    path, query = _decoded(path), _decoded(query)
+    if path is None or query is None:
+        return True
+    path, query = path.lower(), query.lower()
+    for reading in (path, re.split(r"[?#]", path)[0]):
+        parts: list[str] = []
+        for part in re.split(r"[/\\]", reading):
+            part = re.split(r"[;\0]", part)[0].strip()
+            if part == "..":
+                parts[-1:] = []
+            elif part := part.rstrip("."):
+                parts.append(part)
+        if parts and parts[-1] in services:
+            return True
+        if parts[-2:] == ["info", "refs"] and any(s in path or s in query for s in services):
+            return True
+    return False
+
+
 def _is_git_transport(flow: http.HTTPFlow) -> bool:
     """Git's smart-HTTP transport (#224): the ref advertisement
     (`/info/refs?service=git-upload-pack|git-receive-pack`), the pack endpoints
     (`.../git-upload-pack`, `.../git-receive-pack`), or anything git itself sends
     (`User-Agent: git/...`), whichever host it goes to."""
-    path, _, query = flow.request.path.partition("?")
-    if path.endswith("/info/refs") and any(f"service={svc}" in query for svc in GIT_SERVICES):
-        return True
-    if path.endswith(tuple("/" + svc for svc in GIT_SERVICES)):
+    if _names_service(flow.request.path, GIT_SERVICES):
         return True
     ua = flow.request.headers.get("User-Agent", "") or ""
     return ua.lower().startswith("git/")
@@ -347,31 +471,36 @@ def _is_git_transport(flow: http.HTTPFlow) -> bool:
 def _is_git_push(flow: http.HTTPFlow) -> bool:
     """Git's smart-HTTP PUSH: the receive-pack advertisement or endpoint. A fetch
     (upload-pack) is not one."""
-    path, _, query = flow.request.path.partition("?")
-    if path.endswith("/info/refs") and "service=git-receive-pack" in query:
-        return True
-    return path.endswith("/git-receive-pack")
+    return _names_service(flow.request.path, ("git-receive-pack",))
 
 
 def _is_git_fetch(flow: http.HTTPFlow) -> bool:
-    """Git's smart-HTTP FETCH (#280): the upload-pack advertisement or endpoint, by its
-    path, not by git's user agent -- a user agent says nothing about what a POST does."""
-    if _is_git_push(flow):
+    """Git's smart-HTTP FETCH (#280): the one request of it that is no GET, the POST to
+    upload-pack. It passes where a POST would not, so it is read exactly, as git writes it:
+    the method, the content type, no query, and a path that no server ends or shortens
+    before the endpoint's name. A path alone says little: a file can have that name."""
+    path = flow.request.path
+    if flow.request.method != "POST" or flow.request.headers.get("Content-Type") != "application/x-git-upload-pack-request":
         return False
-    path, _, query = flow.request.path.partition("?")
-    if path.endswith("/info/refs") and "service=git-upload-pack" in query:
-        return True
+    if re.search(r"[?#;\\]|%(00|23|25|2e|2f|3b|3f|5c)|/\.\.?(/|$)", path, re.IGNORECASE):
+        return False
     return path.endswith("/git-upload-pack")
 
 
+def _has_body(flow: http.HTTPFlow) -> bool:
+    """Does the request say that it has a body, one of no bytes in chunks included?"""
+    headers = flow.request.headers
+    return "Transfer-Encoding" in headers or headers.get("Content-Length", "0") != "0" or bool(flow.request.raw_content)
+
+
 def _parse(lines: list[str], exact: set[str], suffix: list[str]) -> None:
-    """Add allowlist lines to (exact_hosts, suffix_patterns).
+    """Add allowlist lines to (exact_hosts, suffix_patterns), folded (_folded).
 
     A line "github.com" matches only "github.com".
     A line ".github.com" matches "github.com" and "*.github.com".
     """
     for raw in lines:
-        line = raw.split("#", 1)[0].strip()
+        line = _folded(raw.split("#", 1)[0].strip())
         if not line:
             continue
         if line.startswith("."):
@@ -397,6 +526,7 @@ def _load_allowlist(session: Path | None = None) -> tuple[set[str], list[str]]:
 
 
 def _is_allowed(host: str, exact: set[str], suffix: list[str]) -> bool:
+    host = _as_dns(host)
     if host in exact:
         return True
     return any(host.endswith(s) for s in suffix)
@@ -445,7 +575,7 @@ def _forbidden_destination(host: str) -> str | None:
 def _say(text: str, exc: Exception | None = None) -> None:
     """A line in the proxy's own log. Never raises."""
     try:
-        logger.warning("agent-sandbox: %s", _shown(text), exc_info=exc)
+        logger.warning("agent-sandbox: %s", _field(text), exc_info=exc)
     except Exception:
         pass
 
@@ -453,7 +583,7 @@ def _say(text: str, exc: Exception | None = None) -> None:
 def _append(log: Path, fields: list[str]) -> None:
     ts = datetime.datetime.now().isoformat(timespec="seconds")
     with log.open("a", encoding="utf-8") as fh:
-        fh.write(_shown("\t".join([ts, *fields])) + "\n")
+        fh.write("\t".join([ts, *map(_field, fields)]) + "\n")
 
 
 def _log_blocked(host: str, method: str, path: str, why: str = "") -> None:
@@ -511,6 +641,7 @@ _RAW_OPTIONS = {
     "ignore_hosts": [],
     "allow_hosts": [],
     "stream_large_bodies": None,
+    "validate_inbound_headers": True,  # else `Host : x`, or a body of two lengths, passes
 }
 
 # Is the proxy held to HTTP? Set by `configure`, which mitmproxy calls as it loads this
@@ -525,9 +656,9 @@ def configure(updated) -> None:
     global _http_only
     _http_only = False
     for name, held in _RAW_OPTIONS.items():
-        if getattr(ctx.options, name):
+        if bool(getattr(ctx.options, name)) != bool(held):
             setattr(ctx.options, name, held)
-    _http_only = not any(getattr(ctx.options, name) for name in _RAW_OPTIONS)
+    _http_only = all(bool(getattr(ctx.options, name)) == bool(held) for name, held in _RAW_OPTIONS.items())
 
 
 def dns_request(flow) -> None:
@@ -579,6 +710,29 @@ def _refuse_dial(data, e: Exception) -> None:
     _log_blocked(host, "DEST", "-", "not judged")
 
 
+def _other_host(flow: http.HTTPFlow, host: str) -> str | None:
+    """The host that the request names, when it is not `host`, the one connected to: in its
+    Host header (mitmproxy joins two into one); in a target written as a whole URL, which a
+    server takes before the header; or as its TLS server name, which mitmproxy passes on.
+    The port, and an IPv6 literal's brackets, apart."""
+    for named in (flow.request.headers.get("Host"), flow.request.authority or None, flow.client_conn.sni):
+        if named is None:
+            continue
+        bare = re.fullmatch(r"(?:\[([^\[\]]*)\]|([^:\[\]]*))(?::[0-9]*)?", named.strip(" \t"))
+        if _as_dns((bare[1] or bare[2] or "") if bare else named) != _as_dns(host):
+            return named
+    return None
+
+
+def _broken_header(flow: http.HTTPFlow) -> str | None:
+    """The name of a header whose value has a CR, LF or NUL in it, a folded line's own apart.
+    mitmproxy passes it on; a server that ends a line there reads another header: a `Host`, say."""
+    for name, value in flow.request.headers.items(multi=True):
+        if re.search(r"[\0\r\n]", value.replace("\r\n ", " ")):
+            return name
+    return None
+
+
 @_refuses_with(_refuse_flow)
 def request(flow: http.HTTPFlow) -> None:
     # flow.request.host is the request-line authority -- where mitmproxy actually
@@ -595,6 +749,15 @@ def request(flow: http.HTTPFlow) -> None:
     session = _session_dir(token)
     if session is None:
         _refuse_anonymous(flow, host, method, path)
+        return
+    broken = _broken_header(flow)
+    if broken is not None:
+        raise _Unreadable(f"its header {broken} has a line end or a NUL in it")
+    named = _other_host(flow, host)
+    if named is not None:
+        _answer(flow, 403, f"agent-sandbox: a request to {host!r} that names another host, {named!r}, is refused.\n")
+        _log_blocked(host, method, path, f"Host: {named}")
+        _log_refused(session, host, method, "Host header")
         return
     if _is_denied(host, session):
         _answer(flow, 403, f"agent-sandbox: host {host!r} is denied for this session ([deny] in .agent-sandbox).\n")
