@@ -83,6 +83,15 @@ def main(argv: list[str]) -> int:
             _interrupted()
     if argv[:1] == ["dotfile"]:
         return _dotfile(argv[1:])
+    # `apply PROFILES PROJECT HEADER LINE...`: --apply up to its review (_as_apply)
+    if argv[:1] == ["apply"]:
+        import os
+
+        apply: Callable[..., int] = importlib.import_module(_package().__name__ + ".dotfile.apply").main
+        try:
+            return apply(argv[1:], os.environ)
+        except KeyboardInterrupt:
+            _interrupted()
     # `login-expiry FILE KEYPATH...`: when logins expire, one that the first answer lacks
     # (_as_login_expiry)
     if argv[:1] == ["login-expiry"]:

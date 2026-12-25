@@ -144,14 +144,6 @@ login() { # DIR -- a login there, due in 3 days
   done
 }
 
-@test "--apply of a section that is refused says why it is not approved" {
-  printf '[allow]\na.example\n' >"$D"
-  approve
-  asb --apply '[deny:!(x)]' b.example
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"the role glob '!(x)' uses an extended pattern"*"not approved"* ]]
-}
-
 @test "a running role is stopped, and looked at, when Python cannot answer" {
   engine_bg -- asb claude --version
   printf '#!/bin/bash\nexit 1\n' >"$H/instead"

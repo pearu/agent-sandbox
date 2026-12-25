@@ -1268,6 +1268,13 @@ names are gone; there are no aliases for removed names before 1.0.
   Python too. `asb CMD` and `--exec` run the command and say that the file was not read, so
   its effort level is not applied. `--check`, `--trust`, a role verb and an `asb` with no
   command refuse there: they run on the host.
+- **`asb --apply` writes `.agent-sandbox` as `--init` does, and refuses what is no file it can
+  read (T95).** A write that fails is one line, with the system's reason: "PATH could not be
+  written: Permission denied; nothing was written". A FIFO, a directory or a file that
+  cannot be read, at `.agent-sandbox`, is refused with status 2 and left as it is; a FIFO was
+  replaced by the new file, and a file that cannot be read was called a symbolic link. A
+  section whose role glob has an extended pattern is refused before it is written.
+  A NUL in the file is no longer dropped as a line is added: the review refuses the file.
 - **`asb --init` writes `.agent-sandbox` through one open; a failure is the one line
   (T86).** Its write read the file, compared it with the path, and reopened it for
   writing through `/proc`, after checks of its own. A failure said the engine's words:
@@ -1280,9 +1287,8 @@ names are gone; there are no aliases for removed names before 1.0.
   file, the error, and "nothing was written" while the file is untouched, or "--init
   stopped partway" once the write has begun, after the note, as before, that the file may
   be half-written and where its text is kept. A file that can be written but not read is
-  no longer refused by the write, but `--init`'s read refuses it first. `--apply`,
-  `--trust` and `--setup-remote` keep the engine's own write, and its words, until it
-  moves to Python.
+  no longer refused by the write, but `--init`'s read refuses it first. `--trust` and
+  `--setup-remote` keep the engine's own write, and its words, until it moves to Python.
 - **`asb --init` quotes a word in its messages and `--apply` lines as Python's
   `shlex.quote` does, and shows a control character (T88).** The `--apply` lines put each
   header and line in `'...'`. The messages that name a path in a command (the

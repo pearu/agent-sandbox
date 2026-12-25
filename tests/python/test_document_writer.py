@@ -16,6 +16,7 @@ from conftest import ROOT
 from agent_sandbox.core import ENC, ERRS, policy
 from agent_sandbox.core.document import GAP, Document, Kind, Line, Section
 from agent_sandbox.core.text import BLANKS
+from agent_sandbox.dotfile import apply
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
 
@@ -210,7 +211,7 @@ def test_the_approvals_removal_of_owner_lines_reads_them_indented(corpus, tmp_pa
 
 
 def test_apply_adds_to_the_layout_and_the_next_write_lays_its_lines_out(tmp_path):
-    # --apply (_as_apply) on a file the writer wrote: its line goes after the section's
+    # --apply (dotfile/apply.py) on a file the writer wrote: its line goes after the section's
     # last item, unindented, before the comments that end it; a new section after an
     # empty line. The document reads them in their sections, and the writer indents them.
     doc = Document.parse("[allow]\n@owner = roles\ngithub.com\n# a trailing note\n\n# the lead of [net]\n[net]\n@owner = roles\nmode = strict\n")
@@ -218,10 +219,8 @@ def test_apply_adds_to_the_layout_and_the_next_write_lays_its_lines_out(tmp_path
         d = tmp_path / str(crlf)
         d.mkdir()
         (d / ".agent-sandbox").write_bytes(Document(doc.sections, crlf).text().encode())
-        # (the review stubbed: --init's _ap_noreview went with the `apply` query, T83(c))
-        st, _, err = _bash("_as_inside_sandbox() { return 1; }; _as_trust_review() { return 0; }; profile_dir= invoked=asb; "
-                           "_as_apply \"$1\" '[allow]' example.org && _as_apply \"$1\" '[deny]' bad.example", str(d))
-        assert st == 0, err
+        for head, line in (("[allow]", "example.org"), ("[deny]", "bad.example")):
+            assert apply.main(["", str(d), head, line], {}) == 0
         got = (d / ".agent-sandbox").read_bytes().decode()
         end = "\r\n" if crlf else "\n"
         assert got == end.join(["[allow]", "\t@owner = roles", "\tgithub.com", "example.org", "\t# a trailing note", "",

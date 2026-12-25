@@ -34,7 +34,7 @@ EFFORT_LEVELS = "low medium high xhigh max"  # _as_effort_levels', until Stage 4
 AUTO_COMPACT_VALUES = "on off idle-off"  # _as_auto_compact_values', until Stage 4b
 
 _VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_REMOTE = re.compile(r"[A-Za-z0-9._-]+")
+REMOTE = re.compile(r"[A-Za-z0-9._-]+")
 _CHANNEL = re.compile(r"[a-z][a-z0-9_-]*")
 
 
@@ -78,6 +78,7 @@ class Grammar:
     keys: Mapping[str, Key]
     split: Callable[[str, Line], tuple[str, str]]
     bare: bool = False  # its header says something with no line under it (Header.says)
+    profiles_own: bool = False  # a profile's own file has it, a project's does not
     # Transitional, until Stage 5a: bash keeps this section's role lines aside and reads
     # them for the launch's role alone, so what is wrong with one is said then, last.
     aside: bool = False
@@ -204,10 +205,10 @@ SECTIONS: dict[str, Grammar] = {
     "seccomp": Grammar(Suffix.NONE, {"mode": _ONE}, _pair),
     "overlay": Grammar(Suffix.NONE, {"mode": _ONE}, _pair),
     "remote": Grammar(Suffix.NAME, _LINES, _whole, bare=True),
-    "channel": Grammar(Suffix.NAME, _LINES, _whole),
-    "preset": Grammar(Suffix.NAME, _LINES, _whole),
+    "channel": Grammar(Suffix.NAME, _LINES, _whole, profiles_own=True),
+    "preset": Grammar(Suffix.NAME, _LINES, _whole, profiles_own=True),
 }
-_ROLE_SECTIONS = [n for n, g in SECTIONS.items() if g.suffix in (Suffix.OVER, Suffix.KEPT)]
+ROLE_SECTIONS = [n for n, g in SECTIONS.items() if g.suffix in (Suffix.OVER, Suffix.KEPT)]
 _NOT_IN_A_FILE = ("proxy-ca", "profile-dir", "session-base")  # a flag or a variable only
 
 
@@ -456,12 +457,12 @@ def _take(name: str, suffix: str | None, profiles: frozenset[str]) -> None:
         raise _Bad("[agent:%s] -- a profile's [agent] section does not take a role suffix; ignoring the section" % suffix)
     if name == "preset" and suffix not in PRESETS:
         raise _Bad("[preset:%s] -- a preset section is one of %s; ignoring the section" % (suffix, ", ".join(PRESETS)))
-    if name == "remote" and not _REMOTE.fullmatch(suffix):
+    if name == "remote" and not REMOTE.fullmatch(suffix):
         raise _Bad("[remote:%s] -- a remote's name is letters, digits, '-', '_' and '.' (it takes no role suffix); ignoring the section" % suffix)
     if name == "channel" and not _CHANNEL.fullmatch(suffix):
         raise _Bad("[channel:%s] -- a channel name is a lowercase word; ignoring the section" % suffix)
     if g is None or g.suffix is Suffix.NONE:
-        raise _Bad("[%s:%s] -- [%s] does not take a role suffix (%s do); ignoring the section" % (name, suffix, name, and_list(_ROLE_SECTIONS)))
+        raise _Bad("[%s:%s] -- [%s] does not take a role suffix (%s do); ignoring the section" % (name, suffix, name, and_list(ROLE_SECTIONS)))
 
 
 def _entry(name: str, glob: str, x: Line, profiles: frozenset[str]) -> Entry:

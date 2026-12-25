@@ -1857,6 +1857,8 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   grep -qx github.com "$PROJ/.agent-sandbox"
   run_engine -- asb claude --version
   [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
+  run_apply 'n\n' '[allow]' github.com # nothing to add, and still asked
+  [[ "$output" == *"nothing to add"*"approve this"*"not approved"* && "$output" != *"already approved"* ]]
 }
 
 @test "--apply warns at a file's first role section, and goes on to the review" {
@@ -1882,7 +1884,7 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
 @test "--apply refuses an unknown section, a suffix the section does not take, and fewer than two words" {
   run_apply - '[bogus]' x
   [ "$status" -eq 2 ]
-  [[ "$output" == *"[bogus] is not a section of .agent-sandbox"*"[allow]"*"[connect]"*"[claude]"* ]]
+  [[ "$output" == *"[bogus] is not a section of .agent-sandbox"*"[connect]"*"[allow]"*"[claude]"* ]]
   run_apply - '[seccomp:r]' 'mode = off'
   [ "$status" -eq 2 ]
   [[ "$output" == *"does not take a role suffix"* ]]
@@ -1930,9 +1932,9 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   run_apply - '[allow]' github.com
   chmod 644 "$PROJ/.agent-sandbox"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"agent-sandbox: $PROJ/.agent-sandbox could not be written: it is not writable (mode 444); nothing was written"* ]]
+  [[ "$output" == *"agent-sandbox: $PROJ/.agent-sandbox could not be written: Permission denied; nothing was written"* ]]
   [[ "$output" != *"added to [allow]"* ]] # said only once the file has it
-  [[ "$output" != *"dd:"* ]]              # refused before any write
+  [[ "$output" != *"approve this"* ]]     # and no review of a file it did not write
   [ "$(cat "$PROJ/.agent-sandbox")" = $'[allow]\npypi.org' ]
   [ -z "$(find "$PROJ" -maxdepth 1 -name '.agent-sandbox.?*')" ]
   # a new file in a directory that refuses it: nothing made, no temp
