@@ -19,7 +19,7 @@ PROFILES = ["claude", "sshd"]
 def steps(text):
     """TEXT's answer, as (WHEN, WHAT, VALUE) steps, asked as the engine asks."""
     asked = ("\0%s\0" % (text.replace("\0", ""),)).encode(ENC, ERRS)
-    f = list(bridge.fields(bridge.ask(asked, PROFILES), "/home/u"))
+    f = list(bridge.fields(bridge.ask(asked, PROFILES, "/home/u", {}), "/home/u"))
     out = list(zip(f[::3], f[1::3], f[2::3], strict=True))
     assert out.pop() == ("-", "end", "")
     return out

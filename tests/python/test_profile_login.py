@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from agent_sandbox.core import path_slug, policy
+from agent_sandbox.core import contract, path_slug, policy
 from agent_sandbox.profile import login
 from conftest import ROOT
 
@@ -61,8 +61,8 @@ def at(tmp_path):
 
     def asked(whose, role="", profile="", account="", file=None, own=OWN, environ=None, cwd="/p"):
         project = None if file is None else policy.read(file, ("claude",))
-        got = list(login.first(login.Asked(whose, role, profile, account), str(state), str(home), cwd, environ or {}, project,
-                               {"claude": policy.read_own(own), "other": policy.read_own("[agent]\ncommand = other\n")}))
+        contracts = {n: contract.read(n, "/p/" + n, text, "", str(home), environ or {}) for n, text in (("claude", own), ("other", "[agent]\ncommand = other\n"))}
+        got = list(login.first(login.Asked(whose, role, profile, account), str(state), cwd, project, contracts))
         assert all(k == "a.b" and login.expiry(f, k) == date for f, k, date in got)
         return [os.path.relpath(os.path.dirname(f), home) for f, _, _ in got]
 

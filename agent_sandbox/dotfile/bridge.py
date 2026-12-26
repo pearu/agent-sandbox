@@ -5,23 +5,27 @@ lines apply, in what order and what they mean together is core/policy.py's, and 
 below asks for a section or a key (tests/python/test_policy.py).
 
 THE QUESTION (`dotfile` in __main__.py; the engine's _as_dotfile_ask): on stdin, OWN and TEXT
-of each file, each NUL-ended, OWN the profile's name for a profile's own file and empty for a
-project's. One start answers for every file an invocation reads.
+of each file, each NUL-ended, OWN the profile's directory for a profile's own file, whose
+versions table is read there, and empty for a project's. One start answers for every file an
+invocation reads.
 
 THE ANSWER: for each file, in order, its steps, three NUL-ended fields each, then the step
 `-`, `end`, ``. The fields: WHEN the step is played, `-` as the file is parsed, `:GLOB` as a
 role that GLOB matches is applied, `@NAME` as the file is parsed for the profile NAME; WHAT,
 an act and its variable, or `!` for a notice of the file's faults; the VALUE. A file that is
-refused has one step, `-`, `refused` and why."""
+refused has one step, `-`, `refused` and why. A profile's own file has its contract's steps
+(contract_steps.py), in the same three fields."""
 
 from __future__ import annotations
 
 import enum
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from typing import NamedTuple
 
-from ..core import ENC, ERRS, Refused, policy
+from ..core import ENC, ERRS, Refused, contract, policy, read_text
+from ..core.contract import Contract
 from ..core.policy import LIST, Entry, Header, Policy
+from . import contract_steps
 
 
 class Do(enum.Enum):
@@ -151,21 +155,36 @@ def answer(p: Policy, home: str) -> Iterator[str]:
             yield from (when, "!", ".agent-sandbox: " + text)
 
 
-def ask(asked: bytes, profiles: list[str]) -> list[tuple[str, Policy | Refused]]:
+type Read = list[tuple[str, Policy | Contract | Refused]]
+
+
+def ask(asked: bytes, profiles: list[str], home: str, environ: Mapping[str, str]) -> Read:
     """The files the engine ASKED about, read: (OWN, what the file says, or why it is
-    refused) of each."""
+    refused) of each. PROFILES: the installed ones' names."""
     fields = asked.decode(ENC, ERRS).split("\0")[:-1]
-    out: list[tuple[str, Policy | Refused]] = []
+    out: Read = []
     for own, text in zip(fields[::2], fields[1::2], strict=True):
         try:
-            out.append((own, policy.read_own(text) if own else policy.read(text, profiles)))
+            out.append((own, _contract(own, text, home, environ) if own else policy.read(text, profiles)))
         except Refused as e:
             out.append((own, e))
     return out
 
 
-def fields(read: list[tuple[str, Policy | Refused]], home: str) -> Iterator[str]:
+def _contract(directory: str, text: str, home: str, environ: Mapping[str, str]) -> Contract:
+    try:
+        versions = read_text(directory + "/versions")
+    except OSError:
+        versions = ""  # none, or none that can be read: no version is asb's to install
+    return contract.read(directory.rpartition("/")[2], directory, text, versions, home, environ)
+
+
+def fields(read: Read, home: str) -> Iterator[str]:
     """The answer for the files READ."""
     for _, p in read:
-        yield from ("-", "refused", p.messages[0]) if isinstance(p, Refused) else answer(p, home)
+        if isinstance(p, Contract):
+            for step in (*contract_steps.of_contract(p), *contract_steps.of_versions(p)):
+                yield from step
+        else:
+            yield from ("-", "refused", p.messages[0]) if isinstance(p, Refused) else answer(p, home)
         yield from ("-", "end", "")

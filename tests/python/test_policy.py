@@ -47,6 +47,7 @@ PROFILES = ("claude", "sshd")
 # one, none, and a role with no name
 ROLES = ("impl-1", "implementer-1", "p", "nobody", "")
 VIEWS = ("own", "review") + tuple("=" + r for r in ROLES)
+PLAYED = VIEWS[1:]  # a profile's own file is its contract's (test_contract.py)
 
 # Files by hand: what the other files reach by chance or not at all.
 HAND = {
@@ -82,7 +83,7 @@ def text_of(data):
     return data.decode(core.ENC, core.ERRS)
 
 
-def bash_reads(tmp_path, files, views=VIEWS, loc="C", home=HOME):
+def bash_reads(tmp_path, files, views=PLAYED, loc="C", home=HOME):
     """{(name, view): {variable: values}} as the engine has it, FILES' bytes by name."""
     names = {}
     for i, (name, data) in enumerate(files.items()):
@@ -186,7 +187,7 @@ def as_bash_has_it(got, view_name):
     return {k: x for k, x in out.items() if x}
 
 
-def differ(tmp_path, files, views=VIEWS, loc="C"):
+def differ(tmp_path, files, views=PLAYED, loc="C"):
     """The views that are not one: (name, view, {variable: (bash's, Python's)})."""
     out = []
     for (name, view), got in bash_reads(tmp_path, files, views, loc).items():

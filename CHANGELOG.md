@@ -2021,6 +2021,13 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **A refusal of a profile's own file no longer names `agent` for the profile (T103).** For a
+  `{base}` with no `[agent] base`, or a slug the profile cannot give, it said
+  `profile 'agent'`, whatever the profile. A file refused for the role glob of one of its
+  sections stopped the launch and said nothing; it names the profile and the line now, and
+  says why, and so does a `[preset:...]` line that names no channel in a file
+  that has none. And a base whose path has a `&` in it is taken, where bash 5.2 and later
+  refused the profile.
 - **`asb --init`, run again, no longer takes a section of your own for one of its own.** A
   file with your own `[net]` and `mode = strict` in it took a model's sections at the first
   `--init`, and every later one, of any model, refused it: the block was "written by an

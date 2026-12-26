@@ -239,9 +239,11 @@ of the texts, the profile's directory, the home and the environment. It looks at
 base is held against the protected paths where it is taken, and `{slug}`, which the profile's
 script knows, stays a template until a launch fills it in. A role's agent is one value too: the
 command, the account and the levels, each with where it was said, by one order for every
-reader. Nothing calls them yet: the engine still reads the file itself, and
-`tests/python/test_contract.py` and `test_agent.py` hold these to it, value by value.
-`dotfile/contract_steps.py` has the names bash knows the values by, until Stage 5a.
+reader. The contract comes with the engine's first question, and bash plays it into the
+profile's variables (`_as_contract_play`; `dotfile/contract_steps.py` has their names, until
+Stage 5a); `tests/python/test_contract.py` holds this reader to the answers the bash one gave,
+recorded before it went. A role's agent bash still resolves itself: nothing calls Python's yet,
+and `tests/python/test_agent.py` holds it to bash's, value by value.
 
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the

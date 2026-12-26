@@ -85,13 +85,13 @@ _as_ln_acct_mount	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive 
 _as_login_clean	tests/unit/accounts.bats	1	call	pure logic	install	3c	Python at once	a verb's (--login): called once
 _as_maybe_inside	tests/helpers/common.bash	0	call	leaf	core	last	leaf, until the last stage	the harness's require_host and inside_sandbox call it: the harness, not a test, depends on it
 _as_msg	tests/helpers/adapters.bash	0	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
-_as_msg	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the engine's reader dumped, for tests/python/test_contract.py and test_agent.py; the file goes with that reader (Stage 4b)
+_as_msg	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the bridge (Stage 5a)
 _as_msg	tests/unit/dotfile-review.bats	1	source	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
 _as_msg	tests/unit/profile-contract.bats	1	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
-_as_msg_warning	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the engine's reader dumped, for tests/python/test_contract.py and test_agent.py; the file goes with that reader (Stage 4b)
+_as_msg_warning	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the bridge (Stage 5a)
 _as_msg_warning	tests/helpers/dotfile-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_one	tests/unit/traps.bats	5	call	leaf	core	last	leaf, until the last stage	named in traps.bats' probe text as a form the trap lint accepts: a word of the lint, not a call
-_as_path_protected	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the engine's reader dumped, for tests/python/test_contract.py and test_agent.py; the file goes with that reader (Stage 4b)
+_as_path_protected	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the bridge (Stage 5a)
 _as_path_protected	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
 _as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
 _as_path_slug	tests/unit/init-mounts.bats	17	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
@@ -104,21 +104,21 @@ _as_placeholders_in_use	tests/unit/placeholders.bats	6	call	process machinery	ke
 _as_proc_is	tests/unit/placeholders.bats	6	define	process machinery	keeper	6	stays	replaced by the test (define)
 _as_proc_start	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	
 _as_proc_start	tests/unit/serve.bats	1	call	process machinery	keeper	6	stays	
-_as_profile_dotfile	tests/helpers/adapters.bash	0	call	pure logic	profile	4	Python at once	
-_as_profile_dotfile	tests/helpers/contract-dump.sh	0	call	pure logic	profile	4	Python at once	the engine's reader dumped, for tests/python/test_contract.py and test_agent.py; the file goes with that reader (Stage 4b)
-_as_profile_dotfile	tests/unit/dotfile.bats	1	call	pure logic	profile	4	Python at once	
-_as_profile_dotfile	tests/unit/install-recipe.bats	1	call	pure logic	profile	4	Python at once	
-_as_profile_dotfile	tests/unit/profile-claude/profile-claude.bats	2	call	pure logic	profile	4	Python at once	
-_as_profile_dotfile	tests/unit/profile-contract.bats	1	call	pure logic	profile	4	Python at once	
-_as_profile_dotfile	tests/unit/serve.bats	1	call	pure logic	profile	4	Python at once	
+_as_profile_dotfile	tests/helpers/adapters.bash	0	call	pure logic	profile	5a	Python at once	
+_as_profile_dotfile	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the bridge (Stage 5a)
+_as_profile_dotfile	tests/unit/dotfile.bats	1	call	pure logic	profile	5a	Python at once	
+_as_profile_dotfile	tests/unit/install-recipe.bats	1	call	pure logic	profile	5a	Python at once	
+_as_profile_dotfile	tests/unit/profile-claude/profile-claude.bats	2	call	pure logic	profile	5a	Python at once	
+_as_profile_dotfile	tests/unit/profile-contract.bats	1	call	pure logic	profile	5a	Python at once	
+_as_profile_dotfile	tests/unit/serve.bats	1	call	pure logic	profile	5a	Python at once	
 _as_profile_facts	tests/helpers/adapters.bash	0	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
 _as_profile_facts	tests/unit/install-recipe.bats	1	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
 _as_profile_facts	tests/unit/profile-claude/profile-claude.bats	4	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
 _as_profile_facts	tests/unit/profile-contract.bats	8	call	pure logic	profile	5a	Python at once	sources the profile's profile.sh: it moves with the hooks (decision 5), and the adapters' contract tests with it
-_as_profile_versions	tests/helpers/contract-dump.sh	0	call	pure logic	profile	4	Python at once	the engine's reader dumped, for tests/python/test_contract.py and test_agent.py; the file goes with that reader (Stage 4b)
-_as_profile_versions	tests/unit/install-recipe.bats	3	call	pure logic	profile	4	Python at once	
-_as_profile_versions	tests/unit/profile-contract.bats	1	call	pure logic	profile	4	Python at once	
-_as_project_dir	tests/helpers/contract-dump.sh	0	define	pure logic	core	4	Python at once	the engine's reader dumped, for tests/python/test_contract.py and test_agent.py; the file goes with that reader (Stage 4b)
+_as_profile_versions	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the bridge (Stage 5a)
+_as_profile_versions	tests/unit/install-recipe.bats	3	call	pure logic	profile	5a	Python at once	
+_as_profile_versions	tests/unit/profile-contract.bats	1	call	pure logic	profile	5a	Python at once	
+_as_project_dir	tests/helpers/contract-dump.sh	0	define	pure logic	core	4	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the bridge (Stage 5a)
 _as_proxy_port	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last stage	
 _as_python	tests/unit/harness.bats	1	source	leaf	core	1	stays	harness.bats reads its source; Stage 1 changes which Python it runs: also in mechanism-pins
 _as_python	tests/unit/python-env.bats	1	call	leaf	core	last	leaf, until the last stage	inside a sandbox (the engine sourced, _as_pid1_bwrap replaced) it says the environment is the host's, with no probe (#504, R1's F4)

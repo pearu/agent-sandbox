@@ -1307,7 +1307,8 @@ _as_dotfile_kv() {
 # ----- the bridge (#504): what a dot-file says is the Python package's (core/policy.py); the
 # bash that remains asks it, and plays the answer into its _df_* variables -----
 # transitional: 5a
-# The answers this invocation has: the files asked about, each as OWN:TEXT, and where each
+# The answers this invocation has: the files asked about, each as OWN:TEXT (a project's :TEXT,
+# a profile's own DIRECTORY:TEXT: two profiles may have one text), and where each
 # one's steps are, `START COUNT` of _as_df_steps, whose fields agent_sandbox/dotfile/bridge.py
 # describes. _as_df_cur: those of the file parsed last. Kept by the text, not the name: a
 # file that has changed since is asked about again, and a copy of one is not.
@@ -1339,9 +1340,9 @@ _as_dotfile_find() {
 }
 
 # _as_dotfile_ask OWN FILE [OWN FILE...] -- ask what each FILE says, in one start of asb's
-# Python, and keep the answers. OWN: `agent` for a profile's own file, whose [agent] is the
-# profile's (Python is told the profile, the file's directory), else empty. A FILE that is
-# not there, or that has been asked about as it is now, is not asked. The caller's
+# Python, and keep the answers. OWN: the profile's directory for a profile's own file, which
+# may not be there (its versions table is read with it), else empty. A project's FILE that is
+# not there, and one that has been asked about as it is now, is not asked. The caller's
 # _df_asked, if any: whose logins' dates to bring (profile/login.py's Asked).
 # Asked first in the invocation's main process (_as_dotfile_first), since
 # an answer that a subshell gets is lost with it. Python that fails, or answers for fewer
@@ -1351,9 +1352,9 @@ _as_dotfile_ask() {
   local -a ask=() keys=() got=() names=() asked=(${_df_asked[@]+"${_df_asked[@]}"})
   ((${#asked[@]} == 4)) || asked=("" "" "" "")
   while (($#)); do
-    if [[ -f "$2" && -r "$2" ]] && _as_dotfile_text "$2" && ! _as_dotfile_find "$1:$_dt"; then
-      f="${2%/*}"
-      ask+=("${1:+${f##*/}}" "$_dt") keys+=("$1:$_dt")
+    _dt=""
+    if [[ -f "$2" && -r "$2" ]] && _as_dotfile_text "$2" || [[ -n "$1" && ! -e "$2" ]]; then
+      _as_dotfile_find "$1:$_dt" || ask+=("$1" "$_dt") keys+=("$1:$_dt")
     fi
     shift 2
   done
@@ -1430,7 +1431,7 @@ _as_dotfile_logins() {
 _as_dotfile_first() {
   local f
   local -a ask=()
-  for f in "$profile_dir"/*/agent-sandbox; do ask+=(agent "$f"); done
+  for f in "$profile_dir"/*/profile.sh; do ask+=("${f%/*}" "${f%/*}/agent-sandbox"); done
   [[ -z "${1:-}" ]] || ask+=("" "$1/.agent-sandbox")
   _as_dotfile_ask ${ask[@]+"${ask[@]}"} || return 1
   # (one that cannot be read is each verb's to say)
@@ -1482,12 +1483,11 @@ _as_dotfile_play() {
 # aside wait in _df_role_lines for _as_dotfile_apply_role. 1, and nothing set, when FILE
 # cannot be read or there is no answer for it.
 _as_dotfile_parse() {
-  local _dt own=""
-  [[ "${profile:-}" != agent ]] || own=agent # _as_profile_dotfile
-  _as_df_cur=""                              # never the file before's, where this one gives none
+  local _dt
+  _as_df_cur="" # never the file before's, where this one gives none
   _as_dotfile_text "$1" || return 1
-  if ! _as_dotfile_find "$own:$_dt"; then
-    _as_dotfile_ask "$own" "$1" && _as_dotfile_find "$own:$_dt" || return 1
+  if ! _as_dotfile_find ":$_dt"; then
+    _as_dotfile_ask "" "$1" && _as_dotfile_find ":$_dt" || return 1
   fi
   _as_dotfile_play -
 }
@@ -2051,291 +2051,98 @@ _as_context_where() {
   esac
 }
 
-# _as_profile_dotfile FILE -- read a profile's own dot-file (#181) into the profile
-# contract, when the profile has one. The same grammar as a project's .agent-sandbox;
-# the profile's section is [agent]. What it sets:
-#   [agent] verbs, verbs-observe, daemon, status -- profile_verbs, profile_verbs_observe,
-#           profile_daemon_argv, profile_status_argv (space-separated words)
-#   [agent] serve-new, serve-resume -- profile_serve_new, profile_serve_resume: the
-#           agent's arguments for one turn of `--serve` (#277), the session's first and
-#           every later one, `{id}` its id; the prompt follows them
-#   [agent] clear   -- profile_clear: what `asb --roles` types into a role's pane, then
-#                      Enter, for a fresh start on the Supervisor's reset marker (#329);
-#                      none: --roles takes no resets
-#   [agent] resume  -- profile_resume: the words `--resume` puts after the agent's own
-#                      arguments, to resume its last session (#355); none: --resume
-#                      refuses
-#   [agent] account-paths -- profile_account_paths: the agent's files under its base that
-#                      are an account's, its login first (#355): with an account in
-#                      force they are the account directory's; none: the profile has
-#                      no accounts, and naming one refuses the launch
-#   [agent] login   -- profile_login (profile_login_set 1 when the key is there, empty or
-#                      not): the agent's arguments that start a login, which
-#                      `asb --login` runs on an account's directory (#355);
-#                      none: --login refuses
-#   [agent] account-expiry -- profile_account_expiry: FILE KEYPATH, the file under the
-#                      state directory (the base or an account's) and the JSON key path
-#                      of the login's expiry in epoch milliseconds (#355): --list,
-#                      --status and the briefing say a login due within 7 days or
-#                      expired; none: they say nothing of it
-#   [agent] login-renew -- profile_login_renew: the text, as written, that renews the
-#                      base's login, said when it is due (#355; claude: /login); none:
-#                      nothing is said of how
-#   [agent] install -- profile_install: how asb installs the agent (#6), the kind of
-#                      file the profile's resolve.sh names: `file` (one binary) or
-#                      `tar PATH` (a tarball, the binary at the relative PATH inside);
-#                      none: the profile's agent is not one asb installs
-#   [agent] command -- profile_command
-#   [agent] base    -- profile_base: the agent's state directory, bound read-write
-#                      before anything else and created when absent (#175)
-#   [agent] hide    -- profile_hide: paths under the agent's state directory blanked
-#                      every launch (_as_hide_spec)
-#   [agent] visible -- profile_visible: paths under it deliberately left native, so that
-#                      `--check` does not report them as unclassified (#82)
-#   [env]           -- NAME: profile_env_pass; NAME = VALUE: profile_env_set (a
-#                      leading `~` is $HOME); -NAME: profile_env_refuse (#177)
-#   [allow]         -- _profile_allow_hosts: this launch's session allowlist
-# Lists add to what the script declared; a project's file adds to them in turn. It
-# ships with the engine and is read every launch, not reviewed: what it gets wrong is
-# said every time, and nothing else in it is read yet.
+# ----- a profile's own dot-file (#181), and its versions table (#6): what they say is the
+# Python package's (core/contract.py, which has each key; docs/profiles.md). It comes with the
+# first answer (_as_dotfile_first), and is played into the profile contract -----
+# transitional: 5a
+# The contract's variables, one by one: what a step may name. Never the agent's binary
+# (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
+_as_contract_names=" profile_command profile_verbs profile_verbs_observe profile_daemon_argv profile_status_argv
+  profile_serve_new profile_serve_resume profile_clear profile_resume profile_account_paths profile_login
+  profile_login_set profile_login_renew profile_account_expiry profile_install profile_hide profile_visible
+  profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts
+  profile_channels profile_channel_sources profile_channel_filters profile_channel_vendor profile_channel_start
+  profile_channel_links profile_channel_presets profile_channel_templates profile_channel_reach
+  profile_channel_env profile_channel_create profile_channel_login profile_versions profile_version_pin "
+_as_contract_names="${_as_contract_names//$'\n'/}"
+
+# _as_profile_dotfile FILE -- a profile's own dot-file into the caller's contract. Lists add to
+# what the script declared, but the login's words, its expiry and the install, which replace it;
+# a project's file adds to them in turn. It ships with the engine and is read at every launch,
+# not reviewed: what is wrong with it is said every time. 1, said, for a file that is refused:
+# what stood before the refusal is set. Nothing for one that is not there.
 _as_profile_dotfile() {
-  local file="$1" pname="$profile" kv k v h line base="" base_env="" from=""
-  [[ -f "$file" ]] || return 0
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_env_set_by=() _df_env_refuse=() _df_channel_lines=() _df_preset_lines=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_profile_pairs=() _df_profile_vals=()
-  local -a _df_profile_names=() words=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_hosts_seen="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_deny=() _df_role_lines=()
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local profile=agent # the section the parse hands over as the profile's
-  _as_dotfile_parse "$file" || return 1
-  for kv in ${_df_profile_kv[@]+"${_df_profile_kv[@]}"}; do
-    k="${kv%%=*}" v="${kv#*=}"
-    read -r -a words <<<"$v"
-    case "$k" in
-      command) profile_command="$v" ;;
-      base) base="$v" ;;
-      base-env) base_env="$v" ;;
-      verbs) profile_verbs+=(${words[@]+"${words[@]}"}) ;;
-      verbs-observe) profile_verbs_observe+=(${words[@]+"${words[@]}"}) ;;
-      daemon) profile_daemon_argv+=(${words[@]+"${words[@]}"}) ;;
-      status) profile_status_argv+=(${words[@]+"${words[@]}"}) ;;
-      serve-new) profile_serve_new+=(${words[@]+"${words[@]}"}) ;;
-      serve-resume) profile_serve_resume+=(${words[@]+"${words[@]}"}) ;;
-      clear) profile_clear="$v" ;;
-      account-paths) profile_account_paths+=(${words[@]+"${words[@]}"}) ;;
-      resume) profile_resume+=(${words[@]+"${words[@]}"}) ;;
-      login) profile_login=(${words[@]+"${words[@]}"}) profile_login_set=1 ;;
-      account-expiry)
-        if ((${#words[@]} == 2)); then
-          profile_account_expiry=("${words[@]}")
-        else
-          _as_msg "profile '$pname': $file: [agent] account-expiry takes FILE KEYPATH, two words; ignoring"
-        fi
+  [[ ! -f "$1" ]] || _as_contract_play - "${1%/*}"
+}
+
+# _as_profile_versions FILE -- a profile's versions table into the caller's profile_versions,
+# the versions listed, in order, and profile_version_pin. Said only where the caller lets
+# _as_msg speak: the facts read it silently, so a bad table never breaks a launch or --check;
+# --install (_as_agent_install) is where its problems are said.
+_as_profile_versions() {
+  [[ ! -f "$1" ]] || _as_contract_play v "${1%/*}"
+}
+
+# _as_contract_play WHEN DIR -- play the steps of the profile in DIR (dotfile/contract_steps.py
+# has their form): `-`, its file's; `v`, its table's. The base is held here against the paths
+# that are protected, connect's rule, before it or anything after it is set. Checked as a
+# read-write bind is, since that is what it becomes: never /, $HOME or a parent of it.
+_as_contract_play() {
+  local _dt="" i end what v x cur _slug_out _slug_this="" _prot_what _prot_path _prot_how was="$_as_df_cur"
+  [[ ! -e "$2/agent-sandbox" ]] || _as_dotfile_text "$2/agent-sandbox" || return 1
+  _as_dotfile_find "$2:$_dt" || { _as_dotfile_ask "$2" "$2/agent-sandbox" && _as_dotfile_find "$2:$_dt"; } || return 1
+  cur="$_as_df_cur" _as_df_cur="$was"
+  end=$((${cur% *} + ${cur#* }))
+  for ((i = ${cur% *}; i < end; i += 3)); do
+    [[ "${_as_df_steps[i]}" == "$1" ]] || continue
+    what="${_as_df_steps[i + 1]}" v="${_as_df_steps[i + 2]}"
+    case "$what" in
+      ,)
+        _as_msg "$v"
+        continue
         ;;
-      login-renew)
-        if [[ "$v" == *[$'\t\n']* ]]; then
-          _as_msg "profile '$pname': $file: [agent] login-renew is one line of text, without a tab; ignoring"
-        else
-          profile_login_renew="$v"
-        fi
+      !)
+        _as_msg_warning "$v"
+        continue
         ;;
-      install)
-        if [[ "${words[*]-}" == file ]]; then
-          profile_install=(file)
-        elif ((${#words[@]} == 2)) && [[ "${words[0]}" == tar && "${words[1]}" =~ ^[A-Za-z0-9_+][A-Za-z0-9._+-]*(/[A-Za-z0-9_+][A-Za-z0-9._+-]*)*$ ]]; then
-          profile_install=(tar "${words[1]}")
-        else
-          _as_msg "profile '$pname': $file: [agent] install takes 'file', or 'tar PATH' with PATH the binary's relative path inside the tarball; ignoring"
-        fi
-        ;;
-      hide) profile_hide+=(${words[@]+"${words[@]}"}) ;;
-      visible) profile_visible+=(${words[@]+"${words[@]}"}) ;;
-      *) _as_msg "profile '$pname': $file: [agent] key '$k' is not one the engine reads; ignoring" ;;
-    esac
-  done
-  # THE BASE (#175, #190): the agent's state directory. `base-env` names the variable the
-  # agent itself reads to move it (claude: CLAUDE_CONFIG_DIR, per the vendor docs); set
-  # and non-empty in the launching shell, it wins over `base`, so a sandbox is built on
-  # the state the agent really uses. Checked as a read-write bind is, since that is what
-  # it becomes: never /, $HOME or a parent of it, nothing protected; absolute or under ~.
-  if [[ -n "$base_env" ]]; then
-    [[ "$base_env" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || {
-      _as_msg "profile '$pname': $file: [agent] base-env '$base_env' is not a variable name"
-      return 1
-    }
-    [[ -n "${!base_env:-}" ]] && base="${!base_env}" from=" (from $base_env)" profile_base_from="$base_env"
-    profile_base_env="$base_env"
-  fi
-  if [[ -n "$base" ]]; then
-    case "$base" in
-      \~ | \~/*) base="$HOME${base#\~}" ;;
-      /*) ;;
-      *)
-        _as_msg "profile '$pname': $file: [agent] base '$base'$from is relative; it is absolute or under '~'"
+      refused)
+        _as_msg "$v"
         return 1
         ;;
-    esac
-    base="$(realpath -m -s -- "$base")"
-    local _prot_what _prot_path _prot_how
-    if [[ "$base" == / || "$base" == "$HOME" || "$HOME" == "$base"/* ]] || _as_path_protected "$base" read-write; then
-      _as_msg "profile '$pname': $file: refusing [agent] base '$base'$from (/, \$HOME, a parent of it, or a protected path)"
-      return 1
-    fi
-    profile_base="$base"
-  fi
-  for line in ${_df_forward[@]+"${_df_forward[@]}"}; do
-    read -r -a words <<<"$line"
-    profile_env_pass+=(${words[@]+"${words[@]}"})
-  done
-  local _slug_out
-  for kv in ${_df_env_set[@]+"${_df_env_set[@]}"}; do
-    v="${kv#*=}"
-    [[ "$v" == \~ || "$v" == \~/* ]] && v="$HOME${v#\~}"
-    _as_slug_expand "$v" || return 1
-    profile_env_set+=("${kv%%=*}=$_slug_out")
-  done
-  # THE CHANNEL TABLE (#190): one [channel:<name>] section per channel, a path per line.
-  # The kind is the spelling (#189): a trailing `/` is a directory, else a file. A value
-  # says what the table says about that path: `outside:SRC` (the path it follows outside;
-  # profile_channel_sources), `filter:FN` (the profile function that writes the seeding
-  # modes' view of it; profile_channel_filters), `vendor:PREFIX` (paths under it the agent
-  # itself rewrites, which a conflict warning does not name; profile_channel_vendor).
-  # {base} and {slug} expand as everywhere.
-  local -A _ch_paths=() _ch_vendor=()
-  local -a _ch_order=()
-  local cl name key toks kind t src
-  for cl in ${_df_channel_lines[@]+"${_df_channel_lines[@]}"}; do
-    name="${cl%%$'\t'*}" line="${cl#*$'\t'}"
-    # `reach = HOW [-- note]`: how what another session left here arrives in a session
-    # (the leak study's scale), for `--check`; not a path.
-    if [[ "$line" =~ ^[[:space:]]*reach[[:space:]]*=[[:space:]]*([a-z]+)[[:space:]]*(--[[:space:]]*(.*))?$ ]]; then
-      case "${BASH_REMATCH[1]}" in
-        context | searched | pointed | never) profile_channel_reach+=("$name"$'\t'"${BASH_REMATCH[1]}"$'\t'"${BASH_REMATCH[3]}") ;;
-        *)
-          _as_msg "profile '$pname': $file: [channel:$name] reach '${BASH_REMATCH[1]}' is not context, searched, pointed or never"
+      base)
+        if [[ "$v" == / || "$v" == "$HOME" || "$HOME" == "$v"/* ]] || _as_path_protected "$v" read-write; then
+          _as_msg "profile '${2##*/}': $2/agent-sandbox: refusing [agent] base '$v'${profile_base_from:+ (from $profile_base_from)} (/, \$HOME, a parent of it, or a protected path)"
           return 1
-          ;;
-      esac
-      continue
-    fi
-    # `env = NAME` (#88): the variable a tool reads this channel's path from. Set to the
-    # channel's first path under every preset but native, as base-env is, and refused
-    # from a project's [env] there; not a path.
-    if [[ "$line" =~ ^[[:space:]]*env[[:space:]]*=[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*$ ]]; then
-      profile_channel_env+=("$name"$'\t'"${BASH_REMATCH[1]}")
-      continue
-    fi
-    # `create = yes`: a missing source directory is made on the host (mode 700) when the
-    # channel is connected, rather than shown as an empty mount -- so what the user
-    # writes there later (a `gh auth login`) lands where the role reads, live.
-    if [[ "$line" =~ ^[[:space:]]*create[[:space:]]*=[[:space:]]*yes[[:space:]]*$ ]]; then
-      profile_channel_create+=("$name")
-      continue
-    fi
-    # `login = FILE -- NOTE`: the file whose absence means the channel carries nothing
-    # yet, and the one sentence that says what to do; said at launch, by --check and in
-    # the briefing when the channel is connected and the file is missing.
-    if [[ "$line" =~ ^[[:space:]]*login[[:space:]]*=[[:space:]]*([^[:space:]]+)[[:space:]]+--[[:space:]]*(.*)$ ]]; then
-      profile_channel_login+=("$name"$'\t'"${BASH_REMATCH[1]}"$'\t'"${BASH_REMATCH[2]}")
-      continue
-    fi
-    key="${line%%=*}" toks=""
-    [[ "$line" == *=* ]] && toks="${line#*=}"
-    key="${key#"${key%%[![:space:]]*}"}"
-    key="${key%"${key##*[![:space:]]}"}"
-    kind="file"
-    [[ "$key" == */ ]] && kind="dir" key="${key%/}"
-    local raw="$key"
-    _as_slug_expand "$key" || return 1
-    key="$_slug_out"
-    [[ "$key" == \~/* ]] && key="$HOME${key#\~}"
-    [[ "$key" == /* ]] || {
-      _as_msg "profile '$pname': $file: [channel:$name] '$key' is not absolute (write it under {base}, ~ or /)"
-      return 1
-    }
-    key="$(realpath -m -s -- "$key")"
-    # As written, for what is sugar over it ([share-memory] puts {slug:P} for {slug}).
-    profile_channel_templates+=("$key"$'\t'"$raw")
-    [[ -n "${_ch_paths[$name]+x}" ]] || _ch_order+=("$name")
-    _ch_paths[$name]+=$'\t'"$kind:$key"
-    for t in $toks; do
-      case "$t" in
-        outside:?*)
-          src="${t#outside:}"
-          _as_slug_expand "$src" || return 1
-          src="$_slug_out"
-          [[ "$src" == \~ || "$src" == \~/* ]] && src="$HOME${src#\~}"
-          profile_channel_sources+=("$key"$'\t'"$src")
-          ;;
-        filter:?*) profile_channel_filters+=("$key"$'\t'"${t#filter:}") ;;
-        start:?*)
-          src="${t#start:}"
-          _as_slug_expand "$src" || return 1
-          profile_channel_start+=("$key"$'\t'"$_slug_out")
-          ;;
-        vendor:?*) _ch_vendor[$name]+=" ${t#vendor:}" ;;
-        # `links:yes` (#401): this path, and its source, may be reached through a
-        # symbolic link (each such link the declaration it implies, _as_ln_met). Only
-        # where a test holds it: any other channel path through a link is refused.
-        links:yes) profile_channel_links+=("$key") ;;
-        *)
-          _as_msg "profile '$pname': $file: [channel:$name] '$t' is not outside:, filter:, vendor:, start: or links:yes"
-          return 1
-          ;;
-      esac
-    done
-  done
-  for name in ${_ch_order[@]+"${_ch_order[@]}"}; do
-    profile_channels+=("$name${_ch_paths[$name]}")
-    [[ -n "${_ch_vendor[$name]:-}" ]] && profile_channel_vendor+=("$name"$'\t'"${_ch_vendor[$name]# }")
-  done
-  # THE PRESETS' RUNGS (#191): a [preset:<name>] section lists, in the [connect] grammar,
-  # the channels whose rung under that preset is not the ladder's. Read into
-  # profile_channel_presets, which _as_channel_preset_mode consults.
-  local -A _pr=()
-  local -a _pr_order=()
-  local ck cv pl
-  for pl in ${_df_preset_lines[@]+"${_df_preset_lines[@]}"}; do
-    name="${pl%%$'\t'*}" line="${pl#*$'\t'}"
-    [[ "$line" == *=* ]] || {
-      _as_msg "profile '$pname': $file: [preset:$name] expects 'channel = mode': $line"
-      return 1
-    }
-    _as_dotfile_kv "$line"
-    case "$cv" in
-      own | seed-only | copy | copy-on-write | read-only | read-write) ;;
-      *)
-        _as_msg "profile '$pname': $file: [preset:$name] '$ck = $cv': not a mode"
-        return 1
+        fi
+        profile_base="$v"
+        continue
         ;;
     esac
-    [[ " ${_ch_order[*]-} " == *" $ck "* ]] || {
-      _as_msg "profile '$pname': $file: [preset:$name] '$ck' is not one of its channels"
+    [[ "$what" =~ ^[=+0~\&$][a-z_]+$ && "$_as_contract_names" == *" ${what:1} "* ]] || {
+      _as_msg_refused "internal: asb's Python named '$what', which is no variable of a profile's contract"
       return 1
     }
-    [[ -n "${_pr[$ck]+x}" ]] || _pr_order+=("$ck")
-    _pr[$ck]+=" $name=$cv"
+    case "$what" in
+      =*) printf -v "${what:1}" '%s' "$v" && continue ;;
+      '~'*) # field by field, so that a refusal quotes the one it is of
+        x=""
+        while [[ "$v" == *$'\t'* ]]; do
+          _as_slug_expand "${v%%$'\t'*}" || return 1
+          x+="$_slug_out"$'\t' v="${v#*$'\t'}"
+        done
+        _as_slug_expand "$v" || return 1
+        v="$x$_slug_out"
+        ;;
+      '&'*) _as_slug_expand "${v%%$'\t'*}" && v="$_slug_out"$'\t'"${v#*$'\t'}" || return 1 ;;
+      '$'*) _as_slug_expand "${v#*=}" && v="${v%%=*}=$_slug_out" || return 1 ;;
+    esac
+    local -n _cp_list="${what:1}"
+    if [[ "$what" == 0* ]]; then _cp_list=(); else _cp_list+=("$v"); fi
+    unset -n _cp_list
   done
-  for ck in ${_pr_order[@]+"${_pr_order[@]}"}; do
-    profile_channel_presets+=("$ck"$'\t'"${_pr[$ck]# }")
-  done
-  profile_env_refuse+=(${_df_env_refuse[@]+"${_df_env_refuse[@]}"})
-  for h in ${_df_allow[@]+"${_df_allow[@]}"}; do
-    if [[ "$h" =~ $_as_hostre ]]; then
-      _profile_allow_hosts+=("$h")
-    else
-      _as_msg "profile '$pname': $file: bad [allow] host '$h'; ignoring"
-    fi
-  done
-  if ((${#_df_connect[@]} + _df_share_set)) || [[ -n "$_df_net_mode$_df_seccomp_mode$_df_briefing_mode$_df_overlay_mode$_df_preset$_df_role$_df_conda_name" ]]; then
-    _as_msg "profile '$pname': $file: only [agent], [env], [allow], [channel:<name>] and [preset:<name>] are read from a profile's dot-file so far; ignoring the rest"
-  fi
   return 0
 }
+# end transitional
 
 # _as_slug_expand STRING -- set $_slug_out to STRING with `{slug}` expanded (#176): this
 # project's directory in the agent's own per-project scheme, as the profile's
@@ -2366,10 +2173,12 @@ _as_slug_expand() {
       _as_msg "'$s': {slug} needs a profile that defines profile_slug; profile '$profile' does not"
       return 1
     }
-    slug="$(profile_slug "$(_as_project_dir)")" && [[ -n "$slug" && "$slug" != */* ]] || {
+    # (this project's is asked of the script once, for a caller that keeps it in _slug_this)
+    slug="${_slug_this:-$(profile_slug "$(_as_project_dir)")}" && [[ -n "$slug" && "$slug" != */* ]] || {
       _as_msg "'$s': profile '$profile' gave no usable slug for $(_as_project_dir)"
       return 1
     }
+    [[ ! -v _slug_this ]] || _slug_this="$slug"
     s="${s//\{slug\}/$slug}"
   fi
   # {slug:PATH} (#196): the same slug of another directory, resolved as the agent
@@ -2400,48 +2209,10 @@ _as_slug_expand() {
   _slug_out="$s"
 }
 
-# _as_profile_versions FILE -- read a profile's versions table (#6),
-# profiles/<name>/versions, into profile_versions (each version listed, in the file's
-# order) and profile_version_pin (the one marked `pinned`). A line is `VERSION` or
-# `VERSION pinned`; `#` starts a comment, a blank line is skipped. A version is exact --
-# dot-separated numbers, then an optional -/+ suffix -- never a range. A line of another
-# shape and a version listed again are said and ignored; with more than one pinned, or
-# versions and none pinned, that is said and none is the pin. No file, no versions.
-# Uses the engine's profile. Said only where the caller lets _as_msg speak: the facts
-# read it silently, so a bad table never breaks a launch or --check; --install
-# (_as_agent_install) is where its problems are said.
-_as_profile_versions() {
-  local file="$1" line v n=0
-  local -a w=() pins=()
-  [[ -f "$file" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    n=$((n + 1))
-    read -r -a w <<<"${line%%#*}"
-    ((${#w[@]})) || continue
-    v="${w[0]}"
-    if [[ ! "$v" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]] || ((${#w[@]} > 2)) || [[ "${w[1]:-pinned}" != pinned ]]; then
-      _as_msg "profile '${profile:-}': $file:$n: '${w[*]}' is not VERSION or VERSION pinned, with VERSION exact (1.2.3); ignoring"
-      continue
-    fi
-    if [[ " ${profile_versions[*]-} " == *" $v "* ]]; then
-      _as_msg "profile '${profile:-}': $file:$n: $v is listed again; ignoring"
-      continue
-    fi
-    profile_versions+=("$v")
-    ((${#w[@]} == 1)) || pins+=("$v")
-  done <"$file"
-  if ((${#pins[@]} == 1)); then
-    profile_version_pin="${pins[0]}"
-  elif ((${#pins[@]} > 1)); then
-    _as_msg "profile '${profile:-}': $file: more than one version is pinned (${pins[*]}); none is the pin"
-  elif ((${#profile_versions[@]})); then
-    _as_msg "profile '${profile:-}': $file: no version is pinned"
-  fi
-}
-
 # _as_profile_facts_dotfile NAME FILE -- for _as_profile_facts, in its subshell: read the
 # profile's dot-file as a launch does, since its channel table is there (#190), its
 # resume words (#355) and its clear keys (#355).
+# shellcheck disable=SC2034 # each is set by the contract's steps: here so that none is the caller's
 _as_profile_facts_dotfile() {
   local profile="$1" profile_base="" profile_base_env="" profile_home="${2%/*}"
   local -a profile_verbs=() profile_verbs_observe=() profile_daemon_argv=() profile_status_argv=()
@@ -14571,6 +14342,7 @@ _as_version_said() {
   local p="$1" v="$2" u=""
   local -a vs=()
   mapfile -t vs < <(
+    # shellcheck disable=SC2329 # replaces the engine's, for what the table gets wrong
     _as_msg() { :; }
     profile="$p" profile_version_pin="" profile_versions=()
     _as_profile_versions "$profile_dir/$p/versions"
@@ -18907,6 +18679,7 @@ agent_sandbox() (
   local -a profile_verbs=() profile_verbs_observe=() profile_daemon_argv=()
   # From the profile's dot-file (#181): what its [agent] hide blanks, and the hosts its
   # [allow] opens for every launch (the session allowlist, beside --allow's).
+  # shellcheck disable=SC2034 # by name, by the contract's steps (_as_contract_play)
   local -a profile_hide=() profile_visible=() _profile_allow_hosts=() profile_channel_start=() profile_channel_templates=()
   local -a profile_channel_reach=()  # [channel:<name>] reach: "CHANNEL<TAB>HOW<TAB>NOTE" (--check)
   local -a profile_channel_env=()    # [channel:<name>] env: "CHANNEL<TAB>NAME" (#88)
