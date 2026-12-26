@@ -11864,187 +11864,42 @@ _as_remote_names() {
   return 0
 }
 
-# _as_remote_say TEXT -- one review line of the section _as_remote_eval reads, when it
-# says them (its _rm_say and _rm_alias, by dynamic scope).
-_as_remote_say() {
-  ((_rm_say)) || return 0
-  _as_msg ".agent-sandbox: [remote:$_rm_alias] $*"
-}
-# _as_remote_say_warning TEXT -- _as_remote_say for a line unusable or ignored as written:
-# a warning, which the review always shows (#491).
-_as_remote_say_warning() {
-  local _as_kind=warning
-  _as_remote_say "$@"
-}
-
-# _as_remote_eval ALIAS [say] -- the section [remote:ALIAS] of the caller's _df_remote into
-# the caller's _rm_host (the destination, without a port), _rm_sshport (the port of host =
-# DEST:SSHPORT, else empty), _rm_account, _rm_port (the token in its one spelling), _rm_gpu (the
-# gpu nodes, space-separated; `off` for a gpu line naming none), _rm_scratch, _rm_allow
-# (the hosts, space-separated), _rm_env (`NAME=VALUE` lines) and _rm_bad
-# (how many faults make it unusable: a bad value, a key set twice that takes one, a missing
-# host or port, a host that is the remote's own name). With `say`, the review's line for
-# each line as written, and each fault.
-# An unknown key or a line without `=` is said and ignored; it is no fault.
+# _as_remote_eval FILE ALIAS [say] -- the section [remote:ALIAS] of the dot-file FILE, as asb's
+# Python reads it (agent_sandbox/core/remote.py), into the caller's _rm_host (the destination,
+# without a port), _rm_sshport (the port of host = DEST:SSHPORT, else empty), _rm_account,
+# _rm_port (the token in its one spelling), _rm_gpu (the gpu nodes, space-separated; `off` for
+# none; empty for all), _rm_scratch, _rm_allow (the hosts, space-separated), _rm_env
+# (`NAME=VALUE` lines) and _rm_bad (1: it cannot be used). With `say`, the review's line for each
+# line as written, and each fault. With no answer it cannot be used, which is said.
+# transitional: 3b
+# shellcheck disable=SC2034 # the caller's
 _as_remote_eval() {
-  local _rm_alias="$1" _rm_say=0 e line ck cv v w bad
-  local -a ws=()
-  local -A seen=()
-  [[ "${2:-}" == say ]] && _rm_say=1
-  _rm_host="" _rm_sshport="" _rm_account="" _rm_port="" _rm_gpu="" _rm_bad=0 _rm_scratch="" _rm_allow="" _rm_env=""
-  for e in ${_df_remote[@]+"${_df_remote[@]}"}; do
-    [[ "${e%%$'\t'*}" == "$_rm_alias" ]] || continue
-    line="${e#*$'\t'}"
-    [[ -n "$line" ]] || continue
-    if [[ "$line" != *=* ]]; then
-      _as_remote_say_warning "expects 'key = value', ignoring: $line"
-      continue
+  local i f="${engine:-${BASH_SOURCE[0]}}"
+  local -a got=()
+  [[ "$f" == */* ]] || f="./$f"
+  mapfile -d '' -t got < <(_as_python "${f%/*}/agent_sandbox/__main__.py" remote "$1" "$2" </dev/null)
+  wait "$!" || got=() # an answer cut short
+  _rm_bad=1
+  _rm_host="${got[1]:-}" _rm_sshport="${got[2]:-}" _rm_account="${got[3]:-}" _rm_port="${got[4]:-}"
+  _rm_scratch="${got[5]:-}" _rm_gpu="${got[6]:-}" _rm_allow="${got[7]:-}" _rm_env="${got[8]:-}"
+  if ((${#got[@]} < 9)); then
+    _as_msg_refused "asb's Python could not say what [remote:$2] says (above: why)"
+    return 0
+  fi
+  [[ "${got[0]}" != usable ]] || _rm_bad=0
+  [[ "${3:-}" == say ]] || return 0
+  for ((i = 9; i < ${#got[@]}; i += 2)); do
+    if [[ "${got[i]}" == warning ]]; then
+      _as_msg_warning ".agent-sandbox: [remote:$2] ${got[i + 1]}"
+    else
+      _as_msg ".agent-sandbox: [remote:$2] ${got[i + 1]}"
     fi
-    _as_dotfile_kv "$line"
-    case "$ck" in
-      host | account | port | scratch | gpu)
-        if [[ -n "${seen[$ck]:-}" ]]; then
-          _as_remote_say_warning "$ck = $cv: a second $ck line, where the section takes one; unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-          continue
-        fi
-        seen[$ck]=1
-        ;;
-    esac
-    case "$ck" in
-      host)
-        # DEST[:SSHPORT]: the port of the host's own sshd, for every ssh to it (#344)
-        v="$cv" w=""
-        [[ "$cv" =~ ^(.*):([0-9]{1,5})$ ]] && v="${BASH_REMATCH[1]}" w="${BASH_REMATCH[2]}"
-        if [[ -n "$w" ]] && ! ((10#$w >= 1 && 10#$w <= 65535)); then
-          _as_remote_say_warning "host = $cv: $w is not a port (1-65535); unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        elif _as_ssh_spec_ok "$v" && [[ "${v#*@}" == "$_rm_alias" ]]; then
-          # --setup-remote writes `Host ALIAS` into ~/.ssh/config: it would shadow this one.
-          _as_remote_say_warning "host = $cv: the remote's own name, which --setup-remote makes an alias in your ~/.ssh/config for the login, so it would shadow your alias ${v#*@}; name the section otherwise; unusable as written"
-          _rm_host="$v" _rm_bad=$((_rm_bad + 1))
-        elif _as_ssh_spec_ok "$v"; then
-          _rm_host="$v" _rm_sshport="${w:+$((10#$w))}"
-          _as_remote_say "host = $cv: the host the login runs on, reached over ssh as you reach it from here${w:+, its sshd at port $_rm_sshport}"
-        else
-          _as_remote_say_warning "host = $cv: not an ssh destination (a hostname, user@host, or a ~/.ssh/config alias, then :SSHPORT when its sshd's port is to be named); unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        fi
-        ;;
-      account)
-        if [[ "$cv" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
-          _rm_account="$cv"
-          _as_remote_say "account = $cv: the account that runs the login there"
-        else
-          _as_remote_say_warning "account = $cv: not an account name adduser takes (lowercase letters, digits, '-' and '_', starting with a letter or '_', at most 32); unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        fi
-        ;;
-      port)
-        if v="$(_as_agent_port_norm port "$cv" 2>/dev/null)" && [[ "$v" != none ]]; then
-          _rm_port="$v"
-          case "$v" in
-            0.0.0.0:*) w="every address of that host, port ${v##*:}: reachable from the network (that host's firewall is its own)" ;;
-            *:*) w="the address ${v%:*} of that host, port ${v##*:}: reachable from wherever that address is (that host's firewall is its own)" ;;
-            *) w="127.0.0.1:$v of that host only: for roles that run on that host" ;;
-          esac
-          _as_remote_say "port = $cv: the login listens at $w"
-        else
-          _as_remote_say_warning "port = $cv: not a port --agent-port takes (PORT, or ADDR:PORT with ADDR an IPv4 address of that host or 0.0.0.0 for every one; the port 1024-65535); unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        fi
-        ;;
-      scratch)
-        case "$cv" in
-          /* | \~ | \~/*)
-            _rm_scratch="$cv"
-            _as_remote_say "scratch = $cv: the project directory there, the login's one writable place ('~' is the account's home there)"
-            ;;
-          *)
-            _as_remote_say_warning "scratch = $cv: relative; it is absolute or under '~' (the account's home there); unusable as written"
-            _rm_bad=$((_rm_bad + 1))
-            ;;
-        esac
-        ;;
-      gpu)
-        read -r -a ws <<<"$cv"
-        bad=""
-        for w in ${ws[@]+"${ws[@]}"}; do
-          if [[ "$w" != /dev/?* ]]; then
-            bad="'$w' is not a node under /dev/"
-          elif [[ "/$w/" == */../* ]]; then
-            bad="'$w' has a '..' component"
-          else
-            continue
-          fi
-          break
-        done
-        if [[ "$cv" == none ]]; then
-          _rm_gpu=off
-          _as_remote_say "gpu = none: no GPU device node of that host is passed into the login's sandbox"
-        elif [[ -n "$bad" ]]; then
-          _as_remote_say_warning "gpu = $cv: $bad; unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        elif ((${#ws[@]})); then
-          _rm_gpu="${ws[*]}"
-          _as_remote_say "gpu = $cv: only these GPU device nodes of that host are passed into the login's sandbox"
-        else
-          _rm_gpu=off
-          _as_remote_say "gpu = : no GPU device node of that host is passed into the login's sandbox"
-        fi
-        ;;
-      allow)
-        read -r -a ws <<<"$cv"
-        bad=""
-        for w in ${ws[@]+"${ws[@]}"}; do
-          [[ "$w" =~ $_as_hostre ]] || {
-            bad="$w"
-            break
-          }
-        done
-        if [[ -n "$bad" ]]; then
-          _as_remote_say_warning "allow = $cv: bad host '$bad' (a hostname, or .domain); unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        elif ((${#ws[@]})); then
-          _rm_allow+="${_rm_allow:+ }${ws[*]}"
-          _as_remote_say "allow = $cv: the login's sandbox reaches these hosts through its allowlist proxy there"
-        else
-          _as_remote_say_warning "allow = : names no host; ignoring"
-        fi
-        ;;
-      env)
-        v="${cv%%=*}"
-        v="${v%"${v##*[![:space:]]}"}"
-        if [[ "$cv" != *=* ]]; then
-          _as_remote_say_warning "env = $cv: not NAME=VALUE; unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        elif [[ ! "$v" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-          _as_remote_say_warning "env = $cv: '$v' is not a variable name; unusable as written"
-          _rm_bad=$((_rm_bad + 1))
-        else
-          w="${cv#*=}"
-          w="${w#"${w%%[![:space:]]*}"}"
-          _rm_env+="$v=$w"$'\n'
-          _as_remote_say "env = $cv: sets $v to '$w' inside the login's sandbox"
-        fi
-        ;;
-      *) _as_remote_say_warning "key '$ck' is not one a remote takes (host, account, port, scratch, gpu, allow, env); ignoring" ;;
-    esac
   done
-  if [[ -z "${seen[host]:-}" ]]; then
-    _as_remote_say_warning "has no host line (an ssh destination); unusable as written"
-    _rm_bad=$((_rm_bad + 1))
-  fi
-  if [[ -z "${seen[port]:-}" ]]; then
-    _as_remote_say_warning "has no port line (where the login listens there, as --agent-port takes it); unusable as written"
-    _rm_bad=$((_rm_bad + 1))
-  fi
-  return 0
 }
 
 # _as_remote_notes -- the review's lines for the caller's [remote:ALIAS] sections
-# (_as_trust_notes): each line as written and what it means, whether an [ssh] line names
-# it, and one line for the whole, last. Fails when a name is written twice: the file
+# (_as_trust_notes, whose `file` it reads): each line as written and what it means, whether an
+# [ssh] line names it, and one line for the whole, last. Fails when a name is written twice: the file
 # cannot be approved.
 _as_remote_notes() {
   local a h reached rc=0 dups _rm_host _rm_sshport _rm_account _rm_port _rm_gpu _rm_bad _rm_scratch _rm_allow _rm_env
@@ -12056,7 +11911,7 @@ _as_remote_notes() {
       rc=1
       continue
     fi
-    _as_remote_eval "$a" say
+    _as_remote_eval "$file" "$a" say
     reached=""
     for h in ${_df_ssh[@]+"${_df_ssh[@]}"}; do
       [[ "${h#*$'\t'}" == "$a" ]] && reached=1 && break
@@ -12086,7 +11941,7 @@ _as_check_remotes() {
   _as_dotfile_parse "$1" 2>/dev/null || return 1
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
-    _as_remote_eval "$a"
+    _as_remote_eval "$1" "$a"
     ((first)) && printf '\n' >&2
     first=0
     if ((_rm_bad)); then
@@ -12411,7 +12266,7 @@ _as_setup_remote() {
     # the file has it: used as written, when it says what the command line says
     _as_msg "$p [remote:$alias] of .agent-sandbox is used"
     if ! grep -qxF -- "$alias" <<<"$(_as_remote_names dups)"; then
-      _as_remote_eval "$alias"
+      _as_remote_eval "$file" "$alias"
       local -a diffs=()
       local sacct="$_rm_account"
       if [[ -z "$sacct" && -n "$_rm_host" ]]; then
@@ -12485,7 +12340,7 @@ _as_setup_remote_alias() {
     _as_msg "--setup-remote: [remote:$alias] is written more than once in .agent-sandbox; rename or remove one"
     return 2
   fi
-  _as_remote_eval "$alias"
+  _as_remote_eval "$file" "$alias"
   if [[ -n "$_rm_host" && "${_rm_host#*@}" == "$alias" ]]; then
     _as_msg "--setup-remote: [remote:$alias] has host = $_rm_host, its own name: the alias this writes into ~/.ssh/config, Host $alias, would shadow your alias $_rm_host. Name the section otherwise"
     return 2

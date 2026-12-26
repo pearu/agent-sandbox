@@ -1262,6 +1262,9 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A letter in a `[remote:<alias>]` section is a to z in every locale (T104).** A `host`, an
+  `account`, an `allow` host or a variable's name with a letter such as `é` was taken under
+  some locales and refused under others. It is refused now, and the review says why.
 - **A profile of your own declares in its dot-file, not in its script (T103).** The agent's
   command, that every launch has a proxy of its own, that a project's `[env] NAME = VALUE` is
   set, that the profile is chosen by `--profile` alone, and the keys a project's section may
