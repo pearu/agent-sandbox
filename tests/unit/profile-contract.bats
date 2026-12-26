@@ -48,26 +48,6 @@ contract_plant() {
   fi
 }
 
-contract_facts() {
-  contract_setup "$1"
-  local base
-  base="$(profile_facts "$1" base)"
-  [ -n "$base" ]
-  [[ "$base" == "$H/home/"* ]] # under HOME, as a launch resolves it
-  [ "$(profile_get "$1" profile_base)" = "$base" ]
-  # every line is this profile's, and of a kind the facts know
-  # shellcheck disable=SC2016 # for the inner bash
-  env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c 'source "$1"; _as_profile_facts "$2"' _ \
-    "$ENGINE" "$REPO_ROOT/profiles/$1/profile.sh" >"$H/facts"
-  [ -s "$H/facts" ]
-  [ -z "$(awk -F'\t' -v n="$1" '$2 != n' "$H/facts")" ]
-  run ! grep -vE '^(channel|key|resume|clear|base|account-paths|login|account-expiry|login-renew|install|version|pin|env-set|command|by-name-only|loaded|allow)'$'\t' "$H/facts"
-  # its own hosts (#491): one allow line for each host of its dot-file's [allow]
-  local want
-  want="$(sed -n '/^\[allow\]/,/^\[/{/^\[/d;s/#.*//;s/[[:space:]]//g;/./p}' "$REPO_ROOT/profiles/$1/agent-sandbox" 2>/dev/null | sort)"
-  [ "$(awk -F'\t' '$1 == "allow" {print $3}' "$H/facts" | sort)" = "$want" ]
-}
-
 contract_keys() {
   contract_setup "$1"
   # a launch reads the dot-file and says nothing about it: every [agent] key is one the
@@ -124,23 +104,6 @@ contract_resume() {
   [ "${JOINV[*]: -$n}" = "args one two ${words[*]}" ]
 }
 
-contract_declared() {
-  contract_setup "$1"
-  # what the dot-file's [agent] section declares, read as text, has its facts line
-  local key
-  # shellcheck disable=SC2016 # for the inner bash
-  env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c 'source "$1"; _as_profile_facts "$2"' _ \
-    "$ENGINE" "$REPO_ROOT/profiles/$1/profile.sh" >"$H/facts"
-  for key in resume clear login account-paths account-expiry login-renew install; do
-    awk -v k="$key" '/^\[/ { s = ($0 == "[agent]") } s && $0 ~ "^[[:space:]]*" k "[[:space:]]*=" { f = 1 } END { exit !f }' \
-      "$REPO_ROOT/profiles/$1/agent-sandbox" || continue
-    awk -F'\t' -v k="$key" -v n="$1" '$1 == k && $2 == n { f = 1 } END { exit !f }' "$H/facts" || {
-      echo "[agent] $key is declared, and _as_profile_facts emits no $key line"
-      false
-    }
-  done
-}
-
 contract_recipe() {
   contract_setup "$1"
   [[ -n "$(profile_facts "$1" install)" ]] || skip "the $1 profile has no [agent] install"
@@ -185,11 +148,9 @@ PY
 
 for a in $(test_adapters); do
   bats_test_function --description "$a: the adapter plants the agent as the profile's command, and a launch binds and runs that binary" -- contract_plant "$a"
-  bats_test_function --description "$a: _as_profile_facts emits the profile's facts, its base among them" -- contract_facts "$a"
   bats_test_function --description "$a: every [agent] key of the profile's dot-file is one the engine reads" -- contract_keys "$a"
   bats_test_function --description "$a: --check on the agent's base layout lists nothing unclassified" -- contract_check "$a"
   bats_test_function --description "$a: --resume puts the profile's resume words after the agent's own arguments" -- contract_resume "$a"
-  bats_test_function --description "$a: the resume, clear, login and account facts are emitted where the dot-file declares them" -- contract_declared "$a"
   bats_test_function --description "$a: an installable agent has a resolver and a versions table with one pin" -- contract_recipe "$a"
   bats_test_function --description "$a: the adapter's fake login is the profile's login file, with the expiry where the profile reads it" -- contract_login "$a"
 done

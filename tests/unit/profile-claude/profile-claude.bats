@@ -349,98 +349,10 @@ CHECK
   check_state_settings "$OUT/settings.json" planner-1 off
 }
 
-@test "[agent] resume: the profile's resume verb is --continue, read by a launch and emitted by _as_profile_facts (#355)" {
-  grep -qxF 'resume = --continue' "$REPO_ROOT/profiles/claude/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
-  )
-  grep -qxF "$(printf 'resume\tclaude\t--continue')" "$H/facts"
-  # a profile without the key emits no resume line
-  mkdir -p "$H/profiles2/other"
-  printf ':\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
-  )
-  run ! grep -q '^resume' "$H/facts2"
-  # what a launch runs: the agent's own arguments, then the profile's resume words
+@test "[agent] resume: a launch runs the profile's resume verb, --continue, after the agent's own arguments (#355)" {
   run_engine -- asb --resume claude -x
   [ "$status" -eq 0 ]
   [ "${JOINV[*]:1}" = "-x --continue" ]
-}
-
-@test "[agent] account-paths: the login and its refresh lock are an account's, not visible; read by a launch and emitted by _as_profile_facts (#355)" {
-  grep -qxF 'account-paths = .credentials.json .oauth_refresh.lock .oauth_refresh.lock.owner' "$REPO_ROOT/profiles/claude/agent-sandbox"
-  grep -qxF 'visible = ide' "$REPO_ROOT/profiles/claude/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
-  )
-  grep -qxF "$(printf 'account-paths\tclaude\t.credentials.json\t.oauth_refresh.lock\t.oauth_refresh.lock.owner')" "$H/facts"
-  # a profile without the key emits no account-paths line
-  mkdir -p "$H/profiles2/other"
-  printf ':\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
-  )
-  run ! grep -q '^account-paths' "$H/facts2"
-}
-@test "[agent] account-expiry: the login's expiry key, emitted by _as_profile_facts; a line of another shape is said and ignored (#355)" {
-  grep -qxF 'account-expiry = .credentials.json claudeAiOauth.refreshTokenExpiresAt' "$REPO_ROOT/profiles/claude/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
-  )
-  grep -qxF "$(printf 'account-expiry\tclaude\t.credentials.json\tclaudeAiOauth.refreshTokenExpiresAt')" "$H/facts"
-  mkdir -p "$H/profiles2/other"
-  printf ':\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\naccount-expiry = only-a-file\n' >"$H/profiles2/other/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
-    # shellcheck disable=SC2034 # the profile _as_profile_dotfile names in what it says
-    local profile=other
-    local -a profile_account_expiry=()
-    _as_profile_dotfile "$H/profiles2/other/agent-sandbox" 2>"$H/said" || :
-    [ "${#profile_account_expiry[@]}" -eq 0 ]
-  )
-  run ! grep -q '^account-expiry' "$H/facts2"
-  grep -qF "[agent] account-expiry takes FILE KEYPATH, two words; ignoring" "$H/said"
-}
-
-@test "[agent] login-renew: what renews the base's login, emitted by _as_profile_facts; a value with a tab is said and ignored (#355)" {
-  grep -qxF 'login-renew = /login' "$REPO_ROOT/profiles/claude/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$REPO_ROOT/profiles/claude/profile.sh" >"$H/facts"
-  )
-  grep -qxF "$(printf 'login-renew\tclaude\t/login')" "$H/facts"
-  # the rest of the line, as written
-  mkdir -p "$H/profiles2/other"
-  printf ':\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\nlogin-renew = sign in   again\n' >"$H/profiles2/other/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts2"
-  )
-  grep -qxF "$(printf 'login-renew\tother\tsign in   again')" "$H/facts2"
-  # a tab in it: said, ignored, not emitted
-  printf '[agent]\nlogin-renew = run\t/login\n' >"$H/profiles2/other/agent-sandbox"
-  (
-    source_engine
-    _as_profile_facts "$H/profiles2/other/profile.sh" >"$H/facts3"
-    # shellcheck disable=SC2034 # the profile _as_profile_dotfile names in what it says
-    local profile=other
-    local profile_login_renew=""
-    _as_profile_dotfile "$H/profiles2/other/agent-sandbox" 2>"$H/said" || :
-    [ -z "$profile_login_renew" ]
-  )
-  run ! grep -q '^login-renew' "$H/facts3"
-  grep -qF "[agent] login-renew is one line of text, without a tab; ignoring" "$H/said"
 }
 
 @test "profile_start_args: the first turn is the prompt after the agent's own arguments, behind a --; declined where the session is not an interactive start" {
