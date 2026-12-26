@@ -30,8 +30,9 @@ from .text import and_list, awk_fields, fnmatch
 LIST = ""  # the key of a list's entries: the line is the value
 
 PRESETS = ("isolated", "inherit", "shared")
-EFFORT_LEVELS = "low medium high xhigh max"  # _as_effort_levels', until Stage 4b
-AUTO_COMPACT_VALUES = "on off idle-off"  # _as_auto_compact_values', until Stage 4b
+# what core/agent.py takes; bash has them too (_as_effort_levels, _as_auto_compact_values), until T103's PR 3
+EFFORT_LEVELS = "low medium high xhigh max"
+AUTO_COMPACT_VALUES = "on off idle-off"
 
 _VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 REMOTE = re.compile(r"[A-Za-z0-9._-]+")
@@ -356,6 +357,10 @@ class Policy:
 
     def for_role(self, role: str) -> View:
         return self._view(lambda glob: glob == "*" or fnmatch(role, glob))
+
+    def unsuffixed(self) -> View:
+        """A profile's own file's: a line under a role glob is read, and is none of it."""
+        return self._view(lambda glob: glob == "*")
 
     def everyone(self) -> View:
         """The review's: every role's lines, as if one role matched all of them."""
