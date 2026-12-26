@@ -1262,6 +1262,16 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A profile of your own declares in its dot-file, not in its script (T103).** The agent's
+  command, that every launch has a proxy of its own, that a project's `[env] NAME = VALUE` is
+  set, that the profile is chosen by `--profile` alone, and the keys a project's section may
+  have are now `command`, `self-contained = yes`, `project-env-set = yes`, `by-name-only = yes`
+  and `project-keys = KEY...` in `[agent]` of `profiles/NAME/agent-sandbox`. A `profile.sh`
+  that still sets one is refused at a launch: "profile 'NAME': .../profile.sh sets
+  profile_by_name_only, which its own dot-file says now: write 'by-name-only = yes' in [agent]
+  of .../agent-sandbox, and take it out of the script". `--roles`, `--login`, `--list`,
+  `--install` and the review no longer take a value from a profile's script: what they need of it
+  is what its dot-file says ([docs/profiles.md](docs/profiles.md#the-profiles-dot-file)).
 - **An `asb` inside a sandbox with no Python of asb's there runs what the line names, and
   does not read `.agent-sandbox` (T95).** That is a checkout of agent-sandbox in a role's
   project; an installed `asb` is not inside a sandbox, except under `native`, which has its

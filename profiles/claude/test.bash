@@ -34,7 +34,7 @@
 #                               VERSION (tests/helpers/adapters.bash) does that and
 #                               prints the installed binary's path. For any other,
 #                               the way the agent's own installer lays it out, with
-#                               the agent's command (the profile's profile_command)
+#                               the agent's command (the profile's [agent] command)
 #                               on a user's PATH linked to it; print the command's
 #                               path. The installer's report and the engine's binds
 #                               see what a user's machine has.

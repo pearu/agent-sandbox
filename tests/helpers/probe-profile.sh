@@ -3,7 +3,6 @@
 # harness puts on PATH (#151). The engine binds it read-only into the sandbox and
 # runs it: a probe that writes a report into $CWD (bound read-write).
 # shellcheck disable=SC2034  # the profile contract: read by the engine
-profile_command=probe
 # A state directory and a channel map, so the connections machinery has
 # something to act on under the real bwrap. The engine owns the modes; a profile
 # only says where its agent keeps things, and this one keeps them here.

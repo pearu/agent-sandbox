@@ -84,7 +84,8 @@ slugify() {
   printf ':\n' >"$H/profiles/other/profile.sh"
   printf '[agent]\ncommand = otherbin\n' >"$H/profiles/other/agent-sandbox"
   # chosen by --profile alone: on PATH, and never counted
-  printf 'profile_by_name_only=1\nprofile_command=bynamebin\n' >"$H/profiles/byname/profile.sh"
+  printf ':\n' >"$H/profiles/byname/profile.sh"
+  printf '[agent]\nby-name-only = yes\ncommand = bynamebin\n' >"$H/profiles/byname/agent-sandbox"
   printf '#!/bin/sh\n' >"$H/bin/bynamebin"
   chmod +x "$H/bin/bynamebin"
   # claude, whose agent asb installs, whatever is on PATH: claude is the default

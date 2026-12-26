@@ -1874,6 +1874,26 @@ two_agents() {
   [[ "$output" != *"Which is the default"* ]]
 }
 
+@test "Agents: what a profile's dot-file says of its agent: a command of its own directory, none, by name only; a script that fails to load (T103)" {
+  two_agents
+  rm -r "$SRC/profiles/claude" "$SRC/profiles/other"
+  mkdir -p "$SRC/profiles/"{ships,nocmd,byname,broken}
+  printf ':\n' | tee "$SRC/profiles/"{ships,nocmd,byname}/profile.sh >/dev/null
+  printf 'return 1\n' >"$SRC/profiles/broken/profile.sh"
+  printf '[agent]\ncommand = {profile}/a.sh # its own\n' >"$SRC/profiles/ships/agent-sandbox"
+  cp "$T/bin/otherbin" "$SRC/profiles/ships/a.sh"
+  printf '[agent]\ncommand =\n[env]\ncommand = x\n' >"$SRC/profiles/nocmd/agent-sandbox"
+  printf '[agent]\nby-name-only = yes\ncommand = otherbin' >"$SRC/profiles/byname/agent-sandbox" # and no newline at its end
+  agents_step
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[ok] ships: its agent ships with the profile (a.sh)"* ]]
+  [[ "$output" == *"nocmd: names no command; asb runs it by path only (asb --profile nocmd /path/to/it)"* ]]
+  [[ "$output" == *"[ok] byname: \`otherbin\` is $T/bin/otherbin"* ]]
+  [[ "$output" == *"[warn] broken: its profile failed to load ($SRC/profiles/broken/profile.sh)"* ]]
+  # of them all, the one that asb can run with none named
+  [[ "$output" == *"[ok] the default agent is ships, the only one asb can run here"* ]]
+}
+
 @test "the default agent: asked at a terminal when asb can run several and none is set, written by the installed engine" {
   require_host "asb --set-default-agent is the host's; the engine refuses it inside a sandbox"
   two_agents
@@ -1999,9 +2019,10 @@ two_agents() {
   two_agents
   mkdir -p "$SRC/profiles/broken" "$SRC/profiles/nocmd"
   printf 'return 1\n' >"$SRC/profiles/broken/profile.sh"
-  printf 'profile_command=\n' >"$SRC/profiles/nocmd/profile.sh"
+  printf ':\n' >"$SRC/profiles/nocmd/profile.sh"
+  printf '[agent]\ncommand =\n' >"$SRC/profiles/nocmd/agent-sandbox"
   cp -r "$SRC/profiles/claude" "$SRC/profiles/claude2"
-  printf '\nprofile_by_name_only=1\n' >>"$SRC/profiles/claude2/profile.sh"
+  sed -i 's/^\[agent\]$/&\nby-name-only = yes/' "$SRC/profiles/claude2/agent-sandbox"
   printf '1\n' >"$T/answers"
   agents_step
   [ "$status" -eq 0 ]

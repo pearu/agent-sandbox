@@ -1818,7 +1818,7 @@ _as_perm_section() {
 # line is refused as unknown.
 # _as_hide_spec -- fill profile_isolate_spec with a tmpfs line per path blanked this
 # launch: the profile's [agent] hide, then a project's `[<profile>] hide` when the
-# profile lets a project set it (profile_dotfile_keys). Each is relative to the
+# profile lets a project set it ([agent] project-keys). Each is relative to the
 # profile's base. The project's comes only from an APPROVED dot-file: _df_profile_kv is
 # empty unless the trust gate honoured the file, so an unapproved section grants nothing.
 _as_hide_spec() {
@@ -1880,29 +1880,28 @@ _as_session_args() {
 # no command may fall back to, one `NAME<TAB>on|off|broken` line each: `on` when asb can
 # run its agent -- a profile with an install recipe ([agent] install, #6) always, whether
 # asb has installed it yet or not (installable), any other when its command
-# (profile_command, or its dot-file's [agent] command) is there to run, looked up as a
+# ([agent] command of its dot-file, else its name) is there to run, looked up as a
 # launch looks it up (_as_resolve_bin: PATH as the engine has it, agent-sandbox itself
 # passed over, a path as it is); `broken` when its profile.sh fails to load, which is
-# never a default. Those chosen by --profile alone (profile_by_name_only) are left out; a
+# never a default. Those chosen by --profile alone ([agent] by-name-only) are left out; a
 # profile with no recipe that names no command is `off`.
 _as_default_candidates() {
-  local f n k a b cmd bno ok rec
+  local f n k a b cmd bno rec
   for f in "$1"/*/profile.sh; do
     [[ -r "$f" ]] || continue
-    n="$(basename -- "$(dirname -- "$f")")" cmd="" bno=0 ok=0 rec=0
+    n="$(basename -- "$(dirname -- "$f")")" cmd="" bno=0 rec=0
+    if ! _as_profile_loads "$f"; then
+      printf '%s\tbroken\n' "$n"
+      continue
+    fi
     while IFS=$'\t' read -r k a b; do
       [[ "$a" == "$n" ]] || continue
       case "$k" in
-        loaded) ok=1 ;;
         command) cmd="$b" ;;
         by-name-only) bno=1 ;;
         install) rec=1 ;;
       esac
     done < <(_as_profile_facts "$f")
-    if ((! ok)); then
-      printf '%s\tbroken\n' "$n"
-      continue
-    fi
     ((bno)) && continue
     if ((rec)) || { [[ -n "$cmd" ]] && _as_default_found "$cmd" "$n"; }; then
       printf '%s\ton\n' "$n"
@@ -2082,7 +2081,8 @@ _as_contract_names=" profile_command profile_verbs profile_verbs_observe profile
   profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts
   profile_channels profile_channel_sources profile_channel_filters profile_channel_vendor profile_channel_start
   profile_channel_links profile_channel_presets profile_channel_templates profile_channel_reach
-  profile_channel_env profile_channel_create profile_channel_login profile_versions profile_version_pin "
+  profile_channel_env profile_channel_create profile_channel_login profile_versions profile_version_pin
+  profile_self_contained profile_project_env_set profile_by_name_only profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
 # _as_profile_dotfile FILE -- a profile's own dot-file into the caller's contract. Lists add to
@@ -2228,6 +2228,26 @@ _as_slug_expand() {
   _slug_out="$s"
 }
 
+# _as_profile_declares NAME DIRECTORY -- after the profile NAME's script is sourced: 1, said, when
+# it sets what a key of its own dot-file says now, so that it is neither taken from there nor
+# passed over in silence. What the engine sets itself before it, the default, is no such thing.
+_as_profile_declares() {
+  local v was key _pd_set="" _pd_write="" _pd_value
+  for v in command self_contained project_env_set by_name_only dotfile_keys; do
+    key="${v//_/-}" was=0 _pd_value=yes
+    case "$v" in
+      command) was="$1" _pd_value="${profile_command-$1}" ;;
+      dotfile_keys) key=project-keys _pd_value="${profile_dotfile_keys[*]-}" was="" ;;
+      *) v="profile_$v" && [[ "${!v:-0}" != 0 ]] || _pd_value=0 ;;
+    esac
+    [[ "$_pd_value" != "$was" ]] || continue
+    _pd_set+="${_pd_set:+, }profile_${v#profile_}" _pd_write+="${_pd_write:+, }'$key = ${_pd_value//"$2"/"{profile}"}'"
+  done
+  [[ -n "$_pd_set" ]] || return 0
+  _as_msg "profile '$1': $2/profile.sh sets $_pd_set, which its own dot-file says now: write $_pd_write in [agent] of $2/agent-sandbox, and take it out of the script (docs/profiles.md, The profile's dot-file)"
+  return 1
+}
+
 # _as_profile_facts_dotfile NAME FILE -- for _as_profile_facts, in its subshell: read the
 # profile's dot-file as a launch does, since its channel table is there (#190), its
 # resume words (#355) and its clear keys (#355).
@@ -2247,9 +2267,21 @@ _as_profile_facts_dotfile() {
   _pf_allow=(${_profile_allow_hosts[@]+"${_profile_allow_hosts[@]}"})
 }
 
-# _as_profile_facts FILE -- what the review needs of a profile, which it reads with no
-# profile loaded: `channel<TAB>NAME<TAB>CHANNEL<TAB>kind:path...`,
-# `key<TAB>NAME<TAB>KEY`, `resume<TAB>NAME<TAB>WORD...`, `clear<TAB>NAME<TAB>KEYS`,
+# _as_profile_loads FILE -- is the profile script FILE sourced without failing? Asked for the
+# default agent's candidates, in a subshell.
+# transitional: 3c
+_as_profile_loads() {
+  (
+    # shellcheck disable=SC2329 # replaces the engine's, for the profile's top level
+    _as_msg() { :; }
+    # shellcheck disable=SC1090
+    source "$1" >/dev/null 2>&1
+  )
+}
+
+# _as_profile_facts FILE [channels] -- what the review and the verbs need of the profile whose
+# script is FILE, from its own dot-file and its versions table, by Python's answer: no profile
+# is loaded, and the script is not sourced. The lines: `key<TAB>NAME<TAB>KEY`, `resume<TAB>NAME<TAB>WORD...`, `clear<TAB>NAME<TAB>KEYS`,
 # `account-paths<TAB>NAME<TAB>PATH...`, `base<TAB>NAME<TAB>PATH` and
 # `login<TAB>NAME[<TAB>WORD...]`, `account-expiry<TAB>NAME<TAB>FILE<TAB>KEYPATH` and
 # `login-renew<TAB>NAME<TAB>TEXT` lines (the last seven only for a profile with [agent]
@@ -2258,12 +2290,14 @@ _as_profile_facts_dotfile() {
 # [<TAB>PATH]` for a profile with [agent] install, `version<TAB>NAME<TAB>V` for each
 # version of its versions table and `pin<TAB>NAME<TAB>V` for the pinned one (#6);
 # `command<TAB>NAME<TAB>CMD`, the
-# command a launch looks up (profile_command, or the dot-file's [agent] command), and
-# `by-name-only<TAB>NAME` for a profile chosen by --profile alone; `allow<TAB>NAME<TAB>HOST`
-# for each host of its dot-file's [allow], the profile's own (#491); `loaded<TAB>NAME` once
-# its profile.sh has been sourced without failing (no line at all when it fails).
-# Sourced in a subshell; a profile's top level only declares. What a profile adds at a
-# launch (profile_prepare) is not here.
+# command a launch looks up ([agent] command, else the profile's name), and
+# `by-name-only<TAB>NAME` for a profile chosen by --profile alone; `env-set<TAB>NAME` for one
+# that takes a project's [env] NAME = VALUE; `allow<TAB>NAME<TAB>HOST` for each host of its
+# dot-file's [allow], the profile's own (#491). With `channels`, the review's, its channels too,
+# `channel<TAB>NAME<TAB>CHANNEL<TAB>kind:path...`: a path's {slug} is the script's to say
+# (profile_slug), and for that alone it is sourced, where a channel has one, in the subshell
+# that asks. What a script adds at a launch, a variable it sets or profile_prepare, is not here.
+# transitional: 5a
 _as_profile_facts() {
   (
     local name l
@@ -2274,17 +2308,27 @@ _as_profile_facts() {
     local profile_project_env_set=0 profile_clear="" _pf_base="" profile_login_set=0 profile_login_renew="" profile_version_pin=""
     local -a _pf_allow=()
     # not the caller's (a launch has its own): unset, the launch's defaults apply below
-    unset profile_command profile_by_name_only
-    # shellcheck disable=SC2329 # replaces the engine's, for the profile's top level
+    unset profile_command profile_by_name_only profile_self_contained
+    # shellcheck disable=SC2329 # replaces the engine's, for what the reading says
     _as_msg() { :; }
-    # shellcheck disable=SC1090
-    source "$1" >/dev/null 2>&1 || exit 0
-    printf 'loaded\t%s\n' "$name"
+    _pf_script="$1" _pf_channels="${2:-}"
+    # shellcheck disable=SC2329 # asked by _as_slug_expand, in a $(...)
+    profile_slug() {
+      [[ -n "$_pf_channels" ]] || { # no channel is asked about: any name does
+        echo -
+        return 0
+      }
+      unset -f profile_slug
+      # shellcheck disable=SC1090
+      source "$_pf_script" >/dev/null 2>&1 && declare -F profile_slug >/dev/null && profile_slug "$1"
+    }
     _as_profile_facts_dotfile "$name" "${1%/*}/agent-sandbox"
     _as_profile_versions "${1%/*}/versions" # silent here (_as_msg above): what the table gets wrong is the installer's to say
     [[ -z "${profile_command-$name}" ]] || printf 'command\t%s\t%s\n' "$name" "${profile_command-$name}"
-    ((${profile_by_name_only:-0})) && printf 'by-name-only\t%s\n' "$name"
-    for l in ${profile_channels[@]+"${profile_channels[@]}"}; do printf 'channel\t%s\t%s\n' "$name" "$l"; done
+    ((! ${profile_by_name_only:-0})) || printf 'by-name-only\t%s\n' "$name"
+    if [[ -n "$_pf_channels" ]]; then
+      for l in ${profile_channels[@]+"${profile_channels[@]}"}; do printf 'channel\t%s\t%s\n' "$name" "$l"; done
+    fi
     for l in ${profile_dotfile_keys[@]+"${profile_dotfile_keys[@]}"}; do printf 'key\t%s\t%s\n' "$name" "$l"; done
     if ((${#profile_resume[@]})); then
       printf 'resume\t%s' "$name"
@@ -2313,14 +2357,13 @@ _as_profile_facts() {
     fi
     for l in ${profile_versions[@]+"${profile_versions[@]}"}; do printf 'version\t%s\t%s\n' "$name" "$l"; done
     [[ -z "$profile_version_pin" ]] || printf 'pin\t%s\t%s\n' "$name" "$profile_version_pin"
-    ((${profile_project_env_set:-0})) && printf 'env-set\t%s\n' "$name"
-    true
+    ((! profile_project_env_set)) || printf 'env-set\t%s\n' "$name"
   )
 }
 
 # _as_profile_trust_notes FILE CWD KEY=VALUE... -- what the profile at FILE says at the
 # review of CWD's dot-file about its own section's pairs (profile_trust_notes): one line
-# each, said by the engine. Sourced in a subshell, as _as_profile_facts is.
+# each, said by the engine. The script is sourced for it, in a subshell.
 _as_profile_trust_notes() {
   local line
   while IFS= read -r line; do
@@ -3001,7 +3044,7 @@ _as_trust_show() {
 #   - what the parse ignores: a malformed line, an unknown section or key, a role
 #     suffix a section does not take, a bad [allow] host, an unknown mode;
 #   - a widening: network mode `open` (no allowlist), seccomp `off` (no filter);
-#   - a [<profile>] key that profile does not read (profile_dotfile_keys);
+#   - a [<profile>] key that profile does not read ([agent] project-keys);
 #   - per path declaration: one inside a profile's channel (the declaration wins there)
 #     or containing one (the channel keeps its mode inside it, #196);
 #     else one under $HOME, outside the project -- $HOME is empty inside, so `own` is
@@ -3032,7 +3075,7 @@ _as_trust_notes() {
     [[ -r "$f" ]] || continue
     [[ "$f" != */agent/profile.sh ]] || continue # reserved (#355): [agent] is the project's
     _df_profile_names+=("$(basename -- "$(dirname -- "$f")")")
-    while IFS= read -r line; do facts+=("$line"); done < <(_as_profile_facts "$f")
+    while IFS= read -r line; do facts+=("$line"); done < <(_as_profile_facts "$f" channels)
   done
   _as_dotfile_parse "$file" || return 1 # what it ignores, it says
   # shellcheck disable=SC2034 # _as_agent_notes reads it
@@ -3115,7 +3158,7 @@ _as_trust_notes() {
     fi
   done
   # [env] NAME = VALUE: a profile's, except under a profile that lets a project's file set
-  # one (profile_project_env_set, #335): said per line, with the roles and the profiles.
+  # one ([agent] project-env-set, #335): said per line, with the roles and the profiles.
   local -a env_yes=() env_no=()
   for n in ${_df_profile_names[@]+"${_df_profile_names[@]}"}; do
     over=""
@@ -14685,7 +14728,7 @@ _as_proxy_port() {
   printf '8888'
 }
 # ----- a proxy of its own (#335): a self-contained profile's -----
-# Under a profile that declares profile_self_contained (sshd), every launch runs its own
+# Under a profile that is self-contained ([agent] self-contained: sshd), every launch runs its own
 # proxy, a child of the keeper's supervisor for the sandbox's lifetime, rather than
 # relying on the account's unit: a user manager and its units stop at the account's last
 # logout (pam_systemd(8)) unless linger is on, and such a launch outlives its owner's
@@ -18482,7 +18525,7 @@ agent_sandbox() (
   # The role verbs act on a profile's stores and start no agent (--summarize starts a
   # turn of its own): with no command, the default profile (_as_default_pick) -- the only
   # one asb can run (an agent it installs, or a command on PATH), else the one set with
-  # --set-default-agent; a profile chosen by --profile alone (profile_by_name_only, sshd)
+  # --set-default-agent; a profile chosen by --profile alone ([agent] by-name-only, sshd)
   # not counted.
   local _verb=""
   ((_do_status)) && _verb=--status
@@ -18552,7 +18595,8 @@ agent_sandbox() (
   # Read-only binds (#335), SRC<TAB>DEST as profile_config_binds; a self-contained profile
   # (a proxy of its own per launch, its sessions under the role's store); a project's
   # [env] NAME = VALUE honoured; a profile never chosen but by --profile. See profiles.md.
-  local -a profile_ro_binds=()
+  # Its own dot-file's to say, as the keys a project's [NAME] section may have.
+  local -a profile_ro_binds=() profile_dotfile_keys=()
   local profile_self_contained=0 profile_project_env_set=0 profile_by_name_only=0
   # The role's store on the host, never bound (#335): set before profile_prepare.
   local profile_role_dir=""
@@ -18625,6 +18669,7 @@ agent_sandbox() (
   local _session_dir=""
   # shellcheck source=profiles/claude/profile.sh
   source "$profile_file"
+  _as_profile_declares "$profile" "$profile_home" || ((_do_shutdown || _do_status)) || return 1
   # The profile's own dot-file, beside its script (#181): what the profile states as
   # data rather than code.
   _as_profile_dotfile "$profile_dir/$profile/agent-sandbox" || ((_do_shutdown || _do_status)) || return 1
@@ -19170,7 +19215,7 @@ agent_sandbox() (
     return 2
   fi
 
-  # A [<profile>] key the profile does not read (profile_dotfile_keys) is warned of at
+  # A [<profile>] key the profile does not read ([agent] project-keys) is warned of at
   # the review (_as_trust_notes), and ignored here.
 
   # ---- connections: resolve every form into one channel -> mode map ----
@@ -20221,7 +20266,7 @@ agent_sandbox() (
     fi
   done
   # A PROJECT'S [env] NAME = VALUE (#335), under a profile that allows it
-  # (profile_project_env_set): the role's lines, set after everything forwarded, so they
+  # ([agent] project-env-set): the role's lines, set after everything forwarded, so they
   # win over a forward. Never a name the profile pins or refuses, nor one the engine
   # pins here (HOME, USER, AGENT_SANDBOX): said, and left as it is. The proxy and CA
   # variables are set after this, by the network mode, and win. A leading `~` is $HOME,

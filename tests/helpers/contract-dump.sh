@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # contract-dump.sh ENGINE contract DIR...  -- what the engine has of each profile DIR's
 #                                             agent-sandbox and versions, as it plays the answer
+# contract-dump.sh ENGINE facts DIR...     -- and the lines of its facts, as the review asks
 # contract-dump.sh ENGINE agent CASES      -- and of a role's agent, for each case
 # contract-dump.sh ENGINE values WORD...   -- which WORDs it takes for a host, and its lists of
 #                                             the names a step may have
@@ -30,9 +31,10 @@ ARRAYS=(profile_verbs profile_verbs_observe profile_daemon_argv profile_status_a
   profile_resume profile_account_paths profile_login profile_account_expiry profile_install profile_hide profile_visible
   profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts profile_channels profile_channel_sources
   profile_channel_filters profile_channel_vendor profile_channel_start profile_channel_links profile_channel_presets
-  profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create profile_channel_login profile_versions)
+  profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create profile_channel_login profile_versions
+  profile_dotfile_keys)
 SCALARS=(profile_command profile_clear profile_login_set profile_login_renew profile_base profile_base_env profile_base_from
-  profile_version_pin)
+  profile_version_pin profile_self_contained profile_project_env_set profile_by_name_only)
 
 contract() { # DIR
   local profile="${1##*/}" profile_home="$1" v rc
@@ -55,6 +57,16 @@ contract() { # DIR
   done
   for v in "${SCALARS[@]}"; do [[ -z "${!v}" ]] || put "$v" "${!v}"; done
   put said ${said[@]+"${said[@]}"}
+  printf '\0'
+}
+
+facts() { # DIR
+  local -a lines=()
+  unset T103_BASE
+  [[ ! -e "$1/moved" ]] || { mapfile -d '' v <"$1/moved" && export T103_BASE="${v[0]-}"; }
+  mapfile -d '' -t lines < <(_as_profile_facts "$1/profile.sh" channels)
+  printf '%s\0' "$1"
+  put facts "${lines[@]}"
   printf '\0'
 }
 
@@ -97,6 +109,7 @@ case "$what" in
     # each asked for as it is read: the variable it may name is its own
     for d; do contract "$d"; done
     ;;
+  facts) for d; do facts "$d"; done ;;
   agent)
     mapfile -d '' -t w <"$1"
     for ((i = 0; i < ${#w[@]}; i += 4 + w[i + 3])); do agent "${w[@]:i:3}" "${w[@]:i+4:w[i + 3]}"; done

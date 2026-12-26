@@ -23,15 +23,11 @@ Variables a profile declares (all optional unless marked):
 
 | Variable | Meaning |
 |---|---|
-| `profile_command` | The agent's command (default: the profile file's name): what the engine runs when no command is typed — a verb (`asb --profile NAME --status`) or `--exec` -- looked up on PATH, or for a profile with an [install recipe](#the-install-recipe) the name of the binary asb installs (a `file`). With no command and no `--profile`, a verb acts on the [default agent](#the-default-agent). |
 | `profile_config_binds=(...)` | Host paths bound **read-write** into the sandbox, after the dot-file's `[agent] base`: the agent's state and config. They must exist when the sandbox is built; create them in `profile_prepare()`. An entry is a path bound at itself, or `SRC<TAB>DEST` to bind `SRC` at `DEST` inside; a `DEST` under an earlier entry layers on it, so order the entries parent first. |
 | `profile_env_pass=(...)` | Environment variable names forwarded into the sandbox **if set** in the caller's environment, on top of the engine's own list (locale, proxy, CA, CUDA). The dot-file's `[env]` names add to it. |
 | `profile_env_set=(...)` | `NAME=VALUE` pairs always set inside. The dot-file's `[env] NAME = VALUE` adds to it. |
 | `profile_env_refuse=(...)` | Names a user may not forward with `[env]` or `AGENT_SANDBOX_FORWARD`: refused with a message. Names in `profile_env_set` are refused the same way, so a forward cannot override what the profile pins. |
 | `profile_ro_binds=(...)` | Host paths bound **read-only** into the sandbox (#335), in the grammar of `profile_config_binds` (a path bound at itself, or `SRC<TAB>DEST`), applied right after them, so after the system's `/etc` and the blank `$HOME`: a `DEST` there lands over them. `SRC` must exist; create it in `profile_prepare()`. sshd: the role's sshd directory at itself, and its `/etc/group` without the `tty` line over `/etc/group`. |
-| `profile_self_contained=1` | The profile needs nothing of the account but its install (#335). Every launch in the `proxy` or `strict` mode runs **a proxy of its own**, a child of the keeper's supervisor for the sandbox's lifetime: the installed mitmdump (`AGENT_SANDBOX_MITMDUMP`, else install.sh's `proxy-env/` under `~/.local/share/agent-sandbox`) with the installed addon and the unit's options, `--listen-host 127.0.0.1`, on the account's port (`~/.config/agent-sandbox/proxy-port`, `AGENT_SANDBOX_PROXY_PORT`) when nothing listens there, else on the next free port above it; that port is the proxy URL's and the strict chain's. The launch says `PROFILE: proxy of its own at 127.0.0.1:PORT` (and, on another port, why); the supervisor starts it before the sandbox, waits until it listens there (10 s at most), ends it when the keeper ends, and one that does not come up refuses the launch, naming the keeper's log, which has its output. And **the session directory lives in the role's store**, `<state>/<profile>/<slug>/<role>/sessions/`, not under `$XDG_RUNTIME_DIR`, which logind removes at the account's last logout (pam_systemd(8)); the proxy is told that base (`AGENT_SANDBOX_SESSION_BASE`), and an explicit `AGENT_SANDBOX_SESSION_BASE` still wins. A self-contained launch needs no user manager, linger or unit. |
-| `profile_project_env_set=1` | A project's `[env] NAME = VALUE` (and `[env:<role>]`'s) is set inside (#335), after everything forwarded; without it such a line is the profile's alone and ignored in a project's file. A name the profile pins (`profile_env_set`) or refuses, or one the engine pins (`HOME`, `USER`, `AGENT_SANDBOX`), is said and not set; the network mode's proxy and CA variables come later and win. The review says what each line sets, for which roles, and under which profiles it is ignored. |
-| `profile_by_name_only=1` | The profile is chosen by `--profile NAME` alone (#335): a verb or `--check` with no command never picks it, even with its command on PATH (see [the default agent](#the-default-agent)). sshd sets it. |
 | `profile_verbs=(...)` | (Or `[agent] verbs` in the dot-file.) Agent verbs that observe or manage a background service. The engine joins them into the role's running launch, where the service is, and never starts a launch for one: with none running, a verb in `profile_verbs_observe` answers that the role is not running (exit 0) and any other is refused. They get no briefing arguments. |
 | `profile_verbs_observe=(...)` | (Or `[agent] verbs-observe`.) The subset of `profile_verbs` that only ask questions. |
 | `profile_daemon_argv=(...)` | (Or `[agent] daemon`.) Argv tokens, in order, that mark the agent's background daemon. A process inside the role's launch whose arguments contain them holds the launch as a join does, so the role does not end while it runs (#123). |
@@ -125,12 +121,12 @@ A project's `.agent-sandbox` may carry a section named after the **active** prof
 `hide` there: paths under the profile's base blanked every launch, on top of the
 profile's own `[agent] hide` (relative paths only; `/` and `..` are ignored with a
 note). The claude profile reads `state-background` itself, in `profile_briefing_args`,
-from `_df_profile_kv`. A profile allows it by listing it in `profile_dotfile_keys`,
-which is also how the review knows to warn of any other key — a typo must not silently
+from `_df_profile_kv`. A profile allows it by listing it in `[agent] project-keys` of its
+own dot-file, which is also how the review knows to warn of any other key — a typo must not silently
 do nothing. A section naming a different profile is skipped at a launch; the dot-file's
 review reads every profile, and warns of a section that names none. The pairs count
 **only from an approved dot-file**, so an unreviewed file grants nothing; the trust gate
-is the engine's, not the profile's. `profiles/claude/profile.sh` lists `hide` and
+is the engine's, not the profile's. `profiles/claude/agent-sandbox` lists `hide` and
 `state-background` ([config.md](config.md#the-file)).
 
 **A profile may ship a helper beside its script** for what bash does badly, such as
@@ -216,7 +212,11 @@ single-valued one.
 | Section, key | Sets |
 |---|---|
 | `[agent] verbs`, `verbs-observe`, `daemon`, `status`, `serve-new`, `serve-resume` | `profile_verbs`, `profile_verbs_observe`, `profile_daemon_argv`, `profile_status_argv`, `profile_serve_new`, `profile_serve_resume` (space-separated words) |
-| `[agent] command` | `profile_command` |
+| `[agent] command` | `profile_command`: the agent's command (default: the profile's name), `{profile}` in it the profile's own directory: what the engine runs when no command is typed — a verb (`asb --profile NAME --status`) or `--exec` -- looked up on PATH, or for a profile with an [install recipe](#the-install-recipe) the name of the binary asb installs (a `file`). With no command and no `--profile`, a verb acts on the [default agent](#the-default-agent). |
+| `[agent] self-contained = yes` | `profile_self_contained`: the profile needs nothing of the account but its install (#335). Every launch in the `proxy` or `strict` mode runs **a proxy of its own**, a child of the keeper's supervisor for the sandbox's lifetime: the installed mitmdump (`AGENT_SANDBOX_MITMDUMP`, else install.sh's `proxy-env/` under `~/.local/share/agent-sandbox`) with the installed addon and the unit's options, `--listen-host 127.0.0.1`, on the account's port (`~/.config/agent-sandbox/proxy-port`, `AGENT_SANDBOX_PROXY_PORT`) when nothing listens there, else on the next free port above it; that port is the proxy URL's and the strict chain's. The launch says `PROFILE: proxy of its own at 127.0.0.1:PORT` (and, on another port, why); the supervisor starts it before the sandbox, waits until it listens there (10 s at most), ends it when the keeper ends, and one that does not come up refuses the launch, naming the keeper's log, which has its output. And **the session directory lives in the role's store**, `<state>/<profile>/<slug>/<role>/sessions/`, not under `$XDG_RUNTIME_DIR`, which logind removes at the account's last logout (pam_systemd(8)); the proxy is told that base (`AGENT_SANDBOX_SESSION_BASE`), and an explicit `AGENT_SANDBOX_SESSION_BASE` still wins. A self-contained launch needs no user manager, linger or unit. |
+| `[agent] project-env-set = yes` | `profile_project_env_set`: a project's `[env] NAME = VALUE` (and `[env:<role>]`'s) is set inside (#335), after everything forwarded; without it such a line is the profile's alone and ignored in a project's file. A name the profile pins (`profile_env_set`) or refuses, or one the engine pins (`HOME`, `USER`, `AGENT_SANDBOX`), is said and not set; the network mode's proxy and CA variables come later and win. The review says what each line sets, for which roles, and under which profiles it is ignored. |
+| `[agent] by-name-only = yes` | `profile_by_name_only`: the profile is chosen by `--profile NAME` alone (#335): a verb or `--check` with no command never picks it, even with its command on PATH (see [the default agent](#the-default-agent)). sshd sets it. |
+| `[agent] project-keys` | `profile_dotfile_keys` (space-separated words): the keys that a project's section named after the profile may have. claude: `hide state-background`; sshd: `authorized-keys home` |
 | `[agent] clear` | `profile_clear`, the whole value |
 | `[agent] resume` | `profile_resume` (space-separated words) |
 | `[agent] login` | `profile_login` (space-separated words, possibly none) and `profile_login_set=1`: what `asb --login` runs on an account's directory (#355) |
@@ -235,9 +235,23 @@ single-valued one.
 
 `[agent]` is the profile's own section. In a project's file the same section is
 named after the profile (`[claude]`), and only the keys the profile lists in
-`profile_dotfile_keys` are read there; the review warns of the rest, and of a
+`project-keys` are read there; the review warns of the rest, and of a
 `[channel:<name>]`, which is a profile's. Other sections in a profile's dot-file are not
 read yet: the launch says so.
+
+**Five of these keys are the dot-file's alone:** `command`, `self-contained`,
+`project-env-set`, `by-name-only` and `project-keys`. A `profile.sh` that sets one of their
+variables at its top level is refused at a launch, in a line that names the variable and the key to write.
+The three that say `yes` take no other value, and `project-keys` only names of keys: anything
+else refuses the profile's dot-file, since what a sandbox gets hangs on them. No project's
+file can set any of them.
+
+**What asb asks of a profile that it does not run is what its dot-file says:** the review,
+`--roles`, `--login`, `--list`, `--install` and the default agent read it and the versions
+table (`_as_profile_facts`), not `profile.sh`. So a value that a script sets
+itself, `profile_resume` say, reaches a launch and none of these: write the key. The script is
+sourced for three things alone: whether it loads, for the default agent; and for the review, what
+`{slug}` is in a channel's path, and what `profile_trust_notes()` says of a project's section.
 
 ## The install recipe
 
@@ -332,7 +346,7 @@ onward" (its docs); a version without a signature is refused.
 A role verb (`--status`, `--shutdown`, `--delete`, `--reset`, `--summarize`) with no
 command, no `--profile` and no role agent acts on the default agent. The candidates are
 the profiles asb can run, those not chosen by `--profile` alone
-(`profile_by_name_only`): every profile with an install recipe, installed or not
+(`[agent] by-name-only`): every profile with an install recipe, installed or not
 (installable), and every other whose command is on PATH, looked up as a launch looks
 it up. A profile whose `profile.sh` fails to load is never one, and the refusals name
 it (`failed to load: NAME`).
@@ -444,7 +458,7 @@ forwards `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`,
 ## `sshd`: a sandboxed ssh login
 
 `profiles/sshd/` (#335) runs an OpenSSH server as the agent:
-`asb --profile sshd --role NAME`, no command. Its `profile_command` is the path of
+`asb --profile sshd --role NAME`, no command. Its `[agent] command` is the path of
 `sshd-agent.sh` beside it, which the engine binds read-only at itself, so it runs
 whatever the account's PATH (sshd itself is in `/usr/sbin`, often off a user's PATH);
 inside the sandbox it writes one `SetEnv` line -- every variable of its environment, the
@@ -464,8 +478,8 @@ is private, so only the published port is reachable), `HostKey`, `AuthorizedKeys
 `KbdInteractiveAuthentication no`, `PermitUserEnvironment no`, `PermitUserRC no`,
 `DisableForwarding yes`, `PermitTunnel no`, `StrictModes no`, `Subsystem sftp` (the
 host's sftp-server, else `internal-sftp`), `LogLevel VERBOSE`. sshd's log goes to the
-launch's stderr; the proxy's to the keeper's log. It declares `profile_self_contained`,
-`profile_project_env_set`, `profile_by_name_only`, `profile_ro_binds` and
+launch's stderr; the proxy's to the keeper's log. Its dot-file says `self-contained`,
+`project-env-set` and `by-name-only`; its script declares `profile_ro_binds` and
 `profile_trust_notes`, refuses a command or arguments in `profile_route()`, and a second
 launch of a running role in `profile_before_join()`.
 

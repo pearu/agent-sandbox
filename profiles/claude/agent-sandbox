@@ -7,10 +7,21 @@
 # [allow] to these), and a project's value overrides a single-valued one.
 #
 # [agent] is this profile's own section; in a project's file the same section is
-# named after the profile, [claude]. Of its keys a project may set only those
-# profile.sh lists in profile_dotfile_keys (hide); the rest are the profile's.
+# named after the profile, [claude]. Of its keys a project may set only those that
+# project-keys lists below; the rest are the profile's.
 
 [agent]
+# The agent's command: what the engine runs when none is typed (a verb, --exec, `asb
+# --profile NAME`), and the name of the binary that asb installs. Said, though it is this
+# profile's name, for a copy of the profile under another.
+command = claude
+# Keys this profile reads from a `[claude]` section of a project's .agent-sandbox.
+# The single source of truth: the review warns on any other [claude] key (a typo
+# must not silently do nothing), and the docs drift-check verifies each is
+# documented. The engine reads `hide` (_as_hide_spec); profile_briefing_args reads
+# `state-background` (on|off, #287). The keys below are not among them: a project's
+# file may not set those.
+project-keys = hide state-background
 # Claude Code keeps its state in ~/.claude: sessions, OAuth/API tokens, settings -- or
 # where CLAUDE_CONFIG_DIR says (vendor docs: "To keep the home-directory files somewhere
 # else, set CLAUDE_CONFIG_DIR"). Set in the launching shell, it wins, so the sandbox is

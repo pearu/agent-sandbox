@@ -198,8 +198,8 @@ trust() {
 
 @test "[env] in a profile's dot-file sets, refuses and forwards; ~ in a value is HOME (#177)" {
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
-  printf '[env]\nFWD_ME\nPINNED = ~/pinned\n-NOPE\n' >"$H/profiles2/other/agent-sandbox"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
+  printf '[agent]\ncommand = true\n[env]\nFWD_ME\nPINNED = ~/pinned\n-NOPE\n' >"$H/profiles2/other/agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" FWD_ME=1 -- agent-sandbox --profile other --exec true
   [ "$status" -eq 0 ]
   [ "$(setenv_value FWD_ME)" = 1 ]
@@ -2355,6 +2355,28 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
     [ "$status" -eq 2 ]
     [[ "$output" == *"[agent] $l is not"*"; refusing the launch"* && "$output" != *"stub-agent argv"* ]]
   done
+}
+
+@test "a project's file declares nothing of a profile: each key is said as one that is not read there, and a launch is as without them (T103)" {
+  local keys=$'self-contained = yes\nproject-env-set = yes\nby-name-only = yes\nproject-keys = other-key\n' k rest=$'[env]\nPINNED = yes\n[connect:*]\n'
+  printf '%s' "$rest" >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  run_engine -- asb --role r claude --version
+  [ "$status" -eq 0 ]
+  sed -E "s#$H/base/[^/ ]*#SESSION#g; s#http://[0-9a-f]{32}:#http://ID:#g" "$H/argv" >"$H/argv.without"
+  printf '%s[agent]\n%s[agent:r]\n%s[claude]\n%scommand = /x\nother-key = 1\n' "$rest" "$keys" "$keys" "$keys" >"$PROJ/.agent-sandbox"
+  run_trust 'y\n'
+  for k in self-contained project-env-set by-name-only project-keys; do
+    [ "$(grep -cF "ignoring unknown [agent] key '$k'" <<<"$output")" -eq 2 ]
+    [[ "$output" == *"[claude] key '$k' is not one this profile reads; ignoring"* ]]
+  done
+  [[ "$output" == *"[claude] key 'command' is not one this profile reads; ignoring"* ]]
+  [[ "$output" == *"[claude] key 'other-key' is not one this profile reads; ignoring"* ]] # which project-keys did not make one
+  run_engine -- asb --role r claude --version
+  [ "$status" -eq 0 ]
+  sed -E "s#$H/base/[^/ ]*#SESSION#g; s#http://[0-9a-f]{32}:#http://ID:#g" "$H/argv" >"$H/argv.with"
+  cmp "$H/argv.without" "$H/argv.with"
+  run ! setenv_value PINNED
 }
 
 @test "[agent] effort = -: the review and --check accept it and say the role has no level; a launch runs the agent without one" {

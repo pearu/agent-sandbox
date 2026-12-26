@@ -1169,7 +1169,7 @@ hide_link() {
 
 @test "a project's [probe] hide through a link is refused the same way" {
   hide_link
-  printf '%s\n' 'profile_dotfile_keys=(hide)' >>"$IPROFILES/probe/profile.sh"
+  printf '[agent]\nproject-keys = hide\n' >>"$IPROFILES/probe/agent-sandbox"
   printf '[probe]\nhide = lnk/secret\n' >"$W/.agent-sandbox"
   engine_cmd
   run bash -c 'cd "$1" && printf "y\nn\n" | env -i HOME="$2" PATH="$3" AGENT_SANDBOX_PROFILE_DIR="$4" "${@:5}" --trust --profile probe 2>&1' \

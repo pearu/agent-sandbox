@@ -26,11 +26,6 @@
 #
 # Variables a profile declares (all optional unless marked REQUIRED):
 #
-#   profile_command             on-PATH name of the agent: what the engine
-#                               runs when no command is typed (a verb, --exec,
-#                               `asb --profile NAME`). Defaults to the profile's
-#                               file name, which is also what a typed command's
-#                               basename must be to select the profile (#151).
 #   profile_config_binds=(...)  host paths bound READ-WRITE into the sandbox:
 #                               the agent's state and config. They must exist
 #                               when the sandbox is built; create them in
@@ -50,11 +45,12 @@
 #                               what the profile pins.
 #   profile_ro_binds=(...)      host paths bound READ-ONLY, in the grammar of
 #                               profile_config_binds, applied after them (#335).
-#   profile_self_contained=1    a proxy of its own for every launch, and the
-#                               session directory in the role's store (#335).
-#   profile_project_env_set=1   a project's [env] NAME = VALUE is set (#335).
-#   profile_by_name_only=1      never the default profile of a verb (#335).
-#   (docs/profiles.md says each in full; the sshd profile uses all four.)
+#
+# Its dot-file's to say, and refused at a launch when the script sets them: the agent's
+# command, that every launch has a proxy of its own, that a project's [env] NAME = VALUE is
+# set, that the profile is chosen by --profile alone, and which keys a project's section
+# may have ([agent] command, self-contained, project-env-set, by-name-only, project-keys;
+# docs/profiles.md).
 #
 # Functions a profile defines:
 #
@@ -133,10 +129,10 @@
 # declarations above are the whole interface, so that the sandbox's isolation
 # guarantees stay reviewable in one place (the engine).
 
-# The profile_* variables below are the contract: the engine reads them after
-# sourcing this file, so shellcheck sees them as unused here.
+# The profile_* variables below are the contract: the engine reads them after sourcing
+# this file, so shellcheck sees them as unused here. Before the first command, so for the
+# whole file.
 # shellcheck disable=SC2034
-profile_command=claude
 
 # Claude keeps its state in ~/.claude (sessions, OAuth/API tokens, settings), or where
 # CLAUDE_CONFIG_DIR says: the profile's base, bound read-write first -- `[agent] base`
@@ -149,15 +145,6 @@ profile_command=claude
 # The environment it pins and refuses is the dot-file's [env] (#177): DISABLE_AUTOUPDATER
 # and the refusal of CLAUDE_CODE_PROJECT_DIR_NAME, each with its reason. CLAUDE_CONFIG_DIR
 # is the engine's: `base-env`, set to the base it built (not under `native`).
-
-# Keys this profile reads from a `[claude]` section of a project's .agent-sandbox.
-# The single source of truth: the review warns on any other [claude] key (a typo
-# must not silently do nothing), and the docs drift-check verifies each is
-# documented. The engine reads `hide` (_as_hide_spec); profile_briefing_args reads
-# `state-background` (on|off, #287). The profile's own [agent] keys
-# (the verbs, in agent-sandbox beside this file) are not among them: a project's
-# file may not set those.
-profile_dotfile_keys=(hide state-background)
 
 # Map a project directory to Claude Code's per-project state slug: the absolute
 # path with every character outside [A-Za-z0-9-] turned into "-", one for one

@@ -34,10 +34,13 @@ class Step(NamedTuple):
 WORDS = {
     "verbs": "profile_verbs", "verbs_observe": "profile_verbs_observe", "daemon": "profile_daemon_argv",
     "status": "profile_status_argv", "serve_new": "profile_serve_new", "serve_resume": "profile_serve_resume",
-    "resume": "profile_resume", "account_paths": "profile_account_paths", "hide": "profile_hide", "visible": "profile_visible"}
+    "resume": "profile_resume", "account_paths": "profile_account_paths", "hide": "profile_hide", "visible": "profile_visible",
+    "project_keys": "profile_dotfile_keys"}
 SCALARS = {
     "command": "profile_command", "clear": "profile_clear", "login_renew": "profile_login_renew",
     "base_env": "profile_base_env", "base_from": "profile_base_from"}
+# Those that say yes: 1, or as they stand, 0.
+FLAGS = {"self_contained": "profile_self_contained", "project_env_set": "profile_project_env_set", "by_name_only": "profile_by_name_only"}
 # What a channel's path says of itself, but `vendor`, which bash has by the channel.
 SAYS = {"outside": "profile_channel_sources", "filter": "profile_channel_filters", "start": "profile_channel_start", "links": "profile_channel_links"}
 # A role's agent's, each with its `_from` and `_bad`.
@@ -55,6 +58,9 @@ def of_contract(c: Contract) -> Iterator[Step]:
     for field, name in SCALARS.items():
         if getattr(c, field) is not None:
             yield Step("-", "=" + name, getattr(c, field))
+    for field, name in FLAGS.items():
+        if getattr(c, field):
+            yield Step("-", "=" + name, "1")
     if c.login is not None:
         yield Step("-", "=profile_login_set", "1")
         yield from _list("profile_login", c.login, anew=True)

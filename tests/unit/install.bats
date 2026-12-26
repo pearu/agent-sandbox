@@ -15,8 +15,8 @@ setup() {
   ST="$H/home/.local/state/agent-sandbox"
   I="$ST/fake/install"
   mkdir -p "$F" "$SRC"
-  printf 'profile_command=fakeagent\n' >"$F/profile.sh"
-  printf '[agent]\ninstall = file\n' >"$F/agent-sandbox"
+  printf ':\n' >"$F/profile.sh"
+  printf '[agent]\ncommand = fakeagent\ninstall = file\n' >"$F/agent-sandbox"
   printf '1.0.0\n1.1.0 pinned\n' >"$F/versions"
   # The fake resolver: VERSION's asset, its SHA-256 and size from the source; the
   # platform and the gpg it would run recorded beside it.
