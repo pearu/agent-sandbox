@@ -22,6 +22,7 @@ from typing import NamedTuple
 
 from .. import core
 from ..core import policy
+from ..core.contract import Contract
 from ..core.policy import Policy
 
 
@@ -34,14 +35,6 @@ class Asked(NamedTuple):
     role: str
     profile: str
     account: str
-
-
-class Where(NamedTuple):
-    """Where a profile's logins are: its BASE ("" for none), and FILE and KEYPATH in it."""
-
-    base: str
-    file: str
-    keypath: str
 
 
 def expiry(path: str, keypath: str) -> str:
@@ -62,18 +55,6 @@ def expiry(path: str, keypath: str) -> str:
     if isinstance(node, (int, float)) and not isinstance(node, bool) and 0 <= node < 10**15:
         return str(int(node))
     return ""
-
-
-def where(own: Policy, home: str, environ: Mapping[str, str]) -> Where | None:
-    """What the profile's own file OWN says of its logins; None when it does not."""
-    says = {e.key: e.value for e in own.everyone().of_profile("agent")}
-    words = says.get("account-expiry", "").split()
-    if len(words) != 2:
-        return None
-    base = environ.get(says.get("base-env", ""), "") or says.get("base", "")
-    if base == "~" or base.startswith("~/"):
-        base = home + base[1:]
-    return Where(os.path.normpath(base) if base.startswith("/") else "", words[0], words[1])
 
 
 def _of_a_launch(asked: Asked, project: Policy | None) -> tuple[str, str]:
@@ -113,27 +94,28 @@ def _of_the_stores(state: str, profile: str, only: str) -> Iterator[str]:
             yield account
 
 
-def first(asked: Asked, state: str, home: str, cwd: str, environ: Mapping[str, str],
-          project: Policy | None, own: Mapping[str, Policy]) -> Iterator[tuple[str, str, str]]:
+def first(asked: Asked, state: str, cwd: str, project: Policy | None,
+          contracts: Mapping[str, Contract]) -> Iterator[tuple[str, str, str]]:
     """(FILE, KEYPATH, date) of each login the invocation ASKED will ask the date of. STATE:
     asb's state directory; PROJECT: what the project's file says (None: none, or refused);
-    OWN: what each profile's own file says."""
+    CONTRACTS: the installed profiles', by name."""
     if asked.whose == "launch":
         profile, account = _of_a_launch(asked, project)
         logins = [(profile, account)]
     elif asked.whose:
         only = core.path_slug(cwd) if asked.whose == "here" else ""
-        logins = [(p, a) for p in own for a in _of_the_stores(state, p, only)]
+        logins = [(p, a) for p in contracts for a in _of_the_stores(state, p, only)]
     else:
         return
     for profile, account in logins:
-        w = where(own[profile], home, environ) if profile in own else None
-        if w is None:
+        c = contracts.get(profile)
+        if c is None or c.account_expiry is None:
             continue
-        d = os.path.join(state, profile, "accounts", account) if account else w.base
+        file, keypath = c.account_expiry
+        d = os.path.join(state, profile, "accounts", account) if account else c.base
         if d:
-            path = os.path.join(os.path.realpath(d) if account and asked.whose == "launch" else d, w.file)
-            yield path, w.keypath, expiry(path, w.keypath)
+            path = os.path.join(os.path.realpath(d) if account and asked.whose == "launch" else d, file)
+            yield path, keypath, expiry(path, keypath)
 
 
 def main(argv: list[str]) -> int:

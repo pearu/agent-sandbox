@@ -2,8 +2,6 @@
 # dotfile-dump.sh ENGINE VIEWS FILE... -- what the engine has of each FILE as it plays the
 # bridge's answer, for tests/python/test_policy.py (#504, Stage 4a; gone with the bridge, at
 # Stage 5a). VIEWS, blank-separated:
-#   own       a profile's own file (_as_profile_dotfile's parse, where [agent] is the profile's),
-#             every role's lines with it
 #   review    every role's lines, [claude] and [sshd] being profiles' (_as_trust_notes')
 #   =ROLE     a launch of claude as ROLE: the parse, then _as_dotfile_apply_role ROLE
 # On stdout, NUL-ended: for each file and view, FILE VIEW, then NAME COUNT VALUE... of each
@@ -73,13 +71,12 @@ dump() { # FILE VIEW
   for v in "${SCALARS[@]}"; do printf -v "$v" %s ""; done
   _df_share_set=0
   case "$2" in
-    own) profile=agent ;;
     review) _df_profile_names=(claude sshd) ;;
     =*) profile=claude ;;
   esac
   _as_dotfile_parse "$1"
   case "$2" in
-    own | review) _as_dotfile_apply_role --all ;;
+    review) _as_dotfile_apply_role --all ;;
     =*) _as_dotfile_apply_role "$role" ;;
   esac
   printf '%s\0' "$1" "$2"
@@ -102,12 +99,8 @@ dump() { # FILE VIEW
   printf '\0'
 }
 
-# every file in one start for each kind it is read as, as a launch asks for its own
-ask=()
-for f; do
-  [[ " $views " != *" own "* ]] || ask+=(agent "$f")
-  [[ "$views" == own ]] || ask+=("" "$f")
-done
+ask=() # every file in one start
+for f; do ask+=("" "$f"); done
 _as_dotfile_ask "${ask[@]}" || exit 1
 
 for f; do

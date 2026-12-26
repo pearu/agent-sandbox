@@ -2110,7 +2110,8 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [ "$profile_clear" = /clear ]
   [ "${profile_serve_new[*]}" = "-p --session-id {id} --permission-mode bypassPermissions --output-format json" ]
   # a suffixed [agent] in a profile's file is not the profile's, and no role section
-  local f="$H/prof-agent-sandbox"
+  local f="$H/prof/agent-sandbox"
+  mkdir "$H/prof"
   printf '[agent]\ncommand = one\n[agent:r]\ncommand = two\n' >"$f"
   run _as_profile_dotfile "$f"
   [[ "$output" == *"[agent:r] -- a profile's [agent] section does not take a role suffix"* ]]

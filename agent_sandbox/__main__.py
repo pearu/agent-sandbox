@@ -52,11 +52,12 @@ def _dotfile(argv: list[str]) -> int:
     pkg = _package().__name__
     core, bridge, login = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".profile.login"))
     home, state, whose, role, profile, account, *names = argv
-    read = bridge.ask(sys.stdin.buffer.read(), names)
+    read = bridge.ask(sys.stdin.buffer.read(), names, home, os.environ)
     out = list(bridge.fields(read, home))
-    says = {own: p for own, p in read if not isinstance(p, core.Refused)}
+    project = next((p for own, p in read if not own and not isinstance(p, core.Refused)), None)
+    contracts = {p.name: p for own, p in read if own}
     asked = login.Asked(whose, role, profile, account)
-    for path, keypath, date in login.first(asked, state, home, os.getcwd(), os.environ, says.pop("", None), says):
+    for path, keypath, date in login.first(asked, state, os.getcwd(), project, contracts):
         out += ("login", "%s\t%s" % (path, keypath), date)
     sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(core.ENC, core.ERRS))
     return 0

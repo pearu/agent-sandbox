@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# contract-dump.sh ENGINE contract DIR...  -- what the engine's own reader makes of each profile
-#                                             DIR's agent-sandbox and versions
+# contract-dump.sh ENGINE contract DIR...  -- what the engine has of each profile DIR's
+#                                             agent-sandbox and versions, as it plays the answer
 # contract-dump.sh ENGINE agent CASES      -- and of a role's agent, for each case
 # contract-dump.sh ENGINE values WORD...   -- and which WORDs it takes for each kind of value
-# for tests/python/test_contract.py and test_agent.py (#504, Stage 4b; each part gone with that
-# reader). On stdout, NUL-ended: a case's name, then NAME COUNT VALUE... of each variable that is
+# for tests/python/test_contract.py and test_agent.py (#504, Stage 4b; the first gone with the
+# bridge, at Stage 5a, the others with those resolvers). On stdout, NUL-ended: a case's name, then NAME COUNT VALUE... of each variable that is
 # set and of `said` (a notice with a `!` before it), then an empty name.
 # CASES, NUL-ended: FILE ROLE SEVERAL COUNT FORM... of each, a FORM `--agent=X` or `--account=X`;
 # SEVERAL 1: ROLE is one of --roles', whose pane takes the forms that are its own.
@@ -19,7 +19,7 @@ shift 2
 
 _as_msg() { said+=("$1"); }
 _as_msg_warning() { said+=("!$1"); }
-_as_path_protected() { [[ "$1" == "$HOME"/.ssh ]]; } # connect's own rule, not the reader's
+_as_path_protected() { [[ "$1" == "$HOME"/.ssh ]]; } # connect's own rule, short
 _as_project_dir() { printf /proj; }
 profile_slug() { printf 'S%s' "${1//[^a-z0-9]/-}"; }
 
@@ -101,9 +101,7 @@ agent() { # FILE ROLE SEVERAL FORM...
 
 case "$what" in
   contract)
-    ask=()
-    for d; do ask+=(agent "$d/agent-sandbox"); done
-    _as_dotfile_ask "${ask[@]}" # every file in one start of Python
+    # each asked for as it is read: the variable it may name is its own
     for d; do contract "$d"; done
     ;;
   agent)
@@ -121,7 +119,10 @@ case "$what" in
       for w; do if "$f" "$w"; then put "$w" 1; else put "$w" 0; fi; done
       printf '\0'
     done
-    printf '%s\0' defaults
+    printf '%s\0' contract
+    read -r -a names <<<"$_as_contract_names"
+    put names "${names[@]}"
+    printf '\0%s\0' defaults
     put plan "$(_as_context_plan_default)"
     put rescue "$(_as_context_rescue_default)"
     put efforts "$(_as_effort_levels)"

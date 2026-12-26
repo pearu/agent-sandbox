@@ -47,8 +47,10 @@ _LOGIN = re.compile(rf"login{_B}={_B}({_WORD})[{BLANKS}]+--{_B}(.*)", re.S)
 @dataclasses.dataclass(frozen=True, slots=True)
 class Path:
     """A path of a CHANNEL's: KIND, `dir` or `file`; the PATH, absolute, a template; WRITTEN, as
-    the file has it; SAYS, what its line says of it, in order: `outside`, `filter`, `start`,
-    `vendor` or `links`, each with its value."""
+    the file has it; SAYS, what its line says of it, in order, each with its value: `outside`,
+    the path it follows outside; `filter`, the script's function that writes the seeding modes'
+    view of it; `start`, what it begins as; `vendor`, paths under it the agent itself rewrites,
+    which a conflict's warning does not name; `links` (#401), it may be reached through a link."""
 
     channel: str
     kind: str
@@ -64,26 +66,26 @@ class Contract:
     name: str
     directory: str
 
-    # [agent]
+    # [agent], each key as docs/profiles.md has it
     command: str | None = None
-    verbs: tuple[str, ...] = ()
-    verbs_observe: tuple[str, ...] = ()
-    daemon: tuple[str, ...] = ()
-    status: tuple[str, ...] = ()
-    serve_new: tuple[str, ...] = ()
-    serve_resume: tuple[str, ...] = ()
-    clear: str | None = None
-    resume: tuple[str, ...] = ()
-    account_paths: tuple[str, ...] = ()
-    login: tuple[str, ...] | None = None  # possibly no word: the agent's name alone starts it
-    login_renew: str | None = None
-    account_expiry: tuple[str, str] | None = None  # FILE, KEYPATH
-    install: tuple[str, ...] = ()  # `file`, or `tar` and the path inside
-    hide: tuple[str, ...] = ()
-    visible: tuple[str, ...] = ()
-    base: str = ""
-    base_env: str | None = None
-    base_from: str | None = None  # the variable that moved the base, when one did
+    verbs: tuple[str, ...] = ()  # those that join the role's launch (#123)
+    verbs_observe: tuple[str, ...] = ()  # those of them that only ask
+    daemon: tuple[str, ...] = ()  # the words that mark its background daemon
+    status: tuple[str, ...] = ()  # what --status joins to list the daemon's sessions
+    serve_new: tuple[str, ...] = ()  # one turn of --serve (#277), a session's first: `{id}` its id
+    serve_resume: tuple[str, ...] = ()  # and every later one
+    clear: str | None = None  # what --roles types for a fresh start (#329); none: it takes no resets
+    resume: tuple[str, ...] = ()  # --resume's words (#355); none: --resume refuses
+    account_paths: tuple[str, ...] = ()  # the files under the base that are an account's, its login first (#355); none: no accounts
+    login: tuple[str, ...] | None = None  # what starts a login (--login), possibly no word; None: --login refuses
+    login_renew: str | None = None  # what renews the base's login, said when it is due
+    account_expiry: tuple[str, str] | None = None  # FILE under the base or an account's directory, KEYPATH to the login's end in it
+    install: tuple[str, ...] = ()  # how asb installs the agent (#6): `file`, or `tar` and the path inside; none: it does not
+    hide: tuple[str, ...] = ()  # paths under the base blanked at every launch
+    visible: tuple[str, ...] = ()  # paths under it left native on purpose, so that --check does not name them (#82)
+    base: str = ""  # the agent's state directory, bound read-write before anything else (#175)
+    base_env: str | None = None  # the variable the agent itself reads to move it (#190)
+    base_from: str | None = None  # the same, when it did
 
     # [env], [allow]
     env_pass: tuple[str, ...] = ()
@@ -91,13 +93,13 @@ class Contract:
     env_refuse: tuple[str, ...] = ()
     allow: tuple[str, ...] = ()
 
-    # [channel:...], [preset:...]: each with its channel first
+    # [channel:...] (#190), [preset:...] (#191): each with its channel first
     paths: tuple[Path, ...] = ()
-    reach: tuple[tuple[str, str, str], ...] = ()  # HOW, NOTE
-    channel_env: tuple[tuple[str, str], ...] = ()
-    create: tuple[str, ...] = ()
-    channel_login: tuple[tuple[str, str, str], ...] = ()  # FILE, NOTE
-    presets: tuple[tuple[str, str, str], ...] = ()  # PRESET, MODE
+    reach: tuple[tuple[str, str, str], ...] = ()  # HOW what another session left there arrives, NOTE: for --check
+    channel_env: tuple[tuple[str, str], ...] = ()  # the variable a tool reads the channel's path from (#88)
+    create: tuple[str, ...] = ()  # whose missing source is made on the host when it is connected
+    channel_login: tuple[tuple[str, str, str], ...] = ()  # FILE, whose absence means it carries nothing yet; NOTE, what to do
+    presets: tuple[tuple[str, str, str], ...] = ()  # PRESET, and the MODE under it that is not the ladder's
 
     # the versions table
     versions: tuple[str, ...] = ()
@@ -140,7 +142,7 @@ def read(name: str, directory: str, text: str, versions: str, home: str, environ
     except _Bad as e:
         r.add(refused=str(e))
     except Refused as e:
-        r.add(refused=e.messages[0])
+        r.add(refused=r.says + e.messages[0].removeprefix(".agent-sandbox, "))  # policy names a project's file
     return Contract(name, directory, **r.got)
 
 
