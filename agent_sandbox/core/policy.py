@@ -26,6 +26,7 @@ from . import Refused
 from .document import Document, Line, squash
 from .syntax import extglob
 from .text import and_list, awk_fields, fnmatch
+from .values import VARIABLE, not_a_node
 
 LIST = ""  # the key of a list's entries: the line is the value
 
@@ -34,7 +35,6 @@ PRESETS = ("isolated", "inherit", "shared")
 EFFORT_LEVELS = "low medium high xhigh max"
 AUTO_COMPACT_VALUES = "on off idle-off"
 
-_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 REMOTE = re.compile(r"[A-Za-z0-9._-]+")
 _CHANNEL = re.compile(r"[a-z][a-z0-9_-]*")
 
@@ -104,11 +104,11 @@ def _env(name: str, x: Line) -> tuple[str, str]:
     """`-NAME` refuses a variable, `NAME = VALUE` sets it, any other line forwards."""
     if x.norm[0] == "-":
         v = squash(x.norm[1:])
-        if not _VARIABLE.fullmatch(v):
+        if not VARIABLE.fullmatch(v):
             raise _Bad("[env] '%s' does not name a variable; ignoring" % x.norm)
         return "refuse", v
     if "=" in x.norm:
-        if not _VARIABLE.fullmatch(x.key):
+        if not VARIABLE.fullmatch(x.key):
             raise _Bad("[env] '%s' is not a variable name; ignoring: %s" % (x.key, x.norm))
         return "set", "%s=%s" % (x.key, x.value)
     return "forward", x.norm
@@ -143,10 +143,8 @@ def _devices(v: str, where: str) -> tuple[str, tuple[str, ...]]:
     """The nodes under /dev/; any other word is said and left out, the rest stand."""
     kept, said = [], []
     for x in awk_fields(v):
-        if not x.startswith("/dev/") or x == "/dev/":
-            said.append("%s devices '%s': not a node under /dev/; ignoring it" % (where, x))
-        elif ".." in x.split("/"):
-            said.append("%s devices '%s': a '..' component; ignoring it" % (where, x))
+        if why := not_a_node(x):
+            said.append("%s devices '%s': %s; ignoring it" % (where, x, why[1]))
         else:
             kept.append(x)
     return " ".join(kept), tuple(said)

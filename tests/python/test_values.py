@@ -50,5 +50,13 @@ def test_a_port_that_is_published(review, v):
         assert re.search(r"published at (?:the host's 127\.0\.0\.1:)?([0-9.:]+)", said)[1] == values.agent_port(v)
 
 
+def test_a_device_node_and_a_variables_name():
+    """Once for every section that has one: [gpu], [env], a remote's lines, a profile's."""
+    assert [values.not_a_node(v) for v in ("/dev/dri", "/dev/a..b", "/dev/nvidia[0-9]")] == [None] * 3
+    assert {values.not_a_node(v) for v in ("/dev/", "/dev", "", "dri", "/etc", "/devx/y")} == {("is", "not a node under /dev/")}
+    assert values.not_a_node("/dev/../etc") == values.not_a_node("/dev/a/..") == ("has", "a '..' component")
+    assert [v for v in ("A", "_", "a1_B", "1a", "", "A-B", "A B", "é", "A\n") if values.VARIABLE.fullmatch(v)] == ["A", "_", "a1_B"]
+
+
 def test_no_port_is_none_of_them():
     assert values.agent_port("none") is None and values.agent_port("") is None and not values.ssh_host("")
