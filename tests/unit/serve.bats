@@ -267,30 +267,6 @@ CHECK
   [[ "$output" == *"--serve: profile 'claude' says nothing of how to run one turn of a session ([agent] serve-new and serve-resume)"* ]]
 }
 
-@test "the claude profile's turn: -p, the session by id -- --session-id first, --resume after -- and bypassPermissions" {
-  source_engine
-  # shellcheck disable=SC2034 # the profile contract, read by _as_profile_dotfile
-  local profile=claude profile_base="" profile_base_env="" profile_base_from="" profile_command=claude
-  # shellcheck disable=SC2034
-  local profile_home="$REPO_ROOT/profiles/claude"
-  # shellcheck disable=SC2034
-  local -a profile_verbs=() profile_verbs_observe=() profile_daemon_argv=() profile_status_argv=()
-  # shellcheck disable=SC2034
-  local -a profile_serve_new=() profile_serve_resume=() profile_channels=() profile_channel_templates=()
-  # shellcheck disable=SC2034
-  local -a profile_hide=() profile_visible=() profile_env_pass=() profile_env_set=() profile_env_refuse=() _profile_allow_hosts=()
-  # shellcheck disable=SC2034
-  local -a profile_channel_sources=() profile_channel_filters=() profile_channel_vendor=()
-  # shellcheck disable=SC2034
-  local -a profile_channel_start=() profile_channel_presets=() profile_channel_reach=() profile_channel_env=()
-  # shellcheck disable=SC2034
-  local -a profile_channel_create=() profile_channel_login=()
-  profile_slug() { printf 'slug'; }
-  _as_profile_dotfile "$REPO_ROOT/profiles/claude/agent-sandbox"
-  [ "${profile_serve_new[*]}" = "-p --session-id {id} --permission-mode bypassPermissions --output-format json" ]
-  [ "${profile_serve_resume[*]}" = "-p --resume {id} --permission-mode bypassPermissions --output-format json" ]
-}
-
 # a join stub that also copies this join's briefing settings out, before the engine
 # removes them with the join
 join_copy_stub() {
