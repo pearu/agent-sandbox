@@ -22,7 +22,7 @@ import sys
 
 import pytest
 
-from agent_sandbox.core import ENC, ERRS, contract
+from agent_sandbox.core import ENC, ERRS, contract, policy
 from agent_sandbox.dotfile import contract_steps as steps
 from conftest import ROOT
 from contract_generated import REST, profiles
@@ -292,6 +292,24 @@ def test_the_script_is_sourced_for_a_channels_slug_alone(tmp_path):
         assert p.stdout == head + tail + ".\n" + head + "channel\t%s\tc\tfile:/a/%sb\n" % (n, "S/" if sourced == "x." else "") + tail + sourced + "\n", p.stderr
 
 
+@pytest.mark.parametrize("name", sorted(os.listdir(os.path.join(ROOT, "profiles"))))
+def test_an_installed_profiles_facts(tmp_path, name):
+    """Of each profile here: a line for each key that its file has, its own hosts, its base under the home, and no word said of the file."""
+    text, table, _ = every_file()["shipped-" + name]
+    bash = bash_reads(tmp_path, {name: (text, table, None)}, what="facts")
+    lines = [x.split("\t") for x in "".join(bash[str(tmp_path / name)]["facts"]).splitlines()]
+    kinds, p = {x[0] for x in lines}, policy.read_own(text)
+    assert {x[1] for x in lines} == {name}
+    has = {e.key for e in p.unsuffixed().of_profile("agent")}
+    for key, kind in [(k, k) for k in ("resume", "clear", "login", "account-paths", "account-expiry", "login-renew", "install", "base", "command", "by-name-only")] + [
+            ("project-keys", "key"), ("project-env-set", "env-set")]:
+        assert (kind in kinds) == (key in has or key == "command"), key
+    assert [x[2] for x in lines if x[0] == "allow"] == [e.value for e in p.unsuffixed().many("allow")]
+    assert all(x[2].startswith(HOME + "/") for x in lines if x[0] == "base")
+    c = contract.read(name, "/p/" + name, text, table or "", HOME, {})
+    assert not (c.notices or c.said or c.said_after or c.versions_said or c.refused)
+
+
 # ---- what the bash reader did otherwise (T103, each ruled), now one in the engine too ------------
 
 OTHERWISE = {
@@ -343,6 +361,20 @@ def test_the_shipped_claude_contract():
     assert contract.Path("memory", "dir", "/moved/projects/{slug}/memory", "{base}/projects/{slug}/memory", ()) in c.paths
     assert ("config", "inherit", "seed-only") in c.presets
     assert c.pin in c.versions and not (c.notices or c.said or c.said_after or c.versions_said or c.refused)
+
+
+def test_what_an_accounts_keys_say():
+    # claude's (#355): the login and its lock are an account's, and ide/ is native on purpose
+    c = contract.read("claude", "/p/claude", *every_file()["shipped-claude"][:2], HOME, {})
+    assert c.account_paths == (".credentials.json", ".oauth_refresh.lock", ".oauth_refresh.lock.owner") and "ide" in c.visible
+    assert (c.account_expiry, c.login_renew) == ((".credentials.json", "claudeAiOauth.refreshTokenExpiresAt"), "/login")
+    c = read("[agent]\naccount-expiry = only-a-file\nlogin-renew = sign in   again\n")
+    assert (c.account_expiry, c.login_renew) == (None, "sign in   again")
+    assert c.said == ("profile 'mine': /p/mine/agent-sandbox: [agent] account-expiry takes FILE KEYPATH, two words; ignoring",)
+    c = read("[agent]\nlogin-renew = run\t/login\n")
+    assert (c.login_renew, c.said) == (None, ("profile 'mine': /p/mine/agent-sandbox: [agent] login-renew is one line of text, without a tab; ignoring",))
+    c = read("[agent]\nclear = /clear\n")
+    assert (c.resume, c.account_paths, c.account_expiry, c.login_renew, c.login, c.install) == ((), (), None, None, None, ())
 
 
 def declared(c):
