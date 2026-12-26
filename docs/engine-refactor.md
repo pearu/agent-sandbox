@@ -252,6 +252,11 @@ role's name where it resolved it before, after the approval, and one that was no
 costs a start (`_as_role_agent`). `tests/python/test_agent.py` holds the rule to bash's answers
 too. And it has the dates of the logins that will be asked for (`profile/login.py`).
 
+**A remote host** (`core/remote.py`, Stage 4c): what a `[remote:NAME]` section says, its values,
+whether it can be used, and what the review says of each line. `--setup-remote`, `--check` and
+the review ask it of a file's one remote (`_as_remote_eval`, a player until Stage 3b). What a
+value may be, where more than one feature asks, is `core/values.py`'s.
+
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the
 document's own layout, so every other byte stays; the write; and what is said of them. Its

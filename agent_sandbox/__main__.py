@@ -98,6 +98,10 @@ def main(argv: list[str]) -> int:
             return apply(argv[1:], os.environ)
         except KeyboardInterrupt:
             _interrupted()
+    # `remote FILE NAME`: one [remote:NAME] section of FILE, for the engine (_as_remote_eval)
+    if argv[:1] == ["remote"]:
+        remote: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".remote").main
+        return remote(argv[1:])
     # `login-expiry FILE KEYPATH...`: when logins expire, one that the first answer lacks
     # (_as_login_expiry)
     if argv[:1] == ["login-expiry"]:

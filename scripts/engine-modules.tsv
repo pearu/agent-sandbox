@@ -358,9 +358,7 @@ _as_serve/_sv_output	serve	14
 _as_summarize_prompt	serve	31	
 (after _as_summarize_prompt)	remote	20	the remote section's banner, then the [remote:ALIAS] banner
 _as_remote_names	remote	20	
-_as_remote_say	remote	6	
-_as_remote_say_warning	remote	7	
-_as_remote_eval	remote	165	
+_as_remote_eval	remote	33	
 _as_remote_notes	remote	29	the review's lines for [remote:*], called by _as_trust_notes; state: _df_remote, _rm_*
 _as_check_remotes	remote	26	--check's lines for [remote:*]; callers agent_sandbox's --check paths; state: _rm_*
 (after _as_check_remotes)	remote	10	the --setup-remote banner
@@ -410,7 +408,7 @@ _as_not_installed	install	10
 _as_installed_bin	install	39	state: profile_bin/profile_bin_dir set from <state>/PROFILE/install/current
 (after _as_installed_bin)	net	5	the net section's banner
 _as_ssh_pick_key	net	15	
-_as_ssh_spec_ok	net	9	the [ssh] line's shape; used by trust notes, remote (_as_remote_eval, _as_setup_remote) and the launch
+_as_ssh_spec_ok	net	9	the [ssh] line's shape; used by trust notes, remote (_as_setup_remote) and the launch
 _as_ssh_sources	net	19	state: _ssh_hosts, _ssh_df, _ssh_flag_hosts; printed by the briefing and --check (trust)
 _as_ssh_setup	net	125	
 _as_ssh_sysconfig_copies	net	26	

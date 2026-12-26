@@ -828,16 +828,16 @@ kinds_fixture() {
   # source, so a new note worded so and left unmarked is caught here. The two lines
   # left: a launch's own (a profile's hide), and --serve's watch-only note, which says
   # what --serve refuses but is itself information.
-  run grep -nE '_as_(msg|remote_say) "(\.agent-sandbox|connect)[^"]*(refuses|unusable|cannot be approved|ignoring|Ignoring)' "$ENGINE"
+  run grep -nE '_as_msg "(\.agent-sandbox|connect)[^"]*(refuses|unusable|cannot be approved|ignoring|Ignoring)' "$ENGINE"
   local left
   # shellcheck disable=SC2016 # the engine's source text, not expanded
   left="$(grep -vF -e 'hide: ignoring \"$name\"' -e 'watch only -- the watcher on $w is enforced' <<<"$output" || true)"
   [ -z "$left" ]
   [ "${#lines[@]}" -eq 2 ]
-  # a remote's lines (said with the section's name in front) and a port's reasons
-  # (said with the line's label in front): every one so worded is marked
+  # a port's reasons (said with the line's label in front): every one so worded is marked
+  # (a remote's lines are the package's, their kinds tests/python/test_remote.py's)
   # shellcheck disable=SC2016 # the engine's source text, not expanded
-  run grep -nE '_as_remote_say "[^"]*(refuses|unusable|ignoring)|_as_msg "\$label: [^"]*(bad port|refused)' "$ENGINE"
+  run grep -nE '_as_msg "\$label: [^"]*(bad port|refused)' "$ENGINE"
   [ -z "$output" ]
 }
 
