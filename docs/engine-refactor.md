@@ -231,6 +231,18 @@ file); a role's lines of the sections bash applies last are played by `_as_dotfi
 which matches the globs. A step's variable is checked to be a `_df_` name. With no answer a
 launch, a review and an approval refuse: there is never an empty policy.
 
+**What a profile's own file says, and a role's agent** (`core/contract.py`, `core/agent.py`,
+Stage 4b): `core` holds what the files say, a feature what a verb does, so these are `core`'s
+beside the policy: the review, `--install`, `--roles` and the launch need them, and a feature
+imports no other. The contract is one frozen value in place of bash's 38 variables, a function
+of the texts, the profile's directory, the home and the environment. It looks at no path: the
+base is held against the protected paths where it is taken, and `{slug}`, which the profile's
+script knows, stays a template until a launch fills it in. A role's agent is one value too: the
+command, the account and the levels, each with where it was said, by one order for every
+reader. Nothing calls them yet: the engine still reads the file itself, and
+`tests/python/test_contract.py` and `test_agent.py` hold these to it, value by value.
+`dotfile/contract_steps.py` has the names bash knows the values by, until Stage 5a.
+
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the
 document's own layout, so every other byte stays; the write; and what is said of them. Its

@@ -1,0 +1,316 @@
+"""A profile's own file (agent_sandbox/core/contract.py, #504, Stage 4b), proven against the
+engine's own reader: tests/helpers/contract-dump.sh sources the engine and dumps every variable
+of the contract that _as_profile_dotfile and _as_profile_versions leave, and every message; the
+same is made here from the contract by the steps' names (dotfile/contract_steps.py), played as
+the engine will play them, and the two are one: for the shipped profiles, files by hand and
+generated ones, in three locales. The engine's reader starts with what a script could have set.
+
+The named differences, each with its test below: a refusal names the profile; a file with an
+extended role glob says why it is refused, and so does a preset's line of no channel; a word is
+as written, and a variable is the environment's; a refusal shows a slug as written; and an `&`
+in the base is one. The bash reader is deleted once the engine plays these steps."""
+
+import functools
+import os
+import re
+import subprocess
+import sys
+
+import pytest
+
+from agent_sandbox.core import ENC, ERRS, contract
+from agent_sandbox.dotfile import contract_steps as steps
+from conftest import ROOT
+from contract_generated import REST, profiles
+
+ENGINE = os.path.join(ROOT, "agent-sandbox")
+DUMP = os.path.join(ROOT, "tests", "helpers", "contract-dump.sh")
+HOME = "/home/u"
+LOCALES = ("C", "C.UTF-8", "en_US.UTF-8")
+
+# What the steps may name: the profile's contract, listed one by one. Never the agent's binary
+# (profile_bin, profile_bin_dir), what a script alone sets, or a hook.
+LISTS = """profile_verbs profile_verbs_observe profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
+profile_resume profile_account_paths profile_login profile_account_expiry profile_install profile_hide profile_visible
+profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts profile_channels profile_channel_sources
+profile_channel_filters profile_channel_vendor profile_channel_start profile_channel_links profile_channel_presets
+profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create profile_channel_login profile_versions""".split()
+SCALARS = "profile_command profile_clear profile_login_set profile_login_renew profile_base_env profile_base_from profile_version_pin".split()
+
+# What a profile's script could have set, as contract-dump.sh sets it.
+SCRIPT = {"profile_verbs": ["script"], "profile_login": ["script"], "profile_account_expiry": ["script", "x"], "profile_install": ["script"],
+          "profile_command": ["script"], "profile_clear": ["script"], "profile_login_renew": ["script"], "profile_env_set": ["SCRIPT=1"], "profile_channels": ["script"]}
+
+# Files by hand: what the others reach by chance or not at all. (text, table, T103_BASE)
+HAND = {
+    "nothing": ("", "", None),
+    "a header alone": ("[agent]\n[env]\n[allow]\n[channel:one]\n[preset:shared]\n", None, None),
+    "each word of the agent's, twice": ("[agent]\n" + "".join("%s = a  b\n%s = c\n" % (k, k) for k in (
+        "verbs", "verbs-observe", "daemon", "status", "serve-new", "serve-resume", "resume", "account-paths", "hide", "visible", "login", "command", "clear",
+        "account-expiry", "login-renew", "install")), None, None),
+    "a login of no word": ("[agent]\nlogin =\n", None, None),
+    "an install, then a wrong one": ("[agent]\ninstall = tar a/b\ninstall = nope\naccount-expiry = f k\naccount-expiry = f\n", None, None),
+    "every mode": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n[preset:shared]\n" + "".join("one = %s\n" % m for m in contract.MODES), None, None),
+    "every word of a path": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a = outside:~/.o filter:f vendor:v/ start:{profile}/s links:yes vendor:w/\n", None, None),
+    "a path in two channels, a channel in two sections": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n[channel:two]\n{base}/a/\n[channel:one]\n{base}/b\n", None, None),
+    "the base's own words": ("[agent]\nbase-env = T103_BASE\nbase = ~/.x\n[env]\nX = {base}\n", None, "~/moved"),
+    "a moved base that is relative": ("[agent]\nbase-env = T103_BASE\nbase = ~/.x\n", None, "rel"),
+    "the base refused after faults": ("[agent]\nfrob = 1\nbase = ~/.ssh\nverbs = a\n[env]\nX = 1\n[allow]\nbad_\n", None, None),
+    "the home's parent": ("[agent]\nbase = /home\n", None, None),
+    "{base} with none": ("[agent]\nverbs = a\n[channel:one]\n/x = start:/s outside:{base}/y links:yes\n", None, None),
+    "a preset, a preset's line with no mode": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n[preset:shared]\none = own\none\n[allow]\na.b\n", None, None),
+    "a preset, with a wrong one": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n[preset:shared]\none = own\none = rw\n[allow]\na.b\n", None, None),
+    "a preset, with an empty one": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n[preset:shared]\none = own\none =\n[allow]\na.b\n", None, None),
+    "a preset, of no channel": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n[preset:shared]\none = own\ntwo = own\n[allow]\na.b\n", None, None),
+    "a preset, of a channel spelt with a blank": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n[preset:shared]\none = own\no ne = own\n[allow]\na.b\n", None, None),
+    "a channel, a word it does not know": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n{base}/a = filter:f frob vendor:v\n{base}/b\n[env]\nX = 1\n-Y\n", None, None),
+    "a channel, a relative path": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\nrel/x\n{base}/b\n[env]\nX = 1\n-Y\n", None, None),
+    "a channel, an unknown placeholder": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n{base}/{nope}\n{base}/b\n[env]\nX = 1\n-Y\n", None, None),
+    "a channel, a slug of no absolute path": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\n{base}/{slug:rel}/{nope}\n{base}/b\n[env]\nX = 1\n-Y\n", None, None),
+    "a channel, a wrong reach": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a\nreach = often\n{base}/b\n[env]\nX = 1\n-Y\n", None, None),
+    "a word of a path with no value": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a = outside:\n", None, None),
+    "a start with no value": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a = start:\n", None, None),
+    "the home's own slug": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/{slug:~}/a\n", None, None),
+    "a filter with a slug, which is none": ("[agent]\nbase = ~/.x\n[channel:one]\n{base}/a = filter:{slug}\n{base}/{slug} = filter:{slug} filter:f\n", None, None),
+    "a shared directory for a role, which is none": ("[agent]\nverbs = a\n[share-memory:x]\n~/p\n", None, None),
+    "two pins": ("", "1 pinned\n2 pinned\n", None),
+    "none pinned": ("", "1\n2", None),
+    "a table of faults": ("", "# c\n\n1.2 # x\n1.2\n1.2 pinned\nx\n3 pinned y\n\t4  pinned\t\n", None),
+    "a glob that a role of no name matches": ("[allow:**]\nx.example\n[env:]\nX = 1\n[agent]\nverbs = a\n", None, None),
+    "bytes that are no text": ("[agent]\nclear = \udcff\nverbs = a\udcffb c\n[env]\nX = \udcff/{base}\n", None, None),
+}
+
+
+class Refusal(Exception):
+    pass
+
+
+def slug_filled(x, whole):
+    """The engine's _as_slug_expand, over contract-dump.sh's profile_slug."""
+    def one(m):
+        p = "/proj" if m[1] is None else m[1][1:]
+        return "S" + re.sub("[^a-z0-9]", "-", os.path.normpath(HOME + p[1:] if p[:1] == "~" else p))
+    return re.sub(r"\{slug(:[^}]+)?\}", one, x)
+
+
+def played(c, when="-", have=None):
+    """The variables the steps of the contract C leave, as the engine will play them."""
+    out = {k: list(v) for k, v in (SCRIPT if have is None else have).items()}
+    said, status = [], ["0"]
+    for s in (*steps.of_contract(c), *steps.of_versions(c)):
+        if s.when != when:
+            continue
+        if s.what in ("!", ","):
+            said.append(("!" if s.what == "!" else "") + s.value)
+        elif s.what == "refused":
+            said.append(s.value)
+            status = ["1"]
+            break
+        elif s.what == "base":  # connect's rule, bash's: contract-dump.sh's twin of it
+            if s.value in ("/", HOME, HOME + "/.ssh") or HOME.startswith(s.value + "/"):
+                moved = out.get("profile_base_from")
+                said.append("profile '%s': %s/agent-sandbox: refusing [agent] base '%s'%s (/, $HOME, a parent of it, or a protected path)" % (
+                    c.name, c.directory, s.value, " (from %s)" % moved[0] if moved else ""))
+                status = ["1"]
+                break
+            out["profile_base"] = [s.value]
+        else:
+            act, name, v = s.what[0], s.what[1:], s.value
+            assert name in (SCALARS if act == "=" else LISTS), s
+            head, sep, tail = v.partition({"&": "\t", "$": "="}.get(act, "\0"))
+            v = {"&": slug_filled(head, v) + sep + tail, "$": head + sep + slug_filled(tail, v), "~": slug_filled(v, v)}.get(act, v)
+            out[name] = [] if act == "0" else [v] if act == "=" else out.get(name, []) + [v]
+    return out, said, status
+
+
+def python_reads(directory, text, table, moved):
+    environ = {} if moved is None else {"T103_BASE": moved}
+    c = contract.read(os.path.basename(directory), directory, text, table or "", HOME, environ)
+    out, said, status = played(c)
+    out, more, _ = played(c, "v", out)
+    out.update(status=status, said=said + more)
+    return {k: v for k, v in out.items() if v and (v != [""] or k not in SCALARS)}
+
+
+@functools.cache
+def every_file():
+    """{name: (text, table, moved)}."""
+    out = {}
+    for name in sorted(os.listdir(os.path.join(ROOT, "profiles"))):
+        d = os.path.join(ROOT, "profiles", name)
+        table = os.path.join(d, "versions")
+        out["shipped-" + name] = (_read(os.path.join(d, "agent-sandbox")), _read(table) if os.path.exists(table) else None, None)
+    return {**out, **{"hand-%02d" % i: v for i, v in enumerate(HAND.values())},
+            **{"rest-%02d" % i: ("[agent]\nverbs = a\n[channel:one]\n/a\n%s\n" % x, None, None) for i, x in enumerate(REST)}, **profiles(240)}
+
+
+def _read(path):
+    with open(path, encoding=ENC, errors=ERRS) as fh:
+        return fh.read()
+
+
+def bash_says(tmp_path, what, shares, loc):
+    """{case: {variable: values}} as contract-dump.sh WHAT has it, a process for each of SHARES' arguments."""
+    env = {"PATH": os.environ["PATH"], "HOME": HOME, "LC_ALL": loc, "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I -S"}
+    ps, out = [], {}
+    for i, args in enumerate(shares):  # each into a file: one that waits for its reader would hold the rest up
+        with open(tmp_path / ("dump.%d" % i), "wb") as fh:
+            ps.append(subprocess.Popen(["bash", DUMP, ENGINE, what, *args], stdout=fh, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, env=env))
+    for i, p in enumerate(ps):
+        err = p.communicate()[1]
+        assert p.returncode == 0 and not err, err.decode(ENC, ERRS)
+        f = iter((tmp_path / ("dump.%d" % i)).read_bytes().decode(ENC, ERRS).split("\0")[:-1])
+        for case in f:
+            got = out[case] = {}
+            while var := next(f):
+                got[var] = [next(f) for _ in range(int(next(f)))]
+    return out
+
+
+def bash_reads(tmp_path, files, loc="C"):
+    dirs = []
+    for name, (text, table, moved) in files.items():
+        d = tmp_path / name
+        d.mkdir()
+        for f, x in (("agent-sandbox", text), ("versions", table), ("moved", moved)):
+            if x is not None:
+                (d / f).write_bytes(x.encode(ENC, ERRS))
+        dirs.append(str(d))
+    n = min(len(dirs), os.cpu_count() or 1)
+    return bash_says(tmp_path, "contract", [dirs[i::n] for i in range(n)], loc)
+
+
+def named(x):
+    """X, a message of bash's, with the profile's name where bash says `agent` (D1 of T103)."""
+    return re.sub(r"(needs a profile with an \[agent\] base; profile )'agent'", r"\1'NAME'", x)
+
+
+@pytest.mark.parametrize("loc", LOCALES)
+def test_the_contract_is_what_the_engines_reader_leaves(tmp_path, loc):
+    files = every_file()
+    bash = bash_reads(tmp_path, files, loc)
+    assert len(bash) == len(files)
+    for name, (text, table, moved) in files.items():
+        d = str(tmp_path / name)
+        old, new = bash[d], python_reads(d, text, table, moved)
+        old["said"] = [named(x).replace("'NAME'", "'%s'" % name) for x in old.get("said", [])]
+        if not old["said"]:
+            del old["said"]
+        assert new == old, "%s\n%s" % (name, text)
+
+
+# ---- the named differences ----------------------------------------------------------------------
+
+def test_a_refusal_names_the_profile(tmp_path):
+    f = {"mine": ("[channel:one]\n{base}/x\n", None, None)}
+    said = "'{base}/x': {base} needs a profile with an [agent] base; profile '%s' has none"
+    d = str(tmp_path / "mine")
+    assert bash_reads(tmp_path, f)[d]["said"] == [said % "agent"]  # its caller's word for the section
+    assert python_reads(d, *f["mine"])["said"] == [said % "mine"]
+
+
+def test_a_role_glob_that_is_refused_is_said(tmp_path):
+    f = {"mine": ("[agent]\nverbs = a\n[allow:@(a|b)]\nx.example\n", None, None)}
+    d = str(tmp_path / "mine")
+    old, new = bash_reads(tmp_path, f)[d], python_reads(d, *f["mine"])
+    assert (old["status"], old.get("said"), old["profile_verbs"]) == (["1"], None, ["script"])
+    assert (new["status"], new["profile_verbs"]) == (["1"], ["script"])
+    assert new["said"][0].startswith(".agent-sandbox, line 3, section [allow:@(a|b)]: the role glob '@(a|b)' uses an extended pattern")
+
+
+def test_a_preset_of_no_channel_in_a_file_of_none(tmp_path):
+    # bash looks for the empty name in an empty list, finds it, and trips over it
+    c = contract.read("mine", "/p/mine", "[preset:shared]\n= own\n", "", HOME, {})
+    assert c.refused == "profile 'mine': /p/mine/agent-sandbox: [preset:shared] '' is not one of its channels"
+
+
+def test_a_word_of_a_channels_line_is_as_written(tmp_path, monkeypatch):
+    # bash expands it against the directory asb runs in
+    (tmp_path / "here").mkdir()
+    (tmp_path / "here/vendor:x").touch()
+    monkeypatch.chdir(tmp_path / "here")
+    f = {"mine": ("[channel:one]\n/x = vendor:*\n", None, None)}
+    d = str(tmp_path / "mine")
+    assert bash_reads(tmp_path, f)[d]["profile_channel_vendor"] == ["one\tvendor:x".replace("vendor:", "")]
+    assert python_reads(d, *f["mine"])["profile_channel_vendor"] == ["one\t*"]
+
+
+def test_the_variable_that_moves_the_base_is_the_environments(tmp_path):
+    # bash reads any variable of its own by that name too: here one of the reader's
+    f = {"mine": ("[agent]\nbase-env = file\nbase = ~/.x\n", None, None)}
+    d = str(tmp_path / "mine")
+    assert bash_reads(tmp_path, f)[d]["profile_base"] == [d + "/agent-sandbox"]
+    assert python_reads(d, *f["mine"])["profile_base"] == [HOME + "/.x"]
+
+
+def test_a_refusal_shows_a_slug_as_written(tmp_path):
+    # which project it is, the contract does not know; bash has filled it in by then
+    f = {"mine": ("[channel:one]\nrel/{slug}\n", None, None)}
+    said = "profile 'mine': %s/agent-sandbox: [channel:one] 'rel/%s' is not absolute (write it under {base}, ~ or /)"
+    d = str(tmp_path / "mine")
+    assert bash_reads(tmp_path, f)[d]["said"] == [said % (d, "S-proj")]
+    assert python_reads(d, *f["mine"])["said"] == [said % (d, "{slug}")]
+
+
+def test_an_ampersand_in_the_base_is_a_character():
+    # bash 5.2 and later put the text they replace, `{base}`, in its place, and refuse the file for it
+    c = read("[agent]\nbase = ~/.x\nbase-env = T103_BASE\n[channel:one]\n{base}/a\n", environ={"T103_BASE": "/a&b"})
+    assert not c.refused and [p.path for p in c.paths] == ["/a&b/a"]
+
+
+# ---- the value ----------------------------------------------------------------------------------
+
+def read(text, table="", environ=None):
+    return contract.read("mine", "/p/mine", text, table, HOME, environ or {})
+
+
+def test_the_shipped_claude_contract():
+    c = contract.read("claude", "/p/claude", *every_file()["shipped-claude"][:2], HOME, {"CLAUDE_CONFIG_DIR": "/moved/"})
+    assert (c.base, c.base_env, c.base_from) == ("/moved", "CLAUDE_CONFIG_DIR", "CLAUDE_CONFIG_DIR")
+    assert (c.login, c.resume, c.clear, c.install) == (("auth", "login"), ("--continue",), "/clear", ("file",))
+    assert c.channels[:3] == ("instructions", "settings", "skills") and c.channels_read
+    assert contract.Path("memory", "dir", "/moved/projects/{slug}/memory", "{base}/projects/{slug}/memory", ()) in c.paths
+    assert ("config", "inherit", "seed-only") in c.presets
+    assert c.pin in c.versions and not (c.notices or c.said or c.said_after or c.versions_said or c.refused)
+
+
+def test_a_file_that_says_nothing_says_none():
+    assert read("") == contract.Contract("mine", "/p/mine", channels_read=True)
+
+
+def test_a_misspelt_field_is_an_error():
+    r = contract._Reader("mine", "/p/mine", HOME, {})
+    r.add(verb=("a",))
+    with pytest.raises(TypeError):
+        contract.Contract("mine", "/p/mine", **r.got)
+    with pytest.raises(AttributeError):
+        _ = read("").verb
+
+
+def test_a_slugs_path_is_no_part_of_the_path_around_it():
+    c = read("[channel:one]\n/a/./{slug:/w/../x}//b\n/a/{slug:/w/x}/..//{slug}/b/\n")
+    # as `realpath -m -s` has it once they are filled in: a `..` takes away the name before it
+    assert [p.path for p in c.paths] == ["/a/{slug:/w/../x}/b", "/a/{slug}/b"]
+
+
+# ---- the steps ----------------------------------------------------------------------------------
+
+def test_the_steps_name_nothing_but_the_contracts_variables():
+    seen = set()
+    for name, (text, table, moved) in every_file().items():
+        c = contract.read(name, "/p/" + name, text, table or "", HOME, {"T103_BASE": moved or ""})
+        seen |= {s.what for s in (*steps.of_contract(c), *steps.of_versions(c))}
+    names = {x[1:] for x in seen - {"!", ",", "base", "refused"}}
+    assert names == set(LISTS) | set(SCALARS)  # each is reached, and no other
+
+
+# ---- what bash keeps too ------------------------------------------------------------------------
+
+def test_the_hosts_pattern_and_the_modes_are_the_engines(tmp_path):
+    words = ["a", "a.b", ".a.b", "a-b.c", "-a", "a-", "a..b", ".", "a_b", "A9.x", "a.b.", "*", "a b"]
+    got = bash_says(tmp_path, "values", [words], "C")["host"]
+    assert {w: [str(int(contract.HOST.fullmatch(w) is not None))] for w in words} == got
+    # connect's, which holds a declaration's mode against its own list
+    with open(ENGINE, encoding=ENC, errors=ERRS) as fh:
+        lists = re.findall(r"^ +(own \| seed-only[a-z| -]+)\) ;;$", fh.read(), re.M)
+    assert lists and {tuple(x.split(" | ")) for x in lists} == {contract.MODES}
