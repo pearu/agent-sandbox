@@ -60,17 +60,17 @@ _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, 
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
 _as_query	core	81	the engine's answers to the package's queries (D1 of Stage 3a): conda, prefix (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
-_as_dotfile_agent	dotfile	16	a quiet parse returning _df_role and _df_agent; callers launch, roles, --check feed _as_agent_resolve; state: _df_*
+_as_dotfile_place	dotfile	22	transitional (5a): where the answer for a project's file is, for _as_role_agent; callers the launch, --roles, the restart marker
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
 _as_dotfile_kv	dotfile	10	
-(after _as_dotfile_kv)	dotfile	14	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
+(after _as_dotfile_kv)	dotfile	15	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
 _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process; writes its caller's _dt
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
-_as_dotfile_ask	dotfile	46	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
+_as_dotfile_ask	dotfile	63	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
-_as_dotfile_logins	dotfile	27	transitional (5a): whose logins' dates the first question asks for, from the line's words (_role_flag, _agent_flag, _account_flag)
+_as_dotfile_asked	dotfile	35	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
 _as_dotfile_first	dotfile	13	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
-_as_dotfile_play	dotfile	38	transitional (5a): plays the steps into the callers' _df_* variables
+_as_dotfile_play	dotfile	41	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
 _as_dotfile_apply_role	dotfile	6	transitional (5a): state: _as_df_cur, the file parsed last
 (after _as_dotfile_apply_role)	dotfile	2	the end of the bridge
@@ -97,11 +97,7 @@ _as_default_profile	profile	7
 _as_default_pick	profile	21	
 _as_default_refusal	profile	40	
 _as_set_default_agent	profile	48	the --set-default-agent verb; state: the default-agent file
-_as_context_plan_ok	profile	3	
-_as_context_rescue_ok	profile	3	
-_as_context_plan_default	profile	3	
-_as_context_rescue_default	profile	2	
-_as_context_levels_resolve	profile	17	[agent] context-plan/rescue, as effort
+_as_context_levels_resolve	profile	11	[agent] context-plan/rescue, as effort
 _as_context_where	profile	8	
 (after _as_context_where)	profile	16	transitional (5a): the section's comment and _as_contract_names, the contract's variables a step may name
 _as_profile_dotfile	profile	9	transitional (5a): plays core/contract.py's answer
@@ -115,29 +111,27 @@ _as_profile_facts/_as_msg	profile	2
 _as_profile_trust_notes	profile	20	runs the profile_trust_notes hook in a subshell, as _as_profile_facts does; sole caller _as_trust_notes
 _as_profile_trust_notes/_as_msg	profile	2	
 _as_agent_sect	profile	5	formats an [agent] line's section; callers _as_agent_notes, _as_check_plan, _as_check_noeffect
-_as_agent_flag_split	profile	18	the --agent value grammar; callers agent_sandbox's flag parse, _as_login, _as_roles_open
-_as_account_flag_split	profile	21	the --account value grammar; callers agent_sandbox's flag parse, _as_login, _as_roles_open
-_as_role_form_pick	profile	49	
-_as_dotfile_pick	profile	28	picks a key from _df_agent lines for a role; callers agent/account/effort/auto-compact/context resolvers and roles' account checks
-_as_agent_resolve	profile	24	
-_as_account_resolve	profile	25	
-_as_effort_levels	profile	6	
-_as_effort_ok	profile	5	
-_as_effort_resolve	profile	13	
+(after _as_agent_sect)	profile	9	transitional (5a): the comment on a role's agent and _as_ra_names, what a step may name
+_as_role_agent	profile	13	transitional (5a): plays core/agent.py's answer for a role into the caller's _ra
+_as_role_play	profile	23	transitional (5a)
+_as_level_none	profile	14	transitional (5a): is a level of the file one its key does not take, by the answer; callers the launch, --check and the review
+(after _as_level_none)	profile	2	the end of that transitional part
+_as_form_split	profile	8	one of the line's --agent and --account forms, from the answer; callers _as_login, _as_roles_open
+_as_agent_resolve	profile	18	
+_as_account_resolve	profile	17	
+_as_effort_resolve	profile	11	
 _as_effort_apply	profile	24	
-_as_auto_compact_values	profile	8	
-_as_auto_compact_ok	profile	5	
-_as_auto_compact_resolve	profile	19	
+_as_auto_compact_resolve	profile	13	
 _as_auto_compact_where	profile	9	
 _as_auto_compact_apply	profile	27	
 _as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_auto_compact_apply; 7 call sites in agent_sandbox
 _as_account_where	profile	11	
 _as_account_dir	profile	36	
-_as_login_expiry	profile	32	an account's login state (profile_account_expiry), read by --list, --status, the briefing and roles' account checks, never by --login (could be install)
-_as_login_due	profile	22	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
+_as_login_expiry	profile	23	an account's login state (profile_account_expiry), read by --list, --status, the briefing and roles' account checks, never by --login (could be install)
+_as_login_due	profile	8	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
 _as_login_renew	profile	12	as _as_login_expiry; prints the --login line or the profile's login-renew text
 _as_account_check	profile	16	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
-_as_agent_notes	profile	123	the review's lines for [agent] (could be trust); kept with the feature, as _as_remote_notes is with remote; state: _df_agent
+_as_agent_notes	profile	119	the review's lines for [agent] (could be trust); kept with the feature, as _as_remote_notes is with remote; state: _df_agent
 _as_accounts_said	profile	10	
 _as_resolve_bin	profile	74	the one place a word becomes the agent's binary (PATH lookup, engine shadow); the installed case delegates to install. state: profile_bin, profile_bin_dir, profile
 (after _as_resolve_bin)	trust	5	the trust section's banner
@@ -325,16 +319,16 @@ _as_agent_record	roles	15	--status line; state: <sb>/agent written by _as_keeper
 _as_version_record	roles	19	--status line; uses install's _as_version_said
 _as_account_record	roles	44	--status line; uses _as_login_expiry/_due/_renew and profile_account_expiry (state: <sb>/account, keeper policy)
 _as_role_list	roles	321	
-_as_roles_open	roles	382	reads the trust review, links ask, agent/account resolution, tmux; state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag, _do_resume
+_as_roles_open	roles	355	reads the trust review, links ask, agent/account resolution, tmux; state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag, _do_resume
 _as_roles_served	roles	11	
 _as_roles_line	roles	11	
 _as_roles_resets	roles	93	the __roles-resets watcher; uses serve's _as_serve_reset
 _as_roles_pane	roles	13	
 _as_roles_restart_wait	roles	8	
 _as_roles_restart_kind	roles	73	
-_as_roles_account_ok	roles	91	checks profile facts, account dirs and login expiry (profile, install) for a restart marker's account move; state: the marker, _ra_why/_ra_note
+_as_roles_account_ok	roles	97	checks profile facts, account dirs and login expiry (profile, install) for a restart marker's account move; state: the marker, _ra_why/_ra_note
 _as_roles_restart	roles	92	
-_as_roles_account_now	roles	18	
+_as_roles_account_now	roles	19	
 _as_roles_approved	roles	13	trust's question (approved as it is now) restated; same test as the head of _as_roles_open, could be one trust helper
 _as_roles_restart_answer	roles	17	writes through serve's _as_serve_put
 (after _as_roles_restart_answer)	serve	4	the serve section's banner
@@ -394,7 +388,7 @@ _as_path_tools	install	20	places the tools slot on launch's _inner_path; could b
 (after _as_path_tools)	install	10	the --login section banner
 _as_login_scratch	install	5	also read by _as_role_list (to name the login's project)
 _as_login_clean	install	29	
-_as_login	install	152	
+_as_login	install	147	
 (after _as_login)	install	23	the --install banner and _as_install_max
 _as_install_platform	install	15	
 _as_install_unpack	install	54	
@@ -532,7 +526,7 @@ agent_sandbox:# ---- --roles (#317): what it cannot be combined with	roles	68	Ex
 agent_sandbox:# ---- --serve (#277): what it cannot be combined with	serve	25	Exclusions plus _serve_flags/_serve_given, read by _as_serve by dynamic scope.
 agent_sandbox:# ---- --resume (#355): a launch's, so not with	cli	21	a pure mode exclusion (cli's 'which modes exclude which'); the resume words themselves are profile's, later.
 agent_sandbox:# ---- the command (#151): asb [ENGINE FLAGS] CMD	cli	22	Sets _cmd_word, _cmd_typed, _profile_given.
-agent_sandbox:# ---- the role's agent (#355): --agent, [agent:<glob>] command	profile	119	Resolves the role's agent (_as_agent_resolve) from the approved file; also --agent/--account exclusions and the first trust prompt (_trust_asked, read by trust's review phase). state: _agent_cmd, _ag_role, _ag_lines, _ag_read.
+agent_sandbox:# ---- the role's agent (#355): --agent, [agent:<glob>] command	profile	119	Resolves the role's agent (_as_agent_resolve) from the approved file; also --agent/--account exclusions and the first trust prompt (_trust_asked, read by trust's review phase). state: _agent_cmd, _ag_role, _ag_place, _ag_read.
 agent_sandbox:# Resolve the verbosity before anything routine is printed	cli	18	Verbosity (_as_quiet, core's message state) and --exec's command check.
 agent_sandbox:_ssh_unrestricted)) && _ssh_want=1	net	23	Validation of --ssh*, --allow, --host-port, --agent-port; sets _ssh_want and _hostre (read later by dotfile's host merge).
 agent_sandbox:# ---- --engine-help: the engine's own usage	cli	9	Also sets _help_footer, read by the keeper's join.

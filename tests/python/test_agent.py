@@ -1,26 +1,36 @@
-"""A role's agent (agent_sandbox/core/agent.py, #504, Stage 4b), proven against the engine's own
-resolvers: tests/helpers/contract-dump.sh sources the engine and gives what _as_agent_resolve,
-_as_account_resolve, the levels' resolvers and _as_dotfile_pick say for a role, by the line's
-forms and a project's file; the same is made here from of_role by the steps' names
-(dotfile/contract_steps.py), and the two are one, in three locales.
+"""A role's agent (agent_sandbox/core/agent.py, #504, Stage 4b), and what the engine has of it.
 
-The named difference: a letter that is not ASCII in --account's name (the file's rule, which the
-user chose). The bash resolvers are deleted once the engine plays these steps."""
+THE RULE is held to the one it replaced: agent_answers.json has what bash's _as_agent_resolve,
+_as_account_resolve, the levels' resolvers and _as_dotfile_pick said for a role, by the line's
+forms and a project's file, for the cases by hand and 720 generated ones, as recorded from the
+last engine that resolved them itself, in the C locale.
+
+THE BRIDGE: tests/helpers/contract-dump.sh sources the engine, which asks and plays the answer
+(_as_role_agent), and gives the same; it is what of_role says by the steps' names
+(dotfile/contract_steps.py), in three locales."""
 
 import functools
+import hashlib
+import json
 import os
+import pathlib
+import subprocess
+import sys
 
 import pytest
 
 from agent_sandbox.core import agent, policy
 from agent_sandbox.core.agent import LINE, Said, form, forms_for, of_role
 from agent_sandbox.dotfile import contract_steps as steps
+from agent_sandbox.dotfile.asked import Asked
 from contract_generated import ACCOUNTS, AGENTS, cases
-from test_contract import LOCALES, bash_says
+from test_contract import ENGINE, HOME, LOCALES, bash_says
 
-# What the steps of a role's agent may name, one by one.
-NAMES = """_ra_role _ra_command _ra_command_from _ra_command_bad _ra_account _ra_account_from _ra_account_bad _ra_accounts _ra_accounts_from
-_ra_effort _ra_effort_from _ra_auto_compact _ra_auto_compact_from _ra_context_plan _ra_context_plan_from _ra_context_rescue _ra_context_rescue_from""".split()
+ANSWERS = pathlib.Path(__file__).with_name("agent_answers.json")
+
+# What the steps of a role's agent may name, one by one, as the engine lists it.
+NAMES = """role command command_from command_bad account account_from account_bad accounts accounts_from effort effort_from
+auto_compact auto_compact_from context_plan context_plan_from context_rescue context_rescue_from""".split()
 
 BOTH = "[agent]\ncommand = a --x\naccount = work\naccounts = work spare\neffort = low\n[agent:r]\ncommand = b\naccount = -\neffort = high\n[agent:*]\ncommand = c\n"
 
@@ -46,7 +56,7 @@ def python_says(text, role, several, words):
     out = {}
     for s in steps.of_role(of_role(role, forms, policy.read(text))):
         assert s.when == "%" + role and s.what[0] == "=" and s.what[1:] in NAMES, s
-        out[s.what[5:]] = s.value
+        out[s.what[1:]] = s.value
     assert out.pop("role") == role
 
     def get(k):
@@ -70,21 +80,42 @@ def bash_reads(tmp_path, files, asked, loc="C"):
     return bash_says(tmp_path, "agent", shares, loc)
 
 
-@pytest.mark.parametrize("loc", LOCALES)
-def test_a_roles_agent_is_what_the_engines_resolvers_say(tmp_path, loc):
+def case_name(f, role, several, forms):
+    return "%s %s %d %s" % (f, role, several, " ".join(forms))
+
+
+def test_a_roles_agent_is_what_bash_made_it():
+    was = json.loads(ANSWERS.read_text())
     files, asked = every_case()
+    assert set(was) == {case_name(*x) for x in asked}
+    for x in asked:
+        got = dict(sorted(python_says(files[x[0]], *x[1:]).items()))
+        if x[0] not in ("both", "none"):  # a generated file's: a digest
+            got = hashlib.sha256(json.dumps(got).encode()).hexdigest()[:16]
+        assert got == was[case_name(*x)], "%s\n%s" % (case_name(*x), files[x[0]])
+
+
+@pytest.mark.parametrize("loc", LOCALES)
+def test_the_engine_has_the_agent_that_python_says(tmp_path, loc):
+    files, asked = every_case()
+    asked = [x for x in asked if x[0] in ("both", "none")] + [x for x in asked if x[0] not in ("both", "none")][::6]  # each a start of Python
     bash = bash_reads(tmp_path, files, asked, loc)
-    for f, role, several, forms in asked:
-        case = "%s %s %d %s" % (f, role, several, " ".join(forms))
-        assert python_says(files[f], role, several, forms) == bash[case], "%s\n%s" % (case, files[f])
+    for x in asked:
+        assert python_says(files[x[0]], *x[1:]) == bash[case_name(*x)], "%s\n%s" % (case_name(*x), files[x[0]])
 
 
-def test_an_accounts_name_is_the_files_rule(tmp_path):
-    # the user's word (T95): a letter of any alphabet, in every locale; bash took ASCII here
-    case = ("none", "r", False, ["--account=\u00e9"])
-    old = bash_reads(tmp_path, {"none": ""}, [case])["none r 0 --account=\u00e9"]
-    assert old["account-status"] == ["2"] and "is not an account name" in old["account-said"][0]
+# ---- what bash did otherwise, each ruled (T103) ----------------------------------------------------
+
+def test_an_accounts_name_is_the_files_rule():
+    # a letter of any alphabet, in every locale (the user's word, T95); --account took ASCII
     assert of_role("r", [form("--account", "\u00e9")], None).account == Said("\u00e9", LINE)
+
+
+@pytest.mark.parametrize("blank", [" ", "\t", "\u3000", "\u2003", "\u2028"])
+def test_an_agent_is_one_word_in_every_locale(blank):
+    # bash refused a blank that is not ASCII in a UTF-8 locale alone; a no-break space is no blank
+    assert form("--agent", "a%sb" % blank).bad.startswith("--agent 'a%sb': AGENT is one word" % blank)
+    assert not form("--agent", "a\u00a0b").bad
 
 
 # ---- the value ----------------------------------------------------------------------------------
@@ -103,17 +134,69 @@ def test_each_value_and_where_it_was_said():
     assert of_role("default", [], None).auto_compact == Said()
 
 
+def test_the_roles_an_invocation_is_taken_to_ask_for():
+    p = policy.read("[sandbox]\nrole = b\n[agent:a]\ncommand = x\n[agent:c-*]\ncommand = y\n[connect:a]\n[connect:c-1]\n")
+
+    def roles(*words, p=p):
+        return [a.role for a in Asked.read(words).agents(p)]
+    assert roles("whose=launch") == ["b"] and roles("role=z") == ["z"] and roles("role=") == [""]
+    assert roles(p=policy.read("")) == ["default"] == roles(p=policy.read("[sandbox]\nrole =\n"))
+    assert roles("whose=roles", "role=z", "role=a") == ["z", "a"]
+    assert roles("whose=roles") == ["a", "c-1"] and roles("whose=roles", p=policy.read("")) == []  # each that the file names
+
+
 def test_the_agents_fault_is_not_the_accounts():
     a = of_role("r", [form("--agent", "s=x"), form("--account", "work")], None)
     assert a.command.bad and not a.command.value and a.account == Said("work", LINE)
 
 
-# ---- what bash keeps too ------------------------------------------------------------------------
+def test_which_levels_a_key_takes():
+    takes = {"effort": ["low", "medium", "high", "xhigh", "max"], "auto-compact": ["on", "off", "idle-off"], "context-plan": ["1%", "9%", "10%", "99%", "100%"],
+             "context-rescue": ["1", "50", "25000", "1" * 15]}
+    words = {w for ws in takes.values() for w in ws} | {"low medium", "on off", "off idle-off", "High", "0%", "101%", "110%", "05%", "%", "0", "01", "1" * 16, "1k", "low\n", "50%\n", "", "\u0661"}
+    for key, ws in takes.items():
+        assert {w for w in words if agent.takes(key, w)} == set(ws), key
+        assert agent.takes(key, "-")  # none
+    # what a refusal says of the two that are no list of words
+    assert (agent.LEVELS["context-plan"], agent.LEVELS["context-rescue"]) == ("a percent of the stop, 1% to 100%", "tokens left before the stop, a number")
 
-def test_the_levels_and_their_defaults_are_the_engines(tmp_path):
-    words = ["low", "medium", "high", "xhigh", "max", "on", "off", "idle-off", "low medium", "on off", "-", "High", "0%", "1%", "9%", "10%", "99%", "100%", "101%", "110%", "05%", "50", "%", "1", "0", "25000",
-             "1" * 15, "1" * 16, "1k", "low\n", "50%\n"]
-    got = bash_says(tmp_path, "values", [words], "C")
-    for key, name in (("effort", "_as_effort_ok"), ("auto-compact", "_as_auto_compact_ok"), ("context-plan", "_as_context_plan_ok"), ("context-rescue", "_as_context_rescue_ok")):
-        assert {w: [str(int(agent.takes(key, w)))] for w in words} == got[name], key
-    assert got["defaults"] == {"plan": [agent.CONTEXT_PLAN], "rescue": [agent.CONTEXT_RESCUE], "efforts": [policy.EFFORT_LEVELS], "auto-compact": [policy.AUTO_COMPACT_VALUES]}
+
+# ---- the steps, and the engine that plays them -------------------------------------------------------
+
+def test_the_steps_name_nothing_but_what_the_engine_lists(tmp_path):
+    files, asked = every_case()
+    seen = {s.what[1:] for f, role, _, words in asked for s in steps.of_role(of_role(role, [form(*x.split("=", 1)) for x in words], policy.read(files[f])))}
+    assert seen == set(NAMES)
+    assert sorted(bash_says(tmp_path, "values", [["x"]], "C")["names"]["agent"]) == sorted(NAMES)
+
+
+ALONE = """source "$1"; engine="$1" invoked=asb profile_dir=/none
+declare -A _ra=(); _df_asked=(role=a agent=b=x)
+n() { echo "${#_as_df_places[@]}"; }
+_as_dotfile_place "$2"; echo "$? <$_dp_role> $(n)"
+_as_role_agent b "$_dp_place"; echo "$? ${_ra[command]-} ${_ra[command_from]-} $(n)"
+_as_role_agent b "$_dp_place"; echo "$? ${_ra[command]-} $(n)"
+_as_role_agent b; echo "$? ${_ra[command]-} ${_ra[effort]-} $(n)"
+_as_level_none effort huge "$_dp_place" && echo "none: $_ln_takes"
+_as_level_none effort high "$_dp_place" || echo "one"
+_as_level_none effort huge || echo "no file"
+_as_dotfile_place "$2.not-there"; echo "$? <$_dp_place>"
+_as_dotfile_place "$2.refused"; echo "$? <$_dp_place>"
+_as_df_steps=(%b "$3" V %b =role b) _as_df_texts=(:) _as_df_places=("0 6")
+_as_role_agent b; echo "$? ${_ra[command]-}"
+AGENT_SANDBOX_TEST_PYTHON=false _as_df_texts=() _as_df_places=() _as_df_steps=()
+_as_agent_resolve b 2>/dev/null; echo "launch $?"
+_do_status=1; _as_agent_resolve b 2>/dev/null; echo "--status $? ${_agent_cmd[*]-}\""""
+
+
+def test_the_engine_alone(tmp_path):
+    # a role that was not foreseen costs one start, and is kept; its agent by the file, and by none; a name that
+    # is nothing of an agent's; and no answer, which refuses a launch
+    f = tmp_path / "f"
+    (tmp_path / "f.refused").write_text("[sandbox]\nrole = a\n[agent:!(x)]\ncommand = c\n")
+    f.write_text("[sandbox]\nrole = a\n[agent]\ncommand = c\neffort = huge\n")
+    p = subprocess.run(["bash", "-c", ALONE, "_", ENGINE, str(f), "=profile_bin"], capture_output=True, text=True,
+                       env={"PATH": os.environ["PATH"], "HOME": HOME, "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I -S"})
+    assert p.stdout.split("\n") == ["0 <a> 2", "0 x line 3", "0 x 3", "0 x  4", "none: low medium high xhigh max", "one", "no file", "0 <>", "0 <>",
+                                    "1 ", "launch 2", "--status 0 ", ""]
+    assert p.stderr.startswith("agent-sandbox: ") and p.stderr.endswith("internal: asb's Python named '=profile_bin', which is nothing of a role's agent\n")

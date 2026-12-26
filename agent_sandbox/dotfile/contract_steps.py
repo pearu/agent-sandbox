@@ -3,7 +3,8 @@ agent (core/agent.py) as steps for the bash that remains: the names it knows the
 how each is packed, and no rule. Beside bridge.py, which has a project's file so.
 
 A STEP: WHEN, WHAT, VALUE. WHEN: `-`, as the profile's file is read; `v`, as its versions table
-is; `%ROLE`, as ROLE's agent is asked. WHAT, an act and its variable:
+is; `%ROLE`, as ROLE's agent is asked; `%%`, as a level is held against what its key takes
+(WHAT the key, VALUE one of the file's that it does not take, a tab, and what it takes). WHAT, an act and its variable:
     =NAME   the scalar's value            +NAME   one more element of the array
     0NAME   the array, emptied: the file's replace what the profile's script set
     ~NAME   +NAME, once the value's slugs are filled in; `&NAME`, those before its first tab;
@@ -17,8 +18,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import NamedTuple
 
+from ..core import agent
 from ..core.agent import RoleAgent, Said
 from ..core.contract import Contract, Path
+from ..core.policy import Policy
 
 
 class Step(NamedTuple):
@@ -116,13 +119,21 @@ def of_versions(c: Contract) -> Iterator[Step]:
         yield Step("v", ",", text)
 
 
+def of_levels(p: Policy) -> Iterator[Step]:
+    """The levels in the file P that are none of their keys'."""
+    bad = {(e.key, e.value) for e in p.everyone().entries if e.section == "agent" and e.key in agent.LEVELS and not agent.takes(e.key, e.value)}
+    for key, value in sorted(bad):
+        yield Step("%%", key, "%s\t%s" % (value, agent.LEVELS[key]))
+
+
 def of_role(a: RoleAgent) -> Iterator[Step]:
-    """What a role's agent is: `=_ra_role` last, so that bash knows that it was there."""
+    """What a role's agent is, by the words of AGENT, each with its `_from` and `_bad`; `=role`
+    last, so that bash knows that it was there."""
     for name in AGENT:
         said: Said = getattr(a, name)
         # a section as bash has it, in a role's record on disk too (<sb>/agent)
         where = "dotfile:" + said.where if said.where[:1] == "[" else said.where
         for part, v in (("", said.value), ("_from", where), ("_bad", said.bad)):
             if v:
-                yield Step("%" + a.role, "=_ra_" + name + part, v)
-    yield Step("%" + a.role, "=_ra_role", a.role)
+                yield Step("%" + a.role, "=" + name + part, v)
+    yield Step("%" + a.role, "=role", a.role)

@@ -2372,6 +2372,44 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [[ "$output" == *"stub-agent argv: --effort high mcp add srv -- npx my-server"* ]]
 }
 
+@test "[agent]: an unapproved file's account and levels are not taken, under --preset none and by a join of a role that runs (T103)" {
+  printf '[connect:*]\n[agent]\naccount = nobody\neffort = high\n' >"$PROJ/.agent-sandbox"
+  run_engine -- asb --preset none --role r claude mcp list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"stub-agent argv: mcp list"* ]]
+  # approved, the account is the first of the two that counts there
+  trust "$PROJ"
+  run_engine -- asb --preset none --role r claude mcp list
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"the account 'nobody' (.agent-sandbox [agent] account)"* ]]
+  # a role that runs under its own copy of the file, joined with the command typed
+  printf '[connect:*]\n[agent]\neffort = high\n' >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  engine_bg -- asb --role r claude
+  printf '[connect:*]\n[agent]\neffort = max\n' >"$PROJ/.agent-sandbox"
+  run_engine -- asb --role r claude -p hi
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"joining role 'r'"* ]]
+  [ "${JOINV[*]:1}" = "-p hi" ]
+  trust "$PROJ"
+  run_engine -- asb --role r claude -p hi
+  [ "$status" -eq 0 ]
+  [ "${JOINV[*]:1}" = "--effort max -p hi" ]
+  run_engine -- asb --role r --agent claude # with none typed
+  release_bg
+  [ "$status" -eq 0 ]
+  [ "${JOINV[*]:1}" = "--effort max" ]
+  # a level that is none refuses under --preset none too
+  local l
+  for l in 'effort = extreme' 'auto-compact = maybe'; do
+    printf '[connect:*]\n[agent]\n%s\n' "$l" >"$PROJ/.agent-sandbox"
+    trust "$PROJ"
+    run_engine -- asb --preset none --role r claude mcp list
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"[agent] $l is not"*"; refusing the launch"* && "$output" != *"stub-agent argv"* ]]
+  done
+}
+
 @test "[agent] effort = -: the review and --check accept it and say the role has no level; a launch runs the agent without one" {
   printf '[connect:*]\n[agent]\ncommand = claude\neffort = high\n[agent:gate]\neffort = -\n' >"$PROJ/.agent-sandbox"
   run_trust 'y\n'

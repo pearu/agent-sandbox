@@ -96,7 +96,8 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 3a | `--init` in Python (`agent_sandbox/init/`), the engine call, the no-link file I/O in `core` | 21,149 | 3,539 | 110 | 566 / 912 / 911 | not measured: a launch runs no `--init` | 257 / 338 / 338 | 3 / 13 / 13 | 2,144 tests, 207 s |
 | 3b-3d | the verbs off the launch path: remote, install, roles | | | | | | | | |
 | 4a | `.agent-sandbox` read, and `--apply`, in Python (`core/policy.py`, `dotfile/`) | 21,066 | 6,627 | 285 | not measured apart | 410 / 700, from 399 / 695 just before; a role's: 596 / 887, from 593 / 894 | not measured | as before | 2,203 tests |
-| 4b, 4c | the project's file: profile; trust, the links' record | | | | | | | | |
+| 4b | a profile's own file and a role's agent, in Python (`core/contract.py`, `core/agent.py`); the module `profile` 1,815 lines to 1,454 | 20,723 | 7,317 | 460 | not measured apart | 384 / 649, from 429 / 684 just before; a role's: 559 / 871, from 607 / 930 | 161 / 240, from 262 / 341 just before (the unit harness) | as before | 2,140 tests |
+| 4c | the project's file: trust, the links' record | | | | | | | | |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
 | 6 | what runs processes: measured, then decided | | | | | | | | |
 | last | the bridges and the leaf helpers removed | | | | | | | | |
@@ -242,8 +243,11 @@ command, the account and the levels, each with where it was said, by one order f
 reader. The contract comes with the engine's first question, and bash plays it into the
 profile's variables (`_as_contract_play`; `dotfile/contract_steps.py` has their names, until
 Stage 5a); `tests/python/test_contract.py` holds this reader to the answers the bash one gave,
-recorded before it went. A role's agent bash still resolves itself: nothing calls Python's yet,
-and `tests/python/test_agent.py` holds it to bash's, value by value.
+recorded before it went. The same answer has the agent of each role that the invocation will
+ask for (`dotfile/asked.py`), kept with the text of the file it is from. Bash takes it by the
+role's name where it resolved it before, after the approval, and one that was not foreseen
+costs a start (`_as_role_agent`). `tests/python/test_agent.py` holds the rule to bash's answers
+too. And it has the dates of the logins that will be asked for (`profile/login.py`).
 
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the

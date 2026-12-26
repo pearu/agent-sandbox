@@ -23,18 +23,13 @@ GLOBBED=(_df_connect _df_preset_by _df_role_globs _df_briefing_globs _df_briefin
 SCALARS=(_df_net_git _df_net_retrieve_only _df_net_hosts _df_hosts_seen _df_net_mode _df_share_set _df_conda_name
   _df_conda_prefix _df_conda_write _df_conda_pkgs _df_conda_base _df_gpu_mode _df_seccomp_mode _df_briefing_mode
   _df_overlay_mode _df_role)
-AGENT=(command account accounts effort auto-compact context-plan context-rescue)
 
 _as_msg_warning() { said+=("$1"); }
 
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 
 picks() { # ROLE -- by the engine's own readers of the lines kept with a glob
-  local role="$1" k _dp_val _dp_from _start_as _context_as _asking_as _serve_watch _serve_prompt e
-  for k in "${AGENT[@]}"; do
-    _as_dotfile_pick "$role" "$k" ${_df_agent[@]+"${_df_agent[@]}"}
-    put "one:agent.$k" ${_dp_val:+"$_dp_val"}
-  done
+  local role="$1" k _start_as _context_as _asking_as _serve_watch _serve_prompt e
   _as_briefing_start_resolve "$role"
   put one:briefing.start ${_start_as:+"$_start_as"}
   _as_briefing_context_resolve "$role"

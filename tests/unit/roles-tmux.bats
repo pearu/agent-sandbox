@@ -437,6 +437,10 @@ no_tmux_path() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"the account 'nosuch' (--account): there is no $acc/nosuch for the agent claude: log it in with asb --agent claude --account nosuch --login"*"--roles: role 'b' cannot start; nothing was opened"* ]]
   [ ! -e "$TM" ] && [ ! -e "$TM.has" ]
+  run_engine TMUX_DUMP="$TM" -- asb --roles a b --account b=work --account b=-
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--account: role 'b' is given two accounts, 'work' (--account b=work) and '-' (--account b=-); name it once"* ]]
+  [ ! -e "$TM" ] && [ ! -e "$TM.has" ]
   agents '[agent]' 'command = claude' '[agent:b]' 'account = gone' '[connect:a]'
   run_engine TMUX_DUMP="$TM" -- asb --roles a b
   [ "$status" -eq 2 ]

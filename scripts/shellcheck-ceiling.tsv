@@ -30,9 +30,6 @@ SC2031	_as_connect_reset	for line in ${profile_channels[@]+"${profile_channels[@
 SC2031	_as_keeper_admit	[[ -n "${kl["$key"$'\t'"$val"]:-}" ]] && continue	t was modified in a subshell. That change might be lost.
 SC2031	_as_share_memory_sugar	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
 SC2031	_as_share_memory_sugar	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2128	_as_agent_install	_as_install_fetch "$root" "$ver" "" "$given" "" "$from" "$kind" "$path" "$bin" || return 1	Expanding an array without an index only gives the first element.
-SC2128	_as_agent_install	_as_msg "${_as_ipfx---install: }--sha256 '$given' is not a SHA-256: 64 lowercase hexadecimal digits"	Expanding an array without an index only gives the first element.
-SC2128	_as_agent_install	if ((has_sum)) && [[ ! "$given" =~ ^[0-9a-f]{64}$ ]]; then	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_admit	[[ -n "$quiet" ]] || _as_msg "role '${_role:-default}' is running with ${key} = ${have:-(none)}$hv, and $where asks for '$val'$vv. A running role's policy cannot change: exit what is joined into it (or \`$(_as_self_cmd --role "${_role:-default}" --shutdown)\` from any terminal, when its own is out of reach), then launch again."	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	_kf_found="$c ${prev:-$c}"	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	_kf_found="$c ${prev:-$c}"	Expanding an array without an index only gives the first element.
@@ -40,7 +37,6 @@ SC2128	_as_keeper_find	for f in /proc/"$c"/task/*/children; do	Expanding an arra
 SC2128	_as_keeper_find	prev="$c" c="$kids"	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	{ IFS= read -r -d '' a0 <"/proc/$c/cmdline"; } 2>/dev/null	Expanding an array without an index only gives the first element.
 SC2128	_as_serve	[[ -n "$said" ]] || _as_msg "role '$role': something else is joined (pid $fpid), a terminal most likely; the turn waits until it has gone"	Expanding an array without an index only gives the first element.
-SC2178	_as_agent_install	local spec="$1" from="${2:-}" given="${3:-}" agent ver="" p st root dest x bin path="" kind="" cmd=""	Variable was used as an array but is now assigned a string.
 SC2178	_as_connect_parse	[[ "$ch" == */* ]] && known=1 # a path; checked by _as_connect_parse_path below	Variable was used as an array but is now assigned a string.
 SC2178	_as_connect_parse	known=1	Variable was used as an array but is now assigned a string.
 SC2178	_as_connect_parse	local known=0 line	Variable was used as an array but is now assigned a string.

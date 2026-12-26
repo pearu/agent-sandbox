@@ -262,6 +262,15 @@ base_is_only_channels() {
   run_engine -- asb --preset none --account - claude --version
   [ "$status" -eq 0 ]
   [[ "$output" == *"stub-agent argv: --version"* ]]
+  # the account of the role that the file names, with the command typed and with the file's (T103)
+  dotfile '[sandbox]' 'role = r' '[agent]' 'command = claude --version' '[agent:r]' 'account = work'
+  local w
+  for w in "claude --version" ""; do
+    # shellcheck disable=SC2086 # the words, split
+    run_engine -- asb --preset none $w
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"(.agent-sandbox [agent:r] account): --preset none"* && "$output" != *"stub-agent argv"* ]]
+  done
 }
 
 @test "a profile that declares no [agent] account-paths has no accounts: naming one is refused" {

@@ -2021,6 +2021,9 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`--account` takes the names that `.agent-sandbox` takes (T103).** A letter of any alphabet
+  may be in one, in every locale; the option took ASCII alone. And `--agent` with a Unicode
+  blank in it is refused in every locale, as with any other blank: it is one word.
 - **A refusal of a profile's own file no longer names `agent` for the profile (T103).** For a
   `{base}` with no `[agent] base`, or a slug the profile cannot give, it said
   `profile 'agent'`, whatever the profile. A file refused for the role glob of one of its

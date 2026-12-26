@@ -6,15 +6,19 @@ below asks for a section or a key (tests/python/test_policy.py).
 
 THE QUESTION (`dotfile` in __main__.py; the engine's _as_dotfile_ask): on stdin, OWN and TEXT
 of each file, each NUL-ended, OWN the profile's directory for a profile's own file, whose
-versions table is read there, and empty for a project's. One start answers for every file an
-invocation reads.
+versions table is read there, and empty for a project's; the empty text is asked about too: it
+is what holds where no file is read. And in words, what the invocation will want beside what the
+files say (asked.py). One start answers for all that an invocation reads.
 
 THE ANSWER: for each file, in order, its steps, three NUL-ended fields each, then the step
 `-`, `end`, ``. The fields: WHEN the step is played, `-` as the file is parsed, `:GLOB` as a
 role that GLOB matches is applied, `@NAME` as the file is parsed for the profile NAME; WHAT,
 an act and its variable, or `!` for a notice of the file's faults; the VALUE. A file that is
 refused has one step, `-`, `refused` and why. A profile's own file has its contract's steps
-(contract_steps.py), in the same three fields."""
+(contract_steps.py), in the same three fields; a project's has those of the agent of each role
+asked about after its own, so that a role's agent is found by the text it is from. After every
+file, the line's forms: `form`, FLAG<TAB>GLOB<TAB>VALUE and the form as typed, or `fault`, the
+flag, and why it is none."""
 
 from __future__ import annotations
 
@@ -26,6 +30,7 @@ from ..core import ENC, ERRS, Refused, contract, policy, read_text
 from ..core.contract import Contract
 from ..core.policy import LIST, Entry, Header, Policy
 from . import contract_steps
+from .asked import Asked
 
 
 class Do(enum.Enum):
@@ -179,12 +184,18 @@ def _contract(directory: str, text: str, home: str, environ: Mapping[str, str]) 
     return contract.read(directory.rpartition("/")[2], directory, text, versions, home, environ)
 
 
-def fields(read: Read, home: str) -> Iterator[str]:
-    """The answer for the files READ."""
+def fields(read: Read, home: str, asked: Asked) -> Iterator[str]:
+    """The answer for the files READ, and for what else is ASKED."""
     for _, p in read:
-        if isinstance(p, Contract):
+        if isinstance(p, Refused):
+            yield from ("-", "refused", p.messages[0])
+        elif isinstance(p, Contract):
             for step in (*contract_steps.of_contract(p), *contract_steps.of_versions(p)):
                 yield from step
         else:
-            yield from ("-", "refused", p.messages[0]) if isinstance(p, Refused) else answer(p, home)
+            yield from answer(p, home)
+            for step in (*contract_steps.of_levels(p), *(x for a in asked.agents(p) for x in contract_steps.of_role(a))):
+                yield from step
         yield from ("-", "end", "")
+    for f in asked.forms:
+        yield from ("fault", f.flag, f.bad) if f.bad else ("form", "%s\t%s\t%s" % (f.flag, f.glob, f.value), f.text)
