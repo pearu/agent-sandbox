@@ -20,9 +20,9 @@ request, each measured before and after. This file is kept current by every stag
 **One feature per module; a module's inputs are its arguments.** No module imports
 another feature's module: they share only `core` and the data types. Where one feature's
 output gathers what others say, each feature offers its part and the gatherer takes it
-without importing them: the review's notes are each feature's own (`_as_serve_notes`,
-`_as_remote_notes`, the briefing's), collected through a registry in `core` or by the
-composer in `launch`, never by `trust` importing the features.
+without importing them. The review's notes gather nothing: a note is a function of what
+the file says, which `core` reads, so they are one module, `trust/notes.py`, and a value
+that a note and a launch both judge is `core`'s (`core/values.py`).
 
 | Module | The feature | Lines today | After (estimate) |
 |---|---|---:|---:|
