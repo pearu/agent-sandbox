@@ -107,10 +107,10 @@ fail_missing() {
 }
 
 # The keys of the profile-named section, from the profile that defines them: it
-# declares them in a profile_dotfile_keys=(...) array, which the engine reads to honour
-# them (hide) and to warn of an unknown key.
+# declares them in [agent] project-keys of its own dot-file, which the engine reads to
+# honour them (hide) and to warn of an unknown key.
 profile_dotfile_keys() {
-  sed -n 's/^profile_dotfile_keys=(\(.*\))/\1/p' "$REPO_ROOT/profiles/claude/profile.sh" \
+  sed -n 's/^project-keys = \(.*\)/\1/p' "$REPO_ROOT/profiles/claude/agent-sandbox" \
     | tr ' ' '\n' | grep . | sort -u
 }
 

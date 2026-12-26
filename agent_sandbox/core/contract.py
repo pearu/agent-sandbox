@@ -30,6 +30,7 @@ MODES = ("own", "seed-only", "copy", "copy-on-write", "read-only", "read-write")
 
 REACHES = ("context", "searched", "pointed", "never")
 _VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _PART = r"[A-Za-z0-9_+][A-Za-z0-9._+-]*"
 _INSIDE = re.compile(r"%s(/%s)*" % (_PART, _PART))
 _VERSION = re.compile(r"[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?")
@@ -67,7 +68,11 @@ class Contract:
     directory: str
 
     # [agent], each key as docs/profiles.md has it
-    command: str | None = None
+    command: str | None = None  # `{profile}` in it is DIRECTORY; none: the profile's name
+    self_contained: bool = False  # a proxy of its own for every launch, its sessions in the role's store (#335)
+    project_env_set: bool = False  # a project's [env] NAME = VALUE is set inside (#335)
+    by_name_only: bool = False  # chosen by --profile alone, never a default (#335)
+    project_keys: tuple[str, ...] = ()  # the keys that a project's [NAME] section may have
     verbs: tuple[str, ...] = ()  # those that join the role's launch (#123)
     verbs_observe: tuple[str, ...] = ()  # those of them that only ask
     daemon: tuple[str, ...] = ()  # the words that mark its background daemon
@@ -125,6 +130,7 @@ class Contract:
 
 
 # [agent]'s keys that are words, each line's after those before
+_YES = ("self-contained", "project-env-set", "by-name-only")  # each says yes, or is not there
 _WORDS = ("verbs", "verbs-observe", "daemon", "status", "serve-new", "serve-resume", "resume", "account-paths", "hide", "visible")
 
 
@@ -191,8 +197,20 @@ class _Reader:
             self.add(**{k.replace("-", "_"): w})
         elif k == "login":
             self.got["login"] = w
-        elif k in ("command", "clear"):
-            self.add(**{k: v})
+        elif k == "command":
+            self.add(command=v.replace("{profile}", self.directory))
+        elif k == "clear":
+            self.add(clear=v)
+        # what a sandbox gets, or whose agent runs, hangs on these: a value that is none refuses the file
+        elif k in _YES:
+            if v != "yes":
+                raise _Bad(self.says + "[agent] %s = '%s' is not yes" % (k, v))
+            self.add(**{k.replace("-", "_"): True})
+        elif k == "project-keys":
+            for x in w:
+                if not _KEY.fullmatch(x):
+                    raise _Bad(self.says + "[agent] project-keys: '%s' is not a key's name" % x)
+            self.add(project_keys=w)
         elif k == "account-expiry":
             if len(w) == 2:
                 self.got["account_expiry"] = w

@@ -358,7 +358,7 @@ CHECK
   grep -qxF "$(printf 'resume\tclaude\t--continue')" "$H/facts"
   # a profile without the key emits no resume line
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
   (
     source_engine
@@ -381,7 +381,7 @@ CHECK
   grep -qxF "$(printf 'account-paths\tclaude\t.credentials.json\t.oauth_refresh.lock\t.oauth_refresh.lock.owner')" "$H/facts"
   # a profile without the key emits no account-paths line
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
   (
     source_engine
@@ -397,7 +397,7 @@ CHECK
   )
   grep -qxF "$(printf 'account-expiry\tclaude\t.credentials.json\tclaudeAiOauth.refreshTokenExpiresAt')" "$H/facts"
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\naccount-expiry = only-a-file\n' >"$H/profiles2/other/agent-sandbox"
   (
     source_engine
@@ -421,7 +421,7 @@ CHECK
   grep -qxF "$(printf 'login-renew\tclaude\t/login')" "$H/facts"
   # the rest of the line, as written
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
   printf '[agent]\nlogin-renew = sign in   again\n' >"$H/profiles2/other/agent-sandbox"
   (
     source_engine

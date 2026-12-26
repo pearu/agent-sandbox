@@ -28,7 +28,7 @@ printf 'args=%s seen=%s\n' "$*" "$seen" >>launches
 until [ -e release ]; do sleep 0.1; done # wait-ok: a process that only has to live
 PROBE
   # the probe's profile, saying how it resumes a session
-  printf '\nprofile_resume=(--resumed)\n' >>"$IPROFILES/probe/profile.sh"
+  printf '[agent]\nresume = --resumed\n' >>"$IPROFILES/probe/agent-sandbox"
   SHARED="$I/shared"
   mkdir -p "$SHARED" "$IWORK/.asb/coord/to"
   : >"$SHARED/flag"

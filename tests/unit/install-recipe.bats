@@ -8,7 +8,7 @@ setup() {
   source_engine
   P="$BATS_TEST_TMPDIR/profiles/other"
   mkdir -p "$P"
-  printf 'profile_command=true\n' >"$P/profile.sh"
+  printf ':\n' >"$P/profile.sh"
   # shellcheck disable=SC2034 # the profile the engine's messages name
   profile=other
 }
@@ -23,6 +23,6 @@ setup() {
   grep -qxF "$(printf 'install\tother\tfile')" "$BATS_TEST_TMPDIR/facts"
   rm "$P/agent-sandbox" "$P/versions"
   _as_profile_facts "$P/profile.sh" >"$BATS_TEST_TMPDIR/facts"
-  grep -qx 'loaded.other' "$BATS_TEST_TMPDIR/facts"
+  grep -qx 'command.other.other' "$BATS_TEST_TMPDIR/facts" # its facts are read: the profile's name
   run ! grep -qE '^(install|version|pin)\b' "$BATS_TEST_TMPDIR/facts"
 }

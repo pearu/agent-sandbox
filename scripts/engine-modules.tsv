@@ -89,7 +89,7 @@ _as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_p
 _as_agent_example	profile	9	default profile for refusal text (callers: --roles, agent_sandbox)
 _as_names_profile	profile	9	
 _as_session_args	profile	13	wraps the profile hook profile_session_args
-_as_default_candidates	profile	37	the default agent
+_as_default_candidates	profile	36	the default agent
 _as_default_found	profile	9	
 _as_default_agent_file	profile	4	
 _as_default_configured	profile	9	
@@ -102,13 +102,15 @@ _as_context_where	profile	8
 (after _as_context_where)	profile	16	transitional (5a): the section's comment and _as_contract_names, the contract's variables a step may name
 _as_profile_dotfile	profile	9	transitional (5a): plays core/contract.py's answer
 _as_profile_versions	profile	8	transitional (5a): the versions table's part of that answer; callers _as_profile_facts and install (_as_agent_install, _as_version_said)
-_as_contract_play	profile	51	transitional (5a): the steps of dotfile/contract_steps.py; the base held against _as_path_protected. state: the profile_* contract, _as_df_* of the bridge
+_as_contract_play	profile	59	transitional (5a): the steps of dotfile/contract_steps.py; the base held against _as_path_protected. state: the profile_* contract, _as_df_* of the bridge
 (after _as_contract_play)	profile	2	the end of that transitional part
 _as_slug_expand	profile	65	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
+_as_profile_declares	profile	17	a script that still sets one of the five keys is refused
 _as_profile_facts_dotfile	profile	19	
-_as_profile_facts	profile	69	
+_as_profile_loads	profile	9	transitional (3c): the default agent's candidates alone; sources the script
+_as_profile_facts	profile	79	transitional (5a): plays core/contract.py's answer; the script is sourced for a channel's {slug} alone, by _as_slug_expand
 _as_profile_facts/_as_msg	profile	2	
-_as_profile_trust_notes	profile	20	runs the profile_trust_notes hook in a subshell, as _as_profile_facts does; sole caller _as_trust_notes
+_as_profile_trust_notes	profile	20	sources the script for the profile_trust_notes hook, in a subshell; sole caller _as_trust_notes
 _as_profile_trust_notes/_as_msg	profile	2	
 _as_agent_sect	profile	5	formats an [agent] line's section; callers _as_agent_notes, _as_check_plan, _as_check_noeffect
 (after _as_agent_sect)	profile	9	transitional (5a): the comment on a role's agent and _as_ra_names, what a step may name

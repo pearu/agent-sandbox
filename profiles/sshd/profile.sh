@@ -11,19 +11,9 @@
 # sshd --role NAME --shutdown` ends it and every job in it.
 #
 # Sourced by the engine on the HOST, before the sandbox exists, under `set -euo
-# pipefail`. The contract is in profiles/claude/profile.sh and docs/profiles.md; what
-# this profile declares of it:
+# pipefail`. The contract is in profiles/claude/profile.sh and docs/profiles.md; the agent
+# and what the profile is are in agent-sandbox beside this file. What this script declares:
 #
-#   profile_command           this directory's sshd-agent.sh, a path: the engine binds it
-#                             read-only at itself, so it runs inside whatever the
-#                             account's PATH (sshd itself is in /usr/sbin, often off a
-#                             user's PATH). It writes the sessions' environment into
-#                             sshd's configuration and execs sshd.
-#   profile_self_contained=1  a proxy of its own for every launch, its sessions under the
-#                             role's store: no user manager, no linger, no unit needed.
-#   profile_project_env_set=1 the project's [env] NAME = VALUE is set inside (a cache
-#                             directory in the project, say): remote scripts get it.
-#   profile_by_name_only=1    never the profile a verb with no command defaults to.
 #   profile_ro_binds          the role's sshd directory, read-only at itself, and its
 #                             /etc/group without the tty line over /etc/group; with
 #                             [sshd] home = project, its /etc/passwd with the account's
@@ -36,20 +26,6 @@
 # unless the policy says [sshd] home = project (#344): then that entry, inside, names the
 # project directory, so sshd sets HOME to it and starts every session there (a login
 # shell, a command, sftp, scp and rsync alike).
-
-# The profile_* variables below are the contract: the engine reads them after sourcing
-# this file, so shellcheck sees them as unused here.
-# shellcheck disable=SC2034
-profile_command="${BASH_SOURCE[0]%/*}/sshd-agent.sh"
-# shellcheck disable=SC2034
-profile_self_contained=1
-# shellcheck disable=SC2034
-profile_project_env_set=1
-# shellcheck disable=SC2034
-profile_by_name_only=1
-# Keys this profile reads from a project's [sshd] section; the review warns of any other.
-# shellcheck disable=SC2034
-profile_dotfile_keys=(authorized-keys home)
 
 # _sshd_q STRING -- STRING as one double-quoted sshd_config argument: a backslash and a
 # double quote escaped, which is what sshd's argument splitting undoes (measured with

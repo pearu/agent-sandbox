@@ -323,17 +323,55 @@ STUB
   # a profile is a directory holding profile.sh (#181); its own command is what a verb
   # or --exec runs, looked up on PATH
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=x\n' >"$H/profiles2/other/profile.sh"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
+  printf '[agent]\ncommand = x\n' >"$H/profiles2/other/agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --exec true
   [ "$status" -ne 0 ]
   [[ "$output" == *"no 'x' on PATH to run"* ]]
-  # and its dot-file's [agent] command wins over the script's
-  printf '[agent]\ncommand = y\n' >"$H/profiles2/other/agent-sandbox"
+  # a script that sets it is refused: the dot-file says it (T103)
+  printf 'profile_command=y\n' >"$H/profiles2/other/profile.sh"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --exec true
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no 'y' on PATH to run"* ]]
+  [[ "$output" == *"$H/profiles2/other/profile.sh sets profile_command, which its own dot-file says now"* ]]
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb
   [[ "$output" == *"profiles available in $H/profiles2: other"* ]]
+}
+
+@test "a profile whose script sets what its dot-file says is refused, naming each variable and the key to write; --shutdown and --status go on (T103)" {
+  local P="$H/profiles2/other" w how
+  mkdir -p "$P"
+  printf '[agent]\ncommand = true\n' >"$P/agent-sandbox"
+  # what the script sets, the variable, the line to write
+  # shellcheck disable=SC2016 # the script's own
+  for w in "profile_command=/x y|profile_command|command = /x y" 'profile_command="${BASH_SOURCE[0]%/*}/a.sh"|profile_command|command = {profile}/a.sh' \
+    "profile_command=|profile_command|command = " "profile_self_contained=1|profile_self_contained|self-contained = yes" \
+    "profile_project_env_set=1|profile_project_env_set|project-env-set = yes" "profile_by_name_only=1|profile_by_name_only|by-name-only = yes" \
+    "profile_dotfile_keys=(a b)|profile_dotfile_keys|project-keys = a b"; do
+    how="${w%%|*}" w="${w#*|}"
+    [[ "$how" != *" y" ]] || how="profile_command='/x y'"
+    printf '%s\n' "$how" >"$P/profile.sh"
+    run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --exec true
+    [ "$status" -eq 1 ]
+    [ "$output" = "agent-sandbox: profile 'other': $P/profile.sh sets ${w%%|*}, which its own dot-file says now: write '${w#*|}' in [agent] of $P/agent-sandbox, and take it out of the script (docs/profiles.md, The profile's dot-file)" ] || {
+      echo "$how: $output"
+      return 1
+    }
+    [ ! -s "$H/argv" ]
+  done
+  # two are said in the one line; --check refuses as a launch does
+  printf 'profile_self_contained=1\nprofile_dotfile_keys=(k)\n' >"$P/profile.sh"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"sets profile_self_contained, profile_dotfile_keys, which its own dot-file says now: write 'self-contained = yes', 'project-keys = k' in [agent]"* ]]
+  # what looks at a role that runs, or stops it, goes on
+  for w in --status --shutdown; do
+    run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --role r "$w"
+    [[ "$output" == *"which its own dot-file says now"*"role r"* || "$output" == *"which its own dot-file says now"*"role 'r'"* ]]
+  done
+  # the defaults, as the engine sets them before the script, are nothing set
+  printf 'profile_command=other\nprofile_self_contained=0\nprofile_by_name_only=\nprofile_dotfile_keys=()\n' >"$P/profile.sh"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --exec true
+  [ "$status" -eq 0 ]
 }
 
 @test "the profile name 'agent' is reserved: by --profile or by the command's name, refused (#355)" {
@@ -353,8 +391,8 @@ STUB
 # shellcheck disable=SC2088 # a literal ~ is what a profile writes; the engine expands it
 @test "[agent] base: the profile's state directory, bound read-write first and created when absent; checked as a bind (#175)" {
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\nbase = ~/.other\n' >"$H/profiles2/other/agent-sandbox"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
+  printf '[agent]\ncommand = true\nbase = ~/.other\n' >"$H/profiles2/other/agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --exec true
   [ "$status" -eq 0 ]
   [ -d "$H/home/.other" ] # created
@@ -365,7 +403,7 @@ STUB
   # not a profile's base: that is a declaration's carve-out only
   mkdir -p "$H/home/.local/share/agent-sandbox/conda/envs/proj-0123456789ab/dev"
   for base in '~/.ssh' 'rel/dir' '~' '~/.local/share/agent-sandbox/conda/envs/proj-0123456789ab/dev'; do
-    printf '[agent]\nbase = %s\n' "$base" >"$H/profiles2/other/agent-sandbox"
+    printf '[agent]\ncommand = true\nbase = %s\n' "$base" >"$H/profiles2/other/agent-sandbox"
     run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --exec true
     [ "$status" -ne 0 ]
     [[ "$output" == *"[agent] base"* ]]
@@ -718,14 +756,14 @@ STUB
   [[ "$output" == *"not combined with the verb 'agents'"* ]]
   [ ! -s "$H/argv" ]
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
+  printf '[agent]\ncommand = true\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --resume --profile other true
   [ "$status" -eq 2 ]
   [[ "$output" == *"--resume: profile 'other' says nothing of how to resume a session ([agent] resume)"* ]]
   [ ! -s "$H/argv" ]
   # the same profile with the key: its words, after the agent's own
-  printf '[agent]\nresume = --last 1\n' >"$H/profiles2/other/agent-sandbox"
+  printf '[agent]\ncommand = true\nresume = --last 1\n' >"$H/profiles2/other/agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --resume --profile other true x
   [ "$status" -eq 0 ]
   [ "${JOINV[*]:1}" = "x --last 1" ]

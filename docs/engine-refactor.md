@@ -96,7 +96,7 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 3a | `--init` in Python (`agent_sandbox/init/`), the engine call, the no-link file I/O in `core` | 21,149 | 3,539 | 110 | 566 / 912 / 911 | not measured: a launch runs no `--init` | 257 / 338 / 338 | 3 / 13 / 13 | 2,144 tests, 207 s |
 | 3b-3d | the verbs off the launch path: remote, install, roles | | | | | | | | |
 | 4a | `.agent-sandbox` read, and `--apply`, in Python (`core/policy.py`, `dotfile/`) | 21,066 | 6,627 | 285 | not measured apart | 410 / 700, from 399 / 695 just before; a role's: 596 / 887, from 593 / 894 | not measured | as before | 2,203 tests |
-| 4b | a profile's own file and a role's agent, in Python (`core/contract.py`, `core/agent.py`); the module `profile` 1,815 lines to 1,454 | 20,723 | 7,317 | 460 | not measured apart | 384 / 649, from 429 / 684 just before; a role's: 559 / 871, from 607 / 930 | 161 / 240, from 262 / 341 just before (the unit harness) | as before | 2,140 tests |
+| 4b | a profile's own file and a role's agent, in Python (`core/contract.py`, `core/agent.py`); what a profile declares, from its script to its dot-file; the module `profile` 1,815 lines to 1,499, 238 of them transitional | 20,768 | 7,341 | 553 | not measured apart | 384 / 649, from 429 / 684 just before; a role's: 559 / 871, from 607 / 930 | 161 / 240, from 262 / 341 just before (the unit harness) | as before | 2,138 tests |
 | 4c | the project's file: trust, the links' record | | | | | | | | |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
 | 6 | what runs processes: measured, then decided | | | | | | | | |
@@ -235,10 +235,13 @@ launch, a review and an approval refuse: there is never an empty policy.
 **What a profile's own file says, and a role's agent** (`core/contract.py`, `core/agent.py`,
 Stage 4b): `core` holds what the files say, a feature what a verb does, so these are `core`'s
 beside the policy: the review, `--install`, `--roles` and the launch need them, and a feature
-imports no other. The contract is one frozen value in place of bash's 38 variables, a function
+imports no other. The contract is one frozen value in place of bash's 42 variables, a function
 of the texts, the profile's directory, the home and the environment. It looks at no path: the
 base is held against the protected paths where it is taken, and `{slug}`, which the profile's
-script knows, stays a template until a launch fills it in. A role's agent is one value too: the
+script knows, stays a template until a launch fills it in. What a profile is, the five keys
+that its script declared until this stage, is in it too, so what asks of a profile that is not
+loaded (`_as_profile_facts`, a player until Stage 5a) sources no script, but for a `{slug}`.
+A role's agent is one value too: the
 command, the account and the levels, each with where it was said, by one order for every
 reader. The contract comes with the engine's first question, and bash plays it into the
 profile's variables (`_as_contract_play`; `dotfile/contract_steps.py` has their names, until

@@ -840,7 +840,8 @@ seeded_run_scoped() { # MODE
   [ "$status" -ne 0 ]
   [[ "$output" == *"unknown placeholder {project}"* ]]
   mkdir -p "$H/profiles2/other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
+  printf '[agent]\ncommand = true\n' >"$H/profiles2/other/agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --connect './{slug}/ = own' --exec true
   [ "$status" -ne 0 ]
   [[ "$output" == *"needs a profile that defines profile_slug"* ]]
@@ -848,10 +849,11 @@ seeded_run_scoped() { # MODE
 
 @test "[channel:<name>]: a profile's channel table, with {base}, kinds by the slash, outside:/filter:/vendor: (#190)" {
   mkdir -p "$H/profiles2/other" "$H/home/.other/stuff" "$H/home/src"
-  printf 'profile_command=true\nprofile_slug() { printf slug; }\n' >"$H/profiles2/other/profile.sh"
+  printf 'profile_slug() { printf slug; }\n' >"$H/profiles2/other/profile.sh"
   printf 'x\n' >"$H/home/src/conf.json"
   cat >"$H/profiles2/other/agent-sandbox" <<'DF'
 [agent]
+command = true
 base = ~/.other
 [channel:stuff]
 {base}/stuff/ = vendor:cache/
@@ -865,7 +867,7 @@ DF
   # an unknown token, or a path not under {base}, ~ or /, refuses the launch
   local bad
   for bad in '{base}/a = sideways:x' 'relative/path'; do
-    printf '[agent]\nbase = ~/.other\n[channel:stuff]\n%s\n' "$bad" >"$H/profiles2/other/agent-sandbox"
+    printf '[agent]\ncommand = true\nbase = ~/.other\n[channel:stuff]\n%s\n' "$bad" >"$H/profiles2/other/agent-sandbox"
     run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --exec true
     [ "$status" -ne 0 ]
     [[ "$output" == *"[channel:stuff]"* ]]
@@ -931,10 +933,11 @@ DF
 
 @test "start: a file store with nothing to seed from starts as the path's template; [preset:<name>] sets rungs (#191)" {
   mkdir -p "$H/profiles2/other/" "$H/home/.other"
-  printf 'profile_command=true\n' >"$H/profiles2/other/profile.sh"
+  printf ':\n' >"$H/profiles2/other/profile.sh"
   printf 'TEMPLATE\n' >"$H/profiles2/other/start.txt"
   cat >"$H/profiles2/other/agent-sandbox" <<'DF'
 [agent]
+command = true
 base = ~/.other
 [channel:notes]
 {base}/notes.txt = start:{profile}/start.txt
@@ -950,7 +953,7 @@ DF
   # a preset section names a mode and a channel the profile has; anything else refuses
   local bad
   for bad in 'notes = sideways' 'nosuch = own'; do
-    printf '[agent]\nbase = ~/.other\n[channel:notes]\n{base}/notes.txt\n[preset:inherit]\n%s\n' "$bad" >"$H/profiles2/other/agent-sandbox"
+    printf '[agent]\ncommand = true\nbase = ~/.other\n[channel:notes]\n{base}/notes.txt\n[preset:inherit]\n%s\n' "$bad" >"$H/profiles2/other/agent-sandbox"
     run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --exec true
     [ "$status" -ne 0 ]
     [[ "$output" == *"[preset:inherit]"* ]]

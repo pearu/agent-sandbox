@@ -792,6 +792,7 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
   grep -v '^profile_channel_links=' "$REPO_ROOT/tests/helpers/probe-profile.sh" >"$H/profiles/relo/profile.sh"
   # shellcheck disable=SC2016 # a line of the profile, for its own shell
   printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$H/profiles/relo/profile.sh"
+  printf '[agent]\ncommand = probe\n' >"$H/profiles/relo/agent-sandbox"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$H/bin/probe"
   chmod +x "$H/bin/probe"
   mkdir -p "$H/home/alt/extra" "$H/home/.probe/extra"

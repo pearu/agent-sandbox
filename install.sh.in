@@ -200,30 +200,39 @@ run_sys() {
 
 # ----- profiles -----
 # Everything agent-specific lives in profiles/<name>/: its script, profile.sh (see
-# the contract in profiles/claude/profile.sh), and its dot-file, agent-sandbox. The
-# installer loads a profile the way the engine does, in a subshell, to ask it for its
-# command name; a dot-file's `[agent] command` wins, as in the engine. A profile.sh that
-# fails to load fails the query, printing nothing (the engine's `broken`, _as_profile_facts).
-profile_query() { # $1 = profile file, $2.. = variable names to print, one per line
-  local f=$1
-  shift
+# the contract in profiles/claude/profile.sh), and its dot-file, agent-sandbox, which says
+# the agent's command. A script that fails to load is reported, and its profile is no
+# default agent (the engine's `broken`, _as_default_candidates).
+
+# profile_loads PROFILE_FILE -- is the profile's script sourced without failing, as a launch
+# sources it?
+profile_loads() {
   (
     # The contract the engine provides to a profile; only the sourced file uses it.
     # shellcheck disable=SC2034,SC2329
     _as_msg() { :; }
     # shellcheck disable=SC2034
     AGENT_SANDBOX_ENGINE=$ENGINE AGENT_SANDBOX_PROFILE_DIR=$SCRIPT_DIR/profiles
-    AGENT_SANDBOX_PROFILE=$(basename -- "$(dirname -- "$f")")
     # shellcheck disable=SC2034
-    profile_command=$AGENT_SANDBOX_PROFILE profile_by_name_only=0
+    AGENT_SANDBOX_PROFILE=$(basename -- "$(dirname -- "$1")")
+    # shellcheck disable=SC2034
+    profile_command=$AGENT_SANDBOX_PROFILE
     # shellcheck disable=SC1090
-    source "$f" >/dev/null 2>&1 || exit 1
-    local c
-    c=$(sed -n '/^\[agent\]/,/^\[/{s/^[[:space:]]*command[[:space:]]*=[[:space:]]*\([^#[:space:]]*\).*/\1/p}' "${f%/*}/agent-sandbox" 2>/dev/null | tail -1)
-    # shellcheck disable=SC2034 # printed below by name
-    [[ -n "$c" ]] && profile_command=$c
-    for v in "$@"; do printf '%s\n' "${!v}"; done
+    source "$1" >/dev/null 2>&1
   )
+}
+
+# profile_query PROFILE_FILE -- what [agent] of its own dot-file says of its agent, a line each:
+# the command (`{profile}` the profile's directory; none said: the profile's name), and 1 for a
+# profile chosen by --profile alone, else 0. Any by-name-only line counts: one that is not
+# `yes` the engine refuses.
+profile_query() {
+  local d=${1%/*} k v cmd bno=0
+  cmd=$(basename -- "$d")
+  while IFS='=' read -r k v || [[ -n "$k" ]]; do # (a last line with no newline too)
+    if [[ "$k" == command ]]; then cmd=${v//"{profile}"/$d}; else bno=1; fi
+  done < <(sed -n '/^\[agent\]/,/^\[/{s/^[[:space:]]*\(command\|by-name-only\)[[:space:]]*=[[:space:]]*\([^#[:space:]]*\).*/\1=\2/p}' "$d/agent-sandbox" 2>/dev/null)
+  printf '%s\n' "$cmd" "$bno"
 }
 # fingerprint PATH -- what this path IS right now, in one line:
 #   "symlink <target>" | "sha256 <hash>" | "absent"
@@ -304,16 +313,16 @@ agent_current() {
 # there to run; never one chosen by --profile alone.
 AGENT_CANDIDATES=()
 agents_report() {
-  local f name cmd bno bin cur pin out
+  local f name cmd bno bin cur pin
   local -a q
   AGENT_CANDIDATES=()
   for f in "${profiles[@]}"; do
     name=$(basename -- "$(dirname -- "$f")")
-    if ! out="$(profile_query "$f" profile_command profile_by_name_only)"; then
+    if ! profile_loads "$f"; then
       warn "$name: its profile failed to load ($f)"
       continue
     fi
-    mapfile -t q <<<"$out"
+    mapfile -t q < <(profile_query "$f")
     # an empty command is no command (the engine's `off`), never the profile's name
     cmd="${q[0]:-}" bno="${q[1]:-0}"
     if [[ "$cmd" == */* ]]; then
@@ -1857,8 +1866,10 @@ for name in agent-sandbox asb; do
   fi
 done
 for f in "${profiles[@]}"; do
-  cmd=$(profile_query "$f" profile_command) || continue # failed to load (above)
-  [[ -n "$cmd" && "$cmd" != */* ]] || continue          # no command, or shipped with the profile (above)
+  profile_loads "$f" || continue # said above
+  # (no pipe to a `head`: its writer can die of a reader that ends first)
+  read -r cmd < <(profile_query "$f")
+  [[ -n "$cmd" && "$cmd" != */* ]] || continue # no command, or shipped with the profile (above)
   existing="$(command -v "$cmd" 2>/dev/null || true)"
   if [[ -n "$existing" ]] && is_our_launcher "$existing"; then
     warn "\`$cmd\` on PATH is agent-sandbox, not the agent ($existing). Remove it: rm $existing"

@@ -123,6 +123,24 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   done
 }
 
+@test "--list asks of each profile what its dot-file says, and sources no script (T103)" {
+  mkdir -p "$H/profiles"
+  cp -r "$REPO_ROOT/profiles/claude" "$H/profiles/claude"
+  printf 'echo x >>"%s"\n' "$H/sourced" >>"$H/profiles/claude/profile.sh"
+  login "$H/home/.claude"
+  local w
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --role r claude --version
+  [ -s "$H/sourced" ] # a launch does
+  for w in "--list" "--list-all"; do
+    rm -f "$H/sourced"
+    # shellcheck disable=SC2086 # the words, split
+    run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb $w
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"login due in 3 days"* ]] # which its facts say how to read
+    [ ! -e "$H/sourced" ]
+  done
+}
+
 @test "every form of the line is held against the roles --roles opens, not the last alone (T103)" {
   asb --roles r --agent q=claude --agent r=claude --account r=-
   [ "$status" -eq 2 ]
