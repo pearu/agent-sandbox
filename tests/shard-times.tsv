@@ -60,7 +60,6 @@
 5.1	tests/unit/harness.bats
 3.5	tests/unit/helpers.bats
 161.8	tests/unit/inbox-wait.bats
-475.5	tests/unit/init-conda.bats
 522.3	tests/unit/init-mounts.bats
 234.7	tests/unit/init-paths.bats
 1.3	tests/unit/install-recipe.bats
