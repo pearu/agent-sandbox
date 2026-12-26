@@ -74,10 +74,17 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
   3.13 or newer, isolated (`-I -S`), the standard library only at runtime, through the
   engine's `_as_python` alone. Nothing of asb's runs on the host's `python3` since
   Stage 1, so its Python may use 3.13.
+- **Simpler code is the aim** (the user, 2026-12-26, for every stage from 4c on). Speeding
+  things up is good only where it comes with simplifying; how often Python starts does not
+  matter. So no answer is kept, cached or carried along to save time or a process: where
+  asking Python again is the simpler code, it is asked again. What counts is that a launch
+  does not get slower in a way a user notices.
+- **A port starts from the spec, and translates nothing** (the user, the same day): what the
+  bash's outputs are and their relation to its inputs, as statements that can be tested; then
+  Python that meets them. The engine as it is tells the tests what the outputs are.
 - **Every stage is measured before and after:** the line count by module, with the
-  transitional lines apart; the launch time per preset; the processes a launch starts, and
-  how many are `python3`; the suite's result and wall time.
-- **A launch never starts more `python3` processes at a stage's end than before it.**
+  transitional lines apart; the time of a launch; the suite's result and wall time. (To Stage
+  4b, the processes a launch started and how many were `python3`, too, in the table below.)
 - **Messages stay word for word.** The tests read them.
 - **The transitional mark.** A comment line `# transitional: STAGE` (the stage that removes
   it) marks code that exists only for the transition: in a function's header comment (or
