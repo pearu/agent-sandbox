@@ -150,6 +150,27 @@ def test_the_agents_fault_is_not_the_accounts():
     assert a.command.bad and not a.command.value and a.account == Said("work", LINE)
 
 
+FILE = "[connect:*]\n[agent:r*]\ncommand = claude -a\neffort = max\n[agent:r1]\ncommand = claude -b\n[agent]\ncommand = claude -u\neffort = low\n[agent:gate]\neffort = -\n"
+
+
+@pytest.mark.parametrize("role, forms, command, effort", [
+    ("q", [], ("claude -u", "[agent]"), ("low", "[agent]")),  # every role's
+    ("r2", [], ("claude -a", "[agent:r*]"), ("max", "[agent:r*]")),  # a role's own beats it, whatever the order
+    ("r1", [], ("claude -b", "[agent:r1]"), ("max", "[agent:r*]")),  # among those that match, the later
+    ("gate", [], ("claude -u", "[agent]"), ("-", "[agent:gate]")),  # none, whatever a weaker line says
+    ("r1", ["claude"], ("claude", "line"), ("max", "[agent:r*]")),  # the line's beats the file's, its fixed arguments with it
+])
+def test_the_order_of_the_file_and_the_line(role, forms, command, effort):
+    a = of_role(role, [form("--agent", x) for x in forms], policy.read(FILE))
+    assert (a.command, a.effort) == (Said(*command), Said(*effort))
+
+
+@pytest.mark.parametrize("forms", [["claude"], ["r=claude"], ["r*=claude"], ["r*=nosuch", "r=claude"], ["nosuch", "r*=claude"], ["r=claude", "nosuch"], ["r=claude", "r=claude"]])
+def test_the_lines_forms(forms):
+    # the name, then a glob, then a bare one; the same twice is one
+    assert of_role("r", [form("--agent", x) for x in forms], policy.read(FILE)).command == Said("claude", "line")
+
+
 def test_which_levels_a_key_takes():
     takes = {"effort": ["low", "medium", "high", "xhigh", "max"], "auto-compact": ["on", "off", "idle-off"], "context-plan": ["1%", "9%", "10%", "99%", "100%"],
              "context-rescue": ["1", "50", "25000", "1" * 15]}
