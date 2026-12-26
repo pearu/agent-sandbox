@@ -6,35 +6,23 @@ directory of its own in its place.
 THE FILE IS THE LOGIN: of all it holds, only the number at KEYPATH ever leaves here. Nothing
 else of it is printed, logged or kept.
 
-The engine asks for the dates it says. The first answer of an invocation (__main__.py's
-`dotfile`) has those it is going to ask for, so that they cost no start of Python of their own:
-`launch`, the one login of the launch's role; `list`, those the stores' records name. Which one
-a launch runs on is the engine's to say (_as_account_resolve): a guess that is wrong here costs
-a start, never a wrong date, since the engine asks by the file and finds none."""
+The engine asks for the dates it says. The first answer of an invocation (dotfile/bridge.py)
+has those it is going to ask for, so that they cost no start of Python of their own. Which login
+a launch runs on is settled when its role is (_as_account_resolve): a guess that is wrong here
+costs a start, never a wrong date, since the engine asks by the file and finds none."""
 
 from __future__ import annotations
 
 import json
 import os
 import stat
-from collections.abc import Iterator, Mapping
-from typing import NamedTuple
+import time
+from collections.abc import Iterator, Mapping, Sequence
 
 from .. import core
 from ..core import policy
+from ..core.agent import RoleAgent
 from ..core.contract import Contract
-from ..core.policy import Policy
-
-
-class Asked(NamedTuple):
-    """What an invocation will ask the dates of: WHOSE, `launch`, `here` or `all` (--list's
-    and --list-all's), or "" for none; and of a launch, what its line says: the ROLE, the
-    PROFILE and the ACCOUNT, "" for each that it does not name."""
-
-    whose: str
-    role: str
-    profile: str
-    account: str
 
 
 def expiry(path: str, keypath: str) -> str:
@@ -57,27 +45,25 @@ def expiry(path: str, keypath: str) -> str:
     return ""
 
 
-def _of_a_launch(asked: Asked, project: Policy | None) -> tuple[str, str]:
-    """(PROFILE, ACCOUNT) of the launch ASKED, by its line, then by the PROJECT's file."""
-    role, profile, account = asked.role, asked.profile, asked.account
-    if project is not None:
-        if not role and (e := project.for_role("").one("sandbox", "role")) is not None:
-            role = e.value
-        view = project.for_role(role or "default")
-        if not profile and (e := view.one("agent", "command")) is not None:
-            profile = os.path.basename((e.value.split() or [""])[0])
-        if not account and (e := view.one("agent", "account")) is not None:
-            account = e.value
-    return profile, "" if account == "-" else account
+def due(ms: str, now: float) -> str:
+    """The word of a login whose expiry is MS (expiry's), at NOW: `STATE DATE DAYS`, STATE `valid`,
+    `due` (within 7 days, D13) or `expired`, DATE the day it ends, here, and DAYS those left,
+    rounded up; "" where MS is: nothing is said of what is not known."""
+    if not ms:
+        return ""
+    s = int(ms) // 1000
+    left = s - int(now)
+    state = "expired" if left <= 0 else "due" if left <= 7 * 86400 else "valid"
+    return "%s %s %d" % (state, time.strftime("%Y-%m-%d", time.localtime(s)), max(0, (left + 86399) // 86400))
 
 
-def _of_the_stores(state: str, profile: str, only: str) -> Iterator[str]:
+def _of_the_stores(state: str, profile: str, only: str, role: str = "") -> Iterator[str]:
     """The accounts that the records of PROFILE's role stores name, "" for the base, each
-    once; ONLY, the slug of one project ("": every one)."""
+    once; ONLY, the slug of one project ("": every one), and ROLE, of one role there."""
     seen = set()
     try:
         projects = [only] if only else [x for x in os.listdir(os.path.join(state, profile)) if x.startswith("-")]
-        stores = [os.path.join(state, profile, p, r) for p in projects for r in os.listdir(os.path.join(state, profile, p))]
+        stores = [os.path.join(state, profile, p, r) for p in projects for r in os.listdir(os.path.join(state, profile, p)) if role in ("", r)]
     except OSError:
         return
     for sb in sorted(stores):
@@ -94,19 +80,24 @@ def _of_the_stores(state: str, profile: str, only: str) -> Iterator[str]:
             yield account
 
 
-def first(asked: Asked, state: str, cwd: str, project: Policy | None,
+def first(whose: str, state: str, cwd: str, profile: str, agents: Sequence[RoleAgent],
           contracts: Mapping[str, Contract]) -> Iterator[tuple[str, str, str]]:
-    """(FILE, KEYPATH, date) of each login the invocation ASKED will ask the date of. STATE:
-    asb's state directory; PROJECT: what the project's file says (None: none, or refused);
-    CONTRACTS: the installed profiles', by name."""
-    if asked.whose == "launch":
-        profile, account = _of_a_launch(asked, project)
-        logins = [(profile, account)]
-    elif asked.whose:
-        only = core.path_slug(cwd) if asked.whose == "here" else ""
-        logins = [(p, a) for p in contracts for a in _of_the_stores(state, p, only)]
+    """(FILE, KEYPATH, due's word) of each login that an invocation will ask the date of, by
+    WHOSE they are (dotfile/asked.py). STATE: asb's state directory; PROFILE: the
+    line's, "" for none; AGENTS: the launch's role's; CONTRACTS: the installed profiles', by
+    name."""
+    if whose == "launch":
+        a = agents[0]
+        word = (a.command.value.split() or [""])[0]
+        logins = [(profile or os.path.basename(word), a.account.value.removeprefix("-"))]
+    elif whose == "status":
+        logins = [(p, x) for p in contracts for x in _of_the_stores(state, p, core.path_slug(cwd), agents[0].role)]
+    elif whose in ("here", "all"):
+        only = core.path_slug(cwd) if whose == "here" else ""
+        logins = [(p, x) for p in contracts for x in _of_the_stores(state, p, only)]
     else:
         return
+    now = time.time()
     for profile, account in logins:
         c = contracts.get(profile)
         if c is None or c.account_expiry is None:
@@ -114,12 +105,14 @@ def first(asked: Asked, state: str, cwd: str, project: Policy | None,
         file, keypath = c.account_expiry
         d = os.path.join(state, profile, "accounts", account) if account else c.base
         if d:
-            path = os.path.join(os.path.realpath(d) if account and asked.whose == "launch" else d, file)
-            yield path, keypath, expiry(path, keypath)
+            path = os.path.join(os.path.realpath(d) if account and whose == "launch" else d, file)
+            yield path, keypath, due(expiry(path, keypath), now)
 
 
 def main(argv: list[str]) -> int:
-    """`login-expiry FILE KEYPATH...`: a line for each pair, empty where there is no date."""
+    """`login-expiry FILE KEYPATH...`: a line for each pair, due's word, empty where there is no
+    date."""
+    now = time.time()
     for path, keypath in zip(argv[::2], argv[1::2], strict=True):
-        print(expiry(path, keypath))
+        print(due(expiry(path, keypath), now))
     return 0

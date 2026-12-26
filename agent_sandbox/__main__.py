@@ -42,23 +42,28 @@ def _interrupted() -> None:
 
 
 def _dotfile(argv: list[str]) -> int:
-    """`dotfile HOME STATE WHOSE ROLE PROFILE ACCOUNT NAME...`: what the dot-files on stdin
-    say, for the engine (_as_dotfile_ask), and the dates of the logins this invocation will
-    ask for (profile/login.py's Asked), each as `login`, FILE<TAB>KEYPATH and the date. NAME:
-    the installed profiles. Transitional, until Stage 5a."""
+    """`dotfile HOME STATE WORD... -- NAME...`: what the dot-files on stdin say, for the engine
+    (_as_dotfile_ask), and what else the invocation asked, in WORDs (dotfile/asked.py):
+    the agent of its roles, the line's forms, and the dates of the logins it will ask for, each
+    as `login`, FILE<TAB>KEYPATH and login.py's word of it. NAME: the installed profiles.
+    Transitional, until Stage 5a."""
     import importlib
     import os
 
     pkg = _package().__name__
-    core, bridge, login = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".profile.login"))
-    home, state, whose, role, profile, account, *names = argv
-    read = bridge.ask(sys.stdin.buffer.read(), names, home, os.environ)
-    out = list(bridge.fields(read, home))
-    project = next((p for own, p in read if not own and not isinstance(p, core.Refused)), None)
-    contracts = {p.name: p for own, p in read if own}
-    asked = login.Asked(whose, role, profile, account)
-    for path, keypath, date in login.first(asked, state, os.getcwd(), project, contracts):
-        out += ("login", "%s\t%s" % (path, keypath), date)
+    core, bridge, login, policy = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".profile.login", ".core.policy"))
+    (home, state), rest = argv[:2], argv[2:]
+    cut = rest.index("--")
+    asked = bridge.Asked.read(rest[:cut])
+    read = bridge.ask(sys.stdin.buffer.read(), rest[cut + 1:], home, os.environ)
+    out = list(bridge.fields(read, home, asked))
+    if asked.whose:
+        # the project's file; the empty text beside it is one that says nothing
+        said = [p for own, p in read if not own and not isinstance(p, core.Refused)]
+        agents = asked.agents(next((p for p in said if p.lines), policy.read("")))
+        contracts = {p.name: p for own, p in read if own}
+        for path, keypath, due in login.first(asked.whose, state, os.getcwd(), asked.profile, agents, contracts):
+            out += ("login", "%s\t%s" % (path, keypath), due)
     sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(core.ENC, core.ERRS))
     return 0
 

@@ -30,7 +30,7 @@ from .text import and_list, awk_fields, fnmatch
 LIST = ""  # the key of a list's entries: the line is the value
 
 PRESETS = ("isolated", "inherit", "shared")
-# what core/agent.py takes; bash has them too (_as_effort_levels, _as_auto_compact_values), until T103's PR 3
+# the words of two of [agent]'s levels (core/agent.py)
 EFFORT_LEVELS = "low medium high xhigh max"
 AUTO_COMPACT_VALUES = "on off idle-off"
 

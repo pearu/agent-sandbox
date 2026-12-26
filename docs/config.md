@@ -1392,8 +1392,9 @@ asb --role planner-1 --account -                     # the base, whatever the fi
 
 The order is the line, then `[agent:<glob>]`, then `[agent]`, then the base. `-` names
 the base wherever it is written: on the line it overrides a file's account, in a
-suffixed section an unsuffixed one's; it is never a directory's name. NAME is a role
-name's shape (a letter or digit, then letters, digits, `.`, `_` or `-`). It is resolved
+suffixed section an unsuffixed one's; it is never a directory's name. NAME begins with a
+letter or digit, then has letters, digits, `.`, `_` or `-`, at most 200 characters; a letter
+may be of any alphabet, on the line as in the file. It is resolved
 under the role's agent: `work` is `accounts/claude/work` for a claude role and
 `accounts/codex/work` for a codex role. `--exec` counts: its sandbox is the role's. A
 launch is refused when the directory is missing (it names

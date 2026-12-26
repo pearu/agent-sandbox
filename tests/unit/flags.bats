@@ -671,6 +671,9 @@ STUB
   run_engine -- asb --agent q=claude --role r
   [ "$status" -eq 2 ]
   [[ "$output" == *"--agent q=claude: 'q' matches no role of this launch (its role is 'r')"* ]]
+  run_engine -- asb --agent q=claude --role r --shutdown # nor is the role ended by another agent
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--agent q=claude: 'q' matches no role of this launch (its role is 'r')"* ]]
   run_engine -- asb --agent 'q*=claude' --role r
   [ "$status" -eq 2 ]
   [[ "$output" == *"'q*' matches no role of this launch"* ]]

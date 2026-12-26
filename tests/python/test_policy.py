@@ -13,7 +13,7 @@ are bash's still pick from them; they are what the policy says, file by file and
 role, in three locales.
 
 Two arrays are put in one order first: bash keeps [agent]'s lines in the file's order and
-applies the suffixed ones last where it reads them (_as_dotfile_pick), a view has them last
+applied the suffixed ones last where it read them (the review still does), a view has them last
 already."""
 
 import ast
@@ -192,6 +192,7 @@ def differ(tmp_path, files, views=PLAYED, loc="C"):
     out = []
     for (name, view), got in bash_reads(tmp_path, files, views, loc).items():
         a, b = as_bash_has_it(got, view), python_reads(text_of(files[name]), view)
+        b = {k: v for k, v in b.items() if k[:10] != "one:agent."}  # a role's agent is not picked from the variables: test_agent.py
         if a != b:
             out.append((name, view, {k: (a.get(k), b.get(k)) for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)}))
     return out
@@ -426,11 +427,6 @@ def test_an_account_s_name():
     assert [x for x in good if not policy.account_name_ok(x)] == [] and [x for x in bad if policy.account_name_ok(x)] == []
 
 
-def test_the_values_a_message_lists_are_the_engine_s():
-    out = subprocess.run(["bash", "-c", 'source "$1"; _as_effort_levels; echo; _as_auto_compact_values', "-", ENGINE], capture_output=True, text=True, check=True).stdout
-    assert out.split("\n") == [policy.EFFORT_LEVELS, policy.AUTO_COMPACT_VALUES]
-
-
 # ---- the bridge: names, and no rule ---------------------------------------------------------
 
 
@@ -440,7 +436,7 @@ def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     rows = [*bridge.NAMES.values(), *bridge.HEADERS.values()]
     names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv", "_df_profile_pairs", "_df_profile_vals"}
     with open(ENGINE, encoding="utf-8") as fh:
-        parse = fh.read().split("\n_as_dotfile_agent() {\n")[1].split("\n}\n")[0]
+        parse = fh.read().split("\n_as_dotfile_role_globs() {\n")[1].split("\n}\n")[0]
     declared = set(re.findall(r"\b(_df_\w+)=", parse))
     # the lines bash keeps aside, compared above; and the preset a launch picks after the parse
     assert declared - names == {"_df_role_lines", "_df_preset"} and names <= declared

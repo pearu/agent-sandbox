@@ -11,6 +11,7 @@ import pytest
 from agent_sandbox.core import ENC, ERRS, policy
 from agent_sandbox.core.policy import SECTIONS, Suffix
 from agent_sandbox.dotfile import bridge
+from agent_sandbox.dotfile.asked import Asked
 from conftest import ROOT
 
 PROFILES = ["claude", "sshd"]
@@ -19,10 +20,10 @@ PROFILES = ["claude", "sshd"]
 def steps(text):
     """TEXT's answer, as (WHEN, WHAT, VALUE) steps, asked as the engine asks."""
     asked = ("\0%s\0" % (text.replace("\0", ""),)).encode(ENC, ERRS)
-    f = list(bridge.fields(bridge.ask(asked, PROFILES, "/home/u", {}), "/home/u"))
+    f = list(bridge.fields(bridge.ask(asked, PROFILES, "/home/u", {}), "/home/u", Asked()))
     out = list(zip(f[::3], f[1::3], f[2::3], strict=True))
     assert out.pop() == ("-", "end", "")
-    return out
+    return [x for x in out if x[0][:1] != "%"]  # what a role's agent is comes after: test_agent.py
 
 
 # ---- a directive is no entry of its section (T69) ----------------------------------------

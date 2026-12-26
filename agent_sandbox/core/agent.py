@@ -16,13 +16,12 @@ from collections.abc import Iterable, Sequence
 
 from . import policy
 from .policy import Policy, account_name_ok
-from .text import SPACE, fnmatch
+from .text import BLANKS, fnmatch
 
 # where a value was said, beside a section's own name, `[agent]` or `[agent:GLOB]`
 LINE, ROLE, DEFAULT = "line", "role", "default"
 
-# the levels a role gets with no line (#438, #456); bash has the last two too
-# (_as_context_plan_default, _as_context_rescue_default), until T103's PR 3
+# the levels a role gets with no line (#438, #456)
 AUTO_COMPACT_OF_A_ROLE = "off"  # but of the role `default`: a plain session has its agent's own
 CONTEXT_PLAN, CONTEXT_RESCUE = "85%", "25000"
 
@@ -76,7 +75,7 @@ def form(flag: str, text: str) -> Form:
     if flag == "--agent":
         # a path may have a `=` in it: what stands before one is a role only where it can be one
         glob, v = (pre, post) if sep and _GLOB.fullmatch(pre) else ("", text)
-        bad = "" if v and not set(v) & set(SPACE) else (
+        bad = "" if v and not set(v) & set(BLANKS) else (
             "--agent '%s': AGENT is one word, the agent's command (--agent AGENT, or --agent ROLE=AGENT); its fixed arguments go in .agent-sandbox, [agent:ROLE] command = AGENT ARGS" % text)
         return Form(flag, text, glob, v, bad)
     glob, v = (pre, post) if sep else ("", text)
@@ -137,10 +136,14 @@ def of_role(role: str, forms: Sequence[Form], project: Policy | None) -> RoleAge
         file("context-plan", Said(CONTEXT_PLAN, DEFAULT)), file("context-rescue", Said(CONTEXT_RESCUE, DEFAULT)))
 
 
+LEVELS = {"effort": policy.EFFORT_LEVELS, "auto-compact": policy.AUTO_COMPACT_VALUES,
+          "context-plan": "a percent of the stop, 1% to 100%", "context-rescue": "tokens left before the stop, a number"}
+
+
 def takes(key: str, value: str) -> bool:
-    """Is VALUE one that the level KEY of [agent] takes? (`-`, none, is not one: asked before.)"""
-    if key == "effort":
-        return value in policy.EFFORT_LEVELS.split()
-    if key == "auto-compact":
-        return value in policy.AUTO_COMPACT_VALUES.split()
+    """Is VALUE one that KEY, one of [agent]'s LEVELS, takes: `-`, none, or one of its own?"""
+    if value == "-":
+        return True
+    if key in ("effort", "auto-compact"):
+        return value in LEVELS[key].split()
     return {"context-plan": _PLAN, "context-rescue": _RESCUE}[key].fullmatch(value) is not None

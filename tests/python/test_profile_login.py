@@ -6,10 +6,12 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
 from agent_sandbox.core import contract, path_slug, policy
+from agent_sandbox.dotfile.asked import Asked
 from agent_sandbox.profile import login
 from conftest import ROOT
 
@@ -44,7 +46,25 @@ def test_the_engines_own_question_has_a_line_for_each_pair(tmp_path):
     (tmp_path / "f").write_text('{"a": 1}')
     p = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "agent_sandbox/__main__.py"), "login-expiry", str(tmp_path / "f"), "a",
                         str(tmp_path / "none"), "a", str(tmp_path / "f"), "b"], capture_output=True, text=True, check=True)
-    assert p.stdout == "1\n\n\n"
+    assert p.stdout == "expired 1970-01-01 0\n\n\n"
+
+
+DAY = 86400
+
+
+@pytest.mark.parametrize("left, word", [
+    (-1, "expired {} 0"), (0, "expired {} 0"), (1, "due {} 1"), (DAY, "due {} 1"), (DAY + 1, "due {} 2"), (7 * DAY, "due {} 7"), (7 * DAY + 1, "valid {} 8"), (300 * DAY, "valid {} 300")])
+def test_the_word_of_a_login(monkeypatch, left, word):
+    # (#355, D13: due within 7 days); the day is the one here
+    monkeypatch.setenv("TZ", "Pacific/Kiritimati")  # 14 hours ahead: another day than UTC's
+    time.tzset()
+    now = 1790000000
+    try:
+        assert login.due("%d999" % (now + left), now + .9) == word.format(time.strftime("%Y-%m-%d", time.gmtime(now + left + 14 * 3600)))
+        assert login.due("", now) == ""
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 # ---- whose ------------------------------------------------------------------------------
@@ -60,10 +80,11 @@ def at(tmp_path):
         (tmp_path / d / "c.json").write_text(json.dumps({"a": {"b": n + 1}}))
 
     def asked(whose, role="", profile="", account="", file=None, own=OWN, environ=None, cwd="/p"):
-        project = None if file is None else policy.read(file, ("claude",))
+        words = ["whose=" + whose, *(["role=" + role] if role else []), *(["account=" + account] if account else [])]
+        agents = Asked.read(words).agents(policy.read(file or "", ("claude",)))
         contracts = {n: contract.read(n, "/p/" + n, text, "", str(home), environ or {}) for n, text in (("claude", own), ("other", "[agent]\ncommand = other\n"))}
-        got = list(login.first(login.Asked(whose, role, profile, account), str(state), cwd, project, contracts))
-        assert all(k == "a.b" and login.expiry(f, k) == date for f, k, date in got)
+        got = list(login.first(whose, str(state), cwd, profile, agents, contracts))
+        assert all(k == "a.b" and login.due(login.expiry(f, k), time.time()) == word != "" for f, k, word in got)
         return [os.path.relpath(os.path.dirname(f), home) for f, _, _ in got]
 
     asked.home, asked.state = home, state
@@ -131,3 +152,6 @@ def test_a_listing_reads_the_logins_its_stores_name_each_once(at):
     assert at("here") == ["state/claude/accounts/work", ".claude"]
     assert sorted(at("all")) == [".claude", "state/claude/accounts/spare", "state/claude/accounts/work"]
     assert at("here", cwd="/none") == []
+    # --status reads that role's store alone, whatever the line's account is
+    assert [at("status", r) for r in "abce"] == [["state/claude/accounts/work"], [".claude"], [".claude"], []]
+    assert at("status", file="[sandbox]\nrole = b\n") == [".claude"] and at("status", "a", account="spare") == ["state/claude/accounts/work"]

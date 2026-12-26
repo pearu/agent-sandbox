@@ -319,7 +319,7 @@ def test_a_slugs_path_is_no_part_of_the_path_around_it():
 # ---- the steps ----------------------------------------------------------------------------------
 
 def test_the_engine_lists_the_same_names(tmp_path):
-    names = bash_says(tmp_path, "values", [["x"]], "C")["contract"]["names"]
+    names = bash_says(tmp_path, "values", [["x"]], "C")["names"]["contract"]
     assert sorted(names) == sorted(LISTS + SCALARS)
 
 
