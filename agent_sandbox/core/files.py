@@ -7,6 +7,8 @@ outside) between a check and a write. So:
   before each write;
 - listed(D): the names in a directory, but dot-names, by code point (none for one that
   cannot be listed);
+- globbed(PARTS): the paths that a path of globs matches; a directory that cannot be listed raises;
+  name_glob(NAME): a name's own glob;
 - put(PATH, DATA): written to a temporary file beside PATH and renamed into place, which
   replaces a link planted since, never follows it; the same text renames nothing (a
   running sandbox's single-file mount on PATH holds);
@@ -28,14 +30,15 @@ import errno
 import itertools
 import os
 import pathlib
+import re
 import secrets
 import stat
 import string
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 
 from . import ERRS, ENC, Refused, StrPath, msg
-from .text import quote
+from .text import fnmatch, quote
 
 _CHARS = string.ascii_letters + string.digits
 
@@ -71,6 +74,26 @@ def listed(d: str) -> list[str]:
         return sorted(n for n in os.listdir(d) if not n.startswith("."))
     except OSError:
         return []
+
+
+def name_glob(name: str) -> str:
+    """The glob that NAME alone matches."""
+    return re.sub(r"([*?[\\])", r"\\\1", name)
+
+
+def globbed(parts: Iterable[str]) -> list[str]:
+    """The paths from the root that PARTS match, one below the other, each a glob of names
+    (name_glob: of one); a dot-name is matched by a part that begins with a dot alone. A part with
+    none of `*?[` is the one name it matches, there or not. A directory to look in that is there and
+    cannot be listed raises its OSError."""
+    found = [""]
+    for part in parts:
+        if set(part) & set("*?["):
+            found = [d + "/" + n for d in found if os.path.isdir(d + "/")
+                     for n in sorted(os.listdir(d + "/")) if fnmatch(n, part) and (n[0] != "." or part[0] == ".")]
+        else:
+            found = [d + "/" + re.sub(r"\\(.)", r"\1", part) for d in found]
+    return found
 
 
 class NotRegular(OSError):
