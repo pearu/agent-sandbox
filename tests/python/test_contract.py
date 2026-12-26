@@ -259,6 +259,44 @@ def test_the_shipped_claude_contract():
     assert c.pin in c.versions and not (c.notices or c.said or c.said_after or c.versions_said or c.refused)
 
 
+def test_the_shipped_claude_turns():
+    # --serve's (#277): -p, the session by its id, --session-id for the first and --resume after, and the permission mode
+    c = contract.read("claude", "/p/claude", every_file()["shipped-claude"][0], "", HOME, {})
+    end = ("--permission-mode", "bypassPermissions", "--output-format", "json")
+    assert c.serve_new == ("-p", "--session-id", "{id}", *end) and c.serve_resume == ("-p", "--resume", "{id}", *end)
+
+
+def test_a_role_section_of_the_agents_is_none_and_is_said():
+    c = read("[agent]\ncommand = one\n[agent:r]\ncommand = two\n")  # (#355)
+    assert c.command == "one"
+    assert c.notices == ("[agent:r] -- a profile's [agent] section does not take a role suffix; ignoring the section",)
+
+
+@pytest.mark.parametrize("line, want", [("file", ("file",)), ("tar codex-x86_64/bin/codex", ("tar", "codex-x86_64/bin/codex"))] + [(x, ()) for x in (
+    "tar", "file bin/x", "zip x", "tar a b", "tar /abs/codex", "tar ../codex", "tar bin/../codex", "tar ./codex", "tar bin//codex", "tar bin/", "",
+    "tar -codex", "tar bin/-codex", "tar --x/codex")])
+def test_an_install_is_a_file_or_a_tar_and_a_path_inside(line, want):
+    c = read("[agent]\ninstall = %s\n" % line)
+    assert c.install == want
+    assert c.said == (() if want else ("profile 'mine': /p/mine/agent-sandbox: [agent] install takes 'file', or 'tar PATH' with PATH the binary's "
+                                       "relative path inside the tarball; ignoring",))
+
+
+def test_the_versions_table():
+    c = read("", "# tested live\n\n2.1.300\n2.1.321 pinned   # the one asb installs\n  2.2.0-rc.1\n3.0.0+b2\n1\n")
+    assert (c.versions, c.pin, c.versions_said) == (("2.1.300", "2.1.321", "2.2.0-rc.1", "3.0.0+b2", "1"), "2.1.321", ())
+    c = read("")  # no table
+    assert (c.versions, c.pin, c.versions_said) == ((), "", ())
+    c = read("", "2.1.321 pinned\n>=2.1.0\n2.1.*\n~2.1\n2.1\n2.1.3 latest\n2.1.4 pinned extra\nv2.1.5\n2.1.321\n")
+    no = "profile 'mine': /p/mine/versions:%d: '%s' is not VERSION or VERSION pinned, with VERSION exact (1.2.3); ignoring"
+    assert (c.versions, c.pin) == (("2.1.321", "2.1"), "2.1.321")
+    assert c.versions_said == (*(no % x for x in ((2, ">=2.1.0"), (3, "2.1.*"), (4, "~2.1"), (6, "2.1.3 latest"), (7, "2.1.4 pinned extra"), (8, "v2.1.5"))),
+                               "profile 'mine': /p/mine/versions:9: 2.1.321 is listed again; ignoring")
+    for table, said in (("2.1.300 pinned\n2.1.321 pinned\n", "more than one version is pinned (2.1.300 2.1.321); none is the pin"), ("2.1.300\n2.1.321\n", "no version is pinned")):
+        c = read("", table)
+        assert (c.versions, c.pin, c.versions_said) == (("2.1.300", "2.1.321"), "", ("profile 'mine': /p/mine/versions: " + said,))
+
+
 def test_a_file_that_says_nothing_says_none():
     assert read("") == contract.Contract("mine", "/p/mine", channels_read=True)
 
