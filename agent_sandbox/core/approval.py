@@ -1,0 +1,179 @@
+"""The approval of a project's .agent-sandbox (#504, Stage 4c). An approval is of a CONTENT: the
+file's text, and that of every purpose file and addendum that a launch can brief a role from
+(#222, #353), byte for byte. A project is approved when its content now has the digest that its
+RECORD holds; a content that cannot be read has none, so nothing is approved by it.
+
+Every verb that acts on the file asks for the project's STANDING, so it is core's.
+
+THE RECORD, in the user's own configuration, by the SHA-256 of the project's path, P:
+- P: the digest, 64 hexadecimal digits. It alone decides.
+- P.approved, P.purpose/: the content approved, for the next review to compare with: the file's
+  text, and each purpose file's, by the SHA-256 of its path; and P.purpose/paths, those paths, each
+  NUL-ended. A record made before Stage 4c has no such list.
+A content that is kept counts only while it has the record's digest: one left from an earlier
+approval, or written in part, is as none."""
+
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import enum
+import os
+import re
+import shutil
+from collections.abc import Mapping
+
+from . import Refused, policy, read_text, sha256_text
+from .files import globbed, name_glob, put, read_regular
+from .policy import Policy
+from .text import realpath_s
+
+DOTFILE = ".agent-sandbox"
+_NAME_OF = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)-\*")
+_LISTED = re.compile(r"[0-9a-f]{64}\n")
+
+
+def named(p: Policy, project: str, home: str) -> set[str]:
+    """The files that are there of all that a launch can brief a role from, by P, PROJECT's: for
+    each role glob it briefs, the glob's `file` (its own or the unsuffixed one, the later) with each
+    name the glob matches for `{role}`; and beside any of them the addenda, GLOB's and, for `NAME-*`,
+    NAME's. All else in a `file` is a name, as a launch takes it, its `..` taken off as text."""
+    v = p.everyone()
+    lines = [e for e in v.entries if (e.section, e.key) == ("briefing", "file")]
+    globs = {h.glob for h in v.headers if h.name == "briefing" and h.says} | {e.glob for e in lines if e.glob == "*"}
+    files = set()
+    for g in globs:
+        # the glob is put into the path's parts, last: it may have a `/` in its brackets
+        f = (next((e.value for e in reversed(lines) if e.glob in ("*", g)), "") or ".asb/roles/{role}.md").replace("{role}", "\0")
+        path = realpath_s(project, home + f[1:] if f.split("/")[0] == "~" else f)
+        files.add(tuple(name_glob(x).replace("\0", g) for x in path.split("/")[1:]))
+    names = globs | {m[1] for g in globs if (m := _NAME_OF.fullmatch(g))}
+    files |= {(*f[:-1], n + ".addendum.md") for f in files for n in names}
+    return {x for f in files for x in globbed(f) if os.path.isfile(x)}
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Content:
+    """What an approval is of: the file's TEXT, and each PURPOSE file's, by its path."""
+
+    text: str
+    purpose: Mapping[str, str]
+
+    @classmethod
+    def now(cls, project: str, home: str) -> Content:
+        """PROJECT's as it is. OSError: a file of it cannot be read, or .agent-sandbox is a link, or
+        no regular file. Refused: its text gives no policy."""
+        text = read_regular(os.path.join(project, DOTFILE))
+        return cls(text, {f: read_text(f) for f in named(policy.read(text), project, home)})
+
+    @property
+    def digest(self) -> str:
+        """The text's SHA-256; with purpose files, that of these lines: it, then each one's with its
+        path, in the paths' order. A text that begins as those lines do has theirs too, or it would be
+        approved by the digest of the content they list."""
+        own = sha256_text(self.text)
+        if not self.purpose and not _LISTED.match(self.text):
+            return own
+        return sha256_text(own + "\n" + "".join("%s %s\n" % (sha256_text(t), f) for f, t in sorted(self.purpose.items())))
+
+
+class NotKept(Exception):
+    """A content was approved, and could not be kept at PATH: the next review has none to compare
+    with."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(path)
+        self.path = path
+
+
+class Record:
+    """PROJECT's approval, as the store has it."""
+
+    def __init__(self, project: str, home: str) -> None:
+        self.project, self.home = project, home
+        self.path = os.path.join(home, ".config/agent-sandbox/trust", sha256_text(project))
+        self.text, self.purpose = self.path + ".approved", self.path + ".purpose"
+
+    @property
+    def exists(self) -> bool:
+        return os.path.isfile(self.path)
+
+    @property
+    def digest(self) -> str:
+        return read_text(self.path).rstrip("\n")
+
+    def content(self) -> Content | None:
+        """The content approved; None where it was not kept."""
+        try:
+            text = read_text(self.text)
+            c = Content(text, {f: read_text(self._copy(f)) for f in self._paths(text)})
+            return c if c.digest == self.digest else None
+        except (OSError, Refused):
+            return None
+
+    def _paths(self, text: str) -> list[str]:
+        """The purpose files approved with TEXT."""
+        try:
+            return read_text(self._list).split("\0")[:-1]
+        except FileNotFoundError:  # there were none; or the record is an earlier asb's: those of now that it has
+            return [f for f in named(policy.read(text), self.project, self.home) if os.path.isfile(self._copy(f))]
+
+    def _copy(self, f: str) -> str:
+        return os.path.join(self.purpose, sha256_text(f))
+
+    @property
+    def _list(self) -> str:
+        return os.path.join(self.purpose, "paths")
+
+    def approve(self, c: Content) -> None:
+        """C is approved. OSError: it is not, and the record is as it was. NotKept: it is."""
+        put(self.path, c.digest)
+        at = self.purpose
+        try:
+            _remove(self.purpose)
+            if c.purpose:
+                for f, t in c.purpose.items():
+                    put(self._copy(f), t)
+                put(self._list, "".join(f + "\0" for f in c.purpose))
+            at = self.text
+            put(self.text, c.text)
+        except OSError as e:
+            raise NotKept(at) from e
+
+    def forget(self) -> None:
+        """No approval. OSError: it stands."""
+        os.unlink(self.path)
+        for x in (self.text, self.purpose):
+            with contextlib.suppress(OSError):
+                _remove(x)
+
+
+def _remove(path: str) -> None:
+    """Nothing at PATH, a file or a directory with all it holds."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.unlink(path)
+
+
+class Standing(enum.Enum):
+    """A project's: is its .agent-sandbox there, and is it what was approved?"""
+
+    NONE = "none"  # no file, and none was approved
+    NEW = "new"  # a file, and none was approved
+    APPROVED = "approved"
+    CHANGED = "changed"  # not the content approved, or one that cannot be read
+    GONE = "gone"  # no file, and one was approved
+
+
+def standing(project: str, home: str) -> Standing:
+    record = Record(project, home)
+    if not os.path.isfile(os.path.join(project, DOTFILE)):
+        return Standing.GONE if record.exists else Standing.NONE
+    if not record.exists:
+        return Standing.NEW
+    try:
+        same = Content.now(project, home).digest == record.digest
+    except (OSError, Refused):
+        same = False
+    return Standing.APPROVED if same else Standing.CHANGED

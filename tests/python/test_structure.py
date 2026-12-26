@@ -311,6 +311,7 @@ SENTINELS = {
     ("agent_sandbox/core/document.py", "key"): "none: no key (a line with no `=`, or not an item)",
     ("agent_sandbox/core/policy.py", "one"): "none: no line gives the key, or the one that holds says none (T95)",
     ("agent_sandbox/core/policy.py", "resolved"): "none: '' for the value that says none, as bash keeps it (T95)",
+    ("agent_sandbox/core/approval.py", "content"): "none: the content approved was not kept (T104)",
     ("agent_sandbox/core/files.py", "first_link"): "none: no component is a link",
     ("agent_sandbox/core/files.py", "read_dotfile"): "none: there is no .agent-sandbox (T95)",
     ("agent_sandbox/core/values.py", "agent_port"): "none: not a port that is published (T104)",
