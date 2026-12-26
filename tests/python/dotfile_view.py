@@ -1,7 +1,7 @@
 """The tests' view of .agent-sandbox as the parser reads it (T83): since --init writes the
 file in its own layout (core/document.py's writer: items indented, a blank line between
 sections), a test asks for an item or compares two files by what they say, not by where
-a line stands -- as tests/helpers/init.bash's has_item does for the bats."""
+a line stands."""
 
 from agent_sandbox.core.document import Document, Kind, Line
 

@@ -9,24 +9,12 @@ has_section() { grep -F -- "$1" "$2" | grep -q "^$(printf '%s' "$1" | sed 's/[][
 
 # T83: --init writes .agent-sandbox in its own layout (core/document.py's writer: a
 # section's lines indented by a tab, an @owner line after each header it adds, a blank line
-# between sections), so a test asks for an item, or compares two files by what they say,
-# not by where a line stands.
+# between sections), so a test asks for an item by what it says, not by where a line stands.
 # dot_view FILE -- FILE's lines as the parser reads them: no blank line, no @owner line, the
 # blanks at each line's edges and a CR at its end gone; the comments kept.
 dot_view() {
   awk '{ sub(/\r$/, ""); gsub(/^[ \t\v\f]+|[ \t\v\f]+$/, "") }
     $0 == "" || $0 ~ /^@[ \t]*owner([ \t]*=.*)?$/ { next } { print }' "$1"
-}
-# has_item SECTION ITEM FILE -- has FILE's section [SECTION] (its name, its blanks gone) the
-# item ITEM, as the parser reads it (no comment, no blanks around)?
-has_item() {
-  awk -v ws="$1" -v wi="$2" '
-    function norm(x) { sub(/#.*/, "", x); gsub(/^[ \t\r\v\f]+|[ \t\r\v\f]+$/, "", x); return x }
-    BEGIN { wi = norm(wi) }
-    { x = norm($0) }
-    x ~ /^\[.*\]$/ { s = substr(x, 2, length(x) - 2); gsub(/[ \t\r\v\f]/, "", s); next }
-    x != "" && s == ws && x == wi { found = 1 }
-    END { exit !found }' "$3"
 }
 
 # init [VAR=value ...] -- ARGS: `asb --init ARGS` from the project, in a clean environment.
