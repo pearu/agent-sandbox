@@ -60,8 +60,6 @@
 5.1	tests/unit/harness.bats
 3.5	tests/unit/helpers.bats
 161.8	tests/unit/inbox-wait.bats
-522.3	tests/unit/init-mounts.bats
-234.7	tests/unit/init-paths.bats
 115.5	tests/unit/install-triggers.bats
 34.4	tests/unit/install.bats
 59.4	tests/unit/installer.bats

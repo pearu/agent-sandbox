@@ -89,8 +89,7 @@ _as_msg_warning	tests/helpers/dotfile-dump.sh	0	define	leaf	core	last	leaf, unti
 _as_one	tests/unit/traps.bats	5	call	leaf	core	last	leaf, until the last stage	named in traps.bats' probe text as a form the trap lint accepts: a word of the lint, not a call
 _as_path_protected	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
 _as_path_protected	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
-_as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
-_as_path_slug	tests/unit/init-mounts.bats	17	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (init-mounts 17 tests; integration.bash state_slug)
+_as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (state_slug)
 _as_path_tools	tests/unit/tools.bats	1	call	leaf	install	3c	leaf, until the last stage	edits the launch's _inner_path by dynamic scope; on the launch path, so not Python at once (one python3 more per launch)
 _as_pid1_bwrap	tests/unit/python-env.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define): "inside a sandbox" faked, and its absence, for the start's check of asb's Python environment (#504)
 _as_pid1_bwrap	tests/unit/ro-pins.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
