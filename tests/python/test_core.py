@@ -82,7 +82,7 @@ def test_one_line_end_is_the_engines_write(tmp_path, text):
 # T88: test_deprecated_shell_quote_is_bashs_printf_q is gone with the helper (bash's
 # `printf %q`, 22 words in two locales); --init's one quoter is text.quote, tested in
 # test_quote.py (shlex.quote's form, the $'...' form, bash reading each word back), and its
-# messages here and in init-mounts.bats
+# messages here and in test_init_running.py
 
 
 def test_state_dir():

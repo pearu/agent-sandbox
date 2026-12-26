@@ -124,7 +124,8 @@ bases() {
   hinit AGENT_SANDBOX_CONDA_BASE=host -- github --conda-base sandbox --env dev
   [ "$status" -eq 2 ]
   [ "$output" = "agent-sandbox: --init: --conda-base sandbox and AGENT_SANDBOX_CONDA_BASE=host name two conda bases for one environment; nothing was written -- unset the variable, or give both the same base" ]
-  [ ! -e "$df" ] && [ ! -e "$PROJ/.asb" ]
+  [ ! -e "$df" ]
+  [ ! -e "$PROJ/.asb" ]
   # the flag against the base lines an --init recorded
   hinit -- roles --conda-base sandbox --env dev
   [ "$status" -eq 0 ]
@@ -155,7 +156,8 @@ bases() {
   hinit -- github --conda-base sandbox --env "$HP"
   [ "$status" -eq 2 ]
   [ "$output" = "agent-sandbox: --init: --conda-base sandbox: the environment's prefix, $HP, is under the host's conda base, $H/base/envs/ -- not an environment of the sandbox base, which every role would launch under; nothing was written -- run --init with --conda-base host, or give an environment of the sandbox base" ]
-  [ ! -e "$df" ] && [ ! -e "$PROJ/.asb" ]
+  [ ! -e "$df" ]
+  [ ! -e "$PROJ/.asb" ]
   # elsewhere, either base is the user's word: recorded
   mkdir -p "$PROJ/envs/x/conda-meta"
   hinit -- github --conda-base sandbox --env "$PROJ/envs/x"
@@ -174,7 +176,8 @@ bases() {
   hinit -- roles --conda-base sandbox
   [ "$status" -eq 2 ]
   [ "$output" = "agent-sandbox: --init: --conda-base sandbox: no environment for it to apply to -- give one with --env NAME or --shared-env NAME; nothing was written" ]
-  [ ! -e "$df" ] && [ ! -e "$PROJ/.asb" ]
+  [ ! -e "$df" ]
+  [ ! -e "$PROJ/.asb" ]
   # a file written without one: still none
   hinit -- roles --no-env
   [ "$status" -eq 0 ]
@@ -200,7 +203,8 @@ bases() {
   [[ "$output" == *"(P1 I1 R1 S G)"* ]] # no setup role: the env is built by the project that owns it
   [[ "$output" == *"--init: torch-dev is another project's environment ($ep): activated read-only, never cloned or built here"* ]]
   [[ "$output" == *"it imports from $H/src/torch, $H/src/vision (editable installs)"* ]]
-  [ ! -e "$H/conda.log" ] && [ ! -e "$PROJ/.asb/impl/1/.env" ] # nothing cloned
+  [ ! -e "$H/conda.log" ]
+  [ ! -e "$PROJ/.asb/impl/1/.env" ] # nothing cloned
   run ! grep -qE '^\[(connect|net|briefing):setup\]' "$df"
   [ ! -e "$PROJ/.asb/roles/setup.md" ]
   run ! grep -qE '^write = 1' <(dot_view "$df")            # the Supervisor does not write into it

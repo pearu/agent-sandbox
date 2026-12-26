@@ -65,7 +65,9 @@ teardown() {
   grep -q "$PROJ/./.git/objects" "$PROJ/.asb/git/1/objects/info/alternates"
   [ "$(git config -f "$PROJ/.asb/git/1/config" user.name)" = tester ] # your identity, for commits inside
   # every declared .asb/ path exists
-  [ -d "$PROJ/.asb/review/reviewer-1" ] && [ -d "$PROJ/.asb/plan/planner-2" ] && [ -d "$PROJ/.asb/scratch" ]
+  [ -d "$PROJ/.asb/review/reviewer-1" ]
+  [ -d "$PROJ/.asb/plan/planner-2" ]
+  [ -d "$PROJ/.asb/scratch" ]
   [ -d "$PROJ/.asb/coord/planner-1" ] # a role's messages: a directory, for Write's temp+rename
   grep -q '^| I1 | implementer-1 | .asb/coord/implementer-1/messages.md | .asb/handoff/implementer-1/, .asb/impl/1/, .asb/git/1/ |$' "$PROJ/.asb/coord/COORDINATION.md"
   grep -q '^| S | supervisor | .asb/coord/supervisor/messages.md |' "$PROJ/.asb/coord/COORDINATION.md"
