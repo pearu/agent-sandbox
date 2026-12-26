@@ -23,13 +23,13 @@ from . import Refused, lines, policy
 from .document import squash
 from .policy import Entry, Header, Policy
 from .text import BLANKS, awk_fields, realpath_s
+from .values import VARIABLE
 
 # bash has these too (_as_hostre; connect's modes), until its own go: tests/python/test_contract.py
 HOST = re.compile(r"\.?([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
 MODES = ("own", "seed-only", "copy", "copy-on-write", "read-only", "read-write")
 
 REACHES = ("context", "searched", "pointed", "never")
-_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _PART = r"[A-Za-z0-9_+][A-Za-z0-9._+-]*"
 _INSIDE = re.compile(r"%s(/%s)*" % (_PART, _PART))
@@ -40,7 +40,7 @@ _PLACEHOLDER = re.compile(r"\{[a-z][a-z0-9_:-]*\}")
 # a channel's lines that name no path
 _B, _WORD = "[%s]*" % BLANKS, "[^%s]+" % BLANKS
 _REACH = re.compile(rf"reach{_B}={_B}([a-z]+){_B}(?:--{_B}(.*))?", re.S)
-_ENV = re.compile(rf"env{_B}={_B}([A-Za-z_][A-Za-z0-9_]*)")
+_ENV = re.compile(rf"env{_B}={_B}({VARIABLE.pattern})")
 _CREATE = re.compile(rf"create{_B}={_B}yes")
 _LOGIN = re.compile(rf"login{_B}={_B}({_WORD})[{BLANKS}]+--{_B}(.*)", re.S)
 
@@ -235,7 +235,7 @@ class _Reader:
         """The agent's state directory: `base`, or what the variable `base-env` names holds."""
         base, var, moved = given.get("base", ""), given.get("base-env", ""), ""
         if var:
-            if not _VARIABLE.fullmatch(var):
+            if not VARIABLE.fullmatch(var):
                 raise _Bad(self.says + "[agent] base-env '%s' is not a variable name" % var)
             if self.environ.get(var):
                 base, moved = self.environ[var], " (from %s)" % var

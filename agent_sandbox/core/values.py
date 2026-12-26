@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 
+VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a variable's name
 _SSH = re.compile(r"([A-Za-z0-9._-]+@)?[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
 _IPV4 = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
 
@@ -12,6 +13,13 @@ _IPV4 = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
 def ssh_host(v: str) -> bool:
     """Is V a destination ssh takes: a hostname, user@host, or an alias of ~/.ssh/config?"""
     return _SSH.fullmatch(v) is not None
+
+
+def not_a_node(v: str) -> tuple[str, str] | None:
+    """Why V is no device node, one under /dev/ by its name: the verb, and what it is or has. None: it is one."""
+    if not v.startswith("/dev/") or v == "/dev/":
+        return "is", "not a node under /dev/"
+    return ("has", "a '..' component") if ".." in v.split("/") else None
 
 
 def agent_port(v: str) -> str | None:

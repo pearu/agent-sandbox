@@ -11,11 +11,10 @@ from .contract import HOST
 from .document import Line
 from .policy import Policy
 from .text import BLANKS, awk_fields
-from .values import agent_port, ssh_host
+from .values import VARIABLE, agent_port, not_a_node, ssh_host
 
 ONE = ("host", "account", "port", "scratch", "gpu")  # the keys that have one line
 _ACCOUNT = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
-_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 @dataclasses.dataclass(slots=True)
@@ -132,10 +131,8 @@ def _scratch(r: Remote, v: str) -> str:
 def _gpu(r: Remote, v: str) -> str:
     nodes = [] if v == "none" else awk_fields(v)
     for x in nodes:
-        if not x.startswith("/dev/") or x == "/dev/":
-            raise _Bad("'%s' is not a node under /dev/" % x)
-        if ".." in x.split("/"):
-            raise _Bad("'%s' has a '..' component" % x)
+        if why := not_a_node(x):
+            raise _Bad("'%s' %s %s" % (x, *why))
     r.gpu = tuple(nodes)
     if not nodes:
         return "no GPU device node of that host is passed into the login's sandbox"
@@ -156,7 +153,7 @@ def _env(r: Remote, v: str) -> str:
     name, value = name.rstrip(BLANKS), value.lstrip(BLANKS)
     if not sep:
         raise _Bad("not NAME=VALUE")
-    if not _VARIABLE.fullmatch(name):
+    if not VARIABLE.fullmatch(name):
         raise _Bad("'%s' is not a variable name" % name)
     r.env += ((name, value),)
     return "sets %s to '%s' inside the login's sandbox" % (name, value)
