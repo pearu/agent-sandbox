@@ -323,6 +323,7 @@ def test_env_dir_where_no_environment_is_cloned_is_refused(hs, conda):
 
 @pytest.mark.parametrize("words, said", [
     ("--env-dir", "--env-dir needs a directory name, e.g. --env-dir _env"),
+    ("--env dev --conda-base", "--conda-base needs a base: host or sandbox"),
     *(("--no-env " + x, "--no-env asks for no environment, and --env, --shared-env or --conda-base gives one: one or the other")
       for x in ("--env dev", "--shared-env dev", "--conda-base sandbox"))])
 def test_the_engine_refuses_what_its_flags_cannot_mean(hs, words, said):

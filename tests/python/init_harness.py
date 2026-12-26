@@ -55,14 +55,15 @@ class Harness:
         return status, out + err
 
     def running(self, role, policy=None, profile="claude", proj=None, binds=()):
-        """A faked running sandbox of the project (init-mounts.bats' `running`): its
+        """A faked running sandbox of the project: its
         keeper's id names a live process of this test's as its supervisor and its payload,
         as the engine's _as_keeper_live checks them; POLICY, its keeper/policy. PROJ: another
-        project's, by its path (a str); BINDS: its keeper's records, (D, MODE, SELF, PATH)."""
+        project's, by its path (a str); BINDS: its keeper's records, (D, MODE, SELF, PATH);
+        None: it has none, as one an older asb started."""
         from agent_sandbox import core
         proj = str(self.proj) if proj is None else proj
         sb = self.home / ".local/state/agent-sandbox" / profile / core.path_slug(proj) / role
-        (sb / "keeper").mkdir(parents=True)
+        (sb / "keeper").mkdir(parents=True, exist_ok=True)
         (sb / "project").write_bytes((proj + "\n").encode("utf-8", "surrogateescape"))
         p = subprocess.Popen(["sleep", "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.sleeps.append(p)
@@ -71,14 +72,17 @@ class Harness:
         (sb / "keeper/id").write_text("%d %s %d %s %d %s\n" % (p.pid, st, p.pid, st, p.pid, st))
         if policy is not None:
             (sb / "keeper/policy").write_text(policy)
-        (sb / "keeper/binds").write_bytes("".join(x + "\0" for b in binds for x in b).encode("utf-8", "surrogateescape"))
+        (sb / "keeper/binds").unlink(missing_ok=True)
+        if binds is not None:
+            (sb / "keeper/binds").write_bytes("".join(x + "\0" for b in binds for x in b).encode("utf-8", "surrogateescape"))
         return p
 
-    def stop(self):
-        for p in self.sleeps:
+    def stop(self, *these):
+        """The sandboxes of THESE, what running() gave, end; with none, every one."""
+        for p in these or list(self.sleeps):
             p.kill()
             p.wait()
-        self.sleeps = []
+            self.sleeps.remove(p)
 
     def snap(self):
         """Every file of .agent-sandbox and .asb/ but the clones, with its content, and the

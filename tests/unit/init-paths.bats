@@ -64,6 +64,18 @@ teardown() {
   [ ! -e "$H/nowhere" ]
 }
 
+@test "--init runs on the host: inside a sandbox it is refused, exit 1, and nothing is written" {
+  # Inside is pid 1 being bubblewrap (_as_inside_sandbox), which a unit test cannot
+  # arrange; the engine is sourced and that one test answered yes.
+  # shellcheck disable=SC2016 # expanded by the inner bash
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c '
+    cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox --init roles
+  ' _ "$PROJ" "$ENGINE" </dev/null
+  [ "$status" -eq 1 ]
+  [ "$output" = "agent-sandbox: --init runs on the host: it writes the policy a sandbox runs under." ]
+  [ "$(ls -A "$PROJ")" = .git ]
+}
+
 @test "--init refuses a symbolic link a role left at a clone's path: .asb/impl, .asb/git, an Implementer's .env -- exit 2, nothing written (#389)" {
   mkdir -p "$H/conda/envs/x-dev/conda-meta" "$H/out-impl" "$H/out-git"
   local df="$PROJ/.agent-sandbox"

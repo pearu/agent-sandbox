@@ -64,6 +64,7 @@ _as_gpu_spec	tests/unit/argv.bats	1	call	binds and pins	net	5a	drive asb	the pla
 _as_host_path_of	tests/unit/accounts.bats	1	call	leaf	connect	last	leaf, until the last stage	a path mapping the account tests compute expectations with
 _as_inside_sandbox	tests/integration/dotfile.bats	1	call	leaf	core	last	leaf, until the last stage	called inside a real sandbox after sourcing a copy of the engine
 _as_inside_sandbox	tests/unit/dotfile.bats	3	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
+_as_inside_sandbox	tests/unit/init-paths.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
 _as_inside_sandbox	tests/unit/roles-tmux.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
 _as_inside_sandbox	tests/unit/routing.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
 _as_keeper_binds	tests/unit/init-mounts.bats	2	call	binds and pins	keeper	6	stays	data in bash arrays, but the keeper stays bash (the plan's Stage 6 recommendation)
@@ -142,6 +143,7 @@ _as_trust_owner_text	tests/unit/dotfile-directive.bats	1	call	pure logic	trust	4
 agent_sandbox	tests/unit/dotfile.bats	3	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/flags.bats	1	call	entry	launch	5a	stays	sourced mode: bash -c "source '$ENGINE'; agent_sandbox ..." runs the launch as a shell function would
 agent_sandbox	tests/unit/init-mounts.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
+agent_sandbox	tests/unit/init-paths.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/python-env.bats	2	call	entry	launch	5a	stays	sourced mode, with _as_pid1_bwrap replaced: an asb inside a sandbox runs what it names, with no check of asb's Python environment (#504)
 agent_sandbox	tests/unit/roles-tmux.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/routing.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash

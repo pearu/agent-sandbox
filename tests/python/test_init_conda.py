@@ -523,6 +523,40 @@ def test_conda_base_on_a_file_that_has_the_environment(hs, two, pr):
     lacks(out, "added to [conda", "approve this", step)
 
 
+def test_two_words_for_the_base_a_wrong_one_and_one_with_no_environment(hs, two):
+    """The flag's rules, each before anything is written; the bats test that stays gives them through asb itself."""
+    both = MSG + "--conda-base %s and AGENT_SANDBOX_CONDA_BASE=%s name two conda bases for one environment; nothing was written -- unset the variable, or give both the same base\n"
+    assert refusal(hs, "github --conda-base sandbox --env dev", two.under("host")) == both % ("sandbox", "host")
+    assert refusal(hs, "github --conda-base host --env dev", two.under("sandbox")) == both % ("host", "sandbox")
+    assert refusal(hs, "github --conda-base Sandbox --env dev", two) == MSG + "--conda-base 'Sandbox': the base is host or sandbox\n"
+    none = MSG + "--conda-base %s: no environment for it to apply to -- give one with --env NAME or --shared-env NAME; nothing was written\n"
+    assert refusal(hs, "roles --conda-base sandbox", two) == none % "sandbox"
+    ok(hs, "roles --no-env", two)
+    assert refusal(hs, "roles --conda-base host", two) == none % "host"  # a file written without one: still none
+    says(ok(hs, "github --conda-base sandbox --env dev", two.under("sandbox")), based("sandbox", "--conda-base"))  # the same twice is one
+
+
+def test_a_base_against_the_environments_place(hs, two):
+    place = (MSG + "%s: the environment's prefix, %s, is under %s -- not an environment of the %s base, which every role would launch under; "
+             "nothing was written -- run --init with --conda-base %s, or give an environment of the %s base\n")
+    hosts = two.build(two.host())
+    assert refusal(hs, "github --conda-base sandbox --env " + hosts, two) == place % (
+        "--conda-base sandbox", hosts, "the host's conda base, %s/envs/" % two.base, "sandbox", "host", "sandbox")
+    ok(hs, "github --env " + two.root(), two)  # by its path: no base is recorded
+    why = two.root().replace(str(hs.home), "~", 1), "agent-sandbox's conda root, %s/envs/, where the sandbox base keeps its environments" % str(two.croot).replace(str(hs.home), "~", 1), "host", "sandbox", "host"
+    assert refusal(hs, "github --conda-base host", two).endswith(place % ("--conda-base host", *why))
+    assert refusal(hs, "github", two.under("host")).endswith(place % ("AGENT_SANDBOX_CONDA_BASE=host", *why))
+
+
+def test_a_base_for_an_environment_under_neither(hs, two):
+    """It is the user's word there: recorded; and each line of it named against the other base."""
+    own = two.build(str(hs.p("envs/x")))
+    says(ok(hs, "roles --conda-base sandbox --env " + own, two), based("sandbox", "--conda-base"))
+    assert recorded(hs, own, "sandbox") == SIX
+    lines = [(x.number, s.name, x.norm) for s, x in Document.parse(hs.p(".agent-sandbox").read_text()).items() if x.norm == "base = sandbox"]
+    assert len(lines) == 6 and refusal(hs, "roles --conda-base host", two).endswith(other_base("--conda-base host", "roles", *lines))
+
+
 @pytest.fixture
 def later(hs, two, pr):
     """Two Implementers, the environment given by its path, and a base of the user's, host, in

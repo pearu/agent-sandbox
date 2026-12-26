@@ -86,7 +86,7 @@ def test_an_apply_lines_command_name_is_quoted(tmp_path, capfd):
 def _supervisor_bound_in(hs, tmp_path, other, invoked=None):
     """--init of a copy of the roles model again, its supervisor.md changed, while another
     project's (OTHER's) default role has the project's .asb/roles/supervisor.md bound
-    read-only (init-mounts.bats' #389 case): (status, what it said)."""
+    read-only (test_init_running.py's #389 case): (status, what it said)."""
     m = tmp_path / "m/roles"
     shutil.copytree(os.path.join(ROOT, "models/roles"), m)
     assert hs.init("%s --no-env" % m)[0] == 0
