@@ -3,11 +3,14 @@ remains has these too, until Stage 5a: tests/python/test_values.py holds it to t
 
 from __future__ import annotations
 
+import os
 import re
+from collections.abc import Iterable
 
 VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a variable's name
 _SSH = re.compile(r"([A-Za-z0-9._-]+@)?[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
 _IPV4 = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
+_RULE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(\(.+\))?", re.S)
 
 
 def ssh_host(v: str) -> bool:
@@ -31,3 +34,41 @@ def agent_port(v: str) -> str | None:
         return None
     at = ".".join(map(str, octets))
     return str(int(port)) if at in ("", "127.0.0.1") else "%s:%d" % (at, int(port))
+
+
+def permission_rule(v: str) -> bool:
+    """Is V a permission rule of an agent's settings: Tool, or Tool(specifier)?"""
+    return _RULE.fullmatch(v) is not None
+
+
+def project_path(v: str) -> bool:
+    """Is V a path in the project: relative to it, and with no `..`?"""
+    return v[:1] not in ("", "/", "~") and ".." not in v.split("/")
+
+
+def denies(d: str, h: str) -> bool:
+    """Does the [deny] host D take the allowed host H, or a part of what H allows? `.X` is X and
+    every host below it."""
+    d, h = d.lower(), h.lower()
+    dn, hn = d.removeprefix("."), h.removeprefix(".")
+    return hn == dn or d != dn and hn.endswith("." + dn) or h != hn and dn.endswith("." + hn)
+
+
+def under(p: str, d: str) -> bool:
+    """Is the path P the directory D, or in it?"""
+    return p == d or p.startswith(d.rstrip("/") + "/")
+
+
+def not_connected(p: str, base: str, logins: Iterable[str]) -> str:
+    """Why the path P is none of [connect]'s, by an agent's state directory, BASE, and the LOGINS in it;
+    "" where it may be one. Each path is taken by its name and by where it leads."""
+    logins = [x.rstrip("/") for x in logins]
+    for c in (p, os.path.realpath(p)):
+        for b in (base, os.path.realpath(base)):
+            if under(b, c):
+                return ("'%s' %s the agent's state directory '%s': what a role sees of it is the profile's channels and hide list, "
+                        "and its login is the account's (--account); not a [connect] path" % (c, "is" if c == b else "contains", b))
+            for x in logins:
+                if under(c, b + "/" + x):
+                    return "'%s' is the agent's login ('%s' in its state directory): the account's, never a [connect] path" % (c, x)
+    return ""

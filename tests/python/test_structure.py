@@ -315,6 +315,7 @@ SENTINELS = {
     ("agent_sandbox/core/files.py", "read_dotfile"): "none: there is no .agent-sandbox (T95)",
     ("agent_sandbox/core/values.py", "agent_port"): "none: not a port that is published (T104)",
     ("agent_sandbox/core/values.py", "not_a_node"): "none: a device node (T104)",
+    ("agent_sandbox/core/values.py", "not_connected"): "none: '' for a path that may be one of [connect]'s (T104)",
     ("agent_sandbox/core/policy.py", "aside"): "none: a line bash applies as it parses (T95; until Stage 5a)",
     ("agent_sandbox/core/syntax.py", "extglob"): "none: '' for a glob with no extended pattern (T95)",
     ("agent_sandbox/core/syntax.py", "header"): "none: not a header",
