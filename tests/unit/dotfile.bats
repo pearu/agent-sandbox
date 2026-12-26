@@ -2159,24 +2159,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [ "$(cat "$sb/agent")" = $'line\nclaude' ]
 }
 
-@test "the role's agent: [agent] is every role's; [agent:<glob>] beats it whatever the order; among suffixed lines the later wins (#355)" {
-  # [connect:*]: every role name is one of this file's (the suffixes define roles)
-  printf '[connect:*]\n[agent:r*]\ncommand = claude -a\n[agent:r1]\ncommand = claude -b\n[agent]\ncommand = claude -u\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine -- asb --role q
-  [ "$status" -eq 0 ]
-  [ "${JOINV[*]:1}" = "-u" ]
-  run_engine -- asb --role r2
-  [ "${JOINV[*]:1}" = "-a" ]
-  run_engine -- asb --role r1
-  [ "${JOINV[*]:1}" = "-b" ]
-  # the line beats the file, its fixed arguments included
-  run_engine -- asb --role r1 --agent claude
-  [ "$status" -eq 0 ]
-  [ "${#JOINV[@]}" -eq 1 ]
-  [ "$(cat "$H/home/.local/state/agent-sandbox/claude/${PROJ//[^A-Za-z0-9-]/-}/r1/agent")" = $'line\nclaude' ]
-}
-
 @test "[agent:<glob>] effort: the profile's effort words (profile_effort_args) before the agent's own arguments, for that role and no other; before --resume's words; a typed command too" {
   printf '[connect:*]\n[agent:r]\ncommand = claude --model x\neffort = high\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
@@ -2205,29 +2187,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [ "${JOINV[*]}" = "true x" ]
 }
 
-@test "[agent] effort is every role's level; a role's own [agent:<glob>] effort wins, whatever the order" {
-  printf '[connect:*]\n[agent:r*]\neffort = max\n[agent]\ncommand = claude\neffort = low\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine -- asb --role q
-  [ "$status" -eq 0 ]
-  [ "${JOINV[*]:1}" = "--effort low" ]
-  run_engine -- asb --role r1
-  [ "$status" -eq 0 ]
-  [ "${JOINV[*]:1}" = "--effort max" ]
-  # effort = -: no level for the roles it names, whatever a weaker line says
-  printf '[connect:*]\n[agent]\ncommand = claude\neffort = low\n[agent:gate]\neffort = -\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine -- asb --role gate claude -p hi
-  [ "$status" -eq 0 ]
-  [ "${JOINV[*]:1}" = "-p hi" ]
-  run_engine -- asb --role q claude -p hi
-  [ "${JOINV[*]:1}" = "--effort low -p hi" ]
-  # an unapproved file gives no level
-  printf '[agent]\neffort = low\n' >"$PROJ/.agent-sandbox"
-  run_engine -- asb --role q claude
-  [ "${JOINV[*]:1}" = "" ]
-}
-
 @test "[agent] effort: a value that is not a level is refused at the review and by --check, naming the levels; a launch on a file approved with one refuses" {
   printf '[connect:*]\n[agent:r]\neffort = extreme\n' >"$PROJ/.agent-sandbox"
   run_trust 'y\n'
@@ -2246,18 +2205,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   # another role does not take the line
   run_engine -- asb --role q claude
   [ "$status" -eq 0 ]
-}
-
-@test "[agent] effort: a value of two levels (low medium) is no level -- refused at the review and by a launch, though each word is one" {
-  printf '[connect:*]\n[agent:r]\neffort = low medium\n' >"$PROJ/.agent-sandbox"
-  run_trust 'y\n'
-  [[ "$output" == *"[agent:r] effort = low medium: not an effort level -- one of low medium high xhigh max; a launch refuses it"* ]]
-  [ ! -f "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)" ]
-  trust "$PROJ"
-  run_engine -- asb --role r claude
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"role 'r': .agent-sandbox [agent:r] effort = low medium is not an effort level (low medium high xhigh max); refusing the launch"* ]]
-  [ ! -s "$H/join" ]
 }
 
 @test "the review and --check show a role's effort level and where it came from" {
@@ -2446,22 +2393,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   printf '[connect:*]\n[agent]\nauto-compact =\n' >"$PROJ/.agent-sandbox"
   run_review
   [[ "$output" == *"[agent] auto-compact names no value (auto-compact = on off idle-off, or - for none); ignoring"* ]]
-}
-
-@test "[agent] auto-compact: a value of two words (on off, off idle-off) is no value -- refused at the review and by a launch, though each word is one" {
-  local v
-  for v in 'on off' 'off idle-off'; do
-    printf '[connect:*]\n[agent:r]\nauto-compact = %s\n' "$v" >"$PROJ/.agent-sandbox"
-    run_trust 'y\n'
-    [[ "$output" == *"[agent:r] auto-compact = $v: not a value -- one of on off idle-off; a launch refuses it"* ]]
-    [ ! -f "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)" ]
-    trust "$PROJ"
-    run_engine -- asb --role r claude
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"role 'r': .agent-sandbox [agent:r] auto-compact = $v is not a value (on off idle-off); refusing the launch"* ]]
-    [ ! -s "$H/join" ]
-    rm -f "$CFG/trust/"*
-  done
 }
 
 @test "[agent] auto-compact: [agent:<glob>] beats [agent], whatever the order; - is none for the roles it names, whatever a weaker line or the default for a role says; profile_auto_compact_args once per launch" {

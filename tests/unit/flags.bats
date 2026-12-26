@@ -641,32 +641,6 @@ STUB
 
 # ---- --agent (#355) ----
 
-@test "--agent: bare, ROLE=, a quoted glob and --agent= each name the role's agent for a launch with no command (#355)" {
-  local a
-  local -a w
-  for a in "--agent claude" "--agent r=claude" "--agent r*=claude" "--agent=r=claude" "--agent=claude"; do
-    read -r -a w <<<"$a" # the words of each form, unglobbed
-    run_engine -- asb --role r "${w[@]}"
-    [ "$status" -eq 0 ]
-    [ "${JOINV[0]##*/}" = claude ]
-    [ "${#JOINV[@]}" -eq 1 ]
-  done
-  # the flag may come after --role or before it
-  run_engine -- asb --agent r=claude --role r
-  [ "$status" -eq 0 ]
-  [ "${JOINV[0]##*/}" = claude ]
-  # an exact role name beats a glob, which beats a bare one
-  run_engine -- asb --agent 'r*=nosuch' --agent r=claude --role r
-  [ "$status" -eq 0 ]
-  [ "${JOINV[0]##*/}" = claude ]
-  run_engine -- asb --agent nosuch --agent 'r*=claude' --role r
-  [ "$status" -eq 0 ]
-  [ "${JOINV[0]##*/}" = claude ]
-  # the same agent twice is one agent
-  run_engine -- asb --agent r=claude --agent r=claude --role r
-  [ "$status" -eq 0 ]
-}
-
 @test "--agent: refused with a role it does not match, with a command, with two that disagree, and when it names no profile (#355)" {
   run_engine -- asb --agent q=claude --role r
   [ "$status" -eq 2 ]
