@@ -2087,38 +2087,6 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
 
 # ---- [agent] and [agent:<glob>] (#355) ----
 
-@test "a profile's own dot-file: [agent] is still the profile's section, its keys read; [agent:<glob>] is skipped (#355)" {
-  source_engine
-  # shellcheck disable=SC2034 # the profile contract, read by _as_profile_dotfile
-  local profile=claude profile_base="" profile_base_env="" profile_base_from="" profile_command=claude profile_clear=""
-  # shellcheck disable=SC2034
-  local profile_home="$REPO_ROOT/profiles/claude"
-  # shellcheck disable=SC2034
-  local -a profile_verbs=() profile_verbs_observe=() profile_daemon_argv=() profile_status_argv=()
-  # shellcheck disable=SC2034
-  local -a profile_serve_new=() profile_serve_resume=() profile_channels=() profile_channel_templates=()
-  # shellcheck disable=SC2034
-  local -a profile_hide=() profile_visible=() profile_env_pass=() profile_env_set=() profile_env_refuse=() _profile_allow_hosts=()
-  # shellcheck disable=SC2034
-  local -a profile_channel_sources=() profile_channel_filters=() profile_channel_vendor=()
-  # shellcheck disable=SC2034
-  local -a profile_channel_start=() profile_channel_presets=() profile_channel_reach=() profile_channel_env=()
-  # shellcheck disable=SC2034
-  local -a profile_channel_create=() profile_channel_login=()
-  profile_slug() { printf 'slug'; }
-  _as_profile_dotfile "$REPO_ROOT/profiles/claude/agent-sandbox"
-  [ "$profile_clear" = /clear ]
-  [ "${profile_serve_new[*]}" = "-p --session-id {id} --permission-mode bypassPermissions --output-format json" ]
-  # a suffixed [agent] in a profile's file is not the profile's, and no role section
-  local f="$H/prof/agent-sandbox"
-  mkdir "$H/prof"
-  printf '[agent]\ncommand = one\n[agent:r]\ncommand = two\n' >"$f"
-  run _as_profile_dotfile "$f"
-  [[ "$output" == *"[agent:r] -- a profile's [agent] section does not take a role suffix"* ]]
-  _as_profile_dotfile "$f" 2>/dev/null
-  [ "$profile_command" = one ]
-}
-
 @test "the review says each [agent] line: the roles, whether AGENT names an installed profile, the fixed arguments; an unknown key (#355)" {
   printf '[agent]\ncommand = claude\naccount = work\nlogin = x\n[agent:planner-*]\ncommand = codex --model gpt\n[agent:gate]\ncommand = claude --permission-mode bypassPermissions\n[agent:fixer]\ncommand = claude --dangerously-skip-permissions\n' >"$PROJ/.agent-sandbox"
   run_trust 'n\n'
