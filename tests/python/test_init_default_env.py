@@ -89,7 +89,7 @@ def test_no_env_is_todays_first_run(hs):
     assert "  - no --env: the file has none of the environment's lines (the [conda] sections, the lines\n" in said
 
 
-# --no-env with --env, --shared-env or --conda-base: the engine's refusal (cli), tests/unit/init-env.bats
+# --no-env with --env, --shared-env or --conda-base: the engine's refusal (cli), test_init_env.py
 
 
 def test_a_re_run_keeps_the_default_the_file_has_and_takes_none_after_no_env(hs):

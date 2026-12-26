@@ -2,8 +2,8 @@
 # asb --init MODEL [ROLE=N ...] [--env NAME] (#225): a project's .agent-sandbox, .asb/,
 # purpose files, coord index and clones, written from a development model. Real git;
 # conda is a stub that records what it was asked and makes the prefix.
-# This file: the roles model -- its files, its review, its environment. Its counts, and a file from an older
-# model: tests/python/test_init_rerun.py; the words of its texts and of docs/roles.md: test_roles_texts.py and
+# This file: the roles model -- its files and its review. Its environment: tests/python/test_init_env.py; its
+# counts, and a file from an older model: test_init_rerun.py; the words of its texts and of docs/roles.md: test_roles_texts.py and
 # test_model_sections.py (T94).
 # The helpers several of the init-*.bats files use: tests/helpers/init.bash.
 load "$BATS_TEST_DIRNAME/../helpers/init"
@@ -172,40 +172,4 @@ teardown() {
   grep -qE '^  gh +own +native +\.agent-sandbox \[connect:setup\]' <<<"$output"
   [[ "$output" == *"network: retrieve-only"* && "$output" == *"git transport: refused"* ]]
   [[ "$output" == *"briefed from: .asb/roles/setup.md"* ]]
-}
-
-@test "the roles model takes an --env not built yet: the prefix made empty, setup to build it, no clone until it has (#267)" {
-  mkdir -p "$H/conda/envs"
-  init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env missing
-  [ "$status" -eq 0 ]
-  local ep="$H/conda/envs/missing"
-  [ -d "$ep" ] && [ -z "$(ls -A "$ep")" ]
-  [[ "$output" == *"environment missing is not built yet (created empty at $ep)"*"--role setup claude builds it"* ]]
-  [[ "$output" == *"--init: no environment for implementer-1 yet: missing is not built, so there is nothing to clone into .asb/impl/1/.env; once agent-sandbox --role setup claude has built it, run --init again and it clones it"* ]]
-  [ ! -e "$H/conda.log" ] && [ ! -e "$PROJ/.asb/impl/1/.env" ]
-  [ -f "$PROJ/.asb/impl/1/.git" ] # the clone of the project is made all the same
-  mkdir "$ep/conda-meta"          # what the setup role does
-  init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env missing
-  [ "$status" -eq 0 ]
-  grep -qx "create -q -y --clone missing -p $PROJ/.asb/impl/1/.env" "$H/conda.log"
-}
-
-@test "the roles model without --env: setup asks for --init roles --env NAME; that run adds what a first --env writes, and clones" {
-  mkdir -p "$H/conda/envs/x-dev/conda-meta"
-  local df="$PROJ/.agent-sandbox"
-  init MAMBA_ROOT_PREFIX="$H/conda" -- roles planner=1 implementer=1 reviewer=1 --no-env
-  [ "$status" -eq 0 ]
-  # shellcheck disable=SC2016 # the backticks are the purpose file's markdown
-  grep -qF 'run on the host `asb --init roles --env NAME` (NAME a' "$PROJ/.asb/roles/setup.md"
-  grep -qF 'asb --role setup --shutdown' "$PROJ/.asb/roles/setup.md"
-  init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env x-dev
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--init: added to .agent-sandbox, for --env x-dev"* ]] # T83(b): added (it was completed)
-  grep -qx "create -q -y --clone x-dev -p $PROJ/.asb/impl/1/.env" "$H/conda.log"
-  cp "$df" "$H/rerun"
-  rm -rf "$df" "$PROJ/.asb" "$H/conda.log"
-  init MAMBA_ROOT_PREFIX="$H/conda" CONDA_EXE="$H/bin/conda-stub" CONDA_LOG="$H/conda.log" -- roles planner=1 implementer=1 reviewer=1 --env x-dev
-  [ "$status" -eq 0 ]
-  # the same sections and items (T83(b): the [conda:...] sections at the file's end)
-  diff <(dot_items "$df") <(dot_items "$H/rerun")
 }

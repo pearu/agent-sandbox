@@ -17,13 +17,6 @@ dot_view() {
   awk '{ sub(/\r$/, ""); gsub(/^[ \t\v\f]+|[ \t\v\f]+$/, "") }
     $0 == "" || $0 ~ /^@[ \t]*owner([ \t]*=.*)?$/ { next } { print }' "$1"
 }
-# dot_items FILE -- each item of FILE as the parser reads it, `[SECTION] ITEM`, sorted: two
-# files with the same sections and items in other places compare equal (T83(b))
-dot_items() {
-  dot_view "$1" | awk '/^#/ { next } /^\[.*\]/ { s = $0; sub(/[ \t]*#.*/, "", s); next } { x = $0; sub(/[ \t]*#.*/, "", x); print s " " x }' | LC_ALL=C sort
-}
-# dot_equal A B -- do the files A and B say the same, whatever their layout? (the diff shown)
-dot_equal() { diff <(dot_view "$1") <(dot_view "$2"); }
 # has_item SECTION ITEM FILE -- has FILE's section [SECTION] (its name, its blanks gone) the
 # item ITEM, as the parser reads it (no comment, no blanks around)?
 has_item() {
@@ -60,13 +53,6 @@ sandbox_base() {
   chmod +x "$H/bin/conda" "$H/bin/mamba"
   mkdir -p "$mm" "$ROOT"
   cp "$H/bin/conda-stub" "$mm/micromamba"
-}
-
-# no_record FILE -- FILE without --no-env's record (T77: the empty line, the comment,
-# `[conda]` and `prefix = -` --init wrote), as a later --env leaves it: a file to compare
-# the environment's own lines with.
-no_record() {
-  sed -z 's/\n\n# the project.s environment: none ([^\n]*\n\[conda\]\n\t\?prefix = -\n/\n/' "$1" # T83: the item indented
 }
 
 # tree_of DIR -- every path under DIR but .git/, with a link's target and a file's hash: two
