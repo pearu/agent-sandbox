@@ -27,6 +27,16 @@ def test_a_roles_name(name, ok):
     assert role_name_ok(name) is ok
 
 
+@pytest.mark.parametrize("locale", ["C", "C.UTF-8", "en_US.UTF-8"])
+def test_a_roles_name_is_the_engines_in_every_locale(locale):
+    """_as_role_name_ok, which bash's callers keep until Stages 3b and 5a."""
+    names = ["", "a", "é1", "aé", "\u0661", "\u00aa", "a" * 200, "a" * 201, "..", "a\n", "\udcff", "a\udcff", *map(chr, range(1, 128)), *("a" + chr(n) for n in range(1, 128))]
+    ask = 'source "$1"; for n in "${@:2}"; do ! _as_role_name_ok "$n" || printf "%s\\0" "$n"; done'
+    env = {"LC_ALL": locale, "PATH": "/usr/bin:/bin"}
+    got = subprocess.run(["bash", "-c", ask, "_", ENGINE, *names], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, check=False).stdout
+    assert got.decode().split("\0")[:-1] == [n for n in names if role_name_ok(n)]
+
+
 # ---- which are stores ----
 
 

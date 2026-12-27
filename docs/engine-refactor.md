@@ -233,7 +233,7 @@ into the `_df_*` variables it reads. `_as_dotfile_parse` looks the file's text u
 answers the invocation has, so an edit is always asked about; the first question
 (`_as_dotfile_first`), in the invocation's main process, asks for the project's file and every
 profile's own in one start of Python, since an answer that a subshell gets is lost with it. The
-date the login of the launch's role expires, or `--list`'s, comes with it (`profile/login.py`), so
+date the login of the launch's role expires, or `--status`'s, comes with it (`profile/login.py`), so
 the question costs a launch no start: that one was for the date. The
 answer is steps (`dotfile/bridge.py`: the variables' names and their packing, and no rule of the
 file); a role's lines of the sections bash applies last are played by `_as_dotfile_apply_role`,
@@ -283,7 +283,13 @@ can run and which is the default; `core/accounts.py` where an account is. `insta
 it at a launch, and `--login`: a version, and an account, is whole or not there, and nothing is made or removed through a link
 (`core.files.not_own`). The bash that remains asks one question where it needs an answer (`install/launch.py`,
 `profile/default.py`), until Stage 5a, takes an answer only when it is whole, and keeps none.
-What `--roles`, `--list` and `--status` say of a login's date is still bash's, until Stage 3d.
+What `--roles` and `--status` say of a login's date is still bash's, until Stage 3d.
+
+**The roles' stores** (Stage 3d). Which directory is a role's store, and what the records in it say, is `core/stores.py`'s, for
+every verb that asks; whether a role runs is `core/keeper.py`'s, a second copy of the keeper's rule until Stage 6, held to it by a
+test; when a login ends is `core/logins.py`'s. `roles/listing.py` is `--list`: it asks the engine nothing, and reads the state directory
+alone. What it knows of Claude Code's own files is `roles/transcripts.py`, until a profile's hooks are Python (Stage 5a). A file
+that a sandbox writes is read by `core.files.read_if_regular`, and printed by `core.terminal.printed`.
 
 **A remote host** (`core/remote.py`, Stage 4c): what a `[remote:NAME]` section says, its values,
 whether it can be used, and what the review says of each line. `--setup-remote` and `--check`

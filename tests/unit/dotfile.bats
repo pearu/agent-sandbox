@@ -1417,7 +1417,7 @@ trust_signalled() {
   [[ "$output" == *$'\n  gpu: on -- /dev/full\n  gpu devices: /dev/full -- AGENT_SANDBOX_GPU_DEVICES\n'* ]]
 }
 
-@test "a role glob with an extended pattern refuses the file by its line: at a launch, --check, --trust and --apply; --shutdown and --list go on without it" {
+@test "a role glob with an extended pattern refuses the file by its line: at a launch, --check, --trust and --apply; --shutdown goes on without it, and --list reads none" {
   engine_cmd
   approve() { bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"; }
   local said="agent-sandbox: .agent-sandbox, line 3, section [deny:!(impl-*)]: the role glob '!(impl-*)' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which asb does not support: write it with *, ? and [...]"
@@ -1437,7 +1437,7 @@ trust_signalled() {
   run_engine -- asb --profile claude --shutdown
   [[ "$output" == "$said"$'\n'*"no role of this project is running"* ]]
   run_engine -- asb --list
-  [[ "$output" == "$said"* && "$output" != "$said" ]]
+  [ "$output" = "asb --list: no role of this project has stores" ]
 }
 
 # ---- [agent] and [agent:<glob>] (#355) ----

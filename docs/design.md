@@ -430,7 +430,11 @@ Stated plainly. These are what the adversary above can still do.
   first 5 non-blank lines of `summary/description.md` the same way (a regular file only,
   its first 64 KiB read, control characters dropped); `--list-all` and `--summarize`
   only name its path. The directory holds nothing else of the engine's, and its size is
-  bounded only by the store's filesystem, as the other writable stores are.
+  bounded only by the store's filesystem, as the other writable stores are. A title, a
+  prompt, and a project's path that the agent's history gives where the store has none on
+  record, are printed the same way, and read from the role's transcripts, from a regular file alone with
+  no link followed: a record there that is not as expected is passed over, so one role's files hide no
+  other's from the list.
 - **`--allow` is scoped per session.** The engine mints a per-session token,
   carries it in the sandbox's proxy URL, and the addon grants the global
   allowlist plus only the matching live session's `--allow`, so one session's

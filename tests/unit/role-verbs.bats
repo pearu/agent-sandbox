@@ -322,6 +322,29 @@ agent-sandbox: profiles available in $H/profiles: bad claude other" ]
   [ ! -e "$SBOX" ]
 }
 
+@test "--status, --list and --delete find the project's own stores where LANG names a locale that the host has not (T106)" {
+  local at=() p v
+  mkdir "$H/pré" "$H/pr_" # two projects, whose stores a shell with no such locale keeps apart
+  for p in "pré" pr_; do
+    RUN_CWD="$H/$p" run_engine LANG=xx_XX.UTF-8 -- asb --role r claude --version
+    [ "$status" -eq 0 ]
+  done
+  mapfile -t at < <(ls -d "${SBOX%/*/*}"/*-pr*/r)
+  [ "${#at[@]}" -eq 2 ]
+  for v in "--status claude" --list; do
+    # shellcheck disable=SC2086 # words
+    RUN_CWD="$H/pré" run_engine LANG=xx_XX.UTF-8 -- asb --role r $v
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"not running; its stores ("* || "$output" == *"  r   stopped "* ]]
+  done
+  RUN_CWD="$H/pré" run_engine LANG=xx_XX.UTF-8 -- asb --role r --delete claude
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"deleted its stores"* ]]
+  mapfile -t at < <(ls -d "${SBOX%/*/*}"/*-pr*/r)
+  [ "${#at[@]}" -eq 1 ]
+  [ "$(cat "${at[0]}/project")" = "$(cd "$H/pr_" && pwd -P)" ]
+}
+
 @test "--delete names only its own role" {
   run_engine -- asb --role keep claude --version
   run_engine -- asb --role gone claude --version

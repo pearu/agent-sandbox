@@ -67,6 +67,7 @@ _as_inside_sandbox	tests/unit/roles-tmux.bats	1	define	leaf	core	last	leaf, unti
 _as_inside_sandbox	tests/unit/routing.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the tests (define) to reach agent_sandbox() from inside a role: also in mechanism-pins
 _as_keeper_binds	tests/unit/init-mounts.bats	2	call	binds and pins	keeper	6	stays	data in bash arrays, but the keeper stays bash (the plan's Stage 6 recommendation)
 _as_keeper_binds	tests/unit/ro-pins.bats	1	call	binds and pins	keeper	6	stays	data in bash arrays, but the keeper stays bash (the plan's Stage 6 recommendation)
+_as_keeper_live	tests/integration/keeper.bats	1	call	process machinery	keeper	6	stays	the keeper's own rule, which core/keeper.py has a second copy of (--list): held to it over real keepers
 _as_keeper_live	tests/unit/placeholders.bats	6	define	process machinery	keeper	6	stays	replaced by the test (define)
 _as_keeper_tie	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	
 _as_keeper_untie	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	

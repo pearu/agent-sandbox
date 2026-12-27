@@ -68,7 +68,7 @@ _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
 _as_dotfile_ask	dotfile	61	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
-_as_dotfile_asked	dotfile	35	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
+_as_dotfile_asked	dotfile	33	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
 _as_dotfile_first	dotfile	13	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
 _as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
@@ -118,8 +118,8 @@ _as_auto_compact_apply	profile	27
 _as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_auto_compact_apply; 7 call sites in agent_sandbox
 _as_account_where	profile	12	
 _as_account_dir	profile	13	
-_as_login_expiry	profile	24	an account's login state (profile_account_expiry), read by --list, --status, the briefing and roles' account checks, never by --login (could be install)
-_as_login_due	profile	9	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
+_as_login_expiry	profile	24	an account's login state (profile_account_expiry), read by --status, the briefing and roles' account checks, never by --login (could be install)
+_as_login_due	profile	9	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_roles_account_ok
 _as_login_renew	profile	13	as _as_login_expiry; prints the --login line or the profile's login-renew text
 _as_account_check	profile	17	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
 _as_resolve_bin	profile	20	the one place a word becomes the agent's binary: the package's (core/which.py). state: profile_bin, profile_bin_dir, profile
@@ -272,13 +272,13 @@ _as_models_dir	init	21	its header comment is the --init banner (#225)
 _as_models_list	init	8	also used in agent_sandbox's --init usage message
 _as_init_py	init	18	the hand-over to the package (#504 Stage 3a): agent_sandbox/init/ is --init
 (after _as_init_py)	roles	4	the roles section's banner
-_as_role_name_ok	roles	5	the role-name rule; 11 callers (roles, serve, remote, trust)
+_as_role_name_ok	roles	6	the role-name rule, as core/stores.py has it (tests/python/test_stores.py); callers launch, remote, roles; until 5a
 _as_role_delete	roles	29	
 _as_role_status	roles	85	
 _as_agent_record	roles	15	--status line; state: <sb>/agent written by _as_keeper_start
 _as_version_record	roles	19	--status line; uses install's _as_version_said
 _as_account_record	roles	44	--status line; uses _as_login_expiry/_due/_renew and profile_account_expiry (state: <sb>/account, keeper policy)
-_as_role_list	roles	321	
+_as_role_list	roles	11	the hand-over of --list to the package (agent_sandbox/roles/); until 5a
 _as_roles_open	roles	347	reads the trust review, links ask, agent/account resolution, tmux; state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag, _do_resume
 _as_roles_served	roles	11	
 _as_roles_line	roles	11	
@@ -341,7 +341,7 @@ _as_tools_slot	install	16	the tools env install.sh builds; callers launch, --ins
 _as_tools_telemetry	install	17	the tools env's table; read by the briefing, --check and the launch's env
 _as_path_tools	install	21	places the tools slot on launch's _inner_path; could be launch
 (after _as_path_tools)	install	1	the --login section banner
-_as_login_scratch	install	8	also read by _as_role_list (to name the login's project)
+_as_login_scratch	install	8	also handed to --list, which leaves the login's project out
 _as_login	install	20	
 (after _as_login)	install	8	the --install banner
 _as_agent_install	install	11	
