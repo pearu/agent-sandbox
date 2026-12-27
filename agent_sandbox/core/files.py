@@ -5,6 +5,7 @@ outside) between a check and a write. So:
 
 - first_link(ROOT, REL): the first component of ROOT/REL that is a link, checked again
   before each write;
+- not_own(ROOT, REL): what is wrong with the first level of ROOT/REL that is a link, or no directory;
 - listed(D): the names in a directory, but dot-names, by code point (none for one that
   cannot be listed);
 - globbed(PARTS): the paths that a path of globs matches; a directory that cannot be listed raises;
@@ -63,6 +64,18 @@ def first_link(root: str, rel: str) -> str | None:
     for sub in itertools.accumulate(parts, os.path.join):
         if os.path.islink(os.path.join(root, sub)):
             return sub
+    return None
+
+
+def not_own(root: str, rel: str) -> str | None:
+    """What is wrong with the first level of ROOT/REL, below ROOT, that is not a directory of its own: `PATH
+    is a symlink`, or `PATH is not a directory`; None when each is one, or is not there yet."""
+    for sub in itertools.accumulate(rel.split("/"), os.path.join):
+        path = os.path.join(root, sub)
+        if os.path.islink(path):
+            return path + " is a symlink"
+        if os.path.lexists(path) and not os.path.isdir(path):
+            return path + " is not a directory"
     return None
 
 

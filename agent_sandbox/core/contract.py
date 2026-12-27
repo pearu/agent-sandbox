@@ -33,7 +33,7 @@ REACHES = ("context", "searched", "pointed", "never")
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _PART = r"[A-Za-z0-9_+][A-Za-z0-9._+-]*"
 _INSIDE = re.compile(r"%s(/%s)*" % (_PART, _PART))
-_VERSION = re.compile(r"[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?")
+VERSION = re.compile(r"[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?")
 _SLUG = re.compile(r"\{slug(:[^}]+)?\}")
 _PLACEHOLDER = re.compile(r"\{[a-z][a-z0-9_:-]*\}")
 
@@ -327,7 +327,7 @@ class _Reader:
             w = awk_fields(x.split("#", 1)[0])
             if not w:
                 continue
-            if not _VERSION.fullmatch(w[0]) or w[1:] not in ([], ["pinned"]):
+            if not VERSION.fullmatch(w[0]) or w[1:] not in ([], ["pinned"]):
                 said.append("%s:%d: '%s' is not VERSION or VERSION pinned, with VERSION exact (1.2.3); ignoring" % (where, n, " ".join(w)))
             elif w[0] in versions:
                 said.append("%s:%d: %s is listed again; ignoring" % (where, n, w[0]))

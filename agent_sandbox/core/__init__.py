@@ -7,11 +7,14 @@ surrogateescape and written back as the same bytes, never as an escape."""
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import os
 import re
+import signal
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from types import FrameType
 
 
 # a path, as text or as a pathlib.Path: what open() and os's functions take
@@ -58,6 +61,34 @@ def streams() -> None:
             setattr(sys, name, open(fd, "w", encoding=ENC, errors=ERRS, closefd=False))
         else:
             stream.reconfigure(encoding=ENC, errors=ERRS)
+
+
+class _Ended(KeyboardInterrupt):
+    """A signal, args[0], that ends the process once what it unwinds is tidied up. Python lets a program that
+    it runs end first, as at a Ctrl-C."""
+
+
+@contextlib.contextmanager
+def tidied() -> Iterator[None]:
+    """A Ctrl-C, a TERM or a HUP in here unwinds the code, so that what is half made is removed on the way,
+    with no second one heeded; then the process ends by it, with nothing said. One that was ignored as
+    asb started stays so."""
+    def end(n: int, _: FrameType | None) -> None:
+        for x in was:
+            signal.signal(x, signal.SIG_IGN)
+        raise _Ended(n)
+    was = {n: h for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if (h := signal.getsignal(n)) != signal.SIG_IGN}
+    for n in was:
+        signal.signal(n, end)
+    try:
+        yield
+    except _Ended as e:
+        sys.stderr.flush()
+        signal.signal(e.args[0], signal.SIG_DFL)
+        signal.raise_signal(e.args[0])
+    finally:
+        for n, h in was.items():
+            signal.signal(n, h)
 
 
 def say(text: str) -> None:
