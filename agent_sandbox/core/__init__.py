@@ -137,14 +137,14 @@ def path_slug(path: str, env: Mapping[str, str] = os.environ) -> str:
     """A directory name for PATH in the state directory (_as_path_slug): each character but
     a letter, a digit or `-` made a `-` -- each byte of one, in a locale that is not UTF-8,
     as the shell's pattern has it -- and a long one cut, with its hash."""
-    units = path if _utf8_locale(env) else path.encode(ENC, ERRS).decode("latin-1")
+    units = path if utf8_locale(env) else path.encode(ENC, ERRS).decode("latin-1")
     conv = re.sub(r"[^A-Za-z0-9-]", "-", units)
     if len(conv) <= 200:
         return conv
     return "%s-%s" % (conv[:200], sha256_text(path)[:16])
 
 
-def _utf8_locale(env: Mapping[str, str]) -> bool:
+def utf8_locale(env: Mapping[str, str]) -> bool:
     for k in ("LC_ALL", "LC_CTYPE", "LANG"):
         v = env.get(k)
         if v:

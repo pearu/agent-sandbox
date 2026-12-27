@@ -1,4 +1,4 @@
-"""What --init needs of git, each by the git command line the engine ran."""
+"""What asb needs of git, each by the git command line the engine ran."""
 
 from __future__ import annotations
 
@@ -6,7 +6,17 @@ import subprocess
 from collections.abc import Mapping
 
 from .. import ENC, ERRS
+from ..text import realpath_s
 from . import process
+
+
+def _index(path: str, env: Mapping[str, str], *args: str, stdout: int | None = None) -> subprocess.CompletedProcess[bytes]:
+    """What git says of the index of the repository at PATH. That repository's own configuration may name
+    programs for git to start as it reads the index: a monitor of its files, a pager, the transport that
+    fetches an object it has not. None is started: `/` is the one transport allowed, and no transport,
+    alias or program has that name."""
+    return process.run(["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", path, *args],
+                       {**env, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "/"}, stdout=stdout, stderr=subprocess.DEVNULL)
 
 
 def toplevel(path: str, env: Mapping[str, str]) -> str:
@@ -18,8 +28,20 @@ def toplevel(path: str, env: Mapping[str, str]) -> str:
 
 def tracked(path: str, name: str, env: Mapping[str, str]) -> bool:
     """Does the repository at PATH track NAME, a literal path (`git ls-files`)?"""
-    p = process.run(["git", "-C", path, "ls-files", "--", ":(literal)" + name], env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p = _index(path, env, "ls-files", "--", ":(literal)" + name, stdout=subprocess.PIPE)
     return bool(p.stdout)  # git quotes a name with a newline: its first line is never empty
+
+
+def ignored(path: str, name: str, env: Mapping[str, str]) -> bool:
+    """Does the repository at PATH ignore NAME (`git check-ignore`)?"""
+    return _index(path, env, "check-ignore", "-q", "--", name).returncode == 0
+
+
+def exclude_file(path: str, env: Mapping[str, str]) -> str:
+    """Where the repository at PATH has its own list of what it ignores, info/exclude; PATH is in one. By
+    its name, so that a link there is seen: git's absolute form has followed it."""
+    p = process.run(["git", "-C", path, "rev-parse", "--git-path", "info/exclude"], env, stdout=subprocess.PIPE)
+    return realpath_s(path, p.stdout.decode(ENC, ERRS).rstrip("\n"))
 
 
 def clone_shared(path: str, tree: str, gitdir: str, branch: str, env: Mapping[str, str]) -> bool:

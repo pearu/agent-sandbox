@@ -15,6 +15,7 @@ outside) between a check and a write. So:
 - read_regular(PATH): its text, through one descriptor that is never a link's and is
   shown to be a regular file (--init's one read, T75); read_dotfile(PATH, VERB): that of
   .agent-sandbox, its failures as the refusals --init and --apply say;
+- append(PATH, LINE): a last line more, in a regular file or a new one, never through a link;
 - write_checked(F, TEXT): one open decides -- nothing there or a link, a new file beside
   F renamed into place; a regular file, written in place through that descriptor, same
   inode, so a bind of it holds. The engine's _as_dotfile_write, its bash twin for
@@ -165,6 +166,20 @@ def put(path: str, data: str) -> bool:
             os.unlink(t)
         raise
     return True
+
+
+def append(path: str, line: str) -> None:
+    """LINE as the last of PATH, a regular file or one that is not there; the line before it is ended if
+    it was not. A link there is not followed (OSError ELOOP), a FIFO does not hang the open."""
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o666)
+    try:
+        m = os.fstat(fd)
+        if not stat.S_ISREG(m.st_mode):
+            raise NotRegular(_what(m.st_mode))
+        ended = not m.st_size or os.pread(fd, 1, m.st_size - 1) == b"\n"
+        _write_all(fd, (("" if ended else "\n") + line + "\n").encode(ENC, ERRS))
+    finally:
+        os.close(fd)
 
 
 def _what(m: int) -> str:
