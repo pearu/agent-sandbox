@@ -1193,6 +1193,7 @@ native_launcher() { # a machine with Claude Code installed the normal way
 }
 
 @test "Claude Code's own launcher is left exactly as it is, and the install says how to reach the sandbox" {
+  python_env_in "$T/home" # which the report asks
   native_launcher
   dry
   [ "$status" -eq 0 ]
@@ -1203,6 +1204,7 @@ native_launcher() { # a machine with Claude Code installed the normal way
 }
 
 @test "the install writes only into its own HOME: a link to the engine at the agent's name elsewhere on PATH is left as it is" {
+  python_env_in "$T/home" # which the report asks
   # A local e2e run of the installer before #151 followed PATH out of the HOME it
   # was installing into and re-pointed the user's real launcher.
   mkdir -p "$T/elsewhere" "$T/home/.local/bin"
@@ -1771,6 +1773,7 @@ unit_port() { sed -n 's/^ *--listen-port \([^ ]*\) .*/\1/p' "$T/home/.config/sys
 
 @test "the sshd profile is installed with its agent, which the Agents section names as shipped, not as missing from PATH" {
   systemctl_stub
+  python_env_in "$T/home" # which the report asks
   dry
   [ "$status" -eq 0 ]
   [ -x "$T/home/.local/share/agent-sandbox/app/profiles/sshd/sshd-agent.sh" ]
@@ -1802,10 +1805,17 @@ agents_step() {
     AGENT_SANDBOX_INSTALL_STEP=agents AGENT_SANDBOX_TTY="$T/answers" "${envs[@]}" "${SRC:-$REPO_ROOT}/install.sh" "$@"
 }
 
+# plant DIR -- a version of claude in DIR, its binary there
+plant() {
+  mkdir -p "$1"
+  printf '#!/bin/sh\n' >"$1/claude"
+  chmod +x "$1/claude"
+}
+
 # installed VERSION... -- claude's install dir with those versions, current the last one
 installed() {
   local root="$T/home/.local/state/agent-sandbox/claude/install" v
-  for v in "$@"; do mkdir -p "$root/$v"; done
+  for v in "$@"; do plant "$root/$v"; done
   ln -sfn "${!#}" "$root/current"
 }
 
@@ -1875,12 +1885,13 @@ two_agents() {
   [[ "$output" != *"Which is the default"* ]]
 }
 
-@test "Agents: what a profile's dot-file says of its agent: a command of its own directory, none, by name only; a script that fails to load (T103)" {
+@test "Agents: what a profile's dot-file says of its agent: a command of its own directory, none, by name only; a script that is not bash (T103, T108)" {
   two_agents
   rm -r "$SRC/profiles/claude" "$SRC/profiles/other"
-  mkdir -p "$SRC/profiles/"{ships,nocmd,byname,broken}
-  printf ':\n' | tee "$SRC/profiles/"{ships,nocmd,byname}/profile.sh >/dev/null
-  printf 'return 1\n' >"$SRC/profiles/broken/profile.sh"
+  mkdir -p "$SRC/profiles/"{ships,nocmd,byname,broken,refused}
+  printf ':\n' | tee "$SRC/profiles/"{ships,nocmd,byname,refused}/profile.sh >/dev/null
+  printf '[agent]\ncommand = ./x\n' >"$SRC/profiles/refused/agent-sandbox"
+  printf 'touch %q\nif\n' "$T/ran" >"$SRC/profiles/broken/profile.sh"
   printf '[agent]\ncommand = {profile}/a.sh # its own\n' >"$SRC/profiles/ships/agent-sandbox"
   cp "$T/bin/otherbin" "$SRC/profiles/ships/a.sh"
   printf '[agent]\ncommand =\n[env]\ncommand = x\n' >"$SRC/profiles/nocmd/agent-sandbox"
@@ -1890,9 +1901,93 @@ two_agents() {
   [[ "$output" == *"[ok] ships: its agent ships with the profile (a.sh)"* ]]
   [[ "$output" == *"nocmd: names no command; asb runs it by path only (asb --profile nocmd /path/to/it)"* ]]
   [[ "$output" == *"[ok] byname: \`otherbin\` is $T/bin/otherbin"* ]]
-  [[ "$output" == *"[warn] broken: its profile failed to load ($SRC/profiles/broken/profile.sh)"* ]]
+  [[ "$output" == *"[warn] broken: its profile.sh is not bash"* ]]
+  [ ! -e "$T/ran" ] # it is read, not run
+  # those that asb runs after this install, not the checkout's
+  [[ "$output" == *"[warn] refused: its file is refused: $T/home/.local/share/agent-sandbox/app/profiles/refused/agent-sandbox: "* ]]
   # of them all, the one that asb can run with none named
   [[ "$output" == *"[ok] the default agent is ships, the only one asb can run here"* ]]
+}
+
+# python_does BODY -- asb's Python in $T/home, asked of the agents, does as the shell text BODY says
+python_does() {
+  local env="$T/home/.local/share/agent-sandbox/python-env/a/env" real
+  if [ ! -e "$T/real" ]; then
+    python_env_in "$T/home"
+    readlink -f "$env" >"$T/real"
+    rm "$env"
+    mkdir -p "$env/bin"
+  fi
+  real="$(cat "$T/real")/bin/python3"
+  # shellcheck disable=SC2016 # the stub's own
+  printf '#!/bin/bash\nreal=(%q "$@")\nif [[ "${4:-}" == agents ]]; then\n%s\nfi\nexec "${real[@]}"\n' "$real" "$1" >"$env/bin/python3"
+  chmod +x "$env/bin/python3"
+}
+
+@test "Agents: an answer that fails, or is cut short anywhere, is none: one line says so, nothing of it is printed, and the install goes on (T108)" {
+  two_agents
+  local k n body
+  local -a cmd=(env -i HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" AGENT_SANDBOX_INSTALL_STEP=agents AGENT_SANDBOX_TTY="$T/no/such/tty" "$SRC/install.sh")
+  # shellcheck disable=SC2016 # the stub's own
+  python_does '"${real[@]}" | tee '"'$T/whole'; exit 0"
+  run "${cmd[@]}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[ok] other: "* ]]
+  n="$(tr -dc '\0' <"$T/whole" | wc -c)"
+  ((n > 8))
+  local -a bodies=('echo "Traceback: put in by the test" >&2; exit 1' "cat '$T/whole'; exit 1" "cat '$T/whole'; kill -9 \$\$")
+  for ((k = 0; k < n; k++)); do bodies+=("head -z -n $k '$T/whole'; exit 0"); done
+  bodies+=("printf 'ask\\0end\\0ask\\0'; exit 0") # cut after a profile that is named as the last record is
+  for body in "${bodies[@]}"; do
+    python_does "$body"
+    run "${cmd[@]}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[warn] asb's Python could not report the agents (above: why)"* ]]
+    output="${output##*==> Agents}"
+    [[ "$output" != *"other"* && "$output" != *"sshd"* && "$output" != *"default agent"* ]]
+  done
+}
+
+# dry_src -- a whole dry run of $SRC's installer, $T/bin on PATH
+dry_src() {
+  run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} HOME="$T/home" PATH="$T/bin:$T/home/.local/bin:/usr/bin:/bin" "$SRC/install.sh" --dry-run
+}
+
+@test "Agents: a dry run with no Python of asb's, or one that fails its check, says that they are reported once it is built, and nothing else of them (T108)" {
+  systemctl_stub
+  two_agents
+  local st="$T/home/.local/share/agent-sandbox" said="(dry-run) the agents are reported once asb's Python environment is built"
+  dry_src
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"==> Agents"*"$said"*"Next steps:"* ]]
+  [[ "$output" != *otherbin* && "$output" != *"could not report"* ]]
+  python_env_in "$T/home"
+  printf 'python 0.0.0\n' >"$st/python-env/a/record"
+  dry_src
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"fails its check"*"$said"* && "$output" != *otherbin* ]]
+}
+
+@test "the install's last notes name the line that runs an agent: by its profile, where its command has another name (T108)" {
+  systemctl_stub
+  two_agents
+  python_env_in "$T/home"
+  mkdir "$SRC/profiles/byasb"
+  printf ':\n' >"$SRC/profiles/byasb/profile.sh"
+  printf '[agent]\ncommand = nosuchbin\ninstall = file\n' >"$SRC/profiles/byasb/agent-sandbox"
+  dry_src
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"byasb: not installed"* && "$output" != *nosuchbin* ]] # what asb installs is not looked for on PATH
+  [[ "$output" == *"[ok] \`otherbin\` is the agent itself ($T/bin/otherbin); a sandboxed launch is: asb --profile other"$'\n'* ]]
+  rm "$T/bin/otherbin"
+  printf '#!/bin/sh\n' >"$T/bin/claude"
+  chmod +x "$T/bin/claude"
+  dry_src
+  [[ "$output" == *"\`otherbin\` is not on PATH; asb runs it once it is (or: asb --profile other /path/to/it)"* ]]
+  [[ "$output" == *"[ok] \`claude\` is the agent itself ($T/bin/claude); a sandboxed launch is: asb claude"* ]]
+  ln -sf "$T/home/.local/share/agent-sandbox/app/agent-sandbox" "$T/bin/claude"
+  dry_src
+  [[ "$output" == *"[warn] \`claude\` on PATH is agent-sandbox, not the agent ($T/bin/claude). Remove it: rm $T/bin/claude"* ]]
 }
 
 @test "the default agent: asked at a terminal when asb can run several and none is set, written by the installed engine" {
@@ -2015,11 +2110,11 @@ two_agents() {
   done
 }
 
-@test "the candidates follow the engine's rule: a profile that fails to load, one naming no command, and one chosen by --profile alone (a recipe's included) are none" {
+@test "the candidates follow the engine's rule: a profile whose script is not bash, one naming no command, and one chosen by --profile alone (a recipe's included) are none" {
   require_host "asb --set-default-agent is the host's; the engine refuses it inside a sandbox"
   two_agents
   mkdir -p "$SRC/profiles/broken" "$SRC/profiles/nocmd"
-  printf 'return 1\n' >"$SRC/profiles/broken/profile.sh"
+  printf 'touch %q\nif\n' "$T/ran" >"$SRC/profiles/broken/profile.sh"
   printf ':\n' >"$SRC/profiles/nocmd/profile.sh"
   printf '[agent]\ncommand =\n' >"$SRC/profiles/nocmd/agent-sandbox"
   cp -r "$SRC/profiles/claude" "$SRC/profiles/claude2"
@@ -2027,7 +2122,8 @@ two_agents() {
   printf '1\n' >"$T/answers"
   agents_step
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[warn] broken: its profile failed to load ($SRC/profiles/broken/profile.sh)"* ]]
+  [[ "$output" == *"[warn] broken: its profile.sh is not bash"* ]]
+  [ ! -e "$T/ran" ] # it is read, not run
   [[ "$output" == *"nocmd: names no command; asb runs it by path only (asb --profile nocmd /path/to/it)"* ]]
   [[ "$output" != *"nocmd\` is"* ]]
   # claude2 is reported, and not offered
@@ -2039,7 +2135,8 @@ two_agents() {
 @test "XDG_STATE_HOME moves the agents' installs: the report and the uninstall read them there" {
   local xs="$T/xdg/agent-sandbox" pin
   pin="$(awk '$2 == "pinned" {print $1}' "$REPO_ROOT/profiles/claude/versions")"
-  mkdir -p "$xs/claude/install/$pin" "$xs/claude/accounts/work"
+  mkdir -p "$xs/claude/accounts/work"
+  plant "$xs/claude/install/$pin"
   ln -s "$pin" "$xs/claude/install/current"
   installed 2.1.300 # the default place: not what is read
   agents_step XDG_STATE_HOME="$T/xdg"
