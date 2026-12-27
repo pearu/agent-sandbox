@@ -38,6 +38,11 @@ class Store:
     slug: str
     role: str
 
+    @classmethod
+    def of(cls, state: str, profile: str, slug: str, role: str) -> Store:
+        """Where that is, in the state directory STATE; there or not."""
+        return cls(os.path.join(state, profile, slug, role), profile, slug, role)
+
     def _lines(self, record: str) -> list[str]:
         return files.read_if_regular(self.path + "/" + record, 1 << 16).decode(ENC, ERRS).split("\n")
 
@@ -75,6 +80,5 @@ def stores(state: str, profiles: Iterable[str], slug: str = "") -> Iterator[Stor
     for p in profiles:
         for s in [slug] if slug else files.listed(os.path.join(state, p)):
             for r in files.listed(os.path.join(state, p, s)) if s.startswith("-") else ():  # any other name is no project's
-                rel = os.path.join(p, s, r)
-                if role_name_ok(r) and not files.not_own(state, rel):
-                    yield Store(os.path.join(state, rel), p, s, r)
+                if role_name_ok(r) and not files.not_own(state, os.path.join(p, s, r)):
+                    yield Store.of(state, p, s, r)

@@ -142,10 +142,10 @@ def test_a_keeper_runs_as_bash_has_it(tmp_path):
                 (tmp_path / n / "keeper/id").write_text(text)
         ours = {n: keeper.live(str(tmp_path / n)) for n in cases}
         assert {n for n, x in ours.items() if x} == {"both", "four", "blanks"}
-        assert ours["both"] == (str(me), str(other.pid))
+        assert ours["both"] == [str(me), str(other.pid), str(me)]
         ask = 'source "$1"; for sb in "${@:2}"; do _keeper_spid= _keeper_target=; _as_keeper_live "$sb" && echo "${sb##*/}:$_keeper_spid:$_keeper_target"; done; :'
         said = subprocess.run(["bash", "-c", ask, "_", ENGINE, *(str(tmp_path / n) for n in cases)], capture_output=True, text=True, check=True).stdout
-        assert said.splitlines() == ["%s:%s:%s" % (n, *x) for n, x in ours.items() if x]
+        assert said.splitlines() == ["%s:%s:%s" % (n, *x[:2]) for n, x in ours.items() if x]
     finally:
         other.kill()
         other.wait()
