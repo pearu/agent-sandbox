@@ -20,6 +20,13 @@ def said(env: Mapping[str, str], directory: str, function: str, *args: str) -> s
     return p.stdout.decode(ENC, ERRS).rstrip("\n")
 
 
+def is_bash(env: Mapping[str, str], directory: str) -> bool:
+    """Can bash read the script of the profile in DIRECTORY to its end? It runs nothing of it, a `shopt -s extglob` neither:
+    so the script is read with extended globs too, where it is none without."""
+    return any(process.run(["bash", *more, "-n", directory + "/profile.sh"], env, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+               for more in ([], ["-O", "extglob"]))
+
+
 def resolved(env: Mapping[str, str], directory: str, version: str, platform: str, base: str) -> tuple[int, str]:
     """The exit status of the resolver of the profile in DIRECTORY, and what it printed, of VERSION for
     PLATFORM; from BASE in place of the vendor's source, where one is given. Its messages are said. Bash
