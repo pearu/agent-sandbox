@@ -15418,9 +15418,10 @@ agent_sandbox() (
   # dot-file. So the session is not told it is read-only: under native or a declared
   # copy-on-write it can write it (inside, or on the host).
   # Its addenda (#353) the same way: approved with it, read with it, bound as it is.
+  # Asked for by a line that starts a session in a sandbox, and by --check, which says what that would do. Any other briefs nobody, and asks nothing of the file.
   local _purpose_file="" _purpose_as="" _pf _pfk
   local -a _purpose_addenda=() _purpose_addenda_as=()
-  _as_briefing_resolve "$_proj" "$_role"
+  ((_do_manage || _df_from_keeper || _do_delete)) || [[ -n "$_reset_connection" ]] || _as_briefing_resolve "$_proj" "$_role"
   if [[ -n "$_purpose_file" ]]; then
     if [[ ! -f "$_purpose_file" ]]; then
       _as_msg "role '$_role' is briefed from '$_purpose_as' ([briefing]), which does not exist. Refusing rather than running the role without its purpose: create it, or drop the role's [briefing] section, then $invoked --trust."
