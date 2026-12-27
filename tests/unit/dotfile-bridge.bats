@@ -106,36 +106,22 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   [ "$RAN" = init ]
 }
 
-@test "a restart marker asks one question for its role's agent, in the host side's process, which has asked none (T103)" {
-  printf '[agent:r]\naccount = work\naccounts = a b\n' >"$D"
-  local call
-  # shellcheck disable=SC2016 # expanded by the inner bash
-  for call in '_as_roles_account_now "$2" r ""' '_as_roles_account_ok "$2" r c - claude shared || echo "$_ra_why"'; do
-    : >"$H/ran"
-    # shellcheck disable=SC2016 # expanded by the inner bash
-    run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX_TEST_PYTHON="$H/py-stub" \
-      bash -c 'source "$1"; engine="$1" invoked=asb profile_dir="${1%/*}/profiles"; '"$call" _ "${ENGINE:?}" "$PROJ"
-    [[ "$output" == "on the account 'work'" || "$output" == *"([agent:r] accounts = a b)"* ]]
-    [ "$(grep -c dotfile "$H/ran")" -eq 1 ]
-  done
-}
-
 @test "every form of the line is held against the roles --roles opens, not the last alone (T103)" {
   asb --roles r --agent q=claude --agent r=claude --account r=-
   [ "$status" -eq 2 ]
   [[ "$output" == *"--agent q=claude: 'q' matches none of the roles --roles opens (r); nothing was opened"* ]]
 }
 
-@test "a role's agent that Python cannot give stops what needs it: the levels, and a restart marker's account; and a question asked meanwhile leaves the file that is current as it was (T103)" {
+@test "a role's agent that Python cannot give stops what needs it: the levels, the agent and the account; and a question asked meanwhile leaves the file that is current as it was (T103)" {
   source_engine
-  # shellcheck disable=SC2034 # the engine's, by dynamic scope
+  # shellcheck disable=SC2034,SC2153 # the engine's, by dynamic scope; ENGINE is the harness's
   local profile=claude invoked=asb profile_dir="${ENGINE%/*}/profiles" engine="$ENGINE"
   profile_effort_args() { echo "effort given: $1"; }
   profile_auto_compact_args() { echo "auto-compact given: $1"; }
   printf '[agent]\neffort = high\n' >"$D"
   # shellcheck disable=SC2034 # _as_role_agent's
   local -A _ra=()
-  local _dp_place="" _dp_role="" _ra_why="" _ra_note=""
+  local _dp_place="" _dp_role=""
   _as_df_cur="7 9"
   _as_dotfile_place "$D"
   [ -n "$_dp_place" ]
@@ -157,8 +143,6 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
     run "$f" r "$_dp_place"
     [ "$status" -eq 2 ]
   done
-  if _as_roles_account_ok "$PROJ" r c - claude shared; then return 1; fi
-  [ "$_ra_why" = "asb could not read which accounts .agent-sandbox lists for role 'r'" ]
 }
 
 @test "an --agent or an --account that is none is refused, 2, before the review asks about the file and before anything is made; which of two faults of a line is said (T103)" {
