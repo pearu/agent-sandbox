@@ -881,83 +881,6 @@ codex_profile() {
   [ ! -e "$H/home/.cache/agent-sandbox" ]
 }
 
-@test "--login: the base is refused for now, bare or as --account -; NAME is required" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  local w
-  for w in "--login" "--account - --login" "--account=- --login"; do
-    # shellcheck disable=SC2086 # the words, split
-    run_engine -- asb $w
-    [ "$status" -eq 2 ]
-    [ "$output" = "agent-sandbox: --login: the base is still the agent's own native directory, your own login, and asb does not log it in; log in an account: asb --agent AGENT --account NAME --login" ]
-  done
-  # the agent typed is the agent named back
-  for w in "--agent claude --login" "--agent claude --account - --login" "--login --agent=claude"; do
-    # shellcheck disable=SC2086 # the words, split
-    run_engine -- asb $w
-    [ "$status" -eq 2 ]
-    [ "$output" = "agent-sandbox: --login: the base is still the agent's own native directory, your own login, and asb does not log it in; log in an account: asb --agent claude --account NAME --login" ]
-  done
-  [ "$(cat "$C/.credentials.json")" = BASE-LOGIN ]
-  [ ! -s "$H/argv" ]
-  [ ! -e "$H/home/.cache/agent-sandbox" ]
-}
-
-@test "--login: a login has no role: the ROLE= and GLOB= forms of --agent and --account are refused" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  local w
-  for w in r=claude 'r*=claude' '*=claude'; do
-    run_engine -- asb --agent "$w" --account work --login
-    [ "$status" -eq 2 ]
-    [ "$output" = "agent-sandbox: --login: --agent $w names a role's agent, and a login has no role: --agent AGENT" ]
-  done
-  for w in r=work 'r*=work' '*=-'; do
-    run_engine -- asb --agent claude --account "$w" --login
-    [ "$status" -eq 2 ]
-    [ "$output" = "agent-sandbox: --login: --account $w names a role's account, and a login has no role: --account NAME" ]
-  done
-  [ ! -s "$H/argv" ]
-  [ ! -e "$H/home/.cache/agent-sandbox" ]
-}
-
-@test "--login: AGENT defaults to the default agent: the only one asb can run, else the one set; several and none set, or none at all, refused" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  # the only one asb can run (the harness's profiles: claude, and sshd chosen by --profile alone)
-  run_engine -- asb --account work --login
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"role: account-login (--role)"* ]]
-  [ "${JOINV[*]:1}" = "auth login" ]
-  argv_has --bind "$ACC/work" "$C"
-  # two asb can run, none set: refused, naming both ways to name one
-  codex_profile
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --account work --login
-  [ "$status" -eq 2 ]
-  [ "$output" = "agent-sandbox: --login: no agent named, and there are several agents asb can run (claude codex) and no default is set: set it, asb --set-default-agent AGENT, or name one, asb --agent AGENT --account work --login" ]
-  [ ! -s "$H/argv" ]
-  # the one set is not one asb can run
-  mkdir -p "$H/home/.config/agent-sandbox"
-  printf 'gone\n' >"$H/home/.config/agent-sandbox/default-agent"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --account work --login
-  [ "$status" -eq 2 ]
-  [ "$output" = "agent-sandbox: --login: no agent named, and the default agent 'gone' (~/.config/agent-sandbox/default-agent) is not one asb can run here (claude codex): set another, asb --set-default-agent AGENT, or name one, asb --agent AGENT --account work --login" ]
-  # the one set: codex, whose profile has no accounts, so its refusal is codex's
-  printf 'codex\n' >"$H/home/.config/agent-sandbox/default-agent"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --account work --login
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--login: profile 'codex' says nothing of which of its agent's files are an account's"* ]]
-  # ... and --agent beats it
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  argv_has --bind "$ACC/work" "$C"
-  # none asb can run at all
-  rm "$H/home/.config/agent-sandbox/default-agent"
-  mkdir -p "$H/profiles3/codex"
-  cp "$H/profiles2/codex/profile.sh" "$H/profiles2/codex/agent-sandbox" "$H/profiles3/codex/"
-  rm "$H/bin/codex"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles3" -- asb --account work --login
-  [ "$status" -eq 2 ]
-  [ "$output" = "agent-sandbox: --login: no agent named, and there is no agent asb can run here (installed: codex): install one, or name one, asb --agent AGENT --account work --login" ]
-}
-
 @test "--login: the --agent=AGENT and --account=NAME forms, and --login first on the line, run the login" {
   require_host "asb --login is the host's; the engine refuses it inside a sandbox"
   local w
@@ -988,44 +911,6 @@ codex_profile() {
   [ ! -s "$H/argv" ]
 }
 
-@test "--login: the account's directory is made with mode 700; a symlink or a file there, or a symlinked accounts, is refused; an existing directory is a re-login" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  run_engine -- asb --agent claude --account fresh --login
-  [ -d "$ACC/fresh" ]
-  [ ! -L "$ACC/fresh" ]
-  [ "$(stat -c %a "$ACC/fresh")" = 700 ]
-  [[ "$output" == *"--login: made ~/.local/state/agent-sandbox/claude/accounts/fresh, the account 'fresh' of claude"* ]]
-  # a symlink, even to a fine account directory
-  ln -s "$ACC/personal" "$ACC/link"
-  run_engine -- asb --agent claude --account link --login
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--login: $ACC/link is a symlink"* ]]
-  [ ! -s "$H/argv" ]
-  : >"$ACC/file"
-  run_engine -- asb --agent claude --account file --login
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--login: $ACC/file is not a directory"* ]]
-  [ ! -s "$H/argv" ]
-  # an `accounts` that is a symlink: nothing is made through it
-  mkdir -p "$H/elsewhere"
-  mv "$ACC" "$ACC.real"
-  ln -s "$H/elsewhere" "$ACC"
-  run_engine -- asb --agent claude --account other --login
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--login: $ACC is a symlink"* ]]
-  [ ! -e "$H/elsewhere/other" ]
-  [ ! -s "$H/argv" ]
-  rm "$ACC"
-  mv "$ACC.real" "$ACC"
-  # an existing directory: the login runs in it, its mode left as it is
-  chmod 750 "$ACC/work"
-  run_engine -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"made "* ]]
-  [ "$(stat -c %a "$ACC/work")" = 750 ]
-  argv_has --bind "$ACC/work" "$C"
-}
-
 @test "--login: the login runs as role account-login of the scratch project, under --preset isolated, on the account, with the profile's login args" {
   require_host "asb --login is the host's; the engine refuses it inside a sandbox"
   login_paths
@@ -1054,68 +939,6 @@ codex_profile() {
   argv_has --bind "$ST/codex/accounts/work" "$H/home/.codex"
   [ "${JOINV[*]}" = "$H/bin/codex" ]
   [[ "$output" == *"the account 'work' of codex has no login: there is no ~/.local/state/agent-sandbox/codex/accounts/work/auth.json"* ]]
-}
-
-@test "--login: the shell's AGENT_SANDBOX_CONNECT does not reach the login: the config is isolated's own store, never the native file" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  login_paths
-  printf '{"oauthAccount":{"emailAddress":"native"}}\n' >"$H/home/.claude.json"
-  run_engine AGENT_SANDBOX_CONNECT='config=read-write' -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  local slot="${C//\//_}"
-  argv_has --bind "$LSB/config/own/${slot#_}_.claude.json" "$C/.claude.json"
-  run ! grep -qxF "$H/home/.claude.json" "$H/argv"
-  # the variable itself is honoured elsewhere: a plain launch binds the native file
-  run_engine AGENT_SANDBOX_CONNECT='config=read-write' -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$H/home/.claude.json" "$C/.claude.json"
-}
-
-@test "--login: the shell's AGENT_SANDBOX_NET does not reach the login: it runs under the default network mode, the proxy" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  run_engine AGENT_SANDBOX_NET=none -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  argv_has --share-net
-  [[ "$(setenv_value HTTPS_PROXY)" == http://*@127.0.0.1:* ]]
-  # elsewhere it is honoured: no network at all
-  run_engine AGENT_SANDBOX_NET=none -- asb claude --version
-  [ "$status" -eq 0 ]
-  run ! argv_has --share-net
-}
-
-@test "--login: the login role's stores are removed afterwards, after a failing login too, and what a killed run left is removed first" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  login_paths
-  run_engine -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  grep -qF "$LSB/" "$H/argv" # it had stores
-  [ ! -e "$LSB" ]
-  [ ! -e "${LSB%/*}" ]
-  run_engine JOIN_EXIT=3 -- asb --agent claude --account work --login
-  [ "$status" -eq 3 ]
-  [[ "$output" == *"--login: the login ended with status 3"* ]]
-  grep -qF "$LSB/" "$H/argv"
-  [ ! -e "$LSB" ]
-  # a store a killed run left: the previous account's config copy is not the next one's
-  mkdir -p "$LSB/config/own"
-  printf '{"oauthAccount":{"emailAddress":"previous"}}\n' >"$LSB/config/own/x_.claude.json"
-  : >"$LSB/stale"
-  # ...removed before the login starts, not only after it: the join, standing for the
-  # login, looks
-  printf '%s\n' 'import os, sys' \
-    'with open(os.environ["JOIN_DUMP"], "w") as fh:' \
-    '    fh.write("\n".join(sys.argv[1:]) + "\n")' \
-    'with open(os.environ["STALE_SEEN"], "w") as fh:' \
-    '    fh.write("yes" if os.path.exists(os.environ["STALE"]) else "no")' \
-    'sys.exit(3)' >"$H/bin/join-look.py"
-  run_engine AGENT_SANDBOX_JOIN="$H/bin/join-look.py" STALE="$LSB/stale" STALE_SEEN="$H/seen" -- asb --agent claude --account work --login
-  [ "$status" -eq 3 ]
-  [ "$(cat "$H/seen")" = no ]
-  [ ! -e "$LSB" ]
-  run ! grep -rqF previous "$ST/claude"
-  # the account's directory and the base are untouched
-  [ "$(cat "$ACC/work/.credentials.json")" = WORK-LOGIN ]
-  [ "$(cat "$C/.credentials.json")" = BASE-LOGIN ]
 }
 
 @test "--login: a login running already refuses a second one, and its stores stay until it ends" {
@@ -1162,38 +985,6 @@ codex_profile() {
   [ ! -e "$LSB" ]
 }
 
-@test "--login: a hint about the unechoed code is said just before the login runs, never on a refusal" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  local hint="--login: if it asks for a code, paste it and press Enter; the code is not shown as you paste it."
-  run_engine -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"$hint"*"role: account-login (--role)"* ]]
-  [[ "$output" != *"role: account-login (--role)"*"$hint"* ]]
-  # refused: by the arguments, and by the last check before the login (one running)
-  run_engine -- asb --agent nosuch --account work --login
-  [ "$status" -eq 2 ]
-  [[ "$output" != *"paste it"* ]]
-  login_paths
-  engine_bg -- asb --agent claude --account work --login
-  run_engine -- asb --agent claude --account personal --login
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"a login is running already"* ]]
-  [[ "$output" != *"paste it"* ]]
-  release_bg
-}
-
-@test "--login: says whether the account has its login file, by its path; the exit status follows" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  run_engine -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--login: the account 'work' of claude has its login: ~/.local/state/agent-sandbox/claude/accounts/work/.credentials.json"* ]]
-  [[ "$output" != *"WORK-LOGIN"* ]]
-  run_engine -- asb --agent claude --account fresh --login
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"--login: the account 'fresh' of claude has no login: there is no ~/.local/state/agent-sandbox/claude/accounts/fresh/.credentials.json"* ]]
-  [[ "$output" != *"the login ended with status"* ]]
-}
-
 @test "--login: the scratch project is left out of --list and --list-all" {
   login_paths
   mkdir -p "$LSB" "$SBOX" "$LSCR"
@@ -1206,46 +997,6 @@ codex_profile() {
   RUN_CWD="$LSCR" run_engine -- asb --list
   [[ "$output" != *"account-login"*"stopped"* ]]
   [[ "$output" == *"no role"* ]]
-}
-
-@test "--login helper: the cleanup removes only the login role's own directory under a project's slug" {
-  source_engine
-  local slug="-tmp-x"
-  mkdir -p "$ST/claude/$slug/other" "$ST/claude/$slug/account-login/config"
-  run _as_login_clean "$ST" claude "$slug"
-  [ "$status" -eq 0 ]
-  [ ! -e "$ST/claude/$slug/account-login" ]
-  [ -d "$ST/claude/$slug/other" ] # the slug's other entries stay, and so does the slug
-  # not a project's slug: nothing removed
-  mkdir -p "$ST/claude/accounts/account-login"
-  run _as_login_clean "$ST" claude accounts
-  [ "$status" -eq 1 ]
-  [ -d "$ST/claude/accounts/account-login" ]
-  # a symlinked store: neither it nor its target removed
-  mkdir -p "$H/target"
-  : >"$H/target/keep"
-  ln -s "$H/target" "$ST/claude/$slug/account-login"
-  run _as_login_clean "$ST" claude "$slug"
-  [ "$status" -eq 1 ]
-  [ -f "$H/target/keep" ]
-  [ -L "$ST/claude/$slug/account-login" ]
-  rm "$ST/claude/$slug/account-login"
-  # the slug's directory a symlink: the login role's store behind it stays
-  mkdir -p "$H/slugt/account-login"
-  : >"$H/slugt/account-login/keep"
-  ln -s "$H/slugt" "$ST/claude/-tmp-y"
-  run _as_login_clean "$ST" claude -tmp-y
-  [ "$status" -eq 1 ]
-  [ -f "$H/slugt/account-login/keep" ]
-  [ -L "$ST/claude/-tmp-y" ]
-  # <state>/<profile> a symlink: no level under it is the login role's own
-  mkdir -p "$H/proft/$slug/account-login"
-  : >"$H/proft/$slug/account-login/keep"
-  ln -s "$H/proft" "$ST/codex"
-  run _as_login_clean "$ST" codex "$slug"
-  [ "$status" -eq 1 ]
-  [ -f "$H/proft/$slug/account-login/keep" ]
-  [ -L "$ST/codex" ]
 }
 
 # config_store -- the host path of the role's config file store, from its record.

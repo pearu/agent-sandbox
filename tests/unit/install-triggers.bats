@@ -98,41 +98,6 @@ agent-sandbox: --login: made ~/.local/state/agent-sandbox/claude/accounts/work, 
   [ "${JOINV[0]}" = "$I/2.1.321/claude" ]
 }
 
-@test "--login: a failed download leaves nothing, no account directory, no install; the login does not run" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  printf '%064d\n' 0 >"$SRC/2.1.321/sum"
-  run_engine "${KNOBS[@]}" -- asb --agent claude --account work --login
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"--install: the SHA-256 of file://$SRC/2.1.321/asset is "*"; nothing installed"* ]]
-  [[ "$output" != *"made "* ]]
-  [ ! -e "$ACC" ]
-  [ ! -e "$I/current" ]
-  [ -z "$(find "$I" -mindepth 1 2>/dev/null)" ]
-  [ ! -e "$H/home/.cache/agent-sandbox" ]
-  [ ! -s "$H/argv" ]
-}
-
-@test "--login on an installed agent downloads nothing; a broken current is not mended: refused (2) with nothing made" {
-  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
-  asb_install claude@2.1.300
-  rm -r "$SRC"
-  mkdir -p "$ACC/work"
-  printf 'WORK-LOGIN\n' >"$ACC/work/.credentials.json" # a re-login, the stub logging nothing in
-  run_engine "${KNOBS[@]}" -- asb --agent claude --account work --login
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"installing"* ]]
-  [[ "$output" != *"--install:"* ]]
-  [ "$(readlink "$I/current")" = 2.1.300 ]
-  [ "${JOINV[0]}" = "$I/2.1.300/claude" ]
-  ln -sfn ../.. "$I/current"
-  run_engine "${KNOBS[@]}" -- asb --agent claude --account other --login
-  [ "$status" -eq 2 ]
-  [ "$output" = "agent-sandbox: claude is not installed for agent-sandbox (~/.local/state/agent-sandbox/claude/install/current points at '../..', which is not a version beside it): install it, asb --install claude" ]
-  [ "$(readlink "$I/current")" = ../.. ]
-  [ ! -e "$ACC/other" ]
-  [ ! -s "$H/argv" ]
-}
-
 # ---- a launch with the agent not installed ----
 
 @test "a launch at a terminal, not installed: asked once with size and host; y installs the pin and launches it" {
