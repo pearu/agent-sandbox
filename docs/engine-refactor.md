@@ -268,6 +268,15 @@ file is against its record is one of five words, its standing: none, new, approv
 bash that asks for that word alone (`_as_standing`: a link's record, `--roles`, `--setup-remote`) asks each time it wants to know, and
 keeps no answer. There only `approved`, alone and with status 0, is an approval.
 
+**What a line of asb says** (`core/line.py`, Stage 5a; the engine's loop still reads the line, until
+its switch). Two tables, a row for each flag and a row for each verb, and one list of what cannot
+stand on one line. The reader says the verb, its own words, the role that the line names and where, the
+values, and the command with its words untouched, or the one reason why the line is refused. A word
+that asb does not read is the command's, or the line is refused.
+`tests/python/test_line.py` holds it to the clauses by hand, and to what holds of every line that its
+own flags and verbs make, so that a new flag is under it from its first day; a record of what the bash
+loop said stands beside.
+
 **What a launch goes by** (`dotfile/launch.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
 the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path; which
