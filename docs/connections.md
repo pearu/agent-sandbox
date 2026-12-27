@@ -767,7 +767,7 @@ foreground/background scope axis and the `<scope>` key segment it planned are wi
   only the knobs this invocation set, by flag or environment, are compared with the
   keeper's, and a different value is refused, naming the knob; a listed grant
   (`--allow`, `--ssh`, ports, declared paths) must be one the keeper has. A bare join
-  always joins. A dot-file changed since the keeper started warns and joins: it is
+  always joins. A dot-file changed since the keeper started, or not approved as it is now, warns and joins: once approved it is
   standing policy and applies at the next keeper by itself, whereas a flag is a request
   for this invocation, with no next keeper to apply to. Both rules protect what is
   joined: a keeper in its grace, with nothing joined, is ended and replaced by an

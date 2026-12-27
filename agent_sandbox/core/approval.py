@@ -206,6 +206,11 @@ class Now:
     why: str = ""
     refused: str = ""
 
+    @property
+    def unapproved(self) -> str:
+        """What is said beside a role that runs, or of one that does not, of a file that no approval is of; "" of one that is approved, and of none."""
+        return "" if self.standing in (Standing.APPROVED, Standing.NONE) else "%s, or a purpose file it names, is not approved as it is now" % DOTFILE
+
 
 def now(project: str, home: str, gate: bool = True) -> Now:
     """PROJECT's. Without the GATE, under --check and inside a sandbox, a file that is there is as approved."""

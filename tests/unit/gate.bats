@@ -56,7 +56,26 @@ says() {
 }
 
 NEW="has never been approved" CHANGED="has changed since you approved it" GONE="approved .agent-sandbox is missing"
+UNAPPROVED=".agent-sandbox, or a purpose file it names, is not approved as it is now"
 NONE_RUNS="no role of this project is running"
+
+@test "under a file that is not in force nothing starts, is deleted or reset, whatever else is on the line: a verb's word" {
+  local s why line kept
+  stand approved
+  run_engine -- asb claude --version
+  kept="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/a)/skills/own/MINE"
+  mkdir -p "${kept%/*}"
+  : >"$kept"
+  for s in new changed gone; do
+    stand "$s"
+    case "$s" in new) why="$NEW" ;; changed) why="$CHANGED" ;; gone) why="$GONE" ;; esac
+    for line in "--delete" "--delete claude agents" "--delete claude stop x" "--reset skills" "--reset skills claude agents"; do
+      # shellcheck disable=SC2086 # the words, split
+      says 1 no "$why" --role a $line
+      [ -e "$kept" ]
+    done
+  done
+}
 
 @test "a launch with no terminal: under an approved file, or with none; it refuses a new one, a changed one and one that is gone, each by its line" {
   stand none
@@ -84,6 +103,18 @@ NONE_RUNS="no role of this project is running"
   stand new
   says 0 no "$NEW" --status
   says 0 no "a launch asks first" --check
+  local s
+  for s in none new changed gone approved; do # a role that is named, and does not run
+    stand "$s"
+    says 0 no "role 'a' of $PROJ: not running" --role a --status
+    [[ "$output" != *"Refusing"* ]]
+    case "$s" in
+      new) [[ "$output" == *"$NEW; this command does not need it."* ]] ;;
+      changed | gone) [[ "$output" == *"$UNAPPROVED; this command does not need it."* ]] ;;
+      *) [[ "$output" != *"does not need it"* ]] ;;
+    esac
+    says 0 no "not running" --role a --shutdown
+  done
   stand changed
   says 0 no "$NONE_RUNS" --status
   says 1 no "$NONE_RUNS, so there is nothing to shut down" --shutdown
@@ -118,7 +149,7 @@ NONE_RUNS="no role of this project is running"
   done
 }
 
-@test "a keeper has the approved file on its record, and a join says that this changed when a purpose file alone did" {
+@test "a keeper has the approved file on its record; a join says that another is approved since, or that nothing is as it is now, a purpose file too, and never both" {
   stand approved
   engine_bg -- asb claude --version
   local kept
@@ -126,8 +157,36 @@ NONE_RUNS="no role of this project is running"
   [ "$kept" = "$(sha256sum <"$D" | cut -d' ' -f1)" ]
   says 0 no "" claude --version
   [[ "$output" != *"applies at the next keeper"* ]]
-  printf 'Do anything.\n' >>"$PROJ/.asb/roles/a.md"
-  says 0 no "the change applies at the next keeper" --role a claude --version
+  local how changed=".agent-sandbox has changed since this role's keeper started"
+  for how in purpose file forgotten gone; do
+    case "$how" in
+      purpose) printf 'Do anything.\n' >>"$PROJ/.asb/roles/a.md" ;;
+      file) printf '# x\n' >>"$D" ;;
+      forgotten) rm -r "$TRUST" ;;
+      gone) printf 'x\n' >"$H/x" && mkdir -p "$TRUST" && cp "$H/x" "$REC" && rm "$D" ;;
+    esac
+    says 0 no "role 'a': $UNAPPROVED. Joining it under the policy it started with (1 other session of it still joined); review the file with asb --trust: what you approve applies at the next keeper, once nothing is joined." --role a claude --version
+    [[ "$output" != *"$changed"* ]]
+    says 0 no "; $UNAPPROVED: review it with asb --trust" --role a --status claude
+  done
+  rm "$REC" # none there, and none approved: the defaults are next
+  says 0 no "$changed" --role a claude --version
+  [[ "$output" != *"$UNAPPROVED"* ]]
+  printf '%b# y\n' "$FILE" >"$D"
+  engine_cmd
+  (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
+  says 0 no "$changed" --role a claude --version # another is approved
+  [[ "$output" != *"$UNAPPROVED"* ]]
+  says 0 no "), changed since" --role a --status claude
+  release_bg
+}
+
+@test "a join of a role that started with no file says of one that is there now that it is not approved" {
+  engine_bg -- asb claude --version
+  printf '[allow]\npypi.org\n' >"$D"
+  says 0 no "role 'default': $UNAPPROVED. Joining it" --role default claude --version
+  says 0 no "none approved when it started; $UNAPPROVED" --role default --status claude
+  release_bg
 }
 
 @test "a role that runs is joined and ended also where the file, approved again, has no section for it any more" {
@@ -230,7 +289,7 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   python_says dotfile "real | tee '$H/whole'; exit 0"
   says 0 no "role 'a' of " --profile claude --status
   n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3))
-  for ((k = n - 11; k < n; k++)); do # the records of the project's file, and the one that closes them
+  for ((k = n - 12; k < n; k++)); do # the records of the project's file, and the one that closes them
     python_says dotfile "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0"
     says 1 no "so it cannot say which role is meant, and 2 are running (a b)" --profile claude --status
   done

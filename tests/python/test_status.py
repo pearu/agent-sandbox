@@ -171,18 +171,22 @@ def test_the_approved_file_it_started_under_and_whether_that_has_changed(host):
     assert said() == "  dot-file: none approved when it started, changed since"
     (host.store / "keeper/dotfile").write_text(one)
     assert said() == "  dot-file: the approved one of then (%s)" % one[:12]
+    then, unapproved = "  dot-file: the approved one of then (%s)" % one[:12], "; .agent-sandbox, or a purpose file it names, is not approved as it is now: review it with asb --trust"
     two = file("[allow]\nb.example\n", approve=False)
-    assert said() == "  dot-file: the approved one of then (%s), changed since" % one[:12]
+    assert said() == then + unapproved
     (host.store / "keeper/dotfile").write_text(two)
-    assert said() == "  dot-file: the approved one of then (%s), changed since" % two[:12]  # it is approved no more
+    assert said() == "  dot-file: the approved one of then (%s)" % two[:12] + unapproved  # its text is the same
     (host.store / "keeper/dotfile").write_text(one)
     file("[allow]\nb.example\n")
-    assert said() == "  dot-file: the approved one of then (%s), changed since" % one[:12]
+    assert said() == then + ", changed since"  # another is approved
     (host.project / ".agent-sandbox").unlink()
-    assert said() == "  dot-file: the approved one of then (%s), changed since" % one[:12]
+    assert said() == then + unapproved
+    approval.Record(str(host.project), str(host.home)).forget()
+    assert said() == then + ", changed since"  # to none, and none is approved
     (host.store / "keeper/dotfile").write_text("-")
-    (host.project / ".agent-sandbox").symlink_to("/etc/hostname")
     assert said() == "  dot-file: none approved when it started"
+    (host.project / ".agent-sandbox").symlink_to("/etc/hostname")
+    assert said() == "  dot-file: none approved when it started" + unapproved
 
 
 def test_the_note_the_port_and_the_loop(host):

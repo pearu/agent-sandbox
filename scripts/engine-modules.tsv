@@ -465,7 +465,7 @@ agent_sandbox:# ---- knobs (AGENT_SANDBOX_*) ----	net	23	Mostly net/conda/gpu/se
 agent_sandbox:local cwd	launch	14	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- per-project config (.agent-sandbox), trust-gated ----	dotfile	22	Declares the _df_* variables, _ssh_df, _perm_df, _permission_rules, _trust_rec.
 agent_sandbox:THE REVIEW IS PART OF THE LAUNCH (#143)	trust	14	The trust prompt at a launch; reads _trust_asked and _do_verb.
-agent_sandbox:A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE	keeper	50	What runs, asked of the package (_as_held); whose file this line goes by, or why it ends here. state: _do_manage, _df_from_keeper, _df_place (keeper/dotfile.copy is the keeper's file).
+agent_sandbox:A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE	keeper	51	What runs, asked of the package (_as_held); whose file this line goes by, or why it ends here. state: _do_manage, _df_from_keeper, _df_place (keeper/dotfile.copy is the keeper's file).
 agent_sandbox:if [[ -n "$_df_place" ]]; then	dotfile	26	The role's sections over the file's; merge [allow]/[deny]/[ssh]/[permissions] into the launch's lists and _knob_forward.
 agent_sandbox:# network mode: an explicit AGENT_SANDBOX_NET in your shell wins over the	net	91	The file's [net], [seccomp], [gpu] over the knobs; also [briefing] mode (briefing) and the conda scalars, by the same knob-wins rule.
 agent_sandbox:# ---- conda: whose conda the sandbox gets	net	92	_conda_mode, CONDA_PREFIX, _inner_path; read by the conda bind phase.
@@ -494,7 +494,7 @@ agent_sandbox:# ---- the first turn: `[briefing] start`	briefing	24	_start_text;
 agent_sandbox:# ---- strict-mode ports: flags, knobs and the dot-file	net	19	Also _keeper_join_*_ports, which _as_keeper_policy reads.
 agent_sandbox:# ---- the keeper: join this role's running launch	keeper	13	The bwrap version check before anything.
 agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	6	
-agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	143	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
+agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	147	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
 agent_sandbox:A COLD START: no keeper is live	keeper	38	Account check, the version said, _acct_switched, the run/join-scoped stores cleared.
 agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	6	profile_role_dir, profile_prepare.
 agent_sandbox:# ----- git identity hint -----	launch	45	The git identity hint, then the CWD refusals and bind_cwd.

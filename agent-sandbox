@@ -1289,10 +1289,10 @@ _as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
 _as_df_logins=() _as_df_fault=""
 # What this launch goes by of the project's file, by one reading of it (agent_sandbox/dotfile/launch.py), as the answer's records name it:
 # REFUSED, why the file gives no policy; ASK, a review has something to ask; the ROLE and FROM where, both empty where only the file could say it and may not,
-# and UNNAMED, why; GATE, why no launch starts a sandbox; VERB, what a line says that needs no file; NONE, why nothing runs as the role;
+# and UNNAMED, why; UNAPPROVED, that it is not in force; GATE, why no launch starts a sandbox; VERB, what a line says that needs no file; NONE, why nothing runs as the role;
 # TEXT, the file's in force, and SHA, its digest, or `-`. Of what runs: COPY, the keeper's file is the one to go by; END, the line ends here with that status; SAY, why.
-_as_lf_names=" refused ask role from gate verb unnamed none text sha copy end say "
-_lf_refused="" _lf_ask="" _lf_role="" _lf_from="" _lf_gate="" _lf_verb="" _lf_unnamed="" _lf_none="" _lf_text="" _lf_sha=- _lf_copy="" _lf_end="" _lf_say=""
+_as_lf_names=" refused ask role from gate verb unnamed unapproved none text sha copy end say "
+_lf_refused="" _lf_ask="" _lf_role="" _lf_from="" _lf_gate="" _lf_verb="" _lf_unnamed="" _lf_unapproved="" _lf_none="" _lf_text="" _lf_sha=- _lf_copy="" _lf_end="" _lf_say=""
 _lf_place="" # where the steps of the file in force are, as _as_df_places has it; empty: none is
 
 # _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
@@ -14942,7 +14942,8 @@ agent_sandbox() (
   # unapproved edit must not stop you stopping sessions: it goes by any live keeper's copy, and where
   # the file cannot say the role, the one role of this project that is running is meant.
   local _do_manage=0
-  ((_do_verb || _do_shutdown || _do_status)) && _do_manage=1
+  # --delete and --reset change what is stored, so they want the file approved, whatever words follow them.
+  { ((_do_shutdown || _do_status)) || { ((_do_verb && ! _do_delete)) && [[ -z "$_reset_connection" ]]; }; } && _do_manage=1
   ((_do_status)) && _verb_observe=1
   if ((! _check_plan)) && { ((_do_manage)) || [[ -n "$_lf_from" ]]; }; then
     local _hverb=""
@@ -15675,11 +15676,15 @@ agent_sandbox() (
       # Named with the --shutdown that applies it now: a relaunch while another session
       # of the role is joined joins it again, under the old policy. The lock is held, so
       # the count is of the others (this join is not on the record yet).
-      if ((_keeper_dotfile_changed)); then
+      if [[ -n "$_lf_unapproved" ]] || ((_keeper_dotfile_changed)); then
         local _kjoined=""
         _as_keeper_count "$_keeper_sb/keeper"
         ((_kc_n == 0)) || _kjoined=" ($_kc_n other session$( ((_kc_n == 1)) || printf s) of it still joined)"
-        _as_msg "role '${_role:-default}': .agent-sandbox has changed since this role's keeper started. Joining it under the policy it started with$_kjoined; the change applies at the next keeper, once nothing is joined. To apply it now, end the role from any terminal: $(_as_self_cmd --role "${_role:-default}" --shutdown), then launch it again."
+        if [[ -n "$_lf_unapproved" ]]; then
+          _as_msg "role '${_role:-default}': $_lf_unapproved. Joining it under the policy it started with$_kjoined; review the file with $invoked --trust: what you approve applies at the next keeper, once nothing is joined."
+        else
+          _as_msg "role '${_role:-default}': .agent-sandbox has changed since this role's keeper started. Joining it under the policy it started with$_kjoined; the change applies at the next keeper, once nothing is joined. To apply it now, end the role from any terminal: $(_as_self_cmd --role "${_role:-default}" --shutdown), then launch it again."
+        fi
       fi
       # The CA bind can be lost under a running role (_as_ca_check); the join goes on.
       _as_ca_check "$_keeper_sb" "/proc/$_keeper_target/mountinfo"
