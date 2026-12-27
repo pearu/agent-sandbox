@@ -74,7 +74,7 @@ def main(argv: list[str]) -> int:
 
         gc.disable()
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["which"], ["version"]):
+    if argv[:1] in (["install"], ["which"], ["version"], ["set-default-agent"], ["default"], ["to-check"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -132,6 +132,10 @@ def main(argv: list[str]) -> int:
 
         launch: Callable[..., int] = getattr(importlib.import_module(_package().__name__ + ".install.launch"), argv[0])
         return launch(argv[1:], os.environ)
+    # `set-default-agent ...`, --set-default-agent; `default ...` and `to-check ...`, what a verb with no agent takes
+    if argv[:1] in (["set-default-agent"], ["default"], ["to-check"]):
+        default: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".profile.default").verb
+        return default(argv)
     # `remote FILE NAME`: one [remote:NAME] section of FILE, for the engine (_as_remote_eval)
     if argv[:1] == ["remote"]:
         remote: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".remote").main

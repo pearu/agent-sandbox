@@ -64,6 +64,15 @@ def binary(word: str, c: Contract, whose: str, engine: str, invoked: str, enviro
     return Agent(found)
 
 
+def there(c: Contract, engine: str, environ: Mapping[str, str]) -> bool:
+    """Is the agent of C's own command one that asb can run here: it is there as binary() finds it, or asb installs it,
+    installed or not?"""
+    word = c.name if c.command is None else c.command
+    if c.install:
+        return True
+    return _executable(word) if "/" in word else on_path(word, environ.get("PATH", ""), engine)[0] != ""
+
+
 def on_path(word: str, path: str, engine: str) -> tuple[str, str]:
     """The first executable file WORD in PATH's directories, resolved, or ""; and the last one that was
     passed over, as it is asb itself, or ""."""
