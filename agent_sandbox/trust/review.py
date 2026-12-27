@@ -22,6 +22,7 @@ from ..core import Refused, files, policy, sha256_text, tilde
 from ..core.approval import DOTFILE, Content, NotKept, Record, Standing, standing, unread
 from ..core.document import Line
 from ..core.external import git
+from ..core.terminal import confirmed, one_line, read_line, visible
 from .notes import INFO, REFUSED, WARNING, Facts, Note, notes
 
 NEW, GONE, SUMMARY, TEXT = "new", "no longer", "summary", "text"  # beside a note's kinds
@@ -30,26 +31,6 @@ _COLOUR = {REFUSED: 31, WARNING: 33, NEW: 32, GONE: 36, SUMMARY: 2}
 type Piece = tuple[str, str]  # a kind and a line; or TEXT, and what is shown as it stands
 
 HOW = "what does not print is shown as cat -v shows it"
-# how that is, of a byte; a tab and a newline are themselves
-_SHOWN = {b: "^?" if b == 127 else "^" + chr(b + 64) if b < 32 else chr(b) for b in range(128)}
-_SHOWN = {**_SHOWN, 9: "\t", 10: "\n", **{b + 128: "M-" + x for b, x in _SHOWN.items()}}
-
-
-# printable to Python, and shown as nothing (Unicode's Default_Ignorable_Code_Point): text can be hidden in them
-_UNSEEN = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
-
-
-def visible(text: str) -> str:
-    """TEXT, so that nothing in it acts on a terminal or is hidden: a character that prints as it is, and of
-    any other, or a byte that is not UTF-8, each byte as `cat -v` shows it; so of each that is not ASCII
-    where the locale is not UTF-8, as a terminal there takes its bytes one by one."""
-    utf8 = core.utf8_locale(os.environ)
-    return "".join(c if c.isprintable() and (c.isascii() or utf8 and not _UNSEEN.match(c)) else "".join(_SHOWN[b] for b in c.encode(core.ENC, core.ERRS)) for c in text)
-
-
-def _one(text: str) -> str:
-    """TEXT as a part of one line, a path or a note: a newline in it is made visible too."""
-    return text.replace("\n", "^J")
 
 
 def difference(was: str, now: str, whole: bool) -> str:
@@ -92,14 +73,14 @@ def shown(f: Facts, now: Content, said: list[Note], was: Content | None, approve
         elif own:
             yield TEXT, "\n%s is as you approved it (sha256 %s).\n" % (name, sha256_text(text))
         else:
-            kept.append(_one(tilde(path, f.home)))
+            kept.append(one_line(tilde(path, f.home)))
     for path in sorted(before.keys() - after.keys()):
         yield TEXT, "\n%s, which you approved, is gone, or the file names it no more.\n" % _name(f, path)
     if kept:
         yield INFO, "approved, unchanged: %s (%d file%s)" % (", ".join(kept), len(kept), "s" if kept[1:] else "")
     for path in sorted(unread(policy.read(now.text), f.project, f.home)):
         yield TEXT, ("\n%s: no role reads it -- no [briefing] section names a role or an instance %s (an addendum is <role>.addendum.md or <instance>.addendum.md "
-                     "beside the purpose file).\n" % (_name(f, path), _one(os.path.basename(path).removesuffix(".addendum.md"))))
+                     "beside the purpose file).\n" % (_name(f, path), one_line(os.path.basename(path).removesuffix(".addendum.md"))))
     yield from _noted(f, said, None if was is None else _notes(f, was), whole)
 
 
@@ -135,8 +116,8 @@ def _block(text: str) -> str:
 
 def _name(f: Facts, path: str) -> str:
     if path == os.path.join(f.project, DOTFILE):
-        return _one(path)
-    return ("addendum " if path.endswith(".addendum.md") else "purpose file ") + _one(tilde(path, f.home))
+        return one_line(path)
+    return ("addendum " if path.endswith(".addendum.md") else "purpose file ") + one_line(tilde(path, f.home))
 
 
 # --- saying it, and asking ---
@@ -145,33 +126,20 @@ def _say(kind: str, text: str, environ: Mapping[str, str]) -> None:
     if kind == TEXT:
         core.say(visible(text))
         return
-    line = ("" if kind in (INFO, SUMMARY) else kind + " — ") + visible(_one(text))
+    line = ("" if kind in (INFO, SUMMARY) else kind + " — ") + visible(one_line(text))
     if kind != INFO and sys.stderr.isatty() and not environ.get("NO_COLOR"):
         line = "\x1b[%dm%s\x1b[0m" % (_COLOUR[kind], line)
     core.msg(line)
 
 
-def _yes(question: str) -> bool:
-    """The answer, one line of standard input, and no byte after it: another question may follow."""
-    core.say("agent-sandbox: %s [y/N] " % visible(_one(question)))
-    return _line().strip(b" \t") in (b"y", b"Y", b"yes", b"YES")
-
-
-def _line() -> bytes:
-    line = b""
-    while (c := os.read(0, 1)) not in (b"", b"\n"):
-        line += c
-    return line
-
-
 def _by_option(question: str) -> bool:
     """--yes's answer: the question is shown, and nothing is read."""
-    core.say("agent-sandbox: %s [y/N] yes (--yes)\n" % visible(_one(question)))
+    core.say("agent-sandbox: %s [y/N] yes (--yes)\n" % visible(one_line(question)))
     return True
 
 
 def _msg(text: str) -> None:
-    core.msg(visible(_one(text)))
+    core.msg(visible(one_line(text)))
 
 
 # --- the verbs' part ---
@@ -186,10 +154,10 @@ def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: 
 
     def ask(question: str) -> bool:
         asked.append(question)
-        return _by_option(question) if yes else _yes(question)
+        return _by_option(question) if yes else confirmed(question)
     status = _reviewed(f, environ, whole, launching, ask, offer=not (launching or yes))
     if links and not (yes or asked or os.isatty(0)):
-        _line()
+        read_line()
     return status
 
 
@@ -335,7 +303,7 @@ def _still(f: Facts, was: Content, no: str) -> bool:
 
 def _forget(f: Facts, record: Record, ask: Callable[[str], bool]) -> int:
     was = record.content()
-    core.say(visible("\nagent-sandbox: %s has no .agent-sandbox, but one was approved earlier%s" % (_one(f.project), ".\n" if was is None else ":\n" + _block(was.text))))
+    core.say(visible("\nagent-sandbox: %s has no .agent-sandbox, but one was approved earlier%s" % (one_line(f.project), ".\n" if was is None else ":\n" + _block(was.text))))
     core.say("Launching without it would put its policy (memory scoping, paths, ports, ...) back to the defaults.\n")
     if not ask("forget that approval, and launch from here with the defaults?"):
         _msg("kept; launches from here stay refused until the file is restored or the approval forgotten.")
@@ -369,7 +337,7 @@ def _offer(f: Facts, environ: Mapping[str, str]) -> None:
             _msg("%s is a symlink; .agent-sandbox is not added to %s (add %s to the repository's exclude file yourself)" % (x, exclude, line))
         return x is not None
     # asked again after the answer: a sandbox may write there while the question stands
-    if not linked() and _yes("add .agent-sandbox to %s so it is not committed?" % exclude) and not linked():
+    if not linked() and confirmed("add .agent-sandbox to %s so it is not committed?" % exclude) and not linked():
         try:
             os.makedirs(os.path.dirname(exclude), exist_ok=True)
             files.append(exclude, line)

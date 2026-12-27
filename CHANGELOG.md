@@ -1291,6 +1291,9 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A profile's name is a word of a to z, digits, `_` and `-`, and not `agent`, wherever asb lists or
+  takes one (T105).** A directory `Foo` or `agent` in the profiles' directory was listed among those
+  available, and no launch took it. The list is by code point, in every locale.
 - **The review of a `.agent-sandbox` runs in Python, and asks less (T104).** What a user sees change:
   - **an approved file, unchanged, is not asked about:** `asb --trust` says so, with `--all` too. Only
     where the approved content was not kept does it ask, so that a yes keeps it. A script's first

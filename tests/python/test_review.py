@@ -505,13 +505,13 @@ def test_a_file_that_is_gone(p, kept):
 def test_a_file_that_is_there_again_is_not_forgotten(p):
     before = p.put().ok().store()
     p.file.unlink()
-    p.patch.setattr(review, "_yes", lambda q: (p.put(), True)[1])
+    p.patch.setattr(review, "confirmed", lambda q: (p.put(), True)[1])
     status, said = p.trust()
     assert status == 1 and p.store() == before
     assert said.endswith("agent-sandbox: PROJ/.agent-sandbox is there again, so the approval is not forgotten; review it: asb --trust\n")
     p.file.unlink()
     p.file.mkdir()  # no file
-    p.patch.setattr(review, "_yes", lambda q: True)
+    p.patch.setattr(review, "confirmed", lambda q: True)
     assert p.trust()[0] == 0 and p.standing is Standing.NONE
 
 
@@ -601,7 +601,7 @@ def test_nor_through_one_put_there_while_the_question_stands(p, tmp_path, what):
             (p.proj / what).symlink_to(tmp_path / "x")
         return True
     before = (p.proj / ".git/info/exclude").read_text()
-    p.patch.setattr(review, "_yes", answer)
+    p.patch.setattr(review, "confirmed", answer)
     assert "PROJ/%s is a symlink; .agent-sandbox is not added" % what in p.trust()[1] and (p.proj / ".git/info/exclude").read_text() == before
 
 
@@ -619,7 +619,7 @@ def test_the_line_added_is_a_line_of_its_own(p, was, now):
 def test_an_exclude_file_that_is_no_regular_one(p):
     git(p, "init", "-q")
     exclude = p.put().proj / ".git/info/exclude"
-    p.patch.setattr(review, "_yes", lambda q: q.startswith("add ") and (exclude.unlink(), os.mkfifo(exclude)) or True)
+    p.patch.setattr(review, "confirmed", lambda q: q.startswith("add ") and (exclude.unlink(), os.mkfifo(exclude)) or True)
     assert p.trust()[1].endswith("could not be written: not a regular file (a FIFO)\n")
     exclude.unlink()
     exclude.symlink_to("other")
@@ -755,7 +755,7 @@ def test_a_file_that_a_yes_does_not_change_is_not_written(p):
     was = p.put().file.stat()
     assert "@owner" not in p.trust("y\n")[1] and p.file.stat().st_ino == was.st_ino and p.file.stat().st_mtime_ns == was.st_mtime_ns
     was = p.put(OWNED).file.stat()
-    p.patch.setattr(review, "_yes", lambda q: (p.roles / "a.md").write_text("B.\n") > 0)
+    p.patch.setattr(review, "confirmed", lambda q: (p.roles / "a.md").write_text("B.\n") > 0)
     assert p.trust()[0] == 1 and p.file.read_text() == OWNED and p.file.stat().st_mtime_ns == was.st_mtime_ns
 
 
@@ -776,7 +776,7 @@ def test_what_is_shown_is_what_was_read_once(p, approved):
         p.put(TEXT + "Write\n")
         (p.roles / "a.addendum.md").unlink()
         return True
-    p.patch.setattr(review, "_yes", back)
+    p.patch.setattr(review, "confirmed", back)
     status, said = p.trust()
     if approved == TEXT + "Write\n":  # approved as it is: nothing is asked
         assert (status, said) == (0, was)
@@ -812,7 +812,7 @@ def test_a_yes_is_of_what_was_shown_or_of_nothing(p, edit, says, approved):
     if approved:
         p.put("[allow]\nold.org\n").ok()
     before = p.put().store()
-    p.patch.setattr(review, "_yes", lambda q: (edit(p), True)[1])
+    p.patch.setattr(review, "confirmed", lambda q: (edit(p), True)[1])
     status, said = p.trust()
     assert status == 1 and p.store() == before and p.standing is not Standing.APPROVED
     assert said.endswith("".join(GOES % x for x in says) + NO)
@@ -820,7 +820,7 @@ def test_a_yes_is_of_what_was_shown_or_of_nothing(p, edit, says, approved):
 
 def test_an_edit_that_is_taken_back_is_none(p):
     p.put()
-    p.patch.setattr(review, "_yes", lambda q: (p.put(TEXT + "x\n"), p.put(), True)[2])
+    p.patch.setattr(review, "confirmed", lambda q: (p.put(TEXT + "x\n"), p.put(), True)[2])
     assert p.trust()[0] == 0 and p.standing is Standing.APPROVED
 
 
@@ -885,7 +885,7 @@ def test_a_yes_that_fails_says_that_launches_refuse(p):
     p.file.chmod(0o644)
     p.put(TEXT)
     os.unlink(p.record.text)
-    p.patch.setattr(review, "_yes", lambda q: (p.put(TEXT + "# c\n"), True)[1])
+    p.patch.setattr(review, "confirmed", lambda q: (p.put(TEXT + "# c\n"), True)[1])
     assert p.trust()[1].endswith(GOES % (FILE + " changed after its") + NO)
 
 

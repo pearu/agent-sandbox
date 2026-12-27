@@ -80,12 +80,12 @@ _as_dotfile_put	dotfile	80	the write itself, the text as it is; _as_dotfile_writ
 _as_dotfile_link_note	dotfile	16	
 _as_apply	dotfile	13	--apply handed over to the package (dotfile/apply.py), as _as_init_py does --init. state: profile_dir, engine, invoked, profile, _review_all
 (after _as_apply)	profile	5	the profile section's banner
-_as_list_profiles	profile	10	
+_as_list_profiles	profile	12	
 _as_perm_rule_ok	profile	9	a [permissions] rule's shape; the rules go to _permission_rules, which profiles/claude/profile.sh reads; also used by trust notes
 _as_perm_section	profile	5	used by trust notes and --check plan
 _as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_profile_kv; consumed by connect's _as_connect_bind_all and --check
 _as_agent_example	profile	9	default profile for refusal text (callers: --roles, agent_sandbox)
-_as_names_profile	profile	9	
+_as_names_profile	profile	10	
 _as_session_args	profile	13	wraps the profile hook profile_session_args
 _as_default_candidates	profile	36	the default agent
 _as_default_found	profile	9	
