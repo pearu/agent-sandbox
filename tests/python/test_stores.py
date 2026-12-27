@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from agent_sandbox.core import keeper
+from agent_sandbox.core import files, keeper
 from agent_sandbox.core.stores import On, Store, role_name_ok, stores
 from conftest import ROOT
 
@@ -105,6 +105,15 @@ def test_a_record_that_is_a_link_or_a_fifo_says_nothing(store, tmp_path):
     os.mkfifo(tmp_path / "project")
     (tmp_path / "agent").mkdir()
     assert (store.on(False), store.project, store.agent) == (On(None, ""), "", None)
+
+
+@pytest.mark.parametrize("make", [os.mkfifo, os.mkdir, lambda f: f.symlink_to("/dev/null"), lambda f: f.write_text("x"), lambda f: None], ids=["a FIFO", "a directory", "a link", "a file", "nothing"])
+def test_reading_what_a_sandbox_can_write_leaves_nothing_open_whatever_it_is(tmp_path, make):
+    make(tmp_path / "x")
+    before = os.listdir("/proc/self/fd")
+    for _ in range(50):
+        files.read_if_regular(tmp_path / "x")
+    assert len(os.listdir("/proc/self/fd")) == len(before)
 
 
 @pytest.mark.parametrize("policy, on", [
