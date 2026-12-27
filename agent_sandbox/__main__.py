@@ -70,7 +70,7 @@ def _dotfile(argv: list[str]) -> int:
         found = login.of_launch(state, asked.profile, agents[0], contracts) if asked.whose == "launch" else None
         if found:
             out += ("login", "%s\t%s" % found[:2], found[2])
-    out += launch.fields(launch.of_live(live) if live else ())
+    out += launch.answer(live)
     sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(core.ENC, core.ERRS))
     return 0
 

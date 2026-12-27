@@ -268,9 +268,11 @@ file is against its record is one of five words, its standing: none, new, approv
 bash that asks for that word alone (`_as_standing`: a link's record, `--roles`, `--setup-remote`) asks each time it wants to know, and
 keeps no answer. There only `approved`, alone and with status 0, is an approval.
 
-**What a launch goes by** (`dotfile/launch.py`, Stage 5a). A launch reads the project's file once.
-Whether it is approved, the role, the policy, what is said, what the keeper has on record and the copy that a join goes by are of
-that one reading, which bash hands on as text. After a review the question is asked again. A second question, once the profile is loaded,
+**What a launch goes by** (`dotfile/launch.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
+names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
+the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path; which
+of them are the role's is the briefing's to say). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
+for by a line that starts a session in a sandbox, and by `--check`, and by no other. After a review the question is asked again. A second question, once the profile is loaded,
 says what runs of the project, and so whether the keeper's copy is the one to go by; it reads nothing of the project's. Bash takes
 an answer when its program ended well and its last record closes it (`_as_lf_take`), and else launches and joins nothing.
 

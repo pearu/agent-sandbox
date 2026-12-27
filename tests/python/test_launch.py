@@ -53,6 +53,12 @@ def names(x):
     return dict(launch.of_live(x))
 
 
+def purposes(x):
+    """The purpose files of the first question's answer: each one's text, by its path."""
+    f = list(launch.answer(x))
+    return {f[i + 1]: f[i + 2] for i in range(0, len(f), 3) if f[i] == "purpose"}
+
+
 STANDINGS = ["none", "new", "approved", "changed", "gone"]
 
 
@@ -71,7 +77,7 @@ def test_the_file_and_each_purpose_file_are_opened_once(p, monkeypatch):
 
 @pytest.mark.parametrize("of", ["the file", "a purpose file"])
 def test_a_change_right_after_the_reading_touches_nothing_of_the_answer(p, monkeypatch, of):
-    before = names(read(approve(p)))
+    before = list(launch.answer(read(approve(p))))
     f, was = (p.dotfile if of == "the file" else p.path / ".asb/roles/a.md"), Content.of
 
     def then_change(text, project, home):
@@ -79,7 +85,8 @@ def test_a_change_right_after_the_reading_touches_nothing_of_the_answer(p, monke
         f.write_text("[sandbox]\nrole = other\n")
         return c
     monkeypatch.setattr(Content, "of", then_change)
-    assert names(read(p)) == before and before["text"] == FILE and before["role"] == "a"
+    x = read(p)
+    assert list(launch.answer(x)) == before and (names(x)["text"], names(x)["role"], purposes(x)) == (FILE, "a", {str(p.path / ".asb/roles/a.md"): "A.\n"})
     monkeypatch.undo()
     assert read(p).read.standing is Standing.CHANGED  # the next one judges it anew
 
@@ -89,10 +96,18 @@ def test_what_a_keeper_is_handed_is_the_text_that_was_judged_and_its_digest(p):
     assert (x["text"], x["sha"]) == (FILE, sha256_text(FILE))
 
 
+def test_what_a_role_is_briefed_from_is_each_purpose_file_and_addendum_as_it_was_judged(p):
+    p.role("b", "").role("a.addendum", "more\r\nno end").role("c", "C.\n").put(text=FILE + "[briefing:b]\n")  # b's is empty, c's no role reads
+    at = str(p.path / ".asb/roles") + "/"
+    want = {at + "a.md": "A.\n", at + "a.addendum.md": "more\r\nno end", at + "b.md": ""}
+    assert purposes(read(p, gate=False)) == want == purposes(read(approve(p))) == purposes(read(p, role="b"))
+    assert list(launch.answer(None)) == ["closed", "", ""]
+
+
 @pytest.mark.parametrize("standing", ["none", "new", "changed", "gone"])
 def test_no_text_that_is_not_in_force_is_handed_on(p, standing):
     x = read(stand(p, standing))
-    assert (names(x)["text"], names(x)["sha"], x.policy, x.content) == ("", "-", None, None)
+    assert (names(x)["text"], names(x)["sha"], x.policy, x.content, purposes(x)) == ("", "-", None, None, {})
 
 
 # ---- in force ----
@@ -117,7 +132,7 @@ def test_a_control_character_is_not_taken_by_whatever_means_it_was_approved(p, b
     else:
         p.role("a" if where == "a purpose file" else "a.addendum", "x%s\n" % bad)
     x = read(approve(p))
-    assert x.read.standing is Standing.APPROVED and x.content is None and names(x)["sha"] == "-"
+    assert x.read.standing is Standing.APPROVED and x.content is None and names(x)["sha"] == "-" and purposes(x) == {}
     assert x.refusal.startswith(said) and "contains control characters" in x.refusal and bad not in x.refusal and str(p.home) not in x.refusal
 
 

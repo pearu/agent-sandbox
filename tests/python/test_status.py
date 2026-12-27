@@ -2,7 +2,6 @@
 from the store, the keeper and /proc; and that nothing a sandbox wrote acts on the terminal. Of a role in a real sandbox:
 tests/integration/keeper.bats."""
 
-import hashlib
 import io
 import json
 import os
@@ -13,7 +12,6 @@ import time
 
 import pytest
 
-from agent_sandbox.core import approval
 from agent_sandbox.roles import status
 from conftest import ROOT
 from path_slug import path_slug
@@ -36,13 +34,13 @@ class Host:
         self.environ = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
         self.children = []
 
-    def words(self, note="", port="8888"):
-        return [str(self.profiles), "asb", str(self.project), path_slug(str(self.project)), "plain", "r", note, port]
+    def words(self, note="", port="8888", digest="-", unapproved=""):
+        return [str(self.profiles), "asb", str(self.project), path_slug(str(self.project)), "plain", "r", note, port, digest, unapproved]
 
-    def __call__(self, note="", port="8888"):
+    def __call__(self, note="", port="8888", digest="-", unapproved=""):
         """What is said, a line each, its paths neutral; status 0, and nothing on stderr."""
         self.capfd.readouterr()
-        assert status.main(self.words(note, port), self.environ) == 0
+        assert status.main(self.words(note, port, digest, unapproved), self.environ) == 0
         sys.stdout.flush()
         out, err = self.capfd.readouterr()
         assert err == ""
@@ -156,37 +154,21 @@ def test_a_running_role(host):
     assert host()[0].startswith("role 'r' of PROJ: not running; its stores")
 
 
-def test_the_approved_file_it_started_under_and_whether_that_has_changed(host):
+def test_the_approved_file_it_started_under_and_whether_another_is_in_force(host):
+    """By what asb's first question has found (test_launch.py): the project's file is not read again."""
     host.runs()
 
-    def said():
-        return before(host())[-1]
+    one, two, record = "1" * 64, "2" * 64, host.store / "keeper/dotfile"
 
-    def file(text, approve=True):
-        (host.project / ".agent-sandbox").write_text(text)
-        if approve:
-            approval.Record(str(host.project), str(host.home)).approve(approval.Content.now(str(host.project), str(host.home)))
-        return hashlib.sha256(text.encode()).hexdigest()
-    one = file("[allow]\na.example\n")
-    assert said() == "  dot-file: none approved when it started, changed since"
-    (host.store / "keeper/dotfile").write_text(one)
-    assert said() == "  dot-file: the approved one of then (%s)" % one[:12]
-    then, unapproved = "  dot-file: the approved one of then (%s)" % one[:12], "; .agent-sandbox, or a purpose file it names, is not approved as it is now: review it with asb --trust"
-    two = file("[allow]\nb.example\n", approve=False)
-    assert said() == then + unapproved
-    (host.store / "keeper/dotfile").write_text(two)
-    assert said() == "  dot-file: the approved one of then (%s)" % two[:12] + unapproved  # its text is the same
-    (host.store / "keeper/dotfile").write_text(one)
-    file("[allow]\nb.example\n")
-    assert said() == then + ", changed since"  # another is approved
-    (host.project / ".agent-sandbox").unlink()
-    assert said() == then + unapproved
-    approval.Record(str(host.project), str(host.home)).forget()
-    assert said() == then + ", changed since"  # to none, and none is approved
-    (host.store / "keeper/dotfile").write_text("-")
-    assert said() == "  dot-file: none approved when it started"
-    (host.project / ".agent-sandbox").symlink_to("/etc/hostname")
-    assert said() == "  dot-file: none approved when it started" + unapproved
+    def said(digest, unapproved=""):
+        return before(host(digest=digest, unapproved=unapproved))[-1]
+    assert (said("-"), said(one)) == ("  dot-file: none approved when it started", "  dot-file: none approved when it started, changed since")
+    assert said("-", "WHY") == "  dot-file: none approved when it started; WHY: review it with asb --trust"
+    record.write_text(one + "\n")
+    then = "  dot-file: the approved one of then (111111111111)"
+    assert (said(one), said(two), said("-")) == (then, then + ", changed since", then + ", changed since")
+    assert said("-", "WHY") == then + "; WHY: review it with asb --trust"  # and never both
+    assert said("") == then  # with no answer it is not known, and not said
 
 
 def test_the_note_the_port_and_the_loop(host):

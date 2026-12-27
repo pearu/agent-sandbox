@@ -338,7 +338,7 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   python_says dotfile "real | tee '$H/whole'; exit 0"
   says 0 no "role 'a' of " --profile claude --status
   n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3))
-  for ((k = n - 12; k < n; k++)); do # the records of the project's file, and the one that closes them
+  for ((k = n - 13; k < n; k++)); do # the records of the project's file, and the one that closes them
     python_says dotfile "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0"
     says 1 no "so it cannot say which role is meant, and 2 are running (a b)" --profile claude --status
   done
@@ -403,6 +403,8 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
     says 1 no "$said" claude --version
     python_says "$q" "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'file\0place\0x\0closed\0\0\0'; exit 0"
     says 1 no "$said" claude --version
+    python_says "$q" "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'purpose\0a.md\0x\0closed\0\0\0'; exit 0" # by no path
+    says 1 no "$said" claude --version
   done
 }
 
@@ -429,7 +431,8 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   python_says dotfile 'exit 1'
   says 1 no "asb's Python could not say what .agent-sandbox says (above: why), $why" --profile claude --status
   [[ "$output" != *"$CHANGED"* ]]
-  says 0 no "role 'b' of " --profile claude --role b --status # the one that the line names, or the environment
+  says 0 no "role 'b' of " --profile claude --role b --status                                   # the one that the line names, or the environment
+  [[ "$output" == *"dot-file: the approved one of then ("* && "$output" != *"changed since"* ]] # which is not known
   run_engine AGENT_SANDBOX_ROLE=a -- asb --profile claude --status </dev/null
   [[ "$status" -eq 0 && "$output" == *"role 'a' of "* ]]
   unset AGENT_SANDBOX_TEST_PYTHON
