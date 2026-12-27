@@ -99,7 +99,7 @@ _as_context_levels_resolve	profile	11	[agent] context-plan/rescue, as effort
 _as_context_where	profile	8	
 (after _as_context_where)	profile	16	transitional (5a): the section's comment and _as_contract_names, the contract's variables a step may name
 _as_profile_dotfile	profile	9	transitional (5a): plays core/contract.py's answer
-_as_profile_versions	profile	8	transitional (5a): the versions table's part of that answer; callers _as_profile_facts and install (_as_agent_install, _as_version_said)
+_as_profile_versions	profile	8	transitional (5a): the versions table's part of that answer; caller _as_profile_facts
 _as_contract_play	profile	59	transitional (5a): the steps of dotfile/contract_steps.py; the base held against _as_path_protected. state: the profile_* contract, _as_df_* of the bridge
 (after _as_contract_play)	profile	2	the end of that transitional part
 _as_slug_expand	profile	65	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
@@ -129,7 +129,7 @@ _as_login_expiry	profile	23	an account's login state (profile_account_expiry), r
 _as_login_due	profile	8	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
 _as_login_renew	profile	12	as _as_login_expiry; prints the --login line or the profile's login-renew text
 _as_account_check	profile	16	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
-_as_resolve_bin	profile	74	the one place a word becomes the agent's binary (PATH lookup, engine shadow); the installed case delegates to install. state: profile_bin, profile_bin_dir, profile
+_as_resolve_bin	profile	20	the one place a word becomes the agent's binary: the package's (core/which.py). state: profile_bin, profile_bin_dir, profile
 _as_nested_bin	profile	36	the same inside a sandbox, where asb's Python is not; state: profile_bin
 (after _as_nested_bin)	trust	5	the trust section's banner
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
@@ -350,21 +350,12 @@ _as_path_tools	install	20	places the tools slot on launch's _inner_path; could b
 (after _as_path_tools)	install	10	the --login section banner
 _as_login_scratch	install	5	also read by _as_role_list (to name the login's project)
 _as_login_clean	install	29	
-_as_login	install	147	
+_as_login	install	149	
 (after _as_login)	install	8	the --install banner
-_as_install_listed	install	12	
 _as_agent_install	install	11	
-_as_install_offer	install	17	
-_as_install_deferred	install	17	
-_as_install_now	install	19	
-_as_version_said	install	27	
-_as_version_said/_as_msg	install	1	
-_as_install_binary	install	11	
-_as_profile_recipe	install	23	reads the profile's facts, but only its [agent] install recipe; state: _as_recipe_memo, _recipe_bin/_recipe_cmd
-_as_recipe_note	install	10	state: _as_recipe_memo (filled by agent_sandbox from the loaded profile)
-_as_not_installed	install	10	
-_as_installed_bin	install	39	state: profile_bin/profile_bin_dir set from <state>/PROFILE/install/current
-(after _as_installed_bin)	net	5	the net section's banner
+_as_install_now	install	16	
+_as_version_said	install	13	
+(after _as_version_said)	net	5	the net section's banner
 _as_ssh_pick_key	net	15	
 _as_ssh_spec_ok	net	9	the [ssh] line's shape; used by trust notes, remote (_as_setup_remote) and the launch
 _as_ssh_sources	net	19	state: _ssh_hosts, _ssh_df, _ssh_flag_hosts; printed by the briefing and --check (trust)

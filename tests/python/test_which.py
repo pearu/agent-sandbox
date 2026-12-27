@@ -3,7 +3,9 @@ answers that the engine takes from both (install/launch.py). The bash that an as
 place of it, _as_nested_bin, is held to the same."""
 
 import os
+import signal
 import subprocess
+import sys
 
 import pytest
 
@@ -278,6 +280,18 @@ def test_inside_a_broken_one_is_none_and_path_is_read(p, broke):
         f.rename(f.with_name("fake"))
     assert p.ask("fake", "fake")[0] == 1
     assert p.nested("fake") == (0, "T/real/fake", "")
+
+
+@pytest.mark.parametrize("words", [["which", "PROFILES", "asb", ENGINE, "", "fake", "fake", "", "later"], ["version", "PROFILES", "fake", "1.0"]])
+def test_a_ctrl_c_while_it_is_asked_ends_it_with_nothing_said(p, words):
+    """At any launch: the profile's file is a FIFO here, so that the question waits as it reads it."""
+    (p.profiles / "fake/agent-sandbox").unlink()
+    os.mkfifo(p.profiles / "fake/agent-sandbox")
+    q = subprocess.Popen([sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), *(str(p.profiles) if w == "PROFILES" else w for w in words)],
+                         env=p.environ, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    with open(p.profiles / "fake/agent-sandbox", "wb"):  # opened once it is read
+        q.send_signal(signal.SIGINT)
+        assert q.communicate(timeout=20) == (b"", None) and q.returncode == -signal.SIGINT
 
 
 # --- how a version is said ---

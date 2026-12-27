@@ -67,12 +67,17 @@ class Host:
         (d / "size").write_text(str(len(data)) if size else "")
         return d
 
-    def words(self, *words, verb="install"):
-        return [verb, str(self.profiles), "asb", self.tools, *map(str, words)]
+    def words(self, *words):
+        return ["install", str(self.profiles), "asb", self.tools, *map(str, words)]
 
-    def install(self, *words, verb="install"):
+    def offer(self):
+        """The same of a launch's offer of `fake`."""
+        status = install.offer(str(self.profiles), "asb", self.tools, "fake", self.environ)
+        return status, self.neutral(self.capfd.readouterr().err)
+
+    def install(self, *words):
         """(status, what was said), the test's directory as T and the message's lead away."""
-        status = install.main(self.words(*words, verb=verb), self.environ)
+        status = install.main(self.words(*words), self.environ)
         out, err = self.capfd.readouterr()
         assert out == ""
         return status, self.neutral(err)

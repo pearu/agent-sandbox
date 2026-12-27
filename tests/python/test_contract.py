@@ -402,6 +402,21 @@ def test_a_yes_that_is_none_refuses_the_file(key, value):
     assert declared(c) == (None, False, False, False, ()) and (c.resume, c.clear) == (("r",), None)  # what stood before it is read
 
 
+@pytest.mark.parametrize("value", ["bin/x", "./bin/x", "../x", "x/", "~/x", "~/x/{profile}", "$HOME/x", "x{profile}"])  # (the last: a path once it is filled in)
+def test_a_command_that_is_a_relative_path_refuses_the_file(value):
+    """It would be a file of whichever project asb is run in."""
+    c = read("[agent]\nresume = r\ncommand = %s\nclear = c\n" % value)
+    assert c.refused == ("profile 'mine': /p/mine/agent-sandbox: [agent] command = '%s' is neither a name nor an absolute path: write {profile}/PATH for a program that ships "
+                         "with the profile, the absolute path of another, or a name, which PATH or asb's install answers" % value)
+    assert (c.command, c.resume, c.clear) == (None, ("r",), None)
+
+
+@pytest.mark.parametrize("value, command", [("x", "x"), ("~x", "~x"), ("/opt/../x", "/opt/../x"), ("{profile}/bin/x", "/p/mine/bin/x"), ("{profile}/../x", "/p/mine/../x")])
+def test_a_command_is_a_name_or_an_absolute_path(value, command):
+    c = read("[agent]\ncommand = %s\n" % value)
+    assert (c.command, c.refused) == (command, "")
+
+
 @pytest.mark.parametrize("word", ["b.c", "-b", "1b", "b=c", "\u00e9"])
 def test_a_projects_key_that_is_no_name_refuses_the_file(word):
     c = read("[agent]\nproject-keys = a %s\n" % word)

@@ -1312,6 +1312,19 @@ names are gone; there are no aliases for removed names before 1.0.
   - a profile whose own `agent-sandbox` file is refused is refused here too, as at every launch of
     it; and one of the message's two forms, "is a symlink" or "is not a directory", is said of
     a level of the state directory that asb does not install through.
+- **Which file is the agent is Python's to say (T105).** What a user sees change:
+  - **an entry of PATH that is not an absolute path (`.`, `bin`, `~/bin` unexpanded) is passed over** as asb looks
+    for an agent on PATH, for a profile whose agent asb does not install. Such an entry is searched from the
+    project's directory, so a file there could be taken for the agent. An empty entry was passed over already. Write
+    the entry in full, or name the binary by its path;
+  - **a profile's own `[agent] command` is a name or an absolute path,** `{profile}` in it the profile's directory. A
+    profile that has a relative path there, or one under `~`, is refused, with what to write: a relative path is a file
+    of whichever project asb is run in. A path that you type, or that a project's `.agent-sandbox` has, is as before;
+  - an entry with a newline in it no longer hides those after it;
+  - `install/current` with a newline after the version, and a version whose binary is a link out of
+    its directory, are refused as not installed;
+  - a profile whose command is empty says so, in place of "no '' on PATH to run";
+  - an `asb` inside a sandbox that finds no agent names a line that works there.
 - **A profile's name is a word of a to z, digits, `_` and `-`, and not `agent`, wherever asb lists or
   takes one (T105).** A directory `Foo` or `agent` in the profiles' directory was listed among those
   available, and no launch took it. The list is by code point, in every locale.

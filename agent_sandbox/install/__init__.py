@@ -239,19 +239,23 @@ def make_current(root: str, version: str) -> None:
 
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`install PROFILES INVOKED TOOLS AGENT[@VERSION] [FILE [SUM]]`, --install; `offer PROFILES INVOKED TOOLS AGENT`,
-    a launch at a terminal whose agent is not installed: asked first, and its messages the launch's own.
+    """`install PROFILES INVOKED TOOLS AGENT[@VERSION] [FILE [SUM]]`, --install.
     PROFILES, the profiles' directory; INVOKED, the name asb was called by; TOOLS, asb's tools environment in use, or empty."""
-    verb, directory, invoked, tools, word, *given = argv
-    offered = verb == "offer"
+    _, directory, invoked, tools, word, *given = argv
+    return _done(Installer(directory, invoked, tools, environ, lambda text: core.msg("--install: " + text)), word, Given(*given) if given else None)
 
-    def say(text: str) -> None:
-        core.msg(("" if offered else "--install: ") + text)
+
+def offer(directory: str, invoked: str, tools: str, name: str, environ: Mapping[str, str]) -> int:
+    """The agent of the profile NAME, not installed, for a launch at a terminal: asked first, and its messages the launch's own."""
+    return _done(Installer(directory, invoked, tools, environ, core.msg, confirmed), name)
+
+
+def _done(installer: Installer, word: str, given: Given | None = None) -> int:
     with core.tidied():
         try:
-            Installer(directory, invoked, tools, environ, say, confirmed if offered else None).install(word, Given(*given) if given else None)
+            installer.install(word, given)
         except Refused as e:
             for m in e.messages:
-                say(m)
+                installer.say(m)
             return e.status
     return 0

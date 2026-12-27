@@ -2017,7 +2017,7 @@ _as_profile_dotfile() {
 # _as_profile_versions FILE -- a profile's versions table into the caller's profile_versions,
 # the versions listed, in order, and profile_version_pin. Said only where the caller lets
 # _as_msg speak: the facts read it silently, so a bad table never breaks a launch or --check;
-# --install (_as_agent_install) is where its problems are said.
+# --install (agent_sandbox/install) is where its problems are said.
 _as_profile_versions() {
   [[ ! -f "$1" ]] || _as_contract_play v "${1%/*}"
 }
@@ -2590,79 +2590,25 @@ _as_account_check() {
   return 0
 }
 
-# _as_resolve_bin WORD [ROLE] -- set profile_bin to the agent WORD names (#151): a path
-# (`/path/to/2.1.284`, `./build/claude`), or a name. A path always wins, as it is (its
-# file alone is bound). A name, for a profile whose agent asb installs ([agent] install,
-# #6), is the version asb made current (_as_installed_bin), under every preset, `native`
-# and `none` included, and PATH is not read: profile_bin_dir is then that version's
-# directory. A name for any other profile is looked up on PATH as a shell would.
-# Resolved through symlinks, because that is what is bound inside and executed there:
-# the native installer's ~/.local/bin/claude is a link into its versions/, and bwrap
-# refuses to bind over a symlink. A PATH entry that is agent-sandbox itself -- this
-# engine, or any other copy of it, recognised as install.sh recognises its own: a file
-# named agent-sandbox that defines agent_sandbox() -- is passed over, with a note, so
-# the engine never runs itself as the agent; the agent is the next one on PATH. ROLE:
-# WORD is that role's agent, resolved rather than typed (#355), so a missing one is
-# named where a role's agent is named, not by --profile.
-# THE ONE PLACE a word becomes the agent's binary: a launch, a join, a verb, --serve and
-# --summarize (which run the engine again), --login (a launch), --roles' check of
-# every role, and the default profile's candidates (_as_default_found) all come here.
-# A launch at a terminal whose agent asb installs and has not does not come here first:
-# it is offered the install once its own preconditions hold (_as_install_deferred,
-# _as_install_now), and comes here after; everything else refuses here.
-# Reads the caller's engine, invoked and profile by dynamic scope.
+# _as_resolve_bin WORD [ROLE] [HOW] -- set profile_bin to the agent that WORD names under the engine's $profile, and
+# profile_bin_dir to its version's directory where asb installed it: the package's to say (core/which.py), and
+# to refuse. ROLE: WORD is that role's agent, resolved rather than typed (#355), so a missing one is named where a
+# role's agent is named, not by --profile. HOW, for a launch whose agent asb installs and has not: `later`, 4, with
+# nothing said; `offer`, the install is offered first. Any answer but a binary is none, and 1.
+# transitional: 5a
 # shellcheck disable=SC2154
 _as_resolve_bin() {
-  local w=$1 role="${2:-}" d c r shadow="" _recipe_bin="" _recipe_cmd=""
+  local whose="${2:-}" rc=0 tools
+  local -a got=()
   profile_bin="" profile_bin_dir=""
-  if [[ "$w" == */* ]]; then
-    if [[ -f "$w" && -x "$w" ]]; then
-      profile_bin="$(readlink -f -- "$w")"
-    else
-      _as_msg "'$w' is not an executable file"
-      return 1
-    fi
-  else
-    [[ -z "${profile:-}" ]] || _as_profile_recipe "$profile"
-    if [[ -n "$_recipe_bin" ]]; then
-      if [[ "$w" != "$profile" && "$w" != "$(basename -- "${_recipe_cmd:-$profile}")" ]]; then
-        _as_msg "'$w' is not profile $profile's command, and $profile runs the agent asb installs (${invoked:-asb} --install $profile), never one from PATH; run another binary by its path: ${invoked:-asb} --profile $profile /path/to/$w"
-        return 1
-      fi
-      _as_installed_bin "$profile" "$_recipe_bin"
-      return
-    fi
-    local -a _dirs
-    _as_split _dirs : "$PATH"
-    for d in "${_dirs[@]}"; do
-      # An empty entry means the current directory, which in a project is the
-      # project's own files: not a place to pick up the agent from.
-      [[ -n "$d" ]] || continue
-      c="$d/$w"
-      [[ -f "$c" && -x "$c" ]] || continue
-      r="$(readlink -f -- "$c")"
-      if [[ "$r" == "$engine" ]] || { [[ "$(basename -- "$r")" == agent-sandbox ]] && grep -qE '^agent_sandbox\(\)' "$r" 2>/dev/null; }; then
-        shadow="$c"
-        continue
-      fi
-      profile_bin="$r"
-      break
-    done
-    [[ -n "$shadow" ]] \
-      && _as_msg "note: $shadow is agent-sandbox itself, not the agent; passing over it"
-    if [[ -z "$profile_bin" ]]; then
-      if [[ "$role" == default && "${_role_flag_set:-0}" == 0 && "${_roles_set:-0}" == 0 ]]; then
-        # No role named: the bare forms, which apply to the launch's one role.
-        _as_msg "no '$w' on PATH to run. Install the agent, or name its binary: --agent /path/to/$w, or in .agent-sandbox, [agent] command = /path/to/$w"
-      elif [[ -n "$role" ]]; then
-        _as_msg "no '$w' on PATH to run. Install the agent, or name its binary for role '$role': --agent $role=/path/to/$w, or in .agent-sandbox, [agent:$role] command = /path/to/$w"
-      else
-        _as_msg "no '$w' on PATH to run. Install the agent, or name its binary: $invoked --profile $profile /path/to/$w"
-      fi
-      return 1
-    fi
-  fi
-  return 0
+  # no role named: the forms for every role, which apply to the launch's one
+  [[ "$whose" != default || "${_role_flag_set:-0}" != 0 || "${_roles_set:-0}" != 0 ]] || whose="*"
+  tools="$(_as_tools_slot)"
+  mapfile -d '' -t got < <(_as_package which "$profile_dir" "$invoked" "$engine" "$tools" "$profile" "$1" "$whose" "${3:-}")
+  wait "$!" || rc=$?
+  [[ "$rc" != 4 || "${3:-}" != later ]] || return 4
+  ((rc == 0 && ${#got[@]} == 2)) && [[ -f "${got[0]}" && -x "${got[0]}" ]] || return 1
+  profile_bin="${got[0]}" profile_bin_dir="${got[1]}"
 }
 
 # _as_nested_bin WORD -- inside a sandbox, where asb's Python is not: set profile_bin to the agent that WORD names, as
@@ -8590,7 +8536,7 @@ _as_agent_record() {
 # profile's, or not a version. Uses the engine's profile.
 # shellcheck disable=SC2154
 _as_version_record() {
-  local sb="$1" p="" v="" _vs_line="" _vs_pin=""
+  local sb="$1" p="" v="" _vs_line="" _vs_why=""
   if [[ "$2" == running ]]; then
     p="$profile"
     v="$(awk -F'\t' '$1 == "version" { print $2; exit }' "$sb/keeper/policy" 2>/dev/null)" || v=""
@@ -8598,7 +8544,7 @@ _as_version_record() {
     IFS=$'\t' read -r p v <"$sb/version" 2>/dev/null || :
   fi
   [[ "$p" == "$profile" && "$v" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]] || return 0
-  _as_version_said "$p" "$v" || :
+  _as_version_said "$p" "$v"
   printf '  version: %s\n' "$_vs_line"
 }
 
@@ -12176,7 +12122,7 @@ _as_login_clean() {
 # _agent_flag and _account_flag by dynamic scope.
 # shellcheck disable=SC2154
 _as_login() {
-  local name="" agent="" p st d x scratch real slug self rc=0 login_set=0 cred e cands
+  local name="" agent="" p st d x scratch real slug self rc=0 login_set=0 recipe=0 profile_bin profile_bin_dir cred e cands
   local _fm_flag _fm_glob _fm_value _fm_text
   local -a f=() apaths=() login=()
   if _as_maybe_inside; then
@@ -12219,6 +12165,7 @@ _as_login() {
   while IFS=$'\t' read -r -a f; do
     case "${f[0]:-}" in
       account-paths) apaths=("${f[@]:2}") ;;
+      install) recipe=1 ;;
       login) login_set=1 login=("${f[@]:2}") ;;
     esac
   done < <(_as_profile_facts "$profile_dir/$p/profile.sh")
@@ -12251,14 +12198,15 @@ _as_login() {
   # is made, so a failed download leaves nothing. The login is the user's word, so
   # nothing is asked; the installer says the size and host. A current that is there but
   # broken is not mended: it is refused here, naming it, with nothing made.
-  local _recipe_bin="" _recipe_cmd=""
-  _as_profile_recipe "$p"
-  if [[ -n "$_recipe_bin" ]]; then
-    if [[ ! -e "$st/$p/install/current" && ! -L "$st/$p/install/current" ]]; then
+  if ((recipe)); then
+    profile="$p" _as_resolve_bin "$p" "" later || rc=$?
+    if ((rc == 4)); then
       _as_msg "--login: $p is not installed for agent-sandbox; installing its pinned version first"
       _as_agent_install "$p" || return $?
+      rc=0
+      profile="$p" _as_resolve_bin "$p" || rc=$?
     fi
-    (_as_installed_bin "$p" "$_recipe_bin") || return 2
+    ((rc == 0)) || return 2
   fi
   mkdir -p -- "$st/$p/accounts" || return 1
   if [[ ! -e "$d" ]]; then
@@ -12316,18 +12264,6 @@ _as_login() {
 #   <state>/<profile>/install/current      a symlink to the VERSION launches run
 # Here is what a launch, --login and --status read of it, until each is Python's.
 
-# _as_install_listed VERSION LISTED... -- is VERSION exact (the versions table's shape)
-# and one of LISTED, compared whole?
-_as_install_listed() {
-  local v="$1" l
-  shift
-  [[ "$v" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]] || return 1
-  for l in "$@"; do
-    [[ "$l" == "$v" ]] && return 0
-  done
-  return 1
-}
-
 # _as_agent_install AGENT[@VERSION] [FILE [SUM]] -- `asb --install`, for the line and for --login: the
 # package's (agent_sandbox/install). FILE, from --from; SUM, from --sha256. Uses profile_dir and invoked.
 # shellcheck disable=SC2154
@@ -12339,180 +12275,32 @@ _as_agent_install() {
   _as_package install "$profile_dir" "$invoked" "$(_as_tools_slot)" "$@"
 }
 
-# _as_install_offer PROFILE -- a launch's agent asb installs and has not (#6, D9): at a
-# terminal, on the host, ask once to install the profile's pin, and on a yes install it
-# (the package's `offer`). Only when there is no install/current at all: a current
-# that is there but broken is never mended here, and _as_installed_bin refuses it, naming
-# it. Without a terminal nothing is asked and nothing blocks: _as_installed_bin then
-# refuses with the line that installs it, as it does after a no. Always returns 0.
-# transitional: 3c
-_as_install_offer() {
-  local cur
-  cur="$(_as_state_dir)/$1/install/current"
-  [[ ! -e "$cur" && ! -L "$cur" ]] || return 0
-  _as_has_terminal || return 0
-  ! _as_maybe_inside || return 0
-  _as_package offer "$profile_dir" "$invoked" "$(_as_tools_slot)" "$1" || :
-  return 0
-}
-
-# _as_install_deferred WORD -- is WORD the command of the engine's profile, an agent asb
-# installs (#6), with no install/current at all, at a terminal on the host? Then a launch
-# is offered the install (_as_install_now) instead of being refused now. A path, another
-# word, or a current that is there (broken or not) is resolved as ever.
-# shellcheck disable=SC2154
-_as_install_deferred() {
-  local _recipe_bin="" _recipe_cmd="" cur
-  [[ "$1" != */* ]] || return 1
-  _as_profile_recipe "$profile"
-  [[ -n "$_recipe_bin" ]] || return 1
-  [[ "$1" == "$profile" || "$1" == "$(basename -- "${_recipe_cmd:-$profile}")" ]] || return 1
-  cur="$(_as_state_dir)/$profile/install/current"
-  [[ ! -e "$cur" && ! -L "$cur" ]] || return 1
-  _as_has_terminal || return 1
-  ! _as_maybe_inside || return 1
-}
-
-# _as_install_now WORD ROLE [none] -- a deferred launch's install (_as_install_deferred).
-# A launch whose account is refused (_as_account_check) is refused first, with that
-# refusal (2), before anything is asked. Then the install is asked (_as_install_offer)
-# unless a keeper of the role is live (a join, which installs nothing; never checked
-# under `none`, which has no keeper), and the agent is resolved as any launch's is
-# (_as_resolve_bin), which refuses (1) after a no.
+# _as_install_now WORD ROLE [none] -- the agent of a launch that was found not installed
+# (_as_resolve_bin's `later`), now that nothing else refuses the launch but its account, which is
+# said first (_as_account_check, 2). The install is offered, unless a keeper of the role is
+# live (a join, which installs nothing; never checked under `none`, which has no keeper).
+# transitional: 5a
 # shellcheck disable=SC2154
 _as_install_now() {
-  local out
+  local out how=offer
   if ! out="$( (_as_account_check) 2>&1)"; then
     printf '%s\n' "$out" >&2
     return 2
   fi
-  if [[ "${3:-}" == none ]] || ! _as_keeper_live "$(_as_sandbox_dir)"; then
-    _as_install_offer "$profile"
-  fi
-  _as_resolve_bin "$1" "$2"
+  [[ "${3:-}" == none ]] || ! _as_keeper_live "$(_as_sandbox_dir)" || how=""
+  _as_resolve_bin "$1" "$2" "$how"
 }
 
-# _as_version_said PROFILE VERSION -- set _vs_line to how VERSION of PROFILE's agent, an
-# asb install (#6, D8), is named, and _vs_pin to the profile's pin: `PROFILE VERSION`
-# when it is the pin, or the profile pins none; else `PROFILE, running VERSION, pinned
-# PIN`; `(untested with asb)` after VERSION when the versions table does not list it.
-# Returns 1 when VERSION is not the pin or is untested: a launch says that whatever the
-# verbosity. The table is read quietly (what it gets wrong is --install's to say). Uses
-# the engine's profile_dir.
-# shellcheck disable=SC2034,SC2030,SC2031 # in the subshell only
-_as_version_said() {
-  local p="$1" v="$2" u=""
-  local -a vs=()
-  mapfile -t vs < <(
-    # shellcheck disable=SC2329 # replaces the engine's, for what the table gets wrong
-    _as_msg() { :; }
-    profile="$p" profile_version_pin="" profile_versions=()
-    _as_profile_versions "$profile_dir/$p/versions"
-    printf '%s\n' "${profile_version_pin:--}" ${profile_versions[@]+"${profile_versions[@]}"}
-  )
-  _vs_pin="${vs[0]:--}"
-  [[ "$_vs_pin" != - ]] || _vs_pin=""
-  _as_install_listed "$v" ${vs[@]+"${vs[@]:1}"} || u=" (untested with asb)"
-  if [[ -n "$_vs_pin" && "$v" != "$_vs_pin" ]]; then
-    _vs_line="$p, running $v$u, pinned $_vs_pin"
-    return 1
-  fi
-  _vs_line="$p $v$u"
-  [[ -z "$u" ]]
-}
-
-# _as_install_binary KIND PATH CMD PROFILE -- where the agent's binary is in a version's
-# directory of an asb install (#6), relative to it: a `file` is the binary named after the
-# command (CMD, else PROFILE), as --install puts it; a `tar PATH` is PATH in the tree.
-_as_install_binary() {
-  if [[ "$1" == file ]]; then
-    basename -- "${3:-$4}"
-  else
-    printf '%s' "$2"
-  fi
-}
-
-# _as_profile_recipe NAME -- set the caller's _recipe_bin to where profile NAME's agent is
-# in a version's directory (_as_install_binary), empty for a profile with no install
-# recipe ([agent] install), and _recipe_cmd to its command: from _as_profile_facts, once
-# per profile in a process (_as_recipe_memo; a launch fills it from the profile it has
-# loaded, _as_recipe_note). Uses the engine's profile_dir.
+# _as_version_said PROFILE VERSION -- set _vs_line to how VERSION of PROFILE's agent, an asb install (#6, D8), is
+# named, and _vs_why to why a launch says it whatever the verbosity: `not the pin`, `untested`, or
+# empty (core/which.py); `no answer`, where there is none, which is said too.
+# transitional: 5a
 # shellcheck disable=SC2154
-_as_profile_recipe() {
-  local key="$profile_dir/$1" k a b c kind="" path="" cmd="" bin=""
-  [[ -v _as_recipe_memo ]] || declare -gA _as_recipe_memo=()
-  if [[ -z "${_as_recipe_memo[$key]+x}" ]]; then
-    while IFS=$'\t' read -r k a b c; do
-      [[ "$a" == "$1" ]] || continue
-      case "$k" in
-        install) kind="$b" path="$c" ;;
-        command) cmd="$b" ;;
-      esac
-    done < <(_as_profile_facts "$profile_dir/$1/profile.sh")
-    [[ -z "$kind" ]] || bin="$(_as_install_binary "$kind" "$path" "$cmd" "$1")"
-    _as_recipe_memo[$key]="$bin"$'\t'"$cmd"
-  fi
-  _recipe_bin="${_as_recipe_memo[$key]%%$'\t'*}" _recipe_cmd="${_as_recipe_memo[$key]#*$'\t'}"
-}
-
-# _as_recipe_note NAME CMD [KIND [PATH]] -- what _as_profile_recipe would read for NAME,
-# from a launch that has the profile loaded already (its profile_command and
-# profile_install), so the launch does not source it again.
-_as_recipe_note() {
-  local bin=""
-  [[ -v _as_recipe_memo ]] || declare -gA _as_recipe_memo=()
-  (($# < 3)) || bin="$(_as_install_binary "$3" "${4:-}" "$2" "$1")"
-  _as_recipe_memo["$profile_dir/$1"]="$bin"$'\t'"$2"
-}
-
-# _as_not_installed PROFILE [WHY] -- the refusal of a launch whose profile's agent asb
-# installs and has not (#6): the one line that installs it, after WHY (what is wrong
-# with the install, when there is one). Returns 1. The one place a launch's "not
-# installed" is said; a launch at a terminal asks first (_as_install_offer). Uses the
-# engine's invoked.
-_as_not_installed() {
-  _as_msg "$1 is not installed for agent-sandbox${2:+ ($2)}: install it, ${invoked:-asb} --install $1"
-  return 1
-}
-
-# _as_installed_bin PROFILE BIN -- set profile_bin to the agent asb installed for PROFILE
-# (#6): BIN in the version's directory <state>/PROFILE/install/current names, and
-# profile_bin_dir to that directory, resolved: what a launch binds, read-only, whole and
-# alone. Refused (_as_not_installed) with no current, a current that is not a symlink or
-# names anything but a version directory beside it (one path component of the versions
-# table's shape, a real directory, not a symlink), or a version's directory without
-# the binary.
-_as_installed_bin() {
-  local cur dir ver
-  cur="$(_as_state_dir)/$1/install/current"
-  if [[ ! -L "$cur" ]]; then
-    if [[ -e "$cur" ]]; then
-      _as_not_installed "$1" "$(_as_tilde "$cur") is not a symlink"
-    else
-      _as_not_installed "$1"
-    fi
-    return 1
-  fi
-  # current names a version beside it: one path component of the versions table's
-  # shape, a real directory there -- never `..`, `.`, an absolute or longer path, or a
-  # symlink, any of which would have the launch bind (and, outside native, make a
-  # `current` beside) whatever it leads to.
-  ver="$(readlink -- "$cur" 2>/dev/null || true)"
-  if [[ ! "$ver" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]]; then
-    _as_not_installed "$1" "$(_as_tilde "$cur") points at '$ver', which is not a version beside it"
-    return 1
-  fi
-  dir="${cur%/*}/$ver"
-  if [[ -L "$dir" || ! -d "$dir" ]]; then
-    _as_not_installed "$1" "$(_as_tilde "$cur") points at $ver, which is not there as a directory"
-    return 1
-  fi
-  dir="$(readlink -f -- "$dir")"
-  if [[ ! -f "$dir/$2" || ! -x "$dir/$2" ]]; then
-    _as_not_installed "$1" "$(_as_tilde "$dir") has no executable $2"
-    return 1
-  fi
-  profile_bin="$dir/$2" profile_bin_dir="$dir"
+_as_version_said() {
+  local -a got=()
+  mapfile -d '' -t got < <(_as_package version "$profile_dir" "$1" "$2" </dev/null)
+  wait "$!" && ((${#got[@]} == 2)) || got=("$1 $2 (whether it is tested with asb, and the pin, could not be told)" "no answer")
+  _vs_line="${got[0]}" _vs_why="${got[1]}"
 }
 
 # ===== MODULE net =======================================================================
@@ -16816,16 +16604,15 @@ agent_sandbox() (
   fi
   # The agent is CMD, or -- for a verb, --exec, or `asb --profile NAME` alone -- the
   # profile's command: asb's install of it for a profile with an install recipe, else
-  # looked up on PATH (_as_resolve_bin, which reads the recipe this profile has loaded).
-  _as_recipe_note "$profile" "$profile_command" ${profile_install[@]+"${profile_install[@]}"}
+  # looked up on PATH (_as_resolve_bin).
   local _rb_role=""
   ((_cmd_typed)) || [[ -z "$_agent_cmd_from" ]] || _rb_role="${_ag_role:-}"
   # A launch -- not --exec, a verb, --status, --shutdown, --delete, --reset, --serve,
   # --summarize, --check, or an engine turn -- whose agent asb installs and has not, at a
-  # terminal on the host (_as_install_deferred), is not looked up yet: it is offered the
+  # terminal on the host, goes on: it is offered the
   # install once the launch's own preconditions hold (_as_install_now, at --preset none's
   # start and before the keeper), so a yes never downloads for a launch refused anyway
-  # (#6, D9). Everything else resolves here and refuses with the line that installs it.
+  # (#6, D9). Everything else is refused here with the line that installs it.
   local _install_pending=0 _ov
   if ((! _check_plan && ! _do_exec && ! _do_status && ! _do_shutdown && ! _do_delete && ! _do_serve && ! _do_summarize)) \
     && [[ -z "$_reset_connection" && -z "${AGENT_SANDBOX_SERVE_TURN:-}" ]]; then
@@ -16833,9 +16620,14 @@ agent_sandbox() (
     for _ov in ${profile_verbs[@]+"${profile_verbs[@]}"}; do
       [[ "${1:-}" != "$_ov" ]] || _install_pending=0
     done
-    ((! _install_pending)) || _as_install_deferred "${_cmd_word:-$profile_command}" || _install_pending=0
+    { _as_has_terminal && ! _as_maybe_inside; } || _install_pending=0
   fi
-  ((_check_plan || _install_pending)) || _as_resolve_bin "${_cmd_word:-$profile_command}" "$_rb_role" || return 1
+  if ((! _check_plan)); then
+    local _rb_rc=0
+    _as_resolve_bin "${_cmd_word:-$profile_command}" "$_rb_role" "$( ((! _install_pending)) || echo later)" || _rb_rc=$?
+    ((_rb_rc == 0 || _rb_rc == 4)) || return 1
+    _install_pending=$((_rb_rc == 4))
+  fi
   # The version of the agent asb installed that this launch runs (#6, D8): its version
   # directory's name; empty for a path, or for a profile asb does not install for.
   local _agent_version=""
@@ -17872,10 +17664,11 @@ agent_sandbox() (
         _as_info "account: the base, the running role's"
       fi
       # The agent's version is the keeper's too (#6, D8): said as a launch says it.
-      local _kver _vs_line="" _vs_pin=""
+      local _kver _vs_line="" _vs_why=""
       _kver="$(awk -F'\t' '$1 == "version" { print $2; exit }' "$_keeper_sb/keeper/policy" 2>/dev/null)" || _kver=""
       if [[ "$_kver" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]] && ((! _do_exec && ! _do_verb)); then
-        if _as_version_said "$profile" "$_kver"; then
+        _as_version_said "$profile" "$_kver"
+        if [[ -z "$_vs_why" ]]; then
           _as_info "agent: $_vs_line, the running role's"
         else
           _as_msg "agent: $_vs_line, the running role's"
@@ -17928,14 +17721,13 @@ agent_sandbox() (
     }
     # The agent's version (#6, D8): said with --verbose when it is the pin, always when not.
     if [[ -n "$_agent_version" ]] && ((! _do_exec)); then
-      local _vs_line="" _vs_pin=""
-      if _as_version_said "$profile" "$_agent_version"; then
-        _as_info "agent: $_vs_line"
-      elif [[ -n "$_vs_pin" && "$_agent_version" != "$_vs_pin" ]]; then
-        _as_msg "agent: $_vs_line ($invoked --install $profile moves to the pin)"
-      else
-        _as_msg "agent: $_vs_line"
-      fi
+      local _vs_line="" _vs_why=""
+      _as_version_said "$profile" "$_agent_version"
+      case "$_vs_why" in
+        "") _as_info "agent: $_vs_line" ;;
+        "not the pin") _as_msg "agent: $_vs_line ($invoked --install $profile moves to the pin)" ;;
+        *) _as_msg "agent: $_vs_line" ;;
+      esac
     fi
     # THE ACCOUNT THE ROLE'S STORES LAST RAN ON (#355): the record the previous launch
     # left, read before this one's replaces it (_as_keeper_start). A missing record is
@@ -18213,7 +18005,7 @@ agent_sandbox() (
   # control path, is there; outside `native` the directories above it are empty mount
   # points on the blank $HOME. Under every preset, `native` included: $HOME is bound
   # read-write there, and the version must not be writable from inside under any. The
-  # path is resolved (_as_installed_bin), so no symlink is bound over. Outside `native`,
+  # path is resolved (_as_resolve_bin), so no symlink is bound over. Outside `native`,
   # `current` naming it, so an `asb` run inside resolves the same binary (#197), as the
   # tools env's slot has (below); under `native` the real one is there.
   if [[ -n "$profile_bin_dir" ]]; then
