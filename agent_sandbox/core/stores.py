@@ -1,0 +1,80 @@
+"""The stores of the roles, <state>/PROFILE/PROJECT'S SLUG/ROLE/, and what is on record there of each. The launch writes the records,
+outside the sandbox: an earlier asb's or a later one's too."""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import re
+from collections.abc import Iterable, Iterator
+
+from . import ENC, ERRS, files
+from .contract import VERSION
+from .policy import account_name_ok
+
+_ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
+
+
+def role_name_ok(name: str) -> bool:
+    """Is NAME a role's, in every locale: a letter or a digit of ASCII, then those, `.`, `_` and `-`, 200 characters at most?"""
+    return _ROLE.fullmatch(name) is not None
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class On:
+    """What a role runs on, or ran on last: its ACCOUNT, "" for the base, None where the store does not say; the VERSION of its agent that asb
+    installed, or ""."""
+
+    account: str | None
+    version: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Store:
+    """That of ROLE, in the project SLUG, under PROFILE; at PATH."""
+
+    path: str
+    profile: str
+    slug: str
+    role: str
+
+    def _lines(self, record: str) -> list[str]:
+        return files.read_if_regular(self.path + "/" + record, 1 << 16).decode(ENC, ERRS).split("\n")
+
+    @property
+    def project(self) -> str:
+        """The project's path, or ""."""
+        return self._lines("project")[0]
+
+    @property
+    def agent(self) -> tuple[str, str] | None:
+        """Where the agent of its last launch was named, `line` or `dotfile:[SECTION]`, and the agent with its fixed arguments."""
+        where, command = [*self._lines("agent"), ""][:2]
+        return (where, command) if where and command else None
+
+    def on(self, running: bool) -> On:
+        """The policy of its keeper says it while one is RUNNING, and else the records of its last launch."""
+        if running:
+            said = dict(x.split("\t")[:2] for x in self._lines("keeper/policy") if "\t" in x)
+            of, _, account = said.get("account", "").partition("/")
+            return self._on(self.profile if of == "-" else of, account, self.profile, said.get("version", ""))
+        of, _, account = self._lines("account")[0].partition("\t")
+        if not os.path.lexists(self.path + "/account"):  # an asb from before the record had the base alone
+            of = self.profile
+        by, _, version = self._lines("version")[0].partition("\t")
+        return self._on(of, account, by, version)
+
+    def _on(self, of: str, account: str, by: str, version: str) -> On:
+        """ACCOUNT is one of the profile OF, and VERSION one of BY's: what is said of another, or is none, is not said."""
+        return On(account if of == self.profile and (not account or account_name_ok(account)) else None,
+                  version if by == self.profile and VERSION.fullmatch(version) else "")
+
+
+def stores(state: str, profiles: Iterable[str], slug: str = "") -> Iterator[Store]:
+    """Every role's under PROFILES, in the state directory STATE; with SLUG, those of that project."""
+    for p in profiles:
+        for s in [slug] if slug else files.listed(os.path.join(state, p)):
+            for r in files.listed(os.path.join(state, p, s)) if s.startswith("-") else ():  # any other name is no project's
+                rel = os.path.join(p, s, r)
+                if role_name_ok(r) and not files.not_own(state, rel):
+                    yield Store(os.path.join(state, rel), p, s, r)
