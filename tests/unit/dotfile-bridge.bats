@@ -77,9 +77,9 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   run_engine AGENT_SANDBOX_ROLE=r -- asb --status # a role that the environment names
   [ "$(words)" = "role=r" ]
   : >"$H/ran"
-  run_engine -- asb --roles a r --agent a=claude --agent r=claude # each of several, in the one start
+  run_engine -- asb --roles a r --agent a=claude --agent r=claude # whose agents the package finds itself
   [[ "$output" == *"role 'a' matches no role section"* ]]
-  [ "$(words)" = "whose=roles role=a role=r agent=a=claude agent=r=claude" ]
+  [ "$(words)" = "agent=a=claude agent=r=claude" ]
   [ "$(grep -c dotfile "$H/ran")" -eq 1 ]
   asb --role x --account x=work claude --version
   [ "$status" -ne 0 ] # no section names x

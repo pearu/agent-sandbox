@@ -54,17 +54,23 @@ def kcov_trace():
     fd = os.environ.get("KCOV_BASH_XTRACEFD", "")
     if not fd.isdigit():
         return
+    names = ("BASH_ENV", "BASH_XTRACEFD", "KCOV_BASH_XTRACEFD")
     try:
         os.fstat(int(fd))
     except OSError:
-        for k in ("BASH_ENV", "BASH_XTRACEFD", "KCOV_BASH_XTRACEFD"):
+        for k in names:
             os.environ.pop(k, None)
         return
     init = subprocess.Popen.__init__
 
     def popen_init(self, *args, **kwargs):
         if kwargs.get("close_fds", True):
-            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), int(fd))
+            try:
+                os.fstat(int(fd))
+                kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), int(fd))
+            except OSError:  # a copy of this process that closed what it was given (roles/watcher.py)
+                env = kwargs.get("env") or os.environ
+                kwargs["env"] = {k: v for k, v in env.items() if k not in names}
         init(self, *args, **kwargs)
 
     subprocess.Popen.__init__ = popen_init

@@ -1291,6 +1291,22 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --roles`, and the host's side of its session, run in Python (T106).** What a user sees change:
+  - **the host's side goes by the asb and the profiles that the session was opened with,** over an install too. A profile that
+    changes under a session, its `account-paths` or `account-expiry`, was read again at each restart; the next `asb --roles` takes it now;
+  - where `.asb/coord/to`, or a directory above it in the project, is a link, the host's side does not start, and `--roles`
+    says so. It took markers through one: a restart that failed was taken again every second, `--shutdown` with it;
+  - a session that is closed and opened again at once has one host's side. The first one's took the new session for its own, by the
+    name, and with two of them one restart marker could end a role twice;
+  - a marker for an account whose name has a letter that is not ASCII is taken;
+  - a role whose profile's own `agent-sandbox` file is refused opens nothing, and that is said first; its pane was opened, and refused;
+  - an `--account` that is none is said before a profile that cannot resume, or an agent that is not there;
+  - the project's file is read in the text that you approved: a change that comes after your yes opens nothing;
+  - a pane's last screen is in the log as text alone, and each line of the log says what was done: a reset whose marker could
+    not be removed said "no reset", though its keys were typed;
+  - the reason is said where the host's side cannot start;
+  - a word with a blank is quoted `'a b'` in a pane's line, where it was `a\ b`; `--verbose` no longer lists the project's roles
+    apart, which the last line names.
 - **`--status` and `--delete` of a role run in Python (T106).** What a user sees change:
   - the command lines of the processes in the sandbox, and what the agent says of its background sessions,
     are printed as text alone: a character that does not print is left out, and one that is not ASCII too where the

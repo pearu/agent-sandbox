@@ -102,7 +102,8 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 2b | the package's plumbing: pytest, its coverage, the boundary check | 23,584 | 85 | 0 | as 2a: the engine is untouched | not measured: no command changes | as 2a | as 2a | 2,154 tests, 255 s |
 | 3a | `--init` in Python (`agent_sandbox/init/`), the engine call, the no-link file I/O in `core` | 21,149 | 3,539 | 110 | 566 / 912 / 911 | not measured: a launch runs no `--init` | 257 / 338 / 338 | 3 / 13 / 13 | 2,144 tests, 207 s |
 | 3c | the agent that asb installs, its logins and the default agent, in Python (`install/`, `profile/default.py`, `core/which.py`, `core/runnable.py`, `core/accounts.py`, `core/profiles.py`); after 4c, and before 3d. The module `install` 824 lines to 223, 86 of them transitional; `profile` 1,344 to 1,154, 375 transitional | 18,342, from 19,147 just before | 9,916, from 8,731 | 817 | not measured apart | a role's, on an account: 800 / 1,039, from 726 / 969 just before, and 946 / 1,189 before 4c | not measured | not counted | 2,026 tests |
-| 3b, 3d | the other verbs off the launch path: remote, roles | | | | | | | | |
+| 3d | `--roles` with the host's side of its session, `--list`, and a role's own `--status` and `--delete`, in Python (`roles/`, `core/stores.py`, `core/keeper.py`, `core/logins.py`, `core/external/tmux.py`); after 3c. The module `roles` 1,462 lines to 214, all but its banner until Stage 5a; the engine's readers of a profile that is not loaded go too | 16,908, from 18,344 just before | 11,172, from 9,940 | 783 | not measured apart | a launch runs none of it; `--roles` for five roles up to tmux: 202, from 286 before 3c; `--list` of 30 stores: 118, from 304 | not measured | not counted | 1,998 tests |
+| 3b | the last verb off the launch path: remote | | | | | | | | |
 | 4a | `.agent-sandbox` read, and `--apply`, in Python (`core/policy.py`, `dotfile/`) | 21,066 | 6,627 | 285 | not measured apart | 410 / 700, from 399 / 695 just before; a role's: 596 / 887, from 593 / 894 | not measured | as before | 2,203 tests |
 | 4b | a profile's own file and a role's agent, in Python (`core/contract.py`, `core/agent.py`); what a profile declares, from its script to its dot-file; the module `profile` 1,815 lines to 1,499, 238 of them transitional | 20,768 | 7,341 | 553 | not measured apart | 384 / 649, from 429 / 684 just before; a role's: 559 / 871, from 607 / 930 | 161 / 240, from 262 / 341 just before (the unit harness) | as before | 2,138 tests |
 | 4c | the approval of the project's file and its review, and what follows it in `--apply` and `--init`, in Python (`core/approval.py`, `trust/`, `dotfile/apply.py`); the module `trust` 1,983 lines to 953, `--check`'s plan the most of them. The links' record goes with Stage 5a | 19,147 | 8,731 | 594 | not measured apart | 459 / 774, from 381 / 697 just before; a role's: 604 / 914, from 817 / 1132 (with 15 purpose files) | not measured | not counted | 2,047 tests |
@@ -283,14 +284,16 @@ can run and which is the default; `core/accounts.py` where an account is. `insta
 it at a launch, and `--login`: a version, and an account, is whole or not there, and nothing is made or removed through a link
 (`core.files.not_own`). The bash that remains asks one question where it needs an answer (`install/launch.py`,
 `profile/default.py`), until Stage 5a, takes an answer only when it is whole, and keeps none.
-What `--roles` says of a login's date is still bash's, until Stage 3d.
 
 **The roles' stores** (Stage 3d). Which directory is a role's store, and what the records in it say, is `core/stores.py`'s, for
 every verb that asks; whether a role runs is `core/keeper.py`'s, a second copy of the keeper's rule until Stage 6, held to it by a
 test; when a login ends is `core/logins.py`'s. `roles/listing.py` is `--list`: it asks the engine nothing, and reads the state directory
 alone. `roles/status.py` and `roles/deletion.py` are a role's own verbs. `--delete` does not judge by that second copy: it asks the
 keeper, by the engine's query, and no answer leaves the stores. What only bash can ask, the note on the proxy's CA, its port and the sessions of
-a daemon inside, `_as_role_status` hands over or joins for, until Stage 5a. What `--list` knows of Claude Code's own files is `roles/transcripts.py`, until a profile's hooks are Python (Stage 5a). A file
+a daemon inside, `_as_role_status` hands over or joins for, until Stage 5a. `roles/opening.py` is `--roles`, once bash has
+asked its reviews: it checks each role as its launch will have it, and opens the session (`roles/session.py`, `core/external/tmux.py`). `roles/watcher.py` is the host's
+side of that session, a copy of the process that opened it: it goes by the code and the profiles of that time, whatever is installed under it later, and
+reads the project's file, its approval and the accounts when it takes a marker. So every module that it can need is loaded before the copy is made. What `--list` knows of Claude Code's own files is `roles/transcripts.py`, until a profile's hooks are Python (Stage 5a). A file
 that a sandbox writes is read by `core.files.read_if_regular`, and printed by `core.terminal.printed`.
 
 **A remote host** (`core/remote.py`, Stage 4c): what a `[remote:NAME]` section says, its values,

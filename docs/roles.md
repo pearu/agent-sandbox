@@ -1637,7 +1637,10 @@ Supervisor removes it, as the next `asb --roles` with that role would take it, a
 you the relaunch line instead. The process types nothing but the
 resets, outlives the terminal you ran `--roles` in, ends when the session does, and logs
 to `~/.local/state/agent-sandbox/.roles-resets/<project slug>.log`; the line `--roles`
-prints names it. It is not started in a project without `.asb/coord/to/`. tmux is the
+prints names it. It goes by the asb and the profiles that the session was opened with: after
+`./install.sh`, or a change to a profile, it goes on as before, and the next `asb --roles` takes the new
+ones. It is not started in a project without `.asb/coord/to/`, nor where that directory, or one above it in
+the project, is a link: it reads no marker through one. tmux is the
 host's, else the tools env's, where `install.sh` installs it by default
 ([config.md](config.md)). `--resume` is claude's `--continue`, which in a directory with
 no conversation starts a new one (measured with Claude Code 2.1.311), so the one line
