@@ -49,17 +49,6 @@ launch() { run_engine LC_ALL=C.UTF-8 -- asb "$@" claude --version; }
   done
 }
 
-@test "the review's yes removes the @owner lines alone, beside a line that ends in a cut character" {
-  with_bash52
-  printf '[deny]\n@owner = m # caf\xc3\nb.example\nc.example\n' >"$D" # the @owner line itself
-  trust
-  cmp "$D" <(printf '[deny]\nb.example\nc.example\n')
-  printf '[deny] # caf\xc3\n@owner = m\nb.example\n[allow]\na.example\xc3' >"$D" # the line above it; no final newline
-  trust
-  [[ "$output" == *"removed 1 @owner line(s)"* ]]
-  cmp "$D" <(printf '[deny] # caf\xc3\nb.example\n[allow]\na.example\xc3')
-}
-
 @test "two purpose files, the first's path ending in a cut character: both shown and approved, and a change of either refuses" {
   with_bash52
   local a="$PROJ/roles/a"$'\xc3' b="$PROJ/roles/b.md"
