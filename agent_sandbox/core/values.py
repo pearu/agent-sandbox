@@ -36,6 +36,26 @@ def agent_port(v: str) -> str | None:
     return str(int(port)) if at in ("", "127.0.0.1") else "%s:%d" % (at, int(port))
 
 
+def host_port_fault(v: str) -> str:
+    """Why V, a port of the host's that is reached, is neither one nor `none`; "" where it is."""
+    if v == "none":
+        return ""
+    if not re.fullmatch("[0-9]{1,5}", v) or int(v) > 65535:
+        return "bad port '%s' (expected a port 1024-65535, or none)" % v
+    return "" if int(v) >= 1024 else "port %s refused (below 1024: pasta cannot bind system ports unprivileged)" % v
+
+
+def agent_port_fault(v: str) -> str:
+    """The same of V, a port that is published, PORT or ADDR:PORT: `: WHY`, or ` V: WHY` of the port where it has an address."""
+    addr, sep, port = v.rpartition(":")
+    if v == "none" or agent_port(v) is not None:
+        return ""
+    if not re.fullmatch("[0-9]+", port) or sep and (not _IPV4.fullmatch(addr) or max(map(int, addr.split("."))) > 255):
+        return (": bad port '%s' (expected PORT, or ADDR:PORT with ADDR an IPv4 address of this host or 0.0.0.0 for every one"
+                " -- not a hostname, a CIDR or IPv6, which is not taken yet; or none)" % v)
+    return (" %s: " % v if sep else ": ") + host_port_fault(port)
+
+
 def permission_rule(v: str) -> bool:
     """Is V a permission rule of an agent's settings: Tool, or Tool(specifier)?"""
     return _RULE.fullmatch(v) is not None
