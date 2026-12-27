@@ -1690,15 +1690,17 @@ _as_apply() {
 # The profile contract, the agents, the accounts, effort, the context levels. Python:
 # Stage 4; the profile's hooks in Stage 5a.
 
-_as_list_profiles() {
-  local d="$1" f
-  local -a names=()
-  for f in "$d"/*/profile.sh; do
-    [[ -r "$f" ]] && names+=("$(basename -- "$(dirname -- "$f")")")
+# _as_list_profiles DIR -- the profiles installed in DIR, the engine's $profile_dir, by code point, or
+# `(none)`; as core/profiles.py has them.
+_as_list_profiles() (
+  LC_ALL=C
+  names=()
+  for f in "$1"/*/profile.sh; do
+    f="${f%/profile.sh}"
+    ! _as_names_profile "$f" || names+=("${f##*/}")
   done
-  if ((${#names[@]} > 0)); then printf '%s' "${names[*]}"; else printf '(none)'; fi
-  return 0
-}
+  printf '%s' "${names[*]:-(none)}"
+)
 
 # _as_perm_rule_ok RULE -- is RULE a permission rule an .agent-sandbox [permissions]
 # line may give: a tool name, alone (`Read`) or with a specifier in parentheses
@@ -1770,12 +1772,13 @@ _as_agent_example() {
 }
 
 # _as_names_profile WORD -- does WORD, or its basename, name an installed profile? As
-# the profile resolution reads a command word. Uses the engine's $profile_dir.
+# the profile resolution reads a command word, and as core/profiles.py has it; `agent` is a
+# section's name (#355). Uses the engine's $profile_dir.
 # shellcheck disable=SC2154
 _as_names_profile() {
   local b
   b="$(basename -- "$1")"
-  [[ "$b" =~ ^[a-z][a-z0-9_-]*$ && -r "$profile_dir/$b/profile.sh" ]]
+  [[ "$b" == [a-z]* && "$b" != *[!a-z0-9_-]* && "$b" != agent && -r "$profile_dir/$b/profile.sh" ]]
 }
 
 # _as_session_args PRESET [AGENT ARGS...] -- the profile's always-on arguments (#6): calls

@@ -16,6 +16,7 @@ from .. import core
 from ..core import Engine, Refused, approval, files
 from ..core.document import Document, Line, Section, squash
 from ..core.policy import REMOTE, ROLE_SECTIONS, SECTIONS, Suffix
+from ..core.profiles import names
 from ..core.syntax import extglob
 from ..core.text import and_list, fnmatch
 
@@ -31,10 +32,10 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
     try:
         if verb == "add":
             profiles, project, head, *lines = words
-            add(project, head, lines, files.installed(profiles), environ)
+            add(project, head, lines, names(profiles), environ)
             return 0
         engine, invoked, profile, whole, profiles, project, head, *lines = words
-        added = add(project, head, lines, files.installed(profiles), environ)
+        added = add(project, head, lines, names(profiles), environ)
         return _reviewed(Engine(engine, invoked, environ), project, head, added, profile, bool(whole), environ)
     except Refused as e:
         for m in e.messages:
