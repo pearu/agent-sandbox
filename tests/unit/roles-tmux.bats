@@ -557,7 +557,7 @@ no_tmux_path() {
   [ ! -e "$TM" ] && [ ! -e "$TM.has" ]
   # the same line holds before and after the setup: the setup launch gets the --agent and
   # --account forms a pane for setup would get (a bare one, one for setup), not the
-  # others' (ey on #415)
+  # others' (hostb on #415)
   run_engine TMUX_DUMP="$TM" -- asb --roles --agent supervisor=claude --agent 'set*=claude' --resume
   [[ "$output" == *"running asb --role setup"*"role: setup (--role)"* ]] || {
     printf '%s\n' "$output" | tail -5 >&3

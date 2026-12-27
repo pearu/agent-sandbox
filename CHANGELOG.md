@@ -2916,7 +2916,7 @@ names are gone; there are no aliases for removed names before 1.0.
   `~/.ssh/config` that already had another remote's block; it says appended.
 - **A strict sandbox keeps the host's name on a 2026 passt.** passt as of git20260120
   (Ubuntu 26.04) names the namespace it makes `pasta-<host>` unless told otherwise, so
-  `hostname` inside said `pasta-ey`, and a tool there that records the host's name
+  `hostname` inside said `pasta-hostb`, and a tool there that records the host's name
   recorded that; the 2024 passt (24.04) left the name alone. The engine now passes
   `--hostname` with the host's name to a pasta whose `--help` lists the option
   (measured 2026-11-01 on both; found at #335's live step).
@@ -2962,9 +2962,9 @@ names are gone; there are no aliases for removed names before 1.0.
   shape), and the Gate's and `gh-fix`'s purpose files name that restart instead of "a
   relaunch".
 - **An SSH host whose config says `IdentitiesOnly yes` refused the broker's key**: a
-  `~/.ssh/config` stanza with `IdentityFile ~/.ssh/tob_ex` and `IdentitiesOnly yes`, the
-  host named under `[ssh:implementer-1]`; the engine loaded `~/.ssh/tob_ex` into the
-  session agent, and inside the sandbox `ssh tob-ex true` failed with "no such
+  `~/.ssh/config` stanza with `IdentityFile ~/.ssh/acct_hosta` and `IdentitiesOnly yes`, the
+  host named under `[ssh:implementer-1]`; the engine loaded `~/.ssh/acct_hosta` into the
+  session agent, and inside the sandbox `ssh acct-hosta true` failed with "no such
   identity: ... No such file or directory" and "Permission denied (publickey)" (OpenSSH
   10.2, Ubuntu 26.04). Only `config` and `known_hosts` were bound, so ssh could read
   neither the key nor its `.pub`, offered only the identities the config names, and

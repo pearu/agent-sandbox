@@ -411,9 +411,9 @@ check_role() {
 @test "[ssh] under [net] git = refuse, fetch or retrieve-only: the review, --check's git line and SSH row say a push over SSH to the host is possible (#293)" {
   local g
   for g in refuse fetch allow; do
-    printf '[ssh:impl-*]\ntob-ex\n[net:impl-*]\ngit = %s\nretrieve-only = on\n[connect:supervisor]\n' "$g" >"$PROJ/.agent-sandbox"
+    printf '[ssh:impl-*]\nacct-hosta\n[net:impl-*]\ngit = %s\nretrieve-only = on\n[connect:supervisor]\n' "$g" >"$PROJ/.agent-sandbox"
     run_review
-    [[ "$output" == *"[ssh:impl-*] tob-ex: SSH to it as you, signed with your key through the broker, for the roles impl-*; [net] git and retrieve-only do not reach into it: a push over SSH to a remote on it is possible where the account allows"* ]]
+    [[ "$output" == *"[ssh:impl-*] acct-hosta: SSH to it as you, signed with your key through the broker, for the roles impl-*; [net] git and retrieve-only do not reach into it: a push over SSH to a remote on it is possible where the account allows"* ]]
     check_role impl-1
     [ "$status" -eq 0 ]
     [[ "$output" != *"and --ssh"* ]]
@@ -423,7 +423,7 @@ check_role() {
       fetch) [[ "$output" == *"  git transport: fetch only -- a push over HTTPS is refused"$'\n'* ]] ;;
       allow) [[ "$output" != *"git transport:"* ]] ;;
     esac
-    [[ "$output" =~ SSH\ +tob-ex\ \(\.agent-sandbox\ \[ssh:impl-\*\]\)\ --\ through\ the\ broker\;\ plus\ any\ host\ a\ launch\ names\ with\ --ssh\;\ \[net\]\ git\ and\ retrieve-only\ do\ not\ reach\ into\ them:\ a\ push\ over\ SSH\ to\ a\ remote\ on\ them\ is\ possible\ where\ the\ account\ allows ]]
+    [[ "$output" =~ SSH\ +acct-hosta\ \(\.agent-sandbox\ \[ssh:impl-\*\]\)\ --\ through\ the\ broker\;\ plus\ any\ host\ a\ launch\ names\ with\ --ssh\;\ \[net\]\ git\ and\ retrieve-only\ do\ not\ reach\ into\ them:\ a\ push\ over\ SSH\ to\ a\ remote\ on\ them\ is\ possible\ where\ the\ account\ allows ]]
   done
 }
 

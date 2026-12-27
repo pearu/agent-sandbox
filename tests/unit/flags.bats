@@ -510,10 +510,10 @@ STUB
 }
 
 @test "--agent-port [ADDR:]PORT: an IPv4 address or 0.0.0.0 taken, in the flag, its = form, the knob and [net]; a hostname, IPv6, a CIDR, a system port, two addresses for one port refused (#335)" {
-  run_engine -- asb --agent-port 0.0.0.0:2222 --agent-port=192.168.1.153:2223 --agent-port 127.0.0.1:2224 claude --version
+  run_engine -- asb --agent-port 0.0.0.0:2222 --agent-port=192.0.2.153:2223 --agent-port 127.0.0.1:2224 claude --version
   [ "$status" -eq 0 ]
   local t
-  for t in localhost:2222 ::1:2222 '[::1]:2222' 10.0.0.0/8:2222 192.168.1.0/24 256.1.1.1:2222 0.0.0.0:none :2222; do
+  for t in localhost:2222 ::1:2222 '[::1]:2222' 10.0.0.0/8:2222 192.168.0.0/24 256.1.1.1:2222 0.0.0.0:none :2222; do
     run_engine -- asb --agent-port "$t" claude --version
     [ "$status" -eq 2 ]
     [[ "$output" == *"--agent-port: bad port '$t' (expected PORT, or ADDR:PORT with ADDR an IPv4 address of this host or 0.0.0.0 for every one -- not a hostname, a CIDR or IPv6, which is not taken yet; or none)"* ]]
@@ -528,8 +528,8 @@ STUB
   # one address per port, across the flag, the knob and the file
   run_engine -- asb --agent-port 2222 --agent-port 0.0.0.0:2222 claude --version
   [ "$status" -eq 1 ] && [[ "$output" == *"--agent-port: port 2222 is named twice, as 2222 and 0.0.0.0:2222; one address per port"* ]]
-  run_engine AGENT_SANDBOX_AGENT_PORTS="192.168.1.153:2222" -- asb --agent-port 0.0.0.0:2222 claude --version
-  [ "$status" -eq 1 ] && [[ "$output" == *"port 2222 is named twice, as 0.0.0.0:2222 and 192.168.1.153:2222"* ]]
+  run_engine AGENT_SANDBOX_AGENT_PORTS="192.0.2.153:2222" -- asb --agent-port 0.0.0.0:2222 claude --version
+  [ "$status" -eq 1 ] && [[ "$output" == *"port 2222 is named twice, as 0.0.0.0:2222 and 192.0.2.153:2222"* ]]
   run_engine -- asb --agent-port 127.0.0.1:2222 --agent-port 2222 claude --version # one spelling of the same thing
   [ "$status" -eq 0 ]
   run_engine AGENT_SANDBOX_AGENT_PORTS="localhost:2222" -- asb claude --version

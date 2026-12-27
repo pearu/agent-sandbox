@@ -273,9 +273,9 @@ other_agent() { # a second claude, as an update or another install would give
   run_engine -- asb --agent-port 2222 claude --version
   [ "$status" -eq 2 ]
   [[ "$output" == *"--agent-port/AGENT_SANDBOX_AGENT_PORTS 2222 is not part of its policy (agent-port: 0.0.0.0:2222, 8000)"* ]]
-  run_engine AGENT_SANDBOX_AGENT_PORTS=192.168.1.153:2222 -- asb claude --version
+  run_engine AGENT_SANDBOX_AGENT_PORTS=192.0.2.153:2222 -- asb claude --version
   [ "$status" -eq 2 ]
-  [[ "$output" == *"192.168.1.153:2222 is not part of its policy"* ]]
+  [[ "$output" == *"192.0.2.153:2222 is not part of its policy"* ]]
   release_bg
 }
 

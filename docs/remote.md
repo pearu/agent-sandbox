@@ -25,14 +25,14 @@ A role proposes the line; you run it. It never runs sudo.
 ## The section
 
 ```ini
-[remote:tob-ex]
-host = ex                   # how you reach the host with ssh: a name, user@host, or an alias of ~/.ssh/config; :SSHPORT when its sshd is not on 22
-account = tob               # the account that runs the login there (default: your ssh user there)
+[remote:acct-hosta]
+host = hosta                # how you reach the host with ssh: a name, user@host, or an alias of ~/.ssh/config; :SSHPORT when its sshd is not on 22
+account = acct              # the account that runs the login there (default: your ssh user there)
 port = 0.0.0.0:2222         # where the login listens there: PORT, ADDR:PORT, or 0.0.0.0:PORT
-scratch = ~/tob-ex          # the project directory there (default: ~/ALIAS, '~' the account's home)
+scratch = ~/acct-hosta      # the project directory there (default: ~/ALIAS, '~' the account's home)
 gpu = /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools /dev/nvidia1   # default: all; none: no GPU
 allow = pypi.org download.pytorch.org   # hosts its proxy lets through, beyond the account's allowlist (lines add up)
-env = TMPDIR=/home/tob/tob-ex/tmp       # set inside (lines add up)
+env = TMPDIR=/home/acct/acct-hosta/tmp  # set inside (lines add up)
 ```
 
 `host` and `port` are required. A `TMPDIR` in an `env` line that is under the scratch
@@ -43,9 +43,9 @@ must be a role name (a letter or digit, then letters, digits, `.`, `_`, `-`) and
 (`asb --trust`) says each line and what it means; every key is in [config.md](config.md)
 under `[remote:<alias>]`.
 
-`asb --setup-remote tob@ex --port 0.0.0.0:2222`, with no `[remote:tob-ex]` in the file,
-appends one through `--apply`'s review (the lines, the diff, `[y/N]`): `host = ex`,
-`account = tob`, `port =` the `--port` value (default `2222`), `scratch = ~/tob-ex`; no
+`asb --setup-remote acct@hosta --port 0.0.0.0:2222`, with no `[remote:acct-hosta]` in the file,
+appends one through `--apply`'s review (the lines, the diff, `[y/N]`): `host = hosta`,
+`account = acct`, `port =` the `--port` value (default `2222`), `scratch = ~/acct-hosta`; no
 `gpu`, `allow` or `env` line. Declined, the file is put back as it was and nothing is
 done. Without `ACCOUNT@` the account is your ssh login name for HOST. When the file has
 that section already and it says otherwise than the command line, the command refuses
@@ -146,17 +146,17 @@ nothing here changed. ALIAS is a `[remote:ALIAS]` section of the file; a destina
 refused with these flags. `--shutdown` removes nothing, there or here: it ends the
 login and every session in it, and `asb --setup-remote ALIAS` starts it again (the run
 says `the login is not running (a reboot of HOST?): launching it`). An account with no
-`~/.local/bin/asb`, or no scratch, is said as not set up, exit 1. Measured on ey
+`~/.local/bin/asb`, or no scratch, is said as not set up, exit 1. Measured on hostb
 (2026-11-02):
 
 ```
-$ asb --setup-remote tob-ey-addr --shutdown
-agent-sandbox: remote tob-ey-addr: --shutdown, over ssh as tob to ey (ssh -l tob ey; BatchMode; never sudo): asb --profile sshd --role tob-ey-addr --shutdown in ~/tob-ey-addr there
-agent-sandbox: remote tob-ey-addr:   agent-sandbox: role 'tob-ey-addr': ended, with everything that ran in it
-agent-sandbox: remote tob-ey-addr: the login is not running there now; nothing was removed, there or here: to start it again, agent-sandbox --setup-remote tob-ey-addr
-$ asb --setup-remote tob-ey-addr --status
-agent-sandbox: remote tob-ey-addr: --status, over ssh as tob to ey (ssh -l tob ey; BatchMode; never sudo): asb --profile sshd --role tob-ey-addr --status in ~/tob-ey-addr there
-agent-sandbox: remote tob-ey-addr:   role 'tob-ey-addr' of /home/tob/tob-ey-addr: not running; its stores (232K) are at /home/tob/.local/state/agent-sandbox/sshd/-home-tob-tob-ey-addr/tob-ey-addr
+$ asb --setup-remote acct-hostb-addr --shutdown
+agent-sandbox: remote acct-hostb-addr: --shutdown, over ssh as acct to hostb (ssh -l acct hostb; BatchMode; never sudo): asb --profile sshd --role acct-hostb-addr --shutdown in ~/acct-hostb-addr there
+agent-sandbox: remote acct-hostb-addr:   agent-sandbox: role 'acct-hostb-addr': ended, with everything that ran in it
+agent-sandbox: remote acct-hostb-addr: the login is not running there now; nothing was removed, there or here: to start it again, agent-sandbox --setup-remote acct-hostb-addr
+$ asb --setup-remote acct-hostb-addr --status
+agent-sandbox: remote acct-hostb-addr: --status, over ssh as acct to hostb (ssh -l acct hostb; BatchMode; never sudo): asb --profile sshd --role acct-hostb-addr --status in ~/acct-hostb-addr there
+agent-sandbox: remote acct-hostb-addr:   role 'acct-hostb-addr' of /home/acct/acct-hostb-addr: not running; its stores (232K) are at /home/acct/.local/state/agent-sandbox/sshd/-home-acct-acct-hostb-addr/acct-hostb-addr
 ```
 
 ## How roles reach it
@@ -187,33 +187,35 @@ and where the role runs:
 | `ADDR:PORT` | `HostName ADDR` | yes, where ADDR is reachable from that host | no (not measured; below) |
 | `PORT` | `HostName 127.0.0.1`, `ProxyJump HOST` | no, from a `strict` role (measured; below) | yes, through `127.0.0.1` and `[net:ROLE] host-port = PORT` |
 
-- **By address, from another host.** Measured 2026-11-02: a `strict` role on ex
-  (Ubuntu 24.04) with `[ssh:probe] tob-ey-ex`, the login on ey at `0.0.0.0:2224`, ran
-  `ssh tob-ey-ex 'hostname; id -un; pwd'` and got `ey`, `tob`, `/home/tob/tob-ey-ex`.
-  The same for a login at one address of ey, `port = 192.168.1.110:2225`: from your
-  shell and from a `strict` role on ex, `ey`, `tob`, `/home/tob/tob-ey-addr`. A port at
+- **By address, from another host.** Measured 2026-11-02: a `strict` role on hosta
+  (Ubuntu 24.04) with `[ssh:probe] acct-hostb-hosta`, the login on hostb at
+  `0.0.0.0:2224`, ran `ssh acct-hostb-hosta 'hostname; id -un; pwd'` and got `hostb`,
+  `acct`, `/home/acct/acct-hostb-hosta`.
+  The same for a login at one address of hostb, `port = 192.0.2.110:2225`: from your
+  shell and from a `strict` role on hosta, `hostb`, `acct`,
+  `/home/acct/acct-hostb-addr`. A port at
   an address is reachable from wherever that address is: that host's firewall, or the
   cloud provider's, is the gate.
 - **A bare port, from another host.** The alias's `ProxyJump HOST` is your own ssh to
-  the host's system sshd, with your key. Measured 2026-11-02, a `strict` role on ex
-  with `[ssh:probe] tob-qgpu3` (the login on qgpu3's `127.0.0.1:2222`, the jump
-  `qgpu3`, an alias for `app.cozer.ee:2223`), where your own `ssh tob-qgpu3` works:
+  the host's system sshd, with your key. Measured 2026-11-02, a `strict` role on hosta
+  with `[ssh:probe] acct-gpuhost` (the login on gpuhost's `127.0.0.1:2222`, the jump
+  `gpuhost`, an alias for `gpu.example.org:2223`), where your own `ssh acct-gpuhost` works:
 
   ```
   agent-sandbox: strict --ssh: 127.0.0.1 reachable at 127.0.0.1 on port 2222 (direct, outside the proxy)
-  ssh: Could not resolve hostname app.cozer.ee: Name or service not known
+  ssh: Could not resolve hostname gpu.example.org: Name or service not known
   Connection closed by UNKNOWN port 65535
   ```
 
   Each of the jump's three needs fails inside: the jump host's name does not resolve
-  (`getent hosts app.cozer.ee` exits 2), its sshd by address gets no banner within
+  (`getent hosts gpu.example.org` exits 2), its sshd by address gets no banner within
   10 s (the pinhole is for the alias's `HostName` and `Port`, `127.0.0.1:2222`, not the
-  jump), and the broker holds only `~/.ssh/asb-tob-qgpu3`, not your key for the jump
+  jump), and the broker holds only `~/.ssh/asb-acct-gpuhost`, not your key for the jump
   host. For roles on another host, use `0.0.0.0:PORT` or `ADDR:PORT`.
 - **On the login's own host.** A `strict` sandbox there has the host's own addresses
   (measured: inside one, `ip -4 -br addr` shows the host's LAN address, on Ubuntu 24.04
   and 26.04), so a role dialing the host's address reaches its own namespace: `ssh:
-  connect to host 192.168.1.110 port 2222: Connection refused`, measured on ey
+  connect to host 192.0.2.110 port 2222: Connection refused`, measured on hostb
   (2026-11-02). It reaches the login only at `127.0.0.1`, through the port opened toward
   the host: `[net:ROLE] host-port = PORT` (measured working with an alias `HostName
   127.0.0.1`). So when the host is this machine, the block is `HostName 127.0.0.1`, the
@@ -240,16 +242,16 @@ The owner runs every line below on the host, in the roles' project; a role runs 
 A login on another host, roles on this one:
 
 ```sh
-asb --setup-remote tob@ex --port 0.0.0.0:2222     # appends [remote:tob-ex], asks [y/N], then sets up
+asb --setup-remote acct@hosta --port 0.0.0.0:2222   # appends [remote:acct-hosta], asks [y/N], then sets up
 # exit 1 with "needs root once": run the one line it prints, then:
-asb --setup-remote tob-ex
-asb --apply '[remote:tob-ex]' 'allow = pypi.org download.pytorch.org'   # optional, then:
-asb --setup-remote tob-ex
-asb --apply '[ssh:implementer-1]' tob-ex           # then relaunch implementer-1
+asb --setup-remote acct-hosta
+asb --apply '[remote:acct-hosta]' 'allow = pypi.org download.pytorch.org'   # optional, then:
+asb --setup-remote acct-hosta
+asb --apply '[ssh:implementer-1]' acct-hosta        # then relaunch implementer-1
 ```
 
 A login on this same host: the same, and the `--apply '[net:ROLE]' 'host-port = PORT'`
-line the run prints. After a reboot of the login's host: `asb --setup-remote tob-ex`.
+line the run prints. After a reboot of the login's host: `asb --setup-remote acct-hosta`.
 Before proposing, check what the run said last: a failed check's line names what failed.
 
 ## The files it touches

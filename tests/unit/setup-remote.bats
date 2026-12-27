@@ -76,7 +76,7 @@ if [[ -n "$acct" ]]; then
   printf '%s\n' "${orig[@]}" >"$PROBE_H/acct.argv"
   printf '%s\n' "${orig[*]}" >>"$PROBE_H/acct.argvs"
   printf '%s\n' "$cmd" >>"$PROBE_H/acct.cmds"
-  [[ -n "${ACCT_FAIL:-}" ]] && { echo "tob@qgpu3: Permission denied (publickey)." >&2; exit 255; }
+  [[ -n "${ACCT_FAIL:-}" ]] && { echo "acct@gpuhost: Permission denied (publickey)." >&2; exit 255; }
   # ACCT_LC: the account's locale (none: C)
   env -i ${ACCT_LC:+"LC_ALL=$ACCT_LC"} HOME="$AH" PATH="$PROBE_H/acct-bin:/usr/bin:/bin" PROBE_H="$PROBE_H" INSTALL_RC="${INSTALL_RC:-0}" ASB_RC="${ASB_RC:-0}" /bin/bash -c "$cmd"
   rc=$?
@@ -188,7 +188,7 @@ stub() {
 
 # remote_host [NAME=VALUE ...] -- the throwaway root the probe runs in. The defaults are
 # a host with everything present and working (Ubuntu 24.04, the restriction on, both
-# profiles there, bwrap 0.12.0, sudo with a password, the account tob, two GPUs); each
+# profiles there, bwrap 0.12.0, sudo with a password, the account acct, two GPUs); each
 # NAME=VALUE changes one thing: bwrap=missing|VER, cand=VER (apt's candidate),
 # pasta=missing|VER, nft=0, sshd=0, restrict=0|1|na, bwrap_userns=ok|blocked,
 # pasta_netns=ok|blocked, profiles="bwrap pasta", sudo=ok|password|none, uid=N,
@@ -196,7 +196,7 @@ stub() {
 remote_host() {
   local bwrap=0.12.0 cand=0.12.0 pasta=2025_09_19.623dbf6 nft=1 sshd=1 restrict=1
   local bwrap_userns=ok pasta_netns=ok profiles="bwrap pasta" sudo=password uid=1000 user=tester
-  local accounts="tob" pm=apt-get os=ubuntu:24.04:debian
+  local accounts="acct" pm=apt-get os=ubuntu:24.04:debian
   local "$@"
   rm -rf -- "$R"
   mkdir -p "$R/usr/bin" "$R/usr/sbin" "$R/etc/apparmor.d" "$R/proc/sys/kernel" "$R/dev" "$R/home/tester"
@@ -229,7 +229,7 @@ remote_host() {
 # section [LINE...] -- [remote:r1] with host, port and the LINEs; approved unless NOAPPROVE.
 section() {
   {
-    printf '[remote:r1]\nhost = %s\nport = %s\n' "${HOST:-qgpu3}" "${PORT:-0.0.0.0:2222}"
+    printf '[remote:r1]\nhost = %s\nport = %s\n' "${HOST:-gpuhost}" "${PORT:-0.0.0.0:2222}"
     printf '%s\n' "$@"
   } >"$PROJ/.agent-sandbox"
   [[ -n "${NOAPPROVE:-}" ]] && return 0
@@ -277,14 +277,14 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote DEST: a word that is no section is a destination; its section, [remote:ACCOUNT-HOST] with your ssh login name, is appended for review, and declined the file is as it was, or absent (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  setup_remote qgpu3
+  setup_remote gpuhost
   [ "$status" -eq 1 ]
-  local q='agent-sandbox: remote tester-qgpu3:'
-  [[ "$output" == *"$q qgpu3 is a destination, not a section of .agent-sandbox: its section is [remote:tester-qgpu3]"* ]]
-  [[ "$output" == *"added to [remote:tester-qgpu3]: host = qgpu3"* ]]
-  [[ "$output" == *"added to [remote:tester-qgpu3]: account = tester"* ]]
-  [[ "$output" == *"added to [remote:tester-qgpu3]: port = 2222"* ]]
-  [[ "$output" == *"added to [remote:tester-qgpu3]: scratch = ~/tester-qgpu3"* ]]
+  local q='agent-sandbox: remote tester-gpuhost:'
+  [[ "$output" == *"$q gpuhost is a destination, not a section of .agent-sandbox: its section is [remote:tester-gpuhost]"* ]]
+  [[ "$output" == *"added to [remote:tester-gpuhost]: host = gpuhost"* ]]
+  [[ "$output" == *"added to [remote:tester-gpuhost]: account = tester"* ]]
+  [[ "$output" == *"added to [remote:tester-gpuhost]: port = 2222"* ]]
+  [[ "$output" == *"added to [remote:tester-gpuhost]: scratch = ~/tester-gpuhost"* ]]
   [[ "$output" == *"$q not approved: .agent-sandbox is as it was (none); nothing was done" ]]
   [ ! -e "$PROJ/.agent-sandbox" ]
   [ ! -e "$H/ssh.argv" ]
@@ -301,7 +301,7 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote: refused for a section that is unusable as written (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  printf '[remote:r1]\nhost = qgpu3\n' >"$PROJ/.agent-sandbox"
+  printf '[remote:r1]\nhost = gpuhost\n' >"$PROJ/.agent-sandbox"
   setup_remote
   [ "$status" -eq 2 ]
   [[ "$output" == *"--setup-remote: [remote:r1] is unusable as written; agent-sandbox --check says why"* ]]
@@ -311,7 +311,7 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote: refused while the file is not approved, with the --trust hint (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  NOAPPROVE=1 section 'account = tob'
+  NOAPPROVE=1 section 'account = acct'
   setup_remote
   [ "$status" -eq 2 ]
   [[ "$output" == *"--setup-remote: .agent-sandbox is not approved as it stands, and [remote:r1] in it is what this acts on: review it first (agent-sandbox --trust)"* ]]
@@ -321,10 +321,10 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote: a host with everything present and working is ready: exit 0, no admin's script, one batch-mode ssh (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  section 'account = tob' 'gpu = /dev/nvidiactl /dev/nvidia1'
+  section 'account = acct' 'gpu = /dev/nvidiactl /dev/nvidia1'
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p the preflight, over ssh to tester@qgpu3.example.org port 2223 (qgpu3), read-only"* ]]
+  [[ "$output" == *"$p the preflight, over ssh to tester@gpuhost.example.org port 2223 (gpuhost), read-only"* ]]
   [[ "$output" == *"$p ubuntu 24.04, kernel 6.8.0-test, packages by apt-get"* ]]
   [[ "$output" == *"$p logged in as tester (sudo with a password; asb never uses it)"* ]]
   [[ "$output" == *"$p bwrap 0.12.0 ok"* ]]
@@ -334,7 +334,7 @@ p='agent-sandbox: remote r1:'
   [[ "$output" == *"$p user namespaces blocked for an unconfined binary (unshare -Urn; apparmor_restrict_unprivileged_userns=1)"* ]]
   [[ "$output" == *"$p bwrap's namespaces ok"* ]]
   [[ "$output" == *"$p pasta's namespaces ok"* ]]
-  [[ "$output" == *"$p the account tob present, home $R/home/tester, "* ]]
+  [[ "$output" == *"$p the account acct present, home $R/home/tester, "* ]]
   [[ "$output" == *"$p GPU 0: NVIDIA GeForce RTX 2060 (UUID: GPU-0)"* ]]
   [[ "$output" == *"$p gpu /dev/nvidia1 mode 666"* ]]
   [[ "$output" == *"$p 127.0.0.1:1 unreachable (the account's part needs it)"* ]]
@@ -353,14 +353,14 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote: bwrap and pasta missing where the kernel restricts user namespaces: the admin's script installs those two and both profiles, exit 1, the run line (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host bwrap=missing pasta=missing profiles=
-  section 'account = tob'
+  section 'account = acct'
   setup_remote
   [ "$status" -eq 1 ]
   [[ "$output" == *"$p bwrap missing (package bubblewrap)"* ]]
   [[ "$output" == *"$p pasta missing (package passt)"* ]]
   [[ "$output" == *"$p bwrap's namespaces not measured (bwrap missing; apparmor_restrict_unprivileged_userns=1, no profile for bwrap)"* ]]
   [[ "$output" == *"$p the admin's script carries install.sh's AppArmor profiles from $ENGDIR (the engine's own checkout)"* ]]
-  [[ "$output" == *"$p qgpu3 needs root once: ~/asb-admin-r1.sh there does it. Read it, then run:"$'\n'"$p   ssh -t qgpu3 sudo bash asb-admin-r1.sh"$'\n'* ]]
+  [[ "$output" == *"$p gpuhost needs root once: ~/asb-admin-r1.sh there does it. Read it, then run:"$'\n'"$p   ssh -t gpuhost sudo bash asb-admin-r1.sh"$'\n'* ]]
   cmp -s "$ADMIN" "$H/copied.sh" # the copy there is the script here, byte for byte
   [[ "$output" == *"$p then: agent-sandbox --setup-remote r1" ]]
   [ "$(stat -c %a "$ADMIN")" = 600 ]
@@ -396,14 +396,14 @@ p='agent-sandbox: remote r1:'
   mkdir -p "$H/home/.ssh"
   : >"$H/home/.ssh/id_ed25519"
   printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKey owner@laptop\n' >"$H/home/.ssh/id_ed25519.pub"
-  section 'account = tob'
+  section 'account = acct'
   setup_remote
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p the account tob absent (adduser; the home of tester, $R/home/tester, has "* ]]
-  [[ "$output" == *"$p the admin's script puts your public key ($H/home/.ssh/id_ed25519.pub) into tob's authorized_keys, your own way in"* ]]
-  grep -qx 'if ! getent passwd tob >/dev/null; then' "$ADMIN"
-  grep -qx "  adduser --disabled-password --gecos '' tob </dev/null" "$ADMIN"
-  grep -qx '  install -d -m 700 -o tob -g "$asb_group" "$asb_home/.ssh"' "$ADMIN"
+  [[ "$output" == *"$p the account acct absent (adduser; the home of tester, $R/home/tester, has "* ]]
+  [[ "$output" == *"$p the admin's script puts your public key ($H/home/.ssh/id_ed25519.pub) into acct's authorized_keys, your own way in"* ]]
+  grep -qx 'if ! getent passwd acct >/dev/null; then' "$ADMIN"
+  grep -qx "  adduser --disabled-password --gecos '' acct </dev/null" "$ADMIN"
+  grep -qx '  install -d -m 700 -o acct -g "$asb_group" "$asb_home/.ssh"' "$ADMIN"
   grep -qxF "  printf '%s\n' ssh-ed25519\\ AAAAC3NzaC1lZDI1NTE5AAAAIKey >>\"\$asb_home/.ssh/authorized_keys\"" "$ADMIN"
   grep -qx '  chmod 600 "$asb_home/.ssh/authorized_keys"' "$ADMIN"
   run ! grep -E 'apt-get|apparmor_parser' <(script_code "$ADMIN")
@@ -412,7 +412,7 @@ p='agent-sandbox: remote r1:'
   rm -f "$H/home/.ssh/id_ed25519.pub"
   setup_remote
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p no public key of yours found (no .pub beside an IdentityFile of ssh -G qgpu3, none in ssh-add -L): add one to tob's ~/.ssh/authorized_keys by hand"* ]]
+  [[ "$output" == *"$p no public key of yours found (no .pub beside an IdentityFile of ssh -G gpuhost, none in ssh-add -L): add one to acct's ~/.ssh/authorized_keys by hand"* ]]
   grep -q '^# BY HAND: no public key of yours was found' "$ADMIN"
   run ! grep -q authorized_keys\" "$ADMIN"
 }
@@ -420,12 +420,12 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote: a dnf host gets the dnf line, and useradd (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host pm=dnf os=fedora:42:"" bwrap=missing sshd=0 restrict=na profiles= accounts=
-  section 'account = tob'
+  section 'account = acct'
   setup_remote
   [ "$status" -eq 1 ]
   [[ "$output" == *"$p fedora 42, kernel 6.8.0-test, packages by dnf"* ]]
   grep -qx 'dnf install -y bubblewrap openssh-server </dev/null' "$ADMIN"
-  grep -qx '  useradd -m -s /bin/bash tob </dev/null' "$ADMIN"
+  grep -qx '  useradd -m -s /bin/bash acct </dev/null' "$ADMIN"
   run ! grep -E 'apt-get|apparmor_parser|rebuild-bwrap' <(script_code "$ADMIN")
 }
 
@@ -491,27 +491,27 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote: the run line follows sudo: without a password, none, and root (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host sudo=ok accounts=
-  section 'account = tob'
+  section 'account = acct'
   setup_remote
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p   ssh -t qgpu3 sudo bash asb-admin-r1.sh"$'\n'* ]]
+  [[ "$output" == *"$p   ssh -t gpuhost sudo bash asb-admin-r1.sh"$'\n'* ]]
   remote_host sudo=none accounts=
   setup_remote
-  [[ "$output" == *"$p qgpu3 needs root once, and you have no sudo there: the host's admin runs the script (~/asb-admin-r1.sh there, or .asb/remote/r1/admin.sh here):"$'\n'"$p   ssh root@qgpu3 bash -s < .asb/remote/r1/admin.sh"$'\n'* ]]
+  [[ "$output" == *"$p gpuhost needs root once, and you have no sudo there: the host's admin runs the script (~/asb-admin-r1.sh there, or .asb/remote/r1/admin.sh here):"$'\n'"$p   ssh root@gpuhost bash -s < .asb/remote/r1/admin.sh"$'\n'* ]]
   remote_host sudo=root uid=0 user=root accounts=
   setup_remote
   [[ "$output" == *"$p logged in as root (root; asb never uses it)"* ]]
-  [[ "$output" == *"$p   ssh -t qgpu3 bash asb-admin-r1.sh"$'\n'* ]]
+  [[ "$output" == *"$p   ssh -t gpuhost bash asb-admin-r1.sh"$'\n'* ]]
 }
 
 @test "--setup-remote: a copy of the admin's script that fails is said, with the scp to do it by hand, and the run line still (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host bwrap=missing pasta=missing profiles=
-  section 'account = tob'
+  section 'account = acct'
   rm -f "$H/copied.sh"
   setup_remote COPY_FAIL=1
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p qgpu3 needs root once: .asb/remote/r1/admin.sh does it, but the copy to qgpu3 failed (ssh exit 255). Copy it yourself (scp .asb/remote/r1/admin.sh qgpu3:asb-admin-r1.sh), read it there, then run:"$'\n'"$p   ssh -t qgpu3 sudo bash asb-admin-r1.sh"$'\n'* ]]
+  [[ "$output" == *"$p gpuhost needs root once: .asb/remote/r1/admin.sh does it, but the copy to gpuhost failed (ssh exit 255). Copy it yourself (scp .asb/remote/r1/admin.sh gpuhost:asb-admin-r1.sh), read it there, then run:"$'\n'"$p   ssh -t gpuhost sudo bash asb-admin-r1.sh"$'\n'* ]]
   [ ! -e "$H/copied.sh" ]
   [ -s "$ADMIN" ]
 }
@@ -534,7 +534,7 @@ p='agent-sandbox: remote r1:'
   setup_remote PROBE_FAIL=1
   [ "$status" -eq 1 ]
   [[ "$output" == *"$p the preflight did not complete (ssh exit 255): ssh: connect to host x port 22: Connection refused"* ]]
-  [[ "$output" == *"$p it needs ssh to reach qgpu3 without a question (BatchMode)"* ]]
+  [[ "$output" == *"$p it needs ssh to reach gpuhost without a question (BatchMode)"* ]]
   [ ! -e "$ADMIN" ]
 }
 
@@ -566,7 +566,7 @@ p='agent-sandbox: remote r1:'
 @test "--setup-remote: the order of a script that does everything: packages, profiles, the rebuild (its last step runs bwrap in a user namespace), the account (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host bwrap=missing pasta=missing cand=0.9.0-1ubuntu0.3 profiles= accounts=
-  section 'account = tob'
+  section 'account = acct'
   setup_remote
   [ "$status" -eq 1 ]
   local order
@@ -579,8 +579,8 @@ p='agent-sandbox: remote r1:'
 
 # full_section -- a section with every key, the login on that host's loopback.
 full_section() {
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' 'gpu = /dev/nvidiactl /dev/nvidia1' \
-    'allow = pypi.org files.pythonhosted.org' 'env = TMPDIR=/home/tob/bench/tmp' 'env = CUDA_VISIBLE_DEVICES=0'
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' 'gpu = /dev/nvidiactl /dev/nvidia1' \
+    'allow = pypi.org files.pythonhosted.org' 'env = TMPDIR=/home/acct/bench/tmp' 'env = CUDA_VISIBLE_DEVICES=0'
 }
 
 # user_ssh_config -- a ~/.ssh/config of the user's own, before any run.
@@ -597,20 +597,20 @@ user_ssh_config() {
   user_ssh_config
   setup_remote
   [ "$status" -eq 0 ]
-  local T="$R/home/tob"
+  local T="$R/home/acct"
   # as the account, never as the ssh user, never sudo
   grep -qx -- '-l' "$H/acct.argv"
-  grep -qx 'tob' "$H/acct.argv"
+  grep -qx 'acct' "$H/acct.argv"
   grep -qx 'BatchMode=yes' "$H/acct.argv"
-  [[ "$output" == *"$p the account's part, over ssh as tob to qgpu3 (ssh -l tob qgpu3; BatchMode; never sudo)"* ]]
-  [[ "$output" == *"$p not set up yet as tob (install: no, the login's store: no)"* ]]
+  [[ "$output" == *"$p the account's part, over ssh as acct to gpuhost (ssh -l acct gpuhost; BatchMode; never sudo)"* ]]
+  [[ "$output" == *"$p not set up yet as acct (install: no, the login's store: no)"* ]]
   # the checkout carried as a git archive, install.sh run there
   [ "$(cat "$H/acct.log")" = carry ]
   [ -f "$T/.local/share/agent-sandbox/src/agent-sandbox" ]
   cmp "$T/.local/share/agent-sandbox/src/profiles/sshd/profile.sh" "$REPO_ROOT/profiles/sshd/profile.sh"
   [ "$(cat "$H/install.calls")" = "install.sh " ]
   [ "$(cat "$T/.local/share/agent-sandbox/src/.asb-carried")" = "$(git -C "$ENGDIR" describe --always --tags HEAD)" ]
-  [[ "$output" == *"$p install.sh as tob (its output: ~/asb-install-r1.log there)"$'\n'"$p install.sh ok"* ]]
+  [[ "$output" == *"$p install.sh as acct (its output: ~/asb-install-r1.log there)"$'\n'"$p install.sh ok"* ]]
   # the policy, every line
   cat >"$BATS_TEST_TMPDIR/want" <<W
 # Generated by \`asb --setup-remote r1\` from [remote:r1] of $PROJ.
@@ -627,7 +627,7 @@ files.pythonhosted.org
 devices = /dev/nvidiactl /dev/nvidia1
 
 [env]
-TMPDIR = /home/tob/bench/tmp
+TMPDIR = /home/acct/bench/tmp
 CUDA_VISIBLE_DEVICES = 0
 
 [sshd]
@@ -658,10 +658,10 @@ W
 Host r1
   HostName 127.0.0.1
   Port 2222
-  User tob
+  User acct
   IdentityFile ~/.ssh/asb-r1
   IdentitiesOnly yes
-  ProxyJump qgpu3
+  ProxyJump gpuhost
 # <<< agent-sandbox remote r1 <<<
 W
   { cat "$BATS_TEST_TMPDIR/config.orig" && printf '\n\n' && cat "$BATS_TEST_TMPDIR/block"; } >"$BATS_TEST_TMPDIR/config.want"
@@ -670,12 +670,12 @@ W
   [[ "$output" == *"$p the alias r1 in ~/.ssh/config (a marked block; the file as it was before: $H/home/.ssh/config.before-agent-sandbox)"* ]]
   # the checks, through the alias
   [ "$(tail -n 2 "$H/login.argv" | paste -sd' ' -)" = "bash -s" ]
-  [[ "$output" == *"$p check: ssh r1 logs in as tob, inside the sandbox (AGENT_SANDBOX=1): ok"* ]]
+  [[ "$output" == *"$p check: ssh r1 logs in as acct, inside the sandbox (AGENT_SANDBOX=1): ok"* ]]
   [[ "$output" == *"$p check: https://pypi.org/ through the proxy: the proxy opened the tunnel and the host answered HTTP 200: ok"* ]]
   [[ "$output" == *"$p check: a direct connection to https://pypi.org/, around the proxy, fails: ok"* ]]
   [[ "$output" == *"$p check: https://example.com/, not allowed, is refused by the proxy at CONNECT (403): ok"* ]]
   [[ "$output" == *"$p check: nvidia-smi inside lists exactly the card(s) of the section's nodes (GPU-1): ok"* ]]
-  [[ "$output" == *"$p set up: ssh r1"$'\n'"$p for a role to reach it: agent-sandbox --apply '[ssh:ROLE]' r1"$'\n'"$p after a reboot of qgpu3: agent-sandbox --setup-remote r1" ]]
+  [[ "$output" == *"$p set up: ssh r1"$'\n'"$p for a role to reach it: agent-sandbox --apply '[ssh:ROLE]' r1"$'\n'"$p after a reboot of gpuhost: agent-sandbox --setup-remote r1" ]]
   run ! grep -q sudo "$H/acct.cmds"
 }
 
@@ -683,7 +683,7 @@ W
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
   full_section
-  local T="$R/home/tob"
+  local T="$R/home/acct"
   mkdir -p "$T/bench"
   printf 'KEEP\n' >"$T/outside"
   ln -s "$T/outside" "$T/bench/.agent-sandbox.asb-new"
@@ -702,7 +702,7 @@ W
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
   full_section
-  local T="$R/home/tob" ino
+  local T="$R/home/acct" ino
   mkdir -p "$T/bench"
   printf '# an older policy\n' >"$T/bench/.agent-sandbox"
   chmod 640 "$T/bench/.agent-sandbox"
@@ -720,7 +720,7 @@ W
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
   full_section
-  local T="$R/home/tob"
+  local T="$R/home/acct"
   mkdir -p "$T/bench"
   printf '# an older policy\n' >"$T/bench/.agent-sandbox"
   ln "$T/bench/.agent-sandbox" "$T/other-name"
@@ -734,7 +734,7 @@ W
 @test "--setup-remote: .asb/remote/.gitignore is never written through a link a sandbox left there, a dangling one included (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host bwrap=missing pasta=missing profiles=
-  section 'account = tob'
+  section 'account = acct'
   mkdir -p "$PROJ/.asb/remote"
   ln -s "$H/created-outside" "$PROJ/.asb/remote/.gitignore"
   setup_remote
@@ -747,7 +747,7 @@ W
 @test "--setup-remote: a link at .asb, .asb/remote or the remote's directory is refused: nothing is made through it (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host bwrap=missing pasta=missing profiles=
-  section 'account = tob'
+  section 'account = acct'
   local l
   for l in .asb .asb/remote .asb/remote/r1; do
     rm -rf "$PROJ/.asb" "$H/outdir"
@@ -770,10 +770,10 @@ W
   grep -qx 'tester' "$H/acct.argv"
   [[ "$output" == *"$p the alias r1 in ~/.ssh/config (created; a marked block)"* ]]
   [ ! -e "$H/home/.ssh/config.before-agent-sandbox" ] # no file before: nothing to back up
-  grep -qx '  HostName qgpu3.example.org' "$H/home/.ssh/config"
+  grep -qx '  HostName gpuhost.example.org' "$H/home/.ssh/config"
   grep -qx '  Port 2222' "$H/home/.ssh/config"
   grep -qx '  User tester' "$H/home/.ssh/config"
-  [[ "$(cat "$H/home/.ssh/known_hosts")" == "[qgpu3.example.org]:2222 ssh-ed25519 "*" agent-sandbox remote r1 (#344)" ]]
+  [[ "$(cat "$H/home/.ssh/known_hosts")" == "[gpuhost.example.org]:2222 ssh-ed25519 "*" agent-sandbox remote r1 (#344)" ]]
   run ! grep -q ProxyJump "$H/home/.ssh/config"
   PORT=192.0.2.7:2222 section
   setup_remote
@@ -788,17 +788,17 @@ W
 @test "--setup-remote: a section whose host is its own name is a fault at the review, and refused by the command before any ssh (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  printf '[remote:qgpu3]\nhost = qgpu3\nport = 2222\n' >"$PROJ/.agent-sandbox"
+  printf '[remote:gpuhost]\nhost = gpuhost\nport = 2222\n' >"$PROJ/.agent-sandbox"
   engine_cmd
   run bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ \
     "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [[ "$output" == *".agent-sandbox: [remote:qgpu3] host = qgpu3: the remote's own name, which --setup-remote makes an alias in your ~/.ssh/config for the login, so it would shadow your alias qgpu3; name the section otherwise; unusable as written"* ]]
-  [[ "$output" == *".agent-sandbox: [remote:qgpu3]: unusable as written, for the reasons above"* ]]
-  setup_remote qgpu3
+  [[ "$output" == *".agent-sandbox: [remote:gpuhost] host = gpuhost: the remote's own name, which --setup-remote makes an alias in your ~/.ssh/config for the login, so it would shadow your alias gpuhost; name the section otherwise; unusable as written"* ]]
+  [[ "$output" == *".agent-sandbox: [remote:gpuhost]: unusable as written, for the reasons above"* ]]
+  setup_remote gpuhost
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--setup-remote: [remote:qgpu3] has host = qgpu3, its own name: the alias this writes into ~/.ssh/config, Host qgpu3, would shadow your alias qgpu3. Name the section otherwise"* ]]
+  [[ "$output" == *"--setup-remote: [remote:gpuhost] has host = gpuhost, its own name: the alias this writes into ~/.ssh/config, Host gpuhost, would shadow your alias gpuhost. Name the section otherwise"* ]]
   [ ! -e "$H/ssh.argv" ]
-  [ ! -e "$H/home/.ssh/asb-qgpu3" ]
+  [ ! -e "$H/home/.ssh/asb-gpuhost" ]
 }
 
 @test "--setup-remote: a scratch that is /, the home, or has a '..' component is refused; one that is the home by its absolute path, once the account's side says so (#344)" {
@@ -807,18 +807,18 @@ W
   local s
   # shellcheck disable=SC2088 # the section's own words, written as they are
   for s in / '~' '~/' '~/a/../b' /srv/../etc; do
-    section 'account = tob' "scratch = $s"
+    section 'account = acct' "scratch = $s"
     setup_remote
     [ "$status" -eq 2 ]
     [[ "$output" == *"--setup-remote: [remote:r1] scratch = $s: the login's one writable place is a project directory, never / nor the account's home, nor a path with a '..' component"* ]]
     [ ! -e "$H/ssh.argv" ]
   done
-  section 'account = tob' "scratch = $R/home/tob/"
+  section 'account = acct' "scratch = $R/home/acct/"
   setup_remote
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p scratch = $R/home/tob/ is tob's home there ($R/home/tob): the login's one writable place is a project directory, never the home itself"* ]]
+  [[ "$output" == *"$p scratch = $R/home/acct/ is acct's home there ($R/home/acct): the login's one writable place is a project directory, never the home itself"* ]]
   [ ! -e "$H/acct.log" ] # nothing carried
-  [ ! -e "$R/home/tob/.agent-sandbox" ]
+  [ ! -e "$R/home/acct/.agent-sandbox" ]
 }
 
 @test "--setup-remote: run again unchanged: nothing carried or installed, no approval, no relaunch -- up to date; the checks again (#344)" {
@@ -832,14 +832,14 @@ W
   : >"$H/asb.calls"
   setup_remote
   [ "$status" -eq 0 ]
-  local d T="$R/home/tob"
+  local d T="$R/home/acct"
   d="$(git -C "$ENGDIR" describe --always --tags HEAD)"
-  [[ "$output" == *"$p set up already: tob's install (of $d) and the login's store there; this run is the update"* ]]
-  [[ "$output" == *"$p tob's install is of $d, as the checkout: nothing carried"* ]]
+  [[ "$output" == *"$p set up already: acct's install (of $d) and the login's store there; this run is the update"* ]]
+  [[ "$output" == *"$p acct's install is of $d, as the checkout: nothing carried"* ]]
   [[ "$output" == *"$p the policy $T/bench/.agent-sandbox: unchanged"* ]]
   [[ "$output" == *"$p up to date: the login is running"* ]]
   [[ "$output" == *"$p the alias r1 in ~/.ssh/config: unchanged"* ]]
-  [[ "$output" == *"$p check: ssh r1 logs in as tob, inside the sandbox (AGENT_SANDBOX=1): ok"* ]]
+  [[ "$output" == *"$p check: ssh r1 logs in as acct, inside the sandbox (AGENT_SANDBOX=1): ok"* ]]
   [[ "$output" == *"$p set up: ssh r1"* ]]
   [ "$(cat "$H/acct.log")" = carry ]
   [ "$(wc -l <"$H/install.calls")" -eq 1 ]
@@ -855,13 +855,13 @@ W
   ln -s "$BASH52" "$H/bin/bash"
   ln -s "$BASH52" "$H/acct-bin/bash"
   remote_host
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' $'env = WORD=caf\xc3' 'env = OTHER=1'
-  mkdir -p "$R/home/tob/.config/agent-sandbox"
-  printf '# caf\xc3\nfirst.example\nsecond.example\n' >"$R/home/tob/.config/agent-sandbox/allowlist.txt"
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' $'env = WORD=caf\xc3' 'env = OTHER=1'
+  mkdir -p "$R/home/acct/.config/agent-sandbox"
+  printf '# caf\xc3\nfirst.example\nsecond.example\n' >"$R/home/acct/.config/agent-sandbox/allowlist.txt"
   setup_remote LC_ALL=C.UTF-8 ACCT_LC=C.UTF-8
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p check: https://first.example/ (the first host of tob's allowlist.txt there)"* ]]
-  local there="$R/home/tob/bench/.agent-sandbox"
+  [[ "$output" == *"$p check: https://first.example/ (the first host of acct's allowlist.txt there)"* ]]
+  local there="$R/home/acct/bench/.agent-sandbox"
   grep -qxaF $'WORD = caf\xc3' "$there"
   setup_remote LC_ALL=C.UTF-8 ACCT_LC=C.UTF-8
   [ "$status" -eq 0 ]
@@ -881,11 +881,11 @@ W
   setup_remote
   [ "$status" -eq 0 ]
   : >"$H/asb.calls"
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' 'gpu = /dev/nvidiactl /dev/nvidia1' \
-    'allow = pypi.org files.pythonhosted.org' 'allow = download.pytorch.org' 'env = TMPDIR=/home/tob/bench/tmp' 'env = CUDA_VISIBLE_DEVICES=0'
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' 'gpu = /dev/nvidiactl /dev/nvidia1' \
+    'allow = pypi.org files.pythonhosted.org' 'allow = download.pytorch.org' 'env = TMPDIR=/home/acct/bench/tmp' 'env = CUDA_VISIBLE_DEVICES=0'
   setup_remote
   [ "$status" -eq 0 ]
-  local T="$R/home/tob"
+  local T="$R/home/acct"
   [[ "$output" == *"$p the policy $T/bench/.agent-sandbox: changed:"$'\n'"$p   +download.pytorch.org"$'\n'* ]]
   [[ "$output" == *"$p relaunching the login (the policy changed)"* ]]
   grep -qx 'download.pytorch.org' "$T/bench/.agent-sandbox"
@@ -899,7 +899,7 @@ W
   full_section
   setup_remote
   [ "$status" -eq 0 ]
-  local T="$R/home/tob"
+  local T="$R/home/acct"
   rm "$T/.running-r1"
   echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther someone' >>"$T/.config/agent-sandbox/asb-r1-keys"
   : >"$H/home/.ssh/known_hosts"
@@ -908,7 +908,7 @@ W
   : >"$H/asb.calls"
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p the login is not running (a reboot of qgpu3?): launching it"* ]]
+  [[ "$output" == *"$p the login is not running (a reboot of gpuhost?): launching it"* ]]
   [ "$(sed 's/^[^:]*: //' "$H/asb.calls" | grep -v -- '--status' | paste -sd, -)" = "asb --profile sshd --role r1" ]
   cmp "$H/home/.ssh/asb-r1.pub" "$T/.config/agent-sandbox/asb-r1-keys"
   [ "$(wc -l <"$H/home/.ssh/known_hosts")" -eq 1 ]
@@ -922,12 +922,12 @@ W
   full_section
   setup_remote
   [ "$status" -eq 0 ]
-  echo v0.0.0-1-gdeadbee >"$R/home/tob/.local/share/agent-sandbox/src/.asb-carried"
+  echo v0.0.0-1-gdeadbee >"$R/home/acct/.local/share/agent-sandbox/src/.asb-carried"
   : >"$H/asb.calls"
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p set up already: tob's install (of v0.0.0-1-gdeadbee) and the login's store there; this run is the update"* ]]
-  [[ "$output" == *"$p carrying the checkout $ENGDIR (the engine's own checkout) at $(git -C "$ENGDIR" describe --always --tags HEAD) into tob's ~/.local/share/agent-sandbox"* ]]
+  [[ "$output" == *"$p set up already: acct's install (of v0.0.0-1-gdeadbee) and the login's store there; this run is the update"* ]]
+  [[ "$output" == *"$p carrying the checkout $ENGDIR (the engine's own checkout) at $(git -C "$ENGDIR" describe --always --tags HEAD) into acct's ~/.local/share/agent-sandbox"* ]]
   [[ "$output" == *"$p relaunching the login (the install changed)"* ]]
   [ "$(paste -sd, "$H/acct.log")" = carry,carry ]
   [ "$(wc -l <"$H/install.calls")" -eq 2 ]
@@ -941,10 +941,10 @@ W
   printf 'not the pinned build\n' >"$H/home/.local/share/agent-sandbox/micromamba/bin/micromamba"
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"and your micromamba into tob's ~/.local/share/agent-sandbox"* ]]
+  [[ "$output" == *"and your micromamba into acct's ~/.local/share/agent-sandbox"* ]]
   [[ "$output" == *"$p your micromamba ($H/home/.local/share/agent-sandbox/micromamba/bin/micromamba) is not the build $ENGDIR's install.sh pins: install.sh there fetches that one (curl)"* ]]
-  cmp "$H/home/.local/share/agent-sandbox/micromamba/bin/micromamba" "$R/home/tob/.local/share/agent-sandbox/micromamba/bin/micromamba"
-  [ "$(stat -c %a "$R/home/tob/.local/share/agent-sandbox/micromamba/bin/micromamba")" = 755 ]
+  cmp "$H/home/.local/share/agent-sandbox/micromamba/bin/micromamba" "$R/home/acct/.local/share/agent-sandbox/micromamba/bin/micromamba"
+  [ "$(stat -c %a "$R/home/acct/.local/share/agent-sandbox/micromamba/bin/micromamba")" = 755 ]
 }
 
 @test "--setup-remote: the account unreachable, install.sh failing, a check failing: each said, exit 1 (#344)" {
@@ -953,13 +953,13 @@ W
   full_section
   setup_remote ACCT_FAIL=1
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p cannot read the account's state as tob (ssh exit 255): tob@qgpu3: Permission denied (publickey)."* ]]
-  [[ "$output" == *"$p it needs ssh -l tob qgpu3 to work without a question: your public key in tob's ~/.ssh/authorized_keys"* ]]
+  [[ "$output" == *"$p cannot read the account's state as acct (ssh exit 255): acct@gpuhost: Permission denied (publickey)."* ]]
+  [[ "$output" == *"$p it needs ssh -l acct gpuhost to work without a question: your public key in acct's ~/.ssh/authorized_keys"* ]]
   setup_remote INSTALL_RC=1
   [ "$status" -eq 1 ]
   [[ "$output" == *"$p install.sh failed there (exit 1); its last lines:"$'\n'"$p   ==> The proxy's environment"$'\n'"$p       [err] micromamba create failed" ]]
   [ ! -e "$H/asb.calls" ]
-  [ ! -e "$R/home/tob/.local/share/agent-sandbox/src/.asb-carried" ]
+  [ ! -e "$R/home/acct/.local/share/agent-sandbox/src/.asb-carried" ]
   setup_remote DIRECT_OPEN=1
   [ "$status" -eq 1 ]
   [[ "$output" == *"$p check: a direct connection to https://pypi.org/, around the proxy, succeeded: FAILED"* ]]
@@ -980,10 +980,10 @@ W
 @test "--setup-remote: an [ssh] line that names the remote: no --apply line to say (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  section 'account = tob' '[ssh:impl-1]' 'r1'
+  section 'account = acct' '[ssh:impl-1]' 'r1'
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p set up: ssh r1"$'\n'"$p after a reboot of qgpu3: agent-sandbox --setup-remote r1" ]]
+  [[ "$output" == *"$p set up: ssh r1"$'\n'"$p after a reboot of gpuhost: agent-sandbox --setup-remote r1" ]]
 }
 
 # apply_remote ANSWERS ARGS... -- `--apply ARGS...` in the project, ANSWERS on stdin.
@@ -996,7 +996,7 @@ apply_remote() {
 }
 
 @test "--apply on a [remote:ALIAS] section: appended under it, the review says the line, then the --setup-remote line; a new one created; [remote] without a name refused (#344)" {
-  section 'account = tob' '' '[allow]' 'pypi.org'
+  section 'account = acct' '' '[allow]' 'pypi.org'
   apply_remote 'y\n' '[remote:r1]' 'allow = download.pytorch.org'
   [ "$status" -eq 0 ]
   [[ "$output" == *"added to [remote:r1]: allow = download.pytorch.org"* ]]
@@ -1004,12 +1004,12 @@ apply_remote() {
   [[ "$output" == *"approved."* ]]
   [[ "$output" == *"agent-sandbox: then: agent-sandbox --setup-remote r1" ]]
   [[ "$output" != *"first role section"* && "$output" != *"applies at the next launch"* ]]
-  [ "$(cat "$PROJ/.agent-sandbox")" = $'[remote:r1]\nhost = qgpu3\nport = 0.0.0.0:2222\naccount = tob\nallow = download.pytorch.org\n\n[allow]\npypi.org' ]
-  apply_remote 'y\n' '[remote:r2]' 'host = qgpu3' 'port = 2224'
+  [ "$(cat "$PROJ/.agent-sandbox")" = $'[remote:r1]\nhost = gpuhost\nport = 0.0.0.0:2222\naccount = acct\nallow = download.pytorch.org\n\n[allow]\npypi.org' ]
+  apply_remote 'y\n' '[remote:r2]' 'host = gpuhost' 'port = 2224'
   [ "$status" -eq 0 ]
   [[ "$output" == *"agent-sandbox: then: agent-sandbox --setup-remote r2" ]]
-  [ "$(tail -n 3 "$PROJ/.agent-sandbox")" = $'[remote:r2]\nhost = qgpu3\nport = 2224' ]
-  apply_remote 'y\n' '[remote]' 'host = qgpu3'
+  [ "$(tail -n 3 "$PROJ/.agent-sandbox")" = $'[remote:r2]\nhost = gpuhost\nport = 2224' ]
+  apply_remote 'y\n' '[remote]' 'host = gpuhost'
   [ "$status" -eq 2 ]
   [[ "$output" == *"--apply: [remote] takes the remote's name, letters, digits, '-', '_' and '.': --apply '[remote:ALIAS]' 'allow = HOST ...'"* ]]
 }
@@ -1031,20 +1031,20 @@ apply_remote() {
 @test "--setup-remote: host = HOST:SSHPORT -- that port for every ssh to the host: the preflight, the admin's copy and its run line, the account's part, and ProxyJump HOST:SSHPORT (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host bwrap=missing
-  HOST=qgpu3:2224 PORT=2222 section 'account = tob'
+  HOST=gpuhost:2224 PORT=2222 section 'account = acct'
   setup_remote
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p the preflight, over ssh to tester@qgpu3.example.org port 2224 (-p 2224 qgpu3), read-only"* ]]
+  [[ "$output" == *"$p the preflight, over ssh to tester@gpuhost.example.org port 2224 (-p 2224 gpuhost), read-only"* ]]
   [ "$(grep -A1 -x -- -p "$H/ssh.argv" | paste -sd' ' -)" = "-p 2224" ]
   [ "$(grep -A1 -x -- -p "$H/copy.argv" | paste -sd' ' -)" = "-p 2224" ]
-  [[ "$output" == *"$p   ssh -t -p 2224 qgpu3 sudo bash asb-admin-r1.sh"$'\n'* ]]
-  grep -qxF '#   ssh -t -p 2224 qgpu3 sudo bash asb-admin-r1.sh' "$ADMIN"
+  [[ "$output" == *"$p   ssh -t -p 2224 gpuhost sudo bash asb-admin-r1.sh"$'\n'* ]]
+  grep -qxF '#   ssh -t -p 2224 gpuhost sudo bash asb-admin-r1.sh' "$ADMIN"
   remote_host
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p the account's part, over ssh as tob to qgpu3 (ssh -p 2224 -l tob qgpu3; BatchMode; never sudo)"* ]]
-  [[ "$output" == *"$p check: ssh r1 logs in as tob, inside the sandbox (AGENT_SANDBOX=1): ok"* ]]
-  grep -qx '  ProxyJump qgpu3:2224' "$H/home/.ssh/config"
+  [[ "$output" == *"$p the account's part, over ssh as acct to gpuhost (ssh -p 2224 -l acct gpuhost; BatchMode; never sudo)"* ]]
+  [[ "$output" == *"$p check: ssh r1 logs in as acct, inside the sandbox (AGENT_SANDBOX=1): ok"* ]]
+  grep -qx '  ProxyJump gpuhost:2224' "$H/home/.ssh/config"
   grep -qx '  Port 2222' "$H/home/.ssh/config"
   # every session as the account carried the port
   [ "$(grep -c . "$H/acct.argvs")" -ge 3 ]
@@ -1054,44 +1054,44 @@ apply_remote() {
 @test "--setup-remote: gpu = none is no GPU: said at the review, [gpu] mode = off in the policy, no GPU check (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  PORT=2222 section 'account = tob' 'gpu = none'
+  PORT=2222 section 'account = acct' 'gpu = none'
   [[ "$output" == *".agent-sandbox: [remote:r1] gpu = none: no GPU device node of that host is passed into the login's sandbox"* ]]
   [[ "$output" != *"unusable"* ]]
   setup_remote
   [ "$status" -eq 0 ]
-  grep -qx 'mode = off' "$R/home/tob/r1/.agent-sandbox"
-  [ "$(grep -A1 -x '\[gpu\]' "$R/home/tob/r1/.agent-sandbox" | paste -sd' ' -)" = "[gpu] mode = off" ]
+  grep -qx 'mode = off' "$R/home/acct/r1/.agent-sandbox"
+  [ "$(grep -A1 -x '\[gpu\]' "$R/home/acct/r1/.agent-sandbox" | paste -sd' ' -)" = "[gpu] mode = off" ]
   [[ "$output" != *"nvidia-smi inside"* ]]
 }
 
 @test "--setup-remote DEST --port: the section appended exactly, approved through the review, then set up as [remote:ACCOUNT-HOST]: the ssh port, the login's port, the scratch (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  SR_ANSWER='y\n' setup_remote ALIAS_NAME=tob-qgpu3 tob@qgpu3:2223 --port 2224
+  SR_ANSWER='y\n' setup_remote ALIAS_NAME=acct-gpuhost acct@gpuhost:2223 --port 2224
   [ "$status" -eq 0 ]
-  local q='agent-sandbox: remote tob-qgpu3:'
-  [ "$(cat "$PROJ/.agent-sandbox")" = $'[remote:tob-qgpu3]\nhost = qgpu3:2223\naccount = tob\nport = 2224\nscratch = ~/tob-qgpu3' ]
-  [[ "$output" == *"$q appending [remote:tob-qgpu3] to $PROJ/.agent-sandbox, for your review"* ]]
-  [[ "$output" == *".agent-sandbox: [remote:tob-qgpu3] host = qgpu3:2223: the host the login runs on, reached over ssh as you reach it from here, its sshd at port 2223"* ]]
+  local q='agent-sandbox: remote acct-gpuhost:'
+  [ "$(cat "$PROJ/.agent-sandbox")" = $'[remote:acct-gpuhost]\nhost = gpuhost:2223\naccount = acct\nport = 2224\nscratch = ~/acct-gpuhost' ]
+  [[ "$output" == *"$q appending [remote:acct-gpuhost] to $PROJ/.agent-sandbox, for your review"* ]]
+  [[ "$output" == *".agent-sandbox: [remote:acct-gpuhost] host = gpuhost:2223: the host the login runs on, reached over ssh as you reach it from here, its sshd at port 2223"* ]]
   [[ "$output" == *"approved."* ]]
   [[ "$output" != *"then: agent-sandbox --setup-remote"* ]]
-  [[ "$output" == *"$q the preflight, over ssh to tester@qgpu3.example.org port 2223 (-p 2223 qgpu3), read-only"* ]]
-  [[ "$output" == *"$q the policy $R/home/tob/tob-qgpu3/.agent-sandbox: new, from the section"* ]]
-  grep -qx 'agent-port = 2224' "$R/home/tob/tob-qgpu3/.agent-sandbox"
-  grep -qx 'home = project' "$R/home/tob/tob-qgpu3/.agent-sandbox"
-  grep -qx '  ProxyJump qgpu3:2223' "$H/home/.ssh/config"
+  [[ "$output" == *"$q the preflight, over ssh to tester@gpuhost.example.org port 2223 (-p 2223 gpuhost), read-only"* ]]
+  [[ "$output" == *"$q the policy $R/home/acct/acct-gpuhost/.agent-sandbox: new, from the section"* ]]
+  grep -qx 'agent-port = 2224' "$R/home/acct/acct-gpuhost/.agent-sandbox"
+  grep -qx 'home = project' "$R/home/acct/acct-gpuhost/.agent-sandbox"
+  grep -qx '  ProxyJump gpuhost:2223' "$H/home/.ssh/config"
   grep -qx '  Port 2224' "$H/home/.ssh/config"
-  [[ "$output" == *"$q set up: ssh tob-qgpu3"* ]]
+  [[ "$output" == *"$q set up: ssh acct-gpuhost"* ]]
   # run again: the section is there now, and used
-  SR_ANSWER='' setup_remote ALIAS_NAME=tob-qgpu3 tob@qgpu3:2223 --port 2224
+  SR_ANSWER='' setup_remote ALIAS_NAME=acct-gpuhost acct@gpuhost:2223 --port 2224
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$q [remote:tob-qgpu3] of .agent-sandbox is used"* ]]
+  [[ "$output" == *"$q [remote:acct-gpuhost] of .agent-sandbox is used"* ]]
   [[ "$output" == *"$q up to date: the login is running"* ]]
 }
 
 @test "--setup-remote DEST goes on where the file is approved, its copy kept or not; a file it does not write to is refused, 2, and left (T104)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
-  remote_host accounts=acct
+  remote_host
   local rec
   rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
   mkdir -p "$rec.approved/in-the-way" # the copy for the next review cannot be put there: approved, and 1
@@ -1113,60 +1113,60 @@ apply_remote() {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
   printf '[allow]\r\npypi.org\n' >"$PROJ/.agent-sandbox" # mixed, as an editor may leave it
-  SR_ANSWER='y\n' setup_remote ALIAS_NAME=tob-qgpu3 tob@qgpu3:2223 --port 2224
+  SR_ANSWER='y\n' setup_remote ALIAS_NAME=acct-gpuhost acct@gpuhost:2223 --port 2224
   [ "$status" -eq 0 ]
-  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\r\npypi.org\r\n\r\n[remote:tob-qgpu3]\r\nhost = qgpu3:2223\r\naccount = tob\r\nport = 2224\r\nscratch = ~/tob-qgpu3\r\n' | od -An -c)" ]
-  [[ "$output" == *"approved."* && "$output" == *"set up: ssh tob-qgpu3"* ]]
-  run ! grep -q $'\r' "$R/home/tob/tob-qgpu3/.agent-sandbox"
+  [ "$(od -An -c "$PROJ/.agent-sandbox")" = "$(printf '[allow]\r\npypi.org\r\n\r\n[remote:acct-gpuhost]\r\nhost = gpuhost:2223\r\naccount = acct\r\nport = 2224\r\nscratch = ~/acct-gpuhost\r\n' | od -An -c)" ]
+  [[ "$output" == *"approved."* && "$output" == *"set up: ssh acct-gpuhost"* ]]
+  run ! grep -q $'\r' "$R/home/acct/acct-gpuhost/.agent-sandbox"
 }
 
 @test "--setup-remote DEST: a section of that name that says otherwise is refused, each difference said; --port against an ALIAS's port too; a word that is neither is refused (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  printf '[remote:tob-qgpu3]\nhost = qgpu3\naccount = tob\nport = 2222\n' >"$PROJ/.agent-sandbox"
+  printf '[remote:acct-gpuhost]\nhost = gpuhost\naccount = acct\nport = 2222\n' >"$PROJ/.agent-sandbox"
   engine_cmd
   run bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ \
     "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  local q='agent-sandbox: remote tob-qgpu3:'
-  setup_remote tob@qgpu3:2223 --port 2224
+  local q='agent-sandbox: remote acct-gpuhost:'
+  setup_remote acct@gpuhost:2223 --port 2224
   [ "$status" -eq 2 ]
-  [[ "$output" == *"$q [remote:tob-qgpu3] has host = qgpu3, where tob@qgpu3:2223 says qgpu3:2223"* ]]
-  [[ "$output" == *"$q [remote:tob-qgpu3] has port = 2222, where --port says 2224"* ]]
-  [[ "$output" == *"--setup-remote: [remote:tob-qgpu3] of .agent-sandbox says otherwise than the command line (above); refusing rather than choosing. Change the section, or run --setup-remote tob-qgpu3 for it as written"* ]]
+  [[ "$output" == *"$q [remote:acct-gpuhost] has host = gpuhost, where acct@gpuhost:2223 says gpuhost:2223"* ]]
+  [[ "$output" == *"$q [remote:acct-gpuhost] has port = 2222, where --port says 2224"* ]]
+  [[ "$output" == *"--setup-remote: [remote:acct-gpuhost] of .agent-sandbox says otherwise than the command line (above); refusing rather than choosing. Change the section, or run --setup-remote acct-gpuhost for it as written"* ]]
   [[ "$output" != *"has account"* ]]
   [ ! -e "$H/ssh.argv" ]
-  printf '[remote:tob-qgpu3]\nhost = qgpu3\nport = 2222\n' >"$PROJ/.agent-sandbox"
-  setup_remote SSH_G_MORE=1 tob@qgpu3
+  printf '[remote:acct-gpuhost]\nhost = gpuhost\nport = 2222\n' >"$PROJ/.agent-sandbox"
+  setup_remote SSH_G_MORE=1 acct@gpuhost
   [ "$status" -eq 2 ]
-  [[ "$output" == *"$q [remote:tob-qgpu3] has account = tester, where tob@qgpu3 says tob"* ]]
+  [[ "$output" == *"$q [remote:acct-gpuhost] has account = tester, where acct@gpuhost says acct"* ]]
   # no account in the destination either: both from ssh -G, read to its end (SSH_G_MORE)
-  printf '[remote:tester-qgpu3]\nhost = qgpu3\nport = 2222\n' >"$PROJ/.agent-sandbox"
-  setup_remote SSH_G_MORE=1 qgpu3 --port 2224
+  printf '[remote:tester-gpuhost]\nhost = gpuhost\nport = 2222\n' >"$PROJ/.agent-sandbox"
+  setup_remote SSH_G_MORE=1 gpuhost --port 2224
   [ "$status" -eq 2 ]
-  [[ "$output" == *"agent-sandbox: remote tester-qgpu3: [remote:tester-qgpu3] has port = 2222, where --port says 2224"* ]]
+  [[ "$output" == *"agent-sandbox: remote tester-gpuhost: [remote:tester-gpuhost] has port = 2222, where --port says 2224"* ]]
   [[ "$output" != *"has account"* ]]
   # a failing ssh -G is said, with its error, for the destination's account and the section's
-  setup_remote SSH_G_FAIL=1 qgpu3
+  setup_remote SSH_G_FAIL=1 gpuhost
   [ "$status" -eq 1 ]
-  [[ "$output" == *"agent-sandbox: --setup-remote: cannot resolve 'qgpu3' (ssh -G failed, exit 255): $H/home/.ssh/config line 3: Bad configuration option: bogus"* ]]
-  printf '[remote:tob-qgpu3]\nhost = qgpu3\nport = 2222\n' >"$PROJ/.agent-sandbox"
-  setup_remote SSH_G_FAIL=1 tob@qgpu3
+  [[ "$output" == *"agent-sandbox: --setup-remote: cannot resolve 'gpuhost' (ssh -G failed, exit 255): $H/home/.ssh/config line 3: Bad configuration option: bogus"* ]]
+  printf '[remote:acct-gpuhost]\nhost = gpuhost\nport = 2222\n' >"$PROJ/.agent-sandbox"
+  setup_remote SSH_G_FAIL=1 acct@gpuhost
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$q cannot resolve 'qgpu3' (ssh -G failed, exit 255): $H/home/.ssh/config line 3: Bad configuration option: bogus"* ]]
+  [[ "$output" == *"$q cannot resolve 'gpuhost' (ssh -G failed, exit 255): $H/home/.ssh/config line 3: Bad configuration option: bogus"* ]]
   [[ "$output" != *"says otherwise"* ]]
-  printf '[remote:tob-qgpu3]\nhost = qgpu3\naccount = tob\nport = 2222\n' >"$PROJ/.agent-sandbox"
-  setup_remote tob-qgpu3 --port 2224
+  printf '[remote:acct-gpuhost]\nhost = gpuhost\naccount = acct\nport = 2222\n' >"$PROJ/.agent-sandbox"
+  setup_remote acct-gpuhost --port 2224
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--setup-remote: [remote:tob-qgpu3] has port = 2222, where --port says 2224; refusing rather than choosing. Change the section, or leave --port out"* ]]
+  [[ "$output" == *"--setup-remote: [remote:acct-gpuhost] has port = 2222, where --port says 2224; refusing rather than choosing. Change the section, or leave --port out"* ]]
   local w
-  for w in a@b@c qgpu3:70000 'Tob@qgpu3'; do
+  for w in a@b@c gpuhost:70000 'Acct@gpuhost'; do
     setup_remote "$w"
     [ "$status" -eq 2 ]
   done
   setup_remote a@b@c
-  [[ "$output" == *"--setup-remote: 'a@b@c' is neither a [remote:ALIAS] section of .agent-sandbox (it has: tob-qgpu3) nor a destination [ACCOUNT@]HOST[:SSHPORT]"* ]]
-  setup_remote Tob@qgpu3
-  [[ "$output" == *"--setup-remote: the account 'Tob' is not an account name adduser takes"* ]]
+  [[ "$output" == *"--setup-remote: 'a@b@c' is neither a [remote:ALIAS] section of .agent-sandbox (it has: acct-gpuhost) nor a destination [ACCOUNT@]HOST[:SSHPORT]"* ]]
+  setup_remote Acct@gpuhost
+  [[ "$output" == *"--setup-remote: the account 'Acct' is not an account name adduser takes"* ]]
   setup_remote r1 --port
   [ "$status" -eq 2 ]
   [[ "$output" == *"--setup-remote takes a [remote:ALIAS] section of this project's .agent-sandbox, or a destination, and nothing after it but --port"* ]]
@@ -1188,15 +1188,15 @@ this_machine() {
   [ -s /etc/machine-id ]
   remote_host
   this_machine
-  PORT=2222 section 'account = tob'
+  PORT=2222 section 'account = acct'
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p qgpu3 is this machine (its machine-id and boot id are this one's): the alias goes to the login over 127.0.0.1"* ]]
+  [[ "$output" == *"$p gpuhost is this machine (its machine-id and boot id are this one's): the alias goes to the login over 127.0.0.1"* ]]
   grep -qx '  HostName 127.0.0.1' "$H/home/.ssh/config"
   grep -qx '  Port 2222' "$H/home/.ssh/config"
   run ! grep -q ProxyJump "$H/home/.ssh/config"
   [[ "$(cat "$H/home/.ssh/known_hosts")" == "[127.0.0.1]:2222 ssh-ed25519 "*" agent-sandbox remote r1 (#344)" ]]
-  PORT=0.0.0.0:2222 section 'account = tob'
+  PORT=0.0.0.0:2222 section 'account = acct'
   setup_remote
   [ "$status" -eq 0 ]
   grep -qx '  HostName 127.0.0.1' "$H/home/.ssh/config"
@@ -1208,8 +1208,8 @@ this_machine() {
   setup_remote
   [ "$status" -eq 0 ]
   [[ "$output" != *"is this machine"* ]]
-  grep -qx '  HostName qgpu3.example.org' "$H/home/.ssh/config"
-  [[ "$(cat "$H/home/.ssh/known_hosts")" == "[qgpu3.example.org]:2222 ssh-ed25519 "* ]]
+  grep -qx '  HostName gpuhost.example.org' "$H/home/.ssh/config"
+  [[ "$(cat "$H/home/.ssh/known_hosts")" == "[gpuhost.example.org]:2222 ssh-ed25519 "* ]]
 }
 
 @test "--setup-remote: on this machine the end names the roles' [net:ROLE] host-port line, for the roles [ssh] names it with, unless a host-port line gives the port; a login at one other address is said unreached (#344)" {
@@ -1218,12 +1218,12 @@ this_machine() {
   remote_host
   this_machine
   local q="$p and as it is on this machine, a strict role reaches it only at 127.0.0.1: agent-sandbox --apply"
-  local last="$p after a reboot of qgpu3: agent-sandbox --setup-remote r1"
-  PORT=2222 section 'account = tob'
+  local last="$p after a reboot of gpuhost: agent-sandbox --setup-remote r1"
+  PORT=2222 section 'account = acct'
   setup_remote
   [ "$status" -eq 0 ]
   [[ "$output" == *"$p set up: ssh r1"$'\n'"$p for a role to reach it: agent-sandbox --apply '[ssh:ROLE]' r1"$'\n'"$q '[net:ROLE]' 'host-port = 2222'"$'\n'"$last" ]]
-  PORT=2222 section 'account = tob' '[ssh:impl-1]' 'r1'
+  PORT=2222 section 'account = acct' '[ssh:impl-1]' 'r1'
   setup_remote
   [ "$status" -eq 0 ]
   [[ "$output" == *"$p set up: ssh r1"$'\n'"$q '[net:impl-1]' 'host-port = 2222'"$'\n'"$last" ]]
@@ -1233,13 +1233,13 @@ this_machine() {
   setup_remote
   [ "$status" -eq 0 ]
   [[ "$output" == *"$p set up: ssh r1"$'\n'"$last" ]]
-  PORT=2222 section 'account = tob' '[ssh:impl-1]' 'r1' '[net:impl-*]' 'host-port = 2222'
+  PORT=2222 section 'account = acct' '[ssh:impl-1]' 'r1' '[net:impl-*]' 'host-port = 2222'
   setup_remote
   [[ "$output" == *"$p set up: ssh r1"$'\n'"$last" ]]
-  PORT=2222 section 'account = tob' '[ssh]' 'r1' '[net]' 'host-port = 8080'
+  PORT=2222 section 'account = acct' '[ssh]' 'r1' '[net]' 'host-port = 8080'
   setup_remote
   [[ "$output" == *"$p set up: ssh r1"$'\n'"$q '[net]' 'host-port = 2222'"$'\n'"$last" ]]
-  PORT=192.0.2.7:2222 section 'account = tob'
+  PORT=192.0.2.7:2222 section 'account = acct'
   setup_remote
   [ "$status" -eq 0 ]
   grep -qx '  HostName 192.0.2.7' "$H/home/.ssh/config"
@@ -1269,18 +1269,18 @@ this_machine() {
 @test "--setup-remote: with no allow line the egress check takes the first host of the account's allowlist.txt; with none there, it says why it is not measured (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  PORT=2222 section 'account = tob'
-  mkdir -p "$R/home/tob/.config/agent-sandbox"
-  printf '# the starter\n\n.githubusercontent.com\n  github.com  # code\npypi.org\n' >"$R/home/tob/.config/agent-sandbox/allowlist.txt"
+  PORT=2222 section 'account = acct'
+  mkdir -p "$R/home/acct/.config/agent-sandbox"
+  printf '# the starter\n\n.githubusercontent.com\n  github.com  # code\npypi.org\n' >"$R/home/acct/.config/agent-sandbox/allowlist.txt"
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p check: https://github.com/ (the first host of tob's allowlist.txt there) through the proxy: the proxy opened the tunnel and the host answered HTTP 200: ok"* ]]
+  [[ "$output" == *"$p check: https://github.com/ (the first host of acct's allowlist.txt there) through the proxy: the proxy opened the tunnel and the host answered HTTP 200: ok"* ]]
   [[ "$output" == *"$p check: a direct connection to https://github.com/, around the proxy, fails: ok"* ]]
   grep -qx 'try=github.com ex=1' "$H/check.sh"
-  rm "$R/home/tob/.config/agent-sandbox/allowlist.txt"
+  rm "$R/home/acct/.config/agent-sandbox/allowlist.txt"
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p check: the egress to an allowed host, not measured: neither the section nor tob's allowlist.txt there names a host"* ]]
+  [[ "$output" == *"$p check: the egress to an allowed host, not measured: neither the section nor acct's allowlist.txt there names a host"* ]]
 }
 
 @test "--setup-remote: a new block in a ~/.ssh/config that has another remote's block is said appended, the rest byte for byte, no backup (#344)" {
@@ -1301,11 +1301,11 @@ this_machine() {
 @test "--setup-remote ALIAS --status: over ssh as the account, its own asb --status in the scratch, its answer said and its exit status followed; no preflight, nothing written there or here (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  HOST=qgpu3:2224 full_section
+  HOST=gpuhost:2224 full_section
   user_ssh_config
   setup_remote
   [ "$status" -eq 0 ]
-  local T="$R/home/tob" f
+  local T="$R/home/acct" f
   rm -f "$H/ssh.argv" "$H/acct.argvs" "$H/login.argv"
   : >"$H/asb.calls"
   mkdir "$BATS_TEST_TMPDIR/before"
@@ -1314,7 +1314,7 @@ this_machine() {
   cp "$T/bench/.agent-sandbox" "$BATS_TEST_TMPDIR/before/policy"
   setup_remote r1 --status
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p --status, over ssh as tob to qgpu3 (ssh -p 2224 -l tob qgpu3; BatchMode; never sudo): asb --profile sshd --role r1 --status in ~/bench there"* ]]
+  [[ "$output" == *"$p --status, over ssh as acct to gpuhost (ssh -p 2224 -l acct gpuhost; BatchMode; never sudo): asb --profile sshd --role r1 --status in ~/bench there"* ]]
   [[ "$output" == *"$p   role 'r1' of $T/bench: running since now (supervisor pid 1)"$'\n'"$p     processes:"* ]]
   [ "$(cat "$H/asb.calls")" = "$T/bench: asb --profile sshd --role r1 --status" ]
   # one session, as the account, batch mode, the host's ssh port; no preflight, no login
@@ -1335,7 +1335,7 @@ this_machine() {
   rm "$T/.local/bin/asb"
   setup_remote r1 --status
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p tob has no ~/.local/bin/asb there: not set up (agent-sandbox --setup-remote r1 sets it up)"* ]]
+  [[ "$output" == *"$p acct has no ~/.local/bin/asb there: not set up (agent-sandbox --setup-remote r1 sets it up)"* ]]
 }
 
 @test "--setup-remote ALIAS --shutdown: the account's own asb --shutdown in the scratch; nothing removed there or here; how to start it again; --status then says not running (#344)" {
@@ -1345,7 +1345,7 @@ this_machine() {
   user_ssh_config
   setup_remote
   [ "$status" -eq 0 ]
-  local T="$R/home/tob" f
+  local T="$R/home/acct" f
   mkdir "$BATS_TEST_TMPDIR/before"
   for f in config known_hosts asb-r1 asb-r1.pub; do cp "$H/home/.ssh/$f" "$BATS_TEST_TMPDIR/before/"; done
   cp "$PROJ/.agent-sandbox" "$BATS_TEST_TMPDIR/before/proj.dot"
@@ -1372,33 +1372,33 @@ this_machine() {
   # and --setup-remote r1 starts it again
   setup_remote
   [ "$status" -eq 0 ]
-  [[ "$output" == *"$p the login is not running (a reboot of qgpu3?): launching it"* ]]
+  [[ "$output" == *"$p the login is not running (a reboot of gpuhost?): launching it"* ]]
 }
 
 @test "--setup-remote --status/--shutdown: refused for a destination, with --port, in a sandbox, and while the file is not approved, before any ssh; an unreachable account is said (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  section 'account = tob'
-  setup_remote tob@qgpu3 --status
+  section 'account = acct'
+  setup_remote acct@gpuhost --status
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--setup-remote tob@qgpu3 --status: --status acts on a [remote:ALIAS] section of .agent-sandbox (it has: r1), and 'tob@qgpu3' is not one: --setup-remote ALIAS --status"* ]]
+  [[ "$output" == *"--setup-remote acct@gpuhost --status: --status acts on a [remote:ALIAS] section of .agent-sandbox (it has: r1), and 'acct@gpuhost' is not one: --setup-remote ALIAS --status"* ]]
   setup_remote r1 --shutdown --port 2222
   [ "$status" -eq 2 ]
   [[ "$output" == *"--setup-remote ALIAS [--status | --shutdown]"* ]]
   setup_remote AGENT_SANDBOX=1 r1 --shutdown
   [ "$status" -eq 2 ]
   [[ "$output" == *"--setup-remote runs on the host"* ]]
-  NOAPPROVE=1 section 'account = tob' 'allow = pypi.org'
+  NOAPPROVE=1 section 'account = acct' 'allow = pypi.org'
   setup_remote r1 --status
   [ "$status" -eq 2 ]
   [[ "$output" == *"review it first (agent-sandbox --trust)"* ]]
   [ ! -e "$H/ssh.argv" ]
   [ ! -e "$H/acct.argv" ]
-  section 'account = tob'
+  section 'account = acct'
   setup_remote ACCT_FAIL=1 r1 --status
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p cannot ask as tob (ssh exit 255): tob@qgpu3: Permission denied (publickey)."* ]]
-  [[ "$output" == *"$p it needs ssh -l tob qgpu3 to work without a question: your public key in tob's ~/.ssh/authorized_keys"* ]]
+  [[ "$output" == *"$p cannot ask as acct (ssh exit 255): acct@gpuhost: Permission denied (publickey)."* ]]
+  [[ "$output" == *"$p it needs ssh -l acct gpuhost to work without a question: your public key in acct's ~/.ssh/authorized_keys"* ]]
   [ ! -e "$H/ssh.argv" ]
   # no account line: your ssh login name for the host, ssh -G read to its end (SSH_G_MORE)
   section
@@ -1407,15 +1407,15 @@ this_machine() {
   [[ "$output" == *"$p cannot ask as tester (ssh exit 255)"* ]]
   setup_remote SSH_G_FAIL=1 r1 --status
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$p cannot resolve 'qgpu3' (ssh -G failed, exit 255): $H/home/.ssh/config line 3: Bad configuration option: bogus"* ]]
+  [[ "$output" == *"$p cannot resolve 'gpuhost' (ssh -G failed, exit 255): $H/home/.ssh/config line 3: Bad configuration option: bogus"* ]]
   [[ "$output" != *"over ssh as"* ]]
 }
 
 @test "--setup-remote: env TMPDIR under the scratch ('~' the account's home, or absolute) is made there, said once, before the login's line; the last TMPDIR line is the one; outside the scratch, through '..', or another variable: not made, nothing said (#344)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host
-  local T="$R/home/tob"
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' 'env = TMPDIR=~/bench/tmp/x/'
+  local T="$R/home/acct"
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' 'env = TMPDIR=~/bench/tmp/x/'
   setup_remote
   [ "$status" -eq 0 ]
   [ -d "$T/bench/tmp/x" ]
@@ -1425,29 +1425,29 @@ this_machine() {
   setup_remote
   [ "$status" -eq 0 ]
   [[ "$output" != *"made TMPDIR"* ]]
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' "env = TMPDIR=$T/bench/t2"
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' "env = TMPDIR=$T/bench/t2"
   setup_remote
   [ "$status" -eq 0 ]
   [ -d "$T/bench/t2" ]
   # the last TMPDIR line is the one
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' 'env = TMPDIR=~/bench/t3' 'env = TMPDIR=~/out'
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' 'env = TMPDIR=~/bench/t3' 'env = TMPDIR=~/out'
   setup_remote
   [ "$status" -eq 0 ]
   [ ! -e "$T/bench/t3" ]
   [ ! -e "$T/out" ]
   # outside the scratch, through '..', a sibling, or another variable: not made, nothing said
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' 'env = TMPDIR=~/other/tmp' 'env = XDG_CACHE_HOME=~/bench/cache'
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' 'env = TMPDIR=~/other/tmp' 'env = XDG_CACHE_HOME=~/bench/cache'
   setup_remote
   [ "$status" -eq 0 ]
   [ ! -e "$T/other" ]
   [ ! -e "$T/bench/cache" ]
   [[ "$output" != *"made TMPDIR"* ]]
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' 'env = TMPDIR=~/bench/../escape'
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' 'env = TMPDIR=~/bench/../escape'
   setup_remote
   [ "$status" -eq 0 ]
   [ ! -e "$T/escape" ]
   [[ "$output" != *"made TMPDIR"* ]]
-  PORT=2222 section 'account = tob' 'scratch = ~/bench' 'env = TMPDIR=~/bench2/tmp'
+  PORT=2222 section 'account = acct' 'scratch = ~/bench' 'env = TMPDIR=~/bench2/tmp'
   setup_remote
   [ "$status" -eq 0 ]
   [ ! -e "$T/bench2" ]
@@ -1458,7 +1458,7 @@ this_machine() {
   [ "$(id -u)" -ne 0 ] || skip "root writes a file of mode 440"
   remote_host
   full_section
-  local T="$R/home/tob"
+  local T="$R/home/acct"
   mkdir -p "$T/bench"
   printf '# an older policy\n' >"$T/bench/.agent-sandbox"
   chmod 440 "$T/bench/.agent-sandbox"

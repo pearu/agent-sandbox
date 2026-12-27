@@ -377,9 +377,9 @@ drive() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$BATS_TEST_DIRNAME/../helpers/a
   [[ "$output" == *"93.184.216.34=True"* ]]
   [[ "$output" == *"8.8.8.8=True"* ]]
   [[ "$output" == *"2606:4700:4700::1111=True"* ]]
-  run drive public 127.0.0.1 10.0.0.1 192.168.1.1 169.254.169.254 ::1 fd00::1 0.0.0.0
+  run drive public 127.0.0.1 10.0.0.1 192.168.0.10 169.254.169.254 ::1 fd00::1 0.0.0.0
   local ip
-  for ip in 127.0.0.1 10.0.0.1 192.168.1.1 169.254.169.254 ::1 fd00::1 0.0.0.0; do
+  for ip in 127.0.0.1 10.0.0.1 192.168.0.10 169.254.169.254 ::1 fd00::1 0.0.0.0; do
     [[ "$output" == *"$ip=False"* ]]
   done
 }

@@ -42,11 +42,11 @@ download.pytorch.org
 devices = /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools /dev/nvidia1
 
 [env]
-TMPDIR = /home/tob/bench/tmp
+TMPDIR = /home/acct/bench/tmp
 CUDA_VISIBLE_DEVICES = 0
 
 [sshd]
-authorized-keys = /home/tob/.config/agent-sandbox/bench-keys
+authorized-keys = /home/acct/.config/agent-sandbox/bench-keys
 home = project
 ```
 
@@ -87,7 +87,7 @@ home = project
   the line HOME is as below, an empty read-only directory. Any other value refuses the
   launch. `asb --setup-remote` writes the line into the policies it generates.
 
-`tob`, `/home/tob/bench` and `2222` are examples: nothing in the feature names an
+`acct`, `/home/acct/bench` and `2222` are examples: nothing in the feature names an
 account, a path or a port. The account is whoever launches, the role is `--role`, every
 path and the port come from the policy. Sections take a role suffix as everywhere
 ([config.md](config.md#roles)), so two roles in one project can each have a port and a
@@ -103,10 +103,10 @@ account, so whatever escapes the sandbox lands there and not in the owner's.
    NVIDIA's are world-accessible, mode 0666, on the Ubuntu 24.04 host measured):
 
    ```sh
-   sudo adduser --disabled-password --gecos '' tob
+   sudo adduser --disabled-password --gecos '' acct
    ```
 
-2. Log in as it: `sudo -u tob -i`, or `ssh tob@HOST` with a key of your own in its
+2. Log in as it: `sudo -u acct -i`, or `ssh acct@HOST` with a key of your own in its
    `~/.ssh/authorized_keys` (that key is for you, and that login, through the system
    sshd, is not sandboxed; the roles' key goes only in the policy's keys file).
 
@@ -154,14 +154,14 @@ account, so whatever escapes the sandbox lands there and not in the owner's.
    default (`KillUserProcesses=no`); a launch outliving a real logout is not yet
    exercised.
 
-This recipe has run as a dedicated account, `tob`, on two hosts, Ubuntu 24.04 and
+This recipe has run as a dedicated account, `acct`, on two hosts, Ubuntu 24.04 and
 26.04 (#335), and `asb --setup-remote` runs it from a `[remote:ALIAS]` section of the
 roles' project ([remote.md](remote.md)), measured against Ubuntu 24.04 and 26.04 hosts
 (#344).
 
 The host key is made at the first launch and kept:
 `~/.local/state/agent-sandbox/sshd/<slug>/<role>/sshd/ssh_host_ed25519_key.pub`, where
-`<slug>` is the project's path as `-home-tob-bench`. Give the clients its line as
+`<slug>` is the project's path as `-home-acct-bench`. Give the clients its line as
 `[HOST]:PORT ssh-ed25519 AAAA...` in their `known_hosts`, or compare the fingerprint
 (`ssh-keygen -lf` that file) on their first connection.
 
@@ -198,21 +198,21 @@ gives the alias its address, port, user and key ([ssh.md](ssh.md)):
 
 ```ini
 [ssh]
-tob-ex
+acct-hosta
 ```
 
 ```
-Host tob-ex
-  HostName ex.example.org
+Host acct-hosta
+  HostName hosta.example.org
   Port 2222
-  User tob
-  IdentityFile ~/.ssh/tob_bench
+  User acct
+  IdentityFile ~/.ssh/acct_bench
 ```
 
 `User` is the account that runs the sandbox: an sshd running as an account serves only
 that account. The engine loads the key into the session's broker agent constrained to
 that host and port, and refuses to start until the host key is in the roles'
-`~/.ssh/known_hosts` under `[ex.example.org]:2222` (above). The roles' own allowlist
+`~/.ssh/known_hosts` under `[hosta.example.org]:2222` (above). The roles' own allowlist
 does not apply: SSH to a listed host is a direct connection, outside the proxy.
 
 When the roles run on the same host as the sshd sandbox, its port is published at the
@@ -225,19 +225,19 @@ mode = strict
 host-port = 2222
 
 [ssh]
-tob-local
+acct-local
 ```
 
 Measured on an Ubuntu 24.04 host (2026-11-01): with `host-port` the role's `ssh
-tob-local` reached the sshd sandbox; without it, `Connection refused` (the engine's
+acct-local` reached the sshd sandbox; without it, `Connection refused` (the engine's
 pinhole for `127.0.0.1` opens the namespace's own loopback, where nothing listens).
 
 The remote side of a script: sessions start in the account's HOME inside the sandbox,
 which is an empty read-only directory. Use absolute paths into the project directory
-(`ssh tob-ex 'cd /home/tob/bench && ./run.sh'`, `rsync ... tob-ex:/home/tob/bench/`),
+(`ssh acct-hosta 'cd /home/acct/bench && ./run.sh'`, `rsync ... acct-hosta:/home/acct/bench/`),
 and let `TMPDIR` from `[env]` take temporary files. With `[sshd] home = project`
 sessions start in the project instead, and relative paths are the project's
-(`ssh tob-ex ./run.sh`, `rsync ... tob-ex:sub/`).
+(`ssh acct-hosta ./run.sh`, `rsync ... acct-hosta:sub/`).
 
 ## What a session sees, and never sees
 

@@ -158,13 +158,13 @@ the install goes on" ]
 @test "proxy_no_answer takes the host: it is the one said, and the one looked up in both logs" {
   mkdir "$T/s"
   printf '%b' "$(R h.example DEST non-public)$(R other.example CONNECT allowlist)" >"$T/s/refused.log"
-  blocked h.example DEST '192.168.1.1 (from h.example)'
+  blocked h.example DEST '192.168.0.10 (from h.example)'
   blocked other.example DEST '10.0.0.1 (from other.example)'
   # shellcheck disable=SC2016 # expanded by the inner bash
   run bash -euo pipefail -c 'warn() { echo "$*"; }; CONFIG_DIR="$1"; source <(sed -n "/^proxy_no_answer() {/,/^}/p" "$2"); proxy_no_answer h.example 000 502 "$3"' \
     _ "$T/cfg" "$INSTALL" "$T/s"
   [ "$status" -eq 0 ]
-  [ "$output" = "the proxy refused h.example: on this machine the name resolves to 192.168.1.1, not a public address, and the proxy connects no sandbox to one (docs/network.md). $DNS" ]
+  [ "$output" = "the proxy refused h.example: on this machine the name resolves to 192.168.0.10, not a public address, and the proxy connects no sandbox to one (docs/network.md). $DNS" ]
 }
 
 @test "the request for api.github.com is the one it was, but for what curl writes" {

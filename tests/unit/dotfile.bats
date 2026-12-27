@@ -289,7 +289,7 @@ trust() {
 }
 
 @test "[conda] prefix not built yet, no env active: the conda base is bound read-only, so it can be created there" {
-  # The ey case: a shell with MAMBA_ROOT_PREFIX and no active env (CONDA_PREFIX
+  # The hostb case: a shell with MAMBA_ROOT_PREFIX and no active env (CONDA_PREFIX
   # empty) launched a role whose prefix was an empty directory -- and found no conda.
   local base="$H/conda" pre="$PROJ/envs/x" pkgs="$H/home/.cache/agent-sandbox/conda-pkgs"
   mkdir -p "$base/condabin" "$base/pkgs" "$pre"
