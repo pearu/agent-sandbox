@@ -26,7 +26,7 @@ a section does not take) is its rule, not the text's, and is not read here.
 
 A DIRECTIVE, `@owner = MODEL` (T69): in a section with a name, an item whose name -- after
 the `@`, before any `=`, its blanks gone -- is `owner` is about its section, and none of
-its items: it is the section's `owner`, as bash skips it (_as_dotfile_directive_name). In
+its items: it is the section's `owner`. In
 the preamble, or under `[]` or `[ ]`, it is an item, as it is to bash. --init writes one in
 each section it adds, for the review alone; the approval removes it.
 
@@ -117,7 +117,7 @@ class Line:
     @property
     def is_owner(self) -> bool:
         """Is it an @owner line: an item `@` + a name `owner` (before any `=`, its blanks
-        gone, as _as_dotfile_directive_name reads it)? A directive in a section with a name."""
+        gone)? A directive in a section with a name."""
         return self.kind is Kind.ITEM and self.norm[:1] == "@" and squash(self.norm[1:].partition("=")[0]) == "owner"
 
     @property

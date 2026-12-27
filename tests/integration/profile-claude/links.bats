@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Symbolic links as the declarations they imply (#401), with the REAL bwrap and the claude
 # profile: a link P -> T is `P = MODE outside:T`, approved with the dot-file's review (here
-# `printf y | asb --trust`, as a launch without a terminal names it), asked again when new
+# `printf y | asb --trust`), asked again when new
 # or changed, never read through before. A stub claude runs ./probe.sh from inside.
 
 # shellcheck disable=SC2016 # the probe scripts and the inner shells expand their own
@@ -608,8 +608,8 @@ others() { (cd "$I" && find . -name other | sort); }
     printf '[allow]\nexample.org\n' >"$IHOME/dot2/as"
     ln -s "$IHOME/dot2/as" "$IWORK/.agent-sandbox"
     trust_y
-    [[ "$output" == *"/.agent-sandbox is a symbolic link, and asb approves only a regular file (a launch refuses a link); not approved."* ]]
-    # --trust approves no link (T69); an approval recorded before it did is still refused by the launch
+    [[ "$output" == *"/.agent-sandbox is a symbolic link, and asb approves only a regular file (a launch refuses a link)"*"not approved"* ]]
+    # --trust approves no link (T69), and the gate takes none, whatever is recorded of the text it leads to
     local rec
     rec="$IHOME/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$IWORK" && pwd -P)" | sha256sum | cut -d' ' -f1)"
     mkdir -p "${rec%/*}"
@@ -617,7 +617,7 @@ others() { (cd "$I" && find . -name other | sort); }
     claude_
     [ "$status" -ne 0 ]
     [ ! -e "$IWORK/report" ]
-    [[ "$output" == *"(the project's dot-file) is reached through the symbolic link"*"not supported through a symbolic link"* ]]
+    [[ "$output" == *"has changed since you approved it"*"Refusing to launch"* ]]
     rm "$IWORK/.agent-sandbox" "$rec"
   done
 }

@@ -147,7 +147,7 @@ def test_the_market_model_where_there_is_no_repository(hs):
     assert p.dot.matching(r"^%s/envs/an/ = copy-on-write( |$)" % re.escape(str(hs.h)))
     lacks(p.role("market"), "{")
     assert not p.p(".git").exists() and read_text(p.p(".asb/.gitignore")) == "*\n"
-    says(p.review, "[net] hosts = public: every public host is reachable")
+    says(p.review, "[net:market-*] hosts = public: every public host is reachable")
     says(p.check("market-laptops"), "network: every public host", "git transport: refused", "gpu: off", "briefed from: .asb/roles/market.md")
 
 

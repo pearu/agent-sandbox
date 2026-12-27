@@ -560,6 +560,9 @@ Engine flags (before CMD):
                         or not, or a command on PATH);
                         exits non-zero when a launch of any of them would
                         refuse the file (for an author, CI or a pre-commit hook)
+  --yes                 with --trust: answer yes to its question about the
+                        file, to approve it or to forget one that is gone,
+                        and to nothing else; reads no answer
   --all                 with --trust, --check or --apply (before it): the whole
                         review; without it, against an approval, the review
                         shows what is new or gone since, and counts the rest
@@ -759,27 +762,12 @@ _as_engine_help_footer() {
 # each part with its first caller, from Stage 3a; the leaves in the last stage.
 
 _as_msg() {
-  # The review keeps its notes (_as_trust_notes_kept): each one framed by NULs on stderr,
-  # with its kind, so a redirect that silences a message silences it there too.
-  if [[ -n "${_as_note_cap:-}" ]]; then
-    printf '\0%s\t%s\0' "${_as_kind:-info}" "$*" >&2
-    return 0
-  fi
   echo "agent-sandbox: $*" >&2
 }
 
-# _as_msg_warning TEXT, _as_msg_refused TEXT -- _as_msg for a note the review always
-# shows, whatever was approved: a line that does not take effect as written (a warning),
-# or one a launch or a verb refuses (a refusal). The kind is the note's, set where it is
-# made (#491); anywhere but the review, the same line as _as_msg.
-_as_msg_warning() {
-  local _as_kind=warning
-  _as_msg "$@"
-}
-_as_msg_refused() {
-  local _as_kind=refused
-  _as_msg "$@"
-}
+# _as_msg_warning TEXT -- _as_msg, of a line that a file has and that is not taken as written: the
+# tests' dumps of the bridge tell the two apart. transitional: 5a
+_as_msg_warning() { _as_msg "$@"; }
 
 # ---- asb's Python (#504): its own environment, never the host's python3 ----
 # All of the engine's Python -- join.py, connect-sync.py, the inline blocks, a profile's
@@ -808,11 +796,11 @@ _as_py_check() {
   local _as_py_cur k v ver="" mm
   _as_py_dir
   if [[ ! -e "$_as_py_cur" && ! -L "$_as_py_cur" ]]; then
-    _as_msg_refused "asb's Python environment is missing: there is nothing at $_as_py_cur. Run install.sh (from your agent-sandbox checkout; with --dev if that is how asb is installed), which builds it."
+    _as_msg "asb's Python environment is missing: there is nothing at $_as_py_cur. Run install.sh (from your agent-sandbox checkout; with --dev if that is how asb is installed), which builds it."
     return 1
   fi
   if [[ ! -d "$_as_py_cur" ]]; then
-    _as_msg_refused "asb's Python environment fails its integrity check: $_as_py_cur names $(readlink -- "$_as_py_cur"), which is not there. Run install.sh, which rebuilds it."
+    _as_msg "asb's Python environment fails its integrity check: $_as_py_cur names $(readlink -- "$_as_py_cur"), which is not there. Run install.sh, which rebuilds it."
     return 1
   fi
   if [[ -r "$_as_py_cur/record" ]]; then
@@ -821,20 +809,20 @@ _as_py_check() {
     done <"$_as_py_cur/record"
   fi
   if [[ ! "$ver" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
-    _as_msg_refused "asb's Python environment fails its integrity check: $_as_py_cur/record does not say which Python it holds (python X.Y.Z). Run install.sh, which rebuilds it."
+    _as_msg "asb's Python environment fails its integrity check: $_as_py_cur/record does not say which Python it holds (python X.Y.Z). Run install.sh, which rebuilds it."
     return 1
   fi
   mm="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
   if [[ ! -x "$_as_py_cur/env/bin/python3" ]]; then
-    _as_msg_refused "asb's Python environment fails its integrity check: there is no executable $_as_py_cur/env/bin/python3. Run install.sh, which rebuilds it."
+    _as_msg "asb's Python environment fails its integrity check: there is no executable $_as_py_cur/env/bin/python3. Run install.sh, which rebuilds it."
     return 1
   fi
   if [[ ! -f "$_as_py_cur/env/lib/python$mm/os.py" ]]; then
-    _as_msg_refused "asb's Python environment fails its integrity check: its standard library is not at $_as_py_cur/env/lib/python$mm. Run install.sh, which rebuilds it."
+    _as_msg "asb's Python environment fails its integrity check: its standard library is not at $_as_py_cur/env/lib/python$mm. Run install.sh, which rebuilds it."
     return 1
   fi
   if ((BASH_REMATCH[1] * 1000 + BASH_REMATCH[2] < ${_AS_PY_NEED%.*} * 1000 + ${_AS_PY_NEED#*.})); then
-    _as_msg_refused "asb's Python environment has Python $ver, and this engine needs $_AS_PY_NEED or newer. Run install.sh, which builds a newer one."
+    _as_msg "asb's Python environment has Python $ver, and this engine needs $_AS_PY_NEED or newer. Run install.sh, which builds a newer one."
     return 1
   fi
 }
@@ -850,7 +838,7 @@ _as_python_here() {
 
 # _as_python_not_inside -- the refusal of what needs it, inside a sandbox where it is not.
 _as_python_not_inside() {
-  _as_msg_refused "asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host"
+  _as_msg "asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host"
 }
 
 # _as_python ARGS... -- the only way the engine runs Python: asb's environment's
@@ -881,9 +869,16 @@ _as_python() {
   ((rc)) || return 0
   local _as_py_err
   if ! _as_py_err="$("$_as_py_cur/env/bin/python3" -I -S -c '' 2>&1 </dev/null)"; then
-    _as_msg_refused "asb's Python environment fails its integrity check: $_as_py_cur/env/bin/python3 does not start (${_as_py_err%%$'\n'*}). Run install.sh, which rebuilds it."
+    _as_msg "asb's Python environment fails its integrity check: $_as_py_cur/env/bin/python3 does not start (${_as_py_err%%$'\n'*}). Run install.sh, which rebuilds it."
   fi
   return "$rc"
+}
+
+# _as_package VERB ARGS... -- run a verb of the package beside the engine (agent_sandbox/__main__.py).
+_as_package() {
+  local f="${engine:-${BASH_SOURCE[0]}}"
+  [[ "$f" == */* ]] || f="./$f"
+  _as_python "${f%/*}/agent_sandbox/__main__.py" "$@"
 }
 
 # _as_one STRING -- print STRING and return the status the shell had on entry: that of
@@ -1144,9 +1139,6 @@ _as_maybe_inside() {
 # by the agent's flags: an `asb claude -p ...` typed at a shell can be asked (#143).
 _as_has_terminal() { [[ -t 0 && -t 2 ]]; }
 
-# The --trust command: the review a launch runs (_as_trust_prompt), without a launch
-# after it, and so the form that works without a terminal (`printf y | asb --trust`).
-# Also offers to keep the file out of git: it is machine-local.
 # _as_tilde PATH -- PATH with $HOME written `~`, for a reader.
 _as_tilde() {
   case "$1" in
@@ -1241,7 +1233,7 @@ _as_query() {
     trusted)
       # PROJECT -- _as_dotfile_trusted: 0 when the file as it is now is the approved one
       _as_dotfile_first "$1" || return
-      _as_dotfile_trusted "$1" "$1/.agent-sandbox"
+      _as_dotfile_trusted "$1"
       ;;
     # end transitional
     keeper-live)
@@ -1378,10 +1370,8 @@ _as_dotfile_ask() {
     f="${f%/profile.sh}" && f="${f##*/}"
     [[ ! -r "${profile_dir:-}/$f/profile.sh" || "$f" == agent ]] || names+=("$f") # agent is reserved (#355)
   done
-  f="${engine:-${BASH_SOURCE[0]}}"
-  [[ "$f" == */* ]] || f="./$f"
   mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" \
-    | _as_python "${f%/*}/agent_sandbox/__main__.py" dotfile "$HOME" "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox" ${_df_asked[@]+"${_df_asked[@]}"} -- ${names[@]+"${names[@]}"})
+    | _as_package dotfile "$HOME" "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox" ${_df_asked[@]+"${_df_asked[@]}"} -- ${names[@]+"${names[@]}"})
   local base=${#_as_df_steps[@]}
   local -a forms=()
   local fault=""
@@ -1405,7 +1395,7 @@ _as_dotfile_ask() {
     _as_df_forms=(${forms[@]+"${forms[@]}"}) _as_df_fault="$fault"
     return 0
   fi
-  _as_msg_refused "asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
+  _as_msg "asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
   return 1
 }
 
@@ -1418,9 +1408,9 @@ _as_dotfile_why() {
     [[ "${_as_df_steps[i + 1]:-}" == refused ]] || return 0
     # the reason has the header as written: said of a file of plain text alone
     _as_dotfile_clean "$1" || return 1
-    _as_msg_refused "${_as_df_steps[i + 2]}"
+    _as_msg "${_as_df_steps[i + 2]}"
   else
-    _as_msg_refused "asb could not read what $1 says"
+    _as_msg "asb could not read what $1 says"
   fi
   return 1
 }
@@ -1497,7 +1487,7 @@ _as_dotfile_play() {
     fi
     [[ "$what" != refused ]] || return 1 # _as_dotfile_why says it
     [[ "$what" =~ ^[=+.]_df_[a-z_]+$ ]] || {
-      _as_msg_refused "internal: asb's Python named '$what', which is no variable of a dot-file's"
+      _as_msg "internal: asb's Python named '$what', which is no variable of a dot-file's"
       return 1
     }
     name="${what:1}"
@@ -1535,20 +1525,6 @@ _as_dotfile_parse() {
 _as_dotfile_apply_role() { [[ -z "$_as_df_cur" ]] || _as_dotfile_play : "$1"; }
 # end transitional
 
-# _as_dotfile_directive_name LINE -- is LINE (`@` first, the comment and the leading blanks
-# gone) a directive (T69)? It is one only by its name, one of a fixed set, `owner` (`@owner
-# = MODEL`: --init's mark of the model that wrote the section, for the review alone; an
-# approval removes it, _as_trust_owner_drop). An entry may start with `@` too -- a
-# [connect] path key relative to the project, `@data/ = read-only` -- and any other line
-# is read as it always was. The name, what stands before any `=` with blanks removed, as a
-# key's (_as_dotfile_kv), into the caller's `_dd_name`.
-_as_dotfile_directive_name() {
-  _dd_name="${1#@}"
-  _dd_name="${_dd_name%%=*}"
-  _dd_name="${_dd_name//[[:space:]]/}"
-  [[ "$_dd_name" == owner ]]
-}
-
 # A .agent-sandbox must be plain text: tab, newline, printable ASCII and bytes
 # outside ASCII (UTF-8 text) only, and a role's purpose file and its addenda too (#534).
 # A control character -- ESC, backspace, NUL, DEL, a carriage return anywhere but at a
@@ -1584,7 +1560,7 @@ _as_dotfile_clean() { # $1 = file, $2 = NAME
 # to the new length -- a reader at that moment sees the new text with, at worst, a tail
 # of the old one. Its mode stays as it is: a file that is not writable is refused before
 # anything is written. The file is opened read-only first (no create) and shown to be
-# FILE itself, as _as_dotfile_read does: a link or another file put there since the
+# FILE itself: a link or another file put there since the
 # check is never written through; the write reopens that same descriptor. A write that
 # fails once it has begun may leave the file half-written: the text it was to have is
 # then kept in the temporary file, and said, for the user to put in place.
@@ -1595,9 +1571,7 @@ _as_dotfile_clean() { # $1 = file, $2 = NAME
 # of it is saved ending in CRLF; otherwise it is saved as it is. A last line with no
 # newline stays so. So a file its user saved with CRLF line ends gets CRLF lines from
 # --apply and --setup-remote, and an editor never opens a file with mixed line ends that
-# asb made; a new file, whose text asb makes, is LF. `_as_dotfile_write FILE as-is` saves
-# TEXT as it is: the approval's removal of @owner lines (_as_trust_owner_drop) keeps
-# every other byte, mixed line ends included.
+# asb made; a new file, whose text asb makes, is LF.
 _as_dotfile_write() {
   local src rc=0 crlf=0 s='s/\r\?$/\r/'
   src="$(mktemp)" || {
@@ -1609,23 +1583,21 @@ _as_dotfile_write() {
     _as_msg "$1 could not be written; nothing was written"
     return 1
   fi
-  if [[ "${2:-}" != as-is ]]; then
-    # A CR LF in TEXT: a line that ends in CR, the last one only when a newline ends it.
-    # The private copy is rewritten in place (TMPDIR, as _as_dotfile_put's own).
-    if [[ "$(tail -c1 -- "$src" | od -An -tx1)" == *0a* ]]; then
-      LC_ALL=C grep -aq $'\r$' -- "$src" && crlf=1
-    else
-      s="\$!$s" # the last line, with no newline, stays as it is
-      # one command, no pipe: under pipefail grep -q's early exit would fail a sed | grep
-      [[ -z "$(LC_ALL=C sed -n '$!{/\r$/{s/.*/x/p;q;};}' -- "$src")" ]] || crlf=1
-    fi
-    if ((crlf)); then
-      LC_ALL=C sed -i "$s" -- "$src" || {
-        rm -f -- "$src"
-        _as_msg "$1 could not be written; nothing was written"
-        return 1
-      }
-    fi
+  # A CR LF in TEXT: a line that ends in CR, the last one only when a newline ends it.
+  # The private copy is rewritten in place (TMPDIR, as _as_dotfile_put's own).
+  if [[ "$(tail -c1 -- "$src" | od -An -tx1)" == *0a* ]]; then
+    LC_ALL=C grep -aq $'\r$' -- "$src" && crlf=1
+  else
+    s="\$!$s" # the last line, with no newline, stays as it is
+    # one command, no pipe: under pipefail grep -q's early exit would fail a sed | grep
+    [[ -z "$(LC_ALL=C sed -n '$!{/\r$/{s/.*/x/p;q;};}' -- "$src")" ]] || crlf=1
+  fi
+  if ((crlf)); then
+    LC_ALL=C sed -i "$s" -- "$src" || {
+      rm -f -- "$src"
+      _as_msg "$1 could not be written; nothing was written"
+      return 1
+    }
   fi
   _as_dotfile_put "$1" <"$src" || rc=$?
   rm -f -- "$src"
@@ -1703,25 +1675,6 @@ _as_dotfile_link_note() {
   fi
 }
 
-# _as_dotfile_read FILE -- FILE's text on stdout, read through a descriptor shown to be
-# FILE itself: 1, nothing read, when FILE is a symbolic link or became one between the
-# check and the open (its target -- a secret, say -- is never copied into the dot-file).
-_as_dotfile_read() {
-  local f="$1" fd a b rc
-  [[ ! -L "$f" ]] || return 1
-  exec {fd}<"$f" || return 1
-  a="$(stat -L -c '%d:%i' "/dev/fd/$fd" 2>/dev/null)"
-  b="$(stat -c '%d:%i' -- "$f" 2>/dev/null)"
-  if [[ -z "$a" || "$a" != "$b" || -L "$f" ]]; then
-    exec {fd}<&-
-    return 1
-  fi
-  cat <&"$fd"
-  rc=$?
-  exec {fd}<&-
-  return "$rc"
-}
-
 # _as_apply CWD HEADER LINE... -- --apply: add LINEs to the section HEADER of CWD's
 # .agent-sandbox (agent_sandbox/dotfile/apply.py, which says what it did), then run the
 # review --trust runs on the result. THE REVIEW IS THE GATE, NOT THE TYPING: the briefing
@@ -1737,8 +1690,8 @@ _as_apply() {
     _as_msg "--apply runs on the host: it changes the policy a sandbox runs under."
     return 1
   fi
-  said="$(_as_python "$(dirname -- "$engine")/agent_sandbox/__main__.py" apply "$profile_dir" "$cwd" "${@:2}")" || return
-  if [[ "$said" == nothing ]] && _as_dotfile_trusted "$cwd" "$file"; then
+  said="$(_as_package apply "$profile_dir" "$cwd" "${@:2}")" || return
+  if [[ "$said" == nothing ]] && _as_dotfile_trusted "$cwd"; then
     _as_msg "this exact content is already approved."
     return 0
   fi
@@ -1746,7 +1699,7 @@ _as_apply() {
   _as_trust_review "$cwd" || return $?
   # --setup-remote DEST (#344) appends its section through this, and says what follows
   [[ -z "${_ap_from_setup:-}" ]] || return 0
-  if ! _as_dotfile_trusted "$cwd" "$file"; then
+  if ! _as_dotfile_trusted "$cwd"; then
     _as_msg "the change stays in .agent-sandbox, unapproved, for you to look at: $invoked --trust reviews it again."
     return 0
   fi
@@ -2138,7 +2091,7 @@ _as_contract_play() {
         ;;
     esac
     [[ "$what" =~ ^[=+0~\&$][a-z_]+$ && "$_as_contract_names" == *" ${what:1} "* ]] || {
-      _as_msg_refused "internal: asb's Python named '$what', which is no variable of a profile's contract"
+      _as_msg "internal: asb's Python named '$what', which is no variable of a profile's contract"
       return 1
     }
     case "$what" in
@@ -2361,28 +2314,6 @@ _as_profile_facts() {
   )
 }
 
-# _as_profile_trust_notes FILE CWD KEY=VALUE... -- what the profile at FILE says at the
-# review of CWD's dot-file about its own section's pairs (profile_trust_notes): one line
-# each, said by the engine. The script is sourced for it, in a subshell.
-_as_profile_trust_notes() {
-  local line
-  while IFS= read -r line; do
-    case "$line" in
-      "") ;;
-      refused$'\t'*) _as_msg_refused ".agent-sandbox: ${line#*$'\t'}" ;;
-      warning$'\t'*) _as_msg_warning ".agent-sandbox: ${line#*$'\t'}" ;;
-      *) _as_msg ".agent-sandbox: $line" ;;
-    esac
-  done < <(
-    # shellcheck disable=SC2329 # replaces the engine's, for the profile's top level
-    _as_msg() { :; }
-    # shellcheck disable=SC1090
-    source "$1" >/dev/null 2>&1 || exit 0
-    declare -F profile_trust_notes >/dev/null || exit 0
-    profile_trust_notes "${@:2}" 2>/dev/null
-  )
-}
-
 # _as_agent_sect GLOB -- the [agent] section a _df_agent line came from, as written.
 _as_agent_sect() {
   if [[ "$1" == "*" ]]; then printf '[agent]'; else printf '[agent:%s]' "$1"; fi
@@ -2421,7 +2352,7 @@ _as_role_play() {
       [[ "${_as_df_steps[i]}" == "%$1" ]] || continue
       what="${_as_df_steps[i + 1]}"
       [[ "$what" =~ ^=[a-z_]+$ && "$_as_ra_names" == *" ${what:1} "* ]] || {
-        _as_msg_refused "internal: asb's Python named '$what', which is nothing of a role's agent"
+        _as_msg "internal: asb's Python named '$what', which is nothing of a role's agent"
         return 1
       }
       _ra[${what:1}]="${_as_df_steps[i + 2]}"
@@ -2653,7 +2584,7 @@ _as_login_expiry() {
     printf '%s\n' "${got[@]}"
     return 0
   fi
-  _as_python "$(dirname -- "${engine:-${BASH_SOURCE[0]}}")/agent_sandbox/__main__.py" login-expiry "$@"
+  _as_package login-expiry "$@"
 }
 
 # _as_login_due LINE -- a line of _as_login_expiry's: sets _due to its state, _due_date to its day
@@ -2690,135 +2621,6 @@ _as_account_check() {
   _as_account_dir "$profile" "$_acct_name" "$_acct_from" "${#profile_account_paths[@]}" || return 1
   _as_info "account: $_acct_name ($(_as_account_where "$_acct_from")), $_acct_dir as the agent's state directory"
   return 0
-}
-
-# _as_agent_notes -- the review's lines for the [agent] sections (#355, _as_trust_notes):
-# per line, for which roles, the agent and whether it names a profile installed here (a
-# note, not a refusal: the file may serve another host), and the fixed arguments as
-# written. `--permission-mode bypassPermissions` or `--dangerously-skip-permissions` there is
-# said in its own sentence: it turns off the agent's own prompts, so the sandbox's
-# policy is all that is left. An effort level, for which roles, or `-`, none; one that is
-# not a level (_as_level_none, by _as_trust_notes' _df_place) fails it, as a launch refuses the
-# file. The same for an auto-compact value, and the context levels (#456).
-_as_agent_notes() {
-  local e g k v n sect b i what flag bad=0 _ln_takes
-  local -a w=()
-  for e in ${_df_agent[@]+"${_df_agent[@]}"}; do
-    g="${e%%$'\t'*}" e="${e#*$'\t'}"
-    k="${e%%$'\t'*}" v="${e#*$'\t'}"
-    sect="$(_as_agent_sect "$g")"
-    if [[ "$g" == "*" ]]; then n="every role"; else n="the roles $g"; fi
-    if [[ "$k" == account ]]; then
-      # #355: names only; which agent's directory it is depends on the role's agent.
-      if [[ "$v" == - ]]; then
-        _as_msg ".agent-sandbox: $sect account = -: $n run on the agent's base, your own login, whatever a weaker line or the defaults say"
-      else
-        _as_msg ".agent-sandbox: $sect account = $v: $n run on the account '$v' -- its directory $(_as_tilde "$(_as_state_dir)")/AGENT/accounts/$v/ is the agent's state directory, holding its login, shared read-write by every role on that account in every project; a launch is refused while it is missing (log it in with asb --agent AGENT --account $v --login)"
-      fi
-      continue
-    fi
-    if [[ "$k" == accounts ]]; then
-      # #482: read only by the host side of `asb --roles`, at a restart marker.
-      _as_msg ".agent-sandbox: $sect accounts = $v: $n may be moved to $(_as_accounts_said "$v") by a restart marker of the Supervisor's (account=NAME), at the user's word, besides back to the account they were launched on; until the next asb --roles, which starts from the line and the file again"
-      continue
-    fi
-    if [[ "$k" == effort ]]; then
-      if [[ "$v" == - ]]; then
-        _as_msg ".agent-sandbox: $sect effort = -: $n run at their agent's own effort level, whatever a weaker line says"
-      elif _as_level_none effort "$v" "${_df_place:-}"; then
-        _as_msg_refused ".agent-sandbox: $sect effort = $v: not an effort level -- one of $_ln_takes; a launch refuses it"
-        bad=1
-      else
-        _as_msg ".agent-sandbox: $sect effort = $v: $n run at the effort level $v, given to their agent by its profile (profile_effort_args) before the agent's own arguments"
-      fi
-      continue
-    fi
-    if [[ "$k" == auto-compact ]]; then
-      if [[ "$v" == - ]]; then
-        _as_msg ".agent-sandbox: $sect auto-compact = -: $n run with their agent's own default for compaction, whatever a weaker line says, and not the default for a role (off)"
-      elif _as_level_none auto-compact "$v" "${_df_place:-}"; then
-        _as_msg_refused ".agent-sandbox: $sect auto-compact = $v: not a value -- one of $_ln_takes; a launch refuses it"
-        bad=1
-      else
-        _as_msg ".agent-sandbox: $sect auto-compact = $v: $n run with auto-compact $v, given to their agent by its profile (profile_auto_compact_args) in the briefing's settings"
-      fi
-      continue
-    fi
-    if [[ "$k" == context-plan || "$k" == context-rescue ]]; then
-      if [[ "$v" == - ]]; then
-        _as_msg ".agent-sandbox: $sect $k = -: $n never reach the context level ${k#context-}, whatever a weaker line or the default says"
-      elif _as_level_none "$k" "$v" "${_df_place:-}"; then
-        _as_msg_refused ".agent-sandbox: $sect $k = $v: not a value -- $_ln_takes; a launch refuses it"
-        bad=1
-      elif [[ "$k" == context-plan ]]; then
-        _as_msg ".agent-sandbox: $sect context-plan = $v: the context file of $n says plan once $v of the stop is used"
-      else
-        _as_msg ".agent-sandbox: $sect context-rescue = $v: the context file of $n says rescue once $v tokens or fewer are left before the stop"
-      fi
-      continue
-    fi
-    [[ "$k" == command ]] || continue
-    read -r -a w <<<"$v"
-    b="${w[0]##*/}"
-    if [[ " ${_df_profile_names[*]-} " == *" $b "* ]]; then
-      what="${w[0]} (the profile $b, installed here)"
-    else
-      what="${w[0]} (no profile $b is installed here; it may be where the roles run)"
-    fi
-    if ((${#w[@]} > 1)); then
-      what+=", always given the native arguments: ${w[*]:1}"
-    else
-      what+=", with no fixed arguments"
-    fi
-    _as_msg ".agent-sandbox: $sect command = $v: the agent of $n is $what"
-    for ((i = 1; i < ${#w[@]}; i++)); do
-      flag=""
-      if [[ "${w[i]}" == --permission-mode=bypassPermissions || ("${w[i]}" == --permission-mode && "${w[i + 1]:-}" == bypassPermissions) ]]; then
-        flag="--permission-mode bypassPermissions"
-      elif [[ "${w[i]}" == --dangerously-skip-permissions ]]; then
-        flag="--dangerously-skip-permissions"
-      fi
-      if [[ -n "$flag" ]]; then
-        _as_msg ".agent-sandbox: $sect command: $flag turns off the agent's own permission prompts, for $n: inside the sandbox it does whatever the sandbox's policy allows without asking you"
-        break
-      fi
-    done
-  done
-  # Among suffixed sections the later line wins (core/agent.py), so a role a section
-  # names exactly takes a later glob's line when that glob matches it too: said, per key
-  # (command, account, accounts, effort, auto-compact, the context levels), since the exact name reads as the stronger
-  # one.
-  local -a sfx=()
-  local j eg ev lg lv key
-  for key in command account accounts effort auto-compact context-plan context-rescue; do
-    sfx=()
-    for e in ${_df_agent[@]+"${_df_agent[@]}"}; do
-      [[ "${e%%$'\t'*}" == "*" || "$e" != *$'\t'"$key"$'\t'* ]] || sfx+=("$e")
-    done
-    for ((i = 0; i < ${#sfx[@]}; i++)); do
-      eg="${sfx[i]%%$'\t'*}" ev="${sfx[i]##*$'\t'}"
-      [[ "$eg" != *[*?[]* ]] || continue
-      lg="" lv=""
-      for ((j = i + 1; j < ${#sfx[@]}; j++)); do
-        g="${sfx[j]%%$'\t'*}"
-        # shellcheck disable=SC2053 # the glob is the pattern
-        [[ "$eg" == $g ]] && lg="$g" lv="${sfx[j]##*$'\t'}"
-      done
-      # the line the role takes: said only when it is a glob's
-      [[ -z "$lg" || "$lg" != *[*?[]* ]] || _as_msg_warning ".agent-sandbox: [agent:$eg] $key = $ev: role $eg takes the later [agent:$lg] $key = $lv instead (among suffixed sections the later line wins); put [agent:$eg] after it to keep its own"
-    done
-  done
-  return "$bad"
-}
-
-# _as_accounts_said WORDS -- an [agent] accounts value for a message (#482): each name
-# quoted, `-` said as the base.
-_as_accounts_said() {
-  local w out=""
-  for w in $1; do
-    if [[ "$w" == - ]]; then out+="${out:+, }the base"; else out+="${out:+, }'$w'"; fi
-  done
-  printf '%s' "$out"
 }
 
 # _as_resolve_bin WORD [ROLE] -- set profile_bin to the agent WORD names (#151): a path
@@ -2897,1014 +2699,93 @@ _as_resolve_bin() {
 }
 
 # ===== MODULE trust =====================================================================
-# The dot-file's approval: the record, the review, --trust, --check. Python: Stage 4;
-# --check's plan in Stage 5a.
+# The dot-file's approval. The record, the gate and the review are Python's (core/approval.py,
+# trust/); the shells that ask it, and --check's plan: Stage 5a.
 
-# _as_trust_digest PROJECT FILE [COPIES] -- what an approval of FILE records: its SHA-256, or,
-# when it briefs roles from purpose files (#222), the SHA-256 of that and of every
-# purpose file it can name, path and content, so that an edit to one is an edit to
-# the approved policy. COPIES, a directory _as_trust_purpose_take filled, gives the
-# purpose files' paths and content instead of the files there now (T70).
-_as_trust_digest() {
-  local proj="$1" file="$2" copies="${3:-}" sum f src i=0 list
-  sum="$(_as_sha256_file "$file")"
-  [[ -n "$sum" ]] || return 1
-  local -a files=()
-  if [[ -n "$copies" ]]; then
-    mapfile -t files <"$copies/list" || return 1
-  # Any line the parser can read as a [briefing...] header, whose whitespace it drops
-  # wherever it stands (`[ briefing ]`); a line more costs a parse, a line fewer an
-  # approval without its purpose files.
-  elif grep -qE '^[[:space:]]*\[[[:space:]]*b[[:space:]]*r[[:space:]]*i[[:space:]]*e[[:space:]]*f[[:space:]]*i[[:space:]]*n[[:space:]]*g' -- "$file" 2>/dev/null; then
-    list="$(_as_dotfile_briefing_files "$proj" "$file")" || return 1 # no approval without them
-    [[ -z "$list" ]] || mapfile -t files <<<"$list"
-  fi
-  # No purpose file there (none named, or none written yet): the file's own SHA-256,
-  # what an approval recorded before #222. Writing one later changes the digest.
-  if ((${#files[@]} == 0)); then
-    printf '%s' "$sum"
-    return 0
-  fi
-  {
-    printf '%s\n' "$sum"
-    for f in "${files[@]}"; do
-      src="$f"
-      [[ -z "$copies" ]] || src="$copies/$i" i=$((i + 1))
-      printf '%s %s\n' "$(_as_sha256_file "$src")" "$f"
-    done
-  } | sha256sum | cut -d' ' -f1
-}
-
-_as_dotfile_trusted() {
-  local cwd="$1" file="$2" want have
-  [[ -f "$file" ]] && _as_inside_sandbox && return 0
-  # `--check` evaluates the file as a launch would once it is approved; it records nothing.
-  [[ -f "$file" ]] && ((${_check_plan:-0})) && return 0
-  want="$(_as_trust_digest "$cwd" "$file")"
-  [[ -n "$want" ]] || return 1
-  have="$(cat -- "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")" 2>/dev/null || true)"
-  [[ -n "$have" && "$have" == "$want" ]]
-}
-
-# _as_trust_record CWD FILE [COPIES] -- record FILE as CWD's approved dot-file: its digest,
-# and the copies the next review compares against (its content, its purpose files: those
-# in COPIES, _as_trust_purpose_take, when given, else those there now). THE COPIES ARE
-# NEVER NEWER THAN THE DIGEST (#487): a copy newer than the approval would
-# make the next review call an unapproved change approved, and hide it; one older shows
-# more than changed, and hides nothing. So every part is staged beside its place first
-# ($rec.tmp, .approved.tmp, .purpose.tmp/), and a failure there leaves the record as it
-# was; then the digest moves in, then the copies. When a copy cannot be moved in, the
-# copies are removed, so the next review has nothing to compare with and shows the
-# whole file. The temps are gone on every path. Nothing is shown (the caller says it);
-# _tr_fail := the path that could not be written. Returns 0 when all is written, 1 when
-# nothing changed (not approved, or approved as before), 2 when the digest approves FILE
-# and a copy could not be written: _tr_kept := 1 when even removing the copies failed,
-# so an older one may remain.
-_tr_fail="" _tr_kept=0
-_as_trust_record() {
-  local cwd="$1" file="$2" dir rec rc=0
-  dir="$(_as_config_dir)/trust"
-  rec="$dir/$(_as_sha256_str "$cwd")"
-  _tr_fail="$dir" _tr_kept=0
-  _as_trust_record_in "$cwd" "$file" "$dir" "$rec" "${3:-}" || rc=$?
-  rm -rf -- "$rec.tmp" "$rec.approved.tmp" "$rec.purpose.tmp" 2>/dev/null
-  if ((rc == 2)); then
-    rm -rf -- "$rec.approved" "$rec.purpose" 2>/dev/null
-    [[ ! -e "$rec.approved" && ! -e "$rec.purpose" ]] || _tr_kept=1
-  fi
-  return "$rc"
-}
-_as_trust_record_in() {
-  local cwd="$1" file="$2" dir="$3" rec="$4" copies="$5" f src i=0
-  # Lists of paths are read by mapfile, here and below, not by a `read` loop: bash before
-  # 5.3 takes the newline after a character that is cut short for a part of it, and gives
-  # the line and the next as one.
-  local -a files=()
-  mkdir -p -- "$dir" 2>/dev/null || return 1
-  # stage
-  _tr_fail="$rec.approved"
-  cp -T -- "$file" "$rec.approved.tmp" 2>/dev/null || return 1
-  # The approved purpose files too (#222), so the next review can show what changed.
-  _tr_fail="$rec.purpose"
-  rm -rf -- "$rec.purpose.tmp" 2>/dev/null || return 1
-  mapfile -t files < <(if [[ -n "$copies" ]]; then cat -- "$copies/list"; else _as_dotfile_briefing_files "$cwd" "$file"; fi)
-  for f in ${files[@]+"${files[@]}"}; do
-    [[ -n "$f" ]] || continue
-    src="$f"
-    [[ -z "$copies" ]] || src="$copies/$i" i=$((i + 1))
-    { mkdir -p -- "$rec.purpose.tmp" && cp -T -- "$src" "$rec.purpose.tmp/$(_as_sha256_str "$f")"; } 2>/dev/null || return 1
-  done
-  _tr_fail="$rec"
-  { : >"$rec.tmp"; } 2>/dev/null || return 1
-  _as_trust_digest "$cwd" "$file" "$copies" >"$rec.tmp" || return 1
-  # the digest first: until it moves, nothing has changed
-  mv -fT -- "$rec.tmp" "$rec" 2>/dev/null || return 1
-  # then the copies
-  _tr_fail="$rec.approved"
-  mv -fT -- "$rec.approved.tmp" "$rec.approved" 2>/dev/null || return 2
-  _tr_fail="$rec.purpose"
-  rm -rf -- "$rec.purpose" 2>/dev/null || return 2
-  if [[ -d "$rec.purpose.tmp" ]]; then
-    mv -fT -- "$rec.purpose.tmp" "$rec.purpose" 2>/dev/null || return 2
-  fi
-  return 0
-}
-
-# _as_trust_forget CWD -- drop the approval of CWD's dot-file, hash and content.
-_as_trust_forget() {
-  local rec
-  rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$1")")"
-  rm -f -- "$rec" "$rec.approved"
-  rm -rf -- "$rec.purpose"
-}
-
-# _as_dotfile_briefing_files PROJECT FILE [unread] -- _as_briefing_files for FILE, parsed here.
-_as_dotfile_briefing_files() {
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_env_set_by=() _df_env_refuse=() _df_channel_lines=() _df_preset_lines=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_profile_pairs=() _df_profile_vals=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_hosts_seen="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$2" 2>/dev/null || return 1
-  _as_briefing_files "$1" "${3:-}"
-}
-
-# _as_trust_show FILE -- a file as the review shows it: through cat -v, so nothing in
-# it can act on the terminal.
-_as_trust_show() {
-  printf -- '----\n'
-  cat -v -- "$1"
-  printf -- '----\n'
-}
-
-# _as_trust_notes CWD FILE -- what the review says about the file, before the question:
-# everything that follows from its text alone, said here, once, and not at every launch.
-#   - what the parse ignores: a malformed line, an unknown section or key, a role
-#     suffix a section does not take, a bad [allow] host, an unknown mode;
-#   - a widening: network mode `open` (no allowlist), seccomp `off` (no filter);
-#   - a [<profile>] key that profile does not read ([agent] project-keys);
-#   - per path declaration: one inside a profile's channel (the declaration wins there)
-#     or containing one (the channel keeps its mode inside it, #196);
-#     else one under $HOME, outside the project -- $HOME is empty inside, so `own` is
-#     sandbox-only storage and any other mode shows the real one; and a file -- bound
-#     over, so it cannot be deleted or renamed inside (copy-on-write on one is copy);
-#   - each [remote:ALIAS] in full (_as_remote_notes, #344);
-#   - each [agent] line: the roles, the agent, its fixed arguments, the account, the
-#     accounts a restart may move them to, the effort level, the auto-compact value, the context levels (_as_agent_notes, #355);
-#   - each [briefing] start, context and asking line (_as_briefing_start_notes,
-#     _as_briefing_context_notes, _as_briefing_asking_notes).
-# Fails when a launch refuses the file whatever the answer: a [remote:ALIAS] written twice,
-# an [agent] effort, auto-compact or context level that is not a value.
-# Every profile is read, not only a launch's: `asb --trust` has none, and a dot-file
-# serves them all. What depends on the host or the moment -- a path that does not
-# exist yet, the overlay this bubblewrap offers, a conflict -- is the launch's to say.
-_as_trust_notes() {
-  local cwd="$1" file="$2" v f cs spec key mode p h pair n k line ch entry cpath over in_ch in_path contains
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_env_set_by=() _df_env_refuse=() _df_channel_lines=() _df_preset_lines=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_profile_pairs=() _df_profile_vals=()
-  local -a _df_profile_names=() facts=() fields=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_hosts_seen="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_deny=() _df_role_lines=()
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  for f in "${profile_dir:-}"/*/profile.sh; do
-    [[ -r "$f" ]] || continue
-    [[ "$f" != */agent/profile.sh ]] || continue # reserved (#355): [agent] is the project's
-    _df_profile_names+=("$(basename -- "$(dirname -- "$f")")")
-    while IFS= read -r line; do facts+=("$line"); done < <(_as_profile_facts "$f" channels)
-  done
-  _as_dotfile_parse "$file" || return 1 # what it ignores, it says
-  # shellcheck disable=SC2034 # _as_agent_notes reads it
-  local _df_place="$_as_df_cur"
-  # [allow] and [deny] (#491): a note per host, for the roles it is for, as a launch takes
-  # them (#221): an unsuffixed line for every role, a section's for its glob's roles. The
-  # unsuffixed are what the parse has kept before the roles' lines are applied.
-  local -a ad=()
-  for h in ${_df_allow[@]+"${_df_allow[@]}"}; do ad+=("*"$'\t'allow$'\t'"$h"); done
-  for h in ${_df_deny[@]+"${_df_deny[@]}"}; do ad+=("*"$'\t'deny$'\t'"$h"); done
-  for h in ${_df_role_lines[@]+"${_df_role_lines[@]}"}; do
-    [[ "$h" == *$'\t'allow$'\t'* || "$h" == *$'\t'deny$'\t'* ]] && ad+=("$h")
-  done
-  _as_dotfile_apply_role --all # every role's lines, whatever role launches it
-  for h in ${_df_allow[@]+"${_df_allow[@]}"}; do
-    [[ -z "$h" || "$h" =~ $_as_hostre ]] || _as_msg_warning ".agent-sandbox allow: bad host '$h'; ignoring"
-  done
-  local -a own=() # the profiles with hosts of their own, once each
-  for line in ${facts[@]+"${facts[@]}"}; do
-    [[ "$line" == allow$'\t'* ]] || continue
-    cs="${line#allow$'\t'}"
-    cs="${cs%%$'\t'*}"
-    [[ " ${own[*]-} " == *" $cs "* ]] || own+=("$cs")
-  done
-  for h in ${ad[@]+"${ad[@]}"}; do
-    v="${h%%$'\t'*}" h="${h#*$'\t'}"
-    k="${h%%$'\t'*}" h="${h#*$'\t'}"
-    if [[ "$v" == "*" ]]; then n="every role" v="[$k]"; else n="the roles $v" v="[$k:$v]"; fi
-    [[ -n "$h" && "$h" =~ $_as_hostre ]] || {
-      [[ "$k" == allow ]] || _as_msg_warning ".agent-sandbox: $v bad host '$h'; ignoring"
-      continue
-    }
-    if [[ "$k" == allow ]]; then
-      _as_msg ".agent-sandbox: $v $h: reachable for $n (this project's allowlist)"
-      continue
-    fi
-    # A launch never denies a profile's own host (_as_allow_setup): said, per profile.
-    f=""
-    for cs in ${own[@]+"${own[@]}"}; do
-      key=""
-      for line in ${facts[@]+"${facts[@]}"}; do
-        [[ "$line" == allow$'\t'"$cs"$'\t'* ]] || continue
-        spec="${line##*$'\t'}"
-        _as_deny_takes "$h" "$spec" && key+="${key:+, }$spec"
-      done
-      [[ -z "$key" ]] && continue
-      mode="host"
-      [[ "$key" != *,* ]] || mode="hosts"
-      f+="; not under the profile $cs, whose own $mode $key it would take: a launch there leaves it out"
-    done
-    _as_msg ".agent-sandbox: $v $h: refused for $n, whatever the allowlist and hosts = public$f"
-  done
-  # [ssh]: a widening -- a role signs in as you over SSH -- said per host and section,
-  # and that the host is one of the file's [remote:ALIAS] sections when it is (#344).
-  local remotes
-  remotes="$(_as_remote_names)"
-  for h in ${_df_ssh[@]+"${_df_ssh[@]}"}; do
-    v="${h%%$'\t'*}" k="${h#*$'\t'}"
-    if [[ "$v" == "*" ]]; then v="[ssh]" n="every role"; else n="the roles $v" v="[ssh:$v]"; fi
-    if _as_ssh_spec_ok "$k"; then
-      f=""
-      grep -qxF -- "$k" <<<"$remotes" && f="; $k is the remote $k of this file, [remote:$k]"
-      _as_msg ".agent-sandbox: $v $k: SSH to it as you, signed with your key through the broker, for $n; [net] git and retrieve-only do not reach into it: a push over SSH to a remote on it is possible where the account allows$f"
-    else
-      _as_msg_warning ".agent-sandbox: $v bad host '$k' (a hostname, user@host, or ~/.ssh/config alias); ignoring"
-    fi
-  done
-  local remote_rc=0
-  _as_remote_notes || remote_rc=1
-  # [permissions]: a widening -- the agent does it without asking you -- said per rule
-  # and section.
-  for h in ${_df_perm[@]+"${_df_perm[@]}"}; do
-    v="${h%%$'\t'*}" k="${h#*$'\t'}"
-    if [[ "$v" == "*" ]]; then n="every role"; else n="the roles $v"; fi
-    v="$(_as_perm_section "$v")"
-    if _as_perm_rule_ok "$k"; then
-      _as_msg ".agent-sandbox: $v $k: a permission rule the agent gets without asking you, for $n"
-    else
-      _as_msg_warning ".agent-sandbox: $v bad rule '$k' (a tool name, or Tool(specifier), as the agent's settings take it); ignoring"
-    fi
-  done
-  # [env] NAME = VALUE: a profile's, except under a profile that lets a project's file set
-  # one ([agent] project-env-set, #335): said per line, with the roles and the profiles.
-  local -a env_yes=() env_no=()
-  for n in ${_df_profile_names[@]+"${_df_profile_names[@]}"}; do
-    over=""
-    for line in ${facts[@]+"${facts[@]}"}; do
-      [[ "$line" == "env-set"$'\t'"$n" ]] && over=1 && break
-    done
-    if [[ -n "$over" ]]; then env_yes+=("$n"); else env_no+=("$n"); fi
-  done
-  for h in ${_df_env_set_by[@]+"${_df_env_set_by[@]}"}; do
-    v="${h%%$'\t'*}" k="${h#*$'\t'}"
-    if ((${#env_yes[@]} == 0)); then
-      _as_msg_warning ".agent-sandbox: [env] ${k%%=*} = ...: a project's file only forwards; setting a variable is a profile's. Ignoring"
-      continue
-    fi
-    if [[ "$v" == "*" ]]; then v="[env]" n="every role"; else n="the roles $v" v="[env:$v]"; fi
-    f="$v ${k%%=*} = ${k#*=}: sets ${k%%=*} inside, for $n, under the profile $(printf '%s\n' "${env_yes[@]}" | paste -sd' ' | sed 's/ /, /g')"
-    ((${#env_no[@]})) && f+="; ignored under $(printf '%s\n' "${env_no[@]}" | paste -sd' ' | sed 's/ /, /g'), where a project's file only forwards"
-    _as_msg ".agent-sandbox: $f"
-  done
-  _as_serve_notes
-  _as_briefing_start_notes
-  _as_briefing_context_notes
-  _as_briefing_asking_notes
-  _as_agent_notes || remote_rc=1
-  for h in ${_df_env_refuse[@]+"${_df_env_refuse[@]}"}; do
-    _as_msg_warning ".agent-sandbox: [env] -$h: a project's file only forwards; refusing a variable is a profile's. Ignoring"
-  done
-  local -A _seen_ch=() _seen_pr=()
-  for h in ${_df_preset_lines[@]+"${_df_preset_lines[@]}"}; do
-    [[ -n "${_seen_pr[${h%%$'\t'*}]:-}" ]] && continue
-    _seen_pr[${h%%$'\t'*}]=1
-    _as_msg_warning ".agent-sandbox: [preset:${h%%$'\t'*}] is a profile's, not a project's: ignoring (a project picks a preset with [sandbox] preset, and moves a channel with [connect])"
-  done
-  for h in ${_df_channel_lines[@]+"${_df_channel_lines[@]}"}; do
-    [[ -n "${_seen_ch[${h%%$'\t'*}]:-}" ]] && continue
-    _seen_ch[${h%%$'\t'*}]=1
-    _as_msg_warning ".agent-sandbox: [channel:${h%%$'\t'*}] is a profile's channel table, not a project's: ignoring (a project moves a channel with [connect])"
-  done
-  case "$_df_net_mode" in
-    "" | proxy | strict | none) ;;
-    open) _as_msg ".agent-sandbox: network mode 'open': the egress allowlist is off for this project" ;;
-    *) _as_msg_warning ".agent-sandbox: [net] mode '$_df_net_mode' unknown (proxy|strict|open|none); ignoring" ;;
-  esac
-  local -a hv=()
-  read -ra hv <<<"$_df_hosts_seen"
-  while IFS= read -r v; do
-    case "$v" in
-      "") ;;
-      allowlist) ;;
-      public) _as_msg ".agent-sandbox: [net] hosts = public: every public host is reachable, the allowlist does not apply (localhost, the LAN and [deny] stay refused)" ;;
-      *) _as_msg_warning ".agent-sandbox: [net] hosts '$v' unknown (allowlist|public); ignoring" ;;
-    esac
-  done < <(printf '%s\n' ${hv[@]+"${hv[@]}"} | sort -u)
-  case "$_df_net_retrieve_only" in
-    "" | on | 1 | off | 0) ;;
-    *) _as_msg_warning ".agent-sandbox: [net] retrieve-only '$_df_net_retrieve_only' unknown (on|off); ignoring" ;;
-  esac
-  case "$_df_net_git" in
-    "" | allow | fetch | refuse) ;;
-    *) _as_msg_warning ".agent-sandbox: [net] git '$_df_net_git' unknown (allow|fetch|refuse); ignoring" ;;
-  esac
-  # [net] agent-port: each token as written and where it is published (#335); one with
-  # an address is a widening past the host's loopback. A bad one refuses the launch.
-  for h in ${_df_net_agent_port[@]+"${_df_net_agent_port[@]}"}; do
-    if v="$(_as_agent_port_norm "[net] agent-port" "$h")"; then
-      [[ "$v" == none ]] && continue
-      _as_msg ".agent-sandbox: [net] agent-port = $h: (strict) published at $(_as_agent_port_say "$v")"
-    else
-      _as_msg_refused ".agent-sandbox: [net] agent-port = $h: a launch refuses it"
-    fi
-  done
-  case "$_df_seccomp_mode" in
-    "" | on | 1) ;;
-    off | 0) _as_msg ".agent-sandbox: seccomp mode 'off': the default-deny syscall filter is off for this project" ;;
-    *) _as_msg_warning ".agent-sandbox: [seccomp] mode '$_df_seccomp_mode' unknown (on|off); ignoring" ;;
-  esac
-  case "$_df_briefing_mode" in
-    "" | on | 1 | off | 0) ;;
-    *) _as_msg_warning ".agent-sandbox: [briefing] mode '$_df_briefing_mode' unknown (on|off); ignoring" ;;
-  esac
-  case "$_df_gpu_mode" in
-    "" | on | 1 | off | 0) ;;
-    *) _as_msg_warning ".agent-sandbox: [gpu] mode '$_df_gpu_mode' unknown (on|off); ignoring" ;;
-  esac
-  # [gpu] devices (#335): the nodes it asks for, literally, per section, so a reviewer
-  # sees what a project binds; and CUDA's driver nodes, when a card is named without them.
-  for h in ${_df_gpu_devices[@]+"${_df_gpu_devices[@]}"}; do
-    v="${h%%$'\t'*}" k="${h#*$'\t'}"
-    if [[ "$v" == "*" ]]; then v="[gpu]" n="every role"; else n="the roles $v" v="[gpu:$v]"; fi
-    if [[ -n "$k" ]]; then
-      _as_msg ".agent-sandbox: $v devices: only these GPU device nodes are passed in, for $n, in place of the default list: $k"
-    else
-      _as_msg ".agent-sandbox: $v devices: no GPU device node is passed in, for $n"
-    fi
-    f="$(_as_gpu_cuda_note "$k")"
-    [[ -z "$f" ]] || _as_msg ".agent-sandbox: $v devices names an NVIDIA card without $f: CUDA needs /dev/nvidiactl and /dev/nvidia-uvm (and /dev/nvidia-uvm-tools) as well"
-  done
-  for pair in ${_df_profile_pairs[@]+"${_df_profile_pairs[@]}"}; do
-    n="${pair%%$'\t'*}" k="${pair#*$'\t'}" over=""
-    for line in ${facts[@]+"${facts[@]}"}; do
-      [[ "$line" == "key"$'\t'"$n"$'\t'"$k" ]] && over=1 && break
-    done
-    [[ -n "$over" ]] || _as_msg_warning ".agent-sandbox: [$n] key '$k' is not one this profile reads; ignoring"
-  done
-  # What a profile says of its own section's values (profile_trust_notes, #335).
-  for n in ${_df_profile_names[@]+"${_df_profile_names[@]}"}; do
-    local -a pv=()
-    for pair in ${_df_profile_vals[@]+"${_df_profile_vals[@]}"}; do
-      [[ "${pair%%$'\t'*}" == "$n" ]] && pv+=("${pair#*$'\t'}")
-    done
-    ((${#pv[@]})) && _as_profile_trust_notes "$profile_dir/$n/profile.sh" "$cwd" "${pv[@]}"
-  done
-  for cs in ${_df_connect[@]+"${_df_connect[@]}"}; do
-    spec="${cs#*$'\t'}"
-    key="${spec%%=*}"
-    key="${key#"${key%%[![:space:]]*}"}"
-    key="${key%"${key##*[![:space:]]}"}"
-    local t2="" t3="" src="" sbx=""
-    read -r mode t2 t3 _ <<<"${spec#*=}"
-    for f in "$t2" "$t3"; do [[ "$f" == sandbox:* ]] && sbx="$f"; done
-    # ANOTHER SANDBOX AUTHORING THIS ONE'S INSTRUCTIONS (#200): from a `sandbox:` source,
-    # what that role's agent wrote is what this one loads as the user's own.
-    if [[ -n "$sbx" && "$key" != */* ]] && _as_instruction_channel "$key"; then
-      _as_msg "connect: '$key = $mode $sbx': what that role's agent wrote into its $key becomes what this sandbox reads as yours -- loaded into every session, trusted like your own configuration."
-    fi
-    for f in "$t2" "$t3"; do
-      [[ "$f" == outside:?* ]] || continue
-      src="${f#outside:}"
-      [[ "$src" == \~ || "$src" == \~/* ]] && src="$HOME${src#\~}"
-      src="$(realpath -m -s -- "$src")"
-    done
-    p=""
-    if [[ "$key" == */* ]]; then
-      case "$key" in
-        \~ | \~/*) p="$HOME${key#\~}" ;;
-        /*) p="$key" ;;
-        *) p="$cwd/$key" ;;
-      esac
-      p="$(realpath -m -s -- "$p")"
-    fi
-    # The agent's state directory and its login (#355): a launch refuses a key or an
-    # outside: source there, under every profile that has the base, account or not. Said
-    # for the profile the line chose (--profile) when there is one, else for each.
-    local fb bname bpath bwhy
-    local -a bap=()
-    for fb in ${facts[@]+"${facts[@]}"}; do
-      [[ "$fb" == base$'\t'* ]] || continue
-      IFS=$'\t' read -r _ bname bpath <<<"$fb"
-      [[ -z "${profile:-}" || "$bname" == "$profile" ]] || continue
-      bap=()
-      for line in ${facts[@]+"${facts[@]}"}; do
-        [[ "$line" == account-paths$'\t'"$bname"$'\t'* ]] || continue
-        IFS=$'\t' read -r -a fields <<<"$line"
-        bap=("${fields[@]:2}")
-      done
-      for f in ${p:+"$p"} ${src:+"$src"}; do
-        if bwhy="$(_as_base_refused "$f" "$bpath" ${bap[@]+"${bap[@]}"})"; then
-          _as_msg_refused "connect: '$spec': $bwhy (profile $bname); a launch refuses the line."
-        fi
-      done
-    done
-    [[ "$key" == */* ]] || continue
-    # Bound by depth (#196): inside a channel the declaration wins; a channel inside the
-    # declaration keeps its own mode there. One line for each, naming the innermost
-    # channel it is in and every one it contains.
-    over="" in_ch="" in_path="" contains=""
-    for line in ${facts[@]+"${facts[@]}"}; do
-      [[ "$line" == channel$'\t'* ]] || continue
-      IFS=$'\t' read -r -a fields <<<"$line"
-      ch="${fields[2]}"
-      for entry in "${fields[@]:3}"; do
-        cpath="${entry#*:}"
-        [[ -n "$cpath" ]] || continue
-        if [[ "$p" == "$cpath" || "$p" == "$cpath"/* ]]; then
-          over=1
-          if [[ -z "$in_path" || "$cpath" == "$in_path"/* ]]; then
-            in_ch="${fields[1]} profile's channel '$ch'" in_path="$cpath"
-          fi
-        elif [[ "$cpath" == "$p"/* ]]; then
-          over=1
-          contains="${contains:+$contains, }'$ch' ($cpath)"
-        fi
-      done
-    done
-    [[ -n "$in_ch" ]] && _as_msg "connect: '$key' overlaps the $in_ch ('$in_path'); the path declaration wins there, whatever the channel's mode."
-    if [[ -n "$sbx" && -n "$in_ch" ]] && _as_instruction_channel "${in_ch##*channel }"; then
-      _as_msg "connect: '$key = $mode $sbx': what that role's agent wrote there becomes what this sandbox reads as yours."
-    fi
-    [[ -n "$contains" ]] && _as_msg "connect: '$key' contains the channels $contains; bound by depth, each keeps its own mode inside it. To move a channel, set its mode."
-    if [[ -z "$over" && "$p" == "$HOME"/* && "$p" != "$cwd" && "$p" != "$cwd"/* ]]; then
-      if [[ "$mode" == own ]]; then
-        _as_msg "connect: '$key' is under your home directory, which is empty inside the sandbox: this is sandbox-only storage at '$p', and your real one stays hidden."
-      else
-        _as_msg "connect: '$key' is under your home directory, which is empty inside the sandbox: this puts your real '${src:-$p}' there, at $mode."
-      fi
-    fi
-    if [[ -n "$src" ]]; then
-      _as_msg "connect: '$key' follows '$src' outside, not the path of the same name; under --preset native it is not bound at all."
-    fi
-    if [[ "$key" != */ && -f "$(readlink -f -- "${src:-$p}" 2>/dev/null || printf '%s' "${src:-$p}")" ]]; then
-      local cow_note=""
-      [[ "$mode" == copy-on-write ]] && cow_note=" And copy-on-write on a file is copy: overlayfs cannot stack on a single file."
-      if [[ -z "$src" ]] && _as_links_below_root "$p"; then
-        # (#401: bwrap cannot mount on a link, so the mount is at the file it leads to)
-        _as_msg "connect: '$key' is a file reached through a symbolic link. The file it leads to is bound over, so that file cannot be deleted or renamed from inside the sandbox; a link on its way, in a directory the role can write, can be.$cow_note"
-      else
-        _as_msg "connect: '$key' is a file. It is bound over, so it cannot be deleted or renamed from inside the sandbox.$cow_note"
-      fi
-    fi
-  done
-  return "$remote_rc"
-}
-
-# _as_trust_prompt CWD -- the review of CWD's .agent-sandbox (#143), as a launch and
-# --trust both run it: what is there, against what was approved, and a question.
-#   - changed since approved: the difference, approved -> now (the whole file, when the
-#     approval is older than the kept content)
-#   - new: the whole file
-#   - gone, though one was approved: what was approved, and whether to forget it
-# Then the implied declarations (#401), what a launch found and could not ask about and
-# what the scan of the plainly bound directories finds, each asked on its own
-# (_as_links_ask): a no to one leaves it unapproved and changes nothing else.
-# Returns (#487):
-#   0  approved (or forgotten), and every record written; with neither a dot-file nor an
-#      approval of one, when there were links to ask about
-#   1  not approved -- the dot-file's answer (or its approval could not be written)
-#   2  as 0, but a record could not be written: a link's (what was approved or
-#      forgotten stands, and the link is not approved, as after a no to it), or the
-#      file's own when its earlier approval of this exact content stands untouched
-# _tp_wfail := 1 when a record could not be written (said where it failed), or a purpose
-# file could not be taken or is refused (T70, #534), else 0.
-# Reads the answers from stdin and writes everything else to stderr.
-_tp_wfail=0
-_as_trust_prompt() {
-  local cwd="$1" rc=0 _la_stands=0
-  _tp_wfail=0
-  _as_links_found "$cwd"
-  # shellcheck disable=SC2234 # the subshell: one substitution per simple command (#423)
-  if [[ ! -f "$cwd/.agent-sandbox" ]] && ([[ ! -f "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")" ]]); then
-    ((${#_lf_lines[@]})) || return 1
+# _as_standing PROJECT -- what the project's .agent-sandbox is against its approval, one word of
+# core/approval.py's Standing: none, new, approved, changed or gone. Asked anew each time, since
+# the file may have changed. Inside a sandbox there is no gate: the file
+# there is what the outer launch approved, or a copy that an inner agent changed, and a nested
+# sandbox only narrows the one it is in. `--check` evaluates a file as a launch would once it is
+# approved. When Python has no answer: nothing, and 1, and so not approved.
+# transitional: 5a
+_as_standing() {
+  local word=none
+  if _as_inside_sandbox || ((${_check_plan:-0})); then
+    [[ ! -f "$1/.agent-sandbox" ]] || word=approved
   else
-    _as_trust_prompt_file "$cwd" || rc=1
-    ((rc)) || [[ ! -f "$cwd/.agent-sandbox" ]] || _la_stands=1
+    word="$(_as_package standing "$1")" || return 1
   fi
-  _as_links_ask "$cwd" ${_lf_lines[@]+"${_lf_lines[@]}"} || _tp_wfail=1
-  ((rc || ! _tp_wfail)) || rc=2
-  return "$rc"
+  printf '%s' "$word"
 }
 
-# _as_trust_prompt_file CWD -- _as_trust_prompt's question on the dot-file. _tp_no := 1
-# when its question was asked and declined, else 0; _tp_wfail := 1 when the yes could
-# not be recorded.
-_tp_no=0
-_as_trust_prompt_file() {
-  local cwd="$1" file rec ans
-  _tp_no=0
-  file="$cwd/.agent-sandbox"
-  rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")")"
-  if [[ ! -f "$file" ]]; then
-    {
-      printf '\nagent-sandbox: %s has no .agent-sandbox, but one was approved earlier' "$cwd"
-      if [[ -f "$rec.approved" ]]; then
-        printf ':\n'
-        _as_trust_show "$rec.approved"
-      else
-        printf '.\n'
-      fi
-      printf 'Launching without it would put its policy (memory scoping, paths, ports, ...) back to the defaults.\n'
-      printf 'agent-sandbox: forget that approval, and launch from here with the defaults? [y/N] '
-    } >&2
-    read -r ans || true
-    case "$ans" in
-      y | Y | yes | YES)
-        _as_trust_forget "$cwd"
-        _as_msg "approval forgotten; launches from here use the defaults."
-        return 0
-        ;;
-    esac
-    return 1
-  fi
-  # WHAT IS APPROVED IS WHAT WAS REVIEWED (T69): the file's text is kept as the review
-  # begins, and the yes approves that text, minus its @owner lines, or nothing. So are
-  # its purpose files (T70), into a directory of copies.
-  local seen copies rc=0
-  seen="$(mktemp)" || {
-    _as_msg "no temporary file for the review's copy of $file; not approved."
-    return 1
-  }
-  copies="$(mktemp -d)" || {
-    rm -f -- "$seen"
-    _as_msg "no temporary directory for the review's copies of $file's purpose files; not approved."
-    return 1
-  }
-  if ! _as_dotfile_read "$file" >"$seen"; then
-    rm -f -- "$seen"
-    rm -rf -- "$copies"
-    _as_trust_unread "$file"
-    _tp_wfail=1
-    return 1
-  fi
-  # A signal while it asks (a ^C is the usual no) removes them too: the dispositions
-  # before back, then the signal again, to this process ($BASHPID: agent_sandbox is a
-  # subshell), so it ends as it would have.
-  local _tp_traps
-  _tp_traps="$(trap -p INT TERM HUP)"
-  trap 'rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s INT "$BASHPID"' INT
-  trap 'rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s TERM "$BASHPID"' TERM
-  trap 'rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s HUP "$BASHPID"' HUP
-  _as_trust_prompt_seen "$cwd" "$file" "$seen" "$copies" || rc=$?
-  trap - INT TERM HUP
-  eval "$_tp_traps"
-  rm -f -- "$seen"
-  rm -rf -- "$copies"
-  return "$rc"
-}
+# _as_dotfile_trusted PROJECT -- is its .agent-sandbox there, and approved as it is, purpose
+# files and all?
+# transitional: 5a
+_as_dotfile_trusted() { [[ "$(_as_standing "$1")" == approved ]]; }
 
-# _as_trust_unread FILE -- why FILE, which _as_dotfile_read refused, is not approved: a
-# symbolic link (a launch refuses one too), or the reason it could not be read.
-_as_trust_unread() {
-  local why
-  if [[ -L "$1" ]]; then
-    _as_msg "$1 is a symbolic link, and asb approves only a regular file (a launch refuses a link); not approved."
-    return 0
-  fi
-  why="$(LC_ALL=C head -c 0 -- "$1" 2>&1)"
-  why="${why##*: }"
-  _as_msg "$1 could not be read: ${why:-it changed while it was read}; not approved."
-}
-
-# _as_trust_prompt_seen CWD FILE SEEN COPIES -- _as_trust_prompt_file's review and question,
-# SEEN the copy of FILE taken as the review began, COPIES an empty directory for its
-# purpose files' copies (_as_trust_purpose_take).
-_as_trust_prompt_seen() {
-  local cwd="$1" file="$2" seen="$3" copies="$4" ans
-  _as_dotfile_clean "$seen" || return 1
-  _as_trust_purpose_take "$cwd" "$seen" "$copies" || {
-    _as_dotfile_why "$seen" || : # a file that --apply has just made one that is refused
-    _tp_wfail=1
-    return 1
-  }
-  _as_trust_purpose_clean "$copies" || {
-    _tp_wfail=1 # a refusal, as the dot-file's own is: exit 1
-    return 1
-  }
-  _as_trust_show_review "$cwd" "$seen" "$copies" || {
-    _as_msg "a launch refuses this file as it is, so it cannot be approved."
-    return 1
-  }
-  _as_trust_owner_text "$seen"
-  ((_to_n == 0)) || _as_review_line info "approving removes its @owner lines ($_to_n): --init's marks of the model that wrote a section, which mean nothing to a launch."
-  printf 'agent-sandbox: approve this .agent-sandbox for %s? [y/N] ' "$cwd" >&2
-  read -r ans || true
-  case "$ans" in
-    y | Y | yes | YES) ;;
-    *)
-      _tp_no=1
-      return 1
-      ;;
+# _as_trust_settled PROJECT -- is there nothing to ask of its .agent-sandbox: it is approved as it
+# is, or there is none and none was approved?
+# transitional: 5a
+_as_trust_settled() {
+  case "$(_as_standing "$1")" in
+    approved | none) ;;
+    *) return 1 ;;
   esac
-  # the purpose files first: the dot-file is not rewritten for a yes that records nothing
-  if ! _as_trust_purpose_same "$cwd" "$seen" "$copies" || ! _as_trust_owner_drop "$file" "$seen"; then
-    _tp_wfail=1
-    return 1
+}
+
+# _as_review HOW PROJECT [WORD] -- the review of the project's .agent-sandbox (trust/review.py): HOW,
+# `trust`; `launch`, which goes on to refuse after a no; or `check`, which asks nothing. It
+# reads the answer from stdin, a line and no more, and says all else on stderr. WORD, `links`:
+# the links' questions follow on that stdin. 0; 3, for what a review gives as 1; any other: it broke.
+# transitional: 5a
+# shellcheck disable=SC2154 # the engine's locals, by dynamic scope
+_as_review() {
+  local -a words=("${@:3}")
+  ((! ${_review_all:-0})) || words+=(all)
+  ((! ${_review_yes:-0})) || words+=(yes)
+  ! _as_inside_sandbox || words+=(inside)
+  # the terminal's locale said outright: with none set, or C, Python takes itself to be in UTF-8
+  LC_ALL="${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}" _as_package review "$1" "$2" "$profile_dir" "${invoked:-asb}" "${profile:-}" ${words[@]+"${words[@]}"}
+}
+
+# _as_trust_review PROJECT [launch] -- --trust, and a launch's review (#143): the file's part,
+# whole, then the implied declarations (#401), what a launch found and could not ask about and
+# what the scan of the plainly bound directories finds, each asked on its own (_as_links_ask): a
+# no to one changes nothing else. 1: there was nothing to review, or an answer could not be
+# recorded, which is said. Whether the file is approved now, the gate says (_as_standing).
+# --yes answers for the file alone: a link that waits is named.
+# transitional: 5a
+_as_trust_review() {
+  local rc=0
+  _as_links_found "$1"
+  if ((! ${#_lf_lines[@]})) || [[ "$(_as_standing "$1")" != none ]]; then
+    _as_review "${2:-trust}" "$1" ${_lf_lines[@]+links} || rc=$?
+    ((rc == 0 || rc == 3)) || return 1 # it broke: the file's answer may be unread, and no link may have it
+    ((! rc)) || rc=1
   fi
-  local _tr_rc=0
-  _as_trust_record "$cwd" "$seen" "$copies" || _tr_rc=$?
-  case "$_tr_rc" in
-    0) _as_msg "approved." ;;
-    2)
-      # approved (the digest moved in); a copy the next review compares against did not
-      # (#487), and the copies were removed, unless even that failed
-      _tp_wfail=1
-      if ((_tr_kept)); then
-        _as_msg "approved; its copy for the next review could not be written to $_tr_fail, so a review after it changes may show more than changed."
-      else
-        _as_msg "approved; its copy for the next review could not be written to $_tr_fail, so a review after it changes shows the whole file."
-      fi
-      ;;
-    *)
-      _tp_wfail=1
-      # Nothing changed (#487): an approval of this exact content, recorded before,
-      # stands, and that is what is said. The record alone: inside a sandbox,
-      # _as_dotfile_trusted takes any file as given, recorded or not.
-      if _as_trust_unchanged "$cwd" "$file"; then
-        _as_msg "the approval could not be written to $_tr_fail; this exact content stays approved, as it was."
-        return 0
-      fi
-      _as_msg "the approval could not be written to $_tr_fail: not approved."
-      return 1
-      ;;
-  esac
-  return 0
-}
-
-# _as_trust_purpose_take CWD TEXT COPIES -- as the review begins (T70): each purpose file
-# TEXT names (_as_dotfile_briefing_files: the addenda too), read once into COPIES, the Nth
-# into COPIES/N (from 0), their paths in that order in COPIES/list. The review shows those
-# copies, and the yes records them. A file that cannot be read is said, with the reason, 1.
-_as_trust_purpose_take() {
-  local f i=0
-  local -a files=() # by mapfile: see _as_trust_record_in
-  _as_dotfile_briefing_files "$1" "$2" >"$3/list" || return 1
-  mapfile -t files <"$3/list" || return 1
-  for f in ${files[@]+"${files[@]}"}; do
-    _as_trust_take "$f" "$3/$i" || return 1
-    i=$((i + 1))
-  done
-}
-
-# _as_trust_purpose_clean COPIES -- is each purpose file and addendum the review took
-# (_as_trust_purpose_take) plain text, as a launch holds it to (_as_dotfile_clean, #534)?
-# The first that is not is said, by its own path, and 1: nothing is approved.
-_as_trust_purpose_clean() {
-  local f kind i=0
-  local -a files=() # by mapfile: see _as_trust_record_in
-  mapfile -t files <"$1/list" || return 1
-  for f in ${files[@]+"${files[@]}"}; do
-    kind="purpose file"
-    [[ "$f" != *.addendum.md ]] || kind=addendum
-    _as_dotfile_clean "$1/$i" "$kind $(_as_tilde "$f")" || return 1
-    i=$((i + 1))
-  done
-}
-
-# _as_trust_take FILE COPY -- purpose file FILE read once into COPY; when it cannot be read,
-# that is said, with the reason, 1: never taken as empty.
-_as_trust_take() {
-  local why kind="purpose file"
-  why="$(LC_ALL=C cat -- "$1" 2>&1 >"$2")" && return 0
-  [[ "$1" != *.addendum.md ]] || kind=addendum
-  why="${why##*: }"
-  _as_msg "$kind $(_as_tilde "$1") could not be read: ${why:-it failed}; not approved."
-  return 1
-}
-
-# _as_trust_purpose_same CWD TEXT COPIES -- at the yes of the review (T70): are the purpose
-# files TEXT names still those COPIES holds, the same paths with the same content? Each
-# that changed, appeared or went since is said; 1 then: the yes is not recorded.
-_as_trust_purpose_same() {
-  local copies="$3" f kind i rc=0
-  local -a was=() now=()
-  local -A had=() has=()
-  mapfile -t was <"$copies/list"
-  mapfile -t now < <(_as_dotfile_briefing_files "$1" "$2")
-  for f in ${was[@]+"${was[@]}"}; do had[$f]=1; done
-  for f in ${now[@]+"${now[@]}"}; do has[$f]=1; done
-  for ((i = 0; i < ${#was[@]}; i++)); do
-    f="${was[i]}" kind="purpose file"
-    [[ "$f" != *.addendum.md ]] || kind=addendum
-    if [[ -z "${has[$f]:-}" ]]; then
-      _as_msg "$kind $(_as_tilde "$f") is gone since its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
-      rc=1
-    elif ! _as_trust_take "$f" "$copies/now"; then
-      rc=1
-    elif ! cmp -s -- "$copies/now" "$copies/$i"; then
-      _as_msg "$kind $(_as_tilde "$f") changed after its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
-      rc=1
-    fi
-  done
-  for f in ${now[@]+"${now[@]}"}; do
-    [[ -z "${had[$f]:-}" ]] || continue
-    kind="purpose file"
-    [[ "$f" != *.addendum.md ]] || kind=addendum
-    _as_msg "$kind $(_as_tilde "$f") appeared after the review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
-    rc=1
-  done
+  if ((${_review_yes:-0})); then
+    ((! ${#_lf_lines[@]})) || _as_links_show "${_lf_lines[@]}" >&2
+    ((! ${#_lf_lines[@]})) || _as_msg "${#_lf_lines[@]} implied declaration(s) not approved: --yes answers for .agent-sandbox alone; $invoked --trust asks about each"
+    return "$rc"
+  fi
+  _as_links_ask "$1" ${_lf_lines[@]+"${_lf_lines[@]}"} || rc=1
   return "$rc"
 }
 
-# _as_trust_owner_text FILE -- FILE's text without its @owner lines (_as_dotfile_directive_name),
-# wherever they stand, into _to_text, every other byte kept, the final newline or its
-# absence included; their count into _to_n. One pass, read as the parser reads the file.
-_to_text="" _to_n=0
-_as_trust_owner_text() {
-  local line x nl _dd_name
-  local -a lines=() # by mapfile: see _as_trust_record_in
-  _to_text="" _to_n=0
-  mapfile lines <"$1" || return 1
-  for line in ${lines[@]+"${lines[@]}"}; do
-    nl=$'\n'
-    if [[ "$line" == *$'\n' ]]; then line="${line%$'\n'}"; else nl=""; fi
-    x="${line%%#*}"
-    x="${x#"${x%%[![:space:]]*}"}"
-    if [[ "$x" == @* ]] && _as_dotfile_directive_name "$x"; then
-      _to_n=$((_to_n + 1))
-    else
-      _to_text+="$line$nl"
-    fi
-  done
-}
-
-# _as_trust_seen_same FILE SEEN -- at the yes of the review: is FILE still SEEN, the text
-# the review began with? When not, said, 1: the yes is not recorded.
-_as_trust_seen_same() {
-  # a file that cannot be read compares as NUL, which no file the review took holds
-  { _as_dotfile_read "$1" || printf '\0'; } | cmp -s -- - "$2" && return 0
-  _as_msg "$1 changed after its review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: ${invoked:-asb} --trust"
-  return 1
-}
-
-# _as_trust_owner_drop FILE SEEN -- at the yes of the review (T69): FILE is still SEEN
-# (_as_trust_seen_same), or nothing is approved; its @owner lines are removed from FILE,
-# through _as_dotfile_write, and SEEN becomes what FILE then holds -- the text the
-# approval records. On a failure, said, 1: the yes is not recorded. An edit made in the
-# moment between the check and the write is lost to the write; one made after it makes
-# the file the approval does not name.
-_as_trust_owner_drop() {
-  local file="$1" seen="$2"
-  _as_trust_seen_same "$file" "$seen" || return 1
-  _as_trust_owner_text "$seen"
-  ((_to_n)) || return 0
-  if ! printf '%s' "$_to_text" | _as_dotfile_write "$file" as-is; then
-    _as_msg "its @owner lines could not be removed, so this yes is not recorded"
-    return 1
+# _as_trust_check PROJECT -- `--check`: the review --trust shows, asking nothing and recording
+# nothing, for a project's author, a CI job or a pre-commit hook; then what it would ask of the
+# links (#401). 1 when a launch would refuse the file whatever the answer, or it is gone.
+# transitional: 5a
+_as_trust_check() {
+  local rc=0
+  _as_review check "$1" || rc=1
+  _as_links_found "$1"
+  if ((${#_lf_lines[@]})); then
+    _as_links_show "${_lf_lines[@]}" >&2
+    _as_msg "check: ${#_lf_lines[@]} implied declaration(s) new or changed since approved: $invoked --trust asks about each"
   fi
-  if ! { _as_dotfile_read "$file" || printf '\0'; } | cmp -s -- - <(printf '%s' "$_to_text") \
-    || ! printf '%s' "$_to_text" >"$seen"; then
-    _as_msg "$file changed while its @owner lines were removed, so this yes is not recorded; review it again: ${invoked:-asb} --trust"
-    return 1
-  fi
-  _as_msg "removed $_to_n @owner line(s) from $file."
-  return 0
-}
-
-# _as_trust_show_review CWD [TEXT [COPIES]] -- what the review shows of CWD's .agent-sandbox:
-# the file (as a diff from the approved content when it changed), then what follows from
-# its text (_as_trust_notes). Shared by --trust, which then asks, and --check, which does
-# not. TEXT is the file holding the text to show, the file itself by default; --trust
-# passes the copy it approves (T69), read once as the review began, so the review shows
-# what a yes records; and COPIES, its purpose files' copies (_as_trust_purpose_take, T70),
-# shown in place of the files there now. What it prints names the project's files, never
-# a copy's path.
-# Against the approved copy (#491), the notes shown are the difference by note text:
-# those of the file now that the approved copy did not give, then those it gave and the
-# file no longer does, and a count of the rest. A warning or a refusal is shown whatever
-# was approved. The whole review, as before, when there is nothing to compare with -- no
-# approval, or one whose content was not kept (an earlier engine's) -- and with --all
-# (_review_all, by dynamic scope). An approved file, unchanged, is said in one line.
-# Every line of it but the file and the shown files goes through _as_review_line.
-# Returns the notes' status: that of the file now.
-_as_trust_show_review() {
-  local cwd="$1" file text rec _rv_how same=0 r k t n _rv_held=0
-  file="$cwd/.agent-sandbox" text="${2:-$cwd/.agent-sandbox}"
-  rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")")"
-  _as_trust_unchanged "$cwd" "$text" "${3:-}" && same=1
-  if ((${_review_all:-0})); then
-    _rv_how=all
-  elif ((same)); then
-    _rv_how=same
-  elif [[ -f "$rec.approved" ]]; then
-    _rv_how="delta"
-  elif [[ -f "$rec" ]]; then
-    _rv_how=unkept
-    _as_review_line info "the approved content was not kept (an earlier engine approved it, or its copy could not be written), so there is nothing to compare with: the whole review"
-  else
-    _rv_how=none
-    if _as_inside_sandbox; then
-      _as_review_line info "inside a sandbox, where no approval is recorded, so there is nothing to compare with: the whole review"
-    else
-      _as_review_line info "nothing approved to compare with: the whole review"
-    fi
-  fi
-  {
-    if [[ "$_rv_how" == same ]]; then
-      :
-    elif [[ -f "$rec.approved" ]] && ((! same)) && ! cmp -s -- "$rec.approved" "$text"; then
-      printf '\n%s has changed since you approved it (by you, by the agent, or by a pull). What changed, approved -> now (through cat -v):\n----\n' "$file"
-      diff -u --label approved --label now -- "$rec.approved" "$text" | cat -v || true # differs: 1
-      printf -- '----\n'
-    elif [[ "$_rv_how" == delta ]] && cmp -s -- "$rec.approved" "$text"; then
-      printf '\n%s is as you approved it (sha256 %s); a purpose file or addendum it names is not.\n' "$file" "$(_as_sha256_file "$text")"
-    elif [[ -f "$rec" && ! -f "$rec.approved" ]] && ((! same)); then
-      printf '\n%s has changed since you approved it; the approved content was not kept (an earlier engine approved it, or its copy could not be written), so here is all of it (sha256 %s, through cat -v):\n' "$file" "$(_as_sha256_file "$text")"
-      _as_trust_show "$text"
-    else
-      printf '\n%s (sha256 %s; shown with cat -v, so a non-ASCII byte appears as M-x):\n' "$file" "$(_as_sha256_file "$text")"
-      _as_trust_show "$text"
-    fi
-  } >&2
-  [[ "$_rv_how" != same ]] || _as_review_line info "this exact content is already approved."
-  # The purpose files it briefs roles from (#222), and the project's addenda to them
-  # (#353), part of what is approved. Against an approval, those unchanged in one line.
-  local f now copy kind i=0
-  local -a _rv_kept=() files=() # by mapfile: see _as_trust_record_in
-  mapfile -t files < <(if [[ -n "${3:-}" ]]; then cat -- "$3/list"; else _as_dotfile_briefing_files "$cwd" "$text"; fi)
-  for f in ${files[@]+"${files[@]}"}; do
-    now="$f"
-    [[ -z "${3:-}" ]] || now="$3/$i" i=$((i + 1))
-    [[ -n "$f" && "$_rv_how" != same ]] || continue
-    kind="purpose file"
-    [[ "$f" == *.addendum.md ]] && kind=addendum
-    copy="$rec.purpose/$(_as_sha256_str "$f")"
-    if [[ -f "$copy" ]] && cmp -s -- "$copy" "$now"; then
-      if [[ "$_rv_how" == delta ]]; then
-        _rv_kept+=("$(_as_tilde "$f")")
-      else
-        printf '\n%s %s: approved, unchanged.\n' "$kind" "$(_as_tilde "$f")" >&2
-      fi
-    elif [[ -f "$copy" ]]; then
-      {
-        printf '\n%s %s has changed since you approved it. What changed, approved -> now (through cat -v):\n----\n' "$kind" "$(_as_tilde "$f")"
-        diff -u --label approved --label now -- "$copy" "$now" | cat -v || true # differs: 1
-        printf -- '----\n'
-      } >&2
-    else
-      {
-        printf '\n%s %s, new to this approval (shown with cat -v):\n' "$kind" "$(_as_tilde "$f")"
-        _as_trust_show "$now"
-      } >&2
-    fi
-  done
-  if ((${#_rv_kept[@]})); then
-    n="${#_rv_kept[@]} files"
-    ((${#_rv_kept[@]} > 1)) || n="1 file"
-    printf -v t '%s, ' "${_rv_kept[@]}"
-    _as_review_line info "approved, unchanged: ${t%, } ($n)"
-  fi
-  mapfile -t files < <(_as_dotfile_briefing_files "$cwd" "$text" unread)
-  for f in ${files[@]+"${files[@]}"}; do
-    [[ -n "$f" ]] || continue
-    (printf '\naddendum %s: no role reads it -- no [briefing] section names a role or an instance %s (an addendum is <role>.addendum.md or <instance>.addendum.md beside the purpose file).\n' "$(_as_tilde "$f")" "$(basename -- "$f" .addendum.md)") >&2
-  done
-  # The notes: each a "KIND<TAB>TEXT" record, or "raw<TAB>TEXT" for what reached stderr
-  # outside _as_msg (a tool's own message), shown as it came.
-  local -a _rv_now=() _rv_was=() _rv_gone=()
-  local rc
-  _as_trust_notes_kept "$cwd" "$text"
-  _rv_now=(${_tn_notes[@]+"${_tn_notes[@]}"}) rc="$_tn_rc"
-  # How many of each note text the approved copy gave, taken off as the file now gives
-  # it: a multiset, so the same text twice counts twice. Read and written by key alone,
-  # never in an arithmetic context, where a key (the file's text) would be evaluated.
-  local -A left=()
-  if [[ "$_rv_how" == delta ]]; then
-    _as_trust_notes_kept "$cwd" "$rec.approved"
-    _rv_was=(${_tn_notes[@]+"${_tn_notes[@]}"})
-    for r in ${_rv_was[@]+"${_rv_was[@]}"}; do
-      [[ "${r%%$'\t'*}" != raw ]] || continue
-      t="${r#*$'\t'}"
-      n="${left[$t]:-0}"
-      left[$t]=$((n + 1))
-    done
-  fi
-  for r in ${_rv_now[@]+"${_rv_now[@]}"}; do
-    k="${r%%$'\t'*}" t="${r#*$'\t'}"
-    if [[ "$k" == raw ]]; then
-      printf '%s' "$t" >&2
-      continue
-    fi
-    n="${left[$t]:-0}"
-    ((n == 0)) || left[$t]=$((n - 1))
-    case "$_rv_how:$k" in
-      *:refused | *:warning) _as_review_line "$k" "$t" ;;
-      all:* | none:* | unkept:*) _as_review_line info "$t" ;;
-      same:*) _rv_held=$((_rv_held + 1)) ;;
-      *)
-        if ((n)); then
-          _rv_held=$((_rv_held + 1))
-        else
-          _as_review_line new "$t"
-        fi
-        ;;
-    esac
-  done
-  for r in ${_rv_was[@]+"${_rv_was[@]}"}; do
-    k="${r%%$'\t'*}" t="${r#*$'\t'}"
-    [[ "$k" != raw ]] || continue
-    n="${left[$t]:-0}"
-    ((n)) || continue
-    left[$t]=$((n - 1))
-    _rv_gone+=("$t")
-  done
-  if ((${#_rv_gone[@]})); then
-    _as_review_line info "no longer in force (approved before, not in the file now):"
-    for t in "${_rv_gone[@]}"; do _as_review_line gone "$t"; done
-  fi
-  if ((_rv_held)); then
-    n="$_rv_held notes"
-    ((_rv_held > 1)) || n="1 note"
-    _as_review_line summary "$n as in your approval, not shown; ${invoked:-asb} --trust --all shows the whole review."
-  fi
-  [[ "$_rv_how" != all ]] || ((! same)) || _as_review_line info "this exact content is already approved."
   return "$rc"
-}
-
-# _as_trust_unchanged CWD FILE [COPIES] -- is FILE, with its purpose files (COPIES' when
-# given, _as_trust_digest), what the trust record of CWD holds: an approval of this exact
-# content. The record alone, unlike _as_dotfile_trusted, which a sandbox and --check's
-# plan take as given.
-_as_trust_unchanged() {
-  local want have
-  want="$(_as_trust_digest "$1" "$2" "${3:-}")"
-  [[ -n "$want" ]] || return 1
-  have="$(cat -- "$(_as_config_dir)/trust/$(_as_sha256_str "$1")" 2>/dev/null || true)"
-  [[ -n "$have" && "$have" == "$want" ]]
-}
-
-# _as_trust_notes_kept CWD FILE -- _as_trust_notes on FILE, printing nothing: its notes
-# into the caller's _tn_notes, one "KIND<TAB>TEXT" each in the order said (KIND: info,
-# warning, refused; raw for anything else it wrote to stderr), and its status into _tn_rc.
-# The same CWD and profiles for every FILE, so only the text differs between two runs.
-_tn_notes=()
-_tn_rc=0
-_as_trust_notes_kept() {
-  local out i
-  local -a parts=()
-  exec {out}>&1
-  # On stderr: [raw] NUL record NUL [raw] NUL record NUL ... -- so the parts alternate,
-  # what came outside _as_msg at the even places, a record at the odd ones; the last
-  # record is the status.
-  mapfile -d '' -t parts < <(
-    _as_note_cap=1
-    r=0
-    _as_trust_notes "$1" "$2" 2>&1 >&"$out" || r=$?
-    printf '\0rc\t%s\0' "$r"
-  )
-  exec {out}>&-
-  _tn_notes=() _tn_rc=1
-  for ((i = 0; i < ${#parts[@]}; i++)); do
-    if ((i % 2 == 0)); then
-      [[ -z "${parts[i]}" ]] || _tn_notes+=("raw"$'\t'"${parts[i]}")
-    elif ((i == ${#parts[@]} - 1)) && [[ "${parts[i]}" == rc$'\t'* ]]; then
-      _tn_rc="${parts[i]#rc$'\t'}"
-    else
-      _tn_notes+=("${parts[i]}")
-    fi
-  done
-}
-
-# _as_review_line KIND TEXT -- one line of the review (#491), with its kind's word and, at
-# a terminal (stderr, and NO_COLOR unset or empty, as --list), its colour: refused (red),
-# warning (yellow), new (green), gone ("no longer", cyan), summary (dim, no word), info
-# (neither). The word says the kind without the colour.
-_as_review_line() {
-  local word="" sgr=""
-  case "$1" in
-    refused) word="refused — " sgr=31 ;;
-    warning) word="warning — " sgr=33 ;;
-    new) word="new — " sgr=32 ;;
-    gone) word="no longer — " sgr=36 ;;
-    summary) sgr=2 ;;
-  esac
-  if [[ -n "$sgr" && -t 2 && -z "${NO_COLOR:-}" ]]; then
-    printf 'agent-sandbox: \e[%sm%s%s\e[0m\n' "$sgr" "$word" "$2" >&2
-  else
-    printf 'agent-sandbox: %s%s\n' "$word" "$2" >&2
-  fi
 }
 
 # _as_check_name PATH -- PATH as `--check` prints it: `./` inside the project, `{slug}` for
@@ -4656,107 +3537,6 @@ _as_check_binds() {
   return 0
 }
 
-# _as_trust_check CWD -- `--check`: the review --trust shows, asking nothing and recording
-# nothing, for a project's author, a CI job or a pre-commit hook. Exits 0 when the file's
-# text is one a launch accepts once approved (whatever the approval state, which it says),
-# 1 when a launch would refuse it: a control character, a [remote:ALIAS] written twice
-# (#344), or no file where one was approved.
-_as_trust_check() {
-  local cwd="$1" file rec
-  file="$cwd/.agent-sandbox"
-  rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")")"
-  # What the review would list of the links (#401): a launch's that it could not ask
-  # about, and the scan's.
-  _as_links_found "$cwd"
-  if ((${#_lf_lines[@]})); then
-    _as_links_show "${_lf_lines[@]}" >&2
-    _as_msg "check: ${#_lf_lines[@]} implied declaration(s) new or changed since approved: $invoked --trust asks about each"
-  fi
-  if [[ ! -f "$file" ]]; then
-    if [[ -f "$rec" ]]; then
-      _as_msg "check: $cwd has no .agent-sandbox, but one was approved earlier: a launch refuses until it is restored or the approval forgotten ($invoked --trust)"
-      return 1
-    fi
-    _as_msg "check: no .agent-sandbox in $cwd; a launch uses the defaults"
-    return 0
-  fi
-  _as_dotfile_clean "$file" || {
-    _as_msg "check: a launch refuses this file"
-    return 1
-  }
-  _as_trust_show_review "$cwd" || {
-    _as_msg "check: a launch refuses this file"
-    return 1
-  }
-  if _as_trust_unchanged "$cwd" "$file"; then
-    _as_msg "check: approved and unchanged since; a launch uses it"
-  elif _as_inside_sandbox; then
-    _as_msg "check: inside a sandbox there is no gate: a launch here uses it without asking"
-  elif [[ -f "$rec" ]]; then
-    _as_msg "check: CHANGED since it was approved; a launch asks again ($invoked --trust)"
-  else
-    _as_msg "check: not approved yet; a launch asks first ($invoked --trust)"
-  fi
-  return 0
-}
-
-_as_trust_review() {
-  local cwd="$1" file ans
-  file="$cwd/.agent-sandbox"
-  _as_links_found "$cwd"
-  # shellcheck disable=SC2234 # the subshell: one substitution per simple command (#423)
-  if [[ ! -f "$file" ]] && ([[ ! -f "$(_as_config_dir)/trust/$(_as_sha256_str "$cwd")" ]]) && ((${#_lf_lines[@]} == 0)); then
-    _as_msg "no .agent-sandbox in $cwd"
-    return 1
-  fi
-  if [[ -f "$file" ]] && ! _as_dotfile_clean "$file"; then
-    _as_msg "not approved."
-    return 1
-  fi
-  local rc=0
-  _as_trust_prompt "$cwd" || rc=$?
-  # A record that could not be written (#487) is the engine's failure, and the exit
-  # status says it to a script: the line where it failed said what stands.
-  ((rc != 2)) || return 1
-  if ((rc)); then
-    if [[ ! -f "$file" ]]; then
-      _as_msg "kept; launches from here stay refused until the file is restored or the approval forgotten."
-    elif ! _as_dotfile_trusted "$cwd" "$file"; then
-      _as_msg "not approved; launches from here refuse until it is."
-    elif ((_tp_no)); then
-      # A no to the file's question when it is approved as it is: a no records
-      # nothing, so the approval stands (#484).
-      _as_msg "left as it was: this exact content stays approved."
-    fi
-    # Not asked (a launch refuses the file as it is): that line says it all. A decline
-    # exits 0; a record not written, 1.
-    return "$_tp_wfail"
-  fi
-  [[ -f "$file" ]] || return 0
-  # A tracked file gets no offer: an exclude line does nothing for it, and a
-  # repository that ships its policy is approved on each machine.
-  if git -C "$cwd" rev-parse --git-dir >/dev/null 2>&1 && ! git -C "$cwd" ls-files --error-unmatch .agent-sandbox >/dev/null 2>&1 \
-    && ! git -C "$cwd" check-ignore -q .agent-sandbox 2>/dev/null; then
-    local _ex
-    _ex="$(git -C "$cwd" rev-parse --absolute-git-dir)/info/exclude"
-    # The repository is the project's, which a sandbox may write: an append through a
-    # link there -- .git, .git/info or the file -- would land outside it.
-    local _l
-    for _l in "$cwd/.git" "${_ex%/exclude}" "$_ex"; do
-      if [[ -L "$_l" ]]; then
-        _as_msg "$_l is a symlink; .agent-sandbox is not added to $_ex (add /.agent-sandbox to the repository's exclude file yourself)"
-        return 0
-      fi
-    done
-    printf 'agent-sandbox: add .agent-sandbox to %s so it is not committed? [y/N] ' "$_ex" >&2
-    read -r ans || true
-    case "$ans" in
-      y | Y | yes | YES) printf '/.agent-sandbox\n' >>"$_ex" && _as_msg "added to $_ex" ;;
-    esac
-  fi
-  return 0
-}
-
 # ===== MODULE links =====================================================================
 # The #401 link rules, and the record of the links approved. Python: the record in Stage
 # 4, the rules in Stage 5a.
@@ -5275,8 +4055,7 @@ _as_links_found() {
 # of LINE... are declined. Fails only when the record cannot be written, which it says,
 # naming the path (#487): the link is then not approved, and the review asks it again
 # while it is there (_as_links_found finds what is not in the record), as does a launch
-# that needs it. With _la_stands=1 (by dynamic scope: _as_trust_prompt, after a yes to
-# the file), the line says the file's approval stands.
+# that needs it. Where the file is approved, the line says that this stands.
 declare -gA _la_asked=()
 _la_no=0
 _as_links_ask() {
@@ -5306,7 +4085,7 @@ _as_links_ask() {
     case "$ans" in
       y | Y | yes | YES)
         if ! _as_links_record "$proj" "$l"; then
-          if ((${_la_stands:-0})); then
+          if _as_dotfile_trusted "$proj"; then
             _as_msg "the link's record could not be written to $_lr_fail; the file's approval stands, and the link stays unapproved (asked again at the next review)."
           else
             _as_msg "the link's record could not be written to $_lr_fail; the link stays unapproved (asked again at the next review)."
@@ -7397,7 +6176,7 @@ _as_connect_bind_path() {
   # it again if it is still empty (as for a channel's relocated file).
   [[ "$s" != "$p" && "$kind" == file ]] && _as_connect_placeholder "$p"
   # What a declaration means -- a file bound over, a path under $HOME, one over a
-  # channel -- is said at the dot-file's review (_as_trust_notes), not at every launch.
+  # channel -- is said at the dot-file's review (trust/notes.py), not at every launch.
   case "$mode" in
     own)
       slot="$base/own/$(_as_iso_slug "$p")"
@@ -7728,14 +6507,6 @@ _as_connect_report() {
     fi
   done
   return 0
-}
-
-# _as_instruction_channel NAME -- is NAME one of the channels a session loads as the
-# user's own configuration, without a dialog (connections.md: instructions, settings,
-# skills, agents, workflows, plugins)?
-_as_instruction_channel() {
-  case "${1//\'/}" in instructions | settings | skills | agents | workflows | plugins) return 0 ;; esac
-  return 1
 }
 
 # _as_host_path_of INSIDE -- the host path behind INSIDE, for a mount point bwrap
@@ -9379,12 +8150,6 @@ _as_git_ssh_host() {
   return 0
 }
 
-# Is the .agent-sandbox at $2 (for project dir $1) approved? Trust file is
-# <config>/trust/<sha256(path)> holding the approved <sha256(content)>, and beside it
-# <sha256(path)>.approved, the approved content itself, so that a later review can show
-# what changed (#143). Inside a sandbox there is no gate at all (_as_inside_sandbox):
-# the file there is what the outer launch approved, bound read-only, or a copy an
-# inner agent changed -- and a nested sandbox can only narrow the one it is inside.
 # ----- the role's purpose (#222) ---------------------------------------------
 # What a role is FOR -- report, do not fix; ask before installing -- is an
 # instruction, not a boundary, and a purpose file says it: `[briefing:<glob>]`
@@ -9395,17 +8160,6 @@ _as_git_ssh_host() {
 # another mode, and under native only a declaration binds it. It is part of the
 # approval: the trust record covers every purpose file the dot-file can name, so an
 # edit to one re-opens the review as an edit to the dot-file does.
-
-# _as_briefing_pattern GLOB -- the purpose file pattern for a [briefing:GLOB]
-# section, the latest `file` line that applies to it, else the default. Reads
-# the caller's _df_briefing_files.
-_as_briefing_pattern() {
-  local g="$1" e pat=".asb/roles/{role}.md"
-  for e in ${_df_briefing_files[@]+"${_df_briefing_files[@]}"}; do
-    [[ "${e%%$'\t'*}" == "*" || "${e%%$'\t'*}" == "$g" ]] && pat="${e#*$'\t'}"
-  done
-  printf '%s' "$pat"
-}
 
 # _as_briefing_abs PROJECT PATH -- PATH as the engine reads it.
 _as_briefing_abs() {
@@ -9506,23 +8260,6 @@ _as_briefing_start_resolve() {
   return 0
 }
 
-# _as_briefing_start_notes -- the review's lines for the `start` keys (_as_trust_notes):
-# information, since a first turn widens nothing; a path outside the project is said,
-# and a launch refuses it.
-_as_briefing_start_notes() {
-  local e g v sec n
-  for e in ${_df_briefing_start[@]+"${_df_briefing_start[@]}"}; do
-    g="${e%%$'\t'*}" v="${e#*$'\t'}"
-    if [[ "$g" == "*" ]]; then sec="[briefing]" n="every role"; else sec="[briefing:$g]" n="the roles $g"; fi
-    if _as_serve_path_ok "$v"; then
-      _as_msg ".agent-sandbox: $sec start, for $n: its first turn at every start is the text of $v (not under --serve, --exec or a verb). It widens nothing"
-    else
-      _as_msg_refused ".agent-sandbox: $sec start '$v' is not a path in the project (relative to it, no '..'); a launch of $n refuses"
-    fi
-  done
-  return 0
-}
-
 # ----- the context file (`[briefing] context = PATH`, #456) -------------------------
 # How full a role's context is, where the Supervisor reads it: `context = PATH` in
 # `[briefing]` or `[briefing:<glob>]` names a file in the project (relative to it, no
@@ -9548,23 +8285,6 @@ _as_briefing_context_resolve() {
     [[ "$g" == "*" || "$1" == $g ]] && _context_as="${e#*$'\t'}"
   done
   _context_as="${_context_as//\{role\}/$1}"
-  return 0
-}
-
-# _as_briefing_context_notes -- the review's lines for the `context` keys
-# (_as_trust_notes): information; a path outside the project is said, and a launch names
-# no file for it.
-_as_briefing_context_notes() {
-  local e g v sec n
-  for e in ${_df_briefing_context[@]+"${_df_briefing_context[@]}"}; do
-    g="${e%%$'\t'*}" v="${e#*$'\t'}"
-    if [[ "$g" == "*" ]]; then sec="[briefing]" n="every role"; else sec="[briefing:$g]" n="the roles $g"; fi
-    if _as_serve_path_ok "$v"; then
-      _as_msg ".agent-sandbox: $sec context, for $n: their agent's profile keeps $v (and $v.level) current with how full the role's context is, where it can write. It widens nothing"
-    else
-      _as_msg_warning ".agent-sandbox: $sec context '$v' is not a path in the project (relative to it, no '..'); a launch of $n writes no context file"
-    fi
-  done
   return 0
 }
 
@@ -9650,23 +8370,6 @@ _as_briefing_asking_resolve() {
   return 0
 }
 
-# _as_briefing_asking_notes -- the review's lines for the `asking` keys
-# (_as_trust_notes): information; a path outside the project is said, and a launch names
-# no file for it.
-_as_briefing_asking_notes() {
-  local e g v sec n
-  for e in ${_df_briefing_asking[@]+"${_df_briefing_asking[@]}"}; do
-    g="${e%%$'\t'*}" v="${e#*$'\t'}"
-    if [[ "$g" == "*" ]]; then sec="[briefing]" n="every role"; else sec="[briefing:$g]" n="the roles $g"; fi
-    if _as_serve_path_ok "$v"; then
-      _as_msg ".agent-sandbox: $sec asking, for $n: their agent's profile keeps $v there from when the role asks the user something in its pane to its next hook event after the answer, where it can write. It widens nothing"
-    else
-      _as_msg_warning ".agent-sandbox: $sec asking '$v' is not a path in the project (relative to it, no '..'); a launch of $n writes no asking file"
-    fi
-  done
-  return 0
-}
-
 # _as_asking_resolve ROLE -- for a launch of ROLE: set _asking_as (the `asking` line's
 # path, as resolved), _asking_path (the file, absolute, where the role may write it;
 # empty when it may not or there is none) and _asking_why (why not, for a message).
@@ -9687,48 +8390,6 @@ _as_asking_resolve() {
     return 0
   fi
   _asking_path="$(realpath -m -s -- "$_proj/$_asking_as")"
-  return 0
-}
-
-# _as_briefing_files PROJECT [unread] -- every purpose file the parsed dot-file can
-# name, for any role: each pattern with `{role}` read as the section's glob, expanded
-# against the files there now; and every addendum a role can read (#353) beside them:
-# GLOB.addendum.md, and NAME.addendum.md for [briefing:NAME-*]. Sorted, one per line.
-# With `unread`: instead, each *.addendum.md in those directories that no role reads.
-_as_briefing_files() {
-  local proj="$1" g e pat f dir name
-  local -a globs=() out=() dirs=() globbed=() # by mapfile: see _as_trust_record_in
-  globs=(${_df_briefing_globs[@]+"${_df_briefing_globs[@]}"})
-  for e in ${_df_briefing_files[@]+"${_df_briefing_files[@]}"}; do
-    [[ "${e%%$'\t'*}" == "*" ]] && globs+=("*")
-  done
-  ((${#globs[@]})) || return 0
-  for g in "${globs[@]}"; do
-    pat="$(_as_briefing_pattern "$g")"
-    pat="$(_as_briefing_abs "$proj" "${pat//\{role\}/$g}")"
-    dir="$(dirname -- "$pat")" dirs+=("$dir")
-    name="$(_as_briefing_role_of "$g" "")"
-    mapfile -t globbed < <(
-      compgen -G "$pat" || true
-      compgen -G "$dir/$g.addendum.md" || true
-      [[ -n "$name" ]] && compgen -G "$dir/$name.addendum.md" || true
-    )
-    for f in ${globbed[@]+"${globbed[@]}"}; do
-      [[ -f "$f" ]] && out+=("$(realpath -m -s -- "$f")")
-    done
-  done
-  if [[ "${2:-}" == unread ]]; then
-    local -A seen=()
-    for f in ${out[@]+"${out[@]}"}; do seen[$f]=1; done
-    for dir in "${dirs[@]}"; do
-      while IFS= read -r f; do
-        f="$(realpath -m -s -- "$f")"
-        [[ -f "$f" && -z "${seen[$f]:-}" ]] && printf '%s\n' "$f"
-      done < <(compgen -G "$dir/*.addendum.md" || true)
-    done | sort -u
-    return 0
-  fi
-  ((${#out[@]})) && printf '%s\n' "${out[@]}" | sort -u
   return 0
 }
 
@@ -9774,10 +8435,9 @@ _as_init_py() {
     _as_msg "--init runs on the host: it writes the policy a sandbox runs under."
     return 1
   fi
-  local pkg models
-  pkg="$(dirname -- "$engine")/agent_sandbox/__main__.py"
+  local models
   models="$(_as_models_dir)"
-  _as_python "$pkg" init \
+  _as_package init \
     --engine "$engine" --invoked "$invoked" --models-dir "$models" --model "$1" --env "$2" \
     --shared "${_init_shared:-0}" --gpu "${_init_gpu:-}" --env-dir "${_init_envdir:-}" \
     --env-dir-set "${_init_envdir_set:-0}" --conda-base "${_init_cbase:-}" \
@@ -9843,7 +8503,8 @@ _as_role_status() {
   spid="$_keeper_spid"
   since="$(date -d "@$(stat -c %Y "$kd/id")" '+%F %T' 2>/dev/null)"
   dot="$(cat "$kd/dotfile" 2>/dev/null)"
-  now="$(_as_keeper_dotfile_hash)"
+  local unsure=0
+  now="$(_as_keeper_dotfile_hash)" || unsure=1
   printf "role '%s' of %s: running since %s (supervisor pid %s)\n" "${_role:-default}" "$_proj" "$since" "$spid"
   _as_agent_record "$sb"
   _as_version_record "$sb" running
@@ -9853,7 +8514,9 @@ _as_role_status() {
   else
     printf '  dot-file: the approved one of then (%s)' "${dot:0:12}"
   fi
-  [[ "$dot" == "$now" ]] && printf '\n' || printf ', changed since\n'
+  if ((unsure)); then
+    printf "; asb's Python could not say whether .agent-sandbox is approved (above: why), so asb cannot tell whether it has changed since\n"
+  elif [[ "$dot" == "$now" ]]; then printf '\n'; else printf ', changed since\n'; fi
   # The proxy CA's bind (_as_ca_check): said here as a join says it.
   local _ca_note=""
   _as_ca_check "$sb" "/proc/$_keeper_target/mountinfo"
@@ -10365,15 +9028,10 @@ PY
 _as_roles_open() {
   local dir name tmux slot self line r e
   dir="$(pwd -P)"
-  # The review a launch runs (_as_trust_prompt), once, here; a no opens nothing, as every
+  # The review a launch runs (_as_trust_review), once, here; a no opens nothing, as every
   # pane would refuse, and so does no terminal to ask at.
-  local df="$dir/.agent-sandbox" rec need=0 hit
-  rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$dir")")"
-  if [[ -f "$df" ]]; then
-    _as_dotfile_trusted "$dir" "$df" || need=1
-  elif [[ -f "$rec" ]]; then
-    need=1
-  fi
+  local df="$dir/.agent-sandbox" need=0 hit
+  _as_trust_settled "$dir" || need=1
   # and every role's implied declarations (#401): what a launch could not ask about, and
   # the scan of what the roles' last launches bound -- each asked on its own; a no to
   # one of those blocks nothing (a pane that needs it refuses by itself)
@@ -10383,11 +9041,8 @@ _as_roles_open() {
     return 1
   fi
   if ((need)); then
-    # 2: approved, and a link's record not written -- said where it failed; that link
-    # is as one declined (#487)
-    local _tp_rc=0
-    _as_trust_prompt "$dir" || _tp_rc=$?
-    if ((_tp_rc == 1)); then
+    _as_trust_review "$dir" launch || : # what could not be recorded is said; the gate says the rest
+    if ! _as_trust_settled "$dir"; then
       _as_msg "not approved; --roles opens no panes."
       return 1
     fi
@@ -10871,7 +9526,7 @@ PY
 # and the first that fails sets _ra_why, the reason:
 #   1. allowed: NAME is ROLE's LAUNCH account (what its pane's line or the approved file
 #      gave it at `asb --roles`; `-`, the base), or one the project's .agent-sandbox, read
-#      as it is now (approved: _as_roles_approved, before), lists for ROLE: `[agent]
+#      as it is now (approved: _as_trust_settled, before), lists for ROLE: `[agent]
 #      accounts = NAME...` or `[agent:<glob>] accounts`, the glob's over the unsuffixed
 #      (_as_role_agent). With no such line no marker moves a role anywhere else: a
 #      sandboxed Supervisor names the credentials a role runs on, so the host takes only
@@ -10974,7 +9629,7 @@ _as_roles_account_ok() {
 # (_as_roles_restart_answer):
 #   1. KIND is not `malformed`;
 #   2. HEAD is there: none is a role at a terminal whose profile cannot resume;
-#   3. the project's .agent-sandbox is approved as it is now (_as_roles_approved) -- what
+#   3. the project's .agent-sandbox is approved as it is now (_as_trust_settled) -- what
 #      the relaunch would otherwise refuse or ask about, so the role is never ended for a
 #      launch that would not run;
 #   4. for an `account`, the move is allowed and the account can run it
@@ -11003,7 +9658,7 @@ _as_roles_restart() {
     why="not restarted: $val; it runs on as it was"
   elif [[ -z "$head" ]]; then
     why="not restarted: its agent's profile says nothing of how to resume a session ([agent] resume), so its pane would start a new one; it runs on as it was"
-  elif ! _as_roles_approved "$proj"; then
+  elif ! _as_trust_settled "$proj"; then
     why="not restarted: .agent-sandbox is not approved as it is now (review it on the host: $invoked --trust); it runs on as it was"
   elif [[ "$kind" == account ]] && ! _as_roles_account_ok "$proj" "$r" "$val" "$launch" "$prof" "$preset"; then
     why="not restarted: $_ra_why; it runs on as it was"
@@ -11073,19 +9728,6 @@ _as_roles_account_now() {
     printf 'on the base'
   else
     printf "on the account '%s'" "$n"
-  fi
-}
-
-# _as_roles_approved PROJECT -- is the project's .agent-sandbox approved as it is now,
-# purpose files and all, as _as_roles_open asks before it opens a pane: approved, or no
-# file and no approval of one (a file approved and gone since is not)?
-_as_roles_approved() {
-  local df="$1/.agent-sandbox" rec
-  rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$1")")"
-  if [[ -f "$df" ]]; then
-    _as_dotfile_trusted "$1" "$df"
-  else
-    [[ ! -f "$rec" ]]
   fi
 }
 
@@ -11355,48 +9997,6 @@ _as_watch_resolve() {
   _watch_path=""
   _as_serve_resolve "$1"
   if _as_serve_path_ok "$_serve_watch"; then _watch_path="$_serve_watch"; fi
-  return 0
-}
-
-# _as_serve_notes -- the review's lines for the [serve] sections (_as_trust_notes):
-# what the loop will wait on and say, for which roles. Information: a loop widens
-# nothing, it runs the role as the role runs. A section with `watch` alone is a watch
-# only: the watcher is enforced at a terminal, and the role is not served. A section
-# that lacks `watch`, or names a path outside the project, is said, and --serve refuses
-# for its roles.
-_as_serve_notes() {
-  local e g k v w p n sec
-  local -a globs=()
-  for e in ${_df_serve[@]+"${_df_serve[@]}"}; do
-    g="${e%%$'\t'*}"
-    [[ " ${globs[*]-} " == *" $g "* ]] || globs+=("$g")
-  done
-  for g in ${globs[@]+"${globs[@]}"}; do
-    w="" p=""
-    for e in "${_df_serve[@]}"; do
-      [[ "${e%%$'\t'*}" == "$g" ]] || continue
-      e="${e#*$'\t'}"
-      k="${e%%$'\t'*}" v="${e#*$'\t'}"
-      [[ "$k" == watch ]] && w="$v"
-      [[ "$k" == prompt ]] && p="$v"
-    done
-    if [[ "$g" == "*" ]]; then sec="[serve]" n="every role"; else sec="[serve:$g]" n="the roles $g"; fi
-    for k in watch prompt; do
-      v="$w"
-      [[ "$k" == prompt ]] && v="$p"
-      if [[ -z "$v" && "$k" == prompt ]]; then
-        _as_serve_path_ok "$w" \
-          && _as_msg ".agent-sandbox: $sec, for $n: watch only -- the watcher on $w is enforced, the role is not served (no prompt: --serve refuses). It widens nothing"
-      elif [[ -z "$v" ]]; then
-        _as_msg_refused ".agent-sandbox: $sec has no '$k = PATH'; --serve refuses for $n until it has both watch and prompt"
-      elif ! _as_serve_path_ok "$v"; then
-        _as_msg_refused ".agent-sandbox: $sec $k '$v' is not a path in the project (relative to it, no '..'); --serve refuses for $n"
-      fi
-    done
-    if [[ -n "$w" && -n "$p" ]] && _as_serve_path_ok "$w" && _as_serve_path_ok "$p"; then
-      _as_msg ".agent-sandbox: $sec, for $n: \`asb --role ROLE --serve CMD\` holds the role's launch on the host and, at each change to $w, runs one turn of the role's session in its sandbox, told the text of $p; the role's session id goes to .asb/coord/ROLE/session. It widens nothing"
-    fi
-  done
   return 0
 }
 
@@ -11864,66 +10464,27 @@ _as_remote_names() {
   return 0
 }
 
-# _as_remote_eval FILE ALIAS [say] -- the section [remote:ALIAS] of the dot-file FILE, as asb's
+# _as_remote_eval FILE ALIAS -- the section [remote:ALIAS] of the dot-file FILE, as asb's
 # Python reads it (agent_sandbox/core/remote.py), into the caller's _rm_host (the destination,
 # without a port), _rm_sshport (the port of host = DEST:SSHPORT, else empty), _rm_account,
 # _rm_port (the token in its one spelling), _rm_gpu (the gpu nodes, space-separated; `off` for
 # none; empty for all), _rm_scratch, _rm_allow (the hosts, space-separated), _rm_env
-# (`NAME=VALUE` lines) and _rm_bad (1: it cannot be used). With `say`, the review's line for each
-# line as written, and each fault. With no answer it cannot be used, which is said.
+# (`NAME=VALUE` lines) and _rm_bad (1: it cannot be used; the review says why). With no answer it cannot
+# be used, which is said.
 # transitional: 3b
 # shellcheck disable=SC2034 # the caller's
 _as_remote_eval() {
-  local i f="${engine:-${BASH_SOURCE[0]}}"
   local -a got=()
-  [[ "$f" == */* ]] || f="./$f"
-  mapfile -d '' -t got < <(_as_python "${f%/*}/agent_sandbox/__main__.py" remote "$1" "$2" </dev/null)
+  mapfile -d '' -t got < <(_as_package remote "$1" "$2" </dev/null)
   wait "$!" || got=() # an answer cut short
   _rm_bad=1
   _rm_host="${got[1]:-}" _rm_sshport="${got[2]:-}" _rm_account="${got[3]:-}" _rm_port="${got[4]:-}"
   _rm_scratch="${got[5]:-}" _rm_gpu="${got[6]:-}" _rm_allow="${got[7]:-}" _rm_env="${got[8]:-}"
   if ((${#got[@]} < 9)); then
-    _as_msg_refused "asb's Python could not say what [remote:$2] says (above: why)"
+    _as_msg "asb's Python could not say what [remote:$2] says (above: why)"
     return 0
   fi
   [[ "${got[0]}" != usable ]] || _rm_bad=0
-  [[ "${3:-}" == say ]] || return 0
-  for ((i = 9; i < ${#got[@]}; i += 2)); do
-    if [[ "${got[i]}" == warning ]]; then
-      _as_msg_warning ".agent-sandbox: [remote:$2] ${got[i + 1]}"
-    else
-      _as_msg ".agent-sandbox: [remote:$2] ${got[i + 1]}"
-    fi
-  done
-}
-
-# _as_remote_notes -- the review's lines for the caller's [remote:ALIAS] sections
-# (_as_trust_notes, whose `file` it reads): each line as written and what it means, whether an
-# [ssh] line names it, and one line for the whole, last. Fails when a name is written twice: the file
-# cannot be approved.
-_as_remote_notes() {
-  local a h reached rc=0 dups _rm_host _rm_sshport _rm_account _rm_port _rm_gpu _rm_bad _rm_scratch _rm_allow _rm_env
-  dups="$(_as_remote_names dups)"
-  while IFS= read -r a; do
-    [[ -n "$a" ]] || continue
-    if grep -qxF -- "$a" <<<"$dups"; then
-      _as_msg_refused ".agent-sandbox: [remote:$a] is written more than once: the file is unusable, and cannot be approved, until one is renamed or removed"
-      rc=1
-      continue
-    fi
-    _as_remote_eval "$file" "$a" say
-    reached=""
-    for h in ${_df_ssh[@]+"${_df_ssh[@]}"}; do
-      [[ "${h#*$'\t'}" == "$a" ]] && reached=1 && break
-    done
-    [[ -n "$reached" ]] || _as_msg ".agent-sandbox: [remote:$a]: no [ssh] line names $a, so no role reaches it yet"
-    if ((_rm_bad)); then
-      _as_msg_refused ".agent-sandbox: [remote:$a]: unusable as written, for the reasons above; ${invoked:-asb} --setup-remote $a refuses it"
-    else
-      _as_msg ".agent-sandbox: [remote:$a]: a sandboxed login on $_rm_host${_rm_sshport:+:$_rm_sshport} as ${_rm_account:-the ssh user}, set up by ${invoked:-asb} --setup-remote $a"
-    fi
-  done < <(_as_remote_names)
-  return "$rc"
 }
 
 # _as_check_remotes FILE -- `--check`'s lines for FILE's [remote:ALIAS] sections, after the
@@ -12303,7 +10864,7 @@ _as_setup_remote() {
   _as_msg "$p appending [remote:$alias] to $file, for your review"
   local _ap_from_setup=1
   _as_apply "$cwd" "[remote:$alias]" "host = $dest" "account = $acct" "port = ${port:-2222}" "scratch = ~/$alias" || rc=$?
-  if ((rc == 0)) && _as_dotfile_trusted "$cwd" "$file"; then
+  if ((rc == 0)) && _as_dotfile_trusted "$cwd"; then
     _as_setup_remote_alias "$cwd" "$alias" "$port"
     return $?
   fi
@@ -12365,7 +10926,7 @@ _as_setup_remote_alias() {
     _as_msg "--setup-remote: [remote:$alias] scratch = $_rm_scratch: the login's one writable place is a project directory, never / nor the account's home, nor a path with a '..' component"
     return 2
   fi
-  if ! _as_dotfile_trusted "$cwd" "$file"; then
+  if ! _as_dotfile_trusted "$cwd"; then
     _as_msg "--setup-remote: .agent-sandbox is not approved as it stands, and [remote:$alias] in it is what this acts on: review it first ($invoked --trust)"
     return 2
   fi
@@ -12949,7 +11510,7 @@ if [ -r "$hk" ]; then say hostkey "$(head -n 1 -- "$hk")"; else say error "no ho
 # the section allows none: the proxy there lets that file's hosts through every session
 d=""
 if [ -r "$HOME/.config/agent-sandbox/allowlist.txt" ]; then
-  mapfile -t lines < <(tr -d '\0' <"$HOME/.config/agent-sandbox/allowlist.txt") # not `read`: see _as_trust_record_in
+  mapfile -t lines < <(tr -d '\0' <"$HOME/.config/agent-sandbox/allowlist.txt") # not `read`: before 5.3 it takes a newline after a character cut short for a part of it
   for l in ${lines[@]+"${lines[@]}"}; do
     l="${l%%#*}" l="${l//[[:space:]]/}"
     case "$l" in "" | .* | example.com) continue ;; esac
@@ -13110,7 +11671,7 @@ _as_remote_account() {
     return 1
   fi
   rm -f -- "$err"
-  mapfile -t lines <<<"$out" # not `read`: see _as_trust_record_in
+  mapfile -t lines <<<"$out" # not `read`: before 5.3 it takes a newline after a character cut short for a part of it
   for x in "${lines[@]}"; do
     k="${x%%$'\t'*}" v="${x#*$'\t'}"
     case "$k" in
@@ -15072,30 +13633,6 @@ _as_gpu_nodes() {
   done
 }
 
-# _as_gpu_cuda_note LIST -- the entries LIST names an NVIDIA card with (/dev/nvidiaN) but
-# not the driver nodes CUDA needs as well: the missing ones, space-separated. Matched as
-# globs, so `/dev/nvidia*` names all of them.
-_as_gpu_cuda_note() {
-  local e d card=0 ctl=0 uvm=0 miss=""
-  local -a ents=()
-  read -r -a ents <<<"$1"
-  for e in ${ents[@]+"${ents[@]}"}; do
-    # shellcheck disable=SC2053 # the entry is the pattern
-    [[ /dev/nvidiactl == $e ]] && ctl=1
-    # shellcheck disable=SC2053
-    [[ /dev/nvidia-uvm == $e ]] && uvm=1
-    [[ "$e" == /dev/nvidia[0-9]* ]] && card=1
-    for d in 0 1 2 3 4 5 6 7 8 9; do
-      # shellcheck disable=SC2053
-      [[ /dev/nvidia$d == $e ]] && card=1
-    done
-  done
-  ((card)) || return 0
-  ((ctl)) || miss+=" /dev/nvidiactl"
-  ((uvm)) || miss+=" /dev/nvidia-uvm"
-  printf '%s' "${miss# }"
-}
-
 # The system CA bundle (Debian/Ubuntu/Arch, Fedora/RHEL, openSUSE), or fail.
 _as_system_ca_bundle() {
   local cand
@@ -16040,12 +14577,13 @@ _as_keeper_policy() {
 # would be asking for `isolated` and getting `shared`.
 #
 # A CHANGED DOT-FILE WARNS AND JOINS (the caller says so; this sets
-# _keeper_dotfile_changed). It is standing policy, and it applies at the next keeper by
+# _keeper_dotfile_changed, and _keeper_dotfile_unsure when asb could not tell, which is
+# said in its place). It is standing policy, and it applies at the next keeper by
 # itself, so saying so is complete information. With QUIET nothing is said: the caller
 # is asking about an idle keeper, which it replaces rather than refuses.
 _as_keeper_admit() {
   local kd="$1/keeper" quiet="${2:-}" key val where have
-  _keeper_dotfile_changed=0
+  _keeper_dotfile_changed=0 _keeper_dotfile_unsure=0
   local -A kv=() kl=()
   while IFS=$'\t' read -r key val where; do
     [[ -n "$key" ]] || continue
@@ -16075,20 +14613,24 @@ _as_keeper_admit() {
     [[ -n "$quiet" ]] || _as_msg "role '${_role:-default}' is running with ${key} = ${have:-(none)}$hv, and $where asks for '$val'$vv. A running role's policy cannot change: exit what is joined into it (or \`$(_as_self_cmd --role "${_role:-default}" --shutdown)\` from any terminal, when its own is out of reach), then launch again."
     return 1
   done < <(_as_keeper_policy set)
-  # shellcheck disable=SC2234 # the subshell: one substitution per simple command (#423)
-  ([[ "$(cat "$kd/dotfile" 2>/dev/null)" == "$(_as_keeper_dotfile_hash)" ]]) || _keeper_dotfile_changed=1
+  have="$(_as_keeper_dotfile_hash)" || _keeper_dotfile_unsure=1
+  [[ "$(cat "$kd/dotfile" 2>/dev/null)" == "$have" ]] || _keeper_dotfile_changed=1
   return 0
 }
 
 # _as_keeper_dotfile_hash -- the approved dot-file's hash, or `-` when there is none:
-# a file that is present but not approved is not read, so it is not policy either.
+# a file that is present but not approved is not read, so it is not policy either. 1, and `-`:
+# asb could not tell whether it is approved (_as_standing).
 # shellcheck disable=SC2154
 _as_keeper_dotfile_hash() {
-  if [[ -f "$_dotfile" ]] && _as_dotfile_trusted "$_proj" "$_dotfile"; then
+  local standing rc=0
+  standing="$(_as_standing "$_proj")" || rc=1
+  if [[ "$standing" == approved ]]; then
     _as_sha256_file "$_dotfile"
   else
     printf -- '-'
   fi
+  return "$rc"
 }
 
 # _as_keeper_find BWRAPPID -- set _kf_found to the keeper's payload: the process at the
@@ -16723,7 +15265,10 @@ _as_keeper_start() {
   # The session's own summary line (#314), bound read-write when the briefing is on.
   mkdir -p -- "$sb/summary" || return 1
   _as_keeper_policy all >"$kd/policy"
-  _as_keeper_dotfile_hash >"$kd/dotfile"
+  _as_keeper_dotfile_hash >"$kd/dotfile" || {
+    _as_msg "asb's Python could not say whether .agent-sandbox is approved (above: why). Refusing to launch."
+    return 1
+  }
   # The copy a join parses: the approved file as it is now (see the trust gate).
   if [[ "$(cat "$kd/dotfile")" != - ]]; then
     cp -- "$_dotfile" "$kd/dotfile.copy" || return 1
@@ -17328,7 +15873,7 @@ agent_sandbox() (
   # to the agent untouched.
   local profile=""
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
-  local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _do_trust=0 _do_check=0 _do_engine_help=0 _review_all=0
+  local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _do_trust=0 _do_check=0 _do_engine_help=0 _review_all=0 _review_yes=0
   local _do_init=0 _init_model="" _init_env="" _init_gpu="" _init_shared=0 _init_nenv=0 _init_envdir="" _init_envdir_set=0 _init_cbase="" _init_cbase_set=0 _init_noenv=0
   local -a _init_counts=() _apply_words=()
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" # --setup-remote ALIAS|DEST [--port PORT | --status | --shutdown] (#344)
@@ -17523,6 +16068,11 @@ agent_sandbox() (
         # The whole review (#491), not only what is new to approve: --trust, --check and
         # --apply's (before --apply, whose words are its own).
         _review_all=1
+        shift
+        ;;
+      --yes)
+        # --trust's question about the file answered yes, and no other question.
+        _review_yes=1
         shift
         ;;
       --apply)
@@ -17878,6 +16428,12 @@ agent_sandbox() (
     _as_msg "--all shows the whole review of the .agent-sandbox; it goes with --trust, --check or --apply (before --apply's words), not on its own or with another verb: $invoked --trust --all"
     return 2
   fi
+  # ---- --yes: with --trust, and no verb beside it (--login, --install and the like refuse it themselves) ----
+  if ((_review_yes)) && { ((! _do_trust || _do_check || _do_exec || _do_shutdown || _do_status || _do_delete || _do_init || _do_engine_help || ${#_apply_words[@]})) \
+    || [[ -n "$_do_list$_setup_remote$_reset_connection" ]]; }; then
+    _as_msg "--yes answers yes to the review's question about the .agent-sandbox; it goes with --trust, not on its own or with another verb: $invoked --trust --yes"
+    return 2
+  fi
   # ---- [--agent AGENT] --account NAME --login (#355): an account's login, sandboxed, then exit ----
   # Nothing on the line but --login once and at most one --agent and one --account, so
   # nothing else of this invocation applies to it.
@@ -18148,20 +16704,16 @@ agent_sandbox() (
     fi
   fi
   if [[ -n "$_ag_mode" ]]; then
-    local _ag_proj _ag_file _ag_role="" _ag_read=0 _ag_rec
+    local _ag_proj _ag_file _ag_role="" _ag_read=0
     local _ag_place="" _dp_place="" _dp_role=""
     _ag_proj="$(pwd -P)"
     _ag_file="$_ag_proj/.agent-sandbox"
-    _ag_rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$_ag_proj")")"
-    if [[ "$_ag_mode" == launch ]] && _as_has_terminal && ! _as_inside_sandbox; then
-      if { [[ -f "$_ag_file" ]] && ! _as_dotfile_trusted "$_ag_proj" "$_ag_file"; } || { [[ ! -f "$_ag_file" && -f "$_ag_rec" ]]; }; then
-        _trust_asked=1
-        # 2: approved, and a link's record not written, said where it failed (#487)
-        _as_trust_prompt "$_ag_proj" || { (($? != 1)) || _as_msg "not approved."; }
-      fi
+    if [[ "$_ag_mode" == launch ]] && _as_has_terminal && ! _as_trust_settled "$_ag_proj"; then
+      _trust_asked=1
+      _as_trust_review "$_ag_proj" launch || : # the gate says what came of it
     fi
-    # --check evaluates the file as a launch would once it is approved (_as_dotfile_trusted).
-    if [[ -f "$_ag_file" ]] && { ((_do_check)) || _as_dotfile_trusted "$_ag_proj" "$_ag_file"; }; then
+    # --check evaluates the file as a launch would once it is approved (_as_standing).
+    if [[ -f "$_ag_file" ]] && { ((_do_check)) || _as_dotfile_trusted "$_ag_proj"; }; then
       _ag_read=1
       _as_dotfile_place "$_ag_file"
       _ag_place="$_dp_place" _ag_role="$_dp_role"
@@ -18601,7 +17153,7 @@ agent_sandbox() (
       _na_role="$_ag_role" _na_place="$_ag_place"
     else
       _na_proj="$(pwd -P)"
-      if [[ -f "$_na_proj/.agent-sandbox" ]] && _as_dotfile_trusted "$_na_proj" "$_na_proj/.agent-sandbox"; then
+      if _as_dotfile_trusted "$_na_proj"; then
         _as_dotfile_place "$_na_proj/.agent-sandbox"
         _na_role="$_dp_role" _na_place="$_dp_place"
       fi
@@ -18708,8 +17260,6 @@ agent_sandbox() (
   # alone, once each, in _permission_rules, which the profile reads (profile.sh's
   # contract) and hands to the agent.
   local -a _perm_df=() _permission_rules=()
-  local _trust_rec
-  _trust_rec="$(_as_one "$(_as_config_dir)/trust/$(_as_sha256_str "$_proj")")"
   # THE REVIEW IS PART OF THE LAUNCH (#143). A dot-file that is new, changed since it
   # was approved, or gone though one was approved is shown -- the difference, when the
   # approved content was kept -- and asked about, when someone is at a terminal to
@@ -18718,17 +17268,10 @@ agent_sandbox() (
   # join still joins under its keeper's policy, which is what it would get anyway.
   # Before the role is read from the file, so an approval here counts from here on.
   # Not for the verbs, which never need a policy to stop what runs, and not inside a
-  # sandbox, where there is no gate (_as_dotfile_trusted).
-  local _df_needs_review=0
-  if [[ -f "$_dotfile" ]]; then
-    _as_dotfile_trusted "$_proj" "$_dotfile" || _df_needs_review=1
-  elif [[ -f "$_trust_rec" ]] && ! _as_inside_sandbox; then
-    _df_needs_review=1
-  fi
+  # sandbox, where there is no gate (_as_standing).
   # A launch whose agent the file names has asked already (#355: see the role's agent).
-  if ((_df_needs_review && ! _trust_asked && ! (_do_verb || _do_shutdown || _do_status))) && _as_has_terminal; then
-    # 2: approved, and a link's record not written, said where it failed (#487)
-    _as_trust_prompt "$_proj" || { (($? != 1)) || _as_msg "not approved."; }
+  if ((! _trust_asked && ! (_do_verb || _do_shutdown || _do_status))) && _as_has_terminal && ! _as_trust_settled "$_proj"; then
+    _as_trust_review "$_proj" launch || : # the gate, below, says what came of it
   fi
   # A JOIN READS THE KEEPER'S DOT-FILE, NOT THE LIVE ONE. A running role's policy is
   # the one its keeper started with, so the file a join parses is the copy the keeper
@@ -18740,16 +17283,19 @@ agent_sandbox() (
   # before), and to say it has changed. Only a keeper with something joined is read
   # this way: an idle one is replaced when the policy differs, and a replacement is a
   # launch, which follows the live file's rules (see the keeper section).
-  local _df_src="$_dotfile" _df_from_keeper=0 _pre_role="" _pre_known=1
+  local _df_src="$_dotfile" _df_from_keeper=0 _pre_role="" _pre_known=1 _pre_standing=""
   if ((_role_flag_set)); then
     _pre_role="$_role_flag"
   elif [[ -n "${AGENT_SANDBOX_ROLE:-}" ]]; then
     _pre_role="$AGENT_SANDBOX_ROLE"
-  elif [[ -f "$_dotfile" ]] && _as_dotfile_trusted "$_proj" "$_dotfile"; then
-    # no answer for it: as an edit not approved, it cannot say which role is meant
-    _pre_role="$(_as_dotfile_parse "$_dotfile" 2>/dev/null && printf '%s' "$_df_role")" || _pre_known=0
-  elif [[ -f "$_trust_rec" ]]; then
-    _pre_known=0 # the role would come from an edit not approved, or a file now missing
+  else
+    _pre_standing="$(_as_standing "$_proj")" || :
+    case "$_pre_standing" in
+      # no answer for it: as an edit not approved, it cannot say which role is meant
+      approved) _pre_role="$(_as_dotfile_parse "$_dotfile" 2>/dev/null && printf '%s' "$_df_role")" || _pre_known=0 ;;
+      none | new) ;;
+      *) _pre_known=0 ;; # the role would come from an edit not approved, or a file now missing
+    esac
   fi
   # A MANAGEMENT VERB OR --shutdown NEEDS THE DOT-FILE ONLY TO FIND THE ROLE, and an
   # unapproved edit must not stop you stopping sessions. So when the role cannot be
@@ -18777,7 +17323,14 @@ agent_sandbox() (
         ;;
       1) _pre_role="${_running[0]}" _pre_known=1 ;;
       *)
-        _as_msg ".agent-sandbox has changed since you approved it, so it cannot say which role is meant, and ${#_running[@]} are running (${_running[*]}): name one with --role"
+        local _pre_why=".agent-sandbox has changed since you approved it"
+        case "$_pre_standing" in
+          changed) ;;
+          gone) _pre_why="this project's approved .agent-sandbox is missing" ;;
+          approved) _pre_why="asb could not read what .agent-sandbox says" ;;
+          *) _pre_why="asb's Python could not say whether .agent-sandbox is approved (above: why)" ;;
+        esac
+        _as_msg "$_pre_why, so it cannot say which role is meant, and ${#_running[@]} are running (${_running[*]}): name one with --role"
         return 1
         ;;
     esac
@@ -18794,13 +17347,18 @@ agent_sandbox() (
     fi
   fi
   local _df_place="" # where the answer for the file this launch honours is (_as_role_agent)
+  local _df_standing=""
+  if ((! _df_from_keeper)) && ! _df_standing="$(_as_standing "$_proj")"; then
+    _as_msg "asb's Python could not say whether .agent-sandbox is approved (above: why). Refusing to launch."
+    return 1
+  fi
   if ((_df_from_keeper)) && [[ -z "$_df_src" ]]; then
     : # the running keeper started with no approved dot-file, so there is none
   elif ((_df_from_keeper)) || [[ -f "$_dotfile" ]]; then
-    if ((_df_from_keeper)) || _as_dotfile_trusted "$_proj" "$_dotfile"; then
+    if ((_df_from_keeper)) || [[ "$_df_standing" == approved ]]; then
       _as_dotfile_clean "$_df_src" || return 1 # an approval recorded by other means does not get such a file honoured
       # Quietly: what the file's own text gets wrong, and what it means, the review
-      # said when it was approved (_as_trust_notes); a launch does not repeat it.
+      # said when it was approved (trust/notes.py); a launch does not repeat it.
       # With no answer there is no policy, so nothing is launched under none; a verb that
       # stops or looks at what runs goes on, as with a file it cannot read.
       _as_dotfile_parse "$_df_src" 2>/dev/null || ((_do_manage)) || {
@@ -18933,7 +17491,7 @@ agent_sandbox() (
       # conda scalars: an explicit environment knob wins over the file.
       [[ -z "$_knob_conda_write" && -n "$_df_conda_write" ]] && _knob_conda_write="$_df_conda_write"
       [[ -z "$_knob_conda_pkgs" && -n "$_df_conda_pkgs" ]] && _knob_conda_pkgs="$_df_conda_pkgs"
-    elif [[ -f "$_trust_rec" ]]; then
+    elif [[ "$_df_standing" != new ]]; then
       # Approved once, changed since (by you, or by the agent): refuse rather
       # than ignore, or the defaults would apply in place of what you approved.
       _as_msg ".agent-sandbox, or a purpose file or addendum it names, has changed since you approved it (by you, by the agent, or by a pull)." \
@@ -18947,11 +17505,11 @@ agent_sandbox() (
         _as_msg ".agent-sandbox is here but has never been approved; this command does not need it."
       else
         _as_msg ".agent-sandbox is here but has never been approved." \
-          "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: $invoked --trust (printf y | $invoked --trust approves it without a terminal)"
+          "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: $invoked --trust ($invoked --trust --yes approves it without asking)"
         return 1
       fi
     fi
-  elif [[ -f "$_trust_rec" ]] && ! _as_inside_sandbox; then
+  elif [[ "$_df_standing" != none ]]; then
     _as_msg "this project's approved .agent-sandbox is missing; its policy (memory scoping, paths, ports, ...) would" \
       "silently fall back to the defaults. Refusing to launch: restore the file, launch from a terminal to be asked, or forget the approval with: $invoked --trust"
     return 1
@@ -19071,7 +17629,7 @@ agent_sandbox() (
   fi
 
   # A [<profile>] key the profile does not read ([agent] project-keys) is warned of at
-  # the review (_as_trust_notes), and ignored here.
+  # the review (trust/notes.py), and ignored here.
 
   # ---- connections: resolve every form into one channel -> mode map ----
   # The order below IS the precedence: an approved dot-file, then the
@@ -19125,7 +17683,7 @@ agent_sandbox() (
       _ef_place="$_df_place"
     elif ((${_ag_read:-0})); then
       _ef_place="$_ag_place"
-    elif [[ -f "$_dotfile" ]] && _as_dotfile_trusted "$_proj" "$_dotfile"; then
+    elif _as_dotfile_trusted "$_proj"; then
       _as_dotfile_place "$_dotfile"
       _ef_place="$_dp_place"
     fi
@@ -19493,7 +18051,7 @@ agent_sandbox() (
     _as_install_now "${_cmd_word:-$profile_command}" "$_rb_role" || return $?
     [[ -z "${profile_bin_dir:-}" ]] || _agent_version="${profile_bin_dir##*/}"
   fi
-  local _keeper_sb="" _keeper_target="" _keeper_spid="" _join_brief="" _keeper_dotfile_changed=0 _ca_record="" _ca_note=""
+  local _keeper_sb="" _keeper_target="" _keeper_spid="" _join_brief="" _keeper_dotfile_changed=0 _keeper_dotfile_unsure=0 _ca_record="" _ca_note=""
   local _acct_was="" _acct_switched=0
   if :; then
     _keeper_sb="$(_as_sandbox_dir)"
@@ -19540,7 +18098,9 @@ agent_sandbox() (
       # Named with the --shutdown that applies it now: a relaunch while another session
       # of the role is joined joins it again, under the old policy. The lock is held, so
       # the count is of the others (this join is not on the record yet).
-      if ((_keeper_dotfile_changed)); then
+      if ((_keeper_dotfile_unsure)); then
+        _as_msg "role '${_role:-default}': asb's Python could not say whether .agent-sandbox is approved (above: why), so asb cannot tell whether it has changed since this role's keeper started. Joining it under the policy it started with."
+      elif ((_keeper_dotfile_changed)); then
         local _kjoined=""
         _as_keeper_count "$_keeper_sb/keeper"
         ((_kc_n == 0)) || _kjoined=" ($_kc_n other session$( ((_kc_n == 1)) || printf s) of it still joined)"

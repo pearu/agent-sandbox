@@ -1,14 +1,12 @@
 """What a value may be, where more than one feature asks (agent_sandbox/core/values.py, #504): held to
-the engine's own, which a launch keeps until Stage 5a, by what its review says of each value."""
+the engine's own rules, which a launch keeps until Stage 5a, each asked of every value here."""
 
 import os
-import re
 import subprocess
-import sys
 
 import pytest
 
-from agent_sandbox.core import contract, values
+from agent_sandbox.core import values
 from conftest import ROOT
 
 HOSTS = ["h", "h.example", "me@h.example", "H", "1", "h-", "-h", "h.", ".h", "h_1", "_h", "a@b@c", "@h", "me@", "me.x-y_z@h", "me @h", "h:22", "-oProxyCommand=x", "a..b", "a--b", "é", "h/x"]
@@ -20,42 +18,48 @@ DENIED = ["api.anthropic.com", "API.Anthropic.com", ".anthropic.com", "anthropic
 PLACES = ["~/.claude", "~/.claude/", "~/", "~/.claude/x", "~/.claudex", "~/.claude/.credentials.json", "~/.claude/.credentials.json/x", "~/.claude/.credentials.jsonx", "~/link", "~/link/.credentials.json", "~/link/x", "~/x/../.claude", "/usr", "~/.claude/skills/"]
 
 
+OWN = "api.anthropic.com", ".anthropic.com", "statsig.com", "anthropic.co"
+LOGIN = ".credentials.json"
+
+
 @pytest.fixture(scope="module")
-def review(tmp_path_factory):
-    """What `asb --trust` says of a file with every one of them, a line each."""
-    top = tmp_path_factory.mktemp("values")
-    home, proj = top / "home", top / "p"
-    pe = home / ".local/share/agent-sandbox/python-env"
-    (pe / "a").mkdir(parents=True)
-    proj.mkdir()
-    (pe / "a/env").symlink_to(sys.prefix)
-    (pe / "a/record").write_text("python %d.%d.%d\n" % sys.version_info[:3])
-    (pe / "current").symlink_to("a")
-    (home / ".claude").mkdir()
-    (home / "link").symlink_to(".claude")
-    text = "[ssh]\n%s\n[net]\n%s\n" % ("\n".join(HOSTS), "\n".join("agent-port = " + p for p in PORTS))
-    text += "[permissions]\n%s\n[briefing]\n%s\n" % ("\n".join(RULES), "\n".join("start = " + p for p in IN_PROJECT))
-    text += "[deny]\n%s\n[connect]\n%s\n" % ("\n".join(DENIED), "\n".join(p + " = own" for p in PLACES))
-    (proj / ".agent-sandbox").write_text(text, encoding="utf-8")
-    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}
-    got = subprocess.run([os.path.join(ROOT, "agent-sandbox"), "--trust"], cwd=proj, env=env, input="n\n", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return got.stdout.split("\n") + ["HOME=" + str(home)]
+def home(tmp_path_factory):
+    """One with the agent's directory, and a link to it."""
+    d = tmp_path_factory.mktemp("home")
+    (d / ".claude").mkdir()
+    (d / "link").symlink_to(".claude")
+    return d
+
+
+@pytest.fixture(scope="module")
+def engine(home):
+    """engine(FUNCTION, WORD...): (does the engine's rule take the WORDs, what it prints). The engine is
+    sourced once, and one bash answers for all."""
+    calls = [("_as_ssh_spec_ok", v) for v in HOSTS] + [("_as_agent_port_norm", "x", v) for v in PORTS] + [("_as_perm_rule_ok", v) for v in RULES]
+    calls += [("_as_serve_path_ok", v) for v in IN_PROJECT] + [("_as_deny_takes", v, h) for v in DENIED for h in OWN]
+    calls += [("_as_base_refused", at(p, home), str(home / ".claude"), LOGIN) for p in PLACES]
+    script = 'source "$1"; while mapfile -d "" -t -n 1 n && ((${#n[@]})); do mapfile -d "" -t -n "${n[0]}" w; o="$("${w[@]}" 2>/dev/null)"; printf "%s\\0%s\\0" "$?" "$o"; done'
+    asked = "".join("%d\0%s" % (len(c), "".join(w + "\0" for w in c)) for c in calls)
+    got = subprocess.run(["bash", "-c", script, "_", os.path.join(ROOT, "agent-sandbox")], input=asked, capture_output=True, text=True, encoding="utf-8",
+                         env={"HOME": str(home), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True).stdout.split("\0")[:-1]
+    answers = {c: (rc == "0", out) for c, rc, out in zip(calls, got[::2], got[1::2], strict=True)}
+    return lambda *c: answers[c]
+
+
+def at(p, home):
+    """The place P of HOME, by its name."""
+    return os.path.normpath(str(home) + p[1:] if p[0] == "~" else p)
 
 
 @pytest.mark.parametrize("v", HOSTS)
-def test_an_ssh_host(review, v):
-    taken = any("[ssh] %s: SSH to it as you" % v in x for x in review)
-    assert taken != any("[ssh] bad host '%s'" % v in x for x in review)
-    assert values.ssh_host(v) == taken
+def test_an_ssh_host(engine, v):
+    assert values.ssh_host(v) == engine("_as_ssh_spec_ok", v)[0]
 
 
 @pytest.mark.parametrize("v", PORTS)
-def test_a_port_that_is_published(review, v):
-    said, = {x.partition("agent-port = %s: " % v)[2] for x in review if "agent-port = %s: " % v in x}
-    if values.agent_port(v) is None:
-        assert said == "a launch refuses it"
-    else:
-        assert re.search(r"published at (?:the host's 127\.0\.0\.1:)?([0-9.:]+)", said)[1] == values.agent_port(v)
+def test_a_port_that_is_published(engine, v):
+    taken, port = engine("_as_agent_port_norm", "x", v)
+    assert values.agent_port(v) == (port if taken else None)
 
 
 def test_a_device_node_and_a_variables_name():
@@ -67,35 +71,25 @@ def test_a_device_node_and_a_variables_name():
 
 
 @pytest.mark.parametrize("v", RULES)
-def test_a_permission_rule(review, v):
-    taken = any("[permissions] %s: a permission rule" % v in x for x in review)
-    assert taken != any("[permissions] bad rule '%s'" % v in x for x in review)
-    assert values.permission_rule(v) == taken
+def test_a_permission_rule(engine, v):
+    assert values.permission_rule(v) == engine("_as_perm_rule_ok", v)[0]
 
 
 @pytest.mark.parametrize("v", IN_PROJECT)
-def test_a_path_in_the_project(review, v):
-    taken = any("is the text of %s (not under" % v in x for x in review)
-    assert taken != any("[briefing] start '%s' is not a path in the project" % v in x for x in review)
-    assert values.project_path(v) == taken
+def test_a_path_in_the_project(engine, v):
+    assert values.project_path(v) == engine("_as_serve_path_ok", v)[0]
 
 
 @pytest.mark.parametrize("v", DENIED)
-def test_a_host_that_would_take_a_profiles_own(review, v):
-    said, = [x for x in review if "[deny] %s: refused for" % v in x]
-    d = os.path.join(ROOT, "profiles/claude")
-    with open(d + "/agent-sandbox", encoding="utf-8") as fh:
-        own = contract.read("claude", d, fh.read(), "", "/h", {}).allow
-    m = re.search("whose own hosts? (.*) it would take", said)
-    assert [h for h in own if values.denies(v, h)] == (m[1].split(", ") if m else [])
+def test_a_host_that_would_take_a_profiles_own(engine, v):
+    assert [values.denies(v, h) for h in OWN] == [engine("_as_deny_takes", v, h)[0] for h in OWN]
 
 
 @pytest.mark.parametrize("v", PLACES)
-def test_a_path_that_is_the_agents_own(review, v):
-    home = review[-1].removeprefix("HOME=")
-    said = [x.partition("connect: '%s = own': " % v)[2] for x in review if "connect: '%s = own': " % v in x]
-    why = values.not_connected(os.path.normpath(home + v[1:]), home + "/.claude", (".credentials.json",))
-    assert said == ([why + " (profile claude); a launch refuses the line."] if why else [])
+def test_a_path_that_is_the_agents_own(engine, home, v):
+    asked = at(v, home), str(home / ".claude")
+    refused, why = engine("_as_base_refused", *asked, LOGIN)
+    assert values.not_connected(*asked, (LOGIN,)) == (why if refused else "")
 
 
 def test_a_login_in_a_directory_of_the_agents():

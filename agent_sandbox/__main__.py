@@ -98,6 +98,22 @@ def main(argv: list[str]) -> int:
             return apply(argv[1:], os.environ)
         except KeyboardInterrupt:
             _interrupted()
+    # `standing PROJECT`: is its .agent-sandbox approved? One word of core.approval.Standing, for
+    # the engine (_as_standing); any status but 0 is no answer, and approves nothing
+    if argv[:1] == ["standing"]:
+        import os
+
+        print(importlib.import_module(_package().__name__ + ".core.approval").standing(argv[1], os.environ["HOME"]).value)
+        return 0
+    # `review HOW PROJECT ...`: the review of its .agent-sandbox (_as_review)
+    if argv[:1] == ["review"]:
+        import os
+
+        review: Callable[..., int] = importlib.import_module(_package().__name__ + ".trust").main
+        try:
+            return 3 if review(argv[1:], os.environ) else 0  # 1 is Python's own too, of an exception
+        except KeyboardInterrupt:
+            _interrupted()
     # `remote FILE NAME`: one [remote:NAME] section of FILE, for the engine (_as_remote_eval)
     if argv[:1] == ["remote"]:
         remote: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".remote").main

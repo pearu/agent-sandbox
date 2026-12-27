@@ -908,8 +908,8 @@ shows it and asks:
   there now — the approved content is kept for this, not only its hash;
 - **gone**: what you approved, and whether to forget it and use the defaults.
 
-Before the question, the review says what follows from the file's text alone, so
-that a launch need not repeat it: a line it will ignore (malformed, an unknown
+Before the question, the review says what follows from the file's text alone, in the
+order of the file's lines, so that a launch need not repeat it: a line it will ignore (malformed, an unknown
 section or key, a role suffix a section does not take, a bad host, an unknown mode),
 each `[allow]` and `[deny]` host and the roles it is for (a `[deny]` that would take a
 profile's own host is left out under that profile, and says so), a widening (network
@@ -940,13 +940,15 @@ profiles, and compared by their text:
 
 The purpose files and addenda you approved unchanged are one line,
 `approved, unchanged: NAMES (N files)`; a changed one is still a diff, a new one shown
-whole, and the `.agent-sandbox` itself, when only they changed, is one line. A file you
-approved, unchanged, is one line, `this exact content is already approved`, and the
-count; its refusals and warnings still show. With nothing to compare with -- no
+whole, one that is gone is named, and the `.agent-sandbox` itself, when only they changed,
+is one line. **A file you approved, unchanged, is asked about no more:** it is one line, the
+count, and `this exact content is already approved`; its refusals and warnings still show.
+Only where the approved content was not kept does `asb --trust` ask again, so that a yes
+keeps it. With nothing to compare with -- no
 approval, one whose content an earlier engine did not keep, or inside a sandbox, where
 none is recorded -- the whole review prints, after a first line that says which.
 **`--all`** with `--trust`, `--check` or `--apply` (before `--apply`'s words) prints the
-whole review, every note; with another verb it is refused. At a terminal each kind has
+whole review: beside what is new or gone, every note and all of each text; with another verb it is refused. At a terminal each kind has
 its colour -- a refusal red, a warning yellow, new green, no longer cyan, the count dim
 -- and always its word, so nothing is said by colour alone; piped, logged, or with
 `NO_COLOR` set to a value, the same lines without colour. The file's diff and the files
@@ -1006,14 +1008,18 @@ After the role's plan it lists the file's `[remote:<alias>]` sections, one line 
 or that one is unusable as written.
 
 It exits non-zero when a launch of any profile it checked would refuse the file whatever
-you answer -- a control character, an approved file that has gone, a `[remote:<alias>]`
+you answer -- a control character in the file or in a purpose file, one that cannot be read,
+a symbolic link, an approved file that has gone, a `[remote:<alias>]`
 name written twice, or a policy the launch refuses (an unknown mode, a source it does
 not know) -- so an author can run it while writing the file, and a CI job or a
 pre-commit hook can run it where nobody could answer a question. `asb --trust` is the
 review, then the question, then the record.
 
-Everything is shown through `cat -v`, so a control character or a byte outside
-ASCII shows escaped instead of acting on your terminal; a file containing a
+In a UTF-8 locale what prints is shown as it is, `ö` as `ö`, in each text, note and path; every other
+character, and a byte that is not UTF-8, shows as `cat -v` shows it, a control character, one that
+turns the text's direction, or one that shows as nothing, instead of acting on your terminal or
+hiding a text from you. In any other locale, or with none set, so does all that is not ASCII (`LC_ALL`,
+else `LC_CTYPE`, else `LANG`). A file containing a
 control character other than tab and a line end (LF or CRLF) is refused outright, at
 review and again at launch — the format never needs one, and nothing can hide a line
 from you. A CRLF line end hides nothing, and shows as one `^M` at the line's end. The same holds for each
@@ -1041,12 +1047,18 @@ cloned repository ships: ignoring it would give whoever wrote it the defaults wi
 a note they may never see. The same review without a launch is
 
 ```sh
-asb --trust              # asks on stdin: printf y | asb --trust approves without a terminal
+asb --trust              # asks on stdin
+asb --trust --yes        # shows the review and approves the file without asking
 ```
 
-which also offers to add `.agent-sandbox` to the repository's
+`--yes` answers the question about the file, to approve it or to forget one that is gone, and nothing
+else: a symbolic link that waits (below) is named and stays unapproved, and what cannot be approved
+is refused as ever. It goes with `--trust` alone. Without it and without a terminal, the first line of
+stdin is the file's answer, also where the file is approved already and nothing is asked about it.
+`asb --trust` also offers to add `.agent-sandbox` to the repository's
 `.git/info/exclude`, since its contents (your other project paths, your hosts)
-are machine-local and usually should not be committed. A file the repository
+are machine-local and usually should not be committed. The line is never added through a
+symbolic link. A file the repository
 tracks gets no such offer: a repository can ship its policy, and it is still
 approved on every machine.
 
@@ -1085,7 +1097,7 @@ verbs (`--status`, `--shutdown`, `agents`, …) are never asked or refused over 
 file: stopping what runs needs no policy.
 
 The review then asks about the declarations symbolic links imply
-([connections.md](connections.md)), each on its own after the dot-file's question: a yes
+([connections.md](connections.md)), each on its own after all of the dot-file's part: a yes
 approves that link for this project, with the mode shown, and a no leaves it unapproved.
 At `asb --trust` a no changes nothing else; at a launch, a no to a link on a path that
 launch declares or connects refuses the launch, and a no to one the review found inside a

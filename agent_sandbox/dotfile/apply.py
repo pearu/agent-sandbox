@@ -25,7 +25,7 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
     `nothing` on stdout when the section had every line; 2, refused; 1, not written."""
     profiles, project, head, *lines = argv
     try:
-        if not add(project, head, lines, _installed(profiles), environ):
+        if not add(project, head, lines, files.installed(profiles), environ):
             print("nothing")
         return 0
     except Refused as e:
@@ -36,10 +36,6 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
 
 def _refused(why: str) -> Refused:
     return Refused(2, "--apply: " + why)
-
-
-def _installed(d: str) -> list[str]:
-    return [n for n in files.listed(d) if os.access(os.path.join(d, n, "profile.sh"), os.R_OK)]
 
 
 def add(project: str, head: str, lines: Sequence[str], profiles: Sequence[str], environ: Mapping[str, str]) -> bool:

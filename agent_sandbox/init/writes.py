@@ -349,8 +349,7 @@ def _guard(df: pathlib.Path, read: str | None) -> None:
     or one that cannot be read refuses too. THE WINDOW LEFT: an edit made between this
     compare, the first thing writes.write does, and the write's open
     (write_checked) -- a stale clone's move and the edits' messages come
-    between -- is lost to the write, as T69's
-    _as_trust_owner_drop names its own; one made after the write makes a file the review
+    between -- is lost to the write; one made after the write makes a file the review
     then shows."""
     try:
         now: str | None = files.read_regular(df)

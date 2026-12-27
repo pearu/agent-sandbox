@@ -760,7 +760,7 @@ no_tmux_path() {
   mkdir "$REC.links.lock" # the record's lock cannot be opened
   run_engine_tty 'y\n' TMUX_DUMP="$TM" -- asb --roles a b
   [ "$status" -eq 0 ]
-  [[ "$output" == *"approve this link for $PROJ? [y/N] agent-sandbox: the link's record could not be written to $REC.links.lock; the link stays unapproved (asked again at the next review)."* ]]
+  [[ "$output" == *"approve this link for $PROJ? [y/N] agent-sandbox: the link's record could not be written to $REC.links.lock; the file's approval stands, and the link stays unapproved (asked again at the next review)."* ]]
   [[ "$output" != *"approve this .agent-sandbox"* ]]
   [ -e "$TM" ] # the panes opened
 }

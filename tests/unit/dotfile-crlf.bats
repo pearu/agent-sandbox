@@ -153,7 +153,8 @@ refused() {
       printf '%s %s: the review: %s\n' "$1" "$c" "$output" >&2
       return 1
     }
-    [[ "$output" == *"agent-sandbox: $name contains control characters (a terminal could hide lines when showing it); refusing it."* ]]
+    # (the review names the dot-file by its path too)
+    [[ "$output" == *"agent-sandbox: ${name/#.agent-sandbox/$PROJ/.agent-sandbox} contains control characters (a terminal could hide lines when showing it); refusing it."* ]]
     [[ "$output" == *"A carriage return is allowed only at a line's end, directly before the newline"* ]]
     [[ "$output" == *"not approved"* && "$output" != *"agent-sandbox: approved."* ]]
     [ -z "$(record_of)" ]
