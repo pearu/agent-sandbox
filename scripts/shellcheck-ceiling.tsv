@@ -4,10 +4,6 @@
 # rows here. Columns, tab-separated: CODE, FUNCTION, TEXT (the line, stripped), MESSAGE.
 SC2030	_as_placeholders_in_use	for t in "${tabs[@]}"; do	Modification of t is local (to subshell caused by pipeline).
 SC2030	_as_profile_facts	local profile_project_env_set=0 profile_clear="" _pf_base="" profile_login_set=0 profile_login_renew="" profile_version_pin=""	Modification of profile_login_renew is local (to subshell caused by (..) group).
-SC2031	_as_account_record	if ((${#profile_account_expiry[@]} == 2)) && [[ -n "$dir" ]]; then	profile_account_expiry was modified in a subshell. That change might be lost.
-SC2031	_as_account_record	ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""	profile_account_expiry was modified in a subshell. That change might be lost.
-SC2031	_as_account_record	ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""	profile_account_expiry was modified in a subshell. That change might be lost.
-SC2031	_as_account_record	v="$(_as_login_renew "$p" "$n" "${profile_login_renew:-}")"	profile_login_renew was modified in a subshell. That change might be lost.
 SC2031	_as_briefing_agent	elif [[ -n "${profile_login_renew:-}" ]]; then	profile_login_renew was modified in a subshell. That change might be lost.
 SC2031	_as_briefing_agent	if ((${#profile_account_expiry[@]} == 2)) && [[ -n "$dir" ]]; then	profile_account_expiry was modified in a subshell. That change might be lost.
 SC2031	_as_briefing_agent	ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""	profile_account_expiry was modified in a subshell. That change might be lost.

@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping
 
+from ..core import accounts
 from ..core.agent import RoleAgent
 from ..core.contract import Contract
 from ..core.logins import Login, ending, expiry
-from ..core.stores import stores
 
 
 def said(x: Login | None) -> str:
@@ -22,31 +22,17 @@ def said(x: Login | None) -> str:
     return "%s %s %d" % x if x else ""
 
 
-def first(whose: str, state: str, slug: str, profile: str, agents: Sequence[RoleAgent],
-          contracts: Mapping[str, Contract]) -> Iterator[tuple[str, str, str]]:
-    """(FILE, KEYPATH, its word) of each login that an invocation will ask the date of, by
-    WHOSE they are, in the project SLUG (dotfile/asked.py). STATE: asb's state directory; PROFILE: the
-    line's, "" for none; AGENTS: the launch's role's; CONTRACTS: the installed profiles', by
-    name."""
-    if whose == "launch":
-        a = agents[0]
-        word = (a.command.value.split() or [""])[0]
-        logins = [(profile or os.path.basename(word), a.account.value.removeprefix("-"))]
-    elif whose == "status":
-        ran_on = [(s.profile, s.on(False).account) for s in stores(state, contracts, slug) if s.role == agents[0].role]
-        logins = [(p, x) for p, x in ran_on if x is not None]
-    else:
-        return
-    now = time.time()
-    for profile, account in logins:
-        c = contracts.get(profile)
-        if c is None or c.account_expiry is None:
-            continue
-        file, keypath = c.account_expiry
-        d = os.path.join(state, profile, "accounts", account) if account else c.base
-        if d:
-            path = os.path.join(os.path.realpath(d) if account and whose == "launch" else d, file)
-            yield path, keypath, said(ending(expiry(path, keypath), now))
+def of_launch(state: str, profile: str, a: RoleAgent, contracts: Mapping[str, Contract]) -> tuple[str, str, str] | None:
+    """The FILE, the KEYPATH and the word of the login that a launch of the role A runs on. STATE: asb's state directory; PROFILE: the line's, ""
+    for none; CONTRACTS: the installed profiles', by name. None: the profile says nothing of a date, or of a base."""
+    word = (a.command.value.split() or [""])[0]
+    c, account = contracts.get(profile or os.path.basename(word)), a.account.value.removeprefix("-")
+    if c is None or c.account_expiry is None:
+        return None
+    file, keypath = c.account_expiry
+    d = os.path.realpath(os.path.join(state, accounts.place(c.name, account))) if account else c.base
+    path = os.path.join(d, file)
+    return (path, keypath, said(ending(expiry(path, keypath), time.time()))) if d else None
 
 
 def main(argv: list[str]) -> int:

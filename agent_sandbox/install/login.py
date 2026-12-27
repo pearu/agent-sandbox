@@ -65,7 +65,7 @@ class Login:
         # what a run that was killed left is taken away first; a login that is still running there is not ended
         role = "%s/%s/%s" % (c.name, self.slug, ROLE)
         if not self._removed(role, c):
-            raise Refused(2, "--login: a login is running already (the role %s of %s); finish it, or end it with: cd %s && %s --role %s --shutdown %s" % (
+            raise Refused(2, "--login: something still runs in the login's role (%s of %s); finish it, or end it with: cd %s && %s --role %s --shutdown %s" % (
                 ROLE, project, quote(project), self.invoked, ROLE, c.name))
         self._install(c)
         account = os.path.join(self.state, place(c.name, name))

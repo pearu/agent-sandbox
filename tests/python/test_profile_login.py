@@ -14,7 +14,6 @@ from agent_sandbox.core import contract, policy
 from agent_sandbox.dotfile.asked import Asked
 from agent_sandbox.profile import login
 from conftest import ROOT
-from path_slug import path_slug
 
 OWN = "[agent]\nbase = ~/.claude\nbase-env = CLAUDE_CONFIG_DIR\naccount-expiry = c.json a.b\n"
 
@@ -31,18 +30,18 @@ def test_the_engines_own_question_has_a_line_for_each_pair(tmp_path):
 
 @pytest.fixture
 def at(tmp_path):
-    """asked(WHOSE, ROLE, PROFILE, ACCOUNT, FILE='') -- the logins read, by their directory under
+    """asked(WHOSE, ROLE, PROFILE, ACCOUNT, FILE='') -- the login read, if any, by their directory under
     the home; each has its own date."""
     home, state = tmp_path / "home", tmp_path / "home/state"
     for n, d in enumerate(["home/.claude", "home/moved", "home/state/claude/accounts/work", "home/state/claude/accounts/spare"]):
         (tmp_path / d).mkdir(parents=True)
         (tmp_path / d / "c.json").write_text(json.dumps({"a": {"b": n + 1}}))
 
-    def asked(whose, role="", profile="", account="", file=None, own=OWN, environ=None, project="/p"):
+    def asked(whose, role="", profile="", account="", file=None, own=OWN, environ=None):
         words = ["whose=" + whose, *(["role=" + role] if role else []), *(["account=" + account] if account else [])]
         agents = Asked.read(words).agents(policy.read(file or "", ("claude",)))
         contracts = {n: contract.read(n, "/p/" + n, text, "", str(home), environ or {}) for n, text in (("claude", own), ("other", "[agent]\ncommand = other\n"))}
-        got = list(login.first(whose, str(state), path_slug(project), profile, agents, contracts))
+        got = [x for x in [login.of_launch(str(state), profile, agents[0], contracts)] if x]
         assert all(k == "a.b" and login.said(login.ending(login.expiry(f, k), time.time())) == word != "" for f, k, word in got)
         return [os.path.relpath(os.path.dirname(f), home) for f, _, _ in got]
 
@@ -93,22 +92,3 @@ def test_the_base_moves_with_the_agents_own_variable(at):
     assert at("launch", "", "claude", environ={"CLAUDE_CONFIG_DIR": ""}) == [".claude"]
     assert at("launch", "", "claude", environ={"CLAUDE_CONFIG_DIR": "~/moved"}) == ["moved"]
     assert at("launch", "", "claude", environ={"CLAUDE_CONFIG_DIR": "relative"}) == []
-
-
-def test_what_asks_for_no_date_reads_no_login(at, monkeypatch):
-    monkeypatch.setattr(login, "expiry", None)
-    assert list(at("", "r", "claude", "work", file=FILE)) == []
-
-
-def test_the_status_of_a_role_reads_the_login_that_its_store_names(at):
-    here, there = path_slug("/p"), path_slug("/q")
-    for project, role, record in ((here, "a", "claude\twork\n"), (here, "b", "claude\t\n"), (here, "c", None), (here, "d", "claude\twork\n"),
-                                  (here, "e", "other\tspare\n"), (here, "f", "claude\t../x\n"), (there, "a", "claude\tspare\n")):
-        sb = at.state / "claude" / project / role
-        sb.mkdir(parents=True)
-        if record is not None:
-            (sb / "account").write_text(record)
-    # that one alone, whatever the line's account is
-    assert [at("status", r) for r in "abcefg"] == [["state/claude/accounts/work"], [".claude"], [".claude"], [], [], []]
-    assert at("status", "a", project="/none") == []
-    assert at("status", file="[sandbox]\nrole = b\n") == [".claude"] and at("status", "a", account="spare") == ["state/claude/accounts/work"]
