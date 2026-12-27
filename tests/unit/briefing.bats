@@ -1802,7 +1802,7 @@ check_role() {
   for v in 'context-plan = 60' 'context-plan = 0%' 'context-plan = 101%' 'context-plan = x%' 'context-rescue = 0' 'context-rescue = 25k' 'context-rescue = -5'; do
     # the unsuffixed [briefing]: no purpose file to approve, which trust below does not
     printf '%s\n' '[briefing]' 'context = .asb/coord/{role}/context' '[agent:planner-*]' "$v" >"$PROJ/.agent-sandbox"
-    approve
+    approve || : # 1: it cannot be
     [[ "$output" == *"[agent:planner-*] $v: not a value"* ]]
     trust                # approved anyway, as an older engine's review might have
     check_role planner-1 # stops before the plan, as for an effort level that is not one

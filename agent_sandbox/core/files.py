@@ -77,6 +77,11 @@ def listed(d: str) -> list[str]:
         return []
 
 
+def installed(profiles: str) -> list[str]:
+    """The names of the profiles in the directory PROFILES."""
+    return [n for n in listed(profiles) if os.access(os.path.join(profiles, n, "profile.sh"), os.R_OK)]
+
+
 def name_glob(name: str) -> str:
     """The glob that NAME alone matches."""
     return re.sub(r"([*?[\\])", r"\\\1", name)

@@ -152,9 +152,6 @@ _serve_stop=1|INT TERM HUP
 :|INT
 chmod -R u+rwX -- "$tmp" 2>/dev/null; rm -rf -- "$tmp"|EXIT
 exit 130|INT TERM HUP
-rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s INT "$BASHPID"|INT
-rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s TERM "$BASHPID"|TERM
-rm -rf -- "$seen" "$copies"; trap - INT TERM HUP; eval "$_tp_traps"; kill -s HUP "$BASHPID"|HUP
 EOF
   )"
   # _as_session_exit, _as_session_signal (_as_session_begin): a launch's setup, until the
@@ -171,10 +168,6 @@ EOF
   # : INT (_as_login): around one foreground subshell.
   # the EXIT and exit 130 of _as_install_fetch: single substitutions; a hit ends the fetch,
   #   its temporary directory removed.
-  # the copies' removal (_as_trust_prompt_file, T70): around --trust's review and question,
-  #   single substitutions there; it removes the review's copies, puts back the
-  #   dispositions it found and sends the signal again, so the exit status is the
-  #   signal's.
   local got
   got="$(handlers "$ENGINE")"
   [ "$(LC_ALL=C sort <<<"$got")" = "$(LC_ALL=C sort <<<"$expected")" ]

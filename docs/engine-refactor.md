@@ -104,7 +104,7 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 3b-3d | the verbs off the launch path: remote, install, roles | | | | | | | | |
 | 4a | `.agent-sandbox` read, and `--apply`, in Python (`core/policy.py`, `dotfile/`) | 21,066 | 6,627 | 285 | not measured apart | 410 / 700, from 399 / 695 just before; a role's: 596 / 887, from 593 / 894 | not measured | as before | 2,203 tests |
 | 4b | a profile's own file and a role's agent, in Python (`core/contract.py`, `core/agent.py`); what a profile declares, from its script to its dot-file; the module `profile` 1,815 lines to 1,499, 238 of them transitional | 20,768 | 7,341 | 553 | not measured apart | 384 / 649, from 429 / 684 just before; a role's: 559 / 871, from 607 / 930 | 161 / 240, from 262 / 341 just before (the unit harness) | as before | 2,138 tests |
-| 4c | the project's file: trust, the links' record | | | | | | | | |
+| 4c | the approval of the project's file and its review, in Python (`core/approval.py`, `trust/`); the module `trust` 1,983 lines to 954, `--check`'s plan the most of them. `--apply`'s last lines and the links' record are still to come | 19,183 | 8,693 | 653 | not measured apart | 459 / 774, from 381 / 697 just before; a role's: 604 / 914, from 817 / 1132 (with 15 purpose files) | not measured | not counted | 2,042 tests |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
 | 6 | what runs processes: measured, then decided | | | | | | | | |
 | last | the bridges and the leaf helpers removed | | | | | | | | |
@@ -197,11 +197,11 @@ models' list the Python makes itself, as `_as_models_list` does. The Python read
 a keeper runs. Messages and files are byte for byte the engine's, with one difference,
 ruled: bash's own error for a missing `keeper/policy` is not said. The oracle (below)
 proved it on every `--init` of the unit suites. The tests that pinned the mechanism (a
-`date` stub for a backup's stamp, a wrapper of `_as_dotfile_read`) are pytest tests of the
+`date` stub for a backup's stamp, a wrapper of the engine's read) are pytest tests of the
 same behaviour now, the clock injected and the read hooked (`tests/python/`). **Two checked
-writes of `.agent-sandbox`, until Stage 4c and 3b:** `--init`'s and `--apply`'s is
+writes of `.agent-sandbox`, until Stage 3b:** `--init`'s, `--apply`'s and `--trust`'s is
 `core.files.write_checked` (T86): one `O_NOFOLLOW | O_NONBLOCK` open decides, and a failure
-is one line. `--trust` and `--setup-remote`'s script keep the engine's `_as_dotfile_write`: an
+is one line. `--setup-remote`'s script keeps the engine's `_as_dotfile_write`: an
 `lstat` compared with the open descriptor, a reopen through `/proc`, and its own words.
 Both write an existing file in place, keep its inode and mode, and note a hard link.
 They differ in how they check the file and in what a failure says.
@@ -259,9 +259,24 @@ role's name where it resolved it before, after the approval, and one that was no
 costs a start (`_as_role_agent`). `tests/python/test_agent.py` holds the rule to bash's answers
 too. And it has the dates of the logins that will be asked for (`profile/login.py`).
 
+**The approval** (`core/approval.py`, Stage 4c): an approval is of a content, the file's text and
+that of every purpose file and addendum that a launch can brief a role from. The record holds its
+digest, which alone decides, and the content, for the next review to compare with. What a project's
+file is against its record is one of five words, its standing: none, new, approved, changed, gone. The
+bash that remains asks for that word each time it wants to know (`_as_standing`, until Stage 5a), and
+keeps no answer. Only `approved`, alone and with status 0, is an approval; no text of a file is in the
+answer.
+
+**The review** (`trust/review.py`, `trust/notes.py`, Stage 4c): the content is read once, shown, and a
+yes approves that or nothing. What is shown is a value, and so are the notes, in the order of the file's
+lines. One process shows, asks and records, for `--trust`, `--check`, `--apply`, a launch and `--roles`
+(`_as_review`), and returns no answer to "is it approved": who needs to know asks for the standing. The
+links' questions (#401) come after it, from the bash, until Stage 5a. It took the place of 1,440 lines
+of the engine, with its temporary copies, its signal handlers and its results in globals.
+
 **A remote host** (`core/remote.py`, Stage 4c): what a `[remote:NAME]` section says, its values,
-whether it can be used, and what the review says of each line. `--setup-remote`, `--check` and
-the review ask it of a file's one remote (`_as_remote_eval`, a player until Stage 3b). What a
+whether it can be used, and what the review says of each line. `--setup-remote` and `--check`
+ask it of a file's one remote (`_as_remote_eval`, a player until Stage 3b). What a
 value may be, where more than one feature asks, is `core/values.py`'s.
 
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the

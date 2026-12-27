@@ -159,8 +159,7 @@ def asked(capfdbinary, tmp_path, text, name):
 def test_the_fields(capfdbinary, tmp_path):
     text = "[remote:r]\nhost = me@h:22\naccount = a\nport = 0.0.0.0:2222\nscratch = ~/p\ngpu = /dev/a /dev/b\nallow = x.org\nallow = y.org\nenv = A = 1\nenv = B=\nuser = é\n"
     rc, got = asked(capfdbinary, tmp_path, text, "r")
-    assert rc == 0 and got[:9] == ["usable", "me@h", "22", "a", "0.0.0.0:2222", "~/p", "/dev/a /dev/b", "x.org y.org", "A=1\nB=\n"]
-    assert got[9::2] == ["info"] * 9 + ["warning"] and got[10::2] == [t for _, t in one(text.partition("\n")[2]).said]
+    assert rc == 0 and got == ["usable", "me@h", "22", "a", "0.0.0.0:2222", "~/p", "/dev/a /dev/b", "x.org y.org", "A=1\nB=\n"]
 
 
 @pytest.mark.parametrize("lines, use, gpu", [(GOOD, "usable", ""), (GOOD + "gpu = none\n", "usable", "off"), (GOOD + "gpu = x\n", "unusable", "")])
@@ -189,6 +188,6 @@ def test_with_no_answer_a_remote_cannot_be_used_and_the_engine_says_so(tmp_path,
     python.write_text("#!/bin/sh\nfor a; do [ \"$a\" != remote ] || { printf '%s'; exit 1; }; done\nexec %s -I -S \"$@\"\n" % (answer, sys.executable))
     python.chmod(0o755)
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "AGENT_SANDBOX_TEST_PYTHON": str(python)}
-    got = subprocess.run([os.path.join(ROOT, "agent-sandbox"), "--trust"], cwd=proj, env=env, input="n\n", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+    got = subprocess.run([os.path.join(ROOT, "agent-sandbox"), "--check"], cwd=proj, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
     assert "asb's Python could not say what [remote:r] says" in got
-    assert "[remote:r]: unusable as written" in got and "a sandboxed login on" not in got
+    assert "remote r: unusable as written" in got and "remote r: me@" not in got

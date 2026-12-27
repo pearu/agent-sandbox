@@ -51,6 +51,30 @@ names are gone; there are no aliases for removed names before 1.0.
   the same way. Each such line now ends where it ends, whatever the bash. A file with such a
   line is read otherwise than before under those versions: look at it with `asb --check`.
 
+- **An approval of a `.agent-sandbox` covers every file that a launch briefs a role from, and nothing
+  else passes for the approved file (T104): run `install.sh` again to have it.** Five things were
+  open, and are closed:
+  - a file whose text was the very list that the approval's digest is made of was taken as
+    approved, and the launch went on under the defaults. Who could write a project's
+    `.agent-sandbox` could do so where the approval covered a purpose file;
+  - a purpose file at its default place under an empty `file =`, and an addendum beside another
+    role glob's purpose file, were not covered: a change to one was not noticed;
+  - nor was any purpose file of a project whose own path has a `[`, `*` or `?` in it, or one that
+    a `file =` line names with such a character, or by a `..` past a symbolic link;
+  - a `[net:ROLE] mode = open` that another role's `mode` line followed had no note in the review,
+    and neither had a channel written with a blank inside its name that takes another sandbox's
+    instructions as yours;
+  - a note or a path was printed with the bytes it has, so U+009B or U+202E in one could act on
+    the terminal. What does not print, or shows as nothing, is now shown as `cat -v` shows it,
+    wherever it stands, and in a locale that is not UTF-8 all that is not ASCII.
+
+  A project that one of these touches is asked about once more; any other approval stands.
+- **At your yes, asb starts no program that the project names (T104).** The offer to add
+  `.agent-sandbox` to git's exclude file, and `asb --init`, ask git about the project, and git starts
+  what the repository's own `.git/config`, which a sandbox may write, names as a monitor of its
+  files, as a pager, or as the transport of an object it lacks. All three are off now. And the line is
+  not added through a symbolic link that is put there while the question stands.
+
 ### Breaking
 
 - **A role glob in `.agent-sandbox` with one of bash's extended patterns, `[deny:!(x)]` or
@@ -197,6 +221,11 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Added
 
+- **`asb --trust --yes` approves a `.agent-sandbox` without asking (T104):** the review is shown, and
+  its question about the file, to approve it or to forget one that is gone, is answered yes. Nothing
+  else is: a symbolic link that waits is named and stays unapproved, git's exclude file is left as it
+  is, and what cannot be approved is refused as ever. A launch with no terminal names it where a new
+  file waits for your approval.
 - **Claude Code 2.1.358 is in the claude profile's versions table: tested live, not the
   pin (T91).** `asb --install claude@2.1.358` installs it without calling it untested,
   and a launch says `agent: claude, running 2.1.358, pinned 2.1.321`, with no `(untested
@@ -1262,6 +1291,28 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **The review of a `.agent-sandbox` runs in Python, and asks less (T104).** What a user sees change:
+  - **an approved file, unchanged, is not asked about:** `asb --trust` says so, with `--all` too. Only
+    where the approved content was not kept does it ask, so that a yes keeps it. A script's first
+    line of answers is still the file's, asked for or not, and approves no symbolic link;
+  - **in a UTF-8 locale what prints is shown as it is:** `ö` shows as `ö`, in the file, a difference, a
+    note and a path, where the file showed `M-CM-6`;
+  - the notes come in the order of the file's lines, each with the roles and the section it is of. A
+    port that is none has one note, not two; `hosts = public x` is a warning, as a launch does not
+    take it; a `[connect]` line for `/` is refused in the review as at a launch;
+  - a purpose file that is gone is named, and `--all` shows what the plain review shows and beside it
+    all that this leaves out;
+  - the file's part comes whole, its last line and the offer for git's exclude file too; then the
+    questions about symbolic links;
+  - which lines a difference shows as changed may be others than `diff` picked;
+  - **statuses:** `asb --trust` and `--apply` exit 1, no longer 0, for a file that a launch refuses
+    whatever the answer (a `[remote:<alias>]` written twice, an `[agent]` level that is none), and
+    `asb --check` for what `--trust` refuses too: a symbolic link, a purpose file with a control
+    character or one that cannot be read;
+  - an approval no longer depends on the locale it was given in, and a `.agent-sandbox` that is a
+    symbolic link to an approved text is refused as one that changed;
+  - a full disk, or a store that cannot be written, leaves the approval as it was or gives it
+    without its copy, and the line says which and what a launch will do.
 - **A letter in a `[remote:<alias>]` section is a to z in every locale (T104).** A `host`, an
   `account`, an `allow` host or a variable's name with a letter such as `é` was taken under
   some locales and refused under others. It is refused now, and the review says why.
@@ -2034,6 +2085,12 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **The offer to keep `.agent-sandbox` out of git works below the repository's top (T104):** the line
+  added names the file by its path from there, where `/.agent-sandbox` ignored nothing. It is a line
+  of its own also after a last line with no newline, and a missing `info` directory is made.
+- **An approval is not forgotten while its file is back (T104).** With the question to forget open and
+  `.agent-sandbox` there again, a yes said that launches use the defaults; it says now that the file
+  is there, and changes nothing.
 - **`--account` takes the names that `.agent-sandbox` takes (T103).** A letter of any alphabet
   may be in one, in every locale; the option took ASCII alone. And `--agent` with a Unicode
   blank in it is refused in every locale, as with any other blank: it is one word.

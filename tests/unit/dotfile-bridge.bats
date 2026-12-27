@@ -9,11 +9,13 @@ setup() {
   PROJ="$H/proj"
   D="$PROJ/.agent-sandbox"
   # the engine's Python, by the only way to replace it: what it is run for goes to $H/ran,
-  # a word a line, and for `dotfile` $H/instead runs in its place, when it is there
+  # a word a line; for `dotfile` $H/instead runs in its place, and for `standing`, the gate's
+  # question, $H/before runs first, when they are there
   cat >"$H/py-stub" <<X
 #!/bin/bash
 case "\$1" in *__main__.py) echo "\$2" ;; *) echo other ;; esac >>"$H/ran"
 [[ "\$2" != dotfile ]] || printf '%s\n' "\${@:5}" >"$H/words" # what it is to bring beside the files
+[[ "\$2" != standing || ! -x "$H/before" ]] || "$H/before"
 [[ "\$2" != dotfile || ! -x "$H/instead" ]] || exec "$H/instead" "\$@"
 exec "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I "\$@"
 X
@@ -27,12 +29,13 @@ teardown() { # a background launch has ended before its directory goes
   [[ -z "${BG_PID:-}" ]] || wait "$BG_PID" 2>/dev/null || :
 }
 
-# asb ARGS... -- run it in the project; what its Python was run for, in RAN
+# asb ARGS... -- run it in the project; what its Python was run for, in RAN, but for the gate and
+# the review, which are asked as often as they are wanted
 asb() {
   : >"$H/ran"
   rm -f "$H/argv"
   run_engine -- asb "$@" </dev/null
-  RAN="$(grep -v other "$H/ran" | paste -sd' ')"
+  RAN="$(grep -vx -e other -e standing -e review "$H/ran" | paste -sd' ')"
 }
 
 approve() {
@@ -290,12 +293,8 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   local how rec
   rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$PROJ" && pwd -P)" | sha256sum | cut -d' ' -f1)"
   mkdir -p "${rec%/*}"
-  # the first digest after the first question finds another file there: the approved one
-  cat >"$H/bin/sha256sum" <<X
-#!/bin/bash
-[ ! -e "$H/once" ] || [ ! -e "$H/next" ] || mv "$H/next" "$D"
-PATH=/usr/bin:/bin exec sha256sum "\$@"
-X
+  # the gate, asked after the first question, finds another file there: the approved one
+  printf '#!/bin/bash\n[ ! -e "%s" ] || mv "%s" "%s"\n' "$H/next" "$H/next" "$D" >"$H/before"
   # Python answers once; after that it does as HOW says
   cat >"$H/instead" <<X
 #!/bin/bash
@@ -303,7 +302,7 @@ X
 touch "$H/once"
 exec "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I "\$@"
 X
-  chmod +x "$H/bin/sha256sum" "$H/instead"
+  chmod +x "$H/before" "$H/instead"
   for how in fails refused; do
     rm -f "$H/once" "$H/fails"
     printf '[net]\nmode = none\n' >"$H/next"
@@ -314,7 +313,8 @@ X
     [ ! -e "$H/next" ] # it was there
     [ "$status" -eq 1 ]
     [ ! -s "$H/argv" ]
-    [[ "$how" = fails || "$output" == *"uses an extended pattern"* ]]
+    # one that is refused gives no policy, so the gate does not take it, whatever is recorded
+    [[ "$how" = fails || "$output" == *"has changed since you approved it"* ]]
   done
 }
 

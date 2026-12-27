@@ -291,7 +291,7 @@ STUB
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check --role reviewer 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [[ "$output" == *"network: retrieve-only -- GET and HEAD only (a GraphQL query, not a mutation; git's fetch where [net] git allows it, not a push)"* ]]
   run_review
-  [[ "$output" == *"[net] retrieve-only 'maybe' unknown (on|off)"* ]]
+  [[ "$output" == *"[net:other] retrieve-only 'maybe' unknown (on|off)"* ]]
   run_engine AGENT_SANDBOX_NET=none -- asb --role reviewer claude --version
   [[ "$output" == *"[net] retrieve-only is ignored with AGENT_SANDBOX_NET=none"* ]]
 }
@@ -318,8 +318,8 @@ STUB
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check --role market-laptops 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [[ "$output" == *"network: every public host -- the allowlist does not apply"* ]]
   run_review "$PROJ" --all # approved: the whole review (#491)
-  [[ "$output" == *"[net] hosts = public: every public host is reachable"* ]]
-  [[ "$output" == *"[net] hosts 'everywhere' unknown (allowlist|public)"* ]]
+  [[ "$output" == *"[net:market-*] hosts = public: every public host is reachable, for the roles market-*"* ]]
+  [[ "$output" == *"[net:other] hosts 'everywhere' unknown (allowlist|public)"* ]]
   run_engine AGENT_SANDBOX_NET=none -- asb --role market-laptops claude --version
   [[ "$output" == *"[net] hosts = public is ignored with AGENT_SANDBOX_NET=none"* ]]
 }
@@ -348,7 +348,7 @@ STUB
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check --role impl-1 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [[ "$output" == *"  git transport: refused -- git over HTTPS to any host"$'\n'* ]]
   run_review
-  [[ "$output" == *"[net] git 'maybe' unknown (allow|fetch|refuse)"* ]]
+  [[ "$output" == *"[net:other] git 'maybe' unknown (allow|fetch|refuse)"* ]]
 }
 
 @test "[net:<role>] git = fetch: the session's file and --check's line; --ssh is not refused (#github, #293)" {

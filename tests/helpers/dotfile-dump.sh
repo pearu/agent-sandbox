@@ -2,7 +2,7 @@
 # dotfile-dump.sh ENGINE VIEWS FILE... -- what the engine has of each FILE as it plays the
 # bridge's answer, for tests/python/test_policy.py (#504, Stage 4a; gone with the bridge, at
 # Stage 5a). VIEWS, blank-separated:
-#   review    every role's lines, [claude] and [sshd] being profiles' (_as_trust_notes')
+#   review    every role's lines, [claude] and [sshd] being profiles'
 #   =ROLE     a launch of claude as ROLE: the parse, then _as_dotfile_apply_role ROLE
 # On stdout, NUL-ended: for each file and view, FILE VIEW, then NAME COUNT VALUE... of each
 # variable that is set, of `said` (the warnings) and of `one:SECTION.KEY` (what the engine's

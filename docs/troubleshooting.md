@@ -173,7 +173,7 @@ reading it.
 **`.agent-sandbox is here but has never been approved ... Refusing to launch`**
 A new `.agent-sandbox` — yours, or one a cloned repository ships. From a terminal
 the launch shows it and asks; from a script, approve it first with
-`asb --trust` (`printf y | asb --trust` answers yes without a terminal, so read the
+`asb --trust` (`asb --trust --yes` answers yes without asking, so read the
 file before you do).
 
 **`.agent-sandbox contains control characters ... refusing it`**, **`purpose file

@@ -155,7 +155,7 @@ def test_blank_lines_inside_a_body_are_one_gap_and_none_at_its_edges():
 
 
 def test_an_owner_line_is_its_sections_owner_and_none_of_its_items():
-    # as _as_dotfile_directive_name reads it: the name, its blanks gone, before any `=`
+    # the name, its blanks gone, before any `=`
     doc = Document.parse("[allow]\nhost.example\n @ own er=m # c\n@owner\n@ownerx = m\n@data/ = read-only\n")
     s = doc.sections[1]
     assert [x.edged for x in s.owner] == ["@ own er=m # c", "@owner"]

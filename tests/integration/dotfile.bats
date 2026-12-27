@@ -41,7 +41,7 @@ PROBE
   cp "$ENGINE" "$IWORK/engine-copy"
   # shellcheck disable=SC2016 # expanded by the inner bash
   run_sandboxed "${ENV[@]}" -- --profile probe --exec bash -c \
-    'source ./engine-copy; _as_inside_sandbox && echo inside=yes; _as_dotfile_trusted "$PWD" "$PWD/.agent-sandbox" && echo trusted=yes'
+    'source ./engine-copy; _as_inside_sandbox && echo inside=yes; _as_dotfile_trusted "$PWD" && echo trusted=yes'
   [ "$status" -eq 0 ]
   [[ "$output" == *"inside=yes"* ]]
   [[ "$output" == *"trusted=yes"* ]] # no trust store in there, and no gate needed

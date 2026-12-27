@@ -72,7 +72,7 @@ trust() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"has never been approved"*"--trust"* ]]
   [ ! -s "$H/argv" ]
-  [[ "$output" == *"printf y | asb --trust"* ]] # the way without a terminal
+  [[ "$output" == *"(asb --trust --yes approves it without asking)"* ]] # the way without a terminal
   [[ "$output" != *evil.example* ]]
 }
 
@@ -622,22 +622,17 @@ no_host_conda() {
   run ! argv_has --ro-bind "$om" "$om"
 }
 
-@test "a dot-file that widens the sandbox says so at its review: the network open, seccomp off" {
-  printf '[net]\nmode = open\n[seccomp]\nmode = off\n' >"$PROJ/.agent-sandbox"
-  run_review
-  [[ "$output" == *"network mode 'open': the egress allowlist is off"*"approve this"* ]]
-  [[ "$output" == *"seccomp mode 'off': the default-deny syscall filter is off"*"approve this"* ]]
-  trust "$PROJ"
-  run_engine AGENT_SANDBOX_VERBOSE= -- asb claude --version # approved: the launch does not repeat it
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"is off for this project"* ]]
-  # a mode that narrows is routine, and quiet (seccomp `on` is not tried here: the
-  # harness has no compiled filter, and asking for one without it refuses)
-  printf '[net]\nmode = none\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine AGENT_SANDBOX_VERBOSE= -- asb claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"using network mode"* ]]
+@test "a launch says nothing of the network mode that its approved file gives, one that widens or one that narrows" {
+  # (seccomp `on` is not tried here: the harness has no compiled filter, and asking for one without it refuses)
+  local f
+  for f in '[net]\nmode = open\n[seccomp]\nmode = off\n' '[net]\nmode = none\n'; do
+    # shellcheck disable=SC2059 # its newlines
+    printf "$f" >"$PROJ/.agent-sandbox"
+    trust "$PROJ"
+    run_engine AGENT_SANDBOX_VERBOSE= -- asb claude --version
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"allowlist is off"* && "$output" != *"filter is off"* && "$output" != *"using network mode"* ]]
+  done
 }
 
 @test "[seccomp] mode: an approved file turns the filter on; the shell knob wins; unapproved grants nothing" {
@@ -795,7 +790,7 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   [[ "$output" == *"session allowlist: pypi.org"* ]]
 }
 
-@test "--trust refuses a file with control characters (nothing can hide a line from the review) and shows non-ASCII escaped" {
+@test "--trust refuses a file with control characters (nothing can hide a line from the review) and shows what prints as it is" {
   printf '[allow]\npypi.org\n\033[8m[rw]\n/\033[0m\n' >"$PROJ/.agent-sandbox" # an ESC sequence would conceal the [rw] line
   run_trust 'y\n'
   [ "$status" -eq 1 ]
@@ -807,10 +802,17 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   printf '[allow]\npypi.org\r\r\n' >"$PROJ/.agent-sandbox" # a carriage return counts, but one directly before the newline (#534)
   run_trust 'y\n'
   [ "$status" -eq 1 ] && [[ "$output" == *"control characters"* ]]
-  printf '[allow]\npypi.org   # n\303\244ide\n' >"$PROJ/.agent-sandbox" # UTF-8 in a comment: shown escaped, accepted
+  printf '[allow]\npypi.org   # n\303\244ide\n' >"$PROJ/.agent-sandbox" # UTF-8 in a comment: shown as it is, accepted
+  local l
+  engine_cmd
+  # as the terminal's locale has it: in none, or C, a terminal takes the bytes one by one
+  for l in LC_ALL=C LANG=C USER=t LC_ALL=C.UTF-8 LANG=C.UTF-8; do
+    run bash -c 'cd "$1" && printf "n\n" | env -i HOME="$2" PATH="$3" "$4" "${@:5}" --trust 2>&1' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$l" "${ENGINE_CMD[@]}"
+    if [[ "$l" == *UTF-8 ]]; then [[ "$output" == *$'n\303\244ide'* ]]; else [[ "$output" == *'nM-CM-$'* && "$output" != *$'\303'* ]]; fi || return 1
+  done
   run_trust 'y\n'
   [ "$status" -eq 0 ]
-  [[ "$output" == *'M-CM-$'* && "$output" == *"approved."* ]]
+  [[ "$output" == *"approved."* ]]
   run_engine -- asb claude --version
   [ "$status" -eq 0 ] && [[ "$output" == *"session allowlist: pypi.org"* ]]
 }
@@ -824,7 +826,8 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   [[ "$output" == *".agent-sandbox contains control characters"* && "$output" == *"not approved"* ]]
   [[ "$output" != *"null byte"* ]] # no bash warning from a substitution that dropped it
   [ -z "$(record_of)" ]
-  trust "$PROJ" # even a hash recorded by other means does not get such a file honoured
+  mkdir -p "$CFG/trust" # even an approval recorded by other means does not get such a file honoured
+  digest_of "$PROJ/purpose.md" >"$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
   run_engine -- asb claude --version
   [ "$status" -eq 1 ]
   [[ "$output" == *"control characters"* ]]
@@ -893,56 +896,36 @@ digest_of() {
 }
 
 # trust_signalled SIG -- --trust in a process group of its own, as a terminal's job, with
-# SIGINT at its default (a background job's is ignored), TMPDIR $H/tmp; once it asks, SIG
-# to the whole group, as a terminal sends ^C or a hang-up. Its exit status into $status.
-# Under coverage, SIG goes to the process that asks alone (the agent_sandbox subshell,
-# whose handler this tests): the group there holds kcov, the process waited for, and kcov
-# v43 catches INT and TERM itself and exits 255, and reports a child a signal ended (the
-# engine's outer bash, which a group's TERM or HUP ends) as 255 too (measured with a
-# two-line script under kcov). The asking process's end reaches kcov as its status.
+# SIGINT at its default (a background job's is ignored); once it asks, SIG to the whole
+# group, as a terminal sends ^C or a hang-up. Its exit status into $status.
 trust_signalled() {
   engine_cmd
-  rm -rf "$H/tmp" "$H/answers"
-  mkdir -p "$H/tmp"
+  rm -f "$H/answers"
   mkfifo "$H/answers"
   (
     cd "$PROJ" || exit 99
     exec setsid env --default-signal=INT -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" USER=tester \
-      TMPDIR="$H/tmp" AGENT_SANDBOX_SESSION_BASE="$H/base" "${ENGINE_CMD[@]}" --profile claude --trust \
+      AGENT_SANDBOX_SESSION_BASE="$H/base" "${ENGINE_CMD[@]}" --profile claude --trust \
       <"$H/answers" >"$H/trust.out" 2>&1
   ) &
   local pid=$! fd
   exec {fd}>"$H/answers"
   wait_until grep -q 'approve this .agent-sandbox' "$H/trust.out"
-  [ -n "$(ls -A "$H/tmp")" ] # the copies are there while it asks
-  if [[ -n "${AGENT_SANDBOX_KCOV:-}" ]]; then
-    local outer
-    outer="$(pgrep -P "$pid")" # kcov's child, the engine's outer bash
-    kill -s "$1" "$(pgrep -P "$outer")"
-  else
-    kill -s "$1" -- "-$pid"
-  fi
+  kill -s "$1" -- "-$pid"
   exec {fd}>&- # an end of input too: a handler that does not end it cannot hang the test
   status=0
   wait "$pid" || status=$?
 }
 
-# copies_gone -- the review's copies are no more. A TERM and a hang-up go to the whole
-# group: the engine's outer bash, which trust_signalled waits for, can end before the inner
-# one, which removes them, so those are waited for. A ^C ends the outer one last.
-copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
-
-@test "--trust: a ^C, a TERM or a hang-up while it asks removes the review's copies, and ends as the signal does (T70)" {
+@test "--trust: a ^C, a TERM or a hang-up while it asks changes nothing, and ends as the signal does (T70)" {
+  [[ -z "${AGENT_SANDBOX_KCOV:-}" ]] || skip "kcov, in the group, takes the signal itself, and exits 255"
   purpose_a
-  trust_signalled INT
-  [ "$status" -eq 130 ]
-  [ -z "$(ls -A "$H/tmp")" ]
-  trust_signalled TERM
-  [ "$status" -eq 143 ]
-  wait_until copies_gone
-  trust_signalled HUP
-  [ "$status" -eq 129 ]
-  wait_until copies_gone
+  local s
+  for s in INT:130 TERM:143 HUP:129; do
+    trust_signalled "${s%:*}"
+    [ "$status" -eq "${s#*:}" ]
+    [ -z "$(record_of)" ]
+  done
 }
 
 @test "--trust: the file approved, then a link declined: the file's approved. stands, and nothing more is said (#484)" {
@@ -985,7 +968,7 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [ -s "$lrec" ]
 }
 
-@test "--trust: a file approved as it is, approved again, then a link's record cannot be written: nothing after its approved. (#484)" {
+@test "--trust: a file approved as it is, not asked about, then a link's record cannot be written: the file's approval stands, exit 1 (#484, T104)" {
   pending_link
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
   run_trust 'y\nn\n'
@@ -993,10 +976,9 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   mkdir "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.lock" # the record's lock cannot be opened
   local before
   before="$(trust_sums)"
-  run_trust 'y\ny\n'
+  run_trust 'y\ny\n' # the first line is the file's, not asked about
   [ "$status" -eq 1 ]
-  [[ "$output" == *"this exact content is already approved."* ]]
-  [[ "$output" == *"approve this .agent-sandbox for $PROJ? [y/N] agent-sandbox: approved."* ]]
+  [[ "$output" == *"this exact content is already approved."* && "$output" != *"approve this .agent-sandbox"* ]]
   [[ "$output" == *"agent-sandbox: the link's record could not be written to "*".links.lock; the file's approval stands, and the link stays unapproved (asked again at the next review)." ]] # the last word
   [[ "$output" != *"not approved"* ]]
   [[ "$output" != *"launches from here refuse"* ]]
@@ -1028,9 +1010,9 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
   run_trust 'n\ny\n'
   [ "$status" -eq 1 ]
-  [[ "$output" == *"approve this link for $PROJ? [y/N] agent-sandbox: the link's record could not be written to $lrec.lock; the link stays unapproved (asked again at the next review)."* ]]
+  # the file's part whole, its last line too, then the link's
+  [[ "$output" == *"agent-sandbox: not approved; launches from here refuse until it is."$'\n'*"approve this link for $PROJ? [y/N] agent-sandbox: the link's record could not be written to $lrec.lock; the link stays unapproved (asked again at the next review)." ]]
   [[ "$output" != *"approval stands"* ]]
-  [[ "$output" == *"agent-sandbox: not approved; launches from here refuse until it is." ]] # the last word
 }
 
 @test "--trust: no .agent-sandbox, and a link's record cannot be written: that is said with its path, and nothing of a file, exit 1 (#487)" {
@@ -1042,7 +1024,7 @@ copies_gone() { [ -z "$(ls -A "$H/tmp")" ]; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"approve this link for $PROJ? [y/N] agent-sandbox: the link's record could not be written to $lrec.lock; the link stays unapproved (asked again at the next review)." ]] # the last word
   [[ "$output" != *"approval stands"* ]]
-  [[ "$output" != *"not approved"* ]]
+  [[ "$output" != *"not approved"* && "$output" != *"no .agent-sandbox in"* ]] # there was a link to review
 }
 
 @test "--trust: no .agent-sandbox, and the link record itself cannot be written: that is said with its path, exit 1 (#487)" {

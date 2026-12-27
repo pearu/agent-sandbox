@@ -7,7 +7,6 @@ with a line in every section kind; in the C locale and a UTF-8 one; LF and CRLF;
 
 import dataclasses
 import os
-import subprocess
 
 import pytest
 
@@ -17,6 +16,7 @@ from agent_sandbox.core import ENC, ERRS, policy
 from agent_sandbox.core.document import GAP, Document, Kind, Line, Section
 from agent_sandbox.core.text import BLANKS
 from agent_sandbox.dotfile import apply
+from agent_sandbox.trust import review
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
 
@@ -186,28 +186,17 @@ def test_an_empty_file_is_written_empty_and_one_with_no_header_at_column_0():
     assert Document.parse("# only\n\n x = 1").text() == "# only\n\nx = 1\n"
 
 
-# ---- the other bash readers, on the writer's layout ---------------------------------------
+# ---- the other readers, on the writer's layout ---------------------------------------
 
 
-def _bash(script, *args):
-    """SCRIPT run with the engine sourced, ARGS its $1...: (STATUS, STDOUT, STDERR), the
-    output decoded as it is (no newline translated)."""
-    p = subprocess.run(["bash", "-c", 'source "$1"; shift; ' + script, "bash", ENGINE, *args],
-                       capture_output=True, env={"LC_ALL": "C", "PATH": os.environ.get("PATH", "/usr/bin:/bin")})
-    return p.returncode, _text(p.stdout), _text(p.stderr)
-
-
-def test_the_approvals_removal_of_owner_lines_reads_them_indented(corpus, tmp_path):
-    # _as_trust_owner_text: every @owner line the writer wrote, and nothing else
+def test_the_approvals_removal_of_owner_lines_reads_them_indented(corpus):
+    # every @owner line the writer wrote, and nothing else
     for n in ("roles.as-written", "roles+github.crlf"):
         doc = Document.parse(_text(corpus[n]))
         # the files --init writes carry @owner lines (T83): the plain text is without them
         plain, owned = Document([dataclasses.replace(s, owner=()) for s in doc.sections], doc.crlf).text(), _owned(doc).text()
-        (tmp_path / "f").write_bytes(owned.encode(ENC, ERRS))
-        _, out, _ = _bash('_as_trust_owner_text "$1"; printf "%s\\n" "$_to_n"; printf "%s" "$_to_text"', str(tmp_path / "f"))
-        count, _, rest = out.partition("\n")
-        assert int(count) == sum(1 for s in doc.sections if s.name) > 20, n
-        assert rest == plain, n
+        assert review.without_owner(owned) == (plain, sum(1 for s in doc.sections if s.name)), n
+        assert len(doc.sections) > 20, n
 
 
 def test_apply_adds_to_the_layout_and_the_next_write_lays_its_lines_out(tmp_path):

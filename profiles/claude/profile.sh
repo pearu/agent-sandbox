@@ -329,7 +329,7 @@ profile_before_join() {
     if [[ "${said%%$'\n'*}" == yes ]]; then added=""; else mark+=("$added"); fi
   fi
   if ((is_role || is_bg)) && [[ "${said##*$'\n'}" != yes ]]; then
-    if ((is_role)) && ! _as_inside_sandbox && _as_dotfile_trusted "$proj" "$proj/.agent-sandbox"; then
+    if ((is_role)) && ! _as_inside_sandbox && _as_dotfile_trusted "$proj"; then
       why="its .agent-sandbox is approved"
     elif ((is_bg)); then
       why="a --bg cannot ask"

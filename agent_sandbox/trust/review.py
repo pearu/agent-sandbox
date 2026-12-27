@@ -15,7 +15,7 @@ import os
 import pathlib
 import re
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 
 from .. import core
 from ..core import Refused, files, policy, sha256_text, tilde
@@ -154,10 +154,20 @@ def _say(kind: str, text: str, environ: Mapping[str, str]) -> None:
 def _yes(question: str) -> bool:
     """The answer, one line of standard input, and no byte after it: another question may follow."""
     core.say("agent-sandbox: %s [y/N] " % visible(_one(question)))
+    return _line().strip(b" \t") in (b"y", b"Y", b"yes", b"YES")
+
+
+def _line() -> bytes:
     line = b""
     while (c := os.read(0, 1)) not in (b"", b"\n"):
         line += c
-    return line.strip(b" \t") in (b"y", b"Y", b"yes", b"YES")
+    return line
+
+
+def _by_option(question: str) -> bool:
+    """--yes's answer: the question is shown, and nothing is read."""
+    core.say("agent-sandbox: %s [y/N] yes (--yes)\n" % visible(_one(question)))
+    return True
 
 
 def _msg(text: str) -> None:
@@ -166,14 +176,28 @@ def _msg(text: str) -> None:
 
 # --- the verbs' part ---
 
-def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: bool = False) -> int:
+def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: bool = False, yes: bool = False, links: bool = False) -> int:
     """--trust's review, and --apply's: 0, answered; 1, there is nothing to review, it cannot be
     approved, or an answer could not be recorded. LAUNCHING: a launch's, which asks at a terminal, says less of
-    a no, as it goes on to refuse, and offers nothing to git."""
+    a no, as it goes on to refuse, and offers nothing to git. YES: --yes answers this one question, and nothing
+    is offered to git. LINKS: the links' questions follow, on the same input: with no terminal its first line
+    is the file's, asked or not."""
+    asked = []
+
+    def ask(question: str) -> bool:
+        asked.append(question)
+        return _by_option(question) if yes else _yes(question)
+    status = _reviewed(f, environ, whole, launching, ask, offer=not (launching or yes))
+    if links and not (yes or asked or os.isatty(0)):
+        _line()
+    return status
+
+
+def _reviewed(f: Facts, environ: Mapping[str, str], whole: bool, launching: bool, ask: Callable[[str], bool], offer: bool) -> int:
     record = Record(f.project, f.home)
     if not os.path.isfile(os.path.join(f.project, DOTFILE)):
         if record.exists:
-            return _forget(f, record)
+            return _forget(f, record, ask)
         _msg("no .agent-sandbox in " + f.project)
         return 1
     no = "not approved." if launching else "not approved; launches from here refuse until it is."
@@ -196,7 +220,7 @@ def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: 
     text, owned = without_owner(now.text)
     if owned:
         _msg("approving removes its @owner lines (%d): --init's marks of the model that wrote a section, which mean nothing to a launch." % owned)
-    if not _yes("approve this .agent-sandbox for %s?" % f.project):
+    if not ask("approve this .agent-sandbox for %s?" % f.project):
         _msg("left as it was: this exact content stays approved." if stands else no)
         return 0
     bare = dataclasses.replace(now, text=text)
@@ -204,12 +228,12 @@ def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: 
         if standing(f.project, f.home) is not Standing.APPROVED:
             _msg(no)
         return 1
-    if not launching:
+    if offer:
         _offer(f, environ)
     return 0
 
 
-def check(f: Facts, environ: Mapping[str, str]) -> int:
+def check(f: Facts, environ: Mapping[str, str], whole: bool = False) -> int:
     """--check's: the review, with no question and nothing recorded. 1: a launch refuses."""
     record = Record(f.project, f.home)
     if not os.path.isfile(os.path.join(f.project, DOTFILE)):
@@ -221,7 +245,7 @@ def check(f: Facts, environ: Mapping[str, str]) -> int:
     try:
         now = _taken(f)
         said = _notes(f, now)
-        for kind, text in shown(f, now, said, record.content(), record.exists, False):
+        for kind, text in shown(f, now, said, record.content(), record.exists, whole):
             _say(kind, text, environ)
         if any(n.stops for n in said):
             raise Refused(1)
@@ -311,11 +335,11 @@ def _still(f: Facts, was: Content, no: str) -> bool:
     return not moved
 
 
-def _forget(f: Facts, record: Record) -> int:
+def _forget(f: Facts, record: Record, ask: Callable[[str], bool]) -> int:
     was = record.content()
     core.say(visible("\nagent-sandbox: %s has no .agent-sandbox, but one was approved earlier%s" % (_one(f.project), ".\n" if was is None else ":\n" + _block(was.text))))
     core.say("Launching without it would put its policy (memory scoping, paths, ports, ...) back to the defaults.\n")
-    if not _yes("forget that approval, and launch from here with the defaults?"):
+    if not ask("forget that approval, and launch from here with the defaults?"):
         _msg("kept; launches from here stay refused until the file is restored or the approval forgotten.")
         return 0
     if os.path.isfile(os.path.join(f.project, DOTFILE)):
