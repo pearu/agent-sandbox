@@ -205,6 +205,23 @@ def standing(project: str, home: str) -> Standing:
     return Standing.APPROVED if same else Standing.CHANGED
 
 
+def in_force(project: str, home: str) -> Policy | None:
+    """What PROJECT's file says, by one reading: the text is the one whose approval is found. None: there is no file, and none was
+    approved. Refused: why nothing goes by it."""
+    record = Record(project, home)
+    try:
+        now = Content.now(project, home)
+    except FileNotFoundError as e:
+        if not record.exists:
+            return None
+        raise Refused(1, "%s is not approved as it is now" % DOTFILE) from e  # it is gone
+    except OSError as e:
+        raise Refused(1, "%s cannot be read as it is now (%s)" % (DOTFILE, e.strerror or e)) from e
+    if not record.holds(now):
+        raise Refused(1, "%s is not approved as it is now" % DOTFILE)
+    return policy.read(now.text)
+
+
 def approved(project: str, home: str) -> bool:
     return standing(project, home) is Standing.APPROVED
 
