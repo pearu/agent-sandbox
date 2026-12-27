@@ -2,7 +2,7 @@
 Run._read opens it O_NOFOLLOW | O_NONBLOCK, shows it a regular file on the descriptor,
 reads it whole; a link, a file that is no regular file and one that cannot be read are
 refused with what they are, nothing planned or written; a control character a launch and
-the review refuse is refused by the engine's rule (the `clean` query), asked of the text
+the review refuse is refused by the review's rule (files.no_controls), asked of the text
 read; the problems of a file edited by hand are warned of, by line, and the run goes on.
 Each refusal here is of a file planted in a fresh project, so "nothing written" is: no
 .asb/, and the file as it was."""
@@ -109,15 +109,15 @@ def test_the_one_read_refuses_what_is_no_regular_file_by_the_descriptor(tmp_path
     assert files.read_regular(tmp_path / "f").encode(core.ENC, core.ERRS) == b"a\r\n\xff\n"
 
 
-# ---- a control character: the engine's rule, on the text read --------------------------------
+# ---- a control character: the review's rule, on the text read --------------------------------
 
-ENGINE_SAYS = ("agent-sandbox: .agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it. "
-               "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there.\n")
+SAYS = ("agent-sandbox: .agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it. "
+        "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there.\n")
 
 
 @pytest.mark.parametrize("bad", [b"x = 1\rgh = read-only", b"x\x00y = 1", b"x\x1b[2Jy = 1", b"x = 1\r",
                                  b"#" * 70000 + b"\nx\x1b[2Jy = 1"])
-def test_a_control_character_is_refused_before_any_write_by_the_engines_rule(hs, bad):
+def test_a_control_character_is_refused_before_any_write_by_the_reviews_rule(hs, bad):
     # a CR not before an LF (T68's lonecr.py: --init used to write into such a file, which
     # the review and every launch then refuse), a NUL, an ESC; a CR ending the text; an
     # ESC past 64 KiB of the file (the one read reads it whole)
@@ -129,7 +129,7 @@ def test_a_control_character_is_refused_before_any_write_by_the_engines_rule(hs,
     sums = hs.p(".asb/init.sums").read_bytes()
     st, out = hs.init("roles implementer=2")
     assert st == 2
-    assert out == ENGINE_SAYS
+    assert out == SAYS
     assert df.read_bytes() == text and hs.p(".asb/init.sums").read_bytes() == sums
     assert not hs.p(".asb/impl/2").exists()
 
@@ -146,25 +146,24 @@ def test_a_crlf_file_is_accepted(hs):
 
 @pytest.mark.parametrize("read_bad", [False, True])
 def test_what_is_validated_is_the_text_read_not_the_file_again(hs, monkeypatch, read_bad):
-    # the file changes between the read and the query: the verdict is the text read's
+    # the file changes between the read and the rule: the verdict is the text read's
     st, _ = hs.init("roles")
     assert st == 0
     df = hs.p(".agent-sandbox")
     good = df.read_bytes()
     bad = good + b"x\ry = 1\n"
     df.write_bytes(bad if read_bad else good)
-    real, asked = core.Engine.ask, []
+    real, asked = files.no_controls, []
 
-    def ask(self, name, *a, **k):
-        if name == "clean":
-            asked.append(k.get("stdin"))
-            df.write_bytes(good if read_bad else bad)
-        return real(self, name, *a, **k)
+    def swapped(name, text, status):
+        asked.append(text)
+        df.write_bytes(good if read_bad else bad)
+        real(name, text, status)
 
-    monkeypatch.setattr(core.Engine, "ask", ask)
+    monkeypatch.setattr(files, "no_controls", swapped)
     st, out = hs.init("roles")
     assert len(asked) == 1 and asked[0].encode(core.ENC, core.ERRS) == (bad if read_bad else good)
-    assert (st, out == ENGINE_SAYS) == ((2, True) if read_bad else (0, False))
+    assert (st, out == SAYS) == ((2, True) if read_bad else (0, False))
 
 
 # ---- the problems of a file edited by hand: warned of, and the run goes on ---------------------

@@ -874,10 +874,17 @@ _as_python() {
   return "$rc"
 }
 
-# _as_package VERB ARGS... -- run a verb of the package beside the engine (agent_sandbox/__main__.py).
+# _as_package VERB ARGS... -- run a verb of the package beside the engine (agent_sandbox/__main__.py),
+# in the locale asb was called in. One that is not UTF-8 is said outright: with none set, or C, Python
+# takes itself, and what it starts, to be in UTF-8. A UTF-8 one is left as it is: bash warns at
+# each assignment of a locale that the host has not, as an ssh login brings one.
 _as_package() {
   local f="${engine:-${BASH_SOURCE[0]}}"
   [[ "$f" == */* ]] || f="./$f"
+  case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *[Uu][Tt][Ff]-8 | *[Uu][Tt][Ff]8) ;;
+    *) local -x LC_ALL=C ;;
+  esac
   _as_python "${f%/*}/agent_sandbox/__main__.py" "$@"
 }
 
@@ -1218,22 +1225,13 @@ _as_query() {
       local es
       while IFS= read -r es; do printf '%s\0' "$es"; done < <(_as_env_editable_sources "$1")
       ;;
-    # end transitional
-    # transitional: 4
-    clean)
-      # (TEXT on stdin) -- _as_dotfile_clean: TEXT, the .agent-sandbox --init read, has no
-      # control character a launch and the review refuse (#534); else said, naming it, 1
-      _as_dotfile_clean /dev/stdin
-      ;;
     review)
-      # PROJECT -- _as_trust_review
+      # PROJECT PROFILE WHOLE -- _as_trust_review, of the file that --init or --apply wrote. PROFILE, the
+      # one the line chose, or empty; WHOLE, `all` for --all
+      local profile="${2:-}" _review_all=0
+      [[ "${3:-}" != all ]] || _review_all=1
       _as_dotfile_first "$1" || return
       _as_trust_review "$1"
-      ;;
-    trusted)
-      # PROJECT -- _as_dotfile_trusted: 0 when the file as it is now is the approved one
-      _as_dotfile_first "$1" || return
-      _as_dotfile_trusted "$1"
       ;;
     # end transitional
     keeper-live)
@@ -1546,8 +1544,8 @@ _as_dotfile_clean() { # $1 = file, $2 = NAME
   return 0
 }
 
-# _as_dotfile_write FILE < TEXT -- FILE's new text (the approval's, --setup-remote's
-# policy); on failure 1, said. Python's is core.files.write_checked (--init, --apply).
+# _as_dotfile_write FILE < TEXT -- FILE's new text (--setup-remote's policy, on the account);
+# on failure 1, said. Python's is core.files.write_checked (--init, --apply, the approval).
 #
 # AN EXISTING FILE IS WRITTEN IN PLACE (#389): same inode, never a rename over it. A
 # running sandbox has the dot-file bound read-only as a single file, and a rename over
@@ -1674,53 +1672,18 @@ _as_dotfile_link_note() {
   fi
 }
 
-# _as_apply CWD HEADER LINE... -- --apply: add LINEs to the section HEADER of CWD's
-# .agent-sandbox (agent_sandbox/dotfile/apply.py, which says what it did), then run the
-# review --trust runs on the result. THE REVIEW IS THE GATE, NOT THE TYPING: the briefing
-# prints this command for a blocked session to hand the user, so a line is never retyped by
-# hand into the wrong section. 1: the file could not be written; 2: refused, nothing
-# written. Uses the engine's profile_dir, engine and invoked by dynamic scope.
-# transitional: 4c (the review, and what follows it)
-# shellcheck disable=SC2154
+# _as_apply CWD HEADER LINE... -- --apply, handed over to the package (agent_sandbox/dotfile/apply.py):
+# the lines added, the review --trust runs, and what follows it. It runs on the host: inside a
+# sandbox it is refused here, where asb's Python environment is not.
+# shellcheck disable=SC2154 # the engine's locals, by dynamic scope
 _as_apply() {
-  local cwd="$1" head="$2" file glob="" said d r p
-  file="$cwd/.agent-sandbox"
   if _as_inside_sandbox; then
     _as_msg "--apply runs on the host: it changes the policy a sandbox runs under."
     return 1
   fi
-  said="$(_as_package apply "$profile_dir" "$cwd" "${@:2}")" || return
-  if [[ "$said" == nothing ]] && _as_dotfile_trusted "$cwd"; then
-    _as_msg "this exact content is already approved."
-    return 0
-  fi
-  [[ "$head" != *:* ]] || glob="${head#*:}" glob="${glob%]}"
-  _as_trust_review "$cwd" || return $?
-  # --setup-remote DEST (#344) appends its section through this, and says what follows
-  [[ -z "${_ap_from_setup:-}" ]] || return 0
-  if ! _as_dotfile_trusted "$cwd"; then
-    _as_msg "the change stays in .agent-sandbox, unapproved, for you to look at: $invoked --trust reviews it again."
-    return 0
-  fi
-  # A remote's section applies where it is set up: --apply never reaches another host.
-  if [[ "$head" == "[remote:"* ]]; then
-    _as_msg "then: $invoked --setup-remote $glob"
-    return 0
-  fi
-  # When it applies: at a launch. A running role's policy does not change.
-  _as_msg "the change applies at the next launch of $([[ -n "$glob" ]] && printf "the roles matching '%s'" "$glob" || printf 'every role')."
-  local sd sl
-  sd="$(_as_state_dir)" || :
-  sl="$(_as_path_slug "$cwd")" || :
-  for d in "$sd"/*/"$sl"/*/keeper/id; do
-    [[ -e "$d" ]] || continue
-    d="${d%/keeper/id}" r="${d##*/}" p="${d%/*}" p="${p%/*}" p="${p##*/}"
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ -z "$glob" || "$r" == $glob ]] || continue
-    _as_keeper_live "$d" || continue
-    _as_msg "role '$r' is running: the change applies at the next keeper, once nothing is joined; end it first with: $invoked --role $r --shutdown $p"
-  done
-  return 0
+  local whole=""
+  ((! ${_review_all:-0})) || whole=all
+  _as_package apply "$engine" "$invoked" "${profile:-}" "$whole" "$profile_dir" "$@"
 }
 
 # ===== MODULE profile ===================================================================
@@ -2744,8 +2707,7 @@ _as_review() {
   ((! ${_review_all:-0})) || words+=(all)
   ((! ${_review_yes:-0})) || words+=(yes)
   ! _as_inside_sandbox || words+=(inside)
-  # the terminal's locale said outright: with none set, or C, Python takes itself to be in UTF-8
-  LC_ALL="${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}" _as_package review "$1" "$2" "$profile_dir" "${invoked:-asb}" "${profile:-}" ${words[@]+"${words[@]}"}
+  _as_package review "$1" "$2" "$profile_dir" "${invoked:-asb}" "${profile:-}" ${words[@]+"${words[@]}"}
 }
 
 # _as_trust_review PROJECT [launch] -- --trust, and a launch's review (#143): the file's part,
@@ -10861,11 +10823,14 @@ _as_setup_remote() {
     before="${before%x}"
   fi
   _as_msg "$p appending [remote:$alias] to $file, for your review"
-  local _ap_from_setup=1
-  _as_apply "$cwd" "[remote:$alias]" "host = $dest" "account = $acct" "port = ${port:-2222}" "scratch = ~/$alias" || rc=$?
-  if ((rc == 0)) && _as_dotfile_trusted "$cwd"; then
-    _as_setup_remote_alias "$cwd" "$alias" "$port"
-    return $?
+  _as_package add "$profile_dir" "$cwd" "[remote:$alias]" "host = $dest" "account = $acct" "port = ${port:-2222}" "scratch = ~/$alias" || rc=$?
+  ((rc != 2)) || return 2 # refused, and the file as it was
+  if ((rc == 0)); then
+    _as_trust_review "$cwd" || : # the gate says what came of it
+    if _as_dotfile_trusted "$cwd"; then
+      _as_setup_remote_alias "$cwd" "$alias" "$port"
+      return $?
+    fi
   fi
   if ((had)); then
     printf '%s' "$before" >"$file"

@@ -1,6 +1,5 @@
 """--apply's edit of .agent-sandbox (agent_sandbox/dotfile/apply.py, #504, Stage 4a): the
-place, the bytes, what is said, the status. What asb does around it, the review and what
-follows: tests/unit/dotfile.bats, until Stage 4c."""
+place, the bytes, what is said, the status. The review and what follows it: test_apply_review.py."""
 
 import errno
 import os
@@ -12,7 +11,7 @@ import pytest
 from agent_sandbox.core import files
 from agent_sandbox.dotfile import apply
 
-ADDED, FAILED, REFUSED, NOTHING = 0, 1, 2, "nothing"
+ADDED, FAILED, REFUSED, NOTHING = 0, 1, 2, "nothing to add"
 
 
 @pytest.fixture
@@ -28,10 +27,11 @@ def ask(tmp_path, capfd):
     def run(raw, *words):
         if raw is not None:
             df.write_bytes(raw)
-        st = apply.main([str(tmp_path / "profiles"), str(tmp_path / "p"), *words], {"TMPDIR": str(tmp_path)})
+        st = apply.main(["add", str(tmp_path / "profiles"), str(tmp_path / "p"), *words], {"TMPDIR": str(tmp_path)})
         out, err = capfd.readouterr()
-        st = {"": st, "nothing\n": NOTHING}[out]
+        assert out == ""
         said = err.replace(str(df), "FILE").replace("agent-sandbox: ", "")
+        st = NOTHING if NOTHING in said else st
         return st, df.read_bytes() if os.access(df, os.R_OK) and df.is_file() else None, said.splitlines()
 
     run.file = df

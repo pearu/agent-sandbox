@@ -22,7 +22,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, files, syntax, text as T
+from ..core import Refused, approval, files, syntax, text as T
 from ..core.document import Document, Kind, Line, Section
 from ..core.external import conda, git
 from . import envs, legacy, noenv, rerun
@@ -662,11 +662,8 @@ def _base(run: Run, left: Left, c: Composed) -> None:
         core.msg(x)
     if c.base_added:
         left.cbrev = True
-        st = run.engine.ask("review", str(run.proj))[0]
-        if st:
+        if st := approval.review_written(run.engine, str(run.proj), run.home):
             raise Refused(st)
-        if not run.trusted_now():
-            core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % run.invoked)
 
 
 def _base_source(mode_src: str, cbase_set: bool) -> tuple[str, str]:

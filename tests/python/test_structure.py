@@ -77,7 +77,7 @@ def _scoped(tree):
 # (since T86 its one open is for writing: it reads none, counted so); the reads
 # BEFORE the writes (until Run._writes begins) are counted apart, and exactly: since T75
 # the one read (Run._read) is all of them, 1 for a run that has a file, 0 for a first run;
-# the engine's own reads (apply, review, trusted) are its queries, counted
+# the engine's own reads (review) are its queries, counted
 # there. A write is a call of Writer.dotfile. A query is a call of core.Engine.ask, by its
 # name. The last of a kind's steps is counted; the steps before it make the file it reads.
 # `!rm REL` removes a clone's environment, so --env-dir may rename its lines.
@@ -96,21 +96,21 @@ KINDS = {
     "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
     "first, github, env": (["github --env dev"], 0, 0, 1, ["conda", "prefix", "editable"]),
     "first, market": (["market"], 0, 0, 1, []),
-    "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 1, 0, ["clean"]),
-    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["clean", "conda", "prefix", "editable"]),
-    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["clean", "conda-names", "conda", "prefix", "editable"]),
-    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["clean", "conda", "prefix", "editable", "prefix"]),
+    "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 1, 0, []),
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["conda", "prefix", "editable"]),
+    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["conda-names", "conda", "prefix", "editable"]),
+    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["conda", "prefix", "editable", "prefix"]),
     "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 1, 1, 1,
-                                         ["clean", "conda", "prefix", "editable", "prefix"]),
-    "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 1, 1, ["clean"]),
-    "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, ["clean"]),
+                                         ["conda", "prefix", "editable", "prefix"]),
+    "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 1, 1, []),
+    "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, []),
     "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 1, 1, 1,
-                                  ["clean", "conda", "prefix", "editable", "prefix"]),
+                                  ["conda", "prefix", "editable", "prefix"]),
     "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 1, 1,
-                                 ["clean", "conda", "prefix", "editable", "review", "trusted", "trusted"]),
+                                 ["conda", "prefix", "editable", "review"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        1, 1, 1, ["clean", "conda", "prefix", "editable", "prefix"]),
+        1, 1, 1, ["conda", "prefix", "editable", "prefix"]),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
@@ -120,10 +120,8 @@ QUERIES = {
     "conda-names": "_as_conda_base, _as_sandbox_env_prefix (net, Stage 5a)",
     "prefix": "_as_conda_prefix_ok (net, Stage 5a)",
     "editable": "_as_env_editable_sources (net, Stage 5a)",
-    "review": "_as_trust_review (trust, Stage 4)",
-    "trusted": "_as_dotfile_trusted (dotfile, Stage 4)",
+    "review": "_as_trust_review (trust, Stage 5a)",
     "keeper-live": "_as_keeper_live (keeper, stays bash)",
-    "clean": "_as_dotfile_clean (dotfile, Stage 4)",
 }
 
 

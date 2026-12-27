@@ -31,7 +31,7 @@ _as_py_check	core	42	the start's check of asb's Python environment, before any v
 _as_python_here	core	9	
 _as_python_not_inside	core	5	
 _as_python	core	26	
-_as_package	core	7	a verb of the package, run beside the engine
+_as_package	core	14	a verb of the package, run beside the engine, in the locale asb was called in
 _as_one	core	12	
 (after _as_one)	core	14	_as_quiet=1 and its comment: the verbosity state _as_info reads
 _as_info	core	2	
@@ -58,7 +58,7 @@ _as_has_terminal	core	4
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	77	the engine's answers to the package's queries (D1 of Stage 3a): conda, prefix (transitional: 5a), keeper-live
+_as_query	core	68	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_place	dotfile	22	transitional (5a): where the answer for a project's file is, for _as_role_agent; callers the launch, --roles, the restart marker
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
@@ -78,7 +78,7 @@ _as_dotfile_clean	dotfile	17	the file's plain-text rule; used by trust review, -
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	80	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	16	
-_as_apply	dotfile	48	transitional (4c): --apply handed to the package (dotfile/apply.py), then the trust review and a note per live keeper. state: profile_dir, engine, _ap_from_setup (remote's --setup-remote)
+_as_apply	dotfile	13	--apply handed over to the package (dotfile/apply.py), as _as_init_py does --init. state: profile_dir, engine, invoked, profile, _review_all
 (after _as_apply)	profile	5	the profile section's banner
 _as_list_profiles	profile	10	
 _as_perm_rule_ok	profile	9	a [permissions] rule's shape; the rules go to _permission_rules, which profiles/claude/profile.sh reads; also used by trust notes
@@ -134,7 +134,7 @@ _as_resolve_bin	profile	74	the one place a word becomes the agent's binary (PATH
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
 _as_dotfile_trusted	trust	5	transitional (5a)
 _as_trust_settled	trust	10	transitional (5a): approved, or none; a launch, --roles, a restart
-_as_review	trust	15	transitional (5a): the package's review (trust/). state: _review_all, _review_yes, profile_dir, profile, invoked
+_as_review	trust	14	transitional (5a): the package's review (trust/). state: _review_all, _review_yes, profile_dir, profile, invoked
 _as_trust_review	trust	24	transitional (5a): the review, then the links' questions; --trust, a launch, --roles, --apply
 _as_trust_check	trust	15	transitional (5a): the --check entry
 _as_check_name	trust	21	--check's path names; reads cwd and profile_slug
@@ -329,7 +329,7 @@ _as_remote_pubkey	remote	22
 _as_remote_same_host	remote	11	
 _as_remote_pkg	remote	10	
 _as_ssh_user	remote	20	callers only _as_setup_remote and _as_remote_verb
-_as_setup_remote	remote	133	
+_as_setup_remote	remote	136	
 _as_setup_remote_alias	remote	317	
 _as_remote_verb	remote	64	state: _as_setup_remote_alias's locals (_rm_*, alias, p) by dynamic scope
 _as_remote_admin_script	remote	113	state: _as_setup_remote's locals (pkgs, prof_*, rebuild, adduser, co) by dynamic scope

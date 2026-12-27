@@ -209,7 +209,7 @@ def test_apply_adds_to_the_layout_and_the_next_write_lays_its_lines_out(tmp_path
         d.mkdir()
         (d / ".agent-sandbox").write_bytes(Document(doc.sections, crlf).text().encode())
         for head, line in (("[allow]", "example.org"), ("[deny]", "bad.example")):
-            assert apply.main(["", str(d), head, line], {}) == 0
+            assert apply.main(["add", "", str(d), head, line], {}) == 0
         got = (d / ".agent-sandbox").read_bytes().decode()
         end = "\r\n" if crlf else "\n"
         assert got == end.join(["[allow]", "\t@owner = roles", "\tgithub.com", "example.org", "\t# a trailing note", "",

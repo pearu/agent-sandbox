@@ -58,6 +58,18 @@ def test_the_base_goes_right_after_the_prefix_said_and_reviewed_once_with_no_app
     assert got[0].startswith("prefix = ") and got[1:] == ["base = host", "name-hint = mine"]
 
 
+@pytest.mark.parametrize("more, status", [("", 0), ("\n[agent:planner-*]\neffort = none-such\n", 1)], ids=["a no", "a file that cannot be approved"])
+def test_the_lines_that_the_review_leaves_unapproved_are_said_to_stay(hs, more, status):
+    env = _conda(hs)
+    assert hs.init("roles --env %s" % (hs.h / "conda/envs/dev"), env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    df.write_text(df.read_text() + more)
+    st, out = hs.init("roles --env dev", env)
+    stays = "agent-sandbox: the change stays in .agent-sandbox, unapproved, for you to look at: agent-sandbox --trust reviews it again.\n"
+    assert (st, out.count(stays)) == (status, 1) and "base = host" in df.read_text()
+    assert ("agent-sandbox --trust            the review, then the approval" in out) == (status == 0)  # the report's; a refusal ends the run
+
+
 def test_a_base_already_there_is_said_and_nothing_is_written_for_it(hs, monkeypatch):
     env = _conda(hs)
     assert hs.init("roles --env dev", env)[0] == 0  # the base recorded
