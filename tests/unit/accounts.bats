@@ -230,14 +230,41 @@ base_is_only_channels() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"$ACC/work is not a directory"* ]]
   rm "$ACC/work"
-  # an `accounts` that is a symlink: resolves elsewhere
+  # an `accounts` that is a symlink
   mkdir -p "$H/elsewhere/work"
   mv "$ACC" "$ACC.real"
   ln -s "$H/elsewhere" "$ACC"
   run_engine -- asb claude --version
   [ "$status" -eq 2 ]
-  [[ "$output" == *"resolves to $H/elsewhere/work, not where it is named; refusing to bind it"* ]]
+  [[ "$output" == *"the account 'work' (.agent-sandbox [agent] account): $ACC is a symlink; an account is a directory of its own, its login's one home"* ]]
   [ ! -s "$H/argv" ]
+}
+
+@test "an answer of the package's that is not whole is no account's directory: the launch is refused, and nothing is built" {
+  local how d="$ACC/work"
+  mkdir -p "$PROJ/sub"
+  # a Python that answers `account` by $H/how, and is itself for all else
+  # shellcheck disable=SC2016 # the stand-in's own expansions
+  printf '#!/bin/bash\nif [[ "$2" == account ]]; then . "%s/how"; else exec "%s" -I -S "$@"; fi\n' \
+    "$H" "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py"
+  chmod +x "$H/py"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash), which has coverage.sh's there else
+  AGENT_SANDBOX_TEST_PYTHON="$H/py"
+  for how in 'exit 1' 'exit 0' 'exit 139' "printf '%s\0' '$d'; exit 1" "printf '%s\0' '$d' ''" "printf '%s\0' '$d' '$d'" "printf '%s\0' ''" \
+    "printf '%s\0' sub" "printf '%s\0' '$ACC/nowhere'" "printf '%s\0' '$d/.credentials.json'"; do
+    printf '%s\n' "$how" >"$H/how"
+    run_engine -- asb --account work claude --version
+    [ "$status" -eq 2 ] || {
+      echo "$how: $status"
+      false
+    }
+    [ ! -s "$H/argv" ]
+  done
+  # and a whole one is
+  printf "printf '%%s\\\\0' '%s'\n" "$d" >"$H/how"
+  run_engine -- asb --account work claude --version
+  [ "$status" -eq 0 ]
+  argv_has --bind "$d"
 }
 
 @test "an account under --preset native or --preset none is refused; --account - runs it on the base (D11)" {
@@ -932,6 +959,11 @@ codex_profile() {
   # the agent and the profile's login args, `claude auth login`
   [ "${JOINV[0]}" = "$H/home/.local/state/agent-sandbox/claude/install/2.1.300/claude" ]
   [ "${JOINV[*]:1}" = "auth login" ]
+  # its locale is the one that asb was called in, where asb's own Python has another
+  run_engine LANG=C -- asb --agent claude --account fresh --login
+  run ! grep -qx LC_ALL "$H/argv"
+  run_engine LC_ALL=et_EE.ISO-8859-1 -- asb --agent claude --account fresh --login
+  argv_has --setenv LC_ALL et_EE.ISO-8859-1
   # a profile's empty `login =` runs the agent with no arguments
   codex_profile 'account-paths = auth.json' 'login ='
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --agent codex --account work --login
@@ -939,6 +971,20 @@ codex_profile() {
   argv_has --bind "$ST/codex/accounts/work" "$H/home/.codex"
   [ "${JOINV[*]}" = "$H/bin/codex" ]
   [[ "$output" == *"the account 'work' of codex has no login: there is no ~/.local/state/agent-sandbox/codex/accounts/work/auth.json"* ]]
+}
+
+@test "--login from a home that is not ASCII, where LANG names a locale that the host has not: the login role's stores are found, and go (T105)" {
+  require_host "asb --login is the host's; the engine refuses it inside a sandbox"
+  mv "$H/home" "$H/homé"
+  engine_bg HOME="$H/homé" LANG=xx_XX.UTF-8 -- asb --agent claude --account work --login
+  run_engine HOME="$H/homé" LANG=xx_XX.UTF-8 -- asb --agent claude --account personal --login
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--login: a login is running already "* ]]
+  release_bg
+  [ "$BG_STATUS" -eq 0 ]
+  run find "$H/homé/.local/state/agent-sandbox/claude" -name account-login
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "--login: a login running already refuses a second one, and its stores stay until it ends" {

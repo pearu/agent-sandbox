@@ -101,7 +101,8 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 2a | the bash regrouped in place, a section per module | 23,584 | 85 | 0 | 577 / 922 / 923 | not measured: no command changes | 258 / 340 / 341 | 3 / 13 / 13 | 2,150 tests, 260 s |
 | 2b | the package's plumbing: pytest, its coverage, the boundary check | 23,584 | 85 | 0 | as 2a: the engine is untouched | not measured: no command changes | as 2a | as 2a | 2,154 tests, 255 s |
 | 3a | `--init` in Python (`agent_sandbox/init/`), the engine call, the no-link file I/O in `core` | 21,149 | 3,539 | 110 | 566 / 912 / 911 | not measured: a launch runs no `--init` | 257 / 338 / 338 | 3 / 13 / 13 | 2,144 tests, 207 s |
-| 3b-3d | the verbs off the launch path: remote, install, roles | | | | | | | | |
+| 3c | the agent that asb installs, its logins and the default agent, in Python (`install/`, `profile/default.py`, `core/which.py`, `core/runnable.py`, `core/accounts.py`, `core/profiles.py`); after 4c, and before 3d. The module `install` 824 lines to 223, 86 of them transitional; `profile` 1,344 to 1,154, 375 transitional | 18,342, from 19,147 just before | 9,916, from 8,731 | 817 | not measured apart | a role's, on an account: 800 / 1,039, from 726 / 969 just before, and 946 / 1,189 before 4c | not measured | not counted | 2,026 tests |
+| 3b, 3d | the other verbs off the launch path: remote, roles | | | | | | | | |
 | 4a | `.agent-sandbox` read, and `--apply`, in Python (`core/policy.py`, `dotfile/`) | 21,066 | 6,627 | 285 | not measured apart | 410 / 700, from 399 / 695 just before; a role's: 596 / 887, from 593 / 894 | not measured | as before | 2,203 tests |
 | 4b | a profile's own file and a role's agent, in Python (`core/contract.py`, `core/agent.py`); what a profile declares, from its script to its dot-file; the module `profile` 1,815 lines to 1,499, 238 of them transitional | 20,768 | 7,341 | 553 | not measured apart | 384 / 649, from 429 / 684 just before; a role's: 559 / 871, from 607 / 930 | 161 / 240, from 262 / 341 just before (the unit harness) | as before | 2,138 tests |
 | 4c | the approval of the project's file and its review, and what follows it in `--apply` and `--init`, in Python (`core/approval.py`, `trust/`, `dotfile/apply.py`); the module `trust` 1,983 lines to 953, `--check`'s plan the most of them. The links' record goes with Stage 5a | 19,147 | 8,731 | 594 | not measured apart | 459 / 774, from 381 / 697 just before; a role's: 604 / 914, from 817 / 1132 (with 15 purpose files) | not measured | not counted | 2,047 tests |
@@ -273,6 +274,16 @@ lines. One process shows, asks and records, for `--trust`, `--check`, `--apply`,
 (`_as_review`), and returns no answer to "is it approved": who needs to know asks for the standing. The
 links' questions (#401) come after it, from the bash, until Stage 5a. It took the place of 1,440 lines
 of the engine, with its temporary copies, its signal handlers and its results in globals.
+
+**The agent, its installs and its logins** (Stage 3c). Which file is the agent that a word names is
+`core/which.py`'s to say, for a launch, a role verb, `--roles` and `--login` alike: a path, the version that asb
+installed, or the first on PATH. An `asb` inside a sandbox has no Python of asb's and keeps a lookup of its
+own (`_as_nested_bin`), held to the same by a test. `core/runnable.py` says which profiles have an agent that asb
+can run and which is the default; `core/accounts.py` where an account is. `install/` is `--install`, the offer of
+it at a launch, and `--login`: a version, and an account, is whole or not there, and nothing is made or removed through a link
+(`core.files.not_own`). The bash that remains asks one question where it needs an answer (`install/launch.py`,
+`profile/default.py`), until Stage 5a, takes an answer only when it is whole, and keeps none.
+What `--roles`, `--list` and `--status` say of a login's date is still bash's, until Stage 3d.
 
 **A remote host** (`core/remote.py`, Stage 4c): what a `[remote:NAME]` section says, its values,
 whether it can be used, and what the review says of each line. `--setup-remote` and `--check`

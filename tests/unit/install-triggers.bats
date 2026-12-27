@@ -82,13 +82,23 @@ asb_install() {
 
 @test "--login on an agent not installed: its pin installed first, saying size and host, then the account made and logged in" {
   require_host "asb --login is the host's; the engine refuses it inside a sandbox"
+  # the tools env, whose gpg the resolver is to find before the host's; and a name of asb's own
+  local tools="$H/home/.local/share/agent-sandbox/tools"
+  mkdir -p "$tools/a/bin" "$tools/a/engine-bin"
+  ln -s a "$tools/current"
+  printf '#!/bin/sh\n' >"$tools/a/engine-bin/gpg"
+  chmod +x "$tools/a/engine-bin/gpg"
+  ln -s asb "$H/bin/box"
+  run_engine "${KNOBS[@]}" -- box --agent claude --login
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"box --agent claude --account NAME --login"* ]]
   run_engine "${KNOBS[@]}" -- asb --agent claude --account work --login
   # 1: the stub join logs nothing in, so the account has no login file afterwards
   [ "$status" -eq 1 ]
   [[ "$output" == *"--login: the account 'work' of claude has no login: there is no ~/.local/state/agent-sandbox/claude/accounts/work/.credentials.json" ]]
   [ "$(readlink "$I/current")" = 2.1.321 ]
   [ -x "$I/2.1.321/claude" ]
-  [ -f "$SRC/2.1.321/resolved" ]
+  [ "$(cat "$SRC/2.1.321/resolved")" = "$tools/a/engine-bin/gpg" ]
   [ -d "$ACC/work" ]
   [[ "$output" == *"agent-sandbox: --login: claude is not installed for agent-sandbox; installing its pinned version first
 agent-sandbox: --install: downloading claude 2.1.321 for $(uname -m)-gnu, 0 MB, from file://$SRC/2.1.321/asset

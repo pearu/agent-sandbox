@@ -56,11 +56,11 @@ def _those(names: Sequence[str]) -> str:
 
 
 def default(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`default PROFILES ENGINE LEAD NAMED`, for a verb with no agent on its line: two fields on stdout, each ended by a NUL, the default agent, and
-    why there is none (Runnable.none_because's LEAD and NAMED)."""
-    directory, engine, lead, named = argv
+    """`default PROFILES ENGINE LEAD`, for a verb with no agent on its line: two fields on stdout, each ended by a NUL, the default agent, and
+    why there is none (Runnable.none_because's LEAD)."""
+    directory, engine, lead = argv
     r = runnable(directory, engine, environ)
-    return _answer(r.default, "" if r.default else r.none_because(lead, named))
+    return _answer(r.default, "" if r.default else r.none_because(lead))
 
 
 def to_check(argv: list[str], environ: Mapping[str, str]) -> int:

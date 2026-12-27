@@ -1312,6 +1312,21 @@ names are gone; there are no aliases for removed names before 1.0.
   - a profile whose own `agent-sandbox` file is refused is refused here too, as at every launch of
     it; and one of the message's two forms, "is a symlink" or "is not a directory", is said of
     a level of the state directory that asb does not install through.
+- **`asb --login`, and the check of an account's directory, run in Python (T105).** What a user sees change:
+  - **a login that is refused leaves nothing.** A dot-file in the scratch project, or a login that runs
+    already, was found after the account's directory was made: a launch on it then ran with no login;
+  - the scratch project is a directory of its own: a symlink there is refused, where it was followed and
+    the login ran with what it led to as its project;
+  - "has its login" is said of a file, or a symlink to one, and no longer of a symlink that leads nowhere or of a
+    directory;
+  - a symlink above an account's directory is named, by a launch too, where it said that the directory resolves
+    elsewhere. One wording serves `--login` and a launch;
+  - a Ctrl-C at the login reaches it even where asb was started with it ignored, from a script's
+    background job say;
+  - after a login its role's stores go, the account is spoken of, and a second login at once goes on. For the two seconds
+    that an idle role is kept, bash said "profile_daemon_argv: unbound variable" instead: asb ended there with status 1,
+    the stores stayed, and a second login was refused as one that runs already;
+  - with a bubblewrap below 0.12.0 that is said first, before anything that is wrong with the line.
 - **The default agent and `--set-default-agent` run in Python (T105).** What a user sees change:
   - "the default agent is now NAME" is said only where the file holds it. With a directory at
     `~/.config/agent-sandbox/default-agent` it was said, and nothing was set;

@@ -149,7 +149,6 @@ _as_woke=1|USR1
 :|INT QUIT
 sig=1|INT TERM HUP
 _serve_stop=1|INT TERM HUP
-:|INT
 EOF
   )"
   # _as_session_exit, _as_session_signal (_as_session_begin): a launch's setup, until the
@@ -163,7 +162,6 @@ EOF
   # sig=1 (_as_summarize): around the turn and _as_summarize_forget; no substitution.
   # _serve_stop=1 (_as_serve): the loop; single substitutions, and the ending ignores the
   #   three until it returns.
-  # : INT (_as_login): around one foreground subshell.
   local got
   got="$(handlers "$ENGINE")"
   [ "$(LC_ALL=C sort <<<"$got")" = "$(LC_ALL=C sort <<<"$expected")" ]
