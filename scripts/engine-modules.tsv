@@ -58,7 +58,7 @@ _as_has_terminal	core	4
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	68	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
+_as_query	core	74	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_place	dotfile	22	transitional (5a): where the answer for a project's file is, for _as_role_agent; callers the launch, --roles, the restart marker
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
@@ -107,7 +107,7 @@ _as_role_agent	profile	13	transitional (5a): plays core/agent.py's answer for a 
 _as_role_play	profile	23	transitional (5a)
 _as_level_none	profile	14	transitional (5a): is a level of the file one its key does not take, by the answer; callers the launch, --check and the review
 (after _as_level_none)	profile	2	the end of that transitional part
-_as_form_split	profile	8	one of the line's --agent and --account forms, from the answer; callers _as_login, _as_roles_open
+_as_form_split	profile	8	one of the line's --agent and --account forms, from the answer; caller _as_roles_open
 _as_agent_resolve	profile	18	
 _as_account_resolve	profile	17	
 _as_effort_resolve	profile	11	
@@ -116,12 +116,12 @@ _as_auto_compact_resolve	profile	13
 _as_auto_compact_where	profile	9	
 _as_auto_compact_apply	profile	27	
 _as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_auto_compact_apply; 7 call sites in agent_sandbox
-_as_account_where	profile	11	
-_as_account_dir	profile	36	
-_as_login_expiry	profile	23	an account's login state (profile_account_expiry), read by --list, --status, the briefing and roles' account checks, never by --login (could be install)
-_as_login_due	profile	8	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
-_as_login_renew	profile	12	as _as_login_expiry; prints the --login line or the profile's login-renew text
-_as_account_check	profile	16	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
+_as_account_where	profile	12	
+_as_account_dir	profile	13	
+_as_login_expiry	profile	24	an account's login state (profile_account_expiry), read by --list, --status, the briefing and roles' account checks, never by --login (could be install)
+_as_login_due	profile	9	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_role_list, _as_roles_account_ok
+_as_login_renew	profile	13	as _as_login_expiry; prints the --login line or the profile's login-renew text
+_as_account_check	profile	17	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
 _as_resolve_bin	profile	20	the one place a word becomes the agent's binary: the package's (core/which.py). state: profile_bin, profile_bin_dir, profile
 _as_nested_bin	profile	36	the same inside a sandbox, where asb's Python is not; state: profile_bin
 (after _as_nested_bin)	trust	5	the trust section's banner
@@ -337,13 +337,12 @@ _as_remote_account	remote	265	state: _as_setup_remote's locals (_rm_*, sp, spo, 
 _as_remote_same_host_roles	remote	49	reads _df_ssh, _df_role_lines, _df_net_host_port (dot-file state) to suggest [net] host-port lines; the message is remote's
 _as_remote_checks	remote	118	state: _as_remote_account's locals (acct, dallow, gids)
 (after _as_remote_checks)	install	4	the install section's banner
-_as_tools_slot	install	15	the tools env install.sh builds; callers launch, --install, --roles
-_as_tools_telemetry	install	16	the tools env's table; read by the briefing, --check and the launch's env
-_as_path_tools	install	20	places the tools slot on launch's _inner_path; could be launch
-(after _as_path_tools)	install	10	the --login section banner
-_as_login_scratch	install	5	also read by _as_role_list (to name the login's project)
-_as_login_clean	install	29	
-_as_login	install	150	
+_as_tools_slot	install	16	the tools env install.sh builds; callers launch, --install, --roles
+_as_tools_telemetry	install	17	the tools env's table; read by the briefing, --check and the launch's env
+_as_path_tools	install	21	places the tools slot on launch's _inner_path; could be launch
+(after _as_path_tools)	install	1	the --login section banner
+_as_login_scratch	install	8	also read by _as_role_list (to name the login's project)
+_as_login	install	20	
 (after _as_login)	install	8	the --install banner
 _as_agent_install	install	11	
 _as_install_now	install	16	

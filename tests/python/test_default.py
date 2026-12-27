@@ -98,7 +98,7 @@ def test_a_broken_profile_is_none_and_what_was_found_is_said(h, agent, script, f
     status, out, err = h.ask("to-check")
     assert (status, h.neutral(out), err) == (0, "--check: skipped bad, whose %s\0good\0" % found, "")
     h.add("other")
-    status, out, _ = h.ask("default", "asb --status", "")
+    status, out, _ = h.ask("default", "asb --status")
     assert (status, h.neutral(out)) == (0, "\0there are several agents asb can run (good other; broken: bad, whose %s) and no default is set: "
                                         "set it, %s, or name one, asb --status AGENT or --profile NAME\0" % (found, SET_IT))
 
@@ -138,7 +138,7 @@ def test_the_only_one_whatever_is_set(h):
     for raw in (None, b"gone\n", b"nosuch\n"):
         if raw:
             h.set(raw)
-        assert h.ask("default", "asb --status", "") == (0, "one\0\0", "")
+        assert h.ask("default", "asb --status") == (0, "one\0\0", "")
 
 
 @pytest.mark.parametrize("raw, name", [(b"two\n", "two"), (b"two", "two"), (b"two\r\n", "two"), (b" \t two  # why\nthree\n", "two"), (b"one two\n", "one"),
@@ -152,7 +152,9 @@ def test_of_several_the_first_word_that_is_set(h, raw, name):
 
 
 def why(h, lead="asb --status", named=""):
-    status, out, err = h.ask("default", lead, named)
+    if named:  # as --login asks, which is Python's
+        return h.neutral(runnable(str(h.profiles), "/engine", h.environ).none_because(lead, named))
+    status, out, err = h.ask("default", lead)
     name, text, end = out.split("\0")
     assert (status, name, end, err) == (0, "", "", "")
     return h.neutral(text)
@@ -189,7 +191,7 @@ def test_a_file_that_cannot_be_read_is_not_one_that_sets_none(h, how):
     h.add("a")
     unreadable(h, how)
     text = how if how == "Permission denied" else "it is not a file"
-    assert h.ask("default", "asb --status", "") == (0, "a\0\0", "")  # it is not needed
+    assert h.ask("default", "asb --status") == (0, "a\0\0", "")  # it is not needed
     assert h.ask("set-default-agent") == (1, "", "--set-default-agent: cannot read %s: %s\n" % (WHERE, text))
     h.add("b")
     assert why(h) == "the default agent cannot be read (%s: %s), of those asb can run (a b): set it again, %s, or name one, asb --status AGENT or --profile NAME" % (WHERE, text, SET_IT)
@@ -205,7 +207,7 @@ def test_set_and_said_and_changed(h):
         assert h.ask("set-default-agent", name) == (0, "", "--set-default-agent: the default agent is now %s (%s)\n" % (name, WHERE))
         assert h.file.read_bytes() == name.encode() + b"\n" and os.listdir(h.file.parent) == ["default-agent"]
         assert h.ask("set-default-agent") == (0, name + "\n", "")
-        assert h.ask("default", "asb --status", "") == (0, name + "\0\0", "")
+        assert h.ask("default", "asb --status") == (0, name + "\0\0", "")
 
 
 def test_what_holds_with_none_set(h):

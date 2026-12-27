@@ -1419,7 +1419,7 @@ the base there). Under `--preset none` only an approved file is read for this: a
 unapproved file is not policy, so an account it names is not read and the launch runs on
 the base. The directory check is strict by design: when
 `~/.local/state/agent-sandbox/<agent>` itself (or `accounts/`) is a symlink, every
-account resolves elsewhere than where it is named and is refused. A join into a running
+account is refused, and the refusal names the symlink. A join into a running
 role takes the account the role started on, whatever the file says now, and says so; the
 directory is checked when a launch starts, and `--check` reports an unusable one (with
 the plan, exit 1) instead of refusing. With `--roles` every role's account is checked
@@ -1521,13 +1521,14 @@ the account is made, so a failed download leaves nothing behind. An agent alread
 installed is not downloaded again, whatever its version. Then it makes the account's
 directory, `~/.local/state/agent-sandbox/<agent>/accounts/NAME/`, with mode 700 (each
 level checked first: a symlink or a non-directory there is refused, nothing is made
-through one; an existing directory is a re-login), then runs the agent's own login in
+through one; an existing directory is a re-login). What is refused is refused before
+anything is made. Then it runs the agent's own login in
 it, in the foreground at your terminal: what the profile's `[agent] login` says (claude:
 `claude auth login`, which prints a URL and takes the pasted code, not echoing it: just
 before the login starts, the command says so). It runs sandboxed, as the role
 `account-login` of a fixed scratch project, `~/.cache/agent-sandbox/account-login/`
-(under `XDG_CACHE_HOME` when set; made when absent, never given a dot-file, and one
-found there is refused), under `--preset isolated` and the default network mode, so only
+(under `XDG_CACHE_HOME` when set; made when absent, a directory of its own and never a
+symlink, never given a dot-file, and one found there is refused), under `--preset isolated` and the default network mode, so only
 the profile's own allowlist applies: no project's policy (a strict or `retrieve-only`
 role) stands between the login and its token exchange. Nor do the shell's
 `AGENT_SANDBOX_NET` and `AGENT_SANDBOX_CONNECT`: they are unset for the login, so an
@@ -1541,7 +1542,7 @@ at the login ends the login, not the cleanup; a run killed outright leaves them,
 next run removes them first (a login still running there refuses the second). The
 scratch project is never listed by `--list` or `--list-all`. Last it says whether the
 account has its login file (the profile's first `account-paths` entry: claude's
-`.credentials.json`), naming its path, never reading it. The exit status is the login's
+`.credentials.json`, a file, or a symlink to one), naming its path, never opening it. The exit status is the login's
 when it failed, 1 when there is no login file, else 0. Refused for a bad NAME (an
 account name's shape), an AGENT that names no profile, and a profile with no
 `account-paths` or no `login` key. An account's login lasts about a month; run the same

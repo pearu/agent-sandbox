@@ -1243,6 +1243,12 @@ _as_query() {
       done
       return 0
       ;;
+    keeper-stop-idle)
+      # SANDBOXDIR WORD... -- _as_keeper_stop_idle: its keeper ended, where nothing is joined and no daemon runs, which the
+      # profile's WORDs mark; 1 where something holds it. Stays, as the keeper does.
+      local -a profile_daemon_argv=("${@:2}")
+      _as_keeper_stop_idle "$1"
+      ;;
     *)
       _as_msg "internal: no query '$q'"
       return 2
@@ -1795,15 +1801,15 @@ _as_session_args() {
   declare -F profile_session_args >/dev/null || return 0
   profile_session_args "$@"
 }
-# _as_default_profile LEAD [NAMED] -- set _default_name to the profile that a verb with no agent acts on, or empty, and
-# _default_why to why there is none and how to name one: with NAMED, or after LEAD, the command line so far
+# _as_default_profile LEAD -- set _default_name to the profile that a verb with no agent acts on, or empty, and
+# _default_why to why there is none and how to name one after LEAD, the command line so far
 # (core/runnable.py). Any answer but a profile's name, or none with its reason, is none, and 1.
 # transitional: 5a
 # shellcheck disable=SC2154
 _as_default_profile() {
   local -a got=()
   _default_name="" _default_why=""
-  mapfile -d '' -t got < <(_as_package default "$profile_dir" "$engine" "$1" "${2:-}" </dev/null)
+  mapfile -d '' -t got < <(_as_package default "$profile_dir" "$engine" "$1" </dev/null)
   wait "$!" && ((${#got[@]} == 2)) || return 1
   if [[ -n "${got[0]}" ]]; then
     [[ "${got[0]}" != */* ]] && _as_names_profile "${got[0]}" || return 1
@@ -2327,6 +2333,7 @@ _as_auto_compact_unapplied() {
 
 # _as_account_where FROM -- where an account was named, for a message: `--account`, the
 # dot-file line's section, or a restart marker (#482).
+# transitional: 5a
 _as_account_where() {
   case "$1" in
     line) printf -- '--account' ;;
@@ -2336,46 +2343,24 @@ _as_account_where() {
   esac
 }
 
-# _as_account_dir PROFILE NAME FROM HASPATHS -- the account NAME's directory for PROFILE
-# (#355): <state>/PROFILE/accounts/NAME/, the role's state directory in place of the
-# base. Sets _acct_dir to it, resolved. Fails, saying why and what to do, when PROFILE
-# declares no [agent] account-paths (HASPATHS 0: it has no accounts), and when the
-# directory is missing, is a symlink, is not a directory, or resolves anywhere but where
-# it is named (a symlinked `accounts`): an account's login has one home, and the state
-# directory is a control path that nothing may redirect.
+# _as_account_dir PROFILE NAME FROM -- the account NAME's directory for PROFILE (#355), into _acct_dir: the package's to say
+# (core/accounts.py), and to refuse. FROM: where the account was named (_as_account_where). Any answer but a directory is none, and 1.
+# transitional: 5a
+# shellcheck disable=SC2154
 _as_account_dir() {
-  local p="$1" n="$2" what st d real
-  what="the account '$n' ($(_as_account_where "$3"))"
-  _acct_dir=""
-  if (($4 == 0)); then
-    _as_msg "$what: profile '$p' says nothing of which of its agent's files are an account's ([agent] account-paths), so it has no accounts; run it on its base: --account -"
-    return 1
-  fi
-  st="$(_as_state_dir)"
-  d="$st/$p/accounts/$n"
-  if [[ -L "$d" ]]; then
-    _as_msg "$what: $d is a symlink; an account is a directory of its own, its login's one home. Refusing to follow it"
-    return 1
-  elif [[ ! -e "$d" ]]; then
-    _as_msg "$what: there is no $d for the agent $p: log it in with ${invoked:-asb} --agent $p --account $n --login"
-    return 1
-  elif [[ ! -d "$d" ]]; then
-    _as_msg "$what: $d is not a directory; an account is a directory of its own, its login's one home"
-    return 1
-  fi
-  real="$(readlink -f -- "$d")"
-  if [[ "$real" != "$(readlink -f -- "$st")/$p/accounts/$n" ]]; then
-    _as_msg "$what: $d resolves to $real, not where it is named; refusing to bind it"
-    return 1
-  fi
-  _acct_dir="$real"
-  return 0
+  local whence
+  local -a got=()
+  _acct_dir="" whence="$(_as_account_where "$3")"
+  mapfile -d '' -t got < <(_as_package account "$profile_dir" "$invoked" "$1" "$2" "$whence" </dev/null)
+  wait "$!" && ((${#got[@]} == 1)) && [[ "${got[0]}" == /* && -d "${got[0]}" ]] || return 1
+  _acct_dir="${got[0]}"
 }
 
 # _as_login_expiry FILE KEYPATH... -- for each pair, one line: when the login FILE ends, by the
 # JSON key path KEYPATH in it ([agent] account-expiry, #355), as agent_sandbox/profile/login.py
 # has it: `STATE DATE DAYS`, STATE `valid`, `due` (within 7 days: D13) or `expired`; empty when it
 # is not known. THE FILE IS THE LOGIN: of all it holds, only that date ever leaves Python.
+# transitional: 5a
 _as_login_expiry() {
   (($#)) || return 0
   # the first answer's (_as_dotfile_first), when it has every one
@@ -2398,6 +2383,7 @@ _as_login_expiry() {
 # _as_login_due LINE -- a line of _as_login_expiry's: sets _due to its state, _due_date to its day
 # (YYYY-MM-DD, local time) and _due_days to the days left, rounded up. _due is empty for an
 # empty LINE: the expiry is unknown, and nothing is said of it.
+# transitional: 5a
 _as_login_due() {
   _due="" _due_date="" _due_days=0
   [[ -z "$1" ]] || read -r _due _due_date _due_days <<<"$1"
@@ -2407,6 +2393,7 @@ _as_login_due() {
 # (#355): `asb --agent PROFILE --account NAME --login`; for the base (NAME empty) `run TEXT`, TEXT
 # the profile's [agent] login-renew (claude: /login, Claude Code's in-session command),
 # and nothing at all when the profile has none: no renewal is invented.
+# transitional: 3d
 _as_login_renew() {
   if [[ -n "$2" ]]; then
     printf '%s --agent %s --account %s --login' "${invoked:-asb}" "$1" "$2"
@@ -2419,6 +2406,7 @@ _as_login_renew() {
 # checked where it is to be bound (#355): refused under `native` (D11), which binds the
 # base natively, and by _as_account_dir; on success sets _acct_dir and says it. Nothing
 # for the base. Uses the engine's profile and profile_account_paths by dynamic scope.
+# transitional: 5a
 # shellcheck disable=SC2154,SC2031
 _as_account_check() {
   [[ -n "${_acct_name:-}" ]] || return 0
@@ -2426,7 +2414,7 @@ _as_account_check() {
     _as_msg "the account '$_acct_name' ($(_as_account_where "$_acct_from")): preset native binds the agent's own base, natively, so no account's directory can be its state directory; run it on the base with --account -, or under another preset"
     return 1
   fi
-  _as_account_dir "$profile" "$_acct_name" "$_acct_from" "${#profile_account_paths[@]}" || return 1
+  _as_account_dir "$profile" "$_acct_name" "$_acct_from" || return 1
   _as_info "account: $_acct_name ($(_as_account_where "$_acct_from")), $_acct_dir as the agent's state directory"
   return 0
 }
@@ -8902,7 +8890,7 @@ _as_roles_open() {
   # Every role's agent, as its pane will resolve it: the line's forms that apply to the
   # role, then the approved file's [agent] lines. A form matching no listed role is
   # refused, as a single launch refuses one matching its role not.
-  local -A agent_word=() agent_prof=() clear_of=() resume_of=() acct_word=() acct_paths_of=() launch_of=()
+  local -A agent_word=() agent_prof=() clear_of=() resume_of=() acct_word=() launch_of=()
   local hit b f k _dp_place="" _dp_role="" _fm_flag _fm_glob _fm_value _fm_text
   for e in ${_as_df_forms[@]+"${_as_df_forms[@]}"}; do
     _as_form_split "$e"
@@ -8947,12 +8935,11 @@ _as_roles_open() {
     # What the profile says without being loaded (_as_profile_facts): its fresh start
     # for the resets below, and whether it can resume, which --resume needs of each.
     if [[ -z "${clear_of[$b]+x}" ]]; then
-      clear_of[$b]="" resume_of[$b]="" acct_paths_of[$b]=""
+      clear_of[$b]="" resume_of[$b]=""
       while IFS=$'\t' read -r f k e; do
         [[ "$k" == "$b" ]] || continue
         [[ "$f" == clear ]] && clear_of[$b]="$e"
         [[ "$f" == resume ]] && resume_of[$b]="$e"
-        [[ "$f" == account-paths ]] && acct_paths_of[$b]="$e"
       done < <(_as_profile_facts "$profile_dir/$b/profile.sh")
     fi
     if ((${_do_resume:-0})) && [[ -z "${resume_of[$b]}" ]]; then
@@ -8970,7 +8957,7 @@ _as_roles_open() {
         _as_msg "--roles: role '$r': the account '$_acct_name' ($(_as_account_where "$_acct_from")): --preset $_preset_flag binds no account's directory; --account $r=- runs it on the base. Nothing was opened"
         return 2
       fi
-      _as_account_dir "$b" "$_acct_name" "$_acct_from" "$([[ -n "${acct_paths_of[$b]}" ]] && echo 1 || echo 0)" || {
+      _as_account_dir "$b" "$_acct_name" "$_acct_from" || {
         _as_msg "--roles: role '$r' cannot start; nothing was opened"
         return 2
       }
@@ -9381,7 +9368,7 @@ _as_roles_account_ok() {
       _ra_why="$who: its line's --preset $preset binds no account's directory; account=- runs it on the base"
       return 1
     fi
-    if ! m="$(_as_account_dir "$p" "$n" marker 1 2>&1 >/dev/null)"; then
+    if ! m="$(_as_account_dir "$p" "$n" marker 2>&1 >/dev/null)"; then
       m="${m//$'\n'/ }"
       _ra_why="${m#agent-sandbox: }"
       return 1
@@ -11860,6 +11847,7 @@ CHECK
 # slot read-only and puts its bin/ after the conda env and before the system directories,
 # so a project's own copy of a tool wins and the host's /usr/bin one does not.
 # _as_tools_slot -- the slot in use, or nothing (never built, or the build failed).
+# transitional: 5a
 _as_tools_slot() {
   local home s
   home="$(_as_conda_home)"
@@ -11880,6 +11868,7 @@ _as_tools_slot() {
 #   gh  cafe.github.com, refused in a role's gh calls, every one of which succeeded (#304);
 #       `gh help environment` (2.103.3): GH_TELEMETRY "Set to `false` or `0` to disable
 #       telemetry. Takes precedence over `DO_NOT_TRACK`."
+# transitional: 5a
 _as_tools_telemetry() {
   printf '%s\t%s\t%s\n' gh cafe.github.com GH_TELEMETRY=false
 }
@@ -11887,6 +11876,7 @@ _as_tools_telemetry() {
 # _as_path_tools DIR -- the inner PATH being built with DIR right before its first system
 # directory (/usr..., /bin, /sbin, /snap/bin), or at its end when it has none; any copy of
 # DIR already on it (a nested launch) is dropped.
+# transitional: 5a
 _as_path_tools() {
   local out="" p put=0
   local -a parts=()
@@ -11906,197 +11896,32 @@ _as_path_tools() {
 }
 
 # ---- asb [--agent AGENT] --account NAME --login (#355): an account's login, sandboxed ----
-# The account's directory is made here, and the agent's own login runs in it as a role
-# of a fixed scratch project with no dot-file, under `isolated` and the default network
-# mode, so that no project's policy (a strict or retrieve-only role) stands between the
-# login and its token exchange: only the profile's allowlist applies (D10). Nor does the
-# shell's AGENT_SANDBOX_NET or AGENT_SANDBOX_CONNECT: they are unset for the login. The role's
-# stores there are removed after every run, since under `isolated` the config channel is
-# the role's own copy and would carry one account's into the next login.
-
-# _as_login_scratch -- the scratch project a login runs from, as named (not made).
+# _as_login_scratch -- the scratch project a login runs from, as named (not made): --login is told it, and
+# --list leaves it out.
+# transitional: 3d
 _as_login_scratch() {
   printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/agent-sandbox/account-login"
 }
 
-# _as_login_clean STATE PROFILE SLUG -- remove the login role's stores,
-# STATE/PROFILE/SLUG/account-login, and SLUG's directory when that leaves it empty. THE
-# PATH GUARD: SLUG is one path segment that starts with `-` (a project's, _as_path_slug),
-# neither level is a symlink, and the directory resolves where it is named; anything
-# else removes nothing. An idle keeper (its grace) is ended first, as --delete does; one
-# with a launch joined in it fails here, and nothing is removed. Nothing there: success.
-_as_login_clean() {
-  local st="$1" p="$2" slug="$3" sb pd
-  pd="$st/$p/$slug" sb="$st/$p/$slug/account-login"
-  if [[ "$slug" != -* || "$slug" == */* || "$p" == */* || -z "$p" ]]; then
-    _as_msg "--login: not removing the login role's stores: '$st/$p/$slug' is not a project's directory"
-    return 1
-  fi
-  [[ -e "$sb" || -L "$sb" ]] || return 0
-  # shellcheck disable=SC2234 # the subshell: one substitution per simple command (#423)
-  if [[ -L "$pd" || -L "$sb" || ! -d "$sb" ]] || ([[ "$(readlink -f -- "$sb")" != "$(readlink -f -- "$st")/$p/$slug/account-login" ]]); then
-    _as_msg "--login: not removing $sb: it is not the login role's own directory (a symlink, or not a directory)"
-    return 1
-  fi
-  _as_keeper_stop_idle "$sb" || return 1
-  chmod -R u+rwX -- "$sb" 2>/dev/null
-  rm -rf --one-file-system -- "$sb" || {
-    _as_msg "--login: could not remove all of $sb"
-    return 1
-  }
-  rmdir -- "$pd" 2>/dev/null || true
-  return 0
-}
-
-# _as_login -- `asb [--agent AGENT] --account NAME --login`: AGENT and NAME from the
-# line's one --agent and one --account (the engine's _agent_flag, _account_flag), their
-# bare forms only, since a login has no role; AGENT, when not named, the default agent
-# (_as_default_profile, as a role verb's). Make the account
-# NAME's directory for AGENT's profile, <state>/PROFILE/accounts/NAME/ (mode 700; an
-# existing one is a re-login), run the profile's [agent] login there as the role
-# `account-login` of the scratch project, in the foreground, then remove that role's
-# stores and say whether the account has its login now: the profile's first
-# account-paths entry, by its path, never read. Returns the login's status when it
-# failed, else 1 when the login file is not there, else 0. Refusals are 2. Ctrl-C at the
-# login ends the login, not this: the stores are still removed; a run killed outright
-# leaves them, and the next run removes them first. Uses profile_dir, invoked,
-# _agent_flag and _account_flag by dynamic scope.
+# _as_login -- `asb [--agent AGENT] --account NAME --login`: the package's (agent_sandbox/install/login.py), by the
+# line's forms (the engine's _agent_flag, _account_flag). It is a launch of its own role, which starts a keeper: a
+# bubblewrap below 0.12.0 is refused here (_as_bwrap_check). The asb it runs is this same one, by the name it was run
+# as (asb, agent-sandbox), as --roles runs it.
 # shellcheck disable=SC2154
 _as_login() {
-  local name="" agent="" p st d x scratch real slug self rc=0 login_set=0 recipe=0 profile_bin profile_bin_dir cred e
-  local _fm_flag _fm_glob _fm_value _fm_text
-  local -a f=() apaths=() login=()
+  local tools self scratch slug lc_all
   if _as_maybe_inside; then
     _as_msg "--login runs on the host: the login it makes is the account's, for every role on it in every project; a role proposes the line, you run it."
     return 2
   fi
-  # The line's forms came with the first answer, each one that is one (_as_dotfile_ask): NAME
-  # an account name or `-`. A role's form is not a login's.
-  for e in ${_as_df_forms[@]+"${_as_df_forms[@]}"}; do
-    _as_form_split "$e"
-    if [[ -n "$_fm_glob" && "$_fm_flag" == --agent ]]; then
-      _as_msg "--login: --agent $_fm_text names a role's agent, and a login has no role: --agent AGENT"
-      return 2
-    elif [[ -n "$_fm_glob" ]]; then
-      _as_msg "--login: --account $_fm_text names a role's account, and a login has no role: --account NAME"
-      return 2
-    fi
-    if [[ "$_fm_flag" == --agent ]]; then agent="$_fm_value"; else name="$_fm_value"; fi
-  done
-  # THE BASE IS REFUSED FOR NOW: it is still the user's own native directory (claude:
-  # ~/.claude), not asb's, so asb does not log it in. This one check goes when the base
-  # becomes engine-owned (#6, step 2), and NAME then defaults to the base.
-  if [[ -z "$name" || "$name" == - ]]; then
-    _as_msg "--login: the base is still the agent's own native directory, your own login, and asb does not log it in; log in an account: $invoked --agent ${agent:-AGENT} --account NAME --login"
-    return 2
-  fi
-  if [[ -z "$agent" ]]; then
-    local _default_name _default_why
-    _as_default_profile "$invoked --login" "$invoked --agent AGENT --account $name --login" || return 1
-    agent="$_default_name"
-    if [[ -z "$agent" ]]; then
-      _as_msg "--login: no agent named, and $_default_why"
-      return 2
-    fi
-  fi
-  if ! _as_names_profile "$agent"; then
-    _as_msg "--login: '$agent' names no profile. Profiles available in $profile_dir: $(_as_list_profiles "$profile_dir")"
-    return 2
-  fi
-  p="$(basename -- "$agent")"
-  while IFS=$'\t' read -r -a f; do
-    case "${f[0]:-}" in
-      account-paths) apaths=("${f[@]:2}") ;;
-      install) recipe=1 ;;
-      login) login_set=1 login=("${f[@]:2}") ;;
-    esac
-  done < <(_as_profile_facts "$profile_dir/$p/profile.sh")
-  if ((${#apaths[@]} == 0)); then
-    _as_msg "--login: profile '$p' says nothing of which of its agent's files are an account's ([agent] account-paths), so it has no accounts to log in"
-    return 2
-  fi
-  if ((! login_set)); then
-    _as_msg "--login: profile '$p' does not say what starts its agent's login ([agent] login = ARGS, possibly empty)"
-    return 2
-  fi
-  # The account's directory: every level checked before anything is made, so nothing is
-  # made through a symlink, and an existing one is taken only when it is a directory.
-  st="$(_as_state_dir)"
-  d="$st/$p/accounts/$name"
-  for x in "$st/$p" "$st/$p/accounts" "$d"; do
-    if [[ -L "$x" ]]; then
-      _as_msg "--login: $x is a symlink; an account is a directory of its own, its login's one home. Refusing to follow it"
-      return 2
-    elif [[ -e "$x" && ! -d "$x" ]]; then
-      _as_msg "--login: $x is not a directory; an account is a directory of its own, its login's one home"
-      return 2
-    fi
-  done
-  # The login is a launch of its own role, which starts a keeper: on a bubblewrap below
-  # 0.12.0 it is refused here, before anything is installed or made (_as_bwrap_check).
   _as_bwrap_check || return 1
-  # THE AGENT FIRST (#6): a profile whose agent asb installs, with nothing installed (no
-  # install/current at all), gets its pin installed now, before anything of the account
-  # is made, so a failed download leaves nothing. The login is the user's word, so
-  # nothing is asked; the installer says the size and host. A current that is there but
-  # broken is not mended: it is refused here, naming it, with nothing made.
-  if ((recipe)); then
-    profile="$p" _as_resolve_bin "$p" "" later || rc=$?
-    if ((rc == 4)); then
-      _as_msg "--login: $p is not installed for agent-sandbox; installing its pinned version first"
-      _as_agent_install "$p" || return $?
-      rc=0
-      profile="$p" _as_resolve_bin "$p" || rc=$?
-    fi
-    ((rc == 0)) || return 2
-  fi
-  mkdir -p -- "$st/$p/accounts" || return 1
-  if [[ ! -e "$d" ]]; then
-    mkdir -m 700 -- "$d" || return 1
-    _as_msg "--login: made $(_as_tilde "$d"), the account '$name' of $p"
-  fi
-  # The scratch project: made when absent, never given a dot-file; one found there is
-  # not this command's, and a login reads none.
+  tools="$(_as_tools_slot)"
   scratch="$(_as_login_scratch)"
-  mkdir -p -- "$scratch" || return 1
-  real="$(cd -- "$scratch" && pwd -P)" || return 1
-  if [[ -e "$real/.agent-sandbox" || -L "$real/.agent-sandbox" ]]; then
-    _as_msg "--login: $real/.agent-sandbox is there; the scratch project a login runs from has no dot-file, so that no project's policy applies to it. Remove it, then run this again"
-    return 2
-  fi
-  slug="$(_as_path_slug "$real")"
-  # What an earlier run killed outright left (Ctrl-C does not leave it, below); a login
-  # still running there is not ended.
-  if ! _as_login_clean "$st" "$p" "$slug"; then
-    _as_msg "--login: a login is running already (the role account-login of $real); finish it, or end it with: cd $(printf '%q' "$real") && $invoked --role account-login --shutdown $p"
-    return 2
-  fi
-  # (U1: a dead login file, an expired one, would be handled here, before the login.)
-  # This same engine, by the name it was run as (asb, agent-sandbox), as --roles runs it.
+  slug="$(_as_path_slug "$(realpath -m -- "$scratch")")" # as the login's own launch makes it, whatever the locale
   self="$(_as_one "$(cd -- "$(dirname -- "$0")" && pwd -P)/$(basename -- "$0")")"
-  # Ctrl-C reaches the login (the terminal's foreground group) and ends it; here it only
-  # interrupts the wait, so the cleanup still runs. A handler, not an ignore, so the
-  # login does not inherit an ignored SIGINT.
-  # The shell's network mode and channel overrides are not the login's: it runs under the
-  # default network mode and isolated's own stores whatever the shell exports (pearu,
-  # 2026-11-08). Only these two are taken out; the plumbing variables cross as they do
-  # into any launch.
-  # An agent's login may read a pasted code without echoing it (claude auth login does).
-  _as_msg "--login: if it asks for a code, paste it and press Enter; the code is not shown as you paste it."
-  trap ':' INT
-  (cd -- "$real" && exec env -u AGENT_SANDBOX_NET -u AGENT_SANDBOX_CONNECT "$self" --role account-login --preset isolated --account "$name" "$agent" ${login[@]+"${login[@]}"}) || rc=$?
-  trap - INT
-  _as_login_clean "$st" "$p" "$slug" \
-    || _as_msg "--login: the login role's stores are still at $st/$p/$slug/account-login; the next run removes them"
-  ((rc == 0)) || _as_msg "--login: the login ended with status $rc"
-  cred="$d/${apaths[0]}"
-  if [[ -e "$cred" || -L "$cred" ]]; then
-    _as_msg "--login: the account '$name' of $p has its login: $(_as_tilde "$cred")"
-  else
-    _as_msg "--login: the account '$name' of $p has no login: there is no $(_as_tilde "$cred")"
-    ((rc)) || rc=1
-  fi
-  return "$rc"
+  lc_all="$(printenv LC_ALL || :)" # as asb was called: the package has its own (_as_package)
+  _as_package login "$engine" "$invoked" "$profile_dir" "$tools" "$self" "$scratch" "$slug" "$lc_all" \
+    ${_agent_flag[@]+"${_agent_flag[@]/#/--agent=}"} ${_account_flag[@]+"${_account_flag[@]/#/--account=}"}
 }
 
 # ---- asb --install AGENT[@VERSION] [--from FILE [--sha256 SUM]] (#6): an agent, by asb ----
@@ -15761,9 +15586,7 @@ agent_sandbox() (
     # none for a verb that reads none.
     local -a _df_asked=()
     _as_dotfile_asked "$@"
-    if ((_do_login)); then
-      _as_dotfile_first || return 1
-    elif ((! _do_init && ! _set_default && ! ${#_install[@]})); then
+    if ((! _do_init && ! _do_login && ! _set_default && ! ${#_install[@]})); then
       # one refused stops all but what stops, or looks at, what runs: that goes on without it
       _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || [[ -n "$_do_list" ]] || return 1
     fi

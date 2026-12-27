@@ -30,12 +30,12 @@ teardown() { # a background launch has ended before its directory goes
 }
 
 # asb ARGS... -- run it in the project; what its Python was run for, in RAN, but for the gate, the
-# review, and which file the agent is and how its version is said, which are asked as often as they are wanted
+# review, which file the agent is, how its version is said and where its account is, which are asked as often as they are wanted
 asb() {
   : >"$H/ran"
   rm -f "$H/argv"
   run_engine -- asb "$@" </dev/null
-  RAN="$(grep -vx -e other -e standing -e review -e which -e version "$H/ran" | paste -sd' ')"
+  RAN="$(grep -vx -e other -e standing -e review -e which -e version -e account "$H/ran" | paste -sd' ')"
 }
 
 approve() {

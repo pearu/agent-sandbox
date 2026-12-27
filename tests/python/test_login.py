@@ -56,7 +56,7 @@ class Accounts(Host):
         (self.home / "login").write_text(code)
 
     def argv(self, *forms):
-        return ["login", str(self.asb), "asb", str(self.profiles), "", str(self.asb), str(self.scratch), self.lc_all, *forms]
+        return ["login", str(self.asb), "asb", str(self.profiles), "", str(self.asb), str(self.scratch), self.stores.parent.name, self.lc_all, *forms]
 
     def login(self, *forms, line=("--agent=fake", "--account=work")):
         """(status, what was said), without --login's lead; by FORMS, or else the LINE's."""
@@ -271,12 +271,13 @@ def test_an_install_that_is_broken_is_refused_and_not_mended(h):
 
 @pytest.mark.parametrize("does", ["", "sys.exit(7)", "os.kill(os.getpid(), 9)"])
 def test_what_a_killed_run_left_goes_first_and_after_however_the_login_ends(h, does):
+    h.profile("fake", LINES + "daemon = daemon run\n")
     h.stores.mkdir(parents=True)
     (h.stores / "left").write_text("another account's")
     h.does("assert not os.path.exists(stores + '/left')\n" + does)
     status, said = h.login()
     assert status != 2 and "Traceback" not in said and not h.stores.parent.exists()
-    assert (h.home / "asked").read_text().splitlines() == ["asb keeper-stop-idle %s" % h.stores] * 2
+    assert (h.home / "asked").read_text().splitlines() == ["asb keeper-stop-idle %s daemon run" % h.stores] * 2  # with what marks a daemon, which holds the keeper too
 
 
 @pytest.mark.parametrize("does, why", [
@@ -285,7 +286,7 @@ def test_what_a_killed_run_left_goes_first_and_after_however_the_login_ends(h, d
 def test_stores_that_cannot_be_removed_take_nothing_from_a_login_that_succeeded(h, does, why):
     h.does(does + writes(h))
     status, said = h.login()
-    assert status == 0 and said.endswith(HAS) and "\n" + why in said and "the next run removes them" not in said
+    assert status == 0 and said.endswith(HAS) and "\n" + why in said and "still at" not in said
     assert h.login()[0] in (1, 2)  # and so it is not said: the next one is refused for it
 
 
@@ -336,7 +337,7 @@ def test_a_login_that_runs_already_is_not_ended(h):
 def test_stores_that_are_held_after_the_login_are_said_to_stay(h):
     h.does("open(home + '/busy', 'w').write('1'); " + writes(h))
     status, said = h.login()
-    assert status == 0 and said == MADE + HINT + "the login role's stores are still at T/home/.local/state/agent-sandbox/fake/%s/account-login; the next run removes them\n" % h.stores.parent.name + HAS
+    assert status == 0 and said == MADE + HINT + "the login role's stores are still at T/home/.local/state/agent-sandbox/fake/%s/account-login, as something still runs there; once it has ended, the next login removes them\n" % h.stores.parent.name + HAS
 
 
 @pytest.mark.parametrize("level", ["project", "role"])

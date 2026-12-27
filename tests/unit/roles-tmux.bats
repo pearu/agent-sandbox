@@ -1467,7 +1467,7 @@ respawned() { grep '^respawn-pane' "$H/calls" | sed -n "${1}p" | sed "s:^respawn
   ln -s "$H/elsewhere" "$acc/team-b"
   mark 'account=team-b'
   RL_PARTS="$(parts)" restarts LIVE="$LIVE_A"
-  refused "not restarted: the account 'team-b' (a restart marker): $acc/team-b is a symlink; an account is a directory of its own, its login's one home. Refusing to follow it; it runs on as it was"
+  refused "not restarted: the account 'team-b' (a restart marker): $acc/team-b is a symlink; an account is a directory of its own, its login's one home; it runs on as it was"
   rm "$acc/team-b"
   mkdir "$acc/team-b"
   mark 'account=team-b'

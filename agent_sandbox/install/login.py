@@ -17,7 +17,7 @@ import stat
 from collections.abc import Mapping, Sequence
 
 from .. import core
-from ..core import Engine, Refused, agent, files, path_slug, profiles, tilde
+from ..core import Engine, Refused, agent, files, profiles, tilde
 from ..core.accounts import OWN, place
 from ..core.contract import Contract
 from ..core.external import process
@@ -30,11 +30,11 @@ ROLE = "account-login"
 
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`login ENGINE INVOKED PROFILES TOOLS SELF SCRATCH LC_ALL FORM...`: SELF, asb as it was started; SCRATCH, the scratch project's place;
-    LC_ALL, as asb was called with it, where the package may have another (_as_package); each FORM, `--agent=X` or `--account=X`, of the line. The login's status; 1, there is no login after it; 2, refused, with nothing made."""
-    engine, invoked, directory, tools, self, scratch, lc_all, *forms = argv
+    """`login ENGINE INVOKED PROFILES TOOLS SELF SCRATCH SLUG LC_ALL FORM...`: SELF, asb as it was started; SCRATCH, the scratch project's place; SLUG, its
+    name in the state directory, by the engine, which makes the stores; LC_ALL, as asb was called with it, where the package may have another (_as_package); each FORM, `--agent=X` or `--account=X`, of the line. The login's status; 1, there is no login after it; 2, refused, with nothing made."""
+    engine, invoked, directory, tools, self, scratch, slug, lc_all, *forms = argv
     try:
-        return Login(Engine(engine, invoked, environ), directory, tools, self, os.path.abspath(scratch), lc_all, environ).run(forms)
+        return Login(Engine(engine, invoked, environ), directory, tools, self, os.path.abspath(scratch), slug, lc_all, environ).run(forms)
     except Refused as e:
         for m in e.messages:
             core.msg(m)
@@ -51,8 +51,8 @@ def _say(text: str) -> None:
 class Login:
     """One run of it."""
 
-    def __init__(self, engine: Engine, directory: str, tools: str, self_: str, scratch: str, lc_all: str, environ: Mapping[str, str]) -> None:
-        self.engine, self.directory, self.tools, self.self, self.scratch, self.lc_all, self.environ = engine, directory, tools, self_, scratch, lc_all, environ
+    def __init__(self, engine: Engine, directory: str, tools: str, self_: str, scratch: str, slug: str, lc_all: str, environ: Mapping[str, str]) -> None:
+        self.engine, self.directory, self.tools, self.self, self.scratch, self.slug, self.lc_all, self.environ = engine, directory, tools, self_, scratch, slug, lc_all, environ
         self.state, self.invoked = core.state_dir(environ), engine.invoked
 
     def run(self, forms: Sequence[str]) -> int:
@@ -63,8 +63,8 @@ class Login:
             raise Refused(2, "--login: " + OWN % wrong)
         project = self._project()
         # what a run that was killed left is taken away first; a login that is still running there is not ended
-        role = "%s/%s/%s" % (c.name, path_slug(project, self.environ), ROLE)
-        if not self._removed(role):
+        role = "%s/%s/%s" % (c.name, self.slug, ROLE)
+        if not self._removed(role, c):
             raise Refused(2, "--login: a login is running already (the role %s of %s); finish it, or end it with: cd %s && %s --role %s --shutdown %s" % (
                 ROLE, project, quote(project), self.invoked, ROLE, c.name))
         self._install(c)
@@ -171,8 +171,8 @@ class Login:
             status = process.status(process.run([self.self, "--role", ROLE, "--preset", "isolated", "--account", name, word, *(c.login or ())], env, cwd=project))
             signal.signal(signal.SIGINT, signal.SIG_IGN)  # for the engine's answer too, which ends what is removed
             try:
-                if not self._removed(role):
-                    _say("the login role's stores are still at %s/%s; the next run removes them" % (self.state, role))
+                if not self._removed(role, c):
+                    _say("the login role's stores are still at %s/%s, as something still runs there; once it has ended, the next login removes them" % (self.state, role))
             except Refused as e:  # the next run is refused for it too, unless it is mended
                 core.msg(e.messages[0])
             except OSError as e:
@@ -181,9 +181,9 @@ class Login:
             signal.signal(signal.SIGINT, was)
         return status
 
-    def _removed(self, role: str) -> bool:
+    def _removed(self, role: str, c: Contract) -> bool:
         """Are the stores of ROLE, a path in the state directory, gone, with the project's directory where that leaves it empty? Not where
-        something is joined in its keeper; an idle one is ended. What is no directory of its own is refused, and
+        something is joined in its keeper, or a daemon of the agent's runs there; an idle one is ended. What is no directory of its own is refused, and
         nothing on another file system is taken."""
         stores = os.path.join(self.state, role)
         if not os.path.lexists(stores):
@@ -191,7 +191,7 @@ class Login:
         wrong = files.not_own(self.state, role)
         if wrong:
             raise Refused(2, "--login: not removing the login role's stores: " + wrong)
-        if self.engine.ask("keeper-stop-idle", stores)[0]:
+        if self.engine.ask("keeper-stop-idle", stores, *c.daemon)[0]:
             return False
         try:
             _writable(stores, os.lstat(stores).st_dev)
