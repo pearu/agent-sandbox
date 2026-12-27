@@ -15,12 +15,12 @@ outside) between a check and a write. So:
 - read_regular(PATH): its text, through one descriptor that is never a link's and is
   shown to be a regular file (--init's one read, T75); read_dotfile(PATH, VERB): that of
   .agent-sandbox, its failures as the refusals --init and --apply say;
+- no_controls(NAME, TEXT, STATUS): refuses a text that could hide a line of itself on a terminal;
 - append(PATH, LINE): a last line more, in a regular file or a new one, never through a link;
 - write_checked(F, TEXT): one open decides -- nothing there or a link, a new file beside
   F renamed into place; a regular file, written in place through that descriptor, same
   inode, so a bind of it holds. The engine's _as_dotfile_write, its bash twin for
-  --trust's removal of the owner lines (until Stage 4c) and for the script --setup-remote
-  sends (3b), is another mechanism (T86).
+  the script --setup-remote sends (3b), is another mechanism (T86).
 
 A failure raises its OSError, for the one handler (T85)."""
 
@@ -128,6 +128,14 @@ def read_regular(path: StrPath) -> str:
         return b"".join(chunks).decode(ENC, ERRS)
     finally:
         os.close(fd)
+
+
+def no_controls(name: str, text: str, status: int) -> None:
+    """Refused, STATUS, for a TEXT, NAME's, with a control character that is not a tab, a newline or a CR
+    directly before one: a terminal could hide a line with it as the review shows the text (#534)."""
+    if re.search("[\0-\x08\x0b-\x1f\x7f]", text.replace("\r\n", "\n")):
+        raise Refused(status, "%s contains control characters (a terminal could hide lines when showing it); refusing it. Remove them: 'cat -v' shows each as ^X. "
+                              "A carriage return is allowed only at a line's end, directly before the newline: one ^M there." % name)
 
 
 def read_dotfile(path: StrPath, verb: str) -> str | None:

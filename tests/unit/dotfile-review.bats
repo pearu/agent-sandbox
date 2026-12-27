@@ -495,6 +495,23 @@ PERM_NOTE="a permission rule the agent gets without asking you, for every role"
   [[ "$output" == *$'\n'"agent-sandbox: .agent-sandbox: [permissions] Read: $PERM_NOTE"$'\n'* ]]
 }
 
+@test "--apply's review is --trust's: whole with --all, and for the profile that the line chose (T104)" {
+  mkdir -p "$H/home/.claude"
+  printf '[permissions]\nRead\n' >"$PROJ/.agent-sandbox"
+  approve
+  printf '[permissions]\nRead\n[connect]\n~/.claude = read-only\n' >"$PROJ/.agent-sandbox"
+  engine_cmd
+  # shellcheck disable=SC2016 # expanded by the inner bash
+  local asb='cd "$1" && printf "n\n" | env -i HOME="$2" PATH="$3" "${@:4}" --apply "[permissions]" Read 2>&1'
+  local held="1 note as in your approval, not shown" claude="(profile claude); a launch refuses the line"
+  run bash -c "$asb" _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
+  [[ "$output" == *"$claude"*"$held"* ]]
+  run bash -c "$asb" _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --all
+  [[ "$output" == *"[permissions] Read: $PERM_NOTE"*"$claude"* && "$output" != *"$held"* ]]
+  run bash -c "$asb" _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --profile sshd
+  [[ "$output" == *"$held"* && "$output" != *"$claude"* ]]
+}
+
 @test "inside a sandbox, --check says why there is nothing to compare with, and never 'approved and unchanged' beside it (#491)" {
   printf '[permissions]\nRead\n' >"$PROJ/.agent-sandbox"
   printf '#!/usr/bin/env bash\nsource %q\n_as_pid1_bwrap() { return 0; }\nagent_sandbox "$@"\n' "$ENGINE" >"$H/inside"
@@ -505,4 +522,18 @@ PERM_NOTE="a permission rule the agent gets without asking you, for every role"
   [ "${lines[0]}" = "agent-sandbox: inside a sandbox, where no approval is recorded, so there is nothing to compare with: the whole review" ]
   [[ "$output" == *$'\n'"agent-sandbox: check: inside a sandbox there is no gate: a launch here uses it without asking"$'\n'* ]]
   [[ "$output" != *"approved and unchanged"* ]]
+}
+
+@test "a locale that the host has not, as an ssh login brings one: no verb warns of it, and what prints is shown as it is" {
+  printf '[allow]\npypi.org # n\303\244ide\n' >"$PROJ/.agent-sandbox"
+  local l w
+  for l in LANG=xx_YY.UTF-8 LC_CTYPE=xx_YY.utf8; do
+    for w in "--trust --yes" "--check --all" "--status" "claude --version" "--apply [allow] pypi.org"; do
+      # shellcheck disable=SC2086 # a verb and its words
+      run_engine "$l" -- asb $w </dev/null
+      [[ "$output" != *setlocale* ]]
+      [[ "$w" != --check* || "$output" == *$'n\303\244ide'* ]]
+    done
+    rm -rf "$H/home/.config/agent-sandbox/trust"
+  done
 }

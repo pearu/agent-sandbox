@@ -803,12 +803,15 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   run_trust 'y\n'
   [ "$status" -eq 1 ] && [[ "$output" == *"control characters"* ]]
   printf '[allow]\npypi.org   # n\303\244ide\n' >"$PROJ/.agent-sandbox" # UTF-8 in a comment: shown as it is, accepted
-  local l
+  local l w
   engine_cmd
-  # as the terminal's locale has it: in none, or C, a terminal takes the bytes one by one
-  for l in LC_ALL=C LANG=C USER=t LC_ALL=C.UTF-8 LANG=C.UTF-8; do
-    run bash -c 'cd "$1" && printf "n\n" | env -i HOME="$2" PATH="$3" "$4" "${@:5}" --trust 2>&1' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$l" "${ENGINE_CMD[@]}"
-    if [[ "$l" == *UTF-8 ]]; then [[ "$output" == *$'n\303\244ide'* ]]; else [[ "$output" == *'nM-CM-$'* && "$output" != *$'\303'* ]]; fi || return 1
+  # as the terminal's locale has it: in none, or C, a terminal takes the bytes one by one; whichever verb asks
+  for w in --trust "--apply [allow] pypi.org"; do
+    for l in LC_ALL=C LANG=C USER=t LC_ALL=C.UTF-8 LANG=C.UTF-8; do
+      # shellcheck disable=SC2086 # the words, split
+      run bash -c 'cd "$1" && printf "n\n" | env -i HOME="$2" PATH="$3" "$4" "${@:5}" 2>&1' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$l" "${ENGINE_CMD[@]}" $w
+      if [[ "$l" == *UTF-8 ]]; then [[ "$output" == *$'n\303\244ide'* ]]; else [[ "$output" == *'nM-CM-$'* && "$output" != *$'\303'* ]]; fi || return 1
+    done
   done
   run_trust 'y\n'
   [ "$status" -eq 0 ]
@@ -1188,6 +1191,24 @@ trust_signalled() {
   [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
   run_apply 'n\n' '[allow]' github.com # nothing to add, and still asked
   [[ "$output" == *"nothing to add"*"approve this"*"not approved"* && "$output" != *"already approved"* ]]
+}
+
+@test "--apply asks about a link that waits after the file, on the same input, and then says what became of the change (T104)" {
+  pending_link
+  run_apply 'n\ny\n' '[allow]' pypi.org # each answer its own question's
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"approve this .agent-sandbox for $PROJ? [y/N] agent-sandbox: not approved;"*"approve this link for $PROJ? [y/N] agent-sandbox: approved."$'\n'"agent-sandbox: the change stays in .agent-sandbox, unapproved"* ]]
+  run_apply 'y\n' '[allow]' github.com
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"approve this link"* && "$output" == *"agent-sandbox: approved."$'\n'"agent-sandbox: the change applies at the next launch of every role." ]]
+}
+
+@test "--apply on a link whose record cannot be written: 1, and the file's approval and what follows it stand (T104)" {
+  pending_link
+  mkdir "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.lock"
+  run_apply 'y\ny\n' '[allow]' pypi.org
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the file's approval stands, and the link stays unapproved"*$'\n'"agent-sandbox: the change applies at the next launch of every role." ]]
 }
 
 @test "--apply warns at a file's first role section, and goes on to the review" {

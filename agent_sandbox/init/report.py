@@ -7,7 +7,7 @@ import os
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import text as T
+from ..core import approval, text as T
 from ..core.document import Document, Kind, Line
 from . import legacy
 
@@ -105,7 +105,7 @@ def next_steps(run: Run, nmiss: int, left: Left) -> None:
         out.append("  - gh auth login            the roles read GitHub with your gh login, and you have none yet\n")
     # the review this run ran (T57) leaves nothing to say once it approved
     if left.cbrev:
-        if not run.trusted_now():
+        if not approval.approved(str(run.proj), run.home):
             out.append("  - %s --trust            the review, then the approval\n" % inv)
     elif run.writer.wrote:
         out.append("  - %s --trust            the review, then the approval\n" % inv)

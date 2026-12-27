@@ -1089,6 +1089,26 @@ apply_remote() {
   [[ "$output" == *"$q up to date: the login is running"* ]]
 }
 
+@test "--setup-remote DEST goes on where the file is approved, its copy kept or not; a file it does not write to is refused, 2, and left (T104)" {
+  require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
+  remote_host accounts=acct
+  local rec
+  rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
+  mkdir -p "$rec.approved/in-the-way" # the copy for the next review cannot be put there: approved, and 1
+  SR_ANSWER='y\n' setup_remote ALIAS_NAME=acct-box acct@box:2223 --port 2224
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"approved; its copy for the next review could not be written"*"set up: ssh acct-box"* && "$output" != *"not approved"* ]]
+  grep -qxF '[remote:acct-box]' "$PROJ/.agent-sandbox"
+  mv "$PROJ/.agent-sandbox" "$PROJ/other"
+  printf '[allow]\npypi.org\n' >"$PROJ/other"
+  touch -d 2001-01-01 "$PROJ/other"
+  ln -s other "$PROJ/.agent-sandbox"
+  SR_ANSWER='y\n' setup_remote acct@r2
+  [ "$status" -eq 2 ]
+  [[ "$output" == *".agent-sandbox is a symbolic link, and asb does not write through one"* && "$output" != *"approve"* ]]
+  [ -L "$PROJ/.agent-sandbox" ] && [ "$(date -r "$PROJ/other" +%Y)" = 2001 ] # not written, not even as it was
+}
+
 @test "--setup-remote DEST on a CRLF .agent-sandbox: its section appended in CRLF lines, the file CRLF throughout; the account's policy, made whole, LF (#534)" {
   require_host "asb --setup-remote is the host's; the engine refuses it inside a sandbox"
   remote_host

@@ -110,17 +110,23 @@ def test_the_engine_answers_a_query_and_refuses_another(tmp_path, capfd):
     ("x\ry = 1\n", 1),  # a CR not before an LF
     ("x = 1\r", 1),  # ...at the text's end too
     ("x\0y\n", 1),
+    *(("x%sy\n" % chr(c), int(c < 32 and c not in (9, 10) or c == 127)) for c in (*range(1, 13), *range(14, 33), 127, 128)),  # each; a CR above
     ("a" * 300000 + "\nx\x1by\n", 1),  # read whole: the ESC is past 64 KiB of a pipe
 ])
-def test_the_clean_query_judges_the_text_given_on_its_stdin(tmp_path, capfd, text, status):
-    # T75: _as_dotfile_clean, asked of the text --init read, not of the file again
-    eng = core.Engine(ENGINE, "asb", {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
-    st, f = eng.ask("clean", stdin=text)
-    assert (st, f) == (status, [])
-    err = capfd.readouterr().err
-    assert err == ("" if not status else
-                   "agent-sandbox: .agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it. "
-                   "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there.\n")
+def test_a_control_character_is_refused_by_one_rule_to_the_review_and_to_a_launch(tmp_path, text, status):
+    # the package's, for the review and --init; and the engine's own, a launch's until Stage 5a
+    says = (".agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it. "
+            "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there.")
+    if status:
+        with pytest.raises(core.Refused) as e:
+            files.no_controls(".agent-sandbox", text, 2)
+        assert (e.value.status, e.value.messages) == (2, (says,))
+    else:
+        files.no_controls(".agent-sandbox", text, 2)
+    f = tmp_path / "f"
+    f.write_bytes(text.encode(core.ENC, core.ERRS))
+    p = subprocess.run(["bash", "-c", 'source "$1"; _as_dotfile_clean "$2"', "_", ENGINE, str(f)], env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}, capture_output=True)
+    assert (p.returncode, p.stderr.decode()) == (status, "agent-sandbox: %s\n" % says if status else "")
 
 
 def test_the_engine_refuses_every_query_inside_a_sandbox(tmp_path):

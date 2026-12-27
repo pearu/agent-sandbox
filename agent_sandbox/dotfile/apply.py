@@ -1,37 +1,72 @@
 """--apply (#504, Stage 4a): lines added to a section of the project's .agent-sandbox, every
 other byte of it kept -- so it is an edit of the file's text, at a place that core.document
 finds, and never Document.text(), which lays the file out anew. The review is the gate, not
-this: the lines are not checked beyond being there, and the engine (_as_apply) goes on to
-the review, and to what follows it, until Stage 4c."""
+this, so that nobody retypes into a section by hand a line that a blocked role's briefing proposes: the
+lines are not checked beyond being there, the review that --trust runs follows, and then
+what comes next of an approved change (Stage 4c)."""
 
 from __future__ import annotations
 
+import glob
 import os
 import re
 from collections.abc import Mapping, Sequence
 
 from .. import core
-from ..core import Refused, files
+from ..core import Engine, Refused, approval, files
 from ..core.document import Document, Line, Section, squash
 from ..core.policy import REMOTE, ROLE_SECTIONS, SECTIONS, Suffix
 from ..core.syntax import extglob
-from ..core.text import and_list
+from ..core.text import and_list, fnmatch
 
 _HEADER = re.compile(r"\[([a-z][a-z0-9_-]*)(?::([^\[\]]+))?\]")
 
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`apply PROFILES PROJECT HEADER LINE...`: PROFILES, the profiles' directory. 0, with
-    `nothing` on stdout when the section had every line; 2, refused; 1, not written."""
-    profiles, project, head, *lines = argv
+    """`apply ENGINE INVOKED PROFILE WHOLE PROFILES PROJECT HEADER LINE...`: the lines added, then the review. PROFILE,
+    the one that the line chose, or empty; WHOLE, `all` or empty; PROFILES, the profiles' directory. The review's
+    status; 2, refused; 1, not written. `add PROFILES PROJECT HEADER LINE...`, for --setup-remote
+    (until Stage 3b), which has its own words for what follows: added, 0, and no more."""
+    verb, *words = argv
     try:
-        if not add(project, head, lines, files.installed(profiles), environ):
-            print("nothing")
-        return 0
+        if verb == "add":
+            profiles, project, head, *lines = words
+            add(project, head, lines, files.installed(profiles), environ)
+            return 0
+        engine, invoked, profile, whole, profiles, project, head, *lines = words
+        added = add(project, head, lines, files.installed(profiles), environ)
+        return _reviewed(Engine(engine, invoked, environ), project, head, added, profile, bool(whole), environ)
     except Refused as e:
         for m in e.messages:
             core.msg(m)
         return e.status
+
+
+def _reviewed(engine: Engine, project: str, head: str, added: bool, profile: str, whole: bool, environ: Mapping[str, str]) -> int:
+    """The review of the file as it is now, and what follows it; its status."""
+    home = environ["HOME"]
+    if not added and approval.approved(project, home):
+        core.msg("this exact content is already approved.")
+        return 0
+    status = approval.review_written(engine, project, home, profile, whole)
+    if approval.approved(project, home):
+        _follows(engine, project, head, environ)
+    return status
+
+
+def _follows(engine: Engine, project: str, head: str, environ: Mapping[str, str]) -> None:
+    """What comes next of an approved change to the section HEAD: a remote's applies where it is set up, any
+    other at a launch, and a role that runs keeps the policy it has."""
+    suffix = head.strip("[]").partition(":")[2]
+    if head.startswith("[remote:"):
+        core.msg("then: %s --setup-remote %s" % (engine.invoked, suffix))
+        return
+    core.msg("the change applies at the next launch of %s." % ("the roles matching '%s'" % suffix if suffix else "every role"))
+    keepers = glob.glob("%s/*/%s/*/keeper/id" % (glob.escape(core.state_dir(environ)), core.path_slug(project, environ)))
+    stores = [x.removesuffix("/keeper/id") for x in sorted(keepers)]
+    for x in engine.ask("keeper-live", *(x for x in stores if not suffix or fnmatch(os.path.basename(x), suffix)))[1]:
+        profile, _, role = x.split("/")[-3:]
+        core.msg("role '%s' is running: the change applies at the next keeper, once nothing is joined; end it first with: %s --role %s --shutdown %s" % (role, engine.invoked, role, profile))
 
 
 def _refused(why: str) -> Refused:

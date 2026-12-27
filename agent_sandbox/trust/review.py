@@ -276,9 +276,7 @@ def _taken(f: Facts) -> Content:
             raise Refused(1, "%s is a symbolic link, and asb approves only a regular file (a launch refuses a link)" % path) from e
         raise Refused(1, "%s could not be read: %s" % (tilde(path, f.home) if os.path.isdir(path) else _name(f, path), e.strerror or e)) from e
     for path, text in {os.path.join(f.project, DOTFILE): c.text, **c.purpose}.items():
-        if re.search("[\0-\x08\x0b-\x1f\x7f]", text.replace("\r\n", "\n")):
-            raise Refused(1, "%s contains control characters (a terminal could hide lines when showing it); refusing it. Remove them: 'cat -v' shows each as ^X. "
-                          "A carriage return is allowed only at a line's end, directly before the newline: one ^M there." % _name(f, path))
+        files.no_controls(_name(f, path), text, 1)
     return c
 
 

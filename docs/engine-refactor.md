@@ -104,7 +104,7 @@ ratio for each module (Python logic about 0.4 to 0.5 of its bash, what stays bas
 | 3b-3d | the verbs off the launch path: remote, install, roles | | | | | | | | |
 | 4a | `.agent-sandbox` read, and `--apply`, in Python (`core/policy.py`, `dotfile/`) | 21,066 | 6,627 | 285 | not measured apart | 410 / 700, from 399 / 695 just before; a role's: 596 / 887, from 593 / 894 | not measured | as before | 2,203 tests |
 | 4b | a profile's own file and a role's agent, in Python (`core/contract.py`, `core/agent.py`); what a profile declares, from its script to its dot-file; the module `profile` 1,815 lines to 1,499, 238 of them transitional | 20,768 | 7,341 | 553 | not measured apart | 384 / 649, from 429 / 684 just before; a role's: 559 / 871, from 607 / 930 | 161 / 240, from 262 / 341 just before (the unit harness) | as before | 2,138 tests |
-| 4c | the approval of the project's file and its review, in Python (`core/approval.py`, `trust/`); the module `trust` 1,983 lines to 954, `--check`'s plan the most of them. `--apply`'s last lines and the links' record are still to come | 19,183 | 8,693 | 653 | not measured apart | 459 / 774, from 381 / 697 just before; a role's: 604 / 914, from 817 / 1132 (with 15 purpose files) | not measured | not counted | 2,042 tests |
+| 4c | the approval of the project's file and its review, and what follows it in `--apply` and `--init`, in Python (`core/approval.py`, `trust/`, `dotfile/apply.py`); the module `trust` 1,983 lines to 953, `--check`'s plan the most of them. The links' record goes with Stage 5a | 19,147 | 8,731 | 594 | not measured apart | 459 / 774, from 381 / 697 just before; a role's: 604 / 914, from 817 / 1132 (with 15 purpose files) | not measured | not counted | 2,047 tests |
 | 5a, 5b | the launch's decisions; the check and the plan store | | | | | | | | |
 | 6 | what runs processes: measured, then decided | | | | | | | | |
 | last | the bridges and the leaf helpers removed | | | | | | | | |
@@ -191,7 +191,7 @@ Python asks the engine:** `ENGINE __query INVOKED NAME ARG...` (core.Engine), an
 arms is a call of the function that owns the rule and nothing more, its answer fields on
 stdout ended by NULs, the function's own messages on stderr, stdin the caller's (the review
 asks on the user's terminal); each is marked with the stage that removes it: `conda`,
-`conda-names`, `prefix` and `editable` 5a; `clean`, `review` and `trusted` 4; `keeper-live` stays. The shipped
+`conda-names`, `prefix`, `editable` and `review` 5a; `keeper-live` stays. The shipped
 models' list the Python makes itself, as `_as_models_list` does. The Python reads the keepers' records itself (`keeper/binds`, `keeper/policy`,
 `project`, as `_as_keeper_binds` and `_as_keeper_policy` write them) and asks only whether
 a keeper runs. Messages and files are byte for byte the engine's, with one difference,
@@ -281,10 +281,12 @@ value may be, where more than one feature asks, is `core/values.py`'s.
 
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the
-document's own layout, so every other byte stays; the write; and what is said of them. Its
-status tells bash a refusal (2) or a write that failed (1), a word on stdout that there was
-nothing to add, and `_as_apply` goes on to the review in its own process. That tail goes
-to Python with the review, in Stage 4c.
+document's own layout, so every other byte stays; the write; and what is said of them. Then,
+since Stage 4c, the review and what follows it: the engine runs the review when it is asked
+(`review`, a query until Stage 5a, for the links' questions), and the standing afterwards, not
+the review's status, says whether the change was approved. `--init` asks for its review the
+same way (`core.approval.review_written`). `--setup-remote DEST` takes the lines alone
+(`add`), and asks for the review and the standing itself, until Stage 3b.
 
 **Two things the program keeps true.** The version has one source, `VERSION`: the
 engine's `--version`, the package's `__version__` and the installed copy's read the file

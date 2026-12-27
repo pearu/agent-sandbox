@@ -89,13 +89,13 @@ def main(argv: list[str]) -> int:
             _interrupted()
     if argv[:1] == ["dotfile"]:
         return _dotfile(argv[1:])
-    # `apply PROFILES PROJECT HEADER LINE...`: --apply up to its review (_as_apply)
-    if argv[:1] == ["apply"]:
+    # `apply ...`, --apply (_as_apply); `add ...`, its lines alone, for --setup-remote
+    if argv[:1] in (["apply"], ["add"]):
         import os
 
         apply: Callable[..., int] = importlib.import_module(_package().__name__ + ".dotfile.apply").main
         try:
-            return apply(argv[1:], os.environ)
+            return apply(argv, os.environ)
         except KeyboardInterrupt:
             _interrupted()
     # `standing PROJECT`: is its .agent-sandbox approved? One word of core.approval.Standing, for

@@ -754,7 +754,7 @@ Sections:
   the diff, the review, the y/N question): `host = HOST[:SSHPORT]`, `account = ACCOUNT`
   (written even when it is your login name), `port =` the `--port` value, else `2222`,
   and `scratch = ~/ACCOUNT-HOST` -- no `gpu` (all of them), `allow` or `env` line.
-  Approved, the command goes on as for a section that was there; declined, the file is
+  Approved, the command goes on as for a section that was there; not approved, the file is
   put back as it was (or removed, when this made it) and nothing is done. `ACCOUNT-HOST`
   must be a role name. With an alias, `--port` must be the section's port. It ends in
   one of three ways, each a re-run away from the next: root is needed there (the admin's
@@ -1076,8 +1076,9 @@ when it has a CRLF line end anywhere, every line of the file saved ends in CRLF,
 added ones too; otherwise LF. A new file is LF. So the first write to a file whose line
 ends are mixed shows, in its review, the lines whose end changed as changed.
 What follows is `--trust`'s review on the edited file -- the diff from what you
-approved, the question, the record -- and a **no** leaves the edit in the file,
-unapproved, for you to look at. A section the format does not have is refused; the lines
+approved, the question, the record. However it ends, a Ctrl-C and a file that cannot be
+approved among the ways, an edit that is not approved stays in the file for you to look at,
+and asb says so. A section the format does not have is refused; the lines
 are not checked beyond that, since the review shows them with the parser's own warnings.
 The file's first role-suffixed section is warned of ([Roles](#roles)), not refused. It
 runs on the host only: inside a sandbox it is refused, as `--init` is. A `.agent-sandbox`

@@ -1296,7 +1296,8 @@ names are gone; there are no aliases for removed names before 1.0.
     where the approved content was not kept does it ask, so that a yes keeps it. A script's first
     line of answers is still the file's, asked for or not, and approves no symbolic link;
   - **in a UTF-8 locale what prints is shown as it is:** `ö` shows as `ö`, in the file, a difference, a
-    note and a path, where the file showed `M-CM-6`;
+    note and a path, where the file showed `M-CM-6`. In any other it shows as `M-CM-6`, in the review
+    that `--init` runs too;
   - the notes come in the order of the file's lines, each with the roles and the section it is of. A
     port that is none has one note, not two; `hosts = public x` is a warning, as a launch does not
     take it; a `[connect]` line for `/` is refused in the review as at a launch;
@@ -1313,6 +1314,13 @@ names are gone; there are no aliases for removed names before 1.0.
     symbolic link to an approved text is refused as one that changed;
   - a full disk, or a store that cannot be written, leaves the approval as it was or gives it
     without its copy, and the line says which and what a launch will do.
+  - **`asb --apply` says that an unapproved change stays in the file however its review ends,** a
+    Ctrl-C at the question, a file that cannot be approved and a store that cannot be written among
+    the ways, where it said so after a no alone; `--init`, where it adds a base to a file's sections,
+    says the same;
+  - `asb --setup-remote DEST` goes on where its section was approved and only the copy for the next
+    review could not be kept, where it took the section out again; and it exits 2, the file not
+    touched, where it refuses to write to it, a symbolic link say.
 - **A letter in a `[remote:<alias>]` section is a to z in every locale (T104).** A `host`, an
   `account`, an `allow` host or a variable's name with a letter such as `é` was taken under
   some locales and refused under others. It is refused now, and the review says why.

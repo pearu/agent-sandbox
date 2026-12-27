@@ -23,7 +23,7 @@ import re
 import shutil
 from collections.abc import Mapping
 
-from . import Refused, policy, read_text, sha256_text
+from . import Engine, Refused, msg, policy, read_text, say, sha256_text
 from .files import globbed, name_glob, put, read_regular
 from .policy import Policy
 from .text import realpath_s
@@ -203,3 +203,22 @@ def standing(project: str, home: str) -> Standing:
     except (OSError, Refused):
         same = False
     return Standing.APPROVED if same else Standing.CHANGED
+
+
+def approved(project: str, home: str) -> bool:
+    return standing(project, home) is Standing.APPROVED
+
+
+def review_written(engine: Engine, project: str, home: str, profile: str = "", whole: bool = False) -> int:
+    """--trust's review of PROJECT's file, which a verb has just written: its status, 0 or 1. PROFILE, the one
+    that the line chose; WHOLE, --all's. However it ends, a Ctrl-C and one that broke among the ways, it is
+    said where the file is there and not approved. The engine runs it, as the links' questions
+    follow the file's in bash until Stage 5a."""
+    try:
+        return int(engine.ask("review", project, profile, "all" if whole else "")[0] != 0)
+    except KeyboardInterrupt:
+        say("\n")  # the question's line has no end
+        raise
+    finally:
+        if standing(project, home) in (Standing.NEW, Standing.CHANGED):
+            msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % engine.invoked)

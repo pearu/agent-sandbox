@@ -147,10 +147,6 @@ class Run:
         heads = self.existing.heads
         return bool(heads and hd and hd in heads)
 
-    def trusted_now(self) -> bool:
-        """Is the file as it is now the approved one (dotfile's rule, asked)?"""
-        return self.engine.ask("trusted", str(self.proj))[0] == 0
-
     # The phases of the run, in go()'s order: each reads what the ones before it set.
 
     def _model(self) -> None:
@@ -166,16 +162,13 @@ class Run:
         """.agent-sandbox, read once (A.2a, #523 part 3): everything the phases before the
         writes read of it is this text. A link, a file that is no regular file and one
         that cannot be read are refused, nothing written; so is one with a control
-        character a launch and the review refuse (the engine's rule, asked of the text
-        read); the problems of a file edited by hand (Document.problems) are said, and the
-        run goes on: a launch reads the file the same way, and the review is the gate."""
+        character a launch and the review refuse; the problems of a file edited by hand
+        (Document.problems) are said, and the run goes on: a launch reads the file the same way, and the review is the gate."""
         text = files.read_dotfile(self.df, "init")
         if text is None:
             self.dftext, self.doc = None, Document.new()
             return
-        st, _ = self.engine.ask("clean", stdin=text)
-        if st:
-            raise Refused(2)
+        files.no_controls(".agent-sandbox", text, 2)
         self.dftext, self.doc = text, Document.parse(text)
         for p in self.doc.problems():
             core.msg("warning — .agent-sandbox, line %d: %s" % (p.line.number, p.what))
