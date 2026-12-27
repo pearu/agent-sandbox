@@ -23,6 +23,7 @@ import pytest
 from agent_sandbox.core import approval, contract
 from agent_sandbox.core.approval import Content, Record, Standing
 from agent_sandbox.core.external import profile
+from agent_sandbox import trust
 from agent_sandbox.trust import review
 from agent_sandbox.trust.notes import Facts
 from conftest import ROOT
@@ -437,6 +438,48 @@ def test_one_that_is_not_kept_is_asked_about_so_that_a_yes_keeps_it(p):
     status, said = p.trust()
     assert status == 0 and said.endswith(ASKED + "agent-sandbox: left as it was: this exact content stays approved.\n")
     assert p.trust("y\n")[0] == 0 and p.store() == kept
+
+
+def test_yes_answers_the_files_question_and_no_other(p):
+    """S5, --yes: approve or forget; nothing is read, and nothing offered to git."""
+    git(p, "init", "-q")
+    status, said = p.put(OWNED).trust("n\nn\n", yes=True)
+    assert status == 0 and ASKED + "yes (--yes)\n" in said and said.endswith("\nagent-sandbox: approved.\n") and "exclude" not in said
+    assert p.left == "n\nn\n" and p.standing is Standing.APPROVED and "@owner =" not in p.file.read_text()
+    assert "/.agent-sandbox" not in (p.proj / ".git/info/exclude").read_text()
+    before = p.store()
+    status, said = p.trust("n\n", yes=True, links=True)  # approved, and kept: no question
+    assert status == 0 and said.endswith("\n" + SAME) and "[y/N]" not in said and p.left == "n\n" and p.store() == before
+    p.file.unlink()
+    status, said = p.trust("n\n", yes=True)
+    assert status == 0 and said.endswith("with the defaults? [y/N] yes (--yes)\nagent-sandbox: approval forgotten; launches from here use the defaults.\n")
+    assert p.left == "n\n" and p.standing is Standing.NONE
+
+
+@pytest.mark.parametrize("text", ["x\x1by\n", "[allow:+(a)]\n", "[remote:x]\nhost = h\n[remote:x]\n"])
+def test_yes_approves_nothing_that_cannot_be_approved(p, text):
+    p.put(TEXT + text)
+    assert p.trust(yes=True) == p.trust() and p.trust(yes=True)[0] == 1 and p.standing is Standing.NEW and p.store() == {}
+
+
+def test_yes_is_of_what_was_shown(p):
+    p.put()
+    p.patch.setattr(review, "_by_option", lambda q: (p.put(a="B.\n"), True)[1])
+    status, said = p.trust(yes=True)
+    assert status == 1 and "a.md changed after its review began" in said and p.standing is Standing.NEW
+
+
+@pytest.mark.parametrize("make, terminal, left", [
+    (lambda p: p.ok(), False, "y\n"), (lambda p: p.put(TEXT + "x\x1by\n"), False, "y\n"),  # not asked about: the line is still the file's
+    (lambda p: p.put(TEXT + "[remote:x]\nhost = h\n[remote:x]\n"), False, "y\n"),
+    (lambda p: p, False, "y\n"), (lambda p: p.ok().file.unlink(), False, "y\n"),  # asked
+    (lambda p: p.ok(), True, "y\ny\n")])
+def test_the_first_line_is_the_files_with_no_terminal(p, make, terminal, left):
+    """S5: so it answers no question about a link."""
+    make(p.put())
+    p.patch.setattr(review.os, "isatty", lambda fd: terminal)
+    p.trust("y\ny\n", links=True)
+    assert p.left == left
 
 
 def test_no_file(p):
@@ -872,6 +915,12 @@ def test_check_shows_the_plain_review(p):
     assert p.check()[1] == shown + "agent-sandbox: check: CHANGED since it was approved; a launch asks again (asb --trust)\n" and "as in your approval, not shown" in shown
 
 
+def test_check_shows_the_whole_review_with_all(p):
+    changed(p)
+    shown = p.trust(whole=True)[1].removesuffix(ASKED + NO)
+    assert p.said(lambda: review.check(p.facts(), p.env, whole=True))[1].startswith(shown) and "as in your approval, not shown" not in shown
+
+
 def test_what_check_says_of_the_standing(p):
     def last(**f):
         return p.check(**f)[1].split("\n")[-2]
@@ -880,6 +929,36 @@ def test_what_check_says_of_the_standing(p):
     before = p.ok().store()
     assert last() == "agent-sandbox: check: approved and unchanged since; a launch uses it"
     assert p.put(a="B.\n").check()[0] == 0 and last() == "agent-sandbox: check: CHANGED since it was approved; a launch asks again (asb --trust)" and p.store() == before
+
+
+# --- the verb, as the engine starts it (trust.main) ---
+
+def test_the_words_of_the_verb(p, tmp_path):
+    """Which review; the profiles, one with no file of its own among them, and one of a name that is a section's; the name asb was called by; the profile chosen; all, and inside."""
+    profiles = tmp_path / "profiles"
+    for n in ("bare", "agent"):
+        (profiles / n).mkdir(parents=True)
+        (profiles / n / "profile.sh").touch()
+    (profiles / "none").mkdir()
+    (profiles / "claude").symlink_to(os.path.join(ROOT, "profiles/claude"))
+    p.put("[bare]\nk = v\n[none]\nk = v\n[agent]\ncommand = claude\n[connect]\n~/.claude = own\n")
+
+    def verb(how, *words, chosen="", say="n\n"):
+        return p.said(lambda: trust.main([how, str(p.proj), str(profiles), "zz", chosen, *words], p.env), say)
+    status, said = verb("trust")
+    assert status == 0 and "[bare] key 'k' is not one this profile reads" in said and "unknown section [none]" in said and "the agent of every role is claude" in said
+    assert said.endswith(ASKED + NO) and "(profile claude); a launch refuses the line." in said and "(profile claude)" not in verb("trust", chosen="bare")[1]
+    assert verb("launch")[1].endswith(ASKED + "agent-sandbox: not approved.\n")
+    assert verb("check")[1].endswith("a launch asks first (zz --trust)\n") and p.left == "n\n"
+    assert "inside a sandbox, where no approval is recorded" in verb("check", "inside")[1]
+    assert verb("trust", say="y\n")[0] == 0 and p.standing is Standing.APPROVED
+    assert verb("trust", "links", say="y\ny\n")[0] == 0 and p.left == "y\n"
+    p.put(p.file.read_text() + "[allow]\nx.org\n")
+    assert "[y/N] yes (--yes)\n" in verb("trust", "yes", say="y\n")[1] and p.left == "y\n" and p.standing is Standing.APPROVED
+    p.put(p.file.read_text() + "y.org\n")
+    for how in "trust", "check":
+        assert "new — " in (plain := verb(how)[1]) and "zz --trust --all shows the whole review." in plain
+        assert "zz --trust --all" not in (whole := verb(how, "all")[1]) and "[agent] command = claude" in whole
 
 
 # --- a process of its own ---

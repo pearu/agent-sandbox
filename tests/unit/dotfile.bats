@@ -860,6 +860,85 @@ pending_link() {
     >"$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.pending.r"
 }
 
+@test "--trust --yes approves the file and no link: the one that waits is named, and nothing is read; a file that is gone is forgotten" {
+  pending_link
+  local rec
+  rec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  run_engine -- asb --trust --yes </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[y/N] yes (--yes)"*"approved."*"x = read-write outside:"*"1 implied declaration(s) not approved: --yes answers for .agent-sandbox alone; asb --trust asks about each" ]]
+  [[ "$output" != *"approve this link"* ]]
+  [ -f "$rec" ] && [ ! -e "$rec.links" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 0 ] && [[ "$output" == *"session allowlist: pypi.org"* ]]
+  rm "$PROJ/.agent-sandbox"
+  run_engine -- asb --yes --trust </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"approval forgotten"* ]]
+  [ ! -e "$rec" ] && [ ! -e "$rec.links" ]
+  printf '[allow]\npypi.org\033\n' >"$PROJ/.agent-sandbox"
+  run_engine -- asb --trust --yes </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"control characters"*"not approved"* ]]
+  [ ! -e "$rec" ] && [ ! -e "$rec.links" ]
+}
+
+@test "--yes goes with --trust alone: with another verb, or a launch, or by itself, it is refused, and approves nothing" {
+  local w
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  for w in "" --status --shutdown --check "--check --all" "--trust --delete" "--trust --exec true" "--trust --engine-help" "--trust --reset skills" "--init roles" claude "--check --trust" "--trust --status" "--trust --init roles" \
+    "--trust --list" "--trust --setup-remote box" "--trust --apply [allow] x.org"; do
+    # shellcheck disable=SC2086 # a verb and its words
+    run_engine -- asb --yes $w </dev/null
+    if [[ "$status" != 2 || "$output" != *"--yes answers yes to the review's question about the .agent-sandbox; it goes with --trust, not on its own or with another verb"* ]]; then
+      printf 'asb --yes %s: %s\n%s\n' "$w" "$status" "$output" >&2
+      return 1
+    fi
+  done
+  [ -z "$(record_of)" ]
+  [ "$(cat "$PROJ/.agent-sandbox")" = "$(printf '[allow]\npypi.org')" ]
+}
+
+@test "printf y | asb --trust approves no link: with no terminal the first line is the file's, asked about or not; the next is the link's" {
+  pending_link
+  local lrec
+  lrec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  local said
+  for said in "agent-sandbox: approved." "this exact content is already approved."; do
+    run_trust 'y\n'
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$said"* ]]
+    [[ "$output" == *"approve this link for $PROJ? [y/N] " ]]
+    [ ! -e "$lrec" ]
+  done
+  run_trust 'y\ny\n'
+  [ "$status" -eq 0 ] && [ -s "$lrec" ]
+}
+
+@test "a review that breaks may have read no line, so it asks about no link: Python's 1, any other status, a kill" {
+  pending_link
+  local lrec how
+  lrec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
+  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
+  for how in 'exit 1' 'exit 2' 'exit 127' 'kill -9 $$' 'shift 3; set -- -c "raise MemoryError"'; do
+    # shellcheck disable=SC2016 # the stub's own
+    printf '#!/bin/bash\n[[ "$2" != review ]] || { %s; }\nexec %q -I -S "$@"\n' "$how" "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py-stub"
+    chmod +x "$H/py-stub"
+    AGENT_SANDBOX_TEST_PYTHON="$H/py-stub" run_trust 'y\ny\n'
+    [ "$status" -eq 1 ]
+    [[ "$output" != *"approve this link"* ]]
+    [ ! -e "$lrec" ] && [ -z "$(record_of)" ]
+  done
+  # a review that ends with its own 1 is not one that broke
+  printf '[allow]\npypi.org\033\n' >"$PROJ/.agent-sandbox"
+  run_trust 'y\nn\n'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"control characters"*"approve this link for $PROJ? [y/N] " ]]
+  [ ! -e "$lrec" ]
+}
+
 # the trust record of $PROJ: none, or not what the file is now
 record_of() { cat -- "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)" 2>/dev/null; }
 
