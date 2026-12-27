@@ -12,6 +12,9 @@ THE BRIDGE: tests/helpers/dotfile-dump.sh sources the engine, asks and plays the
 are bash's still pick from them; they are what the policy says, file by file and role by
 role, in three locales.
 
+What the review alone read of a file (WAS_READ) bash has no more since T104: those variables are in the
+recorded answers, and held to the policy there, and in no dump.
+
 Two arrays are put in one order first: bash keeps [agent]'s lines in the file's order and
 applied the suffixed ones last where it read them (the review still does), a view has them last
 already."""
@@ -109,14 +112,18 @@ def bash_reads(tmp_path, files, views=PLAYED, loc="C", home=HOME):
     return out
 
 
+# (section, key) -> the variable that only the review read, and its packing
+WAS_READ = {("env", "set"): ("_df_env_set_by", "{glob}\t{value}"), ("env", "refuse"): ("_df_env_refuse", "{value}"),
+            ("channel", LIST): ("_df_channel_lines", "{glob}\t{value}"), ("preset", LIST): ("_df_preset_lines", "{glob}\t{value}")}
+REVIEWS = {name for name, _ in WAS_READ.values()} | {"_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals"}
+
+
 def played(steps):
     """The bash variables that STEPS leave, an unset or empty one not there."""
     out = collections.defaultdict(list)
     for do, name, value in steps:
         if do is bridge.Do.ADD:
             out[name].append(value)
-        elif do is bridge.Do.TEXT:
-            out[name] = ["".join(out[name]) + value]
         else:
             out[name] = [value]
     return {k: v for k, v in out.items() if v != [""] or k not in SCALARS}
@@ -127,7 +134,7 @@ SCALARS = {name for row in bridge.NAMES.values() for do, name, _ in row if do is
 
 @functools.cache  # the same in every locale
 def python_reads(text, view_name, launching=PROFILES):
-    """The same, from the policy, its view and the bridge's names. LAUNCHING: the profiles
+    """The same, from the policy, its view and the bridge's names, and those of WAS_READ. LAUNCHING: the profiles
     whose sections a launch knows; the engine asks for every installed one's, and bash's own
     reader knew the launching one's alone."""
     own = view_name == "own"
@@ -141,10 +148,16 @@ def python_reads(text, view_name, launching=PROFILES):
         elif x.section in p.profiles:
             if x.section == ("agent" if own else "claude" if launch else ""):
                 steps.append(bridge.Step(bridge.Do.ADD, "_df_profile_kv", "%s=%s" % (x.key, x.value)))
-            steps += bridge.of_profile(x)
+            steps += [(bridge.Do.ADD, "_df_profile_pairs", "%s\t%s" % (x.section, x.key)),
+                      (bridge.Do.ADD, "_df_profile_vals", "%s\t%s=%s" % (x.section, x.key, x.value))]
         else:
             steps += bridge.of_entry(x, HOME)
+            if (x.section, x.key) in WAS_READ:
+                name, form = WAS_READ[x.section, x.key]
+                steps.append((bridge.Do.ADD, name, form.format(glob=x.glob, value=policy.resolved(x, HOME))))
     out = played(steps)
+    if asked := "".join(" " + e.value for e in policy.hosts_asked(v)):
+        out["_df_hosts_seen"] = [asked]
     out["said"] = [".agent-sandbox: " + x for x in v.notices]
     out["_df_role_lines"] = []
     for x in p.lines:  # those bash keeps aside: the table's mark
@@ -176,7 +189,7 @@ def as_bash_has_it(got, view_name):
         return out | ({"the file's role globs": got["_df_role_globs"]} if "_df_role_globs" in got else {})
     out["the profile's"] = got.get("_df_profile_kv", [])
     for (n, k), row in bridge.NAMES.items():
-        do, var, form = row[0]
+        do, var, form = row[0] if row else (bridge.Do.ADD, *WAS_READ[n, k])
         values = got.get(var, [])
         if SECTIONS[n].keys[k].take is Take.MANY:
             out["many:%s.%s" % (n, k)] = [x if form == "{value}" else x.partition("\t")[2] for x in values]
@@ -192,7 +205,8 @@ def differ(tmp_path, files, views=PLAYED, loc="C"):
     out = []
     for (name, view), got in bash_reads(tmp_path, files, views, loc).items():
         a, b = as_bash_has_it(got, view), python_reads(text_of(files[name]), view)
-        b = {k: v for k, v in b.items() if k[:10] != "one:agent."}  # a role's agent is not picked from the variables: test_agent.py
+        # a role's agent is not picked from the variables: test_agent.py; and what the review alone read is in none
+        b = {k: v for k, v in b.items() if k[:10] != "one:agent." and k not in REVIEWS | {"hosts asked", "many:env.refuse", "many:channel.", "many:preset."}}
         if a != b:
             out.append((name, view, {k: (a.get(k), b.get(k)) for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)}))
     return out
@@ -274,7 +288,7 @@ def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc)
     data = {name: text if isinstance(text, bytes) else text.encode() for name, (text, _) in READINGS.items()}
     assert differ(tmp_path, data, loc=loc) == []
     got = bash_reads(tmp_path, data, ["review"], loc)
-    keys = {"_df_allow", "_df_agent", "_df_env_set", "_df_remote", "_df_channel_lines"}
+    keys = {"_df_allow", "_df_agent", "_df_env_set", "_df_remote"}
     assert {n: {k: v for k, v in got[n, "review"].items() if k in keys} for n in READINGS} == {n: says for n, (_, says) in READINGS.items()}
 
 
@@ -434,7 +448,8 @@ def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     assert set(bridge.NAMES) == {(n, k) for n, g in SECTIONS.items() for k in g.keys}
     assert set(bridge.HEADERS) == {n for n, g in SECTIONS.items() if g.bare}
     rows = [*bridge.NAMES.values(), *bridge.HEADERS.values()]
-    names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv", "_df_profile_pairs", "_df_profile_vals"}
+    names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv"}
+    assert {key for key, row in bridge.NAMES.items() if not row} == {("env", "refuse"), ("channel", LIST), ("preset", LIST)}
     with open(ENGINE, encoding="utf-8") as fh:
         parse = fh.read().split("\n_as_dotfile_role_globs() {\n")[1].split("\n}\n")[0]
     declared = set(re.findall(r"\b(_df_\w+)=", parse))
@@ -447,7 +462,7 @@ def test_no_code_of_the_bridge_names_a_section_or_a_key():
     with open(bridge.__file__, encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
     fns = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
-    assert {"of_header", "of_entry", "of_profile"} <= {f.name for f in fns}
+    assert {"of_header", "of_entry"} <= {f.name for f in fns}
     said = [(f.name, c.value) for f in fns for c in ast.walk(f) if isinstance(c, ast.Constant) and c.value in words]
     asked = [f.name for f in fns for c in ast.walk(f) if isinstance(c, ast.Name) and c.id == "LIST"]
     assert said == [] and asked == []

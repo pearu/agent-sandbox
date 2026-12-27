@@ -38,7 +38,6 @@ class Do(enum.Enum):
 
     SET = "="  # a scalar's value
     ADD = "+"  # one more element of an array
-    TEXT = "."  # more text at a scalar's end
 
 
 class Step(NamedTuple):
@@ -59,7 +58,7 @@ def _array(name: str, form: str = _PLAIN) -> tuple[tuple[Do, str, str], ...]:
     return ((Do.ADD, name, form),)
 
 
-# (section, key) -> its variables
+# (section, key) -> its variables; none, where no bash reads it any more
 NAMES: dict[tuple[str, str], tuple[tuple[Do, str, str], ...]] = {
     ("sandbox", "preset"): _array("_df_preset_by", _BY_GLOB),
     ("sandbox", "role"): _scalar("_df_role"),
@@ -67,8 +66,8 @@ NAMES: dict[tuple[str, str], tuple[tuple[Do, str, str], ...]] = {
     ("allow", LIST): _array("_df_allow"),
     ("deny", LIST): _array("_df_deny"),
     ("env", "forward"): _array("_df_forward"),
-    ("env", "set"): _array("_df_env_set") + _array("_df_env_set_by", _BY_GLOB),
-    ("env", "refuse"): _array("_df_env_refuse"),
+    ("env", "set"): _array("_df_env_set"),
+    ("env", "refuse"): (),
     ("conda", "name"): _scalar("_df_conda_name"),
     ("conda", "prefix"): _scalar("_df_conda_prefix"),
     ("conda", "write"): _scalar("_df_conda_write"),
@@ -76,7 +75,7 @@ NAMES: dict[tuple[str, str], tuple[tuple[Do, str, str], ...]] = {
     ("conda", "base"): _scalar("_df_conda_base"),
     ("net", "mode"): _scalar("_df_net_mode"),
     ("net", "retrieve-only"): _scalar("_df_net_retrieve_only"),
-    ("net", "hosts"): _scalar("_df_net_hosts") + ((Do.TEXT, "_df_hosts_seen", " {value}"),),
+    ("net", "hosts"): _scalar("_df_net_hosts"),
     ("net", "git"): _scalar("_df_net_git"),
     ("net", "host-port"): _array("_df_net_host_port"),
     ("net", "agent-port"): _array("_df_net_agent_port"),
@@ -102,8 +101,8 @@ NAMES: dict[tuple[str, str], tuple[tuple[Do, str, str], ...]] = {
     ("seccomp", "mode"): _scalar("_df_seccomp_mode"),
     ("overlay", "mode"): _scalar("_df_overlay_mode"),
     ("remote", LIST): _array("_df_remote", _BY_GLOB),
-    ("channel", LIST): _array("_df_channel_lines", _BY_GLOB),
-    ("preset", LIST): _array("_df_preset_lines", _BY_GLOB),
+    ("channel", LIST): (),
+    ("preset", LIST): (),
 }
 
 # A section -> what its header alone gives, where it says something (Header.says).
@@ -132,13 +131,6 @@ def of_entry(e: Entry, home: str) -> Iterator[Step]:
         yield Step(do, name, form.format(glob=e.glob, key=e.key, value=policy.resolved(e, home)))
 
 
-def of_profile(e: Entry) -> Iterator[Step]:
-    """What a line of a profile's own section gives the review; to a launch of that profile
-    it is _df_profile_kv's too (answer)."""
-    yield Step(Do.ADD, "_df_profile_pairs", "%s\t%s" % (e.section, e.key))
-    yield Step(Do.ADD, "_df_profile_vals", "%s\t%s=%s" % (e.section, e.key, e.value))
-
-
 def answer(p: Policy, home: str) -> Iterator[str]:
     """P's steps, in the file's order, as the fields the engine plays."""
     for x in p.lines:
@@ -151,7 +143,6 @@ def answer(p: Policy, home: str) -> Iterator[str]:
             steps = of_header(x)
         elif isinstance(x, Entry) and x.section in p.profiles:
             yield from ("@" + x.section, "+_df_profile_kv", "%s=%s" % (x.key, x.value))
-            steps = of_profile(x)
         elif isinstance(x, Entry):
             steps = of_entry(x, home)
         for do, name, value in steps:

@@ -15,12 +15,11 @@ source "$1"
 engine="$1" profile_dir="${1%/*}/profiles" views="$2"
 shift 2
 
-ARRAYS=(_df_allow _df_deny _df_share _df_forward _df_env_set _df_env_set_by _df_env_refuse _df_channel_lines
-  _df_preset_lines _df_net_host_port _df_net_agent_port _df_ssh _df_perm _df_gpu_devices _df_remote
-  _df_profile_kv _df_profile_pairs _df_profile_vals _df_role_lines)
+ARRAYS=(_df_allow _df_deny _df_share _df_forward _df_env_set _df_net_host_port _df_net_agent_port _df_ssh _df_perm _df_gpu_devices _df_remote
+  _df_profile_kv _df_role_lines)
 GLOBBED=(_df_connect _df_preset_by _df_role_globs _df_briefing_globs _df_briefing_files _df_briefing_start
   _df_briefing_context _df_briefing_asking _df_serve _df_agent)
-SCALARS=(_df_net_git _df_net_retrieve_only _df_net_hosts _df_hosts_seen _df_net_mode _df_share_set _df_conda_name
+SCALARS=(_df_net_git _df_net_retrieve_only _df_net_hosts _df_net_mode _df_share_set _df_conda_name
   _df_conda_prefix _df_conda_write _df_conda_pkgs _df_conda_base _df_gpu_mode _df_seccomp_mode _df_briefing_mode
   _df_overlay_mode _df_role)
 
