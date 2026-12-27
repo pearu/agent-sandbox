@@ -348,8 +348,9 @@ command, no `--profile` and no role agent acts on the default agent. The candida
 the profiles asb can run, those not chosen by `--profile` alone
 (`[agent] by-name-only`): every profile with an install recipe, installed or not
 (installable), and every other whose command is on PATH, looked up as a launch looks
-it up. A profile whose `profile.sh` fails to load is never one, and the refusals name
-it (`failed to load: NAME`).
+it up. A broken profile is never one, and the refusals name it with what was found
+(`broken: NAME, whose profile.sh is not bash`): its script is not bash, or its own
+`agent-sandbox` file is refused. The script is read for this, and not run.
 
 - One candidate: that one.
 - Several: the one set with `asb --set-default-agent AGENT`, kept in
@@ -363,7 +364,8 @@ it (`failed to load: NAME`).
 
 `asb --set-default-agent AGENT`, alone on the line, on the host only, sets it; AGENT
 must be a candidate (refused, exit 2, naming them, otherwise). `asb --set-default-agent`
-prints the one set, or says that none is and what the default is then.
+prints the one set, or says that none is and what the default is then. A `default-agent`
+that is there and cannot be read is said, and is not taken for none (exit 1).
 
 `--check` with no command checks every candidate, each under a heading of its name
 (one: no heading), the default set or not; a profile named (CMD, `--profile`, the

@@ -963,9 +963,10 @@ none named, it checks every available profile: installed, not one chosen by `--p
 alone, its agent one asb installs (installed or not) or its command on PATH ([the
 default agent](profiles.md#the-default-agent)). Several get a section each, headed
 `=== profile NAME ===`; with none available, the review alone, and one line naming the
-profiles skipped and how to check one anyway. A profile whose `profile.sh` fails to load
-is never checked this way; with others available, one line says so:
-`--check: skipped NAME, whose profile.sh failed to load`. What it shows of a profile:
+profiles skipped and how to check one anyway. A broken profile, whose `profile.sh` is not
+bash or whose own `agent-sandbox` file is refused, is never checked this way; with others
+available, one line says so: `--check: skipped NAME, whose profile.sh is not bash`. What it
+shows of a profile:
 
 - **the policy** for the role the file names (`--role R` for another): every channel
   and declaration, its mode, its source, and what set it -- the preset, a `[connect]`

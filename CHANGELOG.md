@@ -1312,6 +1312,15 @@ names are gone; there are no aliases for removed names before 1.0.
   - a profile whose own `agent-sandbox` file is refused is refused here too, as at every launch of
     it; and one of the message's two forms, "is a symlink" or "is not a directory", is said of
     a level of the state directory that asb does not install through.
+- **The default agent and `--set-default-agent` run in Python (T105).** What a user sees change:
+  - "the default agent is now NAME" is said only where the file holds it. With a directory at
+    `~/.config/agent-sandbox/default-agent` it was said, and nothing was set;
+  - a `default-agent` that cannot be read is said, with the reason: it was taken for none;
+  - **a broken profile is named with what was found of it,** `whose profile.sh is not bash` or `whose file is
+    refused: ...`. One whose own file is refused was offered as one that asb can run, and every launch of
+    it refused;
+  - no profile's script is run to find this out: it is read with `bash -n`. A script that is bash, and
+    fails as it runs, is found at the launch of its profile, as before.
 - **Which file is the agent is Python's to say (T105).** What a user sees change:
   - **an entry of PATH that is not an absolute path (`.`, `bin`, `~/bin` unexpanded) is passed over** as asb looks
     for an agent on PATH, for a profile whose agent asb does not install. Such an entry is searched from the

@@ -202,7 +202,7 @@ run_sys() {
 # Everything agent-specific lives in profiles/<name>/: its script, profile.sh (see
 # the contract in profiles/claude/profile.sh), and its dot-file, agent-sandbox, which says
 # the agent's command. A script that fails to load is reported, and its profile is no
-# default agent (the engine's `broken`, _as_default_candidates).
+# default agent (as a broken one is none for asb, core/runnable.py).
 
 # profile_loads PROFILE_FILE -- is the profile's script sourced without failing, as a launch
 # sources it?
@@ -309,7 +309,7 @@ agent_current() {
 # against the pin; for any other, the first command on PATH that is not agent-sandbox
 # itself, resolved -- exactly as the engine looks it up. Sets AGENT_CANDIDATES: the
 # profiles a role verb with no command may default to, by the engine's rule
-# (_as_default_candidates): one with a recipe, installed or not, or one whose command is
+# (core/runnable.py): one with a recipe, installed or not, or one whose command is
 # there to run; never one chosen by --profile alone.
 AGENT_CANDIDATES=()
 agents_report() {
