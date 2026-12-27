@@ -559,7 +559,7 @@ uninstall_plan_and_run() {
     ok "removed $p"
   done
   # A version unpacked from a tarball can hold a read-only directory (a 555 one): made
-  # writable first, as the engine's _as_install_fetch does, and a removal that still
+  # writable first, as --install does, and a removal that still
   # fails is said, naming what is left, never the end of the uninstall.
   for p in ${agent_installs[@]+"${agent_installs[@]}"}; do
     chmod -R u+rwX -- "$p" 2>/dev/null || :

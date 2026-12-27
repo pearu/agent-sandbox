@@ -4,7 +4,9 @@
 # $SRC/VERSION/{asset,sum,size}, given as AGENT_SANDBOX_INSTALL_BASE; the engine
 # downloads the asset with curl from file://, checks it, and installs it under the
 # state directory. Nothing here reaches the network. The claude profile's own resolver,
-# with its signed manifest, is tested end to end in profile-claude/install.bats.
+# with its signed manifest, is tested end to end in profile-claude/install.bats. These are the
+# whole runs, for what the engine hands over; what an install does is tested in
+# tests/python/test_install.py and test_tarball.py.
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
@@ -61,8 +63,15 @@ nothing_left() {
 @test "--install AGENT: the pin, downloaded, checked, in <state>/AGENT/install/VERSION/, made current" {
   require_host "asb --install is the host's; the engine refuses it inside a sandbox"
   release 1.1.0 "$(binary v110)" size
+  # the tools env, whose gpg the resolver is to find before the host's
+  local tools="$H/home/.local/share/agent-sandbox/tools"
+  mkdir -p "$tools/a/bin" "$tools/a/engine-bin"
+  ln -s a "$tools/current"
+  printf '#!/bin/sh\n' >"$tools/a/engine-bin/gpg"
+  chmod +x "$tools/a/engine-bin/gpg"
   install fake
   [ "$status" -eq 0 ]
+  [ "$(cat "$SRC/1.1.0/gpg")" = "$tools/a/engine-bin/gpg" ]
   local plat
   plat="$(uname -m)-gnu"
   [ "$(cat "$SRC/1.1.0/platform")" = "$plat" ]
@@ -71,6 +80,12 @@ agent-sandbox: --install: fake 1.1.0 is installed at ~/.local/state/agent-sandbo
   [ "$("$I/1.1.0/fakeagent")" = v110 ]
   [ "$(readlink "$I/current")" = 1.1.0 ]
   [ "$(find "$I" -mindepth 1 -printf '%P\n' | sort | paste -sd' ')" = "1.1.0 1.1.0/fakeagent current" ]
+  # a refusal has the name that asb was called by
+  ln -s asb "$H/bin/box"
+  printf '1.0.0\n' >"$F/versions"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$P" -- box --install fake
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"name one of its versions: box --install fake@VERSION (listed: 1.0.0)" ]]
   [ ! -s "$H/argv" ]
 }
 

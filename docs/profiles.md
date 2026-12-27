@@ -398,23 +398,31 @@ sign of one, the `AGENT_SANDBOX` marker or pid 1 being bubblewrap, as `--login` 
    `--from FILE --sha256 SUM` is the offline install: the resolver is not run, and FILE
    must have the SHA-256 SUM (no size check, since none is stated). `--sha256` without
    `--from` is refused.
-5. It unpacks into a temporary directory beside the destination, `.VERSION.XXXXXX`: a
-   `file` is the binary, named as the profile's command (claude: `claude`); a `tar
-   PATH` is unpacked with `tar --no-same-owner --no-same-permissions`, refused before
-   anything is written when a member is absolute or has a `..` part, or when tar cannot
-   list the members (`--quoting-style=escape`: GNU tar), and after when
-   anything in it is not a file, directory or symlink, a symlink resolves outside the
-   tree (followed as the kernel follows it, not read as text), or PATH is not an
-   executable file inside. Then one rename puts it at
-   `~/.local/state/agent-sandbox/<profile>/install/<VERSION>/` (`$XDG_STATE_HOME` is
-   honoured). Any failure removes the temporary directory: nothing is left, and the
-   current version stays.
-6. `install/current`, a symlink to `<VERSION>`, is pointed at it (replaced by a rename):
+5. It unpacks into a temporary directory beside the destination, `.VERSION.` and a few
+   random characters: a `file` is the binary, named as the profile's command (claude:
+   `claude`); a `tar PATH` is a tarball, plain or compressed with gzip, bzip2, xz or lzma,
+   and with zstd where asb's Python is 3.14 or newer. Another format is refused, naming
+   these; the host needs no `tar`. Every member is judged before one is written. Refused
+   are: an absolute name, or one with a `..` part; what is not a file, a directory or a
+   link; a name that comes twice, or that is below a link or a file of the tarball's own; a
+   symlink that leaves the tree (followed as the kernel follows it, not read as text); a
+   hard link to what is no file before it, or is a symlink; and a tarball with no
+   executable file at PATH. The files are yours, with the archive's modes under your umask,
+   never set-id, and a directory is always one that you can read, write and enter. Then one
+   rename puts the version at `~/.local/state/agent-sandbox/<profile>/install/<VERSION>/`
+   (`$XDG_STATE_HOME` is honoured). A failure, a Ctrl-C, a TERM or a HUP removes the
+   temporary directory: nothing is left, and the current version stays. After a `kill -9`,
+   or a Ctrl-C that comes while a failed version is being removed, that directory or the
+   rest of it may stay; nothing takes it for a version, and the next `--install` of that
+   version succeeds.
+6. `install/current`, a symlink to `<VERSION>`, is pointed at it, last, by a rename:
    the version launches will run. The last line names the version, its binary's path,
    and that it is now current.
 
-Exit 0 when installed (or already there), 2 for a refusal, 1 for a failure (the
-resolver's, the download's, a size, checksum or tarball check).
+Exit 0 when installed (or already there), 2 for a refusal, with nothing made (a profile
+whose own `agent-sandbox` file is refused among them), 1 for a failure (the
+resolver's, the download's, a size, checksum or tarball check, a write). A Ctrl-C ends asb
+by the signal.
 `AGENT_SANDBOX_INSTALL_BASE` is for tests: it is passed to the resolver as BASE, the
 source read in place of the vendor's; the SHA-256 the resolver gives is enforced all the
 same.

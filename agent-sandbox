@@ -1692,6 +1692,7 @@ _as_apply() {
 
 # _as_list_profiles DIR -- the profiles installed in DIR, the engine's $profile_dir, by code point, or
 # `(none)`; as core/profiles.py has them.
+# transitional: 5a
 _as_list_profiles() (
   LC_ALL=C
   names=()
@@ -1774,6 +1775,7 @@ _as_agent_example() {
 # _as_names_profile WORD -- does WORD, or its basename, name an installed profile? As
 # the profile resolution reads a command word, and as core/profiles.py has it; `agent` is a
 # section's name (#355). Uses the engine's $profile_dir.
+# transitional: 5a
 # shellcheck disable=SC2154
 _as_names_profile() {
   local b
@@ -12272,136 +12274,11 @@ _as_login() {
 }
 
 # ---- asb --install AGENT[@VERSION] [--from FILE [--sha256 SUM]] (#6): an agent, by asb ----
-# Host-side, never through the proxy: the profile's resolver (profiles/<name>/resolve.sh,
-# docs/profiles.md "The install recipe") names the file and its SHA-256; this downloads it
-# with curl (the host's own proxy settings apply), checks its size when stated and its
-# SHA-256, unpacks it per the profile's [agent] install, and renames it into place:
-#   <state>/<profile>/install/<VERSION>/   the version, complete or absent: a `file` is
-#                                          the binary, named as the profile's command
-#                                          (claude/install/2.1.321/claude), a `tar PATH`
-#                                          the unpacked tree with the binary at PATH
-#   <state>/<profile>/install/current      a symlink to the VERSION launches run, moved
-#                                          by every --install
-# All is made in a temporary directory beside the version's (.VERSION.XXXXXX), so one
-# rename puts it in place and any failure leaves nothing. No VERSION is the profile's pin;
-# an exact version not in its versions table installs too, said to be untested with asb.
-# A version already there is not downloaded again: current moves to it. --from FILE
-# --sha256 SUM checks FILE against SUM and runs no resolver: an offline install.
-# AGENT_SANDBOX_INSTALL_BASE, for tests, is passed to the resolver as its BASE (its source
-# in place of the vendor's); the SHA-256 the resolver gives is enforced all the same.
-
-# The most bytes a download may have when the resolver states no size: 4 GiB.
-_as_install_max=4294967296
-
-# _as_install_platform -- this host's ARCH-LIBC (docs/profiles.md): `uname -m`, then musl
-# when the host's C library is musl -- the vendor's own test (claude.ai/install.sh):
-# /lib/libc.musl-*, or ldd naming musl -- else gnu.
-_as_install_platform() {
-  local libc=gnu f out
-  for f in /lib/libc.musl-*; do
-    [[ -e "$f" ]] && libc=musl
-  done
-  if [[ "$libc" == gnu ]]; then
-    out="$(ldd /bin/ls 2>&1 || true)"
-    [[ "$out" == *musl* ]] && libc=musl
-  fi
-  printf '%s-%s' "$(uname -m)" "$libc"
-}
-
-# _as_install_unpack KIND PATH BIN DOWNLOAD TREE -- make TREE, the version's directory as
-# it will be: a `file` DOWNLOAD moved to TREE/BIN; a `tar` DOWNLOAD unpacked into TREE,
-# refused unless every member is relative with no `..` part (checked before tar writes
-# anything), nothing in it is other than a file, directory or symlink, no symlink
-# resolves outside TREE, and PATH is an executable file in it (checked after). Returns 1,
-# said, when refused; TREE is then the caller's to remove.
-_as_install_unpack() {
-  local kind="$1" path="$2" bin="$3" dl="$4" tree="$5" n rc=0 l t r top
-  local -a members=()
-  if [[ "$kind" == file ]]; then
-    mkdir -- "$tree" && mv -- "$dl" "$tree/$bin" && chmod 755 -- "$tree/$bin" || return 1
-    return 0
-  fi
-  # The members as tar lists them, escaped: a newline in a name is \n, one line each. A
-  # listing that fails (not a tarball, or a tar without --quoting-style) refuses: an
-  # empty list would pass the check below unchecked.
-  if ! l="$(tar -t --quoting-style=escape -f "$dl" 2>/dev/null)"; then
-    _as_msg "${_as_ipfx---install: }tar cannot list the download's members (not a tarball, or not GNU tar); nothing installed"
-    return 1
-  fi
-  [[ -z "$l" ]] || mapfile -t members <<<"$l"
-  for n in ${members[@]+"${members[@]}"}; do
-    if [[ "$n" == /* || "/$n/" == */../* ]]; then
-      _as_msg "${_as_ipfx---install: }the tarball has a member '$n', which is absolute or has a '..' part; nothing installed"
-      return 1
-    fi
-  done
-  mkdir -- "$tree" || return 1
-  tar -x --no-same-owner --no-same-permissions -f "$dl" -C "$tree" -- 2>/dev/null || rc=$?
-  if ((rc)); then
-    _as_msg "${_as_ipfx---install: }tar could not unpack the download (exit $rc); nothing installed"
-    return 1
-  fi
-  top="$(readlink -f -- "$tree")"
-  while IFS= read -r -d '' l; do
-    if [[ ! -L "$l" ]]; then
-      _as_msg "${_as_ipfx---install: }the tarball has '${l#"$tree"/}', which is not a file, a directory or a symlink; nothing installed"
-      return 1
-    fi
-    t="$(readlink -- "$l")"
-    r="$(realpath -m -- "$l" 2>/dev/null)" || r=""
-    if [[ "$t" == /* || -z "$r" || ("$r" != "$top" && "$r" != "$top"/*) ]]; then
-      _as_msg "${_as_ipfx---install: }the tarball's symlink '${l#"$tree"/}' -> '$t' points outside it; nothing installed"
-      return 1
-    fi
-  done < <(find "$tree" -mindepth 1 \( -type l -o \( ! -type f ! -type d \) \) -print0)
-  r="$(realpath -e -- "$tree/$path" 2>/dev/null)" || r=""
-  if [[ -z "$r" || "$r" != "$top"/* || ! -f "$r" || ! -x "$r" ]]; then
-    _as_msg "${_as_ipfx---install: }the tarball has no executable file at $path (the profile's [agent] install); nothing installed"
-    return 1
-  fi
-  return 0
-}
-
-# _as_install_fetch ROOT VER URL SUM SIZE FROM KIND PATH BIN -- in a subshell: the version
-# made in a temporary directory beside ROOT/VER (FROM, a local file, in place of the
-# download when given), checked, unpacked, and renamed to ROOT/VER. Returns 1, said, on
-# any failure; the temporary directory is removed whatever happens.
-_as_install_fetch() (
-  local root="$1" ver="$2" url="$3" sum="$4" size="$5" from="$6" kind="$7" path="$8" bin="$9"
-  local tmp got bytes rc=0 what src="its resolver gives"
-  [[ -n "$url" || -z "$from" ]] || src="given (--sha256)"
-  tmp="$(mktemp -d "$root/.$ver.XXXXXX")" || exit 1
-  trap 'chmod -R u+rwX -- "$tmp" 2>/dev/null; rm -rf -- "$tmp"' EXIT
-  trap 'exit 130' INT TERM HUP
-  if [[ -n "$from" ]]; then
-    what="$from"
-    cp -- "$from" "$tmp/download" || exit 1
-  else
-    what="$url"
-    curl -fsSL --proto '=https,file' --proto-redir '=https' --max-filesize "${size:-$_as_install_max}" \
-      -o "$tmp/download" -- "$url" || rc=$?
-    if ((rc)); then
-      _as_msg "${_as_ipfx---install: }the download of $url failed (curl exit $rc); nothing installed"
-      exit 1
-    fi
-  fi
-  bytes="$(stat -c %s -- "$tmp/download")" || exit 1
-  if [[ -n "$size" && "$bytes" != "$size" ]]; then
-    _as_msg "${_as_ipfx---install: }$what is $bytes bytes, not the $size its resolver states; nothing installed"
-    exit 1
-  fi
-  got="$(sha256sum -- "$tmp/download")" || exit 1
-  got="${got%% *}"
-  if [[ "$got" != "$sum" ]]; then
-    _as_msg "${_as_ipfx---install: }the SHA-256 of $what is $got, not the $sum ${src}; nothing installed"
-    exit 1
-  fi
-  _as_install_unpack "$kind" "$path" "$bin" "$tmp/download" "$tmp/tree" || exit 1
-  if ! mv -T -- "$tmp/tree" "$root/$ver" 2>/dev/null; then
-    _as_msg "${_as_ipfx---install: }could not rename the version into place at $root/$ver; nothing installed"
-    exit 1
-  fi
-)
+# The package's (agent_sandbox/install, docs/profiles.md "The install recipe"): the version whole at
+#   <state>/<profile>/install/<VERSION>/   or not there; a `file` is the binary, named as the
+#                                          profile's command, a `tar PATH` a tree with it at PATH
+#   <state>/<profile>/install/current      a symlink to the VERSION launches run
+# Here is what a launch, --login and --status read of it, until each is Python's.
 
 # _as_install_listed VERSION LISTED... -- is VERSION exact (the versions table's shape)
 # and one of LISTED, compared whole?
@@ -12415,191 +12292,31 @@ _as_install_listed() {
   return 1
 }
 
-# _as_agent_install AGENT[@VERSION] [FILE [SUM]] -- `asb --install`: install the version
-# (no VERSION: the profile's pin) unless it is there, then make it the profile's current
-# version. VERSION must be exact; one not in the profile's versions table installs too,
-# said to be untested with asb. FILE, from --from, is used in place of the download,
-# checked against the SHA-256 the resolver gives (so the resolver, which reads the
-# vendor's metadata, still runs), or against SUM, from --sha256, without running the
-# resolver: fully offline. Refusals are 2, failures 1. Uses profile_dir and invoked by
-# dynamic scope. With the caller's _as_install_ask set (a launch at a terminal whose agent
-# is not installed, _as_install_offer), nothing is downloaded or moved before a y to one
-# question, which names the size and host the resolver gives (or, for a version there
-# already, its place); any other answer returns 3, with nothing made.
+# _as_agent_install AGENT[@VERSION] [FILE [SUM]] -- `asb --install`, for the line and for --login: the
+# package's (agent_sandbox/install). FILE, from --from; SUM, from --sha256. Uses profile_dir and invoked.
 # shellcheck disable=SC2154
 _as_agent_install() {
-  local spec="$1" from="${2:-}" given="${3:-}" agent ver="" p st root dest x bin path="" kind="" cmd=""
-  local resolver plat base out rc=0 url sum size slot rpath shown host untested="" has_sum=0
-  local -a f=() w=() profile_versions=()
-  local profile_version_pin=""
   if _as_maybe_inside; then
     _as_msg "--install runs on the host: it downloads the agent there, for every sandbox to run; a role proposes the line, you run it."
     return 2
   fi
-  (($# < 3)) || has_sum=1
-  if ((has_sum)) && [[ ! "$given" =~ ^[0-9a-f]{64}$ ]]; then
-    _as_msg "${_as_ipfx---install: }--sha256 '$given' is not a SHA-256: 64 lowercase hexadecimal digits"
-    return 2
-  fi
-  agent="${spec%%@*}"
-  [[ "$spec" == *@* ]] && ver="${spec#*@}"
-  if [[ "$spec" == *@ ]]; then
-    _as_msg "${_as_ipfx---install: }'$spec' names no version after the @: ${invoked:-asb} --install AGENT[@VERSION]"
-    return 2
-  fi
-  if ! _as_names_profile "$agent"; then
-    _as_msg "${_as_ipfx---install: }'$agent' names no profile. Profiles available in $profile_dir: $(_as_list_profiles "$profile_dir")"
-    return 2
-  fi
-  p="$(basename -- "$agent")"
-  while IFS=$'\t' read -r -a f; do
-    case "${f[0]:-}" in
-      install) kind="${f[2]:-}" path="${f[3]:-}" ;;
-      command) cmd="${f[2]:-}" ;;
-    esac
-  done < <(_as_profile_facts "$profile_dir/$p/profile.sh")
-  if [[ -z "$kind" ]]; then
-    _as_msg "${_as_ipfx---install: }profile '$p' has no install recipe ([agent] install in $profile_dir/$p/agent-sandbox), so asb does not install its agent"
-    return 2
-  fi
-  resolver="$profile_dir/$p/resolve.sh"
-  if [[ ! -f "$resolver" || ! -x "$resolver" ]]; then
-    _as_msg "${_as_ipfx---install: }profile '$p' has no resolver, an executable $resolver"
-    return 2
-  fi
-  # The versions table, read here so that what it gets wrong is said (the facts are quiet).
-  local profile="$p"
-  _as_profile_versions "$profile_dir/$p/versions"
-  if ((${#profile_versions[@]} == 0)); then
-    _as_msg "${_as_ipfx---install: }profile '$p' lists no versions in $profile_dir/$p/versions"
-    return 2
-  fi
-  if [[ -z "$ver" ]]; then
-    if [[ -z "$profile_version_pin" ]]; then
-      _as_msg "${_as_ipfx---install: }profile '$p' has no pinned version; name one of its versions: ${invoked:-asb} --install $p@VERSION (listed: ${profile_versions[*]})"
-      return 2
-    fi
-    ver="$profile_version_pin"
-  elif [[ ! "$ver" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]]; then
-    _as_msg "${_as_ipfx---install: }'$ver' is not an exact version (1.2.3): ${invoked:-asb} --install $p@VERSION"
-    return 2
-  elif ! _as_install_listed "$ver" "${profile_versions[@]}"; then
-    untested=" (untested with asb)"
-  fi
-  # The binary's place in the version's directory, where a launch looks for it.
-  bin="$(_as_install_binary "$kind" "$path" "$cmd" "$p")"
-  if [[ -n "$from" && (! -f "$from" || ! -r "$from") ]]; then
-    _as_msg "${_as_ipfx---install: }--from $from is not a readable file"
-    return 2
-  fi
-  [[ -z "$untested" ]] || _as_msg "${_as_ipfx---install: }$p $ver is not in profile '$p''s versions table: it has not been tested with asb"
-  # Where it goes: every level checked before anything is made, so nothing is made
-  # through a symlink; current is a symlink or nothing.
-  st="$(_as_state_dir)"
-  root="$st/$p/install"
-  dest="$root/$ver"
-  for x in "$st/$p" "$root" "$dest"; do
-    if [[ -L "$x" || (-e "$x" && ! -d "$x") ]]; then
-      _as_msg "${_as_ipfx---install: }$x is a symlink or not a directory; refusing to install through it"
-      return 2
-    fi
-  done
-  if [[ -e "$root/current" && ! -L "$root/current" ]]; then
-    _as_msg "${_as_ipfx---install: }$root/current is not a symlink; it names the version launches run. Remove it, then run this again"
-    return 2
-  fi
-  if [[ -d "$dest" ]]; then
-    if [[ ! -f "$dest/$bin" || ! -x "$dest/$bin" ]]; then
-      _as_msg "${_as_ipfx---install: }$dest is there and has no executable $bin; remove it, then run this again"
-      return 2
-    fi
-    if ((${_as_install_ask:-0})); then
-      _as_install_yes "make $p $ver, installed already at $(_as_tilde "$dest") (no download), $p's current version?" || return 3
-    fi
-    shown="installed already at $(_as_tilde "$dest/$bin") (no download)"
-    [[ -z "$from" ]] || shown="installed already at $(_as_tilde "$dest/$bin") ($from not used)"
-  elif ((has_sum)); then
-    # --from FILE --sha256 SUM: offline, the resolver not run.
-    mkdir -p -- "$root" || return 1
-    _as_msg "${_as_ipfx---install: }$p $ver from $from, checked against the SHA-256 given (--sha256)"
-    _as_install_fetch "$root" "$ver" "" "$given" "" "$from" "$kind" "$path" "$bin" || return 1
-    shown="installed at $(_as_tilde "$dest/$bin")"
-  else
-    plat="$(_as_install_platform)"
-    base="${AGENT_SANDBOX_INSTALL_BASE:-}"
-    # gpg, which a resolver may need, from agent-sandbox's tools env (install.sh links it
-    # in engine-bin/, which no sandbox's PATH has), before the host's own.
-    rpath="$PATH"
-    slot="$(_as_tools_slot)"
-    [[ -n "$slot" && -d "$slot/engine-bin" ]] && rpath="$slot/engine-bin:$PATH"
-    # Asked at a launch: the resolver reads the vendor's metadata, a network call.
-    ((! ${_as_install_ask:-0})) || _as_msg "$p is not installed for agent-sandbox; looking up $p $ver, its pinned version..."
-    out="$(PATH="$rpath" "$resolver" "$ver" "$plat" ${base:+"$base"})" || rc=$?
-    if ((rc)); then
-      _as_msg "${_as_ipfx---install: }profile '$p''s resolver could not say which file is $p $ver for $plat (exit $rc); nothing installed"
-      return 1
-    fi
-    IFS=$'\t' read -r -a w <<<"$out" || true
-    url="${w[0]:-}" sum="${w[1]:-}" size="${w[2]:-}"
-    if [[ "$out" == *$'\n'* || ! "$url" =~ ^(https|file):// || ! "$sum" =~ ^[0-9a-f]{64}$ || ! "$size" =~ ^[0-9]*$ || ${#w[@]} -gt 3 ]]; then
-      _as_msg "${_as_ipfx---install: }profile '$p''s resolver printed '$out', not URL<TAB>SHA256<TAB>SIZE; nothing installed"
-      return 1
-    fi
-    host="$url"
-    [[ "$url" =~ ^https://([^/]+) ]] && host="${BASH_REMATCH[1]}"
-    if ((${_as_install_ask:-0})); then
-      if [[ -n "$size" ]]; then
-        _as_install_yes "install $p $ver ($(((size + 500000) / 1000000)) MB from $host)?" || return 3
-      else
-        _as_install_yes "install $p $ver (size not stated, from $host)?" || return 3
-      fi
-    fi
-    mkdir -p -- "$root" || return 1
-    if [[ -n "$from" ]]; then
-      _as_msg "${_as_ipfx---install: }$p $ver for $plat from $from, checked against the SHA-256 its resolver gives"
-    elif ((! ${_as_install_ask:-0})); then
-      if [[ -n "$size" ]]; then
-        _as_msg "${_as_ipfx---install: }downloading $p $ver for $plat, $(((size + 500000) / 1000000)) MB, from $host"
-      else
-        _as_msg "${_as_ipfx---install: }downloading $p $ver for $plat (size not stated) from $host"
-      fi
-    fi
-    _as_install_fetch "$root" "$ver" "$url" "$sum" "$size" "$from" "$kind" "$path" "$bin" || return 1
-    shown="installed at $(_as_tilde "$dest/$bin")"
-  fi
-  if ! { ln -sfn -- "$ver" "$root/current.new" && mv -T -- "$root/current.new" "$root/current"; }; then
-    _as_msg "${_as_ipfx---install: }$p $ver is $shown, but $root/current could not be pointed at it"
-    return 1
-  fi
-  _as_msg "${_as_ipfx---install: }$p $ver is $shown, and is now $p's current version$untested"
-  return 0
-}
-
-# _as_install_yes QUESTION -- ask QUESTION at the terminal, `[y/N]`: 0 for a yes.
-_as_install_yes() {
-  local ans=""
-  printf 'agent-sandbox: %s [y/N] ' "$1" >&2
-  read -r ans || true
-  case "$ans" in
-    y | Y | yes | YES) return 0 ;;
-  esac
-  return 1
+  _as_package install "$profile_dir" "$invoked" "$(_as_tools_slot)" "$@"
 }
 
 # _as_install_offer PROFILE -- a launch's agent asb installs and has not (#6, D9): at a
 # terminal, on the host, ask once to install the profile's pin, and on a yes install it
-# (_as_agent_install, asked). Only when there is no install/current at all: a current
+# (the package's `offer`). Only when there is no install/current at all: a current
 # that is there but broken is never mended here, and _as_installed_bin refuses it, naming
 # it. Without a terminal nothing is asked and nothing blocks: _as_installed_bin then
 # refuses with the line that installs it, as it does after a no. Always returns 0.
+# transitional: 3c
 _as_install_offer() {
-  # _as_ipfx: the installer's messages without --install's prefix: they are this launch's.
-  local cur _as_install_ask=1 _as_ipfx=""
+  local cur
   cur="$(_as_state_dir)/$1/install/current"
   [[ ! -e "$cur" && ! -L "$cur" ]] || return 0
   _as_has_terminal || return 0
   ! _as_maybe_inside || return 0
-  _as_agent_install "$1" || :
+  _as_package offer "$profile_dir" "$invoked" "$(_as_tools_slot)" "$1" || :
   return 0
 }
 
@@ -16378,9 +16095,9 @@ agent_sandbox() (
     # none for a verb that reads none.
     local -a _df_asked=()
     _as_dotfile_asked "$@"
-    if ((_do_login || _set_default || ${#_install[@]})); then
+    if ((_do_login || _set_default)); then
       _as_dotfile_first || return 1
-    elif ((! _do_init)); then
+    elif ((! _do_init && ! ${#_install[@]})); then
       # one refused stops all but what stops, or looks at, what runs: that goes on without it
       _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || [[ -n "$_do_list" ]] || return 1
     fi

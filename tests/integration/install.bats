@@ -102,3 +102,68 @@ AGENT
   [ "$status" -eq 1 ]
   [[ "$output" == *"agent-sandbox: fakei is not installed for agent-sandbox: install it, agent-sandbox --install fakei"* ]]
 }
+
+# on_a_disk_of BYTES WORDS... -- `asb --install WORDS` where install/ is a file system of BYTES, with
+# version 1.0.0 in it, current: the status, what was said, and what is there afterwards.
+on_a_disk_of() {
+  local size=$1
+  shift
+  mkdir "$I/was"
+  cp -a "$ROOT/1.0.0" "$I/was/"
+  # shellcheck disable=SC2016 # the inner shell's
+  run timeout 30 env -i HOME="$IHOME" PATH=/usr/bin:/bin USER="$(id -un)" TERM=xterm \
+    AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" AGENT_SANDBOX_INSTALL_BASE="$SRC" \
+    bwrap --dev-bind / / --size "$size" --tmpfs "$ROOT" -- bash -c '
+      cp -a "$1"/. "$2"/ && ln -s 1.0.0 "$2/current" || exit 99
+      "${@:3}"
+      echo "status $?; current $(readlink "$2/current"); there: $(ls -A "$2" | paste -sd " ")"
+      "$2/current/bin/fakei" --version >/dev/null 2>&1; [[ -x "$2/current/bin/fakei" ]] && echo runs' \
+    _ "$I/was" "$ROOT" "$ENGINE" --install "$@"
+  rm -r "$I/was"
+}
+
+@test "a disk that is full, as a version is fetched, copied or unpacked: refused, nothing of it left, current where it was" {
+  local v=1.1.0 left="status 1; current 1.0.0; there: 1.0.0 current
+runs" end="; nothing installed
+status 1; current 1.0.0; there: 1.0.0 current
+runs"
+  # a small download with a large file in it: full as it is unpacked
+  head -c 1000000 /dev/zero >"$I/tree-$v/lib/big"
+  tar -C "$I/tree-$v" -czf "$SRC/$v/asset" bin lib
+  sha256sum "$SRC/$v/asset" | cut -d' ' -f1 >"$SRC/$v/sum"
+  on_a_disk_of 262144 fakei
+  echo "$output"
+  [[ "$output" == *"--install: $ROOT/.$v."*": No space left on device$end" ]]
+  # the same, with room
+  on_a_disk_of 4194304 fakei
+  echo "$output"
+  [[ "$output" == *"and is now fakei's current version
+status 0; current $v; there: 1.0.0 $v current
+runs" ]]
+  # a large one: full as curl writes it, and as --from copies it
+  head -c 1000000 /dev/urandom >"$I/tree-$v/lib/big"
+  tar -C "$I/tree-$v" -czf "$SRC/$v/asset" bin lib
+  sha256sum "$SRC/$v/asset" | cut -d' ' -f1 >"$SRC/$v/sum"
+  on_a_disk_of 262144 fakei
+  echo "$output"
+  [[ "$output" == *"--install: the download of file://$SRC/$v/asset failed (curl exit 23)$end" ]]
+  on_a_disk_of 262144 fakei --from "$SRC/$v/asset"
+  echo "$output"
+  [[ "$output" == *"--install: $ROOT/.$v."*"/download: No space left on device$end" ]]
+  [[ "$output" == *"$left" ]]
+}
+
+@test "a disk that is full at a tarball's symlinks: refused, not a version without them" {
+  local v=1.1.0 i
+  # a link of more than 128 bytes takes a page of the file system: 200 of them, more than there is
+  # (they come last, so that no file after them fails in their place)
+  mkdir "$I/tree-$v/links"
+  for i in {1..200}; do ln -s "$(printf 'no-such-%.0s' {1..25})$i" "$I/tree-$v/links/$i"; done
+  tar -C "$I/tree-$v" -czf "$SRC/$v/asset" bin lib links
+  sha256sum "$SRC/$v/asset" | cut -d' ' -f1 >"$SRC/$v/sum"
+  on_a_disk_of 262144 fakei
+  echo "$output"
+  [[ "$output" == *"/links/"*": No space left on device; nothing installed
+status 1; current 1.0.0; there: 1.0.0 current
+runs" ]]
+}
