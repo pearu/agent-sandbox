@@ -9,7 +9,7 @@
 #
 # Host only, the whole file: `--kill` ends every keeper payload whose parent is pid 1,
 # and inside a sandbox the role's own keeper payload is one (its bwrap is pid 1 there):
-# a run inside a role killed the role, its agent with it (measured on ey). Skipped in
+# a run inside a role killed the role, its agent with it (measured on hostb). Skipped in
 # setup_file, before any test can start.
 setup_file() {
   load "$BATS_TEST_DIRNAME/../helpers/common"

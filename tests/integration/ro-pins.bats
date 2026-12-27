@@ -594,7 +594,7 @@ part_in_place() {
   part_in_place copy-on-write
 }
 
-@test "ey shape 2 launches: the read-write file's directory fixed (R1), the role's rename there EBUSY" {
+@test "hostb shape 2 launches: the read-write file's directory fixed (R1), the role's rename there EBUSY" {
   mkdir -p "$IHOME/store/roles" "$W/cfg/sub"
   printf 'HOST\n' >"$IHOME/store/roles/x.md"
   printf 'OTHER\n' >"$IHOME/other.md"

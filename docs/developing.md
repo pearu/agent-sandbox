@@ -30,8 +30,8 @@ too.
 
 Names used below:
 - `SERVER`: the test machine, or `127.0.0.1` for this one.
-- `asb-test`: the account, and the ssh alias for it.
-- `ENVDIR`: the account's dev environment, `/home/asb-test/env` here.
+- `acct`: the account, and the ssh alias for it.
+- `ENVDIR`: the account's dev environment, `/home/acct/env` here.
 
 ## 1. The development environment
 
@@ -125,7 +125,7 @@ sandbox reaches this machine only at `127.0.0.1`, and only at a port its
 no sudo: `systemd-socket-proxyd`, from Ubuntu's `systemd` package, passes each
 connection on to `127.0.0.1:22`. The sshd, its host key, the account's
 `authorized_keys` and its forced command are the ones a direct login uses. As yourself,
-write two units in `~/.config/systemd/user/`, `asb-test-ssh.socket`:
+write two units in `~/.config/systemd/user/`, `acct-ssh.socket`:
 
     [Unit]
     Description=127.0.0.1:2223 to the host's sshd, for agent-sandbox roles under strict
@@ -136,12 +136,12 @@ write two units in `~/.config/systemd/user/`, `asb-test-ssh.socket`:
     [Install]
     WantedBy=sockets.target
 
-and `asb-test-ssh.service`:
+and `acct-ssh.service`:
 
     [Unit]
     Description=Forward 127.0.0.1:2223 to the host's sshd on 127.0.0.1:22
-    Requires=asb-test-ssh.socket
-    After=asb-test-ssh.socket
+    Requires=acct-ssh.socket
+    After=acct-ssh.socket
 
     [Service]
     ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:22
@@ -149,16 +149,16 @@ and `asb-test-ssh.service`:
 and start the socket:
 
     systemctl --user daemon-reload
-    systemctl --user enable --now asb-test-ssh.socket
+    systemctl --user enable --now acct-ssh.socket
 
-Pick a port nothing listens on: on this host 2222 was taken by another project's login,
-so it is 2223, the port the rest of this page uses. `ss -Hltn 'sport = :2223'` prints
+Pick a port nothing listens on: where 2222 is taken, by another project's login say, take
+2223, the port the rest of this page uses. `ss -Hltn 'sport = :2223'` prints
 nothing for a free port, and a `LISTEN` line once the socket is up. A taken port fails
-`enable --now` ("Job for asb-test-ssh.socket failed because of unavailable resources or
-another system error"), and `systemctl --user status asb-test-ssh.socket` shows
+`enable --now` ("Job for acct-ssh.socket failed because of unavailable resources or
+another system error"), and `systemctl --user status acct-ssh.socket` shows
 "Address already in use": pick another, the same in the unit, the alias's `Port` and the
 grants, then `systemctl --user daemon-reload` and
-`systemctl --user restart asb-test-ssh.socket`. sshd must answer on `127.0.0.1:22`, as
+`systemctl --user restart acct-ssh.socket`. sshd must answer on `127.0.0.1:22`, as
 openssh-server does by default; where its `Port` is another, `ExecStart` names it. The
 socket is up while you are logged in, which is when the roles run;
 `loginctl enable-linger`, for yourself, keeps it up without a login.
@@ -166,16 +166,16 @@ socket is up while you are logged in, which is when the roles run;
 **The account**, with a user systemd that runs without a login (the proxy the live tests
 use is a user service):
 
-    sudo useradd --create-home --shell /bin/bash asb-test
-    sudo loginctl enable-linger asb-test
+    sudo useradd --create-home --shell /bin/bash acct
+    sudo loginctl enable-linger acct
 
 **A shell as the account.** `install.sh` refuses to run under sudo and needs the
 account's own user manager, so open the shell with the account's `XDG_RUNTIME_DIR`:
 
-    sudo -iu asb-test env XDG_RUNTIME_DIR=/run/user/$(id -u asb-test) bash
+    sudo -iu acct env XDG_RUNTIME_DIR=/run/user/$(id -u acct) bash
 
 `sudo -i` runs a command through the account's login shell, which expands `$` before the
-command sees it. For a one-line command with variables, use `sudo -u asb-test -H bash -c
+command sees it. For a one-line command with variables, use `sudo -u acct -H bash -c
 '...'` instead, and `cd ~` first: tools such as pip write temporary files in the current
 directory.
 
@@ -185,7 +185,7 @@ agent and its login:
 
     git clone https://github.com/pearu/agent-sandbox ~/agent-sandbox
     cd ~/agent-sandbox && ./install.sh
-    ~/.local/share/agent-sandbox/micromamba/bin/micromamba create -y -p /home/asb-test/env -f ~/agent-sandbox/environment.yml
+    ~/.local/share/agent-sandbox/micromamba/bin/micromamba create -y -p /home/acct/env -f ~/agent-sandbox/environment.yml
     ~/agent-sandbox/agent-sandbox --install claude
     ~/.local/state/agent-sandbox/claude/install/current/claude auth login
 
@@ -225,20 +225,20 @@ Replace `ENVDIR` with the environment's path:
 
 A key used for nothing else:
 
-    ssh-keygen -t ed25519 -f ~/.ssh/asb-test -N '' -C asb-test
+    ssh-keygen -t ed25519 -f ~/.ssh/acct -N '' -C acct
 
 On SERVER, the account's `~/.ssh/authorized_keys` (mode 600, `~/.ssh` 700) gets the
 public key, restricted to that command. Write the home as an absolute path: `$HOME` is
 not expanded there.
 
-    restrict,command="/home/asb-test/bin/asb-run-tests" ssh-ed25519 AAAA... asb-test
+    restrict,command="/home/acct/bin/asb-run-tests" ssh-ed25519 AAAA... acct
 
 In your `~/.ssh/config`:
 
-    Host asb-test
+    Host acct
         HostName SERVER
-        User asb-test
-        IdentityFile ~/.ssh/asb-test
+        User acct
+        IdentityFile ~/.ssh/acct
         IdentitiesOnly yes
 
 With the account on the same machine, `HostName 127.0.0.1` and one more line,
@@ -255,8 +255,8 @@ with "no trusted host key".
 
 Check that the key runs the test command and nothing else:
 
-    printf '' | ssh asb-test probe unit      # tar: This does not look like a tar archive
-    ssh asb-test probe e2e                   # asb-run-tests: suite 'e2e' not allowed
+    printf '' | ssh acct probe unit      # tar: This does not look like a tar archive
+    ssh acct probe e2e                   # asb-run-tests: suite 'e2e' not allowed
 
 ## 4. The project's side (`.asb/`, never committed)
 
@@ -280,7 +280,7 @@ it to work from every role:
 #!/usr/bin/env bash
 # .asb/host-tests.sh [-C DIR] [SUITE...] -- run tests/run.sh SUITE... (default: unit +
 # integration; SUITE one of unit, integration, default, live) on the test account
-# (ssh alias asb-test), on the tree DIR (default: the current directory) as it is now,
+# (ssh alias acct), on the tree DIR (default: the current directory) as it is now,
 # uncommitted changes included.
 #
 #   .asb/host-tests.sh                       main, from the project directory
@@ -332,12 +332,12 @@ else
     commit -q -m "the tree of $tree, for a host test run"
   how="no history here: a one-commit repository of the tree"
 fi
-echo "host-tests: $tree ($how) -> asb-test, run $key: ${*:-default}" >&2
+echo "host-tests: $tree ($how) -> acct, run $key: ${*:-default}" >&2
 
 tar -cf - --exclude=./.git --exclude=./.asb --exclude=./.env --exclude=./.agent-sandbox \
   -C "$tree" . \
   -C "$tmp" --transform='s,^\./dotgit,./.git,' ./dotgit |
-  ssh asb-test "$key" "$@"
+  ssh acct "$key" "$@"
 ```
 
 **`.asb/iterate.sh [-C DIR] [PATH...]`**: an iterating round's tests, in the role's own
@@ -413,15 +413,15 @@ exit "$rc"
 **`.asb/tests`:**
 
     iterate = .asb/iterate.sh          # unit .bats + shellcheck + shfmt, in the sandbox; paths as arguments (a Reviewer: the Handoff's changed paths, and -C .asb/impl/N)
-    final = .asb/host-tests.sh         # unit + integration on the asb-test account; a Reviewer: -C .asb/impl/N
+    final = .asb/host-tests.sh         # unit + integration on the test account; a Reviewer: -C .asb/impl/N
 
 ## 5. Grant the alias to the roles
 
 Do this once the alias exists and step 3's check passes. On the host:
 
-    asb --apply '[ssh:implementer-*]' 'asb-test'
-    asb --apply '[ssh:reviewer-*]' 'asb-test'
-    asb --apply '[ssh:planner-*]' 'asb-test'
+    asb --apply '[ssh:implementer-*]' 'acct'
+    asb --apply '[ssh:reviewer-*]' 'acct'
+    asb --apply '[ssh:planner-*]' 'acct'
 
 The Planners too: a Planner confirms a bug on the account before it writes the Task.
 With the account on the same machine, the same roles get section 2's port, which their

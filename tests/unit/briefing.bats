@@ -991,7 +991,7 @@ CHECK
 
 @test "the briefing's SSH line names the --apply command for this role, with origin's host when it is an SSH remote; under [net] git = refuse as well (#293)" {
   git -C "$PROJ" init -q
-  git -C "$PROJ" remote add origin git@github.com:pearu/torch-op-bench.git
+  git -C "$PROJ" remote add origin git@github.com:owner/bench.git
   printf '[connect:supervisor]\n[net:reviewer-*]\ngit = refuse\n[connect:*]\n' >"$PROJ/.agent-sandbox"
   approve
   run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
@@ -1004,7 +1004,7 @@ CHECK
   grep -qxF -- "- SSH reachable through a constrained agent: none -- to ask the user for a host, the command is asb --apply '[ssh:reviewer-1]' github.com (the host of origin), then a restart of this role: asb --role reviewer-1 --shutdown claude, then launch it again" "$OUT/briefing.md"
   run ! grep -qF 'closes SSH' "$OUT/briefing.md"
   grep -qF "GIT TRANSPORT REFUSED: git cannot fetch or push over HTTPS from here, to any host, and there is no SSH host; the repository on disk is your only remote." "$OUT/briefing.md"
-  git -C "$PROJ" remote set-url origin https://github.com/pearu/torch-op-bench.git
+  git -C "$PROJ" remote set-url origin https://github.com/owner/bench.git
   run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
   [ "$status" -eq 0 ]
   grep -qF "the command is asb --apply '[ssh:supervisor]' HOST, then a restart of this role: asb --role supervisor --shutdown claude" "$OUT/briefing.md" # no SSH remote: no host to name
@@ -1391,13 +1391,13 @@ start_project() {
   local g md
   md="$OUT/briefing.md"
   for g in refuse fetch allow; do
-    printf '[ssh:impl-*]\ntob-ex\n[net:impl-*]\ngit = %s\nretrieve-only = on\n[connect:supervisor]\n' "$g" >"$PROJ/.agent-sandbox"
+    printf '[ssh:impl-*]\nacct-hosta\n[net:impl-*]\ngit = %s\nretrieve-only = on\n[connect:supervisor]\n' "$g" >"$PROJ/.agent-sandbox"
     approve
     run_engine BWRAP_COPY="$OUT" -- asb --role impl-1 claude --version
     [ "$status" -eq 0 ]
-    grep -qxF -- "- SSH reachable through a constrained agent: tob-ex (.agent-sandbox [ssh:impl-*]); a push over SSH to a listed host is not refused by retrieve-only or [net] git" "$md"
-    grep -qF "SSH: tob-ex (.agent-sandbox [ssh:impl-*]); a push over SSH to a listed host is not refused by retrieve-only or [net] git." "$OUT/hook-SessionStart.json"
-    grep -qF "publishes nothing over HTTP -- no POST, no push, no comment. SSH to tob-ex is open in full. Leave publishing to the user." "$md"
+    grep -qxF -- "- SSH reachable through a constrained agent: acct-hosta (.agent-sandbox [ssh:impl-*]); a push over SSH to a listed host is not refused by retrieve-only or [net] git" "$md"
+    grep -qF "SSH: acct-hosta (.agent-sandbox [ssh:impl-*]); a push over SSH to a listed host is not refused by retrieve-only or [net] git." "$OUT/hook-SessionStart.json"
+    grep -qF "publishes nothing over HTTP -- no POST, no push, no comment. SSH to acct-hosta is open in full. Leave publishing to the user." "$md"
     run ! grep -qF 'closes SSH' "$md"
     run ! grep -qF 'there is no SSH' "$md"
     case "$g" in
@@ -1407,11 +1407,11 @@ start_project() {
     esac
   done
   # without retrieve-only and git = allow, the SSH line is the plain list
-  printf '[ssh:impl-*]\ntob-ex\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
+  printf '[ssh:impl-*]\nacct-hosta\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
   approve
   run_engine BWRAP_COPY="$OUT" -- asb --role impl-1 claude --version
   [ "$status" -eq 0 ]
-  grep -qxF -- "- SSH reachable through a constrained agent: tob-ex (.agent-sandbox [ssh:impl-*])" "$md"
+  grep -qxF -- "- SSH reachable through a constrained agent: acct-hosta (.agent-sandbox [ssh:impl-*])" "$md"
 }
 
 @test "the session's summary line (#314): the role's summary directory bound read-write over a placeholder in the briefing's, and every session told to keep the line" {

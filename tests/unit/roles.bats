@@ -205,18 +205,18 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
   make_ssh_stubs
   local g
   for g in fetch refuse; do
-    dotfile $'[ssh]\ngithub.com\n[ssh:rev-*]\ntob-ex\n[net:rev-*]\ngit = '"$g"$'\n[connect:*]\n'
+    dotfile $'[ssh]\ngithub.com\n[ssh:rev-*]\nacct-hosta\n[net:rev-*]\ngit = '"$g"$'\n[connect:*]\n'
     : >"$H/ssh-add.log"
     run_engine -- asb --role rev-1 claude --version
     [ "$status" -eq 0 ]
     [[ "$output" != *"not granted"* ]]
-    [ "$(ssh_constraints)" = "github.com tob-ex" ]
+    [ "$(ssh_constraints)" = "acct-hosta github.com" ]
     argv_has --setenv SSH_AUTH_SOCK
     : >"$H/ssh-add.log"
     run_engine -- asb --role rev-1 --ssh flag.example claude --version
     [ "$status" -eq 0 ]
     [[ "$output" != *"--ssh is refused"* ]]
-    [ "$(ssh_constraints)" = "flag.example github.com tob-ex" ]
+    [ "$(ssh_constraints)" = "acct-hosta flag.example github.com" ]
     argv_has --setenv SSH_AUTH_SOCK
     : >"$H/ssh-add.log"
     run_engine -- asb --role fix-1 claude --version

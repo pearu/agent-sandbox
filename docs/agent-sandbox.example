@@ -393,14 +393,14 @@
 #        directory there, absolute or under ~ (the account's home; default
 #        ~/<alias>). gpu: that host's nodes, as [gpu] devices takes them; none for
 #        no GPU; absent, all of them. allow, env: lines add up.
-#[remote:bench-ex]
-#host = ex.example.org
-#account = tob
+#[remote:bench-hosta]
+#host = hosta.example.org
+#account = acct
 #port = 0.0.0.0:2222
-#scratch = /home/tob/bench
+#scratch = /home/acct/bench
 #gpu = /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools /dev/nvidia1
 #allow = pypi.org files.pythonhosted.org .githubusercontent.com
-#env = TMPDIR=/home/tob/bench/tmp
+#env = TMPDIR=/home/acct/bench/tmp
 
 
 # Not settable here, on purpose:

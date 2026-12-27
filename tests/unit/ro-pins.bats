@@ -497,7 +497,7 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
   [ "${PIN[*]}" = "$P/a" ]
 }
 
-@test "R1 and R2 (ey shape 2): valid, nothing refused; the read-write file's key directory, and the read-only key's, fixed" {
+@test "R1 and R2 (hostb shape 2): valid, nothing refused; the read-write file's key directory, and the read-only key's, fixed" {
   local h="$BATS_TEST_TMPDIR/home"
   mkdir -p "$h/store/roles" "$P/cfg/sub"
   printf 'HOST\n' >"$h/store/roles/x.md"
