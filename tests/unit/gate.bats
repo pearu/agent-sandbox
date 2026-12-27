@@ -59,7 +59,7 @@ NEW="has never been approved" CHANGED="has changed since you approved it" GONE="
 UNAPPROVED=".agent-sandbox, or a purpose file it names, is not approved as it is now"
 NONE_RUNS="no role of this project is running"
 
-@test "under a file that is not in force nothing starts, is deleted or reset, whatever else is on the line: a verb's word" {
+@test "under a file that is not in force nothing starts, is deleted or reset, whatever else is on the line: a verb's word, -h or --help" {
   local s why line kept
   stand approved
   run_engine -- asb claude --version
@@ -69,12 +69,19 @@ NONE_RUNS="no role of this project is running"
   for s in new changed gone; do
     stand "$s"
     case "$s" in new) why="$NEW" ;; changed) why="$CHANGED" ;; gone) why="$GONE" ;; esac
-    for line in "--delete" "--delete claude agents" "--delete claude stop x" "--reset skills" "--reset skills claude agents"; do
+    for line in "--delete" "--delete claude agents" "--delete claude stop x" "--delete -h" "--reset skills" "--reset skills claude agents" "--reset skills --help" "--summarize -h" \
+      "--profile claude -h" "--profile claude --help" "--profile claude --exec -h"; do
       # shellcheck disable=SC2086 # the words, split
       says 1 no "$why" --role a $line
       [ -e "$kept" ]
     done
   done
+}
+
+@test "--check with -h after it is of the role that the line names" {
+  printf '[connect:b]\n' >"$D"
+  says 0 no "role b (--role)" --role b --check -h
+  says 1 no "role 'z' matches no role section" --role z --check -h
 }
 
 @test "a launch with no terminal: under an approved file, or with none; it refuses a new one, a changed one and one that is gone, each by its line" {
