@@ -130,7 +130,8 @@ _as_login_due	profile	8	as _as_login_expiry; callers _as_account_record, _as_bri
 _as_login_renew	profile	12	as _as_login_expiry; prints the --login line or the profile's login-renew text
 _as_account_check	profile	16	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
 _as_resolve_bin	profile	74	the one place a word becomes the agent's binary (PATH lookup, engine shadow); the installed case delegates to install. state: profile_bin, profile_bin_dir, profile
-(after _as_resolve_bin)	trust	5	the trust section's banner
+_as_nested_bin	profile	36	the same inside a sandbox, where asb's Python is not; state: profile_bin
+(after _as_nested_bin)	trust	5	the trust section's banner
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
 _as_dotfile_trusted	trust	5	transitional (5a)
 _as_trust_settled	trust	10	transitional (5a): approved, or none; a launch, --roles, a restart

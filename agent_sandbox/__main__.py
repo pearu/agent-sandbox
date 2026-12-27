@@ -125,6 +125,12 @@ def main(argv: list[str]) -> int:
 
         install: Callable[..., int] = importlib.import_module(_package().__name__ + ".install").main
         return install(argv, os.environ)
+    # `which ...`, the agent's binary (_as_resolve_bin); `version ...`, how one is said (_as_version_said)
+    if argv[:1] in (["which"], ["version"]):
+        import os
+
+        launch: Callable[..., int] = getattr(importlib.import_module(_package().__name__ + ".install.launch"), argv[0])
+        return launch(argv[1:], os.environ)
     # `remote FILE NAME`: one [remote:NAME] section of FILE, for the engine (_as_remote_eval)
     if argv[:1] == ["remote"]:
         remote: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".remote").main

@@ -312,6 +312,7 @@ SENTINELS = {
     ("agent_sandbox/core/__init__.py", "tidied"): "no sentinel: a context, Iterator[None] to the type check (T105)",
     ("agent_sandbox/core/profiles.py", "text"): "none: '' for a file of a profile's that is not there, or cannot be read: it says nothing (T105)",
     ("agent_sandbox/core/approval.py", "content"): "none: the content approved was not kept (T104)",
+    ("agent_sandbox/core/which.py", "on_path"): "none: '' for no such program on PATH, and for none passed over (T105)",
     ("agent_sandbox/core/files.py", "first_link"): "none: no component is a link",
     ("agent_sandbox/core/files.py", "not_own"): "none: each level is a directory of its own, or is not there (T105)",
     ("agent_sandbox/core/files.py", "read_dotfile"): "none: there is no .agent-sandbox (T95)",
