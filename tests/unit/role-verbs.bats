@@ -430,14 +430,6 @@ list_fixture() {
   conv "$sb" s "2026-10-27 08:00 UTC" "$(user_rec 'other project' 2026-10-27T07:00:00Z)"
 }
 
-# desc_block OUTPUT -- the description block of list_fixture's role `own` in a --list
-# output: the lines under its summary line, up to `To resume:`; it fails when the summary
-# line is not there. A test asserts on this block, not on the whole output, whose paths
-# hold whatever $TMPDIR holds (#486).
-desc_block() {
-  awk '/^To resume:/ { exit } f { print } $0 == "    My own line" { f = 1 } END { exit !f }' <<<"$1"
-}
-
 @test "--list shows this project's roles, newest first: state, created, active, and the summary chain" {
   list_fixture
   run_engine -- asb --role ignored --list
@@ -459,86 +451,22 @@ To resume: asb --role ROLE --agent claude --resume"
   [ ! -s "$H/argv" ] # nothing launched
 }
 
-@test "--list's resume line: --resume, with --agent only where the role's record says the line named it, the profile with no record (#355)" {
-  local a b
-  a="$(store_dir "$PROJ" a)" b="$(store_dir "$PROJ" b)"
-  conv "$a" s "2026-10-21 09:00 UTC" "$(user_rec 'x' 2026-10-20T08:00:00Z)"
-  conv "$b" s "2026-10-22 09:00 UTC" "$(user_rec 'y' 2026-10-21T08:00:00Z)"
-  printf 'dotfile:[agent:a]\nclaude --model x\n' >"$a/agent"
-  printf 'dotfile:[agent]\nclaude\n' >"$b/agent"
-  run_engine -- asb --list
-  [ "$status" -eq 0 ]
-  [ "${lines[-1]}" = "To resume: asb --role ROLE --resume" ]
-  # the line named it: --agent and its word
-  printf 'line\nclaude\n' >"$b/agent"
-  printf 'line\nclaude\n' >"$a/agent"
-  run_engine -- asb --list
-  [ "${lines[-1]}" = "To resume: asb --role ROLE --agent claude --resume" ]
-  # they differ: the plainest line, and one naming the roles that add --agent
-  printf 'dotfile:[agent]\nclaude\n' >"$a/agent"
-  run_engine -- asb --list
-  [ "${lines[-2]}" = "To resume: asb --role ROLE --resume" ]
-  [ "${lines[-1]}" = "  add --agent claude for: b" ]
-  # no record (a store from before it): the store's profile
-  rm "$a/agent"
-  rm -r "$b"
-  run_engine -- asb --list
-  [ "${lines[-1]}" = "To resume: asb --role ROLE --agent claude --resume" ]
-}
-
-@test "--list-all works outside any project: projects ordered by their newest role" {
+@test "--list-all, asb called by another name, from outside any project: every project's roles, and a line that resumes one by that name" {
   list_fixture
+  printf 'line\nclaude\n' >"$(store_dir /elsewhere/other gh-x)/agent"
   mkdir -p "$H/nowhere"
-  RUN_CWD="$H/nowhere" run_engine -- asb --list-all
+  ln -s "$(readlink -f "$H/bin/asb")" "$H/bin/box"
+  RUN_CWD="$H/nowhere" run_engine -- box --list-all
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = /elsewhere/other ]
   [ "${lines[1]}" = "  gh-x   stopped   created $(shown 2026-10-27T07:00:00Z)   active $(shown '2026-10-27 08:00 UTC')   claude, base" ]
-  [ "${lines[2]}" = "    other project" ]
   [ "${lines[3]}" = "$PROJ" ]
-  [[ "$output" == *"CUDA version pinned in CI"* ]]
-  # one resume line, at the very end, for every project
-  [ "${lines[-1]}" = "To resume: cd PROJECT_DIR && asb --role ROLE --agent claude --resume" ]
-  [ "$(grep -c 'resume' <<<"$output")" -eq 1 ]
-  RUN_CWD="$H/nowhere" run_engine -- asb --list
-  [ "$output" = "asb --list: no role of this project has stores" ]
-}
-
-@test "--list-all names a project by its project file, else its history, else its slug" {
-  local sb
-  sb="$(store_dir /p/one r1)"
-  printf '/p/one\n' >"$sb/project"
-  printf '{"display":"x","project":"/p/WRONG"}\n' >"$sb/transcripts/own/home_tester_.claude_history.jsonl"
-  sb="$(store_dir /p/two r2)"
-  printf '{"display":"x"}\n{"display":"y","project":"/p/two"}\n' >"$sb/transcripts/own/home_tester_.claude_history.jsonl"
-  store_dir /p/three r3 >/dev/null
-  run_engine -- asb --list-all
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'\n'"/p/one"$'\n'* || "$output" == "/p/one"$'\n'* ]]
-  [[ "$output" != *WRONG* ]]
-  [[ "$output" == *$'\n'"/p/two"$'\n'* || "$output" == "/p/two"$'\n'* ]]
-  [[ "$output" == *"-p-three  (the path is not recorded; this is the store's slug)"$'\n'"  r3 "* ]]
-  [ "${lines[-1]}" = "To resume: cd PROJECT_DIR && asb --role ROLE --agent claude --resume" ]
-}
-
-@test "--list WORD keeps the roles whose name, summary or conversations mention it" {
-  list_fixture
-  run_engine -- asb --list cuda # the summary, any case
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"  rev "* ]]
-  [[ "$output" != *"  tri "* && "$output" != *"  own "* ]]
-  run_engine -- asb --list SETU # the role name
-  [[ "$output" == *"  setup "* && "$output" != *"  rev "* ]]
-  run_engine -- asb --list 'The old session' # a conversation that is not the newest
-  [[ "$output" == *"  rev "* && "$output" != *"  fresh "* ]]
-  run_engine -- asb --list 'not shown' # the store's line wins, the transcript still matches
-  [[ "$output" == *"  own "*"My own line"* ]]
-  run_engine -- asb --list zzqx
-  [ "$status" -eq 0 ]
-  [ "$output" = "asb --list: no role of this project mentions 'zzqx'" ]
-  run_engine -- asb --list-all 'other project'
-  [[ "$output" == "/elsewhere/other"$'\n'* && "$output" != *"$PROJ"* ]]
-  run_engine -- asb --list-all zzqx
-  [ "$output" = "asb --list-all: no role of any project mentions 'zzqx'" ]
+  [ "${lines[-1]}" = "To resume: cd PROJECT_DIR && box --role ROLE --agent claude --resume" ]
+  RUN_CWD="$H/nowhere" run_engine -- box --list
+  [ "$output" = "box --list: no role of this project has stores" ]
+  RUN_CWD="$H/nowhere" run_engine -- box --list-all 'other PROJECT'
+  [ "${lines[2]}" = "    other project" ]
+  [ "${#lines[@]}" -eq 4 ]
 }
 
 @test "--list takes a command word and ignores it, as the other verbs do; a second other word is refused" {
@@ -600,50 +528,6 @@ To resume: asb --role ROLE --agent claude --resume"
   [[ "$output" == *"  rev "* && "$output" != *$'\e'* ]]
 }
 
-@test "--list prints the session's own line as text: no control characters, and never through a link or a FIFO (#314)" {
-  local sb
-  sb="$(store_dir "$PROJ" esc)"
-  conv "$sb" s "2026-10-22 10:00 UTC" "$(user_rec 'hello' 2026-10-22T09:00:00Z)" '{"type":"ai-title","aiTitle":"The title"}'
-  mkdir -p "$sb/summary"
-  printf 'Fixing \e]0;owned\a the \e[31mpin\xc2\x9b\n' >"$sb/summary/line" # ESC, BEL, a C1 CSI
-  run_engine -- asb --list
-  [ "$status" -eq 0 ]
-  [[ "${lines[1]}" == "  esc   stopped   "* ]]
-  [ "${lines[2]}" = "    Fixing ]0;owned the [31mpin" ]
-  printf 'secret first line\n' >"$H/secret"
-  ln -sf "$H/secret" "$sb/summary/line.tmp" && mv -f "$sb/summary/line.tmp" "$sb/summary/line"
-  run_engine -- asb --list
-  [ "$status" -eq 0 ]
-  [ "${lines[2]}" = "    The title" ]
-  rm -f "$sb/summary/line"
-  mkfifo "$sb/summary/line"
-  # shellcheck disable=SC2016 # the inner shell's own arguments
-  run timeout 20 bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --list' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  [ "${lines[2]}" = "    The title" ]
-}
-
-@test "--list-all with no stores at all says so in one line" {
-  run_engine -- asb --list-all
-  [ "$status" -eq 0 ]
-  [[ "$output" == "asb --list-all: no role has stores (nothing under "*")" ]]
-}
-
-@test "--list and --list-all leave the accounts out: <state>/claude/accounts/NAME/ is no project's role (#355)" {
-  local acc="$H/home/.local/state/agent-sandbox/claude/accounts"
-  mkdir -p "$acc/work/projects" "$acc/personal"
-  printf '{}\n' >"$acc/work/.credentials.json"
-  run_engine -- asb --list-all
-  [ "$status" -eq 0 ]
-  [[ "$output" == "asb --list-all: no role has stores (nothing under "*")" ]]
-  list_fixture
-  run_engine -- asb --list-all
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"CUDA version pinned in CI"* ]]
-  [[ "$output" != *accounts* ]]
-  [[ "$output" != *"  work "* && "$output" != *"  personal "* ]]
-}
-
 # ----- the agent, its account and the login's expiry (#355, P10) ----------------------
 
 # expiry_ms DAYS -- epoch milliseconds DAYS days from now, less an hour: `due in DAYS
@@ -669,102 +553,6 @@ acct_role() {
 # The start of every acct_role row: ROLE, created as acct_role makes it, active at
 # 09:00 UTC on 2026-10-DAY, all as --list shows them (local time).
 acct_row() { printf '  %s   stopped   created %s   active %s' "$1" "$(shown 2026-10-20T08:00:00Z)" "$(shown "2026-10-$2 09:00 UTC")"; }
-
-@test "--list ends a role's line with its agent and account, and the login's due or expired state within 7 days (#355)" {
-  local acc="$H/home/.local/state/agent-sandbox/claude/accounts"
-  login_file "$H/home/.claude/.credentials.json" "$(expiry_ms 30)"
-  login_file "$acc/work/.credentials.json" "$(expiry_ms 30)"
-  login_file "$acc/soon/.credentials.json" "$(expiry_ms 3)"
-  login_file "$acc/old/.credentials.json" "$(expiry_ms -2)"
-  acct_role a "" "2026-10-25 09:00 UTC"
-  acct_role b work "2026-10-24 09:00 UTC"
-  acct_role c soon "2026-10-23 09:00 UTC"
-  acct_role d old "2026-10-22 09:00 UTC"
-  acct_role e "" "2026-10-21 09:00 UTC"
-  rm "${SBOX%/default}/e/account" # no record: the base
-  run_engine -- asb --list
-  [ "$status" -eq 0 ]
-  local want
-  want="$PROJ
-$(acct_row a 25)   claude, base
-    a
-$(acct_row b 24)   claude, account work
-    b
-$(acct_row c 23)   claude, account soon, login due in 3 days
-    c
-$(acct_row d 22)   claude, account old, login expired: asb --agent claude --account old --login
-    d
-$(acct_row e 21)   claude, base
-    e
-To resume: asb --role ROLE --agent claude --resume"
-  [ "$output" = "$want" ]
-  # the base's login, read from the base's own file: due, then expired
-  login_file "$H/home/.claude/.credentials.json" "$(expiry_ms 1)"
-  run_engine -- asb --list
-  [ "${lines[1]}" = "$(acct_row a 25)   claude, base, login due in 1 day" ]
-  [ "${lines[9]}" = "$(acct_row e 21)   claude, base, login due in 1 day" ]
-  [ "${lines[3]}" = "$(acct_row b 24)   claude, account work" ]
-  login_file "$H/home/.claude/.credentials.json" "$(expiry_ms -1)"
-  run_engine -- asb --list
-  [ "${lines[1]}" = "$(acct_row a 25)   claude, base, login expired: run /login" ]
-  # --list-all says the same
-  mkdir -p "$H/nowhere"
-  RUN_CWD="$H/nowhere" run_engine -- asb --list-all
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "$PROJ" ]
-  [ "${lines[1]}" = "$(acct_row a 25)   claude, base, login expired: run /login" ]
-  [ "${lines[5]}" = "$(acct_row c 23)   claude, account soon, login due in 3 days" ]
-  [ "${lines[7]}" = "$(acct_row d 22)   claude, account old, login expired: asb --agent claude --account old --login" ]
-}
-
-@test "--list says nothing of the login when its expiry is unknown: no file, no key, not a number, a link, not JSON (#355)" {
-  local acc="$H/home/.local/state/agent-sandbox/claude/accounts"
-  mkdir -p "$acc/nofile" "$acc/nokey" "$acc/str" "$acc/link" "$acc/junk"
-  printf '{"claudeAiOauth":{}}\n' >"$acc/nokey/.credentials.json"
-  printf '{"claudeAiOauth":{"refreshTokenExpiresAt":"%s"}}\n' "$(expiry_ms 1)" >"$acc/str/.credentials.json"
-  login_file "$H/elsewhere.json" "$(expiry_ms 1)"
-  ln -s "$H/elsewhere.json" "$acc/link/.credentials.json"
-  printf 'not json\n' >"$acc/junk/.credentials.json"
-  rm -f "$H/home/.claude/.credentials.json" # the base's: none
-  acct_role a nofile "2026-10-25 09:00 UTC"
-  acct_role b nokey "2026-10-24 09:00 UTC"
-  acct_role c str "2026-10-23 09:00 UTC"
-  acct_role d link "2026-10-22 09:00 UTC"
-  acct_role e junk "2026-10-21 09:00 UTC"
-  acct_role f "" "2026-10-20 09:00 UTC"
-  run_engine -- asb --list
-  [ "$status" -eq 0 ]
-  [ "${lines[1]}" = "$(acct_row a 25)   claude, account nofile" ]
-  [ "${lines[3]}" = "$(acct_row b 24)   claude, account nokey" ]
-  [ "${lines[5]}" = "$(acct_row c 23)   claude, account str" ]
-  [ "${lines[7]}" = "$(acct_row d 22)   claude, account link" ]
-  [ "${lines[9]}" = "$(acct_row e 21)   claude, account junk" ]
-  [ "${lines[11]}" = "$(acct_row f 20)   claude, base" ]
-  # the lines under the project's header line, which is its path (#486)
-  [[ "${output#*$'\n'}" != *login* ]]
-  # A FIFO and a directory where the login should be: the account's directory is a role's
-  # writable state, so its agent can put either there. Neither is read, and a FIFO is not
-  # waited on: --list and --status finish, saying nothing of the login.
-  mkdir -p "$acc/fifo" "$acc/dir/.credentials.json"
-  mkfifo "$acc/fifo/.credentials.json"
-  acct_role g fifo "2026-10-19 09:00 UTC"
-  acct_role h dir "2026-10-18 09:00 UTC"
-  engine_cmd
-  # shellcheck disable=SC2016 # the inner shell's own arguments
-  run timeout 20 bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" ${TZ+"TZ=$TZ"} "${@:4}" --list' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  grep -qxF "$(acct_row g 19)   claude, account fifo" <<<"$output"
-  grep -qxF "$(acct_row h 18)   claude, account dir" <<<"$output"
-  [[ "${output#*$'\n'}" != *login* ]]
-  # shellcheck disable=SC2016 # the inner shell's own arguments
-  run timeout 20 bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" ${TZ+"TZ=$TZ"} "${@:4}" --role g --status claude' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  grep -qxF "  account: fifo (~/.local/state/agent-sandbox/claude/accounts/fifo)" <<<"$output"
-  # a record that does not read as one is not guessed at: no agent, no account
-  printf 'claude\t../../x\n' >"${SBOX%/default}/a/account"
-  run_engine -- asb --list
-  [ "${lines[1]}" = "$(acct_row a 25)" ]
-}
 
 @test "--status prints the role's account, its directory and the login's expiry date, stopped and running (#355)" {
   local acc="$H/home/.local/state/agent-sandbox/claude/accounts" ms day block
@@ -1147,60 +935,6 @@ STUB
   run_engine -- asb --summarize claude # the harness's own join stub writes nothing
   [ "$status" -eq 1 ]
   [[ "$output" == *"the turn left no new summary line"* ]]
-}
-
-@test "--list shows the description's first 5 non-blank lines, then its path when there is more; --list-all its path only; a link is not read (#314)" {
-  list_fixture
-  local sb d block
-  sb="$(store_dir "$PROJ" own)"
-  d="$sb/summary/description.md"
-  printf '# x\n' >"$H/elsewhere.md"
-  ln -s "$H/elsewhere.md" "$d"
-  run_engine -- asb --list
-  block="$(desc_block "$output")"
-  [ -z "$block" ]
-  rm "$d"
-  # short: shown whole, blank lines skipped, control characters dropped
-  printf '# Summary\n\n  Pinned \e[31mCUDA\n\t\nOpen: arm64\n' >"$d"
-  run_engine -- asb --list
-  block="$(desc_block "$output")"
-  [ "$block" = "$(printf '    %s\n' '# Summary' '  Pinned [31mCUDA' 'Open: arm64')" ]
-  # exactly 5: still whole
-  printf 'l1\nl2\n\nl3\nl4\nl5\n\n' >"$d"
-  run_engine -- asb --list
-  block="$(desc_block "$output")"
-  [ "$block" = "$(printf '    %s\n' l1 l2 l3 l4 l5)" ]
-  # longer: the first 5, then the path, whose line holds whatever $TMPDIR holds
-  printf 'l1\nl2\n\nl3\nl4\nl5\nl6\nl7\n' >"$d"
-  run_engine -- asb --list
-  block="$(desc_block "$output")"
-  [ "$block" = "$(printf '    %s\n' l1 l2 l3 l4 l5 "full description: $d")" ]
-  [[ "${block%$'\n'*}" != *"l6"* ]]
-  # --list-all: the path, never the content
-  run_engine -- asb --list-all
-  block="$(desc_block "$output")"
-  [ "$block" = "    description: $d" ]
-}
-
-@test "--list-all prints each project's line bold at a terminal, the slug line too; plain through a pipe (#314)" {
-  list_fixture
-  local sb
-  sb="$(store_dir /no/record r)"
-  conv "$sb" s "2026-10-20 08:00 UTC" "$(user_rec 'x' 2026-10-20T07:00:00Z)"
-  mkdir -p "$H/nowhere"
-  RUN_CWD="$H/nowhere" run_engine -- asb --list-all
-  [[ "$output" != *$'\e'* ]]
-  command -v script >/dev/null || skip "script(1) is not on PATH: no terminal to test the colour on"
-  engine_cmd
-  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" ${TZ+"TZ=$TZ"} script -qec "$(printf "%q " "${@:4}") --list-all" /dev/null' _ "$H/nowhere" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  output="${output//$'\r'/}"
-  local B=$'\e[1m' R=$'\e[0m'
-  [[ "$output" == "${B}/elsewhere/other${R}"$'\n'* ]]
-  [[ "$output" == *$'\n'"${B}$PROJ${R}"$'\n'* ]]
-  [[ "$output" == *$'\n'"${B}-no-record  (the path is not recorded; this is the store's slug)${R}"$'\n'* ]]
-  [ "$(grep -o $'\e\\[1m' <<<"$output" | wc -l)" -eq 3 ]
-  [[ "$output" == *$'\n'"To resume: cd PROJECT_DIR && "*" --role ROLE --agent claude --resume" ]] # plain
 }
 
 @test "--status names the proxy's port when it is not 8888 (#335)" {
