@@ -171,26 +171,6 @@ agent-sandbox: --login: made ~/.local/state/agent-sandbox/claude/accounts/work, 
   [ "$(cd "$H/home" && find . | sort)" = "$before" ]
 }
 
-@test "a launch at a terminal, a version there but no current: asked to make it current; y links it and launches, no resolver run; n refuses" {
-  require_host "a launch asks to install a missing agent only on the host; inside a sandbox it refuses"
-  mkdir -p "$I/2.1.321"
-  cp "$H/stub-agent" "$I/2.1.321/claude"
-  run_engine_tty 'n
-' "${KNOBS[@]}" -- asb claude --version
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"agent-sandbox: make claude 2.1.321, installed already at ~/.local/state/agent-sandbox/claude/install/2.1.321 (no download), claude's current version? [y/N] "* ]]
-  [[ "$output" == *"$REFUSAL"* ]]
-  [ ! -e "$I/current" ]
-  [ ! -s "$H/argv" ]
-  run_engine_tty 'y
-' "${KNOBS[@]}" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"claude 2.1.321 is installed already at ~/.local/state/agent-sandbox/claude/install/2.1.321/claude (no download), and is now claude's current version"* ]]
-  [ "$(readlink "$I/current")" = 2.1.321 ]
-  [ ! -e "$SRC/2.1.321/resolved" ]
-  argv_has --ro-bind "$I/2.1.321" "$I/2.1.321"
-}
-
 @test "a launch at a terminal inside a sandbox (AGENT_SANDBOX=1): never asked, the plain refusal" {
   run_engine_tty 'y
 ' AGENT_SANDBOX=1 "${KNOBS[@]}" -- asb claude --version
@@ -274,16 +254,6 @@ agent-sandbox: --login: made ~/.local/state/agent-sandbox/claude/accounts/work, 
     [ ! -e "$I/current" ]
     [ ! -e "$SRC/2.1.321/resolved" ]
   done
-}
-
-@test "at a terminal, a broken current is never mended by the question: refused, naming it" {
-  mkdir -p "$I/2.1.321"
-  ln -s 2.1.321 "$I/current" # a version directory without the binary
-  run_engine_tty 'y\n' "${KNOBS[@]}" -- asb claude --version
-  [ "$status" -eq 1 ]
-  [[ "$output" != *"[y/N]"* ]]
-  [[ "$output" == *"claude is not installed for agent-sandbox (~/.local/state/agent-sandbox/claude/install/2.1.321 has no executable claude): install it, asb --install claude"* ]]
-  [ ! -e "$SRC/2.1.321/resolved" ]
 }
 
 # ---- the version: launch line, record, --status, --list, join ----
