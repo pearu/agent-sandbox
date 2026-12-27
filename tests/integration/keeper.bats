@@ -258,6 +258,19 @@ wait_gone() { # wait_gone PID -- the process has ended
 # (a line that begins so: under kcov the supervisor's trace, in the same log, holds the text)
 keeper_said() { awk -v p="agent-sandbox: keeper: $1 (" 'index($0, p) == 1 {f = 1} END {exit !f}' "$SB/keeper.log"; }
 
+# listed STATE -- --list says STATE of the role, and that it runs or not as the keeper's own rule has it
+listed() {
+  local by_rule=stopped
+  # shellcheck disable=SC2016 # the inner shell's own arguments
+  if bash -c 'source "$1"; _as_keeper_live "$2"' _ "$ENGINE" "$SB"; then by_rule=running; fi
+  run_sandboxed "${BASE[@]}" -- --list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\n'"  default   $1   created "* && "${1%% *}" == "$by_rule" ]] || {
+    printf 'want %s, by the rule %s:\n%s\n' "$1" "$by_rule" "$output"
+    return 1
+  }
+}
+
 @test "two launches of one role at once are ONE launch: one mount namespace, one overlay" {
   bg_sandboxed a "${BASE[@]}" AGENT_SANDBOX_CONNECT='docs=copy-on-write native' -- \
     --profile probe --exec sh -c "readlink /proc/self/ns/mnt >a.ns; awk -v m=\"\$HOME/.probe/docs\" '\$5 == m {print \$3}' /proc/self/mountinfo >a.dev; $(hold a)"
@@ -540,6 +553,33 @@ ran_filtered() {
     # a normal end leaves no watcher
     [[ -z "$w" ]] || wait_gone "$w"
   done
+}
+
+@test "--list says that a role runs as its keeper's own rule does: joined once and twice, idle, killed, its record naming another process (T106)" {
+  local spid start rest t
+  KEEPER_GRACE=600 bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c "$(hold a)"
+  local a_pid="$BG_PID"
+  listed "running (1 joined)"
+  KEEPER_GRACE=600 bg_sandboxed b "${BASE[@]}" -- --profile probe --exec sh -c "$(hold b)"
+  listed "running (2 joined)"
+  release a
+  release b
+  wait "$a_pid" "$BG_PID"
+  listed running # idle, within its grace
+  t="$(keeper_payload)"
+  # the record, with the PID of a process that started at another time
+  cp "$SB/keeper/id" "$I/id"
+  read -r spid start rest <"$I/id"
+  printf '%s %s %s\n' "$$" "$start" "$rest" >"$SB/keeper/id"
+  listed stopped
+  cp "$I/id" "$SB/keeper/id"
+  listed running
+  # killed with -9, it leaves its record
+  kill -KILL "$spid"
+  wait_gone "$spid"
+  wait_gone "$t"
+  [ -s "$SB/keeper/id" ]
+  listed stopped
 }
 
 @test "a supervisor killed with -9 takes its sandbox with it, under none: bwrap's --die-with-parent (#430's control)" {

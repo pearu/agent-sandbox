@@ -51,7 +51,7 @@ login() { # DIR -- a login there, due in 3 days
 # words -- those of the last question, up to the profiles' names
 words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
 
-@test "one question an invocation, with the role's agent and the logins it will ask for: a launch on the base, on the file's account and on the line's; --status; --list; none for what reads no file (T103)" {
+@test "one question an invocation, with the role's agent and the logins it will ask for: a launch on the base, on the file's account and on the line's; --status; none for --list, nor for what reads no file (T103)" {
   login "$H/home/.claude"
   login "$H/home/.local/state/agent-sandbox/claude/accounts/work"
   asb claude --version # no file
@@ -87,15 +87,9 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   asb --account - claude --version
   [ "$status" -eq 0 ]
   [ "$RAN" = dotfile ]
-  asb --list
+  asb --list # which reads the state directory alone
   [[ "$output" == *", base, login due in "*" days"* ]]
-  [ "$RAN" = dotfile ]
-  [ "$(words)" = whose=here ]
-  login "$H/home/.local/state/agent-sandbox/claude/accounts/other"
-  asb --account r=other claude --version # so that --list has two logins, in the one start
-  asb --list
-  [ "$(grep -c "login due in" <<<"$output")" -ge 2 ]
-  [ "$RAN" = dotfile ]
+  [ "$RAN" = list ]
   asb --profile claude --exec true
   [ "$(words)" = "whose=launch profile=claude" ]
   asb "$H/bin/claude" --version # the command as a path
@@ -233,7 +227,7 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
 @test "why a file is refused is said of plain text alone: one with a control character gets that refusal, and its bytes reach no terminal" {
   printf '[deny:!(\033[2J)]\nx.example\n' >"$D"
   local w
-  for w in "claude --version" --check --trust --list "--profile claude --shutdown"; do
+  for w in "claude --version" --check --trust "--profile claude --shutdown"; do
     # shellcheck disable=SC2086 # the words, split
     asb $w
     [[ "$output" == *".agent-sandbox contains control characters"* ]]

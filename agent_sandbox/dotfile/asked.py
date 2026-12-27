@@ -14,9 +14,8 @@ from ..core.policy import Policy
 
 class Asked(NamedTuple):
     """What an invocation will want. WHOSE: the logins whose dates it asks for (profile/login.py):
-    `launch`, the one of the launch's role; `status`, those its role's stores ran on; `here` or
-    `all`, --list's and --list-all's; `roles`, none, but several roles' agents; "" for none. What
-    the line says: the ROLES, the PROFILE and the FORMS of --agent and --account."""
+    `launch`, the one of the launch's role; `status`, those its role's stores ran on; `roles`, none,
+    but several roles' agents; "" for none. What the line says: the ROLES, the PROFILE and the FORMS of --agent and --account."""
 
     whose: str = ""
     roles: tuple[str, ...] = ()

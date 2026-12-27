@@ -1291,6 +1291,23 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --list` and `--list-all` run in Python (T106).** What a user sees change:
+  - what an agent wrote is printed as text alone, a project's path that comes from the agent's own history
+    with it: a character that does not print is left out, and one that is not ASCII too where the locale is
+    not UTF-8;
+  - a conversation, a history or a record that is odd is passed over, and the other roles are listed: a line
+    of a transcript that was no record as expected ended the list with a traceback, and a FIFO there kept it waiting.
+    A transcript that is a symbolic link is not read;
+  - a role that runs is listed with the account and the version that it runs on, where the last launch's
+    record was shown;
+  - an account whose name has a letter that is not ASCII is shown;
+  - a project whose roles are under two profiles is one block, and what was active at the same time goes by
+    name, in every locale;
+  - a directory in the state directory that no launch can have made is not listed: under a profile whose name is
+    none, or with a name that is no role's;
+  - the project's `.agent-sandbox` is not read, so nothing is said of it.
+- **A role's name is of ASCII letters and digits in every locale (T106),** with `.`, `_` and `-` after the first, 200
+  characters at most. A name such as `é1` was a role's under some locales and refused under others; it is refused.
 - **`asb --install` runs in Python (T105).** What a user sees change:
   - "is now the current version" is said only where it is: a directory left at
     `install/current.new` took the place of `current`, and no launch could run;

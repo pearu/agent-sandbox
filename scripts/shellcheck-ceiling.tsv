@@ -41,8 +41,6 @@ SC2178	_as_connect_parse	known=1	Variable was used as an array but is now assign
 SC2178	_as_connect_parse	local known=0 line	Variable was used as an array but is now assigned a string.
 SC2178	_as_keeper_find	local c="$1" prev="" kids a0 f	Variable was used as an array but is now assigned a string.
 SC2178	_as_keeper_find	prev="$c" c="$kids"	Variable was used as an array but is now assigned a string.
-SC2178	_as_keeper_policy	[[ "$1" == all ]] && all=1	Variable was used as an array but is now assigned a string.
-SC2178	_as_keeper_policy	local all=0 k v	Variable was used as an array but is now assigned a string.
 SC2178	_as_placeholder_register	add=1	Variable was used as an array but is now assigned a string.
 SC2178	_as_placeholder_register	local l add=0	Variable was used as an array but is now assigned a string.
 SC2178	_as_serve	local id="" sig last seen="" text hpid tpid rc i new pending=0 said="" fpid me mestart fresh=0	Variable was used as an array but is now assigned a string.

@@ -99,7 +99,7 @@ def test_what_asks_for_no_date_reads_no_login(at, monkeypatch):
     assert list(at("", "r", "claude", "work", file=FILE)) == []
 
 
-def test_a_listing_reads_the_logins_its_stores_name_each_once(at):
+def test_the_status_of_a_role_reads_the_login_that_its_store_names(at):
     here, there = path_slug("/p"), path_slug("/q")
     for project, role, record in ((here, "a", "claude\twork\n"), (here, "b", "claude\t\n"), (here, "c", None), (here, "d", "claude\twork\n"),
                                   (here, "e", "other\tspare\n"), (here, "f", "claude\t../x\n"), (there, "a", "claude\tspare\n")):
@@ -107,9 +107,7 @@ def test_a_listing_reads_the_logins_its_stores_name_each_once(at):
         sb.mkdir(parents=True)
         if record is not None:
             (sb / "account").write_text(record)
-    assert at("here") == ["state/claude/accounts/work", ".claude"]
-    assert sorted(at("all")) == [".claude", "state/claude/accounts/spare", "state/claude/accounts/work"]
-    assert at("here", cwd="/none") == []
-    # --status reads that role's store alone, whatever the line's account is
-    assert [at("status", r) for r in "abce"] == [["state/claude/accounts/work"], [".claude"], [".claude"], []]
+    # that one alone, whatever the line's account is
+    assert [at("status", r) for r in "abcefg"] == [["state/claude/accounts/work"], [".claude"], [".claude"], [], [], []]
+    assert at("status", "a", cwd="/none") == []
     assert at("status", file="[sandbox]\nrole = b\n") == [".claude"] and at("status", "a", account="spare") == ["state/claude/accounts/work"]

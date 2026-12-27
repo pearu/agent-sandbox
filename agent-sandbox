@@ -1420,7 +1420,7 @@ _as_dotfile_why() {
 }
 
 # _as_dotfile_asked -- what this invocation will want beside what the files say, into the
-# caller's _df_asked (dotfile/asked.py): whose logins' dates, --list's, those of the
+# caller's _df_asked (dotfile/asked.py): whose logins' dates, those of the
 # role --status looks at, or the one of the launch that the line makes, and none for what makes
 # no launch; the roles and the profile the line names, and its --agent and --account. What the
 # line leaves to the file Python takes from there; a role that is not among those it brings is
@@ -1429,9 +1429,7 @@ _as_dotfile_why() {
 _as_dotfile_asked() {
   local e
   _df_asked=()
-  if [[ -n "$_do_list" ]]; then
-    _df_asked=("whose=$_do_list")
-  elif ((_roles_set)); then
+  if ((_roles_set)); then
     _df_asked=(whose=roles)
     for e in ${_roles[@]+"${_roles[@]}"}; do _df_asked+=("role=$e"); done
   elif ((_do_status)); then
@@ -8224,9 +8222,10 @@ _as_init_py() {
 # ===== MODULE roles =====================================================================
 # --roles, the restarts, --list, --status, the role verbs. Python: Stage 3d.
 
-# _as_role_name_ok NAME -- is NAME a role name (_as_role_resolve says what that is)?
+# _as_role_name_ok NAME -- is NAME a role name (_as_role_resolve says what that is), in every locale? As core/stores.py has it.
+# transitional: 5a
 _as_role_name_ok() {
-  [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && ((${#1} <= 200))
+  [[ "$1" != *[![:ascii:]]* && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && ((${#1} <= 200))
 }
 
 # _as_role_delete -- remove every store of this role (#126). Refused while anything
@@ -8397,7 +8396,7 @@ _as_account_record() {
     IFS=$'\t' read -r p n <"$sb/account" 2>/dev/null || :
   fi
   [[ "$p" == "$profile" ]] || return 0
-  [[ -z "$n" ]] || _as_role_name_ok "$n" || return 0
+  [[ -z "$n" || "$n" =~ ^[[:alnum:]][[:alnum:]._-]*$ ]] || return 0 # letters of any alphabet
   if [[ -n "$n" ]]; then
     dir="$(_as_state_dir)/$p/accounts/$n"
     line="account: $n ($(_as_tilde "$dir"))"
@@ -8421,325 +8420,15 @@ _as_account_record() {
   printf '  %s\n' "$line"
 }
 
-# _as_role_list here|all [WORD] -- the role sessions you can resume (#314): one block per
-# project, one entry per role store, newest activity first. `here` is the project of the
-# current directory, `all` every project, so it reads only the state directory and never
-# asks _as_project_dir. Host-side and read-only: no lock is taken, nothing is pruned.
-#
-# THE PROJECT'S PATH is the store's `project` file (every keeper start writes it), else
-# the `project` field of its history.jsonl's first record, else the slug, which is lossy.
-# THE SUMMARY is the store's own line (summary/line) when present, else the title Claude
-# Code recorded in the newest conversation (custom-title, then ai-title), else its first
-# prompt. Under it, the description --summarize wrote (<store>/summary/description.md):
-# for --list its first 5 non-blank lines, and its path when it has more; for --list-all
-# its path. The project's line is bold, as role names are cyan, on a terminal.
-# The engine finds the stores and asks whether each keeper is live; one Python
-# run reads the transcripts of all of them. Role names are cyan on a terminal, unless
-# NO_COLOR is set (no-color.org: to a non-empty value); nothing else is coloured. One
-# line at the end names the command that resumes a role.
-# THE AGENT AND ITS ACCOUNT (#355) end the role's line: `claude, account work` or
-# `claude, base` -- `claude 2.1.321, base` when the store records the version of asb's
-# install it last ran (#6) --, from the store's account record (none: the base), and, within 7 days
-# of the login's expiry (D13), `, login due in N days`, or past it `, login expired: `
-# and what renews it. The expiry is read through the profile's [agent] account-expiry
-# (_as_login_expiry), from the account's directory or the base.
+# _as_role_list here|all [WORD] -- the role sessions you can resume (#314), this project's or every project's: the package's to say
+# (agent_sandbox/roles/listing.py).
+# transitional: 5a
 # shellcheck disable=SC2154
 _as_role_list() {
-  local scope="$1" word="${2:-}" state p sb st n f pid start only="" rc=0 color=0 skip
-  [[ -t 1 && -z "${NO_COLOR:-}" ]] && color=1
-  local _keeper_target="" _keeper_spid=""
-  local -a rows=() acct=() xpairs=() xrow=() xms=() fl=() vers=()
-  local -A pf_base=() pf_xfile=() pf_xkey=() pf_renew=()
-  local ff rp an vp vv i _due _due_date _due_days
-  state="$(_as_state_dir)"
-  # The resolved path, as a launch keys its stores: its $cwd, which _as_project_dir
-  # reads, is `pwd -P`, and is not set yet here, where that helper would give $PWD.
-  [[ "$scope" == all ]] || only="$(_as_path_slug "$(pwd -P)")"
-  # --login's scratch project (#355) holds no session anyone resumes.
-  skip="$(_as_path_slug "$(realpath -m -- "$(_as_login_scratch)")")"
-  for p in "$profile_dir"/*/profile.sh; do
-    [[ -r "$p" ]] || continue
-    p="$(basename -- "$(dirname -- "$p")")"
-    # What the role lines need of the profile, read without loading it: its base, where
-    # its login's expiry is written, and what renews the base's login.
-    while IFS=$'\t' read -r -a fl; do
-      case "${fl[0]:-}" in
-        base) pf_base[$p]="${fl[2]:-}" ;;
-        account-expiry) pf_xfile[$p]="${fl[2]:-}" pf_xkey[$p]="${fl[3]:-}" ;;
-        login-renew) pf_renew[$p]="${fl[2]:-}" ;;
-      esac
-    done < <(_as_profile_facts "$profile_dir/$p/profile.sh")
-    # A project's slug always starts with `-` (_as_path_slug): `accounts/` (#355) and
-    # anything else beside the projects is not a project's.
-    for sb in "$state/$p"/-*/*/; do
-      sb="${sb%/}"
-      [[ -d "$sb" && ! -L "$sb" && "${sb##*/}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || continue
-      [[ -z "$only" || "$(basename -- "$(dirname -- "$sb")")" == "$only" ]] || continue
-      [[ "$(basename -- "$(dirname -- "$sb")")" != "$skip" ]] || continue
-      st=stopped
-      if _as_keeper_live "$sb"; then
-        n=0
-        for f in "$sb/keeper/joined"/*; do
-          [[ -f "$f" ]] || continue
-          pid="" start=""
-          { read -r pid start <"$f"; } 2>/dev/null
-          _as_proc_is "$pid" "$start" && n=$((n + 1))
-        done
-        st=running
-        ((n)) && st="running ($n joined)"
-      fi
-      # The account record (_as_keeper_start): PROFILE<TAB>NAME, NAME empty for the base;
-      # none (a store from before it) is the base. One that does not read as that is not
-      # guessed at: the line then says nothing of an account.
-      rp="$p" an=""
-      if [[ -e "$sb/account" || -L "$sb/account" ]]; then
-        rp=""
-        [[ -f "$sb/account" && ! -L "$sb/account" ]] && IFS=$'\t' read -r rp an <"$sb/account" 2>/dev/null || :
-      fi
-      # The version record (#6, D8): PROFILE<TAB>VERSION, shown after the profile's name.
-      vp="" vv=""
-      [[ -f "$sb/version" && ! -L "$sb/version" ]] && IFS=$'\t' read -r vp vv <"$sb/version" 2>/dev/null || :
-      [[ "$vp" == "$p" && "$vv" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]] || vv=""
-      if [[ "$rp" != "$p" ]] || { [[ -n "$an" ]] && ! _as_role_name_ok "$an"; }; then
-        acct+=("") xrow+=(-1)
-      else
-        acct+=("${an:--}")
-        ff=""
-        if [[ -n "${pf_xfile[$p]:-}" && -n "$an" ]]; then
-          ff="$state/$p/accounts/$an/${pf_xfile[$p]}"
-        elif [[ -n "${pf_xfile[$p]:-}" && -n "${pf_base[$p]:-}" ]]; then
-          ff="${pf_base[$p]}/${pf_xfile[$p]}"
-        fi
-        if [[ -n "$ff" ]]; then
-          xrow+=("$((${#xpairs[@]} / 2))")
-          xpairs+=("$ff" "${pf_xkey[$p]}")
-        else
-          xrow+=(-1)
-        fi
-      fi
-      rows+=("$p" "$sb" "$st" "") vers+=("$vv")
-    done
-  done
-  # Every expiry in one Python run, then each role line's agent and account.
-  ((${#xpairs[@]} == 0)) || mapfile -t xms < <(_as_login_expiry "${xpairs[@]}" || :)
-  for ((i = 0; i < ${#acct[@]}; i++)); do
-    [[ -n "${acct[i]}" ]] || continue
-    p="${rows[i * 4]}" an="${acct[i]}"
-    [[ "$an" == - ]] && an=""
-    f="$p${vers[i]:+ ${vers[i]}}, account $an"
-    [[ -n "$an" ]] || f="$p${vers[i]:+ ${vers[i]}}, base"
-    _due=""
-    ((xrow[i] < 0)) || _as_login_due "${xms[xrow[i]]:-}"
-    case "$_due" in
-      due)
-        f+=", login due in $_due_days day"
-        ((_due_days == 1)) || f+=s
-        ;;
-      expired)
-        f+=", login expired"
-        ff="$(_as_login_renew "$p" "$an" "${pf_renew[$p]:-}")"
-        [[ -z "$ff" ]] || f+=": $ff"
-        ;;
-    esac
-    rows[i * 4 + 3]="$f"
-  done
-  _as_python - "$scope" "$word" "$invoked" "$color" ${rows[@]+"${rows[@]}"} <<'PY' || rc=$?
-import glob, json, os, stat, sys, time
-from datetime import datetime
-
-scope, word, invoked, color, rest = sys.argv[1], sys.argv[2].casefold(), sys.argv[3], sys.argv[4] == "1", sys.argv[5:]
-if not rest:
-    sys.exit(10)
-
-def first_record(path, key):  # the first record of a jsonl file that has KEY
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if f'"{key}"' in line:
-                    try:
-                        r = json.loads(line)
-                    except ValueError:
-                        continue
-                    if key in r:
-                        return r
-    except OSError:
-        pass
-    return None
-
-def user_text(r):  # a non-meta user record's prompt, or ""
-    if r.get("type") != "user" or r.get("isMeta"):
-        return ""
-    c = (r.get("message") or {}).get("content")
-    if isinstance(c, list):
-        c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
-    return " ".join(c.split())[:100] if isinstance(c, str) else ""
-
-def scan(path):  # (has a user record, title, first prompt)
-    user, title, prompt = False, {}, ""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if '-title"' not in line and '"user"' not in line:
-                    continue
-                try:
-                    r = json.loads(line)
-                except ValueError:
-                    continue
-                t = r.get("type")
-                if t in ("custom-title", "ai-title"):
-                    v = r.get("customTitle" if t == "custom-title" else "aiTitle")
-                    if isinstance(v, str) and v.strip():
-                        title[t] = " ".join(v.split())
-                elif t == "user":
-                    user = True
-                    prompt = prompt or user_text(r)
-    except OSError:
-        pass
-    return user, title.get("custom-title") or title.get("ai-title"), prompt
-
-def printable(s):  # printed on the host's terminal: no control characters
-    return "".join(c for c in s if c.isprintable())
-
-def stamp(t):
-    return time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
-
-blocks, needs = {}, {}
-for prof, sb, st, agent in zip(rest[0::4], rest[1::4], rest[2::4], rest[3::4]):
-    role, slug = os.path.basename(sb), os.path.basename(os.path.dirname(sb))
-    proj = ""
-    try:
-        with open(os.path.join(sb, "project"), encoding="utf-8") as fh:
-            proj = fh.readline().strip()
-    except OSError:
-        for h in sorted(glob.glob(os.path.join(sb, "transcripts", "*", "*history.jsonl"))):
-            r = first_record(h, "project")
-            if r and isinstance(r.get("project"), str):
-                proj = r["project"]
-                break
-    convs = [f for f in glob.glob(os.path.join(sb, "transcripts", "*", "*_projects_*", "*.jsonl")) if os.path.isfile(f)]
-    convs.sort(key=os.path.getmtime, reverse=True)
-    created, summary, text = None, None, ""
-    for f in convs:
-        r = first_record(f, "timestamp")
-        try:
-            t = datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp()
-            created = t if created is None else min(created, t)
-        except (TypeError, KeyError, ValueError, AttributeError):
-            pass
-        if summary is None:
-            user, title, prompt = scan(f)
-            if user:
-                summary = title or prompt or "(no prompt text)"
-    if summary is not None:
-        # The session's own line: written inside the sandbox, so a regular file only (not
-        # a link out, not a FIFO that would hang this), and its first 4 KiB.
-        try:
-            fd = os.open(os.path.join(sb, "summary", "line"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as fh:
-                if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
-                    line = fh.read(4096).decode("utf-8", "replace").split("\n", 1)[0]
-                    summary = " ".join(line.split()) or summary
-        except OSError:
-            pass
-        # Text from the sandbox printed on the host's terminal: no control characters.
-        summary = "".join(c for c in summary if c.isprintable())
-    smtime = os.path.getmtime(sb)
-    active = os.path.getmtime(convs[0]) if convs else smtime
-    if created is None:
-        created = smtime
-    if word:
-        hit = word in role.casefold() or word in (summary or "").casefold()
-        for f in convs if not hit else ():
-            try:
-                with open(f, encoding="utf-8", errors="replace") as fh:
-                    hit = word in fh.read().casefold()
-            except OSError:
-                pass
-            if hit:
-                break
-        if not hit:
-            continue
-    # The description --summarize wrote (#314): named by its path, a regular file only.
-    desc = os.path.join(sb, "summary", "description.md")
-    try:
-        desc = desc if stat.S_ISREG(os.lstat(desc).st_mode) else ""
-    except OSError:
-        desc = ""
-    # What resuming it needs on the line (#355, D8): --agent WORD when its last launch was
-    # given the agent there (its record says `line`), none when the dot-file named it,
-    # and the profile when there is no record (a store from before the record).
-    need = prof
-    try:
-        with open(os.path.join(sb, "agent"), encoding="utf-8", errors="replace") as fh:
-            rec = fh.read(4096).split("\n")
-        need = printable(rec[1].strip()) if rec[0] == "line" and len(rec) > 1 else ""
-    except OSError:
-        pass
-    needs.setdefault(need, []).append(role)
-    b = blocks.setdefault((prof, slug), {"proj": "", "roles": []})
-    b["proj"] = b["proj"] or proj
-    b["roles"].append((active, role, st, created, summary or "no conversation", desc, agent))
-
-if not blocks:
-    sys.exit(11)
-for (prof, slug), b in sorted(blocks.items(), key=lambda kv: -max(r[0] for r in kv[1]["roles"])):
-    proj, roles = b["proj"], sorted(b["roles"], key=lambda r: -r[0])
-    wr = max(len(r[1]) for r in roles)
-    ws = max(len(r[2]) for r in roles)
-    head = proj or f"{slug}  (the path is not recorded; this is the store's slug)"
-    print(f"\033[1m{head}\033[0m" if color else head)
-    for active, role, st, created, summary, desc, agent in roles:
-        name = f"\033[36m{role}\033[0m" if color else role
-        print(f"  {name}{' ' * (wr - len(role))}   {st:<{ws}}   created {stamp(created)}   active {stamp(active)}{'   ' + agent if agent else ''}")
-        print(f"    {summary}")
-        if not desc:
-            continue
-        if scope == "all":
-            print("    description: " + printable(desc))
-            continue
-        # --list shows the description itself: its first 5 non-blank lines, then its path
-        # when there is more. Written inside the sandbox, so read as the line is.
-        shown = []
-        try:
-            fd = os.open(desc, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as fh:
-                if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
-                    body = fh.read(65536).decode("utf-8", "replace")
-                    shown = [t for t in (printable(x.replace("\t", " ")).rstrip() for x in body.splitlines()) if t.strip()]
-        except OSError:
-            pass
-        for t in shown[:5]:
-            print(f"    {t}")
-        if len(shown) > 5:
-            print("    full description: " + printable(desc))
-where = "cd PROJECT_DIR && " if scope == "all" else ""
-# One line; when the roles shown differ in what they need, the line is the plainest,
-# and one line per agent word names the roles that add it.
-one = next(iter(needs)) if len(needs) == 1 else ""
-print(f"To resume: {where}{invoked} --role ROLE{' --agent ' + one if one else ''} --resume")
-if len(needs) > 1:
-    for w in sorted(w for w in needs if w):
-        print(f"  add --agent {w} for: {', '.join(sorted(set(needs[w])))}")
-PY
-  case "$rc" in
-    0) ;;
-    10)
-      if [[ "$scope" == all ]]; then
-        printf '%s\n' "$invoked --list-all: no role has stores (nothing under $state)"
-      else
-        printf '%s\n' "$invoked --list: no role of this project has stores"
-      fi
-      ;;
-    11)
-      if [[ "$scope" == all ]]; then
-        printf '%s\n' "$invoked --list-all: no role of any project mentions '$2'"
-      else
-        printf '%s\n' "$invoked --list: no role of this project mentions '$2'"
-      fi
-      ;;
-    *) return "$rc" ;;
-  esac
-  return 0
+  local here="" scratch
+  [[ "$1" == all ]] || here="$(_as_path_slug "$(pwd -P)")"
+  scratch="$(_as_path_slug "$(realpath -m -- "$(_as_login_scratch)")")"
+  _as_package list "$profile_dir" "$invoked" "$scratch" "$here" "${2:-}"
 }
 
 # _as_roles_open -- `asb --roles ROLE... [ENGINE FLAGS]` (#317, #320, #355): one tmux
@@ -9529,7 +9218,7 @@ _as_roles_restart_answer() {
 # --serve and --summarize. Stays bash unless Stage 6, measured, decides otherwise.
 
 # _as_role_has_conversation STORE -- has the role a conversation to summarize? --list's
-# test (_as_role_list): a transcript of its own with a user record in it.
+# test (agent_sandbox/roles/transcripts.py): a transcript of its own with a user record in it.
 _as_role_has_conversation() {
   _as_python - "$1" <<'PY'
 import glob, json, os, sys
@@ -15583,12 +15272,12 @@ agent_sandbox() (
     _as_inside_sandbox || _as_py_check || return 1
     # What the dot-files say, asked once, here in the main process (_as_dotfile_ask): the
     # project's and the profiles', the profiles' alone where the project's is not read, and
-    # none for a verb that reads none.
+    # none for a verb that reads none, or that asks the package itself.
     local -a _df_asked=()
     _as_dotfile_asked "$@"
-    if ((! _do_init && ! _do_login && ! _set_default && ! ${#_install[@]})); then
+    if ((! _do_init && ! _do_login && ! _set_default && ! ${#_install[@]})) && [[ -z "$_do_list" ]]; then
       # one refused stops all but what stops, or looks at, what runs: that goes on without it
-      _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || [[ -n "$_do_list" ]] || return 1
+      _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || return 1
     fi
     # an --agent or --account of the line that is none, before anything is asked or done
     if [[ -n "$_as_df_fault" ]]; then
