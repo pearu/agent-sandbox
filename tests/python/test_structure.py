@@ -319,6 +319,7 @@ SENTINELS = {
     ("agent_sandbox/core/logins.py", "renewal"): "none: '' for a base of which the profile does not say what renews it (T106)",
     ("agent_sandbox/core/profiles.py", "text"): "none: '' for a file of a profile's that is not there, or cannot be read: it says nothing (T105)",
     ("agent_sandbox/core/approval.py", "content"): "none: the content approved was not kept (T104)",
+    ("agent_sandbox/core/approval.py", "in_force"): "none: the project has no file, and none was approved (T106)",
     ("agent_sandbox/core/runnable.py", "default"): "none: '' for no default agent (T105)",
     ("agent_sandbox/core/runnable.py", "broken"): "none: '' for a profile with nothing wrong (T105)",
     ("agent_sandbox/core/which.py", "on_path"): "none: '' for no such program on PATH, and for none passed over (T105)",

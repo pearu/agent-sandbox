@@ -16,6 +16,7 @@ class Tmux:
 
     def __init__(self, path: str, name: str, env: Mapping[str, str]) -> None:
         self.path, self.name, self.env = path, name, env
+        self.held = ""
 
     def _run(self, *words: str) -> int:
         return process.status(process.run([self.path, *words], self.env))
@@ -23,7 +24,16 @@ class Tmux:
     def _said(self, *words: str) -> str:
         return process.run([self.path, *words], self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode(ENC, ERRS)
 
+    def hold(self) -> None:
+        """The session is the one that is there now: one that is opened later with its name is another."""
+        self.held = self._which()
+
+    def _which(self) -> str:
+        return self._said("display-message", "-p", "-t", "=%s:" % self.name, "#{pid} #{session_id}").strip()
+
     def there(self) -> bool:
+        if self.held:
+            return self._which() == self.held
         return process.run([self.path, "has-session", "-t", "=" + self.name], self.env, stderr=subprocess.DEVNULL).returncode == 0
 
     def open(self, directory: str, panes: Sequence[tuple[str, str]]) -> int:
