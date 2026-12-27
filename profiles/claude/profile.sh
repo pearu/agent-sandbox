@@ -287,7 +287,8 @@ _claude_config_prepare() {
 #   launching the role in this folder is that consent, and roles are the launches that
 #   are many, unattended or served. A plain launch keeps the prompt: its user is at
 #   the terminal and answers once.
-#   Never inside a sandbox, where _as_dotfile_trusted takes any file as approved
+#   The file is the one that this launch goes by, as it was read (_lf_sha, the engine's: its
+#   digest, `-` for none in force). Never inside a sandbox, where any file is in force
 #   (the engine runs the agent there before this hook, too: no second sandbox, #197);
 # - a `--bg`, in any role: it cannot answer the prompt, and its worker waits on it
 #   (measured, 2.1.283); the user running `claude --bg` in this folder is the consent.
@@ -329,7 +330,7 @@ profile_before_join() {
     if [[ "${said%%$'\n'*}" == yes ]]; then added=""; else mark+=("$added"); fi
   fi
   if ((is_role || is_bg)) && [[ "${said##*$'\n'}" != yes ]]; then
-    if ((is_role)) && ! _as_inside_sandbox && _as_dotfile_trusted "$proj"; then
+    if ((is_role)) && ! _as_inside_sandbox && [[ "${_lf_sha:--}" != - ]]; then
       why="its .agent-sandbox is approved"
     elif ((is_bg)); then
       why="a --bg cannot ask"

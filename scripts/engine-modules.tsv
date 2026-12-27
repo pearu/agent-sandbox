@@ -60,15 +60,16 @@ _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, 
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
 _as_query	core	79	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
-_as_dotfile_place	dotfile	22	transitional (5a): where the answer for a project's file is, for _as_role_agent; callers the launch, --roles, the restart marker
 _as_dotfile_kv	dotfile	10	
-(after _as_dotfile_kv)	dotfile	15	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
+(after _as_dotfile_kv)	dotfile	22	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
 _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process; writes its caller's _dt
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
-_as_dotfile_ask	dotfile	61	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
+_as_lf_take	dotfile	12	transitional (5a): an answer's records into the _lf_* of the table _as_lf_names (dotfile/launch.py)
+_as_dotfile_ask	dotfile	67	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
 _as_dotfile_asked	dotfile	26	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
-_as_dotfile_first	dotfile	13	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
+_as_dotfile_first	dotfile	24	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
+_as_held	dotfile	15	transitional (5a): the launch's second question, what runs (dotfile/launch.py)
 _as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
 _as_dotfile_apply_role	dotfile	6	transitional (5a): state: _as_df_cur, the file parsed last
@@ -126,7 +127,7 @@ _as_trust_review	trust	24	transitional (5a): the review, then the links' questio
 _as_trust_check	trust	15	transitional (5a): the --check entry
 _as_check_name	trust	21	--check's path names; reads cwd and profile_slug
 _as_check_row	trust	10	
-_as_check_plan	trust	251	--check's POLICY table; state: agent_sandbox's locals (_connect_*, _acct_*, _knob_*, _conda_*, _context_*, _role) by dynamic scope; calls profile/serve/net resolvers
+_as_check_plan	trust	243	--check's POLICY table; state: agent_sandbox's locals (_connect_*, _acct_*, _knob_*, _conda_*, _context_*, _role) by dynamic scope; calls profile/serve/net resolvers
 _as_check_editable	trust	28	--check's conda editable-install warning; state: _connect_paths/_connect_mode
 _as_check_actas	trust	75	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
 _as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
@@ -396,8 +397,7 @@ _as_keeper_unlock	keeper	4
 _as_keeper_grace	keeper	11	
 _as_keeper_policy	keeper	104	state: agent_sandbox's resolved locals (_preset, _connect_*, _knob_*, _ssh_*, ports, profile_bin) by dynamic scope
 _as_keeper_policy/_kp	keeper	1	
-_as_keeper_admit	keeper	51	
-_as_keeper_dotfile_hash	keeper	15	uses trust's _as_standing
+_as_keeper_admit	keeper	49	
 _as_keeper_find	keeper	23	
 _as_keeper_tie	keeper	68	
 _as_keeper_tie/start	keeper	11	defined inside the watcher's bash -c string
@@ -414,7 +414,7 @@ _as_join_lower_inside	keeper	6	used by connect's _as_join_scoped_bind and _as_ke
 _as_join_scoped_clear	keeper	11	called by the supervisor, _as_keeper_count, _as_keeper_join and a reset
 _as_run_scoped_clear	keeper	14	removes connect's @run stores at a keeper's cold start and end (supervisor, agent_sandbox)
 _as_keeper_binds	keeper	91	the keeper's binds record (written at its start, read by --init #389); reads launch's _as_bwrap_options table
-_as_keeper_start	keeper	107	also writes <sb>/project, agent, account, version that roles' --list/--status read (state: the role store's records)
+_as_keeper_start	keeper	102	also writes <sb>/project, agent, account, version that roles' --list/--status read (state: the role store's records)
 _as_keeper_join	keeper	90	
 _as_keeper_stop_idle	keeper	25	
 _as_holder_legacy_stop	keeper	19	
@@ -423,7 +423,6 @@ _as_proc_parent	keeper	10	process machinery
 _as_proc_descends	keeper	10	process machinery
 _as_keeper_exec	keeper	24	the supervisor's exec of the launch; state: _session_dir/bwrap.args, _seccomp_bpf
 (after _as_keeper_exec)	launch	5	the launch section's banner
-_as_role_resolve	launch	43	which role a launch is: every launch decides it and every later phase reads _role (P1 295: the launch's identity, not the roles verbs)
 _as_bwrap_fixed	launch	16	the bubblewrap floor; also used by remote's preflight (_as_setup_remote_alias)
 _as_bwrap_check	launch	33	asked by the launch, roles, login, serve, summarize before a keeper starts
 (after _as_bwrap_check)	launch	78	_as_bwrap_table, the bwrap option table; read by keeper's _as_keeper_binds and _as_bwrap_nargs (ro pins)
@@ -444,7 +443,7 @@ agent_sandbox:# ---- --roles (#317): what it cannot be combined with	roles	47	Ex
 agent_sandbox:# ---- --serve (#277): what it cannot be combined with	serve	25	Exclusions plus _serve_flags/_serve_given, read by _as_serve by dynamic scope.
 agent_sandbox:# ---- --resume (#355): a launch's, so not with	cli	21	a pure mode exclusion (cli's 'which modes exclude which'); the resume words themselves are profile's, later.
 agent_sandbox:# ---- the command (#151): asb [ENGINE FLAGS] CMD	cli	22	Sets _cmd_word, _cmd_typed, _profile_given.
-agent_sandbox:# ---- the role's agent (#355): --agent, [agent:<glob>] command	profile	119	Resolves the role's agent (_as_agent_resolve) from the approved file; also --agent/--account exclusions and the first trust prompt (_trust_asked, read by trust's review phase). state: _agent_cmd, _ag_role, _ag_place, _ag_read.
+agent_sandbox:# ---- the role's agent (#355): --agent, [agent:<glob>] command	profile	102	Resolves the role's agent (_as_agent_resolve) from the approved file; also --agent/--account exclusions and the first trust prompt (_trust_asked, read by trust's review phase). state: _agent_cmd, _ag_role, _ag_place, _ag_read.
 agent_sandbox:# Resolve the verbosity before anything routine is printed	cli	18	Verbosity (_as_quiet, core's message state) and --exec's command check.
 agent_sandbox:_ssh_unrestricted)) && _ssh_want=1	net	23	Validation of --ssh*, --allow, --host-port, --agent-port; sets _ssh_want and _hostre (read later by dotfile's host merge).
 agent_sandbox:# ---- --engine-help: the engine's own usage	cli	9	Also sets _help_footer, read by the keeper's join.
@@ -460,23 +459,20 @@ agent_sandbox:# ---- profile ----	profile	45	The profile named from CMD, checked
 agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	102	The profile contract's locals, profile.sh sourced, the profile's dot-file, {slug}; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# The agent is CMD, or -- for a verb, --exec, or	install	26	The binary resolved (_as_resolve_bin) or the install deferred; state: _install_pending, _rb_role, _agent_version (read by preset none and the keeper phase).
 agent_sandbox:# ---- --resume (#355): the profile's resume words	profile	15	
-agent_sandbox:# ---- --preset none: no sandbox at all	launch	52	An alternative launch with no sandbox: account refusal, effort/auto-compact, the deferred install, exec. Calls profile and install helpers.
+agent_sandbox:# ---- --preset none: no sandbox at all	launch	36	An alternative launch with no sandbox: account refusal, effort/auto-compact, the deferred install, exec. Calls profile and install helpers.
 agent_sandbox:# ---- management verbs: they join the role's launch	profile	16	matches the argv against profile_verbs (the contract); sets _do_verb/_verb_observe, which trust, keeper and briefing phases read.
 agent_sandbox:# ---- knobs (AGENT_SANDBOX_*) ----	net	23	Mostly net/conda/gpu/seccomp knobs and [net] flags; also _knob_briefing (briefing) and _knob_forward (connect) and _inner_path (net's conda, install's tools slot).
 agent_sandbox:local cwd	launch	14	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- per-project config (.agent-sandbox), trust-gated ----	dotfile	22	Declares the _df_* variables, _ssh_df, _perm_df, _permission_rules, _trust_rec.
-agent_sandbox:THE REVIEW IS PART OF THE LAUNCH (#143)	trust	20	The trust prompt at a launch; reads _trust_asked and _do_verb.
-agent_sandbox:A JOIN READS THE KEEPER'S DOT-FILE, NOT THE LIVE ONE	keeper	20	Which file a join parses. state: _df_src, _df_from_keeper, _pre_role, _pre_known (keeper/dotfile.copy is the keeper's file).
-agent_sandbox:A MANAGEMENT VERB OR --shutdown NEEDS THE DOT-FILE ONLY TO FIND THE ROLE	roles	38	Finds the one running role for a verb; sets _do_manage, _pre_role.
-agent_sandbox:if ((_pre_known)) && [[	keeper	11	The keeper's copy chosen when a live keeper holds something (continues the join-reads-keeper's-copy phase).
-agent_sandbox:((_df_from_keeper)) && [[ -z "$_df_src" ]]	dotfile	44	Clean, parse, apply the role's sections; merge [allow]/[deny]/[ssh]/[permissions] into the launch's lists and _knob_forward.
-agent_sandbox:# network mode: an explicit AGENT_SANDBOX_NET in your shell wins over the	net	90	The file's [net], [seccomp], [gpu] over the knobs; also [briefing] mode (briefing) and the conda scalars, by the same knob-wins rule.
-agent_sandbox:Approved once, changed since (by you, or by the agent)	trust	23	The refusals of a changed, new or missing dot-file.
+agent_sandbox:THE REVIEW IS PART OF THE LAUNCH (#143)	trust	14	The trust prompt at a launch; reads _trust_asked and _do_verb.
+agent_sandbox:A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE	keeper	50	What runs, asked of the package (_as_held); whose file this line goes by, or why it ends here. state: _do_manage, _df_from_keeper, _df_place (keeper/dotfile.copy is the keeper's file).
+agent_sandbox:if [[ -n "$_df_place" ]]; then	dotfile	26	The role's sections over the file's; merge [allow]/[deny]/[ssh]/[permissions] into the launch's lists and _knob_forward.
+agent_sandbox:# network mode: an explicit AGENT_SANDBOX_NET in your shell wins over the	net	91	The file's [net], [seccomp], [gpu] over the knobs; also [briefing] mode (briefing) and the conda scalars, by the same knob-wins rule.
 agent_sandbox:# ---- conda: whose conda the sandbox gets	net	92	_conda_mode, CONDA_PREFIX, _inner_path; read by the conda bind phase.
 agent_sandbox:THE DOT-FILE'S SSH HOSTS	net	24	[ssh] hosts added to _ssh_hosts; _ssh_want.
 agent_sandbox:# ---- connections: resolve every form into one channel	connect	29	The overlay mode (_overlay_mode).
-agent_sandbox:# ---- the role: which instance of this project	launch	6	sets _role, which every later phase reads (P1 295)
-agent_sandbox:# ---- the role's effort level (_as_effort_apply)	profile	27	
+agent_sandbox:# ---- the role: which instance of this project	launch	10	sets _role, which every later phase reads (P1 295)
+agent_sandbox:# ---- the role's effort level (_as_effort_apply)	profile	17	
 agent_sandbox:A SELF-CONTAINED PROFILE'S SESSIONS LIVE IN THE ROLE'S STORE	keeper	8	AGENT_SANDBOX_SESSION_BASE for a self-contained profile.
 agent_sandbox:local _pb	connect	47	The preset: the role's [sandbox] preset, then the preset banner and its refusals; starts 6 lines above its banner.
 agent_sandbox:# ---- the account (#355): the role's state directory	profile	10	_as_account_resolve: _acct_name, _acct_from (read by keeper, connect's base bind, --check).
@@ -498,7 +494,7 @@ agent_sandbox:# ---- the first turn: `[briefing] start`	briefing	24	_start_text;
 agent_sandbox:# ---- strict-mode ports: flags, knobs and the dot-file	net	19	Also _keeper_join_*_ports, which _as_keeper_policy reads.
 agent_sandbox:# ---- the keeper: join this role's running launch	keeper	13	The bwrap version check before anything.
 agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	6	
-agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	144	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
+agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	143	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
 agent_sandbox:A COLD START: no keeper is live	keeper	38	Account check, the version said, _acct_switched, the run/join-scoped stores cleared.
 agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	6	profile_role_dir, profile_prepare.
 agent_sandbox:# ----- git identity hint -----	launch	45	The git identity hint, then the CWD refusals and bind_cwd.

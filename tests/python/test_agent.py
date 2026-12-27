@@ -193,15 +193,13 @@ def test_the_steps_name_nothing_but_what_the_engine_lists(tmp_path):
 ALONE = """source "$1"; engine="$1" invoked=asb profile_dir=/none
 declare -A _ra=(); _df_asked=(role=a agent=b=x)
 n() { echo "${#_as_df_places[@]}"; }
-_as_dotfile_place "$2"; echo "$? <$_dp_role> $(n)"
+_as_dotfile_ask "" "$2"; _as_dotfile_text "$2"; _as_dotfile_find ":$_dt"; _dp_place="$_as_df_cur"; echo "$? $(n)"
 _as_role_agent b "$_dp_place"; echo "$? ${_ra[command]-} ${_ra[command_from]-} $(n)"
 _as_role_agent b "$_dp_place"; echo "$? ${_ra[command]-} $(n)"
 _as_role_agent b; echo "$? ${_ra[command]-} ${_ra[effort]-} $(n)"
 _as_level_none effort huge "$_dp_place" && echo "none: $_ln_takes"
 _as_level_none effort high "$_dp_place" || echo "one"
 _as_level_none effort huge || echo "no file"
-_as_dotfile_place "$2.not-there"; echo "$? <$_dp_place>"
-_as_dotfile_place "$2.refused"; echo "$? <$_dp_place>"
 _as_df_steps=(%b "$3" V %b =role b) _as_df_texts=(:) _as_df_places=("0 6")
 _as_role_agent b; echo "$? ${_ra[command]-}"
 AGENT_SANDBOX_TEST_PYTHON=false _as_df_texts=() _as_df_places=() _as_df_steps=()
@@ -213,10 +211,8 @@ def test_the_engine_alone(tmp_path):
     # a role that was not foreseen costs one start, and is kept; its agent by the file, and by none; a name that
     # is nothing of an agent's; and no answer, which refuses a launch
     f = tmp_path / "f"
-    (tmp_path / "f.refused").write_text("[sandbox]\nrole = a\n[agent:!(x)]\ncommand = c\n")
     f.write_text("[sandbox]\nrole = a\n[agent]\ncommand = c\neffort = huge\n")
     p = subprocess.run(["bash", "-c", ALONE, "_", ENGINE, str(f), "=profile_bin"], capture_output=True, text=True,
                        env={"PATH": os.environ["PATH"], "HOME": HOME, "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I -S"})
-    assert p.stdout.split("\n") == ["0 <a> 2", "0 x line 3", "0 x 3", "0 x  4", "none: low medium high xhigh max", "one", "no file", "0 <>", "0 <>",
-                                    "1 ", "launch 2", "--status 0 ", ""]
+    assert p.stdout.split("\n") == ["0 2", "0 x line 3", "0 x 3", "0 x  4", "none: low medium high xhigh max", "one", "no file", "1 ", "launch 2", "--status 0 ", ""]
     assert p.stderr.startswith("agent-sandbox: ") and p.stderr.endswith("internal: asb's Python named '=profile_bin', which is nothing of a role's agent\n")

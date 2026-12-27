@@ -367,13 +367,16 @@ has_trust() {
     declare -A _connect_mode=([config]=own)
     _as_channel_store() { printf "%s" "$t_store"; } # not $store: the hook has a local by that name
     [[ "$6" == inside ]] && _as_inside_sandbox() { return 0; }
+    _lf_sha="$7" # the digest of the file in force
     profile_before_join -p hi'
-  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c "$hook" _ "$ENGINE" "${ENGINE%/*}/profiles/claude" "$H/base" "$PROJ" "$store" inside
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c "$hook" _ "$ENGINE" "${ENGINE%/*}/profiles/claude" "$H/base" "$PROJ" "$store" inside abc
   [ "$status" -eq 0 ]
   [[ "$output" != *"recorded workspace trust"* ]]
   run ! has_trust "$store"
-  trust
-  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c "$hook" _ "$ENGINE" "${ENGINE%/*}/profiles/claude" "$H/base" "$PROJ" "$store" outside
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c "$hook" _ "$ENGINE" "${ENGINE%/*}/profiles/claude" "$H/base" "$PROJ" "$store" outside -
+  [ "$status" -eq 0 ]
+  run ! has_trust "$store" # none is in force
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c "$hook" _ "$ENGINE" "${ENGINE%/*}/profiles/claude" "$H/base" "$PROJ" "$store" outside abc
   [ "$status" -eq 0 ]
   [[ "$output" == *"recorded workspace trust for $PROJ in role 'r' (its .agent-sandbox is approved)"* ]]
   has_trust "$store"

@@ -63,12 +63,13 @@ agent() { # FILE ROLE SEVERAL FORM...
   local role="$2" e v
   local -a said=() _agent_cmd=() _df_asked=("role=$2")
   local _agent_cmd_from="" _acct_name="" _acct_from="" _effort="" _effort_from="" _auto_compact="" _auto_compact_from=""
-  local _context_plan="" _context_plan_from="" _context_rescue="" _context_rescue_from="" _dp_place="" _dp_role=""
+  local _context_plan="" _context_plan_from="" _context_rescue="" _context_rescue_from="" _dp_place="" _dt=""
   local -A _ra=()
   printf '%s\0' "${1##*/} $role $3 ${*:4}"
   for e in "${@:4}"; do _df_asked+=("${e#--}"); done
   _as_df_texts=() _as_df_places=() _as_df_steps=() # each case an invocation of its own
-  _as_dotfile_place "$1"
+  _as_dotfile_ask "" "$1"
+  ! _as_dotfile_text "$1" || ! _as_dotfile_find ":$_dt" || _dp_place="$_as_df_cur"
   _as_agent_resolve "$role" "$_dp_place"
   put agent-status $?
   put agent ${_agent_cmd[@]+"${_agent_cmd[@]}"}

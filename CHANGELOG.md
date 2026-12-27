@@ -1291,6 +1291,12 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A launch reads the project's `.agent-sandbox` once (T107).** The text whose approval it finds is the one that its policy is from, that
+  the running role has on record, and that a join goes by. A change that comes later is the next launch's to judge. What a user sees change:
+  - where the file cannot say which role is meant and the one that runs is taken, asb says "the one that runs"; it said that the file named it;
+  - when asb's Python cannot say what the file says, or what runs, nothing is launched and nothing is joined, and one line says which. A join went on
+    where Python failed at some of its questions;
+  - a file that changes while a launch starts is said to have changed, where it was said that it could not be read.
 - **`asb --roles`, and the host's side of its session, run in Python (T106).** What a user sees change:
   - **the host's side goes by the asb and the profiles that the session was opened with,** over an install too. A profile that
     changes under a session, its `account-paths` or `account-expiry`, was read again at each restart; the next `asb --roles` takes it now;

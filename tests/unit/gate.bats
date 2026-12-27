@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
-# The gate (#504, Stage 4c): what each standing of a project's .agent-sandbox lets a caller do, and
-# that nothing but the package's one word, `approved`, is an approval. What the standing is:
-# tests/python/test_approval.py; the review: tests/python/test_review.py. The launch, the verbs and
-# their words are bash's until Stage 5a, so these run the engine.
+# The gate (#504, Stage 4c and 5a): what each standing of a project's .agent-sandbox lets a caller do, and
+# that with no answer from the package, or one that is not whole, nothing is launched. What the standing is:
+# tests/python/test_approval.py; what a launch goes by: tests/python/test_launch.py; the review: tests/python/test_review.py. The verbs'
+# dispatch and the keeper are bash's, so these run the engine.
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
@@ -130,6 +130,34 @@ NONE_RUNS="no role of this project is running"
   says 0 no "the change applies at the next keeper" --role a claude --version
 }
 
+@test "a role that runs is joined and ended also where the file, approved again, has no section for it any more" {
+  stand approved
+  engine_bg -- asb claude --version
+  printf '[connect:b]\n[allow]\npypi.org\n' >"$D"
+  engine_cmd
+  (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
+  says 0 no "joining role 'a'" --role a claude --version
+  says 0 no "role 'a': ended" --role a --shutdown claude
+  says 1 no "role 'a' matches no role section of .agent-sandbox (it has: b)" --role a claude --version
+  release_bg
+}
+
+@test "the approval is found by the project's own path, also where the shell has it by a link" {
+  stand approved
+  ln -s "$PROJ" "$H/link"
+  RUN_CWD="$H/link" run_engine PWD="$H/link" -- asb claude --version </dev/null
+  [ "$status" -eq 0 ]
+  [ -s "$H/argv" ]
+}
+
+@test "with no agent on the line, a file that is not approved is said not to have been read" {
+  local s
+  for s in new changed; do
+    stand "$s" '[agent]\ncommand = claude\n'
+    says 2 no ".agent-sandbox is not approved, so it was not read"
+  done
+}
+
 # a tmux that says what it was run for
 stub_tmux() {
   # shellcheck disable=SC2016 # the stub's own
@@ -156,89 +184,149 @@ stub_tmux() {
   done
 }
 
-# python_says TEXT -- asb's Python, for the gate's question alone, does as the shell text TEXT
+# python_says QUESTION BODY -- asb's Python, for QUESTION (the package's word for it), does as the shell text BODY says; `real` in it is the real one's answer
 python_says() {
   local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
   # shellcheck disable=SC2016 # the stub's own
-  printf '#!/bin/bash\n[[ "$2" != standing ]] || { %s; }\nexec %q -I -S "$@"\n' "$1" "$py" >"$H/py-stub"
+  printf '#!/bin/bash\nreal() { %q -I -S "${words[@]}"; }\nwords=("$@")\n[[ "$2" != %s ]] || { %s; }\nreal\n' "$py" "$1" "$2" >"$H/py-stub"
   chmod +x "$H/py-stub"
   # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
   AGENT_SANDBOX_TEST_PYTHON="$H/py-stub"
 }
 
-@test "nothing but the word approved, alone and with status 0, is an approval: no answer, a failed one, another word, or more beside it" {
-  local acct="$H/home/.local/state/agent-sandbox/claude/accounts/work"
-  mkdir -p "$acct"
-  printf '{"claudeAiOauth":{"refreshTokenExpiresAt":%s}}\n' "$((($(date +%s) + 30 * 86400) * 1000))" >"$acct/.credentials.json"
-  stand approved '[agent:a]\naccount = work\n'
-  python_says 'echo approved; exit 0'
-  says 0 yes "session allowlist: pypi.org" claude --version     # the stub itself
-  says 2 no "the account 'work'" --preset none claude --version # refused, as it is the file's
-  stub_tmux
-  local how
-  for how in 'exit 1' 'exit 0' 'echo approved; exit 1' 'echo approved; kill -9 $$' 'echo approved; echo approved; exit 0' 'echo Approved; exit 0' \
-    'echo "approved "; exit 0' 'echo "not approved"; exit 0' 'echo changed; exit 0' 'echo "Traceback: put in by the test" >&2; exit 1'; do
-    python_says "$how"
-    says 1 no "Refusing to launch" claude --version
-    says 1 no "Refusing to launch" --role a claude --version
-    says 1 no "--roles: .agent-sandbox needs your review" --roles a
-    [ ! -e "$H/tmux" ]
-    says 0 no "" --preset none claude --version # which looks at the file for the account alone
-    [[ "$output" != *"account"* ]]
-  done
-  stand none # nor is a word that is none of the five "no file, and none approved"
-  python_says 'echo Approved; exit 0'
-  says 1 no "Refusing to launch" claude --version
-}
+NO_ANSWER="asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
+NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
 
-@test "with no answer from the gate nothing is launched, and that is the reason said, whatever the file" {
+@test "with no answer nothing is launched and nothing is joined, whatever the file, and that is the reason said" {
   local s
   for s in none new changed gone approved; do
     unset AGENT_SANDBOX_TEST_PYTHON
     stand "$s"
-    python_says 'exit 1'
-    says 1 no "could not say whether .agent-sandbox is approved (above: why). Refusing to launch." claude --version
-    [[ "$output" != *"$CHANGED"* && "$output" != *"$GONE"* ]]
+    python_says dotfile 'exit 1'
+    says 1 no "$NO_ANSWER" claude --version
+    says 1 no "$NO_ANSWER" --preset none claude --version
+    [[ "$output" != *"$CHANGED"* && "$output" != *"$GONE"* && "$output" != *"$NEW"* ]]
   done
-  # an answer for the launch, and none for the keeper's record of it
+  python_says held 'exit 1'
+  says 1 no "$NOT_TOLD" claude --version
   unset AGENT_SANDBOX_TEST_PYTHON
-  stand approved
-  python_says "! compgen -G '$H/home/.local/state/agent-sandbox/claude/*/a/keeper/policy' >/dev/null || exit 1"
-  says 1 no "could not say whether .agent-sandbox is approved (above: why). Refusing to launch." claude --version
-  run ! compgen -G "$H/home/.local/state/agent-sandbox/claude/*/a/keeper/id"
+  engine_bg -- asb claude --version
+  rm -f "$H/join"
+  python_says dotfile 'exit 1'
+  says 1 no "$NO_ANSWER" --role a claude --version
+  python_says held 'exit 1'
+  says 1 no "$NOT_TOLD" --role a claude --version
+  [ ! -s "$H/join" ]
+  says 0 no "" --role a --status claude # which names the role itself
+  release_bg
 }
 
-@test "with no answer from the gate, a join into a role that runs says so, not that its file has changed" {
-  local s to="could not say whether .agent-sandbox is approved (above: why), so asb cannot tell whether it has changed since"
-  for s in none approved; do
-    unset AGENT_SANDBOX_TEST_PYTHON
-    stand "$s"
-    engine_bg -- asb --role a claude --version
-    says 0 no "" --role a claude --version
-    [[ "$output" != *"has changed since"* ]]
-    python_says 'exit 1'
-    says 0 no "$to this role's keeper started. Joining it under the policy it started with." --role a claude --version
-    [[ "$output" != *".agent-sandbox has changed since"* ]]
-    release_bg
+@test "nothing of an answer that is cut short is taken: a line that stops, or looks at, what runs does not have its role from it" {
+  local first k n
+  stand approved # which names the role a
+  engine_bg -- asb --role a claude --version
+  first=$BG_PID
+  engine_bg -- asb --role b claude --version
+  python_says dotfile "real | tee '$H/whole'; exit 0"
+  says 0 no "role 'a' of " --profile claude --status
+  n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3))
+  for ((k = n - 11; k < n; k++)); do # the records of the project's file, and the one that closes them
+    python_says dotfile "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0"
+    says 1 no "so it cannot say which role is meant, and 2 are running (a b)" --profile claude --status
+  done
+  says 1 no "so it cannot say which role is meant, and 2 are running (a b)" --profile claude --shutdown
+  release_bg
+  wait "$first" || :
+}
+
+@test "with no answer a role's name that is none is still refused: it would lead to another project's stores" {
+  local there r before
+  stand approved
+  engine_bg -- asb --role a claude --version
+  there="$(cd "$H/home/.local/state/agent-sandbox/claude" && echo -*)"
+  before="$(ls "$H/home/.local/state/agent-sandbox/claude/$there")"
+  python_says dotfile 'exit 1'
+  for r in "../$there/a" "a b"; do
+    says 1 no "role (--role): '$r' is not a role name" --role "$r" --status claude
+    says 1 no "role (--role): '$r' is not a role name" --role "$r" --shutdown claude
+    run_engine AGENT_SANDBOX_ROLE="$r" -- asb --shutdown claude </dev/null
+    [[ "$status" -eq 1 && "$output" == *"role (AGENT_SANDBOX_ROLE): '$r' is not a role name"* ]]
+  done
+  [ "$(ls "$H/home/.local/state/agent-sandbox/claude/$there")" = "$before" ]
+  unset AGENT_SANDBOX_TEST_PYTHON
+  says 0 no "running since" --role a --status claude
+  release_bg
+}
+
+@test "in a directory that is gone nothing is launched, under --preset none too" {
+  [[ -z "${AGENT_SANDBOX_KCOV:-}" ]] || skip "kcov cannot start there"
+  engine_cmd
+  local w
+  for w in "claude --version" "--preset none claude --version"; do
+    mkdir -p "$H/gone"
+    # shellcheck disable=SC2016,SC2086 # the inner shell's; the words, split
+    run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" BWRAP_DUMP="$H/argv" bash -c 'cd "$1" && rmdir "$1" && exec "${@:2}"' _ "$H/gone" "${ENGINE_CMD[@]}" $w </dev/null
+    [ "$status" -eq 1 ]
+    [[ "$output" != *"stub-agent argv"* ]]
   done
 }
 
-@test "a verb that cannot take the role from the file, with several running, says why: changed, gone, or no answer from the gate" {
-  local s first why="so it cannot say which role is meant, and 2 are running (a b): name one with --role"
+@test "an answer that is cut short, wherever, or whose program then failed, or that names what the engine does not know, is none" {
+  stand approved
+  local q k n said
+  for q in dotfile held; do # (its question read whole each time, or it would end with the pipe's status)
+    said="$NO_ANSWER"
+    [[ "$q" = dotfile ]] || said="$NOT_TOLD"
+    python_says "$q" "real | tee '$H/whole'; exit 0"
+    says 0 yes "" claude --version
+    n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3)) # its records, three fields each
+    ((n >= 2))
+    for ((k = 0; k < n; k++)); do # killed after K records
+      python_says "$q" "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; kill -9 \$\$"
+      says 1 no "$said" claude --version
+      python_says "$q" "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0" # and with nobody to say so
+      says 1 no "$said" claude --version
+    done
+    python_says "$q" "cat >/dev/null; head -z -n $((3 * n - 1)) '$H/whole'; exit 0" # in the middle of a record
+    says 1 no "$said" claude --version
+    python_says "$q" "cat >/dev/null; cat '$H/whole'; exit 1"
+    says 1 no "$said" claude --version
+    python_says "$q" "cat >/dev/null; cat '$H/whole'; printf 'file\0role\0b\0'; exit 0" # more behind the record that closes it
+    says 1 no "$said" claude --version
+    python_says "$q" "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'file\0place\0x\0closed\0\0\0'; exit 0"
+    says 1 no "$said" claude --version
+  done
+}
+
+@test "only the word approved, alone and with status 0, is an approval for --roles, which asks for it by itself" {
+  stand approved
+  stub_tmux
+  local how
+  for how in 'exit 1' 'exit 0' 'echo approved; exit 1' 'echo approved; kill -9 $$' 'echo approved; echo approved; exit 0' 'echo Approved; exit 0' \
+    'echo "approved "; exit 0' 'echo "not approved"; exit 0' 'echo changed; exit 0' 'echo "Traceback: put in by the test" >&2; exit 1'; do
+    python_says standing "$how"
+    says 1 no "--roles: .agent-sandbox needs your review" --roles a
+    [ ! -e "$H/tmux" ]
+  done
+}
+
+@test "a verb that cannot take the role from the file, with several running, says why: changed, gone, or no answer" {
+  local first why="so it cannot say which role is meant, and 2 are running (a b): name one with --role"
   stand approved
   engine_bg -- asb --role a claude --version
   first=$BG_PID
   engine_bg -- asb --role b claude --version
   printf '# x\n' >>"$D"
-  says 1 no "$CHANGED, $why" --status
-  python_says 'exit 1'
-  for s in changed gone; do
-    says 1 no "asb's Python could not say whether .agent-sandbox is approved (above: why), $why" --status
-    [[ "$output" != *"$CHANGED"* && "$output" != *"$GONE"* ]]
-    rm -f "$D"
-  done
+  says 1 no "$CHANGED, $why" --status claude
+  python_says dotfile 'exit 1'
+  says 1 no "asb's Python could not say what .agent-sandbox says (above: why), $why" --profile claude --status
+  [[ "$output" != *"$CHANGED"* ]]
+  says 0 no "role 'b' of " --profile claude --role b --status # the one that the line names, or the environment
+  run_engine AGENT_SANDBOX_ROLE=a -- asb --profile claude --status </dev/null
+  [[ "$status" -eq 0 && "$output" == *"role 'a' of "* ]]
   unset AGENT_SANDBOX_TEST_PYTHON
-  says 1 no "$GONE, $why" --shutdown
+  rm -f "$D"
+  says 1 no "$GONE, $why" --shutdown claude
   [[ "$output" != *"$CHANGED"* ]]
   release_bg
   wait "$first" || :
