@@ -196,6 +196,48 @@ NONE_RUNS="no role of this project is running"
   release_bg
 }
 
+@test "a role is looked at, joined, ended, reset and deleted whatever became of its purpose file, which a line that starts a session, and --check, is refused for" {
+  local how again a="$PROJ/.asb/roles/a.md" missing="is briefed from '.asb/roles/a.md' ([briefing]), which does not exist. Refusing"
+  for how in gone directory control; do
+    for again in 0 1; do # and approved so, but the last, which no review takes
+      rm -rf "$a"
+      stand approved
+      engine_bg -- asb claude --version
+      rm "$a"
+      case "$how" in
+        directory) mkdir "$a" ;;
+        control) printf '\033x\n' >"$a" ;;
+      esac
+      if ((again)); then
+        engine_cmd
+        (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1) || [[ "$how" == control ]]
+      fi
+      rm -f "$H/join"
+      says 0 no "running since" --role a --status
+      says 0 no "running since" --status claude
+      says 0 no "joining role 'a'" --role a claude --version
+      [ -s "$H/join" ]
+      [[ "$output" != *"without its purpose"* ]]
+      says 0 no "role 'a': ended" --role a --shutdown
+      release_bg
+      if ((again)) && [[ "$how" != control ]]; then
+        local w
+        for w in "claude --version" "--profile claude --exec true" --check; do
+          # shellcheck disable=SC2086 # the words, split
+          says 1 no "$missing" --role a $w
+        done
+        for w in --status --shutdown "--reset projects" "--reset .asb/roles/a.md" --delete; do
+          # shellcheck disable=SC2086 # the words, split
+          says 0 no "role: a (--role)" --role a $w
+          [[ "$output" != *"without its purpose"* ]]
+        done
+      else
+        says 1 no "$CHANGED" --role a claude --version
+      fi
+    done
+  done
+}
+
 @test "a role that runs is joined and ended also where the file, approved again, has no section for it any more" {
   stand approved
   engine_bg -- asb claude --version

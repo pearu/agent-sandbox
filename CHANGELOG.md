@@ -2216,6 +2216,8 @@ names are gone; there are no aliases for removed names before 1.0.
 
 - **`--status` and `--shutdown` of a role that does not run say so, status 0, whatever became of `.agent-sandbox` (T107).** With the file changed since its approval,
   or missing, they were refused with the words of a launch, status 1. They say that the file is not approved and not needed.
+- **A role's purpose file that is gone stops no line that briefs nobody (T107).** A running role is shut down, looked at and joined, also where the file has a control character;
+  and once `.agent-sandbox` is approved without the file, `--delete` and `--reset` do their work. All were refused with the words of a launch, and a role that ran could not be ended.
 - **The offer to keep `.agent-sandbox` out of git works below the repository's top (T104):** the line
   added names the file by its path from there, where `/.agent-sandbox` ignored nothing. It is a line
   of its own also after a last line with no newline, and a missing `info` directory is made.
