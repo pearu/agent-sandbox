@@ -1336,6 +1336,17 @@ names are gone; there are no aliases for removed names before 1.0.
   or a purpose file it names, is not approved as it is now, and how to review it. Both were said to have "changed since", also where only the approval was gone.
 - **A role is briefed from its purpose file and addenda as that launch read them to judge them (T107),** and what is on record to tell a later session that its purpose
   has changed is of the same text. `--status` goes by that one reading too: when asb's Python cannot say what `.agent-sandbox` says, it says nothing of a change.
+- **`install.sh`'s Agents section asks the installed asb (T108),** so what it reports is what a launch finds; it had rules of its own. It runs no profile's
+  script any more. What a user sees change:
+  - an install of an agent that a launch would refuse, its binary gone or `current` naming no version, is `not installed`; it was `ok`, or behind the pin. And it is not
+    said to be offered at the first launch, where only one that is not there at all is;
+  - an entry of `PATH` that is not an absolute path is passed over, as a launch does;
+  - a profile whose own `agent-sandbox` file is refused (`by-name-only` with another value than `yes`, a relative `command`) is reported so. One whose script is not bash is too;
+    one whose script is bash and fails as it loads is not told apart here: its launch ends there, with what the script says and its status;
+  - an agent named by an absolute path is said to ship with its profile only where it does, and one that is not there is said not to be;
+  - a default agent that cannot be read is said to be so, where none was said to be set;
+  - the last notes name the line that runs an agent whose command has another name than its profile, `asb --profile NAME`;
+  - with `--dry-run`, and no Python environment of asb's or one that would be rebuilt, one line says that the agents are reported once it is built.
 - **`asb --roles`, and the host's side of its session, run in Python (T106).** What a user sees change:
   - **the host's side goes by the asb and the profiles that the session was opened with,** over an install too. A profile that
     changes under a session, its `account-paths` or `account-expiry`, was read again at each restart; the next `asb --roles` takes it now;
