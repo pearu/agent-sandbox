@@ -30,7 +30,7 @@ setup() {
 v="$1" base="${3:?no BASE}"
 d="${base#file://}/$v"
 [[ -f "$d/sum" ]] || { echo "fake resolve.sh: no release $v" >&2; exit 1; }
-: >"$d/resolved"
+command -v gpg >"$d/resolved" || :
 printf 'file://%s/asset\t%s\t%s\n' "$d" "$(cat "$d/sum")" "$(cat "$d/size" 2>/dev/null)"
 EOF
   chmod +x "$P/claude/resolve.sh"
@@ -137,8 +137,15 @@ agent-sandbox: --login: made ~/.local/state/agent-sandbox/claude/accounts/work, 
 
 @test "a launch at a terminal, not installed: asked once with size and host; y installs the pin and launches it" {
   require_host "a launch asks to install a missing agent only on the host; inside a sandbox it refuses"
+  # the tools env, whose gpg the resolver is to find before the host's
+  local tools="$H/home/.local/share/agent-sandbox/tools"
+  mkdir -p "$tools/a/bin" "$tools/a/engine-bin"
+  ln -s a "$tools/current"
+  printf '#!/bin/sh\n' >"$tools/a/engine-bin/gpg"
+  chmod +x "$tools/a/engine-bin/gpg"
   run_engine_tty 'y\n' "${KNOBS[@]}" -- asb claude --version
   [ "$status" -eq 0 ]
+  [ "$(cat "$SRC/2.1.321/resolved")" = "$tools/a/engine-bin/gpg" ]
   [[ "$output" == *"agent-sandbox: claude is not installed for agent-sandbox; looking up claude 2.1.321, its pinned version..."* ]]
   [[ "$output" == *"agent-sandbox: install claude 2.1.321 (0 MB from file://$SRC/2.1.321/asset)? [y/N] "* ]]
   [ "$(grep -c 'install claude 2.1.321 (' <<<"$output")" -eq 1 ]
@@ -231,6 +238,43 @@ agent-sandbox: --login: made ~/.local/state/agent-sandbox/claude/accounts/work, 
     [ ! -e "$I/2.1.321" ]
     [ ! -s "$H/argv" ]
   done
+  # with the name that asb was called by
+  ln -s asb "$H/bin/box"
+  run_engine_tty 'n\n' "${KNOBS[@]}" -- box claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"${REFUSAL/asb --install/box --install}"* ]]
+}
+
+@test "a launch at a terminal, not installed: Ctrl-C at the question ends asb, with nothing made and nothing more said" {
+  require_host "a launch asks to install a missing agent only on the host; inside a sandbox it refuses"
+  # typed when it is asked, at a terminal of asb's own, whose SIGINT is at its default: bats --jobs
+  # may hand the test an ignored one (#424)
+  cat >"$H/type.py" <<'PY'
+import os, pty, signal, sys
+pid, fd = pty.fork()
+if pid == 0:
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    os.execvp(sys.argv[1], sys.argv[1:])
+out = b""
+while True:
+    try:
+        got = os.read(fd, 4096)
+    except OSError:  # the terminal's end
+        got = b""
+    if not got:
+        break
+    out += got
+    if got.rstrip().endswith(b"[y/N]"):
+        os.write(fd, b"\3")
+print(out.decode(), "ended by signal", os.WTERMSIG(os.waitpid(pid, 0)[1]))
+PY
+  run_engine "${KNOBS[@]}" -- /usr/bin/env python3 "$H/type.py" "$H/bin/asb" claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ended by signal 2" ]]
+  [[ "$output" == *"install claude 2.1.321 (0 MB from file://$SRC/2.1.321/asset)? [y/N] "* ]]
+  [[ "$output" != *"$REFUSAL"* ]]
+  [ ! -e "$I" ]
+  [ ! -s "$H/argv" ]
 }
 
 @test "a launch with no terminal, not installed: refused at once, never asked, nothing resolved or made" {

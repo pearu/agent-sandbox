@@ -102,7 +102,9 @@ Run `asb --install claude` once; or run a binary of your own by its path, `asb
 
 **`no 'AGENT' on PATH to run`** A profile with no install recipe runs whatever its
 command finds on your PATH, and there is none. Install the agent, or name its binary
-with `asb --profile NAME /path/to/AGENT`.
+with `asb --profile NAME /path/to/AGENT`. Only entries of PATH that are absolute paths are
+searched: `.` or `bin` would be the project's own files, which are no place to take the
+agent from.
 
 **`bwrap: setting up uid map: Permission denied` /
 `No permissions to create new namespace`** Ubuntu 24.04+ restricts unprivileged user

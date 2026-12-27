@@ -30,7 +30,7 @@ def which(argv: list[str], environ: Mapping[str, str]) -> int:
                 raise
             if how == "later":
                 return ABSENT
-            install.main(["offer", directory, invoked, tools, name], environ)
+            install.offer(directory, invoked, tools, name, environ)
             agent = binary(word, c, whose, engine, invoked, environ)
     except Refused as e:
         for m in e.messages:

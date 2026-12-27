@@ -68,7 +68,7 @@ class Contract:
     directory: str
 
     # [agent], each key as docs/profiles.md has it
-    command: str | None = None  # `{profile}` in it is DIRECTORY; none: the profile's name
+    command: str | None = None  # a name or an absolute path, `{profile}` in it DIRECTORY; none: the profile's name
     self_contained: bool = False  # a proxy of its own for every launch, its sessions in the role's store (#335)
     project_env_set: bool = False  # a project's [env] NAME = VALUE is set inside (#335)
     by_name_only: bool = False  # chosen by --profile alone, never a default (#335)
@@ -197,11 +197,15 @@ class _Reader:
             self.add(**{k.replace("-", "_"): w})
         elif k == "login":
             self.got["login"] = w
-        elif k == "command":
-            self.add(command=v.replace("{profile}", self.directory))
         elif k == "clear":
             self.add(clear=v)
         # what a sandbox gets, or whose agent runs, hangs on these: a value that is none refuses the file
+        elif k == "command":
+            path = v.replace("{profile}", self.directory)
+            if "/" in path and not v.startswith(("/", "{profile}")):  # it would be a file of whichever project asb is run in
+                raise _Bad(self.says + "[agent] command = '%s' is neither a name nor an absolute path: write {profile}/PATH for a program that ships "
+                           "with the profile, the absolute path of another, or a name, which PATH or asb's install answers" % v)
+            self.add(command=path)
         elif k in _YES:
             if v != "yes":
                 raise _Bad(self.says + "[agent] %s = '%s' is not yes" % (k, v))

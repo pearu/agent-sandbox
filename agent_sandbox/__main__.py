@@ -73,7 +73,8 @@ def main(argv: list[str]) -> int:
         import gc
 
         gc.disable()
-    if argv[:1] in (["install"], ["offer"]):  # until core.tidied, nothing is there to tidy up: a Ctrl-C ends it, unsaid
+    # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
+    if argv[:1] in (["install"], ["which"], ["version"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -119,8 +120,8 @@ def main(argv: list[str]) -> int:
             return 3 if review(argv[1:], os.environ) else 0  # 1 is Python's own too, of an exception
         except KeyboardInterrupt:
             _interrupted()
-    # `install ...`, --install; `offer ...`, the same, asked first, for a launch (_as_install_offer)
-    if argv[:1] in (["install"], ["offer"]):
+    # `install ...`, --install
+    if argv[:1] == ["install"]:
         import os
 
         install: Callable[..., int] = importlib.import_module(_package().__name__ + ".install").main

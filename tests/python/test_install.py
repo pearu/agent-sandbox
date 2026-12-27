@@ -479,7 +479,7 @@ ASKED = "| fake is not installed for agent-sandbox; looking up fake 1.1.0, its p
 def test_the_offer_says_size_and_site_and_takes_a_yes_alone(h, monkeypatch, answer, yes):
     h.release("1.1.0")
     monkeypatch.setattr(terminal, "read_line", lambda: answer.split(b"\n")[0])
-    status, said = h.install("fake", verb="offer")
+    status, said = h.offer()
     question = ASKED + "| install fake 1.1.0 (0 MB from file://T/source/1.1.0/asset)? [y/N] "
     done = "agent-sandbox: fake 1.1.0 is installed at %s/1.1.0/fakeagent, %s\n" % (SHOWN, CURRENT)
     assert (status, said) == ((0, question + done) if yes else (2, question))
@@ -491,7 +491,7 @@ def test_the_offer_names_the_site_alone_and_a_size_that_is_not_stated(h, monkeyp
     monkeypatch.setattr(install, "confirmed", lambda q: questions.append(q))
     for size in ("", "1499999", "1500000"):
         (h.release("1.1.0") / "printed").write_text("https://dl.example.org/a/b\t%s\t%s\n" % (SUM, size))
-        assert h.install("fake", verb="offer")[0] == 2
+        assert h.offer()[0] == 2
     assert questions == ["install fake 1.1.0 (%s from dl.example.org)?" % x for x in ("size not stated,", "1 MB", "2 MB")]
 
 
@@ -502,15 +502,15 @@ def test_a_version_that_is_there_is_offered_as_it_is(h, monkeypatch):
     (h.source / "called").unlink()
     questions = []
     monkeypatch.setattr(install, "confirmed", lambda q: questions.append(q) or len(questions) > 1)
-    assert h.install("fake", verb="offer") == (2, "")
-    assert h.install("fake", verb="offer") == (0, "| fake 1.1.0 is installed already at %s/1.1.0/fakeagent (no download), %s\n" % (SHOWN, CURRENT))
+    assert h.offer() == (2, "")
+    assert h.offer() == (0, "| fake 1.1.0 is installed already at %s/1.1.0/fakeagent (no download), %s\n" % (SHOWN, CURRENT))
     assert questions == ["make fake 1.1.0, installed already at %s/1.1.0 (no download), fake's current version?" % SHOWN] * 2
     assert not (h.source / "called").exists()
 
 
 def test_the_offers_messages_are_the_launchs(h):
     h.profile("fake", "install = file\n", "1.0.0\n")
-    assert h.install("fake", verb="offer") == (2, "| profile 'fake': T/profiles/fake/versions: no version is pinned\n"
+    assert h.offer() == (2, "| profile 'fake': T/profiles/fake/versions: no version is pinned\n"
                                                "| profile 'fake' has no pinned version; name one of its versions: asb --install fake@VERSION (listed: 1.0.0)\n")
 
 
