@@ -12,7 +12,8 @@ from collections.abc import Sequence
 from . import files
 
 
-def _runs(pid: str, start: str) -> bool:
+def runs(pid: str, start: str) -> bool:
+    """Is PID still the process that started at START, in the kernel's ticks?"""
     try:
         with open("/proc/%s/stat" % pid, "rb") as fh:  # the name in it may have spaces and `)`: what follows the last one
             return fh.read().rpartition(b")")[2].split()[19:20] == [start.encode()]
@@ -26,13 +27,13 @@ def _record(path: str) -> Sequence[str]:
     return line.split() if end else ()
 
 
-def live(store: str) -> tuple[str, str] | None:
-    """The PIDs of the supervisor and of the payload of the keeper of STORE; None: none runs."""
+def live(store: str) -> Sequence[str] | None:
+    """The PIDs of the supervisor, of the payload and of the sandbox's init, where that is on record, of the keeper of STORE; None: none runs."""
     f = _record(store + "/keeper/id")
-    return (f[0], f[2]) if len(f) >= 4 and _runs(*f[:2]) and _runs(*f[2:4]) else None
+    return f[:6:2] if len(f) >= 4 and runs(*f[:2]) and runs(*f[2:4]) else None
 
 
 def joined(store: str) -> int:
     """How many are joined into it."""
     d = store + "/keeper/joined"
-    return sum(len(f) >= 2 and _runs(*f[:2]) for f in (_record(os.path.join(d, n)) for n in files.listed(d)))
+    return sum(len(f) >= 2 and runs(*f[:2]) for f in (_record(os.path.join(d, n)) for n in files.listed(d)))

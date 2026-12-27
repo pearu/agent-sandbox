@@ -74,7 +74,7 @@ def main(argv: list[str]) -> int:
 
         gc.disable()
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["login"], ["which"], ["version"], ["account"], ["set-default-agent"], ["default"], ["to-check"], ["list"]):
+    if argv[:1] in (["install"], ["login"], ["which"], ["version"], ["account"], ["set-default-agent"], ["default"], ["to-check"], ["list"], ["status"], ["delete"], ["printed"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -149,6 +149,16 @@ def main(argv: list[str]) -> int:
 
         listing: Callable[..., int] = importlib.import_module(_package().__name__ + ".roles.listing").main
         return listing(argv[1:], os.environ)
+    # `status ...` and `delete ...`, --status and --delete of a role; `printed`, what the engine joined for the first
+    if argv[:1] in (["status"], ["delete"]):
+        import os
+
+        module = {"status": "status", "delete": "deletion"}[argv[0]]
+        of_role: Callable[..., int] = importlib.import_module("%s.roles.%s" % (_package().__name__, module)).main
+        return of_role(argv[1:], os.environ)
+    if argv == ["printed"]:
+        joined: Callable[..., int] = importlib.import_module(_package().__name__ + ".roles.status").joined
+        return joined(sys.stdin.buffer)
     # `remote FILE NAME`: one [remote:NAME] section of FILE, for the engine (_as_remote_eval)
     if argv[:1] == ["remote"]:
         remote: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".remote").main
