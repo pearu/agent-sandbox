@@ -112,8 +112,6 @@ _as_ro_pins	tests/unit/briefing.bats	1	source	binds and pins	connect	5a	drive as
 _as_ro_pins	tests/unit/ro-pins.bats	64	call	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
 _as_role_agent	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_agent.py; goes with the bridge (Stage 5a)
 _as_role_agent	tests/unit/dotfile-bridge.bats	1	call,define	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
-_as_roles_account_now	tests/unit/dotfile-bridge.bats	1	call	pure logic	roles	3d	Python at once	the starts of Python that a restart marker costs; goes with the bridge
-_as_roles_account_ok	tests/unit/dotfile-bridge.bats	2	call	pure logic	roles	3d	Python at once	the starts of Python that a restart marker costs, and what it says with no answer; goes with the bridge
 _as_serve_failed	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
 _as_serve_foreign	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
 _as_serve_put	tests/unit/serve.bats	2	call	process machinery	serve	6	stays	
