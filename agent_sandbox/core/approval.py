@@ -24,7 +24,7 @@ import shutil
 from collections.abc import Mapping
 
 from . import Engine, Refused, msg, policy, read_text, say, sha256_text
-from .files import globbed, name_glob, put, read_regular
+from .files import globbed, name_glob, no_controls, put, read_regular
 from .policy import Policy
 from .text import realpath_s
 
@@ -82,7 +82,11 @@ class Content:
     def now(cls, project: str, home: str) -> Content:
         """PROJECT's as it is. OSError: a file of it cannot be read, or .agent-sandbox is a link, or
         no regular file. Refused: its text gives no policy."""
-        text = read_regular(os.path.join(project, DOTFILE))
+        return cls.of(read_regular(os.path.join(project, DOTFILE)), project, home)
+
+    @classmethod
+    def of(cls, text: str, project: str, home: str) -> Content:
+        """That of the file's TEXT, which was read, and of the purpose files as they are."""
         return cls(text, {f: read_text(f) for f in named(policy.read(text), project, home)})
 
     @property
@@ -192,17 +196,44 @@ class Standing(enum.Enum):
     GONE = "gone"  # no file, and one was approved
 
 
-def standing(project: str, home: str) -> Standing:
-    record = Record(project, home)
-    if not os.path.isfile(os.path.join(project, DOTFILE)):
-        return Standing.GONE if record.exists else Standing.NONE
-    if not record.exists:
-        return Standing.NEW
+@dataclasses.dataclass(frozen=True, slots=True)
+class Now:
+    """A project's file by ONE reading: its STANDING; the CONTENT that this is of, None where there is none to be had; WHY not, for a file that is
+    there; and that same reason, REFUSED, where the file gives no policy."""
+
+    standing: Standing
+    content: Content | None = None
+    why: str = ""
+    refused: str = ""
+
+
+def now(project: str, home: str, gate: bool = True) -> Now:
+    """PROJECT's. Without the GATE, under --check and inside a sandbox, a file that is there is as approved."""
+    record, path = Record(project, home), os.path.join(project, DOTFILE)
+    content, why, refused = None, "", ""
     try:
-        same = record.holds(Content.now(project, home))
-    except (OSError, Refused):
-        same = False
-    return Standing.APPROVED if same else Standing.CHANGED
+        text = read_regular(path)
+        try:
+            content = Content.of(text, project, home)
+        except Refused:  # the reason has the header as it is written: said of plain text alone
+            no_controls(DOTFILE, text, 1)
+            raise
+    except Refused as e:
+        why = refused = e.messages[0]
+    except OSError as e:
+        if not os.path.isfile(path):
+            return Now(Standing.GONE if gate and record.exists else Standing.NONE)
+        why = "%s could not be read: %s" % (e.filename or path, e.strerror or e)
+    if gate and not record.exists:
+        return Now(Standing.NEW, content, why, refused)
+    approved = not gate or content is not None and record.holds(content)
+    return Now(Standing.APPROVED if approved else Standing.CHANGED, content, why, refused)
+
+
+def standing(project: str, home: str) -> Standing:
+    if os.path.isfile(os.path.join(project, DOTFILE)) and not Record(project, home).exists:
+        return Standing.NEW  # whatever it says: it is not read
+    return now(project, home).standing
 
 
 def in_force(project: str, home: str) -> Policy | None:
