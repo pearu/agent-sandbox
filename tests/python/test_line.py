@@ -339,6 +339,53 @@ def test_no_line_that_names_a_role_acts_on_another():
     assert done > 1000
 
 
+def test_a_role_counts_wherever_it_stands_among_asbs_own_words_and_nowhere_else():
+    n = 0
+    for words in LINES:
+        if any(w.startswith("--role") for w in words):
+            continue
+        for i, role in itertools.product(range(len(words) + 1), (["--role", "R"], ["--role=R"])):
+            whole = words[:i] + role + words[i:]
+            x = outcomes(whole, AGENT_SANDBOX_ROLE="other")
+            if isinstance(x, str) or x.verb == USAGE:
+                continue
+            n += 1
+            if i < x.own and "--apply" not in whole[:i]:
+                assert x.role == ("R", "--role"), (whole, x)
+            else:  # the command's, or a line of the file's
+                assert role[0] in x.command + x.words and x.role[0] in ("other", ""), (whole, x)
+    assert n > 3000
+
+
+# a role as a line may spell it, by the flag and the environment, and the one that it is of; None: refused where the flag is read, or, for a flag with nothing beside it, of the word that comes next
+SPELT = {
+    "none": ([], "", ""), "R": (["--role", "R"], "", "R"), "=R": (["--role=R"], "", "R"), "=": (["--role="], "", None), "''": (["--role", ""], "", None), "missing": (["--role"], "", None),
+    "a, R": (["--role", "a", "--role", "R"], "", "R"), "a, =R": (["--role", "a", "--role=R"], "", "R"), "R, =": (["--role", "R", "--role="], "", None), "env R": ([], "R", "R"), "env ''": ([], "", ""),
+    "env a, R": (["--role", "R"], "a", "R"), "env a, =": (["--role="], "a", None),
+}
+VERBS_OF_A_ROLE = [[], ["--status"], ["--shutdown"], ["--delete"], ["--reset", "skills"], ["--reset=skills"], ["--reset"], ["--check"], ["--summarize"], ["--serve"], ["--resume"], ["--profile", "claude", "--exec"]]
+
+
+@pytest.mark.parametrize("spelt", SPELT)
+def test_the_role_of_a_line_by_its_spelling_and_its_place(spelt):
+    """Each verb of a role, by how the role is spelt; before the verb, after it, and last; with each way to name the agent, and with what may follow, help before the role and after it."""
+    role, environment, want = SPELT[spelt]
+    done = 0
+    for verb, agent, after, place in itertools.product(VERBS_OF_A_ROLE, ([], ["claude"], ["--agent", "claude"], ["--profile", "claude"]), ([], ["-h"], ["--help"], ["--version"], ["x"], ["agents"], ["stop", "x"]), range(3)):
+        words = [role + verb + agent + after, verb + role + agent + after, verb + agent + after + role][place]
+        x = outcomes(words, AGENT_SANDBOX_ROLE=environment)
+        if isinstance(x, str):
+            continue
+        if x.verb == USAGE:
+            assert not x.command and not x.values
+            continue
+        done += 1
+        flag = bool(role) and any(w.startswith("--role") for w in words[:x.own])  # past the command it is the agent's, and the line is of the environment's, or of none
+        meant = words[words.index("--role") + 1] if flag and spelt == "missing" else want if flag or not role else environment
+        assert meant is not None and x.role[0] == meant, (words, x)
+    assert done > 40
+
+
 def test_a_line_with_no_role_says_that_it_names_none_and_an_empty_one_is_refused():
     for words in LINES:
         if any(w.startswith("--role") for w in words):
