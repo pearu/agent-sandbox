@@ -347,6 +347,13 @@ def test_a_profile_with_no_accounts(x):
     x.refused("the account 'work': profile 'plain' says nothing of which of its agent's files are an account's ([agent] account-paths), so it has no accounts; account=- runs it on its base")
 
 
+def test_the_base_of_a_profile_with_no_accounts_is_asked_for_no_login(x):
+    x.h.profile("plain", "[agent]\nresume = --resume\n")
+    x.of()
+    x.mark("account=-")
+    assert x.look() == done()
+
+
 LOGIN = "asb --agent plain --account work --login"
 AT = "~/.local/state/agent-sandbox/plain/accounts/work"
 
@@ -546,6 +553,15 @@ def test_an_answer_that_cannot_be_written(x):
     assert x.look(3)[1:] == [".asb/coord/to/a.restart could not be answered (Permission denied); it is not taken again until it has gone"]
     x.h.inbox.chmod(0o755)
     assert x.look(3) == [] and x.marker == "account="
+
+
+def test_an_answer_that_is_cut_short_leaves_nothing_beside_the_marker(x, monkeypatch):
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(watcher.os, "rename", full)  # a stub: the disk is full
+    x.mark("account=")
+    assert x.look(2)[1:] == [".asb/coord/to/a.restart could not be answered (No space left on device); it is not taken again until it has gone"]
+    assert os.listdir(x.h.inbox) == ["a.restart"] and x.marker == "account="
 
 
 def test_one_that_was_answered_is_no_guard_against_the_next(x):
