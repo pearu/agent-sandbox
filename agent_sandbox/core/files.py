@@ -144,8 +144,13 @@ def read_if_regular(path: StrPath, most: int = -1) -> bytes:
     there, that is a link or no regular file (a FIFO is not waited on), or that cannot be read."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as fh:
-            return fh.read(most) if stat.S_ISREG(os.fstat(fd).st_mode) else b""
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return b""
+            with os.fdopen(fd, "rb", closefd=False) as fh:
+                return fh.read(most)
+        finally:
+            os.close(fd)  # here for each: fdopen closes no directory
     except OSError:
         return b""
 
