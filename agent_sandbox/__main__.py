@@ -43,7 +43,7 @@ def _interrupted() -> None:
 
 def main(argv: list[str]) -> int:
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"]):
+    if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"], ["agents"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -99,6 +99,12 @@ def main(argv: list[str]) -> int:
 
         install: Callable[..., int] = importlib.import_module(_package().__name__ + ".install").main
         return install(argv, os.environ)
+    # `agents ...`, what install.sh reports of them
+    if argv[:1] == ["agents"]:
+        import os
+
+        agents: Callable[..., int] = importlib.import_module(_package().__name__ + ".install.agents").main
+        return agents(argv[1:], os.environ)
     # `login ...`, --login
     if argv[:1] == ["login"]:
         import os
