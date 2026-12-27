@@ -176,7 +176,9 @@ agent-sandbox: profiles available in $H/profiles: bad claude other" ]
 }
 
 @test "--set-default-agent runs on the host only" {
-  run_engine AGENT_SANDBOX=1 -- asb --set-default-agent claude
+  # by the marker alone, as a shell of the host's may have it; where pid 1 is bubblewrap too, no such line is taken at all
+  # shellcheck disable=SC2016 # the inner shell's
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c 'source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --set-default-agent claude' _ "$ENGINE"
   [ "$status" -eq 2 ]
   [ "$output" = "agent-sandbox: --set-default-agent runs on the host: agent-sandbox's user config is not inside a sandbox." ]
   [ ! -e "$H/home/.config/agent-sandbox/default-agent" ]
@@ -337,69 +339,6 @@ agent-sandbox: profiles available in $H/profiles: bad claude other" ]
   [ "$(cat "${at[0]}/project")" = "$(cd "$H/pr_" && pwd -P)" ]
 }
 
-# The role that a line names is the one it acts on (T107): role a runs, b and default are stopped, each with a skill of its own.
-three_roles() {
-  local r
-  S="${SBOX%/default}"
-  for r in b default; do TEST_PRESET=isolated run_engine -- asb --role "$r" claude --version; done
-  TEST_PRESET=isolated engine_bg -- asb --role a claude --version
-  for r in a b default; do
-    mkdir -p "$S/$r/skills/own/$(slugify "$C/skills")"
-    printf 'MINE\n' >"$S/$r/skills/own/$(slugify "$C/skills")/x.md"
-  done
-}
-
-# skill_of ROLE -- is the role's own skill there?
-skill_of() { [ -e "$S/$1/skills/own/$(slugify "$C/skills")/x.md" ]; }
-
-@test "a verb with --help or -h after it acts on the role that the line names, or default, and never on the one that runs" {
-  local h
-  three_roles
-  for h in --help -h; do
-    run_engine -- asb --role b --status "$h"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"role 'b' of $PROJ: not running"* ]]
-    run_engine -- asb --status "$h"
-    [[ "$output" == *"role 'default' of $PROJ: not running"* ]]
-    run_engine -- asb --role b --shutdown "$h"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"role 'b' is not running"* ]]
-    run_engine -- asb --shutdown "$h"
-    [[ "$output" == *"role 'default' is not running"* ]]
-    [ -e "$S/a/keeper/id" ]
-  done
-  run_engine -- asb --role b --reset skills -h
-  [ "$status" -eq 0 ]
-  run ! skill_of b
-  skill_of default
-  skill_of a
-  run_engine -- asb --role b --delete -h
-  [ "$status" -eq 0 ]
-  [ ! -e "$S/b" ]
-  skill_of default
-  skill_of a
-  run_engine -- asb --role a --shutdown --help # and the one that runs, where it is the one named
-  [[ "$output" == *"role 'a': ended"* ]]
-}
-
-@test "an empty role name, --role=, is refused by a verb and a launch alike: the role that runs is not shown, joined, ended or deleted" {
-  local line
-  three_roles
-  : >"$H/join"
-  for line in "--status claude" "--shutdown claude" "--shutdown --help" "--delete claude" "--reset skills claude" "claude stop x" "claude agents" "claude --version"; do
-    # shellcheck disable=SC2086 # the words, split
-    run_engine -- asb --role= $line
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"role (--role): '' is not a role name"* ]]
-    [[ "$output" != *"role 'a'"* && "$output" != *"running"* ]]
-    [ ! -s "$H/join" ]
-    [ -e "$S/a/keeper/id" ]
-    skill_of a
-    skill_of b
-    skill_of default
-  done
-}
-
 @test "--delete names only its own role" {
   run_engine -- asb --role keep claude --version
   run_engine -- asb --role gone claude --version
@@ -547,26 +486,21 @@ To resume: asb --role ROLE --agent claude --resume"
   [ "${#lines[@]}" -eq 4 ]
 }
 
-@test "--list takes a command word and ignores it, as the other verbs do; a second other word is refused" {
+@test "--list takes one search word, and no command: a word that names an agent, and a second word, are refused" {
   list_fixture
   run_engine -- asb --list
   local all="$output"
   [[ "$all" == *"  rev "*"  tri "* ]]
-  run_engine -- asb --list claude # the profile, not a search word
-  [ "$status" -eq 0 ]
-  [ "$output" = "$all" ]
-  run_engine -- asb --list-all /usr/local/bin/claude # a path whose basename names it
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"  rev "*"  tri "* ]]
-  run_engine -- asb --list cuda claude
+  run_engine -- asb --list cuda
   [ "$status" -eq 0 ]
   [[ "$output" == *"  rev "* && "$output" != *"  tri "* ]]
-  run_engine -- asb --list cuda foo
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--list takes one search word at most, then the command, which it ignores: asb --list [WORD] [CMD]"* ]]
-  run_engine -- asb --list-all claude cuda
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--list-all takes one search word at most"* ]]
+  local w
+  for w in "--list claude" "--list-all /usr/local/bin/claude" "--list cuda claude" "--list cuda foo" "--list-all claude cuda"; do
+    # shellcheck disable=SC2086 # the words, split
+    run_engine -- asb $w
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"is nothing that ${w%% *} reads: asb ${w%% *} [WORD]"* ]]
+  done
 }
 
 @test "--list through a symlink to the project finds the stores a launch through it made" {
@@ -800,13 +734,13 @@ STUB
   [[ "$output" == *"role 'default' summarized:"* ]]
   run_engine -- asb --summarize claude -r
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--summarize takes no agent arguments"* ]]
+  [[ "$output" == *"'-r' is nothing that --summarize reads: asb --summarize [AGENT]"* ]]
   local v
   for v in --status --delete --shutdown --serve --list '--exec true'; do
     # shellcheck disable=SC2086 # --exec and its command are two words
-    run_engine -- asb --summarize $v claude
+    run_engine -- asb --summarize $v
     [ "$status" -eq 2 ]
-    [[ "$output" == *"--summarize runs one turn in a stopped role's sandbox; it is not combined with"* ]]
+    [[ "$output" == *"--summarize and ${v%% *} are two verbs"* ]]
   done
   [ ! -s "$H/join" ] # none of them ran a turn
 }

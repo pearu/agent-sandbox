@@ -894,7 +894,9 @@ pending_link() {
     "--trust --list" "--trust --setup-remote box" "--trust --apply [allow] x.org"; do
     # shellcheck disable=SC2086 # a verb and its words
     run_engine -- asb --yes $w </dev/null
-    if [[ "$status" != 2 || "$output" != *"--yes answers yes to the review's question about the .agent-sandbox; it goes with --trust, not on its own or with another verb"* ]]; then
+    if [[ "$w" == *--engine-help ]]; then
+      [[ "$status" == 0 && "$output" == "usage: asb "* ]]
+    elif [[ "$status" != 2 || "$output" != *"--yes answers yes to the review's question about the .agent-sandbox; it goes with --trust, not on its own or with another verb"* && "$output" != *" are two verbs, and a line does one"* ]]; then
       printf 'asb --yes %s: %s\n%s\n' "$w" "$status" "$output" >&2
       return 1
     fi
@@ -1254,8 +1256,8 @@ trust_signalled() {
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c '
     cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox --apply "[allow]" x.org
   ' _ "$PROJ" "$ENGINE" </dev/null
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"--apply runs on the host"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == "agent-sandbox: inside a sandbox asb runs a command as it is, "* && "${#lines[@]}" -eq 1 ]]
   [ ! -e "$PROJ/.agent-sandbox" ]
 }
 
@@ -1658,10 +1660,10 @@ trust_signalled() {
   # arrange; the engine is sourced and that one test answered yes.
   # shellcheck disable=SC2016 # expanded by the inner bash
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c '
-    cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox --role r claude mcp add srv -- npx my-server
+    cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox claude mcp add srv -- npx my-server
   ' _ "$PROJ" "$ENGINE" </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"stub-agent argv: --effort high mcp add srv -- npx my-server"* ]]
+  [[ "$output" == *"stub-agent argv: mcp add srv -- npx my-server"* ]] # as it was typed: no file is read there
 }
 
 @test "[agent]: an unapproved file's account and levels are not taken, under --preset none and by a join of a role that runs (T103)" {
@@ -1856,12 +1858,10 @@ trust_signalled() {
   [[ "$output" != *"auto-compact"* ]]
   # shellcheck disable=SC2016 # expanded by the inner bash
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c '
-    cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox --role r claude -p hi
+    cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox claude -p hi
   ' _ "$PROJ" "$ENGINE" </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"stub-agent argv: -p hi"* ]]
-  [[ "$output" == *"role 'r': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings (profile_briefing_args), and an asb inside a sandbox runs its agent with no briefing of its own"* ]]
-  [ "$(grep -c 'is not applied' <<<"$output")" -eq 1 ]
+  [[ "$output" == *"stub-agent argv: -p hi"* && "$output" != *"auto-compact"* ]] # of no role there
 }
 
 @test "the role's agent: an unapproved file is not read, and no agent anywhere names both places; at a terminal it is asked about once (#355)" {

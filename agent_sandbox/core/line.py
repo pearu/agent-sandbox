@@ -10,7 +10,6 @@ what a later word takes the place of, the value of a flag whose last one counts 
 from __future__ import annotations
 
 import dataclasses
-import os
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
@@ -57,13 +56,14 @@ FLAGS = {
 
 
 class Host(NamedTuple):
-    """What a line is read beside: the name asb was INVOKED by, its ENVIRONMENT, whether a word NAMES A PROFILE that is installed, and the names of the shipped
-    MODELS, asked for where they are said."""
+    """What a line is read beside: the name asb was INVOKED by, its ENVIRONMENT, whether a word NAMES A PROFILE that is installed, whether a file CAN BE READ, and
+    the names of the shipped MODELS, asked for where they are said."""
 
     invoked: str
     environ: Mapping[str, str]
     names_a_profile: Callable[[str], bool]
-    models: Callable[[], Iterable[str]] = lambda: ()
+    can_be_read: Callable[[str], bool]
+    models: Callable[[], str] = lambda: ""
 
 
 class _Usage(Exception):
@@ -110,7 +110,9 @@ def _roles(words: Words, host: Host) -> Own:
 
 
 def _list(words: Words, host: Host) -> Own:
-    own = words[:1] if words and not words[0].startswith("-") and not host.names_a_profile(words[0]) else ()
+    own = words[:1] if words and not words[0].startswith("-") else ()
+    if own and host.names_a_profile(own[0]):
+        raise _refuse("'%s' names an agent, and what --list and --list-all read is a word to look for, in the roles of every agent" % own[0])
     return len(own), own
 
 
@@ -161,7 +163,7 @@ _COUNT = re.compile("[a-z][^=]*=")                                # ROLE=N
 
 def _init(words: Words, host: Host) -> Own:
     """MODEL, then each `ROLE=N`, and each option as `--env=NAME` or `--no-env`."""
-    own = (_due(words, "--init needs a model: --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME] (shipped: %s)" % " ".join(host.models())),)
+    own = (_due(words, "--init needs a model: --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME] (shipped: %s)" % host.models()),)
     n = 1
     while n < len(words):
         name, sep, value = words[n].partition("=")
@@ -397,7 +399,7 @@ def _forms(line: Line, host: Host) -> Iterator[str]:
     life, key = line.last("--ssh-timeout"), line.last("--ssh-key")
     if life and not _LIFETIME.fullmatch(life):
         yield "--ssh-timeout: bad lifetime '%s' (seconds, or e.g. 30m, 2h)" % life
-    if key and not os.access(key, os.R_OK):
+    if key and not host.can_be_read(key):
         yield "--ssh-key: cannot read '%s'" % key
     yield from ("--allow: bad host '%s' (expected a hostname, or .domain)" % h for h in line.each("--allow") if not HOST.fullmatch(h))
     yield from ("--host-port: " + bad for p in line.each("--host-port") if (bad := values.host_port_fault(p)))

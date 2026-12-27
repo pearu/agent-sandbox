@@ -438,18 +438,14 @@ def test_a_shared_name_under_the_root_cannot_say_whose(hs, two, pr, count):
     (["--env", "a/b c#d"], 1, "--env a/b c#d: no conda environment at {proj}/a/b c#d\n"),
     (["--shared-env", "a/b c#d"], 1, "--shared-env a/b c#d: no conda environment at {proj}/a/b c#d -- "),
     (["--conda-base", "a/b c#d", "--env", "dev"], 2, "--conda-base 'a/b c#d': the base is host or sandbox\n"),
-    (["--conda-base", "", "--env", "dev"], 2, "--conda-base '': the base is host or sandbox\n"),
-    (["--env", ""], 0, None), (["--shared-env", ""], 0, None)])
+    (["--conda-base", "", "--env", "dev"], 2, "--conda-base needs a base: host or sandbox\n"),
+    (["--env", ""], 2, "--env needs a conda environment's name\n"), (["--shared-env="], 2, "--shared-env needs a conda environment's name or path\n")])
 def test_the_engine_hands_over_each_value_whole(hs, two, words, status, said):
-    """By asb itself, for a model that takes no default environment: an empty base is a base
-    given, an empty environment is none given."""
+    """By asb itself, for a model that takes no default environment; an empty value is refused."""
     before = tree_of(hs.proj)
     st, out = asb(hs, "--init", "market", *words, env=two.vars)
     assert st == status, out
-    if said:
-        assert out.startswith(MSG + said.format(proj=hs.proj)) and tree_of(hs.proj) == before
-    else:
-        says(out, "  - no --env: the file has none of the environment's lines")
+    assert out.startswith(MSG + said.format(proj=hs.proj)) and tree_of(hs.proj) == before
 
 
 # ---- the base recorded beside the prefix (T57) -------------------------------------------------------

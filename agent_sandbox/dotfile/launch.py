@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import sys
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
 from ..core import ENC, ERRS, Refused, approval, files, keeper, policy, sha256_text, stores, tilde
@@ -177,7 +177,6 @@ def held(state: str, profile: str, slug: str, role: str, verb: str = "", looks: 
 
 def of_live(x: Live) -> Iterator[tuple[str, str]]:
     """What the engine takes of X, by the names it has for it."""
-    yield "refused", x.read.refused
     yield "ask", "1" if x.to_review else ""
     yield "role", x.role.name
     yield "from", x.role.where
@@ -211,19 +210,9 @@ def fields(names: Iterable[tuple[str, str]], purpose: Iterable[tuple[str, str]] 
     yield from ("closed", "", "")
 
 
-def answer(x: Live | None) -> Iterator[str]:
+def answer(x: Live) -> Iterator[str]:
     """The first question's, of X. Every purpose file of the content in force is in it: which of them the role is briefed from is the briefing's to say."""
-    if x is None:
-        return fields(())
     return fields(of_live(x), x.content.purpose.items() if x.content is not None else ())
-
-
-def asked(words: Iterable[str], home: str, environ: Mapping[str, str], profiles: Iterable[str]) -> Live | None:
-    """The first question's part, in its WORDS: `project=PATH`, `invoked=NAME`, `flag=ROLE` for --role, and `gate`. None: no project's file is asked about."""
-    d = dict(w.partition("=")[::2] for w in words)
-    if "project" not in d:
-        return None
-    return read(d["project"], home, Line(d.get("flag"), environ.get("AGENT_SANDBOX_ROLE", ""), d["invoked"], "gate" in d), profiles)
 
 
 def main(argv: list[str]) -> int:

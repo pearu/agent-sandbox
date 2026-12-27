@@ -91,7 +91,10 @@ agent-sandbox: --install: fake 1.1.0 is installed at ~/.local/state/agent-sandbo
 
 @test "--install: refused inside a sandbox, and with anything else on the line (2)" {
   release 1.1.0 "$(binary v110)"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$P" AGENT_SANDBOX_INSTALL_BASE="$SRC" AGENT_SANDBOX=1 -- asb --install fake
+  # by the marker alone; where pid 1 is bubblewrap too, no such line is taken at all
+  # shellcheck disable=SC2016 # the inner shell's
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX_PROFILE_DIR="$P" AGENT_SANDBOX_INSTALL_BASE="$SRC" AGENT_SANDBOX=1 bash -c \
+    'source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --install fake' _ "$ENGINE"
   [ "$status" -eq 2 ]
   [ "$output" = "agent-sandbox: --install runs on the host: it downloads the agent there, for every sandbox to run; a role proposes the line, you run it." ]
   local words
@@ -101,7 +104,7 @@ agent-sandbox: --install: fake 1.1.0 is installed at ~/.local/state/agent-sandbo
     # shellcheck disable=SC2086 # the words, split
     run_engine AGENT_SANDBOX_PROFILE_DIR="$P" -- asb $words
     [ "$status" -eq 2 ]
-    [ "$output" = "agent-sandbox: --install takes an agent, optionally @VERSION, and nothing else on the line but --from FILE, then optionally --sha256 SUM: asb --install AGENT[@VERSION] [--from FILE [--sha256 SUM]]" ]
+    [[ "$output" == "agent-sandbox: --install takes "*"nothing else on the line"*": asb --install AGENT[@VERSION] [--from FILE [--sha256 SUM]]" ]]
   done
   # --sha256 without --from
   run_engine AGENT_SANDBOX_PROFILE_DIR="$P" -- asb --install fake --sha256 "$(cat "$SRC/1.1.0/sum")"
@@ -125,7 +128,7 @@ agent-sandbox: --install: fake 1.1.0 is installed at ~/.local/state/agent-sandbo
   [[ "$output" == *"agent-sandbox: --install: the SHA-256 of $H/bin-v110 is $good, not the $bad given (--sha256); nothing installed" ]]
   nothing_left
   local sum
-  for sum in "${good^^}" "${good:1}" "${good}0" "not-a-sum" ""; do
+  for sum in "${good^^}" "${good:1}" "${good}0" "not-a-sum"; do
     install fake --from "$H/bin-v110" --sha256 "$sum"
     [ "$status" -eq 2 ]
     [ "$output" = "agent-sandbox: --install: --sha256 '$sum' is not a SHA-256: 64 lowercase hexadecimal digits" ]

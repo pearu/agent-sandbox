@@ -43,14 +43,14 @@ setup() {
   [ ! -e "$H/nowhere" ]
 }
 
-@test "--init runs on the host: inside a sandbox it is refused, exit 1, and nothing is written" {
+@test "--init runs on the host: inside a sandbox it is refused, exit 2, and nothing is written" {
   # Inside is pid 1 being bubblewrap (_as_inside_sandbox), which a unit test cannot
   # arrange; the engine is sourced and that one test answered yes.
   # shellcheck disable=SC2016 # expanded by the inner bash
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c '
     cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox --init roles
   ' _ "$PROJ" "$ENGINE" </dev/null
-  [ "$status" -eq 1 ]
-  [ "$output" = "agent-sandbox: --init runs on the host: it writes the policy a sandbox runs under." ]
+  [ "$status" -eq 2 ]
+  [[ "$output" == "agent-sandbox: inside a sandbox asb runs a command as it is, "* && "${#lines[@]}" -eq 1 ]]
   [ "$(ls -A "$PROJ")" = .git ]
 }

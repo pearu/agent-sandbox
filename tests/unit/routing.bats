@@ -354,7 +354,7 @@ has_trust() {
   # is pid 1 being bubblewrap (_as_inside_sandbox), which a unit test cannot arrange.
   # shellcheck disable=SC2016 # expanded by the inner bash
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" bash -c '
-    cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox --role r claude -p hi
+    cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox claude -p hi
   ' _ "$PROJ" "$ENGINE" </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"stub-agent argv: -p hi"* ]]

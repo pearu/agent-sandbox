@@ -59,7 +59,7 @@ NEW="has never been approved" CHANGED="has changed since you approved it" GONE="
 UNAPPROVED=".agent-sandbox, or a purpose file it names, is not approved as it is now"
 NONE_RUNS="no role of this project is running"
 
-@test "under a file that is not in force nothing starts, is deleted or reset, whatever else is on the line: a verb's word, -h or --help" {
+@test "under a file that is not in force nothing starts, is deleted or reset, whichever way the line names the agent" {
   local s why line kept
   stand approved
   run_engine -- asb claude --version
@@ -69,19 +69,12 @@ NONE_RUNS="no role of this project is running"
   for s in new changed gone; do
     stand "$s"
     case "$s" in new) why="$NEW" ;; changed) why="$CHANGED" ;; gone) why="$GONE" ;; esac
-    for line in "--delete" "--delete claude agents" "--delete claude stop x" "--delete -h" "--reset skills" "--reset skills claude agents" "--reset skills --help" "--summarize -h" \
-      "--profile claude -h" "--profile claude --help" "--profile claude --exec -h"; do
+    for line in "--delete" "--delete claude" "--reset skills" "--reset skills claude" "--summarize" "--profile claude --exec -h"; do
       # shellcheck disable=SC2086 # the words, split
       says 1 no "$why" --role a $line
       [ -e "$kept" ]
     done
   done
-}
-
-@test "--check with -h after it is of the role that the line names" {
-  printf '[connect:b]\n' >"$D"
-  says 0 no "role b (--role)" --role b --check -h
-  says 1 no "role 'z' matches no role section" --role z --check -h
 }
 
 @test "a launch with no terminal: under an approved file, or with none; it refuses a new one, a changed one and one that is gone, each by its line" {
@@ -302,7 +295,7 @@ python_says() {
   AGENT_SANDBOX_TEST_PYTHON="$H/py-stub"
 }
 
-NO_ANSWER="asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
+NO_ANSWER="asb's Python could not read this line, or what .agent-sandbox says (above: why). Nothing is run."
 NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
 
 @test "with no answer nothing is launched and nothing is joined, whatever the file, and that is the reason said" {
@@ -310,7 +303,7 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   for s in none new changed gone approved; do
     unset AGENT_SANDBOX_TEST_PYTHON
     stand "$s"
-    python_says dotfile 'exit 1'
+    python_says line 'exit 1'
     says 1 no "$NO_ANSWER" claude --version
     says 1 no "$NO_ANSWER" --preset none claude --version
     [[ "$output" != *"$CHANGED"* && "$output" != *"$GONE"* && "$output" != *"$NEW"* ]]
@@ -320,49 +313,12 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   unset AGENT_SANDBOX_TEST_PYTHON
   engine_bg -- asb claude --version
   rm -f "$H/join"
-  python_says dotfile 'exit 1'
+  python_says line 'exit 1'
   says 1 no "$NO_ANSWER" --role a claude --version
   python_says held 'exit 1'
   says 1 no "$NOT_TOLD" --role a claude --version
+  says 1 no "$NOT_TOLD" --role a --status claude # nor is a role that the line names looked at
   [ ! -s "$H/join" ]
-  says 0 no "" --role a --status claude # which names the role itself
-  release_bg
-}
-
-@test "nothing of an answer that is cut short is taken: a line that stops, or looks at, what runs does not have its role from it" {
-  local first k n
-  stand approved # which names the role a
-  engine_bg -- asb --role a claude --version
-  first=$BG_PID
-  engine_bg -- asb --role b claude --version
-  python_says dotfile "real | tee '$H/whole'; exit 0"
-  says 0 no "role 'a' of " --profile claude --status
-  n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3))
-  for ((k = n - 13; k < n; k++)); do # the records of the project's file, and the one that closes them
-    python_says dotfile "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0"
-    says 1 no "so it cannot say which role is meant, and 2 are running (a b)" --profile claude --status
-  done
-  says 1 no "so it cannot say which role is meant, and 2 are running (a b)" --profile claude --shutdown
-  release_bg
-  wait "$first" || :
-}
-
-@test "with no answer a role's name that is none is still refused: it would lead to another project's stores" {
-  local there r before
-  stand approved
-  engine_bg -- asb --role a claude --version
-  there="$(cd "$H/home/.local/state/agent-sandbox/claude" && echo -*)"
-  before="$(ls "$H/home/.local/state/agent-sandbox/claude/$there")"
-  python_says dotfile 'exit 1'
-  for r in "../$there/a" "a b"; do
-    says 1 no "role (--role): '$r' is not a role name" --role "$r" --status claude
-    says 1 no "role (--role): '$r' is not a role name" --role "$r" --shutdown claude
-    run_engine AGENT_SANDBOX_ROLE="$r" -- asb --shutdown claude </dev/null
-    [[ "$status" -eq 1 && "$output" == *"role (AGENT_SANDBOX_ROLE): '$r' is not a role name"* ]]
-  done
-  [ "$(ls "$H/home/.local/state/agent-sandbox/claude/$there")" = "$before" ]
-  unset AGENT_SANDBOX_TEST_PYTHON
-  says 0 no "running since" --role a --status claude
   release_bg
 }
 
@@ -379,33 +335,29 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   done
 }
 
-@test "an answer that is cut short, wherever, or whose program then failed, or that names what the engine does not know, is none" {
+@test "an answer to the second question that is cut short, wherever, or whose program then failed, or that names what the engine does not know, is none" {
   stand approved
-  local q k n said
-  for q in dotfile held; do # (its question read whole each time, or it would end with the pipe's status)
-    said="$NO_ANSWER"
-    [[ "$q" = dotfile ]] || said="$NOT_TOLD"
-    python_says "$q" "real | tee '$H/whole'; exit 0"
-    says 0 yes "" claude --version
-    n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3)) # its records, three fields each
-    ((n >= 2))
-    for ((k = 0; k < n; k++)); do # killed after K records
-      python_says "$q" "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; kill -9 \$\$"
-      says 1 no "$said" claude --version
-      python_says "$q" "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0" # and with nobody to say so
-      says 1 no "$said" claude --version
-    done
-    python_says "$q" "cat >/dev/null; head -z -n $((3 * n - 1)) '$H/whole'; exit 0" # in the middle of a record
+  local k n said="$NOT_TOLD"
+  python_says held "real | tee '$H/whole'; exit 0"
+  says 0 yes "" claude --version
+  n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3)) # its records, three fields each
+  ((n >= 2))
+  for ((k = 0; k < n; k++)); do # killed after K records
+    python_says held "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; kill -9 \$\$"
     says 1 no "$said" claude --version
-    python_says "$q" "cat >/dev/null; cat '$H/whole'; exit 1"
-    says 1 no "$said" claude --version
-    python_says "$q" "cat >/dev/null; cat '$H/whole'; printf 'file\0role\0b\0'; exit 0" # more behind the record that closes it
-    says 1 no "$said" claude --version
-    python_says "$q" "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'file\0place\0x\0closed\0\0\0'; exit 0"
-    says 1 no "$said" claude --version
-    python_says "$q" "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'purpose\0a.md\0x\0closed\0\0\0'; exit 0" # by no path
+    python_says held "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0" # and with nobody to say so
     says 1 no "$said" claude --version
   done
+  python_says held "cat >/dev/null; head -z -n $((3 * n - 1)) '$H/whole'; exit 0" # in the middle of a record
+  says 1 no "$said" claude --version
+  python_says held "cat >/dev/null; cat '$H/whole'; exit 1"
+  says 1 no "$said" claude --version
+  python_says held "cat >/dev/null; cat '$H/whole'; printf 'file\0role\0b\0'; exit 0" # more behind the record that closes it
+  says 1 no "$said" claude --version
+  python_says held "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'file\0place\0x\0closed\0\0\0'; exit 0"
+  says 1 no "$said" claude --version
+  python_says held "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'purpose\0a.md\0x\0closed\0\0\0'; exit 0" # by no path
+  says 1 no "$said" claude --version
 }
 
 @test "only the word approved, alone and with status 0, is an approval for --roles, which asks for it by itself" {
@@ -420,7 +372,7 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   done
 }
 
-@test "a verb that cannot take the role from the file, with several running, says why: changed, gone, or no answer" {
+@test "a verb that cannot take the role from the file, with several running, says why: changed, or gone" {
   local first why="so it cannot say which role is meant, and 2 are running (a b): name one with --role"
   stand approved
   engine_bg -- asb --role a claude --version
@@ -428,14 +380,9 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
   engine_bg -- asb --role b claude --version
   printf '# x\n' >>"$D"
   says 1 no "$CHANGED, $why" --status claude
-  python_says dotfile 'exit 1'
-  says 1 no "asb's Python could not say what .agent-sandbox says (above: why), $why" --profile claude --status
-  [[ "$output" != *"$CHANGED"* ]]
-  says 0 no "role 'b' of " --profile claude --role b --status                                   # the one that the line names, or the environment
-  [[ "$output" == *"dot-file: the approved one of then ("* && "$output" != *"changed since"* ]] # which is not known
+  says 0 no "role 'b' of " --profile claude --role b --status # the one that the line names, or the environment
   run_engine AGENT_SANDBOX_ROLE=a -- asb --profile claude --status </dev/null
   [[ "$status" -eq 0 && "$output" == *"role 'a' of "* ]]
-  unset AGENT_SANDBOX_TEST_PYTHON
   rm -f "$D"
   says 1 no "$GONE, $why" --shutdown claude
   [[ "$output" != *"$CHANGED"* ]]

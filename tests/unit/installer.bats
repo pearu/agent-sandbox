@@ -305,6 +305,7 @@ X
   [ -f "$a/VERSION" ]
   [ ! -e "$b/.build" ]
   [ "$(cat "$b/VERSION")" = 9.8.7-nogit ]
+  python_env_in "$T/nogit-home" # asb's Python says it, as every line's
   run env -i HOME="$T/nogit-home" PATH="$T/nogit:/usr/bin:/bin" "$b/agent-sandbox" --version
   [ "$status" -eq 0 ]
   [ "$output" = "agent-sandbox 9.8.7-nogit" ]

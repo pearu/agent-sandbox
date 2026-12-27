@@ -336,7 +336,7 @@ not exist. Values and defaults are in the last column.
 | `--shutdown` | — | — | end this role's running sandbox: everything joined into it, and a background daemon with its workers; then exit. A later launch starts afresh under the policy then in force ([connections.md](docs/connections.md)) |
 | `--verbose` | `AGENT_SANDBOX_VERBOSE` | — | also print the routine status lines a launch prints — which dot-file values were applied, the session allowlist, the seccomp filter in use. Refusals, warnings and notices that something is **not** sandboxed are always printed, verbose or not. What follows from the dot-file's text alone -- a widening (the network `open`, seccomp `off`), a line it ignores, what a path declaration gives -- is said once, at its review ([config.md](docs/config.md#trust)) (off) |
 | `--exec CMD [ARGS...]` | — | — | run CMD instead of the agent, in the sandbox this profile would have built: same binds, environment, network, seccomp and state isolation. Everything after `--exec` is the command, so engine flags come first and `--profile` names the sandbox (`asb --allow pypi.org --profile claude --exec bash -l`). The agent binary stays bound read-only, so an agent started from inside runs natively there |
-| `--engine-help`, `--version` | — | — | print the engine's own flags, or its version, and exit; after the command, `--version` is the agent's (`asb claude --version`) |
+| `--engine-help`, `--version` | — | — | print the engine's own flags, or its version, and exit. So do `-h` and `--help` anywhere before the command, a verb before them too, which is then not done: `asb --delete --help` deletes nothing. After the command both are the agent's (`asb claude --version`) |
 
 When a setting can be given more than one way, they combine like this. Hosts,
 paths, forwarded names and ports **add up** across all three, so the dot-file's
@@ -371,8 +371,9 @@ paths it reads and the hosts it tries, which the unit tests set and nothing else
 turn, which has its prompt, is not also given the role's `[briefing] start`.
 
 Engine flags go before the agent's own arguments. `agent-sandbox --help` lists
-them; with a profile, `<agent> --engine-help` shows the same, and
-`<agent> --help` ends with a footer pointing at it. The per-project file has a
+them, and `asb claude --help`, the agent's own, ends with a footer pointing at
+`asb --engine-help`, which shows the same. A line does one verb, and nothing on it is passed over:
+two verbs, a word that a verb does not read, or an empty value are refused. The per-project file has a
 commented template in
 [docs/agent-sandbox.example](docs/agent-sandbox.example).
 

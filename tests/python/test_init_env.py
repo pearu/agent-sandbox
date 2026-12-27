@@ -306,9 +306,9 @@ def test_env_dir_takes_one_directory_name(hs, name):
     refused(hs, "roles --env-dir %s" % shlex.quote(name), NOT_A_NAME % name)
 
 
-@pytest.mark.parametrize("name", ["", "a/b c#d"])
+@pytest.mark.parametrize("name", ["a/b c#d"])
 def test_the_engine_hands_over_the_name_env_dir_was_given(hs, name):
-    """Whole, and an empty one as a name, not as none given."""
+    """Whole."""
     before = tree_of(hs.proj)
     st, out = asb(hs, "--init", "roles", "--env-dir", name)
     assert st == 2 and out.endswith("\n" + NOT_A_NAME % name), out

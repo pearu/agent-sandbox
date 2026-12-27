@@ -1291,6 +1291,27 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **asb reads its command line in one place, and refuses a word that it does not read** (#504). What
+  changes for a line that was taken before:
+  - **`-h` or `--help` anywhere before the command prints the usage, and nothing is done.** After a
+    verb it was passed over: `asb --delete --help` deleted the role's stores. With `--profile` too it is
+    asb's usage, and `asb --profile claude -h` no more the agent's: that is `asb claude --help`.
+  - **A line does one verb.** Of two, one was done and the other not said: `asb --shutdown --delete`
+    deleted nothing. Both are named now, and neither is done.
+  - **A word that a verb does not read is refused:** `asb --trust claude`, `asb --status claude x`. A name
+    of an agent after `--list` too, which was ignored.
+  - **An empty value or command is refused,** `--role=`, `--reset=`, `asb ""`, as an unset variable leaves
+    it. `asb --reset= claude` launched claude. A value that is a word of its own does not begin with `-`;
+    `--ssh-key=-k` names such a file.
+  - A line is judged before the project's file is read: one that is refused asks nothing.
+  - Some refusals have other words for the same reason: `--install` and `--set-default-agent` beside a flag, and `--agent` with
+    `--exec`; beside `--list-all` a refusal names it, where it said `--list`.
+  - `AGENT_SANDBOX_PROFILE_DIR` has to be an absolute path.
+  - `asb --help` and `asb --version` need asb's Python environment, as every line does.
+  - `asb --version` of a checkout says its commit, and no more whether files in it have changed.
+- **Inside a sandbox asb takes `asb CMD ARGS...` and `asb --exec CMD ARGS...`,** and refuses any other line
+  in one sentence (#504). A role's effort level is not given there, as no file is read.
+
 - **A launch reads the project's `.agent-sandbox` once (T107).** The text whose approval it finds is the one that its policy is from, that
   the running role has on record, and that a join goes by. A change that comes later is the next launch's to judge. What a user sees change:
   - where the file cannot say which role is meant and the one that runs is taken, asb says "the one that runs"; it said that the file named it;

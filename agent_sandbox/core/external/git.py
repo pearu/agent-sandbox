@@ -10,9 +10,9 @@ from ..text import realpath_s
 from . import process
 
 
-def _index(path: str, env: Mapping[str, str], *args: str, stdout: int | None = None) -> subprocess.CompletedProcess[bytes]:
-    """What git says of the index of the repository at PATH. That repository's own configuration may name
-    programs for git to start as it reads the index: a monitor of its files, a pager, the transport that
+def _read(path: str, env: Mapping[str, str], *args: str, stdout: int | None = None) -> subprocess.CompletedProcess[bytes]:
+    """What git says of the repository at PATH. That repository's own configuration may name
+    programs for git to start as it reads the index, or an object: a monitor of its files, a pager, the transport that
     fetches an object it has not. None is started: `/` is the one transport allowed, and no transport,
     alias or program has that name."""
     return process.run(["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", path, *args],
@@ -28,13 +28,13 @@ def toplevel(path: str, env: Mapping[str, str]) -> str:
 
 def tracked(path: str, name: str, env: Mapping[str, str]) -> bool:
     """Does the repository at PATH track NAME, a literal path (`git ls-files`)?"""
-    p = _index(path, env, "ls-files", "--", ":(literal)" + name, stdout=subprocess.PIPE)
+    p = _read(path, env, "ls-files", "--", ":(literal)" + name, stdout=subprocess.PIPE)
     return bool(p.stdout)  # git quotes a name with a newline: its first line is never empty
 
 
 def ignored(path: str, name: str, env: Mapping[str, str]) -> bool:
     """Does the repository at PATH ignore NAME (`git check-ignore`)?"""
-    return _index(path, env, "check-ignore", "-q", "--", name).returncode == 0
+    return _read(path, env, "check-ignore", "-q", "--", name).returncode == 0
 
 
 def exclude_file(path: str, env: Mapping[str, str]) -> str:
@@ -62,3 +62,13 @@ def config_get(path: str, key: str, env: Mapping[str, str]) -> str:
 def config_set(path: str, key: str, value: str, env: Mapping[str, str]) -> None:
     """KEY set to VALUE in the repository at PATH's own config (`git config KEY VALUE`)."""
     process.run(["git", "-C", path, "config", key, value], env)
+
+
+def described(path: str, env: Mapping[str, str]) -> str:
+    """The commit that the checkout at PATH is at, by its nearest tag; "" where it is none. The commit alone is asked for,
+    not whether files in the checkout have changed."""
+    try:
+        p = _read(path, env, "describe", "--always", "--tags", stdout=subprocess.PIPE)
+    except OSError:
+        return ""
+    return p.stdout.decode(ENC, ERRS).rstrip("\n") if p.returncode == 0 else ""

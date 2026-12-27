@@ -4,21 +4,17 @@ packed in one. Deleted with that bash at Stage 5a, so no rule of the file is her
 lines apply, in what order and what they mean together is core/policy.py's, and no branch
 below asks for a section or a key (tests/python/test_policy.py).
 
-THE QUESTION (`dotfile` in __main__.py; the engine's _as_dotfile_ask): on stdin, OWN and TEXT
-of each file, each NUL-ended, OWN the profile's directory for a profile's own file, whose
-versions table is read there, and empty for a project's; the empty text is asked about too: it
-is what holds where no file is read. And in words, what the invocation will want beside what the
-files say (asked.py). One start answers for all that an invocation reads.
+TWO QUESTIONS HAVE SUCH ANSWERS: the one that every line begins with (agent_sandbox/entry.py), of each profile's own file, of the empty text, which is what holds where no file is
+read, and of the project's; and `dotfile` (__main__.py; the engine's _as_dotfile_ask), of a text that the first did not have, or for a role that it did not foresee: on stdin, OWN and
+TEXT of each, each NUL-ended, OWN the profile's directory for a profile's own file, whose versions table is read there, and empty for a project's; in words, the roles and the line's forms
+(asked.py).
 
-THE ANSWER: for each file, in order, its steps, three NUL-ended fields each, then the step
-`-`, `end`, ``. The fields: WHEN the step is played, `-` as the file is parsed, `:GLOB` as a
+THE STEPS: of each file, in order, three fields each, then the step `-`, `end`. The fields: WHEN the step is played, `-` as the file is parsed, `:GLOB` as a
 role that GLOB matches is applied, `@NAME` as the file is parsed for the profile NAME; WHAT,
 an act and its variable, or `!` for a notice of the file's faults; the VALUE. A file that is
 refused has one step, `-`, `refused` and why. A profile's own file has its contract's steps
 (contract_steps.py), in the same three fields; a project's has those of the agent of each role
-asked about after its own, so that a role's agent is found by the text it is from. After every
-file, the line's forms: `form`, FLAG<TAB>GLOB<TAB>VALUE and the form as typed, or `fault`, the
-flag, and why it is none."""
+asked about after its own, so that a role's agent is found by the text it is from."""
 
 from __future__ import annotations
 
@@ -175,19 +171,15 @@ def _contract(directory: str, text: str, home: str, environ: Mapping[str, str]) 
     return contract.read(directory.rpartition("/")[2], directory, text, versions, home, environ)
 
 
-def fields(read: Read, home: str, asked: Asked) -> Iterator[str]:
-    """The answer for the files READ, and for what else is ASKED."""
-    for _, p in read:
-        if isinstance(p, Refused):
-            yield from ("-", "refused", p.messages[0])
-        elif isinstance(p, Contract):
-            for step in contract_steps.of_contract(p):
-                yield from step
-        else:
-            yield from answer(p, home)
-            for step in (*contract_steps.of_levels(p), *(x for a in asked.agents(p) for x in contract_steps.of_role(a))):
-                yield from step
-        yield from ("-", "end", "")
-    for f in asked.forms:
-        if f.bad:
-            yield from ("fault", f.flag, f.bad)
+def steps(one: tuple[str, Policy | Contract | Refused], home: str, asked: Asked) -> Iterator[str]:
+    """What the engine plays of ONE file that was read, and for what else is ASKED of it."""
+    _, p = one
+    if isinstance(p, Refused):
+        yield from ("-", "refused", p.messages[0])
+    elif isinstance(p, Contract):
+        for step in contract_steps.of_contract(p):
+            yield from step
+    else:
+        yield from answer(p, home)
+        for step in (*contract_steps.of_levels(p), *(x for a in asked.agents(p) for x in contract_steps.of_role(a))):
+            yield from step

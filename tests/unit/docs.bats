@@ -19,9 +19,8 @@ setup() {
 }
 
 # ---- the engine's side ----
-code_flags() { # engine flags, from the argument parser only
-  awk '/---- engine flags \(must precede/,/^      \*\) break ;;/' "$ENGINE" \
-    | grep -oE '^      --[a-z-]+( \| --[a-z-]+)*\)' | tr -d ' )' | tr '|' '\n' | sort -u
+code_flags() { # engine flags, from the tables of the line's reader
+  python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from agent_sandbox.core import line; print(*sorted({*line.FLAGS, *line.VERBS, *line.HELP} - {"", "-h"}), sep="\n")' "$REPO_ROOT"
 }
 code_env() { # variables the engine, its profiles and its package read from the environment
   {
@@ -167,8 +166,8 @@ profile_dotfile_keys() {
   [ "$code_default" = on ]
 
   # the engine's own --help must state the same default
-  grep -qE 'AGENT_SANDBOX_SECCOMP=on\|off .*default: on\)' "$ENGINE"
-  run ! grep -qE 'AGENT_SANDBOX_SECCOMP.*default: off' "$ENGINE"
+  grep -qE 'AGENT_SANDBOX_SECCOMP=on\|off .*default: on\)' "$REPO_ROOT/agent_sandbox/cli/usage.txt"
+  run ! grep -qE 'AGENT_SANDBOX_SECCOMP.*default: off' "$ENGINE" "$REPO_ROOT/agent_sandbox/cli/usage.txt"
 
   # No shipped file may call it opt-in or off-by-default (unrelated "port
   # opt-ins" is fine; these patterns are seccomp-scoped). The first version of

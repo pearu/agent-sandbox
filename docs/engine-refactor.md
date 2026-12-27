@@ -231,8 +231,8 @@ the bash one gave, recorded before it went.
 
 **The bridge, until Stage 5a:** the bash that remains asks what a file says and plays the answer
 into the `_df_*` variables it reads. `_as_dotfile_parse` looks the file's text up among the
-answers the invocation has, so an edit is always asked about; the first question
-(`_as_dotfile_first`), in the invocation's main process, asks for the project's file and every
+answers the invocation has, so an edit is always asked about; the line's own question
+(`_as_line`), in the invocation's main process, brings the project's file and every
 profile's own in one start of Python, since an answer that a subshell gets is lost with it. The
 date the login of the launch's role expires comes with it (`profile/login.py`), so
 the question costs a launch no start: that one was for the date. The
@@ -268,14 +268,22 @@ file is against its record is one of five words, its standing: none, new, approv
 bash that asks for that word alone (`_as_standing`: a link's record, `--roles`, `--setup-remote`) asks each time it wants to know, and
 keeps no answer. There only `approved`, alone and with status 0, is an approval.
 
-**What a line of asb says** (`core/line.py`, Stage 5a; the engine's loop still reads the line, until
-its switch). Two tables, a row for each flag and a row for each verb, and one list of what cannot
+**What a line of asb says** (`core/line.py`, Stage 5a). Two tables, a row for each flag and a row for each verb, and one list of what cannot
 stand on one line. The reader says the verb, its own words, the role that the line names and where, the
 values, and the command with its words untouched, or the one reason why the line is refused. A word
 that asb does not read is the command's, or the line is refused.
 `tests/python/test_line.py` holds it to the clauses by hand, and to what holds of every line that its
 own flags and verbs make, so that a new flag is under it from its first day; a record of what the bash
 loop said stands beside.
+
+**The one question** (`entry.py`). Every line begins with one start of asb's Python, which judges the line before it reads or asks
+anything, and then does one of two things. A verb that needs nothing of the engine's is done in that process: the usage, the version,
+every refusal, `--init`, `--install`, `--set-default-agent`, the lists, `--login` and `--apply`. For any other line the answer has what the
+engine's later phases read of the line (`cli/__init__.py` names them, `_as_line_names` is the engine's table of them) and what it goes by of
+the project's file. The answer is on fd 3 and says at its end that it is whole; with none, or with one that is not, nothing is run, and the
+gate is closed until an answer opens it. The engine takes it by a command substitution, in which a Ctrl-C reaches such a verb under every
+bash. An `asb` inside a sandbox asks nothing: it runs a command as it is (`_as_inside`), and refuses any other line.
+`tests/python/test_entry.py` holds the answers to the clauses, and `tests/unit/line.bats` the engine to them, for each kind of line.
 
 **What a launch goes by** (`dotfile/launch.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and

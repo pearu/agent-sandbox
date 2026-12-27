@@ -24,12 +24,22 @@ teardown() { rm -f "${TMP_MARKER:-}"; }
   # path, as an agent binary always is.
   # shellcheck disable=SC2016 # deliberate: the inner sh expands these, not bats
   run_sandboxed AGENT_SANDBOX_NET=none -- --connect "$REPO_ROOT/ = read-only" --profile probe --exec /bin/sh -c '
-    "$0" --profile claude --exec sh -c "echo inner-exec=\$\$" >"$PWD/inner-exec" 2>&1
-    "$0" --profile claude "$1" >"$PWD/inner-agent" 2>&1
+    "$0" --exec sh -c "echo inner-exec=\$\$; exit 7" >"$PWD/inner-exec" 2>&1
+    echo "status=$?" >>"$PWD/inner-exec"
+    "$0" "$1" >"$PWD/inner-agent" 2>&1
+    for w in "" --version --help --status "--role r $1" "--profile claude --exec true" --exec; do
+      "$0" $w >>"$PWD/inner-refused" 2>&1
+      echo "$?" >>"$PWD/inner-statuses"
+    done
     echo "pid1=$(cat /proc/1/comm)" >"$PWD/pid1"' "$ENGINE" "$I/probe.sh"
   [ "$status" -eq 0 ]
   grep -q '^inner-exec=[0-9]' "$IWORK/inner-exec" # ran, as itself
+  grep -qx 'status=7' "$IWORK/inner-exec"
   run ! grep -q 'bwrap\|did not start\|refus' "$IWORK/inner-exec" "$IWORK/inner-agent"
+  # every other line is refused, in one line each, with no Python of asb's in there to ask
+  [ "$(sort -u "$IWORK/inner-statuses")" = 2 ]
+  [ "$(grep -c '^agent-sandbox: inside a sandbox asb runs a command as it is, ' "$IWORK/inner-refused")" -eq 7 ]
+  [ "$(wc -l <"$IWORK/inner-refused")" -eq 7 ]
   [ "$(cat "$IWORK/report")" = agent_ran=yes ] # the agent ran, in this same sandbox
   [ "$(cat "$IWORK/pid1")" = pid1=bwrap ]      # and nothing nested replaced it
 }

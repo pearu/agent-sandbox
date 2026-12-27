@@ -512,18 +512,6 @@ PERM_NOTE="a permission rule the agent gets without asking you, for every role"
   [[ "$output" == *"$held"* && "$output" != *"$claude"* ]]
 }
 
-@test "inside a sandbox, --check says why there is nothing to compare with, and never 'approved and unchanged' beside it (#491)" {
-  printf '[permissions]\nRead\n' >"$PROJ/.agent-sandbox"
-  printf '#!/usr/bin/env bash\nsource %q\n_as_pid1_bwrap() { return 0; }\nagent_sandbox "$@"\n' "$ENGINE" >"$H/inside"
-  chmod +x "$H/inside"
-  engine_cmd "$H/inside"
-  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" AGENT_SANDBOX=1 "${@:4}" --check 2>&1 </dev/null' _ \
-    "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "${lines[0]}" = "agent-sandbox: inside a sandbox, where no approval is recorded, so there is nothing to compare with: the whole review" ]
-  [[ "$output" == *$'\n'"agent-sandbox: check: inside a sandbox there is no gate: a launch here uses it without asking"$'\n'* ]]
-  [[ "$output" != *"approved and unchanged"* ]]
-}
-
 @test "a locale that the host has not, as an ssh login brings one: no verb warns of it, and what prints is shown as it is" {
   printf '[allow]\npypi.org # n\303\244ide\n' >"$PROJ/.agent-sandbox"
   local l w

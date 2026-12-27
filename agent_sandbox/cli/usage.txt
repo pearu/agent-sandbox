@@ -1,0 +1,286 @@
+usage: asb [ENGINE FLAGS] CMD [AGENT ARGS...]        (asb = agent-sandbox)
+       asb --role ROLE [ENGINE FLAGS]                  (the role's agent, [agent])
+       asb --roles ROLE... [ENGINE FLAGS]              (a tmux pane per role)
+       asb [ENGINE FLAGS] --profile NAME VERB          (--status, --shutdown, ...)
+       asb [ENGINE FLAGS] --profile NAME --exec CMD [ARGS...]
+
+Runs an AI coding agent inside a bubblewrap sandbox: `asb claude`. CMD is the
+agent, a name looked up on PATH or a path; everything after it is the agent's.
+The profile (profiles/<NAME>.sh next to this script, or
+$AGENT_SANDBOX_PROFILE_DIR) is CMD's basename unless --profile names it:
+`asb --profile claude /path/to/2.1.284`. `claude` alone is Claude Code itself,
+not sandboxed.
+
+Engine flags (before CMD):
+  --profile NAME        provider profile, when CMD's basename is not its name
+  --allow HOST          also allow HOST through the egress proxy, for this
+                        session only; repeatable; ".example.com" matches the
+                        domain and its subdomains
+  --host-port PORT      (strict) let the sandbox reach the host's
+                        127.0.0.1:PORT; repeatable; 1024-65535, or none
+  --agent-port [ADDR:]PORT
+                        (strict) publish the agent's PORT at the host's
+                        127.0.0.1:PORT, or at ADDR (an IPv4 address of the
+                        host, 0.0.0.0 = every one: reachable from the
+                        network); repeatable; 1024-65535, or none
+  --ssh HOST            allow SSH to HOST via a per-session, destination-
+                        constrained agent (the key stays on the host);
+                        repeatable; adds to a trusted .agent-sandbox [ssh]
+  --ssh-unrestricted    SSH anywhere the key is accepted (mutually exclusive
+                        with --ssh HOST)
+  --ssh-key PATH        private key to load (default: what `ssh -G` picks)
+  --ssh-timeout LIFE    expire the loaded key after LIFE (e.g. 30m, 2h)
+  --trust               review and approve this project's .agent-sandbox
+                        file, then exit (see docs/config.md)
+  --apply '[SECTION]' LINE...
+                        add the lines to that section of this project's
+                        .agent-sandbox (creating either), then the --trust
+                        review; host only. What a blocked session prints
+  --setup-remote ALIAS  the preflight of the host [remote:ALIAS] names, over
+                        ssh as you, read-only; where root is needed there,
+                        writes .asb/remote/ALIAS/admin.sh, copies it to your
+                        home there and says the one line that runs it (asb
+                        never runs it, nor sudo); else, as the account (ssh
+                        -l ACCOUNT), installs asb there from this checkout,
+                        writes and approves the login's policy, launches it,
+                        and here writes the alias ALIAS (~/.ssh/config) and
+                        its host key, then checks it. Again: the update, or
+                        the relaunch after a reboot. Host only, the file
+                        approved first
+  --setup-remote [ACCOUNT@]HOST[:SSHPORT] [--port [ADDR:]PORT]
+                        the same for [remote:ACCOUNT-HOST], appended to the
+                        file through the --apply review when it has none
+                        (port 2222 unless --port; scratch ~/ACCOUNT-HOST)
+  --setup-remote ALIAS --status | --shutdown
+                        ask after that login there, or end it, as the account
+                        (its own asb --status/--shutdown); --shutdown removes
+                        nothing, and --setup-remote ALIAS starts it again
+  --init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME | --no-env]
+        [--env-dir DIR] [--conda-base host|sandbox]
+                        write this project's .agent-sandbox, .asb/ and the
+                        roles' purpose files from a development model
+                        (models/, e.g. `roles`), with N instances of a role
+                        and, with --env, an environment cloned from NAME per
+                        clone; with --shared-env, NAME is another project's:
+                        read-only, never cloned, a layer over it for the
+                        roles that install. Run again, a numbered role
+                        given no count stays as the file has it, and ROLE=N
+                        sets it to instances 1..N: missing ones added, those
+                        above N removed (clones and data left; a clone in
+                        the way of one added again is moved to
+                        .asb/backup/); with --env
+                        (or --shared-env), it completes
+                        the environment's lines it wrote commented out
+                        without one. A re-run that would replace a file
+                        mounted into a running role with the project
+                        read-write, or remove one mounted into a running
+                        role with the project read-write or read-only, is
+                        refused: --shutdown that role first.
+                        Models compose in one file, their role
+                        names apart. --env-dir names the environment's
+                        directory in each clone (default .env), for a
+                        project that tracks a .env of its own.
+                        A NAME is resolved under the conda base that
+                        applies, or --conda-base's (with an environment,
+                        given or the file's); --init records that base
+                        beside the environment's prefix (base = X), in a
+                        file it already has through --apply's review, and
+                        refuses a base line, flag or variable that
+                        disagrees with it, writing nothing.
+                        A first --init with none of these, where nothing
+                        names a conda base, takes --env <project>-dev
+                        --conda-base sandbox for a model whose setup role
+                        builds it; --no-env takes none, and on a file
+                        whose model's sections hold one removes its lines
+                        (moving each Implementer's clone of it to
+                        .asb/backup/): then --env OTHER renames it.
+                        Approves nothing, but where --apply's review of
+                        those base lines runs: its yes approves the
+                        file, all of it; else run --trust after
+  --check               the same review, asking nothing and recording
+                        nothing, then the plan for CMD's profile, else for
+                        each available one (an agent asb installs, installed
+                        or not, or a command on PATH);
+                        exits non-zero when a launch of any of them would
+                        refuse the file (for an author, CI or a pre-commit hook)
+  --yes                 with --trust: answer yes to its question about the
+                        file, to approve it or to forget one that is gone,
+                        and to nothing else; reads no answer
+  --all                 with --trust, --check or --apply (before it): the whole
+                        review; without it, against an approval, the review
+                        shows what is new or gone since, and counts the rest
+  --verbose             also print the routine status lines (dot-file values
+                        applied, session allowlist, seccomp filter in use).
+                        Refusals, warnings and "not sandboxed" notices are
+                        always printed
+  --exec CMD [ARGS...]  run CMD instead of the agent, in the sandbox this
+                        profile would have built for it (so --profile names
+                        the profile). Everything after --exec is the command,
+                        so engine flags come first.
+                        The agent binary stays bound read-only, so an agent
+                        started from inside runs natively there
+  --role NAME           which role of this project to run: a named, persistent
+                        instance with its own state, and the policy the
+                        dot-file's role-suffixed sections ([connect:<glob>]...)
+                        give roles matching NAME. Default: [sandbox] role, else
+                        `default`.
+  --agent [ROLE=]AGENT  the role's agent for this launch, replacing the
+                        dot-file's [agent:<glob>] / [agent] command; ROLE may
+                        be a quoted glob, no ROLE is every role's; repeatable.
+                        With no CMD a launch runs the role's agent as if typed
+                        (`asb --role R --resume`), and a role verb or --check
+                        uses its profile. Refused with a CMD, with two agents
+                        for one role, with a ROLE matching no launched role
+                        (with --roles, none of the listed roles)
+  --account [ROLE=]NAME the role's account for this launch, replacing the
+                        dot-file's [agent:<glob>] / [agent] account: the
+                        directory ~/.local/state/agent-sandbox/AGENT/accounts/NAME/
+                        is the agent's state directory, bound where its base
+                        is; NAME `-` is the base. The same forms, precedence
+                        and refusals as --agent; --exec counts. Refused while
+                        the directory is missing (asb --agent AGENT --account
+                        NAME --login), and under --preset native or none
+  [--agent AGENT] --account NAME --login
+                        log the account NAME of AGENT in, host only, with
+                        nothing else on the line: makes
+                        ~/.local/state/agent-sandbox/AGENT/accounts/NAME/
+                        (mode 700; again: a re-login) and runs the agent's own
+                        login there (claude: claude auth login), sandboxed,
+                        from a scratch project with no dot-file, under
+                        --preset isolated; then says whether the account has
+                        its login file. Exit 1 when it has none. AGENT: the
+                        default agent (--set-default-agent) when not named.
+                        The base (no --account, or --account -) is refused
+                        for now: it is your agent's own native directory.
+                        No role: the ROLE= forms are refused
+  --install AGENT[@VERSION] [--from FILE [--sha256 SUM]]
+                        install AGENT for asb, alone on the line, host only:
+                        VERSION (default: the profile's pinned one; one not in
+                        its table installs too, said untested) is downloaded
+                        -- or taken from FILE -- checked against the SHA-256
+                        its vendor states (with --sha256, against SUM, offline),
+                        and put in ~/.local/state/agent-sandbox/AGENT/install/VERSION/,
+                        then made AGENT's current version, which `asb AGENT`
+                        runs (never one on PATH). One already there is not
+                        downloaded again
+  --set-default-agent [AGENT]
+                        alone on the line, host only: make AGENT the agent a
+                        role verb with no command acts on when asb can run
+                        several (~/.config/agent-sandbox/default-agent); no
+                        AGENT prints the one set
+  --roles ROLE...       open one tmux session, named after the project
+                        directory, with a pane per role, each running
+                        `--role ROLE` with the line's engine words, five to a
+                        window: the first role on top, the others in a row
+                        below; the roles end at the first word that starts
+                        with `-`. With no role named, the project's: its
+                        supervisor, planners, implementers, reviewers and
+                        gate, in that order -- or, while its setup role has
+                        not built the environment its [conda:setup] names,
+                        --role setup here instead. No command: each pane runs
+                        its role's agent ([agent:<glob>] or [agent] command),
+                        and gets --agent AGENT only when the line named its
+                        role's.
+                        Reviews the dot-file once, here, first, then resolves
+                        every role's agent: one with none, or not installed,
+                        refuses and nothing opens. Refused with a command, a
+                        word naming a profile among the roles, --role,
+                        --profile, a verb, --exec, a review, or while a
+                        session of that name is open. Beside the session, a
+                        host-side watcher takes the Supervisor's reset markers
+                        (.asb/coord/to/ROLE.reset): it types the role's fresh
+                        start (its agent's profile's [agent] clear; claude:
+                        /clear) in that role's pane, removes the marker, and
+                        ends with the session; a role whose profile has no
+                        clear is not watched, and said
+  --preset NAME        where every channel sits before any override:
+                        `isolated` (nothing of your install), `inherit`
+                        (read your files live, keep the sandbox's writes to
+                        itself) or `shared` (one directory, both ways).
+                        Default: inherit.
+                        `native` and `none` are also accepted HERE ONLY, never
+                        from the environment or a project file: `none` runs the
+                        agent with no sandbox at all, and `native` turns state
+                        isolation off so that any difference from `none` is a
+                        bug in agent-sandbox
+  --shutdown            end this role's running sandbox -- everything joined
+                        into it, and a background daemon -- then exit
+  --serve               a role with no terminal: hold its launch, and run one
+                        turn of its session per change to the file its
+                        [serve:ROLE] watch names, told the text of prompt;
+                        needs --role and both keys; --shutdown or Ctrl-C ends it
+  --resume              resume the agent's last session: the profile's resume
+                        words (claude: --continue) after the agent's own
+                        arguments, `asb --role R --resume claude`. The
+                        engine's flag; after CMD, --resume is the agent's
+                        (asb claude --resume ID). Refused with --serve,
+                        --exec, a verb or a review
+  --overlay auto|off    what `copy-on-write` uses: an overlay on every
+                        directory (auto), or the copy fallback
+                        everywhere (off). Only moves `copy-on-write` to `copy`
+  --reset CHANNEL|PATH  discard what this role holds at CHANNEL (or a declared
+                        PATH) and take the source's again, then exit. What the
+                        conflict warning points at. Like --status, --shutdown
+                        and --delete, it needs no CMD when asb can run only
+                        one agent, or the default is set (--set-default-agent)
+  --status              show this role's sandbox: the keeper, what runs in it,
+                        the background daemon's sessions
+  --list [WORD]         the role sessions of this project you can resume: per
+                        role running or stopped, created, last active, and a
+                        one-line summary; WORD keeps the roles whose name,
+                        summary or conversations mention it. Ignores --role
+  --list-all [WORD]     the same for every project, from any directory
+  --summarize           with a stopped role: one headless turn in its sandbox,
+                        under its policy, reads its conversations, memory and
+                        files and writes its summary line and a description
+                        (<store>/summary/description.md), which --list shows;
+                        the turn's own transcript is deleted afterwards. Costs
+                        one model call; refused while the role runs and under
+                        --preset native
+  --delete              remove every store of this role; refused while anything
+                        runs in it (see --shutdown)
+  --connect SPEC        open one channel at one mode: 'channel=mode [source]
+                        [scope]',
+                        repeatable. Lower on the scale own < seed-only <
+                        copy < copy-on-write < read-only < read-write is more
+                        isolated; the preset sets where every channel is by
+                        default, which is what the engine has always done. See
+                        docs/connections.md
+  --engine-help         this text, even when a profile is selected
+  --version             print the agent-sandbox version and exit; after the
+                        command it is the agent's (asb claude --version)
+  -h, --help            this text, before any command; after one
+                        (`asb claude --help`) it is the agent's
+
+Environment knobs:
+  AGENT_SANDBOX_FORWARD="A B"   extra environment variables to forward
+  AGENT_SANDBOX_SECCOMP=on|off  default-deny seccomp syscall filter (default: on)
+  AGENT_SANDBOX_CONDA_WRITE=1   bind the active conda env read-write
+  AGENT_SANDBOX_CONDA_PKGS=/dir sandbox-owned conda package cache
+  AGENT_SANDBOX_CONDA_BASE=host|sandbox  whose conda: the host's, or agent-sandbox's
+                                own micromamba (default: ~/.config/agent-sandbox/conda)
+  AGENT_SANDBOX_PROXY_CA=/file  the egress proxy's CA (default ~/.mitmproxy/mitmproxy-ca-cert.pem)
+  AGENT_SANDBOX_PROXY_PORT=PORT the egress proxy's port (default: install.sh's, in
+                                ~/.config/agent-sandbox/proxy-port, else 8888)
+  AGENT_SANDBOX_CONNECT="instructions=read-only native;skills=own native"
+                                per-channel connections, ';'-separated; same
+                                syntax as --connect and [connect] (modes:
+                                own|seed-only|copy|copy-on-write|read-only|read-write)
+  AGENT_SANDBOX_ROLE=NAME       the role, as --role (which wins)
+  AGENT_SANDBOX_PRESET=isolated|inherit|shared   where every channel sits
+                                (default: inherit)
+  AGENT_SANDBOX_OVERLAY=auto|off  what `copy-on-write` uses (default: auto)
+  AGENT_SANDBOX_NET=proxy|strict|open|none   network mode (default: proxy)
+  AGENT_SANDBOX_HOST_PORTS="5432 11434"  (strict) same as --host-port, or none
+  AGENT_SANDBOX_AGENT_PORTS="8000"       (strict) same as --agent-port ([ADDR:]PORT), or none
+  AGENT_SANDBOX_PROFILE_DIR     where profiles live
+  AGENT_SANDBOX_SESSION_BASE    where per-session state lives
+  AGENT_SANDBOX_MITMDUMP=/path  the mitmdump a self-contained profile (sshd) runs as its
+                                own proxy (default: install.sh's proxy environment)
+  AGENT_SANDBOX_JOIN            the join helper (default: components/join.py)
+  AGENT_SANDBOX_KEEPER_GRACE=SECONDS  how long an idle role's keeper waits
+                                before it ends (default: 2)
+  AGENT_SANDBOX_RESTART_WAIT=SECONDS  how long the host side of --roles waits for a
+                                restarted role's keeper (default: 30)
+  AGENT_SANDBOX_INSTALL_BASE=URL|DIR  for tests: the source --install's resolver reads
+                                in place of the vendor's (the SHA-256 still enforced)
