@@ -13,6 +13,7 @@ from agent_sandbox.core.external import conda, git, process
 FAKE = r"""#!/bin/sh
 # record the argv, NUL-separated, one call per line; act on FAKE_<step> settings
 { printf '%s\0' "$(basename "$0")" "$@"; printf '\n'; } >>"$FAKE_LOG"
+[ "$1" = --no-pager ] && shift 3
 step="$1"; [ "$1" = -C ] && step="$3"
 eval "out=\${FAKE_OUT_$(printf %s "$step" | tr -c 'a-z\n' _)}"
 eval "rc=\${FAKE_RC_$(printf %s "$step" | tr -c 'a-z\n' _):-0}"
@@ -53,7 +54,7 @@ def test_toplevel_is_rev_parses_answer_and_empty_outside_a_repository(fake, capf
 def test_tracked_is_whether_ls_files_lists_the_literal_path(fake, out, want):
     env, calls = fake("git", FAKE_OUT_ls_files=out)
     assert git.tracked("/p", "*[x]", env) is want
-    assert calls() == [["git", "-C", "/p", "ls-files", "--", ":(literal)*[x]"]]
+    assert calls() == [["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", "/p", "ls-files", "--", ":(literal)*[x]"]]
 
 
 def test_clone_shared_clones_then_switches_and_says_gits_messages(fake, capfd):

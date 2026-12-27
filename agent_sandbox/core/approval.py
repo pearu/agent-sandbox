@@ -33,22 +33,41 @@ _NAME_OF = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)-\*")
 _LISTED = re.compile(r"[0-9a-f]{64}\n")
 
 
-def named(p: Policy, project: str, home: str) -> set[str]:
-    """The files that are there of all that a launch can brief a role from, by P, PROJECT's: for
-    each role glob it briefs, the glob's `file` (its own or the unsuffixed one, the later) with each
-    name the glob matches for `{role}`; and beside any of them the addenda, GLOB's and, for `NAME-*`,
-    NAME's. All else in a `file` is a name, as a launch takes it, its `..` taken off as text."""
+def _purpose_files(p: Policy, project: str, home: str) -> dict[str, tuple[str, ...]]:
+    """Each role glob that P, PROJECT's, briefs, with its `file` (its own or the unsuffixed one, the
+    later) as a path of globs: the role's in `{role}`'s place, and all else a name, as a launch takes
+    it, its `..` taken off as text."""
     v = p.everyone()
     lines = [e for e in v.entries if (e.section, e.key) == ("briefing", "file")]
     globs = {h.glob for h in v.headers if h.name == "briefing" and h.says} | {e.glob for e in lines if e.glob == "*"}
-    files = set()
+    files = {}
     for g in globs:
         # the glob is put into the path's parts, last: it may have a `/` in its brackets
         f = (next((e.value for e in reversed(lines) if e.glob in ("*", g)), "") or ".asb/roles/{role}.md").replace("{role}", "\0")
         path = realpath_s(project, home + f[1:] if f.split("/")[0] == "~" else f)
-        files.add(tuple(name_glob(x).replace("\0", g) for x in path.split("/")[1:]))
-    names = globs | {m[1] for g in globs if (m := _NAME_OF.fullmatch(g))}
-    files |= {(*f[:-1], n + ".addendum.md") for f in files for n in names}
+        files[g] = tuple(name_glob(x).replace("\0", g) for x in path.split("/")[1:])
+    return files
+
+
+def named(p: Policy, project: str, home: str) -> set[str]:
+    """The files that are there of all that a launch can brief a role from, by P, PROJECT's: the
+    purpose file of each role that a glob matches, and beside any of them the addenda, GLOB's and, for
+    `NAME-*`, NAME's."""
+    files = _purpose_files(p, project, home)
+    names = files.keys() | {m[1] for g in files if (m := _NAME_OF.fullmatch(g))}
+    return _there({*files.values(), *((*f[:-1], n + ".addendum.md") for f in files.values() for n in names)})
+
+
+def unread(p: Policy, project: str, home: str) -> set[str]:
+    """The addenda beside a purpose file that no role reads, by P: not among those that are named. None
+    where a directory cannot be listed."""
+    try:
+        return _there({(*f[:-1], "*.addendum.md") for f in _purpose_files(p, project, home).values()}) - named(p, project, home)
+    except OSError:
+        return set()
+
+
+def _there(files: set[tuple[str, ...]]) -> set[str]:
     return {x for f in files for x in globbed(f) if os.path.isfile(x)}
 
 
@@ -102,21 +121,28 @@ class Record:
     def digest(self) -> str:
         return read_text(self.path).rstrip("\n")
 
+    def holds(self, c: Content) -> bool:
+        """Is C approved?"""
+        try:
+            return self.exists and self.digest == c.digest
+        except OSError:
+            return False
+
     def content(self) -> Content | None:
-        """The content approved; None where it was not kept."""
+        """The content approved; None where it was not kept, or gives no policy any more."""
         try:
             text = read_text(self.text)
-            c = Content(text, {f: read_text(self._copy(f)) for f in self._paths(text)})
+            c = Content(text, {f: read_text(self._copy(f)) for f in self._paths(policy.read(text))})
             return c if c.digest == self.digest else None
         except (OSError, Refused):
             return None
 
-    def _paths(self, text: str) -> list[str]:
-        """The purpose files approved with TEXT."""
+    def _paths(self, p: Policy) -> list[str]:
+        """The purpose files approved with P."""
         try:
             return read_text(self._list).split("\0")[:-1]
         except FileNotFoundError:  # there were none; or the record is an earlier asb's: those of now that it has
-            return [f for f in named(policy.read(text), self.project, self.home) if os.path.isfile(self._copy(f))]
+            return [f for f in named(p, self.project, self.home) if os.path.isfile(self._copy(f))]
 
     def _copy(self, f: str) -> str:
         return os.path.join(self.purpose, sha256_text(f))
@@ -173,7 +199,7 @@ def standing(project: str, home: str) -> Standing:
     if not record.exists:
         return Standing.NEW
     try:
-        same = Content.now(project, home).digest == record.digest
+        same = record.holds(Content.now(project, home))
     except (OSError, Refused):
         same = False
     return Standing.APPROVED if same else Standing.CHANGED
