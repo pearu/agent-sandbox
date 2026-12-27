@@ -1,10 +1,13 @@
 """What a launch goes by of the project's .agent-sandbox, and for which role (agent_sandbox/dotfile/launch.py, core/approval.now, #504, Stage 5a).
 
 By the statements that it is written from: O, one reading, of which all that is said and handed on is a function; F, which file is honoured; R, the
-role; G, what each standing lets a launch do."""
+role; G, what each standing lets a launch do; N, an answer that is not whole is none. How the engine goes by the answers:
+tests/unit/gate.bats and one-reading.bats."""
 
 import os
 import pathlib
+import subprocess
+import sys
 
 import pytest
 from roles_harness import Host
@@ -15,8 +18,10 @@ from agent_sandbox.core import approval, sha256_text
 from agent_sandbox.core.approval import Content, Standing
 from agent_sandbox.dotfile import launch
 from agent_sandbox.dotfile.launch import Ends, Held, Line, held
+from conftest import ROOT
 
 FILE = "[sandbox]\nrole = a\n[briefing:a]\n[connect:*]\n[deny]\nx.example\n"
+MAIN = os.path.join(ROOT, "agent_sandbox/__main__.py")
 
 
 @pytest.fixture
@@ -258,7 +263,8 @@ def test_with_no_role_the_one_that_runs_is_meant(host):
 
 @pytest.mark.parametrize("name", ["..", "a/b", "../../x"])
 def test_a_name_that_is_no_roles_leads_to_no_store(host, name):
-    host.runs("a")
+    (host.state / "plain" / host.slug).mkdir(parents=True)
+    host.runs(name)  # what the path leads to runs
     assert asks(host, name, "stop") == Held(name, False)
 
 
@@ -277,6 +283,34 @@ def test_the_second_answer_names_the_role_only_where_it_found_it():
     assert dict(launch.of_held(Held("a", True), "a")) == {"copy": "1"}
     assert dict(launch.of_held(Held("a", False), "")) == {"role": "a", "from": "the one that runs", "copy": ""}
     assert dict(launch.of_held(Ends(1, "why"), "")) == {"end": "1", "say": "why"}
+
+
+def run(*argv, env, stdin=b""):
+    return subprocess.run([sys.executable, "-I", MAIN, *argv], env=env, input=stdin, capture_output=True, check=False)
+
+
+def test_an_answer_ends_with_the_record_that_closes_it(p, host):
+    env = {"HOME": str(p.home), "PATH": "/usr/bin:/bin"}
+    r = run("dotfile", str(p.home), str(host.state), "project=" + str(p.path), "invoked=asb", "gate", "--", "plain", env=env, stdin=b"\0\0")
+    fields = r.stdout.split(b"\0")
+    assert (r.returncode, fields[-4:]) == (0, [b"closed", b"", b"", b""]) and b"never been approved" in r.stdout
+    r = run("held", str(host.state), "plain", host.slug, "a", "", "0", "", env=env)
+    assert r.stdout == b"file\0copy\0\0closed\0\0\0"
+
+
+def test_a_question_that_asks_about_no_projects_file_reads_none(host):
+    r = run("dotfile", str(host.home), str(host.state), "--", env={"HOME": str(host.home)}, stdin=b"\0\0")
+    assert r.returncode == 0 and b"file\0" not in r.stdout and r.stdout.endswith(b"closed\0\0\0")
+
+
+def test_a_failure_anywhere_under_the_first_question_ends_the_process_with_no_answer(p, tmp_path):
+    tree = tmp_path / "tree"
+    subprocess.run(["cp", "-r", os.path.join(ROOT, "agent_sandbox"), str(tree)], check=True)
+    f = tree / "dotfile/launch.py"
+    f.write_text(f.read_text().replace('    d = dict(w.partition("=")[::2] for w in words)\n', '    raise ValueError("put in by the test")\n'))
+    r = subprocess.run([sys.executable, "-I", str(tree / "__main__.py"), "dotfile", str(p.home), "/nowhere", "project=" + str(p.path), "invoked=asb", "gate", "--"],
+                       env={"HOME": str(p.home)}, input=b"\0\0", capture_output=True, check=False)
+    assert r.returncode != 0 and r.stdout == b"" and b"put in by the test" in r.stderr
 
 
 def test_the_path_of_a_project_is_its_own(p, tmp_path):

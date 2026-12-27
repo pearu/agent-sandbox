@@ -264,10 +264,15 @@ too. And it has the dates of the logins that will be asked for (`profile/login.p
 **The approval** (`core/approval.py`, Stage 4c): an approval is of a content, the file's text and
 that of every purpose file and addendum that a launch can brief a role from. The record holds its
 digest, which alone decides, and the content, for the next review to compare with. What a project's
-file is against its record is one of five words, its standing: none, new, approved, changed, gone. The
-bash that remains asks for that word each time it wants to know (`_as_standing`, until Stage 5a), and
-keeps no answer. Only `approved`, alone and with status 0, is an approval; no text of a file is in the
-answer.
+file is against its record is one of five words, its standing: none, new, approved, changed, gone. What is left of the
+bash that asks for that word alone (`_as_standing`: a link's record, `--roles`, `--setup-remote`) asks each time it wants to know, and
+keeps no answer. There only `approved`, alone and with status 0, is an approval.
+
+**What a launch goes by** (`dotfile/launch.py`, Stage 5a). A launch reads the project's file once.
+Whether it is approved, the role, the policy, what is said, what the keeper has on record and the copy that a join goes by are of
+that one reading, which bash hands on as text. After a review the question is asked again. A second question, once the profile is loaded,
+says what runs of the project, and so whether the keeper's copy is the one to go by; it reads nothing of the project's. Bash takes
+an answer when its program ended well and its last record closes it (`_as_lf_take`), and else launches and joins nothing.
 
 **The review** (`trust/review.py`, `trust/notes.py`, Stage 4c): the content is read once, shown, and a
 yes approves that or nothing. What is shown is a value, and so are the notes, in the order of the file's

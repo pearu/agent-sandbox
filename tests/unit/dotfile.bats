@@ -1622,6 +1622,15 @@ trust_signalled() {
   [ "$status" -eq 0 ]
   [ -z "$(effort_calls)" ]
   [ "${JOINV[*]:1}" = "agents" ]
+  # the level is the project's file's as it is now, not as the role started: approved again with another, and changed without
+  sed -i 's/high/low/' "$PROJ/.agent-sandbox"
+  run_engine "$PE" -- asb --role r claude -p hi
+  [ "$status" -eq 0 ]
+  [ -z "$(effort_calls)" ]
+  trust "$PROJ"
+  run_engine "$PE" -- asb --role r claude -p hi
+  [ "$status" -eq 0 ]
+  [ "$(effort_calls)" = low ]
   run_engine "$PE" -- asb --role r --status
   [ -z "$(effort_calls)" ]
   run_engine "$PE" -- asb --role r --shutdown

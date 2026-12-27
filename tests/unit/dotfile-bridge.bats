@@ -9,13 +9,11 @@ setup() {
   PROJ="$H/proj"
   D="$PROJ/.agent-sandbox"
   # the engine's Python, by the only way to replace it: what it is run for goes to $H/ran,
-  # a word a line; for `dotfile` $H/instead runs in its place, and for `standing`, the gate's
-  # question, $H/before runs first, when they are there
+  # a word a line; for `dotfile` $H/instead runs in its place, when it is there
   cat >"$H/py-stub" <<X
 #!/bin/bash
 case "\$1" in *__main__.py) echo "\$2" ;; *) echo other ;; esac >>"$H/ran"
 [[ "\$2" != dotfile ]] || printf '%s\n' "\${@:5}" >"$H/words" # what it is to bring beside the files
-[[ "\$2" != standing || ! -x "$H/before" ]] || "$H/before"
 [[ "\$2" != dotfile || ! -x "$H/instead" ]] || exec "$H/instead" "\$@"
 exec "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I "\$@"
 X
@@ -35,7 +33,7 @@ asb() {
   : >"$H/ran"
   rm -f "$H/argv"
   run_engine -- asb "$@" </dev/null
-  RAN="$(grep -vx -e other -e standing -e review -e which -e version -e account "$H/ran" | paste -sd' ')"
+  RAN="$(grep -vx -e other -e standing -e held -e review -e which -e version -e account "$H/ran" | paste -sd' ')"
 }
 
 approve() {
@@ -48,8 +46,8 @@ login() { # DIR -- a login there, due in 3 days
   printf '{"claudeAiOauth":{"refreshTokenExpiresAt":%s}}\n' "$((($(date +%s) + 3 * 86400) * 1000))" >"$1/.credentials.json"
 }
 
-# words -- those of the last question, up to the profiles' names
-words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
+# words -- those of the last question, up to the profiles' names, but of the project's file, which test_launch.py has
+words() { sed -E '/^--$/,$d; /^(project=|invoked=|flag=|gate$)/d' "$H/words" | paste -sd' '; }
 
 @test "one question an invocation, with the role's agent and the logins it will ask for: a launch on the base, on the file's account and on the line's; none for --status and --list, nor for what reads no file (T103)" {
   login "$H/home/.claude"
@@ -121,10 +119,12 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   printf '[agent]\neffort = high\n' >"$D"
   # shellcheck disable=SC2034 # _as_role_agent's
   local -A _ra=()
-  local _dp_place="" _dp_role=""
+  local _dp_place="" _dt=""
   _as_df_cur="7 9"
-  _as_dotfile_place "$D"
-  [ -n "$_dp_place" ]
+  _as_dotfile_ask "" "$D"
+  _as_dotfile_text "$D"
+  _as_dotfile_find ":$_dt"
+  _dp_place="$_as_df_cur" _as_df_cur="7 9"
   _as_role_agent unforeseen "$_dp_place"
   [ "${_ra[effort]}" = high ]
   [ "$_as_df_cur" = "7 9" ]
@@ -260,35 +260,6 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   asb --agent other --role r --shutdown
   [ "$status" -eq 0 ]
   [[ "$output" == *"role 'r': ended"* ]]
-}
-
-@test "a file that changes after the first question is asked about again: with no answer then, or a refusal, nothing is launched" {
-  local how rec
-  rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$PROJ" && pwd -P)" | sha256sum | cut -d' ' -f1)"
-  mkdir -p "${rec%/*}"
-  # the gate, asked after the first question, finds another file there: the approved one
-  printf '#!/bin/bash\n[ ! -e "%s" ] || mv "%s" "%s"\n' "$H/next" "$H/next" "$D" >"$H/before"
-  # Python answers once; after that it does as HOW says
-  cat >"$H/instead" <<X
-#!/bin/bash
-[ ! -e "$H/once" ] || [ ! -e "$H/fails" ] || exit 1
-touch "$H/once"
-exec "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I "\$@"
-X
-  chmod +x "$H/before" "$H/instead"
-  for how in fails refused; do
-    rm -f "$H/once" "$H/fails"
-    printf '[net]\nmode = none\n' >"$H/next"
-    if [ "$how" = fails ]; then touch "$H/fails"; else printf '[deny:!(x)]\nb.example\n' >>"$H/next"; fi
-    sha256sum <"$H/next" | cut -d' ' -f1 >"$rec"
-    printf '[allow]\na.example\n' >"$D"
-    asb claude --version
-    [ ! -e "$H/next" ] # it was there
-    [ "$status" -eq 1 ]
-    [ ! -s "$H/argv" ]
-    # one that is refused gives no policy, so the gate does not take it, whatever is recorded
-    [[ "$how" = fails || "$output" == *"has changed since you approved it"* ]]
-  done
 }
 
 @test "a running role is looked at and stopped under an approved file that asb refuses now, and under one Python has no answer for" {

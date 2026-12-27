@@ -45,17 +45,22 @@ def _dotfile(argv: list[str]) -> int:
     """`dotfile HOME STATE WORD... -- NAME...`: what the dot-files on stdin say, for the engine
     (_as_dotfile_ask), and what else the invocation asked, in WORDs (dotfile/asked.py):
     the agent of its roles, the line's forms, and the dates of the logins it will ask for, each
-    as `login`, FILE<TAB>KEYPATH and login.py's word of it. NAME: the installed profiles.
-    Transitional, until Stage 5a."""
+    as `login`, FILE<TAB>KEYPATH and login.py's word of it; and of a project's file, read here, what a launch
+    goes by (dotfile/launch.py). NAME: the installed profiles. Whatever fails here ends the process, and the engine takes no answer
+    that is not closed. Transitional, until Stage 5a."""
     import importlib
     import os
 
     pkg = _package().__name__
-    core, bridge, login, policy = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".profile.login", ".core.policy"))
+    core, bridge, launch, login, policy = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".dotfile.launch", ".profile.login", ".core.policy"))
     (home, state), rest = argv[:2], argv[2:]
     cut = rest.index("--")
     asked = bridge.Asked.read(rest[:cut])
     read = bridge.ask(sys.stdin.buffer.read(), rest[cut + 1:], home, os.environ)
+    live = launch.asked(rest[:cut], home, os.environ, rest[cut + 1:])
+    if live:
+        read.append(("", live.policy or policy.read("")))
+        asked = asked._replace(roles=asked.roles or (live.role.name or "default",))
     out = list(bridge.fields(read, home, asked))
     if asked.whose:
         # the project's file; the empty text beside it is one that says nothing
@@ -65,6 +70,7 @@ def _dotfile(argv: list[str]) -> int:
         found = login.of_launch(state, asked.profile, agents[0], contracts) if asked.whose == "launch" else None
         if found:
             out += ("login", "%s\t%s" % found[:2], found[2])
+    out += launch.fields(launch.of_live(live) if live else ())
     sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(core.ENC, core.ERRS))
     return 0
 
@@ -96,6 +102,10 @@ def main(argv: list[str]) -> int:
             _interrupted()
     if argv[:1] == ["dotfile"]:
         return _dotfile(argv[1:])
+    # `held ...`: what runs of the project, for the engine's gate
+    if argv[:1] == ["held"]:
+        what_runs: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".dotfile.launch").main
+        return what_runs(argv[1:])
     # `apply ...`, --apply (_as_apply); `add ...`, its lines alone, for --setup-remote
     if argv[:1] in (["apply"], ["add"]):
         import os

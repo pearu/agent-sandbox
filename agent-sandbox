@@ -1264,28 +1264,6 @@ _as_query() {
 # ===== MODULE dotfile ===================================================================
 # The project's .agent-sandbox: parse, read, write. Python: Stage 4.
 
-# _as_dotfile_place FILE -- where the answer for FILE, a project's, is, into the caller's
-# _dp_place, and its [sandbox] role into _dp_role: for _as_role_agent. Both empty for one that is
-# not there, is refused, or has no answer; what it gets wrong, the review said. WHETHER FILE MAY
-# BE READ, approved or under --check, the caller has settled.
-# shellcheck disable=SC2034 # the caller's
-_as_dotfile_place() {
-  local _dt i end was="$_as_df_cur"
-  _dp_place="" _dp_role=""
-  if _as_dotfile_text "$1" 2>/dev/null; then
-    { _as_dotfile_find ":$_dt" || { _as_dotfile_ask "" "$1" && _as_dotfile_find ":$_dt"; }; } && _dp_place="$_as_df_cur"
-  fi
-  _as_df_cur="$was"
-  [[ -n "$_dp_place" ]] || return 0
-  end=$((${_dp_place% *} + ${_dp_place#* }))
-  for ((i = ${_dp_place% *}; i < end; i += 3)); do
-    case "${_as_df_steps[i + 1]}" in
-      refused) _dp_place="" _dp_role="" ;;
-      =_df_role) _dp_role="${_as_df_steps[i + 2]}" ;;
-    esac
-  done
-}
-
 # Split a `key = value` line into the caller's ck (whitespace removed) and cv
 # (trimmed). Used for the key/value sections ([conda], [net]).
 # shellcheck disable=SC2034
@@ -1309,6 +1287,13 @@ _as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
 # it, in turn. The line's --agent and --account, FLAG<TAB>GLOB<TAB>VALUE<TAB>the form as typed
 # (GLOB empty: for every role), and why the first that is none is none.
 _as_df_logins=() _as_df_fault=""
+# What this launch goes by of the project's file, by one reading of it (agent_sandbox/dotfile/launch.py), as the answer's records name it:
+# REFUSED, why the file gives no policy; ASK, a review has something to ask; the ROLE and FROM where, both empty where only the file could say it and may not,
+# and UNNAMED, why; GATE, why no launch starts a sandbox; VERB, what a line says that needs no file; NONE, why nothing runs as the role;
+# TEXT, the file's in force, and SHA, its digest, or `-`. Of what runs: COPY, the keeper's file is the one to go by; END, the line ends here with that status; SAY, why.
+_as_lf_names=" refused ask role from gate verb unnamed none text sha copy end say "
+_lf_refused="" _lf_ask="" _lf_role="" _lf_from="" _lf_gate="" _lf_verb="" _lf_unnamed="" _lf_none="" _lf_text="" _lf_sha=- _lf_copy="" _lf_end="" _lf_say=""
+_lf_place="" # where the steps of the file in force are, as _as_df_places has it; empty: none is
 
 # _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
 # be read. No process, and no here-string, which wants room for a temporary file: without
@@ -1332,15 +1317,28 @@ _as_dotfile_find() {
   return 1
 }
 
+# _as_lf_take ANSWER FROM -- the records of the array ANSWER from FROM to its end, into the _lf_* that they name. 1, and none is taken: one names
+# another, or none closes the answer, which was cut short.
+_as_lf_take() {
+  local -n _lf_got="$1"
+  local i n=${#_lf_got[@]}
+  for ((i = $2; i + 5 < n; i += 3)); do
+    [[ "${_lf_got[i]}" == file && "$_as_lf_names" == *" ${_lf_got[i + 1]} "* ]] || return 1
+  done
+  ((i + 3 == n)) && [[ "${_lf_got[i]}" == closed ]] || return 1
+  for ((i = $2; i + 3 < n; i += 3)); do printf -v "_lf_${_lf_got[i + 1]}" '%s' "${_lf_got[i + 2]}"; done
+}
+
 # _as_dotfile_ask OWN FILE [OWN FILE...] -- ask what each FILE says, in one start of asb's
 # Python, and keep the answers. OWN: the profile's directory for a profile's own file, which
 # may not be there (its versions table is read with it), else empty; `text`, FILE is a project
 # file's text itself. A project's FILE that is not there, and one that has been asked about as
 # it is now, is not asked. The empty text is asked about beside them: what holds where no file
-# is read. The caller's _df_asked, if any: what else to bring (_as_dotfile_asked).
+# is read. The caller's _df_asked, if any: what else to bring (_as_dotfile_asked); its _lf_project, if any: the project whose file is
+# read there, and answered after the others (_as_dotfile_first).
 # Asked first in the invocation's main process (_as_dotfile_first), since
-# an answer that a subshell gets is lost with it. Python that fails, or answers for fewer
-# files, is said, and 1: with no answer there is no policy, and never an empty one.
+# an answer that a subshell gets is lost with it. Python that fails, or whose answer is not
+# whole, is said, and 1: with no answer there is no policy, and never an empty one.
 _as_dotfile_ask() {
   local _dt f i start=0 n=0
   local -a ask=() keys=() got=() names=()
@@ -1354,18 +1352,20 @@ _as_dotfile_ask() {
     fi
     shift 2
   done
-  if ((! ${#keys[@]})); then
+  if ((! ${#keys[@]})) && [[ -z "${_lf_project:-}" ]]; then
     _as_df_cur="$was"
     return 0
   fi
   _as_dotfile_find ":" || ask+=("" "") keys+=(":")
+  [[ -z "${_lf_project:-}" ]] || keys+=(project)
   _as_df_cur="$was"
   for f in "${profile_dir:-}"/*/profile.sh; do
     f="${f%/profile.sh}" && f="${f##*/}"
     [[ ! -r "${profile_dir:-}/$f/profile.sh" || "$f" == agent ]] || names+=("$f") # agent is reserved (#355)
   done
-  mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" \
+  mapfile -d '' -t got < <({ ((! ${#ask[@]})) || printf '%s\0' "${ask[@]}"; } \
     | _as_package dotfile "$HOME" "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox" ${_df_asked[@]+"${_df_asked[@]}"} -- ${names[@]+"${names[@]}"})
+  wait "$!" || got=()
   local base=${#_as_df_steps[@]}
   local fault=""
   for ((i = 0; i + 2 < ${#got[@]}; i += 3)); do
@@ -1383,8 +1383,13 @@ _as_dotfile_ask() {
     n=$((n + 1)) start=$((i + 3))
   done
   _as_df_steps+=(${got[@]+"${got[@]}"})
-  if ((n == ${#keys[@]} && start == ${#got[@]})); then
+  if ((n == ${#keys[@]})) && _as_lf_take got "$start"; then
     _as_df_fault="$fault"
+    if [[ -n "${_lf_project:-}" ]]; then # its steps are found by its text, as each file's
+      n=$((${#_as_df_texts[@]} - 1))
+      _as_df_texts[n]=":$_lf_text"
+      [[ "$_lf_sha" == - ]] || _lf_place="${_as_df_places[n]}"
+    fi
     return 0
   fi
   _as_msg "asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
@@ -1435,16 +1440,42 @@ _as_dotfile_asked() {
 }
 
 # _as_dotfile_first [PROJECT] -- the first question, before anything parses: every profile's
-# own file and, with a PROJECT, its .agent-sandbox. 1 when there was no answer, and when the
-# PROJECT's file is refused, which is said.
+# own file and, with a PROJECT, by its own path, what this line goes by of its .agent-sandbox (_lf_*); and that again after a review. 1 when there was no answer, and
+# when the PROJECT's file gives no policy, which is said. With no answer the role is the line's own, where it is a role's name, for one that stops, or looks at, what runs.
 _as_dotfile_first() {
-  local f
-  local -a ask=()
+  local f _lf_project="${1:-}"
+  local -a ask=() _df_asked=(${_df_asked[@]+"${_df_asked[@]}"})
   for f in "$profile_dir"/*/profile.sh; do ask+=("${f%/*}" "${f%/*}/agent-sandbox"); done
-  [[ -z "${1:-}" ]] || ask+=("" "$1/.agent-sandbox")
-  _as_dotfile_ask ${ask[@]+"${ask[@]}"} || return 1
-  # (one that cannot be read is each verb's to say)
-  [[ -z "${1:-}" || ! -f "$1/.agent-sandbox" || ! -r "$1/.agent-sandbox" ]] || _as_dotfile_why "$1/.agent-sandbox"
+  [[ -n "${1-none}" ]] || return 1 # the shell has said why it has no path
+  if [[ -n "$_lf_project" ]]; then
+    _df_asked+=("project=$_lf_project" "invoked=${invoked:-asb}")
+    _as_inside_sandbox || ((${_do_check:-0})) || _df_asked+=(gate)
+    _lf_place="" _lf_sha=- _lf_refused="" _lf_role="${AGENT_SANDBOX_ROLE:-}" _lf_from="${AGENT_SANDBOX_ROLE:+AGENT_SANDBOX_ROLE}"
+    _lf_unnamed="asb's Python could not say what .agent-sandbox says (above: why)"
+    ((! ${_role_flag_set:-0})) || _df_asked+=("flag=$_role_flag") _lf_role="$_role_flag" _lf_from=--role
+  fi
+  _as_dotfile_ask ${ask[@]+"${ask[@]}"} || {
+    [[ -z "$_lf_role" ]] || _as_role_name_ok "$_lf_role" || _lf_none="role ($_lf_from): '$_lf_role' is not a role name"
+    return 1
+  }
+  [[ -n "$_lf_project" && -n "$_lf_refused" ]] || return 0
+  _as_msg "$_lf_refused"
+  return 1
+}
+
+# _as_held VERB LOOKS -- what runs of the project under the loaded profile, for _lf_role, or the one role that runs where that is not known: into _lf_copy, or
+# _lf_end and _lf_say, and then the role. VERB, what a line that looks at or stops what runs would do, and LOOKS, 1 where it looks alone; both empty for a launch. 1, said: no answer.
+# shellcheck disable=SC2034,SC2154 # by name; the engine's, by dynamic scope
+_as_held() {
+  local state slug
+  local -a got=()
+  _lf_copy="" _lf_end="" _lf_say=""
+  state="$(_as_state_dir)"
+  slug="$(_as_path_slug "$_proj")"
+  mapfile -d '' -t got < <(_as_package held "$state" "$profile" "$slug" "$_lf_role" "$1" "$2" "$_lf_unnamed")
+  wait "$!" && _as_lf_take got 0 && return 0
+  _as_msg "asb's Python could not say what runs of this project (above: why)."
+  return 1
 }
 
 # _as_dotfile_play WHEN [ROLE] -- play the steps of the file parsed last into the caller's
@@ -1496,7 +1527,7 @@ _as_dotfile_parse() {
   _as_df_cur="" # never the file before's, where this one gives none
   _as_dotfile_text "$1" || return 1
   if ! _as_dotfile_find ":$_dt"; then
-    _as_dotfile_ask "" "$1" && _as_dotfile_find ":$_dt" || return 1
+    _as_dotfile_ask text "$_dt" && _as_dotfile_find ":$_dt" || return 1
   fi
   _as_dotfile_play -
 }
@@ -2013,7 +2044,7 @@ _as_agent_sect() {
 _as_ra_names=" role command command_from command_bad account account_from account_bad accounts accounts_from effort effort_from auto_compact auto_compact_from context_plan context_plan_from context_rescue context_rescue_from "
 
 # _as_role_agent ROLE [PLACE] -- ROLE's agent, by the line and by the file whose answer is at
-# PLACE (_as_dotfile_place's, or _as_df_cur after a parse; empty: by no file), into the caller's
+# PLACE (_lf_place, or _as_df_cur after a parse; empty: by no file), into the caller's
 # _ra, an associative array. A ROLE that no answer for that file's text has is asked for now. 1: there is no answer.
 _as_role_agent() {
   local text="" i
@@ -2453,16 +2484,9 @@ _as_check_row() {
 # seen there. Nothing is created, bound or started; a `sandbox:` source is resolved from
 # that role's record, as at a launch. --verbose adds the store paths.
 _as_check_plan() {
-  local src="default" k mode where source line ch entry path g
-  if ((_role_flag_set)); then
-    src="--role"
-  elif [[ -n "${AGENT_SANDBOX_ROLE:-}" ]]; then
-    src="AGENT_SANDBOX_ROLE"
-  elif [[ -n "${_df_role:-}" ]]; then
-    src="[sandbox] role"
-  fi
+  local k mode where source line ch entry path g
   {
-    printf '\nPolicy: profile %s, role %s (%s), preset %s\n' "$profile" "${_role:-default}" "$src" "$_preset"
+    printf '\nPolicy: profile %s, role %s (%s), preset %s\n' "$profile" "${_role:-default}" "${_lf_from#.agent-sandbox }" "$_preset"
     if ((${#_df_role_globs[@]})); then
       printf '  roles in this file: %s; see another with: %s --check --role NAME\n' \
         "$(printf '%s\n' "${_df_role_globs[@]}" | sort -u | paste -sd' ' | sed 's/ /, /g')" "$invoked"
@@ -7619,7 +7643,7 @@ _as_briefing_write() {
     printf -- '- what it is for,\n'
     printf -- '- what you would do without it,\n'
     # [allow:ROLE] only where the dot-file already has role sections (_df_role_globs,
-    # by dynamic scope, as _as_role_resolve reads it): a first suffixed section would
+    # by dynamic scope): a first suffixed section would
     # refuse every other role name, the default included.
     local sect="[allow]" csect="[connect]"
     printf -- '- the command to run on the host, in %s, which shows them the change\n' "$cwd"
@@ -8069,7 +8093,7 @@ _as_init_py() {
 # ===== MODULE roles =====================================================================
 # --roles, the restarts, --list, --status, the role verbs. Python: Stage 3d.
 
-# _as_role_name_ok NAME -- is NAME a role name (_as_role_resolve says what that is), in every locale? As core/stores.py has it.
+# _as_role_name_ok NAME -- is NAME a role name, in every locale? What that is, core/stores.py says.
 # transitional: 5a
 _as_role_name_ok() {
   [[ "$1" != *[![:ascii:]]* && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && ((${#1} <= 200))
@@ -12345,13 +12369,12 @@ _as_keeper_policy() {
 # would be asking for `isolated` and getting `shared`.
 #
 # A CHANGED DOT-FILE WARNS AND JOINS (the caller says so; this sets
-# _keeper_dotfile_changed, and _keeper_dotfile_unsure when asb could not tell, which is
-# said in its place). It is standing policy, and it applies at the next keeper by
+# _keeper_dotfile_changed). It is standing policy, and it applies at the next keeper by
 # itself, so saying so is complete information. With QUIET nothing is said: the caller
 # is asking about an idle keeper, which it replaces rather than refuses.
 _as_keeper_admit() {
   local kd="$1/keeper" quiet="${2:-}" key val where have
-  _keeper_dotfile_changed=0 _keeper_dotfile_unsure=0
+  _keeper_dotfile_changed=0
   local -A kv=() kl=()
   while IFS=$'\t' read -r key val where; do
     [[ -n "$key" ]] || continue
@@ -12381,24 +12404,8 @@ _as_keeper_admit() {
     [[ -n "$quiet" ]] || _as_msg "role '${_role:-default}' is running with ${key} = ${have:-(none)}$hv, and $where asks for '$val'$vv. A running role's policy cannot change: exit what is joined into it (or \`$(_as_self_cmd --role "${_role:-default}" --shutdown)\` from any terminal, when its own is out of reach), then launch again."
     return 1
   done < <(_as_keeper_policy set)
-  have="$(_as_keeper_dotfile_hash)" || _keeper_dotfile_unsure=1
-  [[ "$(cat "$kd/dotfile" 2>/dev/null)" == "$have" ]] || _keeper_dotfile_changed=1
+  [[ "$(cat "$kd/dotfile" 2>/dev/null)" == "$_lf_sha" ]] || _keeper_dotfile_changed=1
   return 0
-}
-
-# _as_keeper_dotfile_hash -- the approved dot-file's hash, or `-` when there is none:
-# a file that is present but not approved is not read, so it is not policy either. 1, and `-`:
-# asb could not tell whether it is approved (_as_standing).
-# shellcheck disable=SC2154
-_as_keeper_dotfile_hash() {
-  local standing rc=0
-  standing="$(_as_standing "$_proj")" || rc=1
-  if [[ "$standing" == approved ]]; then
-    _as_sha256_file "$_dotfile"
-  else
-    printf -- '-'
-  fi
-  return "$rc"
 }
 
 # _as_keeper_find BWRAPPID -- set _kf_found to the keeper's payload: the process at the
@@ -13033,14 +13040,9 @@ _as_keeper_start() {
   # The session's own summary line (#314), bound read-write when the briefing is on.
   mkdir -p -- "$sb/summary" || return 1
   _as_keeper_policy all >"$kd/policy"
-  _as_keeper_dotfile_hash >"$kd/dotfile" || {
-    _as_msg "asb's Python could not say whether .agent-sandbox is approved (above: why). Refusing to launch."
-    return 1
-  }
-  # The copy a join parses: the approved file as it is now (see the trust gate).
-  if [[ "$(cat "$kd/dotfile")" != - ]]; then
-    cp -- "$_dotfile" "$kd/dotfile.copy" || return 1
-  fi
+  # The file that this launch goes by, as it was judged: its digest, for a join to tell whether it has changed, and its text, which a join goes by.
+  printf '%s\n' "$_lf_sha" >"$kd/dotfile" || return 1
+  [[ "$_lf_sha" == - ]] || printf '%s' "$_lf_text" >"$kd/dotfile.copy" || return 1
   printf '%s\n' "${_session_dir:-}" >"$kd/session"
   # A proxy of its own (#335): its port, for --status.
   [[ -z "${_own_proxy:-}" ]] || printf '%s\n' "$_proxy_port" >"$kd/own-proxy"
@@ -13291,49 +13293,6 @@ _as_keeper_exec() {
 # ===== MODULE launch ====================================================================
 # A launch's order and which role it is: agent_sandbox(), whose phases the map gives to
 # the modules they serve. Python: its decide half in Stage 5a.
-
-# _as_role_resolve -- set $_role: --role > AGENT_SANDBOX_ROLE > [sandbox] role > default.
-#
-# A role is a named, persistent instance of the project: the sandbox key's second half,
-# so its name is a path segment and part of `sandbox:<project>@<role>`. Hence the rules:
-# a letter or digit first, then letters, digits, `.`, `_`, `-`; nothing that is a path
-# separator, the source grammar's `@`, or a glob character; at most 200 characters.
-#
-# A NAME MATCHING NO ROLE SECTION IS REFUSED, BUT ONLY WHERE THERE ARE ROLE SECTIONS. A
-# dot-file that suffixes sections defines its roles, and a name none of them matches is
-# most likely a typo of one -- which would otherwise run quietly with the unsuffixed
-# policy alone. A dot-file with no suffixed section has one policy, and any name is that
-# policy as a separate instance, which is also what a throwaway role needs.
-# Uses the engine's _role_flag, _role_flag_set, _df_role, _df_role_globs by dynamic scope.
-# shellcheck disable=SC2154
-_as_role_resolve() {
-  local name="default" src="default" g
-  if ((_role_flag_set)); then
-    name="$_role_flag" src="--role"
-  elif [[ -n "${AGENT_SANDBOX_ROLE:-}" ]]; then
-    name="$AGENT_SANDBOX_ROLE" src="AGENT_SANDBOX_ROLE"
-  elif [[ -n "${_df_role:-}" ]]; then
-    name="$_df_role" src=".agent-sandbox [sandbox] role"
-  fi
-  if ! _as_role_name_ok "$name"; then
-    _as_msg "role ($src): '$name' is not a role name -- a letter or digit, then letters, digits, '.', '_' or '-', at most 200 characters"
-    return 1
-  fi
-  if ((${#_df_role_globs[@]})); then
-    local hit=0
-    for g in "${_df_role_globs[@]}"; do
-      # shellcheck disable=SC2053 # the glob is the pattern
-      [[ "$name" == $g ]] && hit=1
-    done
-    ((hit)) || {
-      _as_msg "role ($src): role '$name' matches no role section of .agent-sandbox (it has: $(printf '%s\n' "${_df_role_globs[@]}" | sort -u | paste -sd' ')). Refusing rather than running it with the unsuffixed policy alone; add [connect:*] if every name should be accepted."
-      return 1
-    }
-  fi
-  _role="$name"
-  [[ "$_role" == default ]] || _as_info "role: $_role ($src)"
-  return 0
-}
 
 # _as_bwrap_fixed VERSION -- is VERSION 0.12.0 or newer? The one comparison, for a
 # launch (_as_bwrap_check) and for a remote host's preflight. 0.12.0 is the floor: it
@@ -14172,7 +14131,7 @@ agent_sandbox() (
     _as_dotfile_asked "$@"
     if ((! _do_init && ! _do_login && ! _set_default && ! ${#_install[@]})) && [[ -z "$_do_list" ]]; then
       # one refused stops all but what stops, or looks at, what runs: that goes on without it
-      _as_dotfile_first "$PWD" || ((_do_shutdown || _do_status)) || return 1
+      _as_dotfile_first "$(pwd -P)" || ((_do_shutdown || _do_status)) || return 1
     fi
     # an --agent or --account of the line that is none, before anything is asked or done
     if [[ -n "$_as_df_fault" ]]; then
@@ -14385,9 +14344,8 @@ agent_sandbox() (
   # and its fixed arguments go in front of the agent's own, so everything below -- the
   # profile, the binary, --serve, --summarize, --resume -- reads it as if it were typed.
   # A role verb or --check with no CMD acts on that agent's profile (else the default
-  # one, as before). The dot-file is read only once approved, as _pre_role reads it;
-  # a launch at a terminal asks about it first, as it would below. The role is named
-  # as _pre_role names it. --roles resolves each of its roles' agents itself
+  # one, as before). The dot-file names it only once approved (_lf_place), and
+  # a launch at a terminal asks about it first, as it would below. --roles resolves each of its roles' agents itself
   # (_as_roles_open), and each pane again, as this launch.
   _agent_cmd_from=""
   [[ -n "$_cmd_word" ]] && _agent_cmd=("$_cmd_word") _agent_cmd_from=line
@@ -14435,32 +14393,21 @@ agent_sandbox() (
     fi
   fi
   if [[ -n "$_ag_mode" ]]; then
-    local _ag_proj _ag_file _ag_role="" _ag_read=0
-    local _ag_place="" _dp_place="" _dp_role=""
+    local _ag_proj _ag_file _ag_role
     _ag_proj="$(pwd -P)"
     _ag_file="$_ag_proj/.agent-sandbox"
-    if [[ "$_ag_mode" == launch ]] && _as_has_terminal && ! _as_trust_settled "$_ag_proj"; then
+    if [[ "$_ag_mode" == launch && -n "$_lf_ask" ]] && _as_has_terminal; then
       _trust_asked=1
-      _as_trust_review "$_ag_proj" launch || : # the gate says what came of it
+      _as_trust_review "$_ag_proj" launch || : # what came of it the file says, asked again
+      _as_dotfile_first "$_ag_proj" || return 1
     fi
-    # --check evaluates the file as a launch would once it is approved (_as_standing).
-    if [[ -f "$_ag_file" ]] && { ((_do_check)) || _as_dotfile_trusted "$_ag_proj"; }; then
-      _ag_read=1
-      _as_dotfile_place "$_ag_file"
-      _ag_place="$_dp_place" _ag_role="$_dp_role"
-    fi
-    if ((_role_flag_set)); then
-      _ag_role="$_role_flag"
-    elif [[ -n "${AGENT_SANDBOX_ROLE:-}" ]]; then
-      _ag_role="$AGENT_SANDBOX_ROLE"
-    fi
-    _ag_role="${_ag_role:-default}"
-    _as_agent_resolve "$_ag_role" "$_ag_place" || return 2
+    _ag_role="${_lf_role:-default}"
+    _as_agent_resolve "$_ag_role" "$_lf_place" || return 2
     if ((${#_agent_cmd[@]} == 0)); then
       # --summarize with none falls back to the default profile, as it did.
       if [[ "$_ag_mode" == launch ]] && ((! _do_summarize)); then
         _as_msg "no agent for role '$_ag_role'. Name it on the line, $invoked --agent AGENT, or a command: $invoked [ENGINE FLAGS] CMD [AGENT ARGS] (e.g. $invoked claude); or in .agent-sandbox, [agent:$_ag_role] command = AGENT, or for every role: $invoked --apply '[agent]' 'command = $(_as_agent_example)'"
-        if [[ -f "$_ag_file" ]] && ((! _ag_read)); then
+        if [[ -f "$_ag_file" && -z "$_lf_place" ]]; then
           # A running launch of the role under an approved copy (any profile's: the
           # profile is what is unknown here) is what a join would have joined.
           local _ag_k _ag_live=0 _ag_sd _ag_sl
@@ -14869,23 +14816,8 @@ agent_sandbox() (
     # An account (#355, D11) is a state directory bound in a sandbox; with none there is
     # nothing to bind it in, and running on the base instead would be another login than
     # the one named. Refused, from the line or from an approved file, the role named as
-    # a launch names it; `--account -` runs it on the base, as asked. The role and its
-    # [agent] lines are the ones the agent was resolved from (_ag_read), when it was,
-    # else read here: once either way.
-    local _na_role="" _na_proj
-    local _na_place="" _dp_place="" _dp_role=""
-    if ((${_ag_read:-0})); then
-      _na_role="$_ag_role" _na_place="$_ag_place"
-    else
-      _na_proj="$(pwd -P)"
-      if _as_dotfile_trusted "$_na_proj"; then
-        _as_dotfile_place "$_na_proj/.agent-sandbox"
-        _na_role="$_dp_role" _na_place="$_dp_place"
-      fi
-      ((_role_flag_set)) && _na_role="$_role_flag"
-      [[ -z "${AGENT_SANDBOX_ROLE:-}" ]] || ((_role_flag_set)) || _na_role="$AGENT_SANDBOX_ROLE"
-    fi
-    _as_account_resolve "${_na_role:-default}" "$_na_place" || return 2
+    # a launch names it; `--account -` runs it on the base, as asked.
+    _as_account_resolve "${_lf_role:-default}" "$_lf_place" || return 2
     if [[ -n "$_acct_name" ]]; then
       _as_msg "the account '$_acct_name' ($(_as_account_where "$_acct_from")): --preset none runs the agent with no sandbox, so no account's directory can be its state directory; run it on the base with --account -, or in a sandbox"
       return 2
@@ -14903,9 +14835,9 @@ agent_sandbox() (
     done
     if ((! _na_verb && ! _do_serve && ! _do_summarize && ! _do_status && ! _do_shutdown && ! _do_delete && ! _check_plan)) \
       && [[ -z "$_reset_connection" ]]; then
-      _as_effort_apply "${_na_role:-default}" "$_na_place" || return $?
-      _as_auto_compact_apply "${_na_role:-default}" "$_na_place" || return $?
-      _as_auto_compact_unapplied "${_na_role:-default}" "--preset none gives its agent no briefing"
+      _as_effort_apply "${_lf_role:-default}" "$_lf_place" || return $?
+      _as_auto_compact_apply "${_lf_role:-default}" "$_lf_place" || return $?
+      _as_auto_compact_unapplied "${_lf_role:-default}" "--preset none gives its agent no briefing"
     fi
     ((! _install_pending)) || _as_install_now "${_cmd_word:-$profile_command}" "$_rb_role" none || return $?
     _as_msg "preset none: running $profile_command with no sandbox"
@@ -14995,249 +14927,175 @@ agent_sandbox() (
   # Not for the verbs, which never need a policy to stop what runs, and not inside a
   # sandbox, where there is no gate (_as_standing).
   # A launch whose agent the file names has asked already (#355: see the role's agent).
-  if ((! _trust_asked && ! (_do_verb || _do_shutdown || _do_status))) && _as_has_terminal && ! _as_trust_settled "$_proj"; then
-    _as_trust_review "$_proj" launch || : # the gate, below, says what came of it
+  if ((! _trust_asked && ! (_do_verb || _do_shutdown || _do_status))) && [[ -n "$_lf_ask" ]] && _as_has_terminal; then
+    _as_trust_review "$_proj" launch || : # what came of it the file says, asked again
+    _as_dotfile_first "$_proj" || return 1
   fi
-  # A JOIN READS THE KEEPER'S DOT-FILE, NOT THE LIVE ONE. A running role's policy is
-  # the one its keeper started with, so the file a join parses is the copy the keeper
-  # kept of the approved dot-file -- and an edit to the live file that is not yet
-  # approved does not refuse the join: the trust gate's reason, that an ignored file
-  # would fall back to the defaults, has nothing to fall back to here. The live file is
-  # still read for two things: to find the role, when no --role or AGENT_SANDBOX_ROLE
-  # names it (and then only an approved file is read, so an unapproved edit refuses as
-  # before), and to say it has changed. Only a keeper with something joined is read
-  # this way: an idle one is replaced when the policy differs, and a replacement is a
+  # A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE. A running role's policy is the one
+  # its keeper started with, so what a join parses is the copy the keeper kept of the text
+  # its launch went by -- and an edit to the live file that is not yet approved does not
+  # refuse the join. The live file still says which role is meant, where the line and
+  # the environment do not, and whether it has changed. Only a keeper with something joined is gone by this
+  # way: an idle one is replaced when the policy differs, and a replacement is a
   # launch, which follows the live file's rules (see the keeper section).
-  local _df_src="$_dotfile" _df_from_keeper=0 _pre_role="" _pre_known=1 _pre_standing=""
-  if ((_role_flag_set)); then
-    _pre_role="$_role_flag"
-  elif [[ -n "${AGENT_SANDBOX_ROLE:-}" ]]; then
-    _pre_role="$AGENT_SANDBOX_ROLE"
-  else
-    _pre_standing="$(_as_standing "$_proj")" || :
-    case "$_pre_standing" in
-      # no answer for it: as an edit not approved, it cannot say which role is meant
-      approved) _pre_role="$(_as_dotfile_parse "$_dotfile" 2>/dev/null && printf '%s' "$_df_role")" || _pre_known=0 ;;
-      none | new) ;;
-      *) _pre_known=0 ;; # the role would come from an edit not approved, or a file now missing
-    esac
-  fi
-  # A MANAGEMENT VERB OR --shutdown NEEDS THE DOT-FILE ONLY TO FIND THE ROLE, and an
-  # unapproved edit must not stop you stopping sessions. So when the role cannot be
-  # read from the file, the one role of this project that is running is meant; with
-  # none there is nothing to ask, and with several the user has to say which.
+  # A MANAGEMENT VERB OR --shutdown NEEDS THE FILE ONLY TO FIND THE ROLE, and an
+  # unapproved edit must not stop you stopping sessions: it goes by any live keeper's copy, and where
+  # the file cannot say the role, the one role of this project that is running is meant.
   local _do_manage=0
   ((_do_verb || _do_shutdown || _do_status)) && _do_manage=1
   ((_do_status)) && _verb_observe=1
-  if ((_do_manage && ! _pre_known)); then
-    local -a _running=()
-    local _rk
-    for _rk in "$(_as_one "$(_as_state_dir)/$profile/$(_as_path_slug "$_proj")")"/*/keeper/id; do
-      [[ -e "$_rk" ]] || continue
-      _rk="${_rk%/keeper/id}"
-      _as_keeper_live "$_rk" && _running+=("${_rk##*/}")
-    done
-    case "${#_running[@]}" in
-      0)
-        ((_verb_observe)) && {
-          _as_msg "no role of this project is running"
-          return 0
-        }
-        _as_msg "no role of this project is running, so there is nothing to ${1:-shut down}"
-        return 1
-        ;;
-      1) _pre_role="${_running[0]}" _pre_known=1 ;;
-      *)
-        local _pre_why=".agent-sandbox has changed since you approved it"
-        case "$_pre_standing" in
-          changed) ;;
-          gone) _pre_why="this project's approved .agent-sandbox is missing" ;;
-          approved) _pre_why="asb could not read what .agent-sandbox says" ;;
-          *) _pre_why="asb's Python could not say whether .agent-sandbox is approved (above: why)" ;;
-        esac
-        _as_msg "$_pre_why, so it cannot say which role is meant, and ${#_running[@]} are running (${_running[*]}): name one with --role"
-        return 1
-        ;;
-    esac
-  fi
-  if ((_pre_known)) && [[ "${_pre_role:-default}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-    local _kb
-    _kb="$(_role="${_pre_role:-default}" _as_sandbox_dir)"
-    # A verb or --shutdown never builds, so any running keeper's copy will do; a
-    # launch reads the copy only while something holds the keeper (see above).
-    if ((! _check_plan)) && _as_keeper_live "$_kb" && { ((_do_manage)) || _as_keeper_busy "$_kb"; }; then
-      _df_from_keeper=1
-      _df_src=""
-      [[ -f "$_kb/keeper/dotfile.copy" ]] && _df_src="$_kb/keeper/dotfile.copy"
+  if ((! _check_plan)) && { ((_do_manage)) || [[ -n "$_lf_from" ]]; }; then
+    local _hverb=""
+    ((! _do_manage)) || _hverb="${1:-shut down}"
+    if ! _as_held "$_hverb" "${_verb_observe:-0}"; then
+      # a line that stops, or looks at, the role that it names goes on
+      ((_do_manage)) && [[ -n "$_lf_from" ]] || return 1
+    elif [[ -n "$_lf_end" ]]; then
+      _as_msg "$_lf_say"
+      return "$_lf_end"
     fi
   fi
+  local _df_from_keeper=0 _df_src=""
   local _df_place="" # where the answer for the file this launch honours is (_as_role_agent)
-  local _df_standing=""
-  if ((! _df_from_keeper)) && ! _df_standing="$(_as_standing "$_proj")"; then
-    _as_msg "asb's Python could not say whether .agent-sandbox is approved (above: why). Refusing to launch."
-    return 1
-  fi
-  if ((_df_from_keeper)) && [[ -z "$_df_src" ]]; then
-    : # the running keeper started with no approved dot-file, so there is none
-  elif ((_df_from_keeper)) || [[ -f "$_dotfile" ]]; then
-    if ((_df_from_keeper)) || [[ "$_df_standing" == approved ]]; then
-      _as_dotfile_clean "$_df_src" || return 1 # an approval recorded by other means does not get such a file honoured
-      # Quietly: what the file's own text gets wrong, and what it means, the review
-      # said when it was approved (trust/notes.py); a launch does not repeat it.
-      # With no answer there is no policy, so nothing is launched under none; a verb that
-      # stops or looks at what runs goes on, as with a file it cannot read.
-      _as_dotfile_parse "$_df_src" 2>/dev/null || ((_do_manage)) || {
-        _as_dotfile_why "$_df_src" || :
-        return 1
-      }
-      _df_place="$_as_df_cur"
-      # The role's own [allow], [deny], [env], [conda] and [net] lines (#221), over the
-      # file's: the role as _as_role_resolve will name it below, which refuses a name
-      # no section matches before anything here is used.
-      local _df_rn="default"
-      if ((_role_flag_set)); then
-        _df_rn="$_role_flag"
-      elif [[ -n "${AGENT_SANDBOX_ROLE:-}" ]]; then
-        _df_rn="$AGENT_SANDBOX_ROLE"
-      elif ((_df_from_keeper)) && [[ -n "$_pre_role" ]]; then
-        _df_rn="$_pre_role"
-      elif [[ -n "$_df_role" ]]; then
-        _df_rn="$_df_role"
-      fi
-      _as_dotfile_apply_role "$_df_rn" 2>/dev/null
-      local _dh _dj _pk _pdup
-      for _dh in "${_df_allow[@]}"; do
-        [[ -z "$_dh" ]] && continue
-        [[ "$_dh" =~ $_hostre ]] && _allow_hosts+=("$_dh") # a bad one: the review said so
-      done
-      for _dh in ${_df_deny[@]+"${_df_deny[@]}"}; do
-        [[ "$_dh" =~ $_hostre ]] && _deny_hosts+=("$_dh")
-      done
-      for _dh in ${_df_ssh[@]+"${_df_ssh[@]}"}; do
-        _as_ssh_spec_ok "${_dh#*$'\t'}" && _ssh_df+=("$_dh") # a bad one: the review said so
-      done
-      for _dh in ${_df_perm[@]+"${_df_perm[@]}"}; do
-        _dj="${_dh#*$'\t'}"
-        _as_perm_rule_ok "$_dj" || continue # a bad one: the review said so
-        _perm_df+=("$_dh")
-        _pdup=0
-        for _pk in ${_permission_rules[@]+"${_permission_rules[@]}"}; do
-          [[ "$_pk" == "$_dj" ]] && _pdup=1
-        done
-        ((_pdup)) || _permission_rules+=("$_dj")
-      done
-      ((${#_df_forward[@]})) && _knob_forward="${_knob_forward:+$_knob_forward }${_df_forward[*]}"
-      # network mode: an explicit AGENT_SANDBOX_NET in your shell wins over the
-      # file. Note a trusted `mode = open` switches the allowlist off for this
-      # project; the --trust review is where that is decided.
-      if [[ -n "$_df_net_mode" ]]; then
-        case "$_df_net_mode" in
-          proxy | strict | open | none)
-            if [[ -z "$_knob_net" ]]; then
-              _knob_net="$_df_net_mode"
-              # `open` is a widening: the review warned of it when the file was approved
-              _as_info "using network mode '$_df_net_mode' from .agent-sandbox"
-            else
-              _as_msg "AGENT_SANDBOX_NET=$_knob_net overrides the .agent-sandbox network mode '$_df_net_mode'"
-            fi
-            ;;
-          *) ;; # unknown: ignored, as the review said
-        esac
-      fi
-      case "$_df_net_retrieve_only" in
-        on | 1) _retrieve_only=1 ;;
-        off | 0) _retrieve_only=0 ;;
-      esac
-      case "$_df_net_hosts" in
-        public) _hosts_public=1 ;;
-        allowlist) _hosts_public=0 ;;
-      esac
-      case "$_df_net_git" in
-        refuse) _git_refuse=1 _git_fetch_only=0 ;;
-        fetch) _git_refuse=0 _git_fetch_only=1 ;;
-        allow) _git_refuse=0 _git_fetch_only=0 ;;
-      esac
-      # seccomp: an explicit AGENT_SANDBOX_SECCOMP in your shell wins over the
-      # file. A project can only ask for the filter or decline it; it cannot
-      # pick a profile. The filter is on by default, so `mode = off` is a real
-      # widening -- which is what the --trust review is for, and why deleting
-      # an approved file refuses the launch instead of falling back to the
-      # defaults. A value the engine does not act on (unknown, or a malformed
-      # line) leaves the default in place, which means ON: a project file must
-      # not switch the filter off by being wrong.
-      if [[ -n "$_df_seccomp_mode" ]]; then
-        case "$_df_seccomp_mode" in
-          on | 1 | off | 0)
-            if [[ -z "$_knob_seccomp" ]]; then
-              _knob_seccomp="$_df_seccomp_mode"
-              # `off` is a widening: the review warned of it when the file was approved
-              _as_info "using seccomp mode '$_df_seccomp_mode' from .agent-sandbox"
-            else
-              _as_msg "AGENT_SANDBOX_SECCOMP=$_knob_seccomp overrides the .agent-sandbox seccomp mode '$_df_seccomp_mode'"
-            fi
-            ;;
-          *) ;; # unknown: the default (on) stays, as the review said
-        esac
-      fi
-      # gpu: an explicit AGENT_SANDBOX_GPU in your shell wins over the file.
-      if [[ -n "$_df_gpu_mode" && -z "$_knob_gpu" ]]; then
-        case "$_df_gpu_mode" in
-          on | 1 | off | 0) _knob_gpu="$_df_gpu_mode" ;;
-          *) ;; # unknown: the default (on) stays, as the review said
-        esac
-      fi
-      # [gpu] devices (#335): the role's line, the last applied, replaces the default list;
-      # an AGENT_SANDBOX_GPU_DEVICES in your shell wins over it.
-      if ((${#_df_gpu_devices[@]})); then
-        local _gdl="${_df_gpu_devices[${#_df_gpu_devices[@]} - 1]}" _gds="[gpu]"
-        [[ "${_gdl%%$'\t'*}" == "*" ]] || _gds="[gpu:${_gdl%%$'\t'*}]"
-        if [[ -z "$_gpu_devices_from" ]]; then
-          _knob_gpu_devices="${_gdl#*$'\t'}" _gpu_devices_from="$_gds devices"
-        else
-          _as_msg "AGENT_SANDBOX_GPU_DEVICES=$_knob_gpu_devices overrides the .agent-sandbox $_gds devices '${_gdl#*$'\t'}'"
-        fi
-      fi
-      # briefing: an explicit AGENT_SANDBOX_BRIEFING in your shell wins over the
-      # file. Turning it off hides nothing and grants nothing; it only stops the
-      # sandbox describing itself, so an approved `mode = off` is not a widening.
-      if [[ -n "$_df_briefing_mode" ]]; then
-        case "$_df_briefing_mode" in
-          on | 1 | off | 0)
-            if [[ -z "$_knob_briefing" ]]; then
-              _knob_briefing="$_df_briefing_mode"
-              _as_info "using briefing mode '$_df_briefing_mode' from .agent-sandbox"
-            else
-              _as_msg "AGENT_SANDBOX_BRIEFING=$_knob_briefing overrides the .agent-sandbox briefing mode '$_df_briefing_mode'"
-            fi
-            ;;
-          *) ;; # unknown: ignored, as the review said
-        esac
-      fi
-      # conda scalars: an explicit environment knob wins over the file.
-      [[ -z "$_knob_conda_write" && -n "$_df_conda_write" ]] && _knob_conda_write="$_df_conda_write"
-      [[ -z "$_knob_conda_pkgs" && -n "$_df_conda_pkgs" ]] && _knob_conda_pkgs="$_df_conda_pkgs"
-    elif [[ "$_df_standing" != new ]]; then
-      # Approved once, changed since (by you, or by the agent): refuse rather
-      # than ignore, or the defaults would apply in place of what you approved.
-      _as_msg ".agent-sandbox, or a purpose file or addendum it names, has changed since you approved it (by you, by the agent, or by a pull)." \
-        "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: $invoked --trust"
+  _as_df_cur=""
+  if [[ -n "$_lf_copy" ]]; then
+    _df_from_keeper=1 _lf_none=""                                      # it runs as that role
+    _df_src="$(_role="$_lf_role" _as_sandbox_dir)/keeper/dotfile.copy" # not there: its launch had no file
+    # Quietly: what the file's own text gets wrong, and what it means, the review
+    # said when it was approved (trust/notes.py); a launch does not repeat it.
+    # With no answer there is no policy, so nothing is launched under none; a verb that
+    # stops or looks at what runs goes on, as with a file it cannot read.
+    [[ ! -f "$_df_src" ]] || _as_dotfile_parse "$_df_src" 2>/dev/null || ((_do_manage)) || {
+      _as_dotfile_why "$_df_src" || :
       return 1
-    else
-      # A new file refuses too (#143): ignoring it would give whoever wrote it the
-      # defaults, with a note they may never see, which is the silent fall-back the
-      # gate exists to prevent. Not for a verb, which reads no policy to do its work.
-      if ((_do_verb || _do_shutdown || _do_status)); then
-        _as_msg ".agent-sandbox is here but has never been approved; this command does not need it."
+    }
+    _df_place="$_as_df_cur"
+  elif ((_do_manage)) && [[ -n "$_lf_verb" ]]; then
+    _as_msg "$_lf_verb"
+  elif [[ -n "$_lf_gate" ]]; then
+    # Refused, and never the defaults in the place of what was approved, nor for a new file (#143), which
+    # whoever wrote it would then have, with a note that is easily missed.
+    _as_msg "$_lf_gate"
+    return 1
+  elif [[ -n "$_lf_place" ]]; then
+    _df_place="$_lf_place" _as_df_cur="$_lf_place"
+    _as_dotfile_play - 2>/dev/null || return 1
+  fi
+  if [[ -n "$_df_place" ]]; then
+    # The role's own [allow], [deny], [env], [conda] and [net] lines (#221), over the
+    # file's. A name that no section matches is refused below, before anything here is used.
+    _as_dotfile_apply_role "$_lf_role" 2>/dev/null
+    local _dh _dj _pk _pdup
+    for _dh in "${_df_allow[@]}"; do
+      [[ -z "$_dh" ]] && continue
+      [[ "$_dh" =~ $_hostre ]] && _allow_hosts+=("$_dh") # a bad one: the review said so
+    done
+    for _dh in ${_df_deny[@]+"${_df_deny[@]}"}; do
+      [[ "$_dh" =~ $_hostre ]] && _deny_hosts+=("$_dh")
+    done
+    for _dh in ${_df_ssh[@]+"${_df_ssh[@]}"}; do
+      _as_ssh_spec_ok "${_dh#*$'\t'}" && _ssh_df+=("$_dh") # a bad one: the review said so
+    done
+    for _dh in ${_df_perm[@]+"${_df_perm[@]}"}; do
+      _dj="${_dh#*$'\t'}"
+      _as_perm_rule_ok "$_dj" || continue # a bad one: the review said so
+      _perm_df+=("$_dh")
+      _pdup=0
+      for _pk in ${_permission_rules[@]+"${_permission_rules[@]}"}; do
+        [[ "$_pk" == "$_dj" ]] && _pdup=1
+      done
+      ((_pdup)) || _permission_rules+=("$_dj")
+    done
+    ((${#_df_forward[@]})) && _knob_forward="${_knob_forward:+$_knob_forward }${_df_forward[*]}"
+    # network mode: an explicit AGENT_SANDBOX_NET in your shell wins over the
+    # file. Note a trusted `mode = open` switches the allowlist off for this
+    # project; the --trust review is where that is decided.
+    if [[ -n "$_df_net_mode" ]]; then
+      case "$_df_net_mode" in
+        proxy | strict | open | none)
+          if [[ -z "$_knob_net" ]]; then
+            _knob_net="$_df_net_mode"
+            # `open` is a widening: the review warned of it when the file was approved
+            _as_info "using network mode '$_df_net_mode' from .agent-sandbox"
+          else
+            _as_msg "AGENT_SANDBOX_NET=$_knob_net overrides the .agent-sandbox network mode '$_df_net_mode'"
+          fi
+          ;;
+        *) ;; # unknown: ignored, as the review said
+      esac
+    fi
+    case "$_df_net_retrieve_only" in
+      on | 1) _retrieve_only=1 ;;
+      off | 0) _retrieve_only=0 ;;
+    esac
+    case "$_df_net_hosts" in
+      public) _hosts_public=1 ;;
+      allowlist) _hosts_public=0 ;;
+    esac
+    case "$_df_net_git" in
+      refuse) _git_refuse=1 _git_fetch_only=0 ;;
+      fetch) _git_refuse=0 _git_fetch_only=1 ;;
+      allow) _git_refuse=0 _git_fetch_only=0 ;;
+    esac
+    # seccomp: an explicit AGENT_SANDBOX_SECCOMP in your shell wins over the
+    # file. A project can only ask for the filter or decline it; it cannot
+    # pick a profile. The filter is on by default, so `mode = off` is a real
+    # widening -- which is what the --trust review is for, and why deleting
+    # an approved file refuses the launch instead of falling back to the
+    # defaults. A value the engine does not act on (unknown, or a malformed
+    # line) leaves the default in place, which means ON: a project file must
+    # not switch the filter off by being wrong.
+    if [[ -n "$_df_seccomp_mode" ]]; then
+      case "$_df_seccomp_mode" in
+        on | 1 | off | 0)
+          if [[ -z "$_knob_seccomp" ]]; then
+            _knob_seccomp="$_df_seccomp_mode"
+            # `off` is a widening: the review warned of it when the file was approved
+            _as_info "using seccomp mode '$_df_seccomp_mode' from .agent-sandbox"
+          else
+            _as_msg "AGENT_SANDBOX_SECCOMP=$_knob_seccomp overrides the .agent-sandbox seccomp mode '$_df_seccomp_mode'"
+          fi
+          ;;
+        *) ;; # unknown: the default (on) stays, as the review said
+      esac
+    fi
+    # gpu: an explicit AGENT_SANDBOX_GPU in your shell wins over the file.
+    if [[ -n "$_df_gpu_mode" && -z "$_knob_gpu" ]]; then
+      case "$_df_gpu_mode" in
+        on | 1 | off | 0) _knob_gpu="$_df_gpu_mode" ;;
+        *) ;; # unknown: the default (on) stays, as the review said
+      esac
+    fi
+    # [gpu] devices (#335): the role's line, the last applied, replaces the default list;
+    # an AGENT_SANDBOX_GPU_DEVICES in your shell wins over it.
+    if ((${#_df_gpu_devices[@]})); then
+      local _gdl="${_df_gpu_devices[${#_df_gpu_devices[@]} - 1]}" _gds="[gpu]"
+      [[ "${_gdl%%$'\t'*}" == "*" ]] || _gds="[gpu:${_gdl%%$'\t'*}]"
+      if [[ -z "$_gpu_devices_from" ]]; then
+        _knob_gpu_devices="${_gdl#*$'\t'}" _gpu_devices_from="$_gds devices"
       else
-        _as_msg ".agent-sandbox is here but has never been approved." \
-          "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: $invoked --trust ($invoked --trust --yes approves it without asking)"
-        return 1
+        _as_msg "AGENT_SANDBOX_GPU_DEVICES=$_knob_gpu_devices overrides the .agent-sandbox $_gds devices '${_gdl#*$'\t'}'"
       fi
     fi
-  elif [[ "$_df_standing" != none ]]; then
-    _as_msg "this project's approved .agent-sandbox is missing; its policy (memory scoping, paths, ports, ...) would" \
-      "silently fall back to the defaults. Refusing to launch: restore the file, launch from a terminal to be asked, or forget the approval with: $invoked --trust"
-    return 1
+    # briefing: an explicit AGENT_SANDBOX_BRIEFING in your shell wins over the
+    # file. Turning it off hides nothing and grants nothing; it only stops the
+    # sandbox describing itself, so an approved `mode = off` is not a widening.
+    if [[ -n "$_df_briefing_mode" ]]; then
+      case "$_df_briefing_mode" in
+        on | 1 | off | 0)
+          if [[ -z "$_knob_briefing" ]]; then
+            _knob_briefing="$_df_briefing_mode"
+            _as_info "using briefing mode '$_df_briefing_mode' from .agent-sandbox"
+          else
+            _as_msg "AGENT_SANDBOX_BRIEFING=$_knob_briefing overrides the .agent-sandbox briefing mode '$_df_briefing_mode'"
+          fi
+          ;;
+        *) ;; # unknown: ignored, as the review said
+      esac
+    fi
+    # conda scalars: an explicit environment knob wins over the file.
+    [[ -z "$_knob_conda_write" && -n "$_df_conda_write" ]] && _knob_conda_write="$_df_conda_write"
+    [[ -z "$_knob_conda_pkgs" && -n "$_df_conda_pkgs" ]] && _knob_conda_pkgs="$_df_conda_pkgs"
   fi
 
   # ---- conda: whose conda the sandbox gets, and the dot-file's env ----
@@ -15386,10 +15244,14 @@ agent_sandbox() (
   fi
 
   # ---- the role: which instance of this project this launch is ----
-  # Read from the keeper's copy, `[sandbox] role` says what it said when the keeper
-  # started; the keeper being joined is the one the live file named.
-  ((_df_from_keeper)) && _df_role="$_pre_role"
-  _as_role_resolve || return 1
+  # A named, persistent instance of the project: the sandbox key's second half, so its name is a path segment and part
+  # of `sandbox:<project>@<role>`. Which it is, and why a name is none: agent_sandbox/dotfile/launch.py.
+  [[ -z "$_lf_none" ]] || {
+    _as_msg "$_lf_none"
+    return 1
+  }
+  _role="$_lf_role"
+  [[ "$_role" == default ]] || _as_info "role: $_role ($_lf_from)"
 
   # ---- the role's effort level (_as_effort_apply) and auto-compact value ----
   # For the launches that run the agent as a session -- a command typed on the line too,
@@ -15398,25 +15260,15 @@ agent_sandbox() (
   # verb, a role verb, a review, nor --serve's and --summarize's own invocations, whose
   # turns are launches of their own and take it there. Its words go before the agent's
   # own arguments (profile_effort_argv's slot in _run_argv), where a subcommand still
-  # takes them and a typed `--` keeps what follows it. The [agent] lines are the approved
-  # file's, read above: the live file's, as the agent's were (_ag_place); only a join of a
-  # busy keeper, which read its copy, with a typed command reads the live file here.
+  # takes them and a typed `--` keeps what follows it. The [agent] lines are those of
+  # the live file in force (_lf_place), as the agent's were, for a join too.
   if ((! _do_exec && ! _do_verb && ! _do_serve && ! _do_summarize && ! _do_status && ! _do_shutdown && ! _do_delete && ! _check_plan)) \
     && [[ -z "$_reset_connection" ]]; then
-    local _ef_place="" _dp_place="" _dp_role=""
-    if ((! _df_from_keeper)); then
-      _ef_place="$_df_place"
-    elif ((${_ag_read:-0})); then
-      _ef_place="$_ag_place"
-    elif _as_dotfile_trusted "$_proj"; then
-      _as_dotfile_place "$_dotfile"
-      _ef_place="$_dp_place"
-    fi
-    _as_effort_apply "$_role" "$_ef_place" || return $?
+    _as_effort_apply "$_role" "$_lf_place" || return $?
     # Its auto-compact value (#438) likewise, for the same launches, the default for a role
     # included: handed to the profile here, written by its briefing (profile_briefing_args,
     # below, a join's own too), and said not applied where no briefing is given.
-    _as_auto_compact_apply "$_role" "$_ef_place" || return $?
+    _as_auto_compact_apply "$_role" "$_lf_place" || return $?
   fi
   # A SELF-CONTAINED PROFILE'S SESSIONS LIVE IN THE ROLE'S STORE (#335), not under
   # $XDG_RUNTIME_DIR: logind removes /run/user/UID and all it holds at the account's last
@@ -15776,7 +15628,7 @@ agent_sandbox() (
     _as_install_now "${_cmd_word:-$profile_command}" "$_rb_role" || return $?
     [[ -z "${profile_bin_dir:-}" ]] || _agent_version="${profile_bin_dir##*/}"
   fi
-  local _keeper_sb="" _keeper_target="" _keeper_spid="" _join_brief="" _keeper_dotfile_changed=0 _keeper_dotfile_unsure=0 _ca_record="" _ca_note=""
+  local _keeper_sb="" _keeper_target="" _keeper_spid="" _join_brief="" _keeper_dotfile_changed=0 _ca_record="" _ca_note=""
   local _acct_was="" _acct_switched=0
   if :; then
     _keeper_sb="$(_as_sandbox_dir)"
@@ -15823,9 +15675,7 @@ agent_sandbox() (
       # Named with the --shutdown that applies it now: a relaunch while another session
       # of the role is joined joins it again, under the old policy. The lock is held, so
       # the count is of the others (this join is not on the record yet).
-      if ((_keeper_dotfile_unsure)); then
-        _as_msg "role '${_role:-default}': asb's Python could not say whether .agent-sandbox is approved (above: why), so asb cannot tell whether it has changed since this role's keeper started. Joining it under the policy it started with."
-      elif ((_keeper_dotfile_changed)); then
+      if ((_keeper_dotfile_changed)); then
         local _kjoined=""
         _as_keeper_count "$_keeper_sb/keeper"
         ((_kc_n == 0)) || _kjoined=" ($_kc_n other session$( ((_kc_n == 1)) || printf s) of it still joined)"
