@@ -75,7 +75,7 @@ def main(argv: list[str]) -> int:
 
         gc.disable()
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["login"], ["which"], ["version"], ["account"], ["set-default-agent"], ["default"], ["to-check"], ["list"], ["status"], ["delete"], ["printed"]):
+    if argv[:1] in (["install"], ["login"], ["which"], ["version"], ["account"], ["set-default-agent"], ["default"], ["to-check"], ["list"], ["roles"], ["status"], ["delete"], ["printed"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -157,6 +157,12 @@ def main(argv: list[str]) -> int:
         module = {"status": "status", "delete": "deletion"}[argv[0]]
         of_role: Callable[..., int] = importlib.import_module("%s.roles.%s" % (_package().__name__, module)).main
         return of_role(argv[1:], os.environ)
+    # `roles ...`, --roles
+    if argv[:1] == ["roles"]:
+        import os
+
+        opening: Callable[..., int] = importlib.import_module(_package().__name__ + ".roles.opening").main
+        return opening(argv[1:], os.environ)
     if argv == ["printed"]:
         joined: Callable[..., int] = importlib.import_module(_package().__name__ + ".roles.status").joined
         return joined(sys.stdin.buffer)
