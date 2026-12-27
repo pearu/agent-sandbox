@@ -74,6 +74,107 @@ slugify() {
   [[ "$output" == *"--reset config acts on one profile's stores, and there are several agents asb can run (claude other) and no default is set: set it, asb --set-default-agent AGENT, or name one, asb --reset config AGENT or --profile NAME"* ]]
 }
 
+# two_agents -- $H/profiles with two agents that asb installs, claude and other, a role store of each, and `bad`, whose script is not bash
+two_agents() {
+  local p
+  mkdir -p "$H/profiles/other" "$H/profiles/bad"
+  ln -s "$REPO_ROOT/profiles/claude" "$H/profiles/claude"
+  for p in other bad; do printf '[agent]\ncommand = claude\ninstall = file\n' >"$H/profiles/$p/agent-sandbox"; done
+  printf ':\n' >"$H/profiles/other/profile.sh"
+  printf 'if then\n' >"$H/profiles/bad/profile.sh"
+  for p in claude other; do mkdir -p "$H/home/.local/state/agent-sandbox/$p/${PROJ//[^A-Za-z0-9-]/-}/r"; done
+  install_stub_as other
+}
+
+@test "the default agent, set, printed and used by a verb; what asb cannot run is refused; --check goes through each that it can" {
+  require_host "asb --set-default-agent is the host's; the engine refuses it inside a sandbox"
+  two_agents
+  local broken="bad, whose profile.sh is not bash"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --role r --status
+  [ "$status" -eq 2 ]
+  [ "$output" = "agent-sandbox: --status acts on one profile's stores, and there are several agents asb can run (claude other; broken: $broken) and no default is set: set it, asb --set-default-agent AGENT, or name one, asb --status AGENT or --profile NAME
+agent-sandbox: profiles available in $H/profiles: bad claude other" ]
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --set-default-agent other
+  [ "$status" -eq 0 ]
+  [ "$output" = "agent-sandbox: --set-default-agent: the default agent is now other (~/.config/agent-sandbox/default-agent)" ]
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --set-default-agent
+  [ "$status" -eq 0 ]
+  [ "$output" = other ]
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --role r --status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"its stores "*" are at $H/home/.local/state/agent-sandbox/other/"* ]]
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --set-default-agent bad
+  [ "$status" -eq 2 ]
+  [ "$(cat "$H/home/.config/agent-sandbox/default-agent")" = other ]
+  rm "$H/home/.config/agent-sandbox/default-agent"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- agent-sandbox --set-default-agent # by the other name of asb's
+  [ "$status" -eq 0 ]
+  [ "$output" = "agent-sandbox: --set-default-agent: none is set (~/.config/agent-sandbox/default-agent); agents asb can run here: claude other. Set one: agent-sandbox --set-default-agent AGENT" ]
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --set-default-agent claude other
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--set-default-agent takes an agent, or nothing to print the one set, and nothing else on the line"* ]]
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--check: skipped $broken"*"=== profile claude ==="*"=== profile other ==="* ]]
+  [[ "$output" != *"=== profile bad"* ]]
+}
+
+@test "an answer of the package's that is not whole is no default agent: a verb is refused, and removes nothing" {
+  two_agents
+  local how stores="$H/home/.local/state/agent-sandbox/other/${PROJ//[^A-Za-z0-9-]/-}/r"
+  # a Python that answers `default` by $H/how, and is itself for all else
+  # shellcheck disable=SC2016 # the stand-in's own expansions
+  printf '#!/bin/bash\nif [[ "$2" == default ]]; then . "%s/how"; else exec "%s" -I -S "$@"; fi\n' \
+    "$H" "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py"
+  chmod +x "$H/py"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash), which has coverage.sh's there else
+  AGENT_SANDBOX_TEST_PYTHON="$H/py"
+  for how in 'exit 1' 'exit 0' "printf 'other\\0'" "printf 'other\\0\\0'; exit 1" "printf 'other\\0\\0x\\0'" "printf '../other\\0\\0'" "printf 'nosuch\\0\\0'" "printf '\\0\\0'"; do
+    printf '%s\n' "$how" >"$H/how"
+    run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --role r --delete
+    [ "$status" -eq 1 ] || {
+      echo "$how: $status"
+      false
+    }
+    [ -d "$stores" ]
+  done
+  # and a whole one is
+  printf "printf 'other\\\\0\\\\0'\n" >"$H/how"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --role r --delete
+  [ "$status" -eq 0 ]
+  [ ! -e "$stores" ]
+}
+
+@test "an answer of the package's with neither a profile to check nor why there is none is refused by --check" {
+  two_agents
+  local how
+  # a Python that answers `to-check` by $H/how, and is itself for all else
+  # shellcheck disable=SC2016 # the stand-in's own expansions
+  printf '#!/bin/bash\nif [[ "$2" == to-check ]]; then . "%s/how"; else exec "%s" -I -S "$@"; fi\n' \
+    "$H" "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py"
+  chmod +x "$H/py"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash), which has coverage.sh's there else
+  AGENT_SANDBOX_TEST_PYTHON="$H/py"
+  for how in 'exit 1' 'exit 0' "printf '\0'" "printf 'why\0'; exit 1" "printf '\0other\0'; exit 1"; do
+    printf '%s\n' "$how" >"$H/how"
+    run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --check
+    [ "$status" -eq 1 ] || {
+      echo "$how: $status"
+      false
+    }
+    [[ "$output" != *"=== "* && "$output" != *why* ]]
+  done
+  # and one with either is whole
+  printf "printf 'why\\\\0'\n" >"$H/how"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"agent-sandbox: why"* ]]
+  printf "printf '\\\\0claude\\\\0other\\\\0'\n" >"$H/how"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"=== profile claude ==="*"=== profile other ==="* ]]
+}
+
 @test "--set-default-agent runs on the host only" {
   run_engine AGENT_SANDBOX=1 -- asb --set-default-agent claude
   [ "$status" -eq 2 ]

@@ -84,17 +84,11 @@ _as_list_profiles	profile	13
 _as_perm_rule_ok	profile	9	a [permissions] rule's shape; the rules go to _permission_rules, which profiles/claude/profile.sh reads; also used by trust notes
 _as_perm_section	profile	5	used by trust notes and --check plan
 _as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_profile_kv; consumed by connect's _as_connect_bind_all and --check
-_as_agent_example	profile	9	default profile for refusal text (callers: --roles, agent_sandbox)
+_as_agent_example	profile	8	default profile for refusal text (callers: --roles, agent_sandbox)
 _as_names_profile	profile	11	
 _as_session_args	profile	13	wraps the profile hook profile_session_args
-_as_default_candidates	profile	36	the default agent
-_as_default_found	profile	9	
-_as_default_agent_file	profile	4	
-_as_default_configured	profile	9	
-_as_default_profile	profile	7	
-_as_default_pick	profile	21	
-_as_default_refusal	profile	40	
-_as_set_default_agent	profile	48	the --set-default-agent verb; state: the default-agent file
+_as_default_profile	profile	18	
+_as_set_default_agent	profile	10	the --set-default-agent verb; state: the default-agent file
 _as_context_levels_resolve	profile	11	[agent] context-plan/rescue, as effort
 _as_context_where	profile	8	
 (after _as_context_where)	profile	16	transitional (5a): the section's comment and _as_contract_names, the contract's variables a step may name
@@ -105,7 +99,6 @@ _as_contract_play	profile	59	transitional (5a): the steps of dotfile/contract_st
 _as_slug_expand	profile	65	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
 _as_profile_declares	profile	17	a script that still sets one of the five keys is refused
 _as_profile_facts_dotfile	profile	19	
-_as_profile_loads	profile	9	transitional (3c): the default agent's candidates alone; sources the script
 _as_profile_facts	profile	79	transitional (5a): plays core/contract.py's answer; the script is sourced for a channel's {slug} alone, by _as_slug_expand
 _as_profile_facts/_as_msg	profile	2	
 _as_agent_sect	profile	4	formats an [agent] line's section; callers _as_check_plan, _as_check_noeffect
@@ -350,7 +343,7 @@ _as_path_tools	install	20	places the tools slot on launch's _inner_path; could b
 (after _as_path_tools)	install	10	the --login section banner
 _as_login_scratch	install	5	also read by _as_role_list (to name the login's project)
 _as_login_clean	install	29	
-_as_login	install	149	
+_as_login	install	150	
 (after _as_login)	install	8	the --install banner
 _as_agent_install	install	11	
 _as_install_now	install	16	
@@ -484,8 +477,8 @@ agent_sandbox:# ---- --init: write a project's files	init	10
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
 agent_sandbox:# ---- --apply: add lines to the current project's	dotfile	5	--apply's writing of lines (_as_apply), then exit.
 agent_sandbox:# ---- --trust: review and approve	trust	6	
-agent_sandbox:# ---- --check: the same review, asking nothing	trust	57	The review, then the profile candidates and the recursive agent_sandbox --profile per profile; sets _check_plan, _default_cands, profile.
-agent_sandbox:# The role verbs act on a profile's stores and start no agent	profile	16	The default profile for a role verb (_as_default_pick); sets _verb, read by the profile phase's refusal.
+agent_sandbox:# ---- --check: the same review, asking nothing	trust	57	The review, then the profile candidates and the recursive agent_sandbox --profile per profile; sets _check_plan, profile.
+agent_sandbox:# The role verbs act on a profile's stores and start no agent	profile	16	The default profile for a role verb (_as_default_profile); sets _verb, read by the profile phase's refusal.
 agent_sandbox:# ---- profile ----	profile	45	The profile named from CMD, checked.
 agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	102	The profile contract's locals, profile.sh sourced, the profile's dot-file, {slug}; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# The agent is CMD, or -- for a verb, --exec, or	install	26	The binary resolved (_as_resolve_bin) or the install deferred; state: _install_pending, _rb_role, _agent_version (read by preset none and the keeper phase).
