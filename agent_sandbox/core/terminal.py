@@ -1,5 +1,5 @@
 """What is said to a person at a terminal, and what they answer: a text shown so that nothing in it
-acts there, and the one question asb asks, `[y/N]`, with the one rule of what a yes is."""
+acts there (visible: all of it, for a review; printed: what prints of it, for a list), and the one question asb asks, `[y/N]`, with the one rule of what a yes is."""
 
 from __future__ import annotations
 
@@ -22,6 +22,13 @@ def visible(text: str) -> str:
     where the locale is not UTF-8, as a terminal there takes its bytes one by one."""
     utf8 = utf8_locale(os.environ)
     return "".join(c if c.isprintable() and (c.isascii() or utf8 and not _UNSEEN.match(c)) else "".join(_SHOWN[b] for b in c.encode(ENC, ERRS)) for c in text)
+
+
+def printed(text: str) -> str:
+    """TEXT, which a sandbox may have written, for a line that says something and that no one approves: what does not print is left out, and
+    so is what is not ASCII where the locale is not UTF-8."""
+    utf8 = utf8_locale(os.environ)
+    return "".join(c for c in text if c.isprintable() and (c.isascii() or utf8))
 
 
 def one_line(text: str) -> str:

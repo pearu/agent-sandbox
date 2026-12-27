@@ -14,7 +14,8 @@ outside) between a check and a write. So:
   replaces a link planted since, never follows it; the same text renames nothing (a
   running sandbox's single-file mount on PATH holds);
 - read_regular(PATH): its text, through one descriptor that is never a link's and is
-  shown to be a regular file (--init's one read, T75); read_dotfile(PATH, VERB): that of
+  shown to be a regular file (--init's one read, T75); read_if_regular(PATH): its
+  bytes, or the first of them, and none for one that is no such file; read_dotfile(PATH, VERB): that of
   .agent-sandbox, its failures as the refusals --init and --apply say;
 - no_controls(NAME, TEXT, STATUS): refuses a text that could hide a line of itself on a terminal;
 - append(PATH, LINE): a last line more, in a regular file or a new one, never through a link;
@@ -136,6 +137,17 @@ def read_regular(path: StrPath) -> str:
         return b"".join(chunks).decode(ENC, ERRS)
     finally:
         os.close(fd)
+
+
+def read_if_regular(path: StrPath, most: int = -1) -> bytes:
+    """PATH, which a sandbox may write, or its first MOST bytes, where one that is not as expected is as none: b"" for one that is not
+    there, that is a link or no regular file (a FIFO is not waited on), or that cannot be read."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as fh:
+            return fh.read(most) if stat.S_ISREG(os.fstat(fd).st_mode) else b""
+    except OSError:
+        return b""
 
 
 def no_controls(name: str, text: str, status: int) -> None:

@@ -1,6 +1,6 @@
-"""When a login expires (agent_sandbox/profile/login.py, #355, T95): the number and nothing
-else of the login's file, and whose dates come with an invocation's first answer. That the
-engine finds the ones it asks for there: tests/unit/briefing.bats."""
+"""The logins whose end the bash says (agent_sandbox/profile/login.py, #355, T95): whose dates come with
+an invocation's first answer, and its own question. That the engine finds the ones it asks for there:
+tests/unit/briefing.bats. The date itself: tests/python/test_logins.py."""
 
 import json
 import os
@@ -18,53 +18,11 @@ from conftest import ROOT
 OWN = "[agent]\nbase = ~/.claude\nbase-env = CLAUDE_CONFIG_DIR\naccount-expiry = c.json a.b\n"
 
 
-# ---- the number -------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("text, key, want", [
-    ('{"a": {"b": 1700000000000}, "secret": "s"}', "a.b", "1700000000000"),
-    ('{"a": {"b": 12.9}}', "a.b", "12"), ('{"a": {"b": 0}}', "a.b", "0"),
-    ('{"a": {"b": true}}', "a.b", ""), ('{"a": {"b": "17"}}', "a.b", ""), ('{"a": {"b": -1}}', "a.b", ""),
-    ('{"a": {"b": 1e15}}', "a.b", ""), ('{"a": {"b": NaN}}', "a.b", ""), ('{"a": [1]}', "a.0", ""), ('{"a": 1}', "a.b", ""),
-    ("not json", "a", ""), ("[" * 100000, "a", ""), ("", "a", ""),
-])
-def test_a_number_at_the_key_path_or_nothing(tmp_path, text, key, want):
-    p = tmp_path / "c.json"
-    p.write_text(text)
-    assert login.expiry(str(p), key) == want
-
-
-def test_a_link_a_fifo_a_directory_and_no_file_have_no_date(tmp_path):
-    (tmp_path / "f").write_text('{"a": 1}')
-    (tmp_path / "link").symlink_to("f")
-    os.mkfifo(tmp_path / "fifo")
-    (tmp_path / "d").mkdir()
-    assert [login.expiry(str(tmp_path / n), "a") for n in ("f", "link", "fifo", "d", "none")] == ["1", "", "", "", ""]
-
-
 def test_the_engines_own_question_has_a_line_for_each_pair(tmp_path):
     (tmp_path / "f").write_text('{"a": 1}')
     p = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "agent_sandbox/__main__.py"), "login-expiry", str(tmp_path / "f"), "a",
                         str(tmp_path / "none"), "a", str(tmp_path / "f"), "b"], capture_output=True, text=True, check=True)
     assert p.stdout == "expired 1970-01-01 0\n\n\n"
-
-
-DAY = 86400
-
-
-@pytest.mark.parametrize("left, word", [
-    (-1, "expired {} 0"), (0, "expired {} 0"), (1, "due {} 1"), (DAY, "due {} 1"), (DAY + 1, "due {} 2"), (7 * DAY, "due {} 7"), (7 * DAY + 1, "valid {} 8"), (300 * DAY, "valid {} 300")])
-def test_the_word_of_a_login(monkeypatch, left, word):
-    # (#355, D13: due within 7 days); the day is the one here
-    monkeypatch.setenv("TZ", "Pacific/Kiritimati")  # 14 hours ahead: another day than UTC's
-    time.tzset()
-    now = 1790000000
-    try:
-        assert login.due("%d999" % (now + left), now + .9) == word.format(time.strftime("%Y-%m-%d", time.gmtime(now + left + 14 * 3600)))
-        assert login.due("", now) == ""
-    finally:
-        monkeypatch.undo()
-        time.tzset()
 
 
 # ---- whose ------------------------------------------------------------------------------
@@ -84,7 +42,7 @@ def at(tmp_path):
         agents = Asked.read(words).agents(policy.read(file or "", ("claude",)))
         contracts = {n: contract.read(n, "/p/" + n, text, "", str(home), environ or {}) for n, text in (("claude", own), ("other", "[agent]\ncommand = other\n"))}
         got = list(login.first(whose, str(state), cwd, profile, agents, contracts))
-        assert all(k == "a.b" and login.due(login.expiry(f, k), time.time()) == word != "" for f, k, word in got)
+        assert all(k == "a.b" and login.said(login.ending(login.expiry(f, k), time.time())) == word != "" for f, k, word in got)
         return [os.path.relpath(os.path.dirname(f), home) for f, _, _ in got]
 
     asked.home, asked.state = home, state
