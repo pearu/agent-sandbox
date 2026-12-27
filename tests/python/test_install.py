@@ -408,7 +408,8 @@ def stopped(h, step):
     mark = h.tmp / ("mark-" + step)
     h.profile("fake", "install = tar pkg/agent\n")
     h.release("1.1.0", tarball("f pkg/agent", "f pkg/more"))
-    wait = "#!/bin/sh\ntouch %s\nsleep 60\n" % mark
+    # (no child of the shell's after the mark: it can pass over a Ctrl-C that comes as it starts one)
+    wait = "#!/bin/sh\n: >%s\nexec sleep 60\n" % mark  # wait-ok: ended by the test's signal
     if step == "resolver":
         h.program(h.profiles / "fake/resolve.sh", wait)
     if step == "download":
