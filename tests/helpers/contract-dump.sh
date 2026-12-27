@@ -31,10 +31,10 @@ ARRAYS=(profile_verbs profile_verbs_observe profile_daemon_argv profile_status_a
   profile_resume profile_account_paths profile_login profile_account_expiry profile_install profile_hide profile_visible
   profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts profile_channels profile_channel_sources
   profile_channel_filters profile_channel_vendor profile_channel_start profile_channel_links profile_channel_presets
-  profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create profile_channel_login profile_versions
+  profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create profile_channel_login
   profile_dotfile_keys)
 SCALARS=(profile_command profile_clear profile_login_set profile_login_renew profile_base profile_base_env profile_base_from
-  profile_version_pin profile_self_contained profile_project_env_set profile_by_name_only)
+  profile_self_contained profile_project_env_set profile_by_name_only)
 
 contract() { # DIR
   local profile="${1##*/}" profile_home="$1" v rc
@@ -50,23 +50,12 @@ contract() { # DIR
   printf '%s\0' "$1"
   _as_profile_dotfile "$1/agent-sandbox"
   put status $?
-  _as_profile_versions "$1/versions"
   for v in "${ARRAYS[@]}"; do
     local -n arr="$v"
     put "$v" ${arr[@]+"${arr[@]}"}
   done
   for v in "${SCALARS[@]}"; do [[ -z "${!v}" ]] || put "$v" "${!v}"; done
   put said ${said[@]+"${said[@]}"}
-  printf '\0'
-}
-
-facts() { # DIR
-  local -a lines=()
-  unset T103_BASE
-  [[ ! -e "$1/moved" ]] || { mapfile -d '' v <"$1/moved" && export T103_BASE="${v[0]-}"; }
-  mapfile -d '' -t lines < <(_as_profile_facts "$1/profile.sh" channels)
-  printf '%s\0' "$1"
-  put facts "${lines[@]}"
   printf '\0'
 }
 
@@ -77,7 +66,6 @@ agent() { # FILE ROLE SEVERAL FORM...
   local _context_plan="" _context_plan_from="" _context_rescue="" _context_rescue_from="" _dp_place="" _dp_role=""
   local -A _ra=()
   printf '%s\0' "${1##*/} $role $3 ${*:4}"
-  ((! $3)) || _df_asked+=(whose=roles) # one of --roles'
   for e in "${@:4}"; do _df_asked+=("${e#--}"); done
   _as_df_texts=() _as_df_places=() _as_df_steps=() # each case an invocation of its own
   _as_dotfile_place "$1"

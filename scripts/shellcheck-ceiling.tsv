@@ -3,29 +3,7 @@
 # Written by `scripts/shellcheck-ceiling.py --record`; a code may find no more than its
 # rows here. Columns, tab-separated: CODE, FUNCTION, TEXT (the line, stripped), MESSAGE.
 SC2030	_as_placeholders_in_use	for t in "${tabs[@]}"; do	Modification of t is local (to subshell caused by pipeline).
-SC2030	_as_profile_facts	local profile_project_env_set=0 profile_clear="" _pf_base="" profile_login_set=0 profile_login_renew="" profile_version_pin=""	Modification of profile_login_renew is local (to subshell caused by (..) group).
-SC2031	_as_briefing_agent	elif [[ -n "${profile_login_renew:-}" ]]; then	profile_login_renew was modified in a subshell. That change might be lost.
-SC2031	_as_briefing_agent	if ((${#profile_account_expiry[@]} == 2)) && [[ -n "$dir" ]]; then	profile_account_expiry was modified in a subshell. That change might be lost.
-SC2031	_as_briefing_agent	ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""	profile_account_expiry was modified in a subshell. That change might be lost.
-SC2031	_as_briefing_agent	ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""	profile_account_expiry was modified in a subshell. That change might be lost.
-SC2031	_as_briefing_agent	s+="; the user renews it with $profile_login_renew"	profile_login_renew was modified in a subshell. That change might be lost.
-SC2031	_as_channel_login_notes	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_channel_login_notes	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_channel_seed_plain	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_channel_seed_plain	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_bind_all	for line in "${profile_channels[@]}"; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_bind_all	if ((${#profile_channels[@]})) && ((${#_connect_mode[@]})); then	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_channels	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_channels	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_parse	for _cp in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_parse	for _cp in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_parse	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_parse	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_reset	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_connect_reset	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
 SC2031	_as_keeper_admit	[[ -n "${kl["$key"$'\t'"$val"]:-}" ]] && continue	t was modified in a subshell. That change might be lost.
-SC2031	_as_share_memory_sugar	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
-SC2031	_as_share_memory_sugar	for line in ${profile_channels[@]+"${profile_channels[@]}"}; do	profile_channels was modified in a subshell. That change might be lost.
 SC2128	_as_keeper_find	_kf_found="$c ${prev:-$c}"	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	_kf_found="$c ${prev:-$c}"	Expanding an array without an index only gives the first element.
 SC2128	_as_keeper_find	for f in /proc/"$c"/task/*/children; do	Expanding an array without an index only gives the first element.

@@ -61,7 +61,6 @@ _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as
 _as_query	core	79	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_place	dotfile	22	transitional (5a): where the answer for a project's file is, for _as_role_agent; callers the launch, --roles, the restart marker
-_as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
 _as_dotfile_kv	dotfile	10	
 (after _as_dotfile_kv)	dotfile	15	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
 _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process; writes its caller's _dt
@@ -93,21 +92,16 @@ _as_context_levels_resolve	profile	11	[agent] context-plan/rescue, as effort
 _as_context_where	profile	8	
 (after _as_context_where)	profile	16	transitional (5a): the section's comment and _as_contract_names, the contract's variables a step may name
 _as_profile_dotfile	profile	9	transitional (5a): plays core/contract.py's answer
-_as_profile_versions	profile	8	transitional (5a): the versions table's part of that answer; caller _as_profile_facts
 _as_contract_play	profile	59	transitional (5a): the steps of dotfile/contract_steps.py; the base held against _as_path_protected. state: the profile_* contract, _as_df_* of the bridge
 (after _as_contract_play)	profile	2	the end of that transitional part
 _as_slug_expand	profile	65	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
 _as_profile_declares	profile	17	a script that still sets one of the five keys is refused
-_as_profile_facts_dotfile	profile	19	
-_as_profile_facts	profile	79	transitional (5a): plays core/contract.py's answer; the script is sourced for a channel's {slug} alone, by _as_slug_expand
-_as_profile_facts/_as_msg	profile	2	
 _as_agent_sect	profile	4	formats an [agent] line's section; callers _as_check_plan, _as_check_noeffect
 (after _as_agent_sect)	profile	9	transitional (5a): the comment on a role's agent and _as_ra_names, what a step may name
 _as_role_agent	profile	13	transitional (5a): plays core/agent.py's answer for a role into the caller's _ra
 _as_role_play	profile	23	transitional (5a)
 _as_level_none	profile	14	transitional (5a): is a level of the file one its key does not take, by the answer; callers the launch, --check and the review
 (after _as_level_none)	profile	2	the end of that transitional part
-_as_form_split	profile	8	one of the line's --agent and --account forms, from the answer; caller _as_roles_open
 _as_agent_resolve	profile	18	
 _as_account_resolve	profile	17	
 _as_effort_resolve	profile	11	
@@ -120,7 +114,6 @@ _as_account_where	profile	12
 _as_account_dir	profile	13	
 _as_login_expiry	profile	24	an account's login state (profile_account_expiry), read by the briefing and roles' account checks, never by --login (could be install)
 _as_login_due	profile	9	as _as_login_expiry; callers _as_briefing_agent, _as_roles_account_ok
-_as_login_renew	profile	13	as _as_login_expiry; prints the --login line or the profile's login-renew text
 _as_account_check	profile	17	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
 _as_resolve_bin	profile	20	the one place a word becomes the agent's binary: the package's (core/which.py). state: profile_bin, profile_bin_dir, profile
 _as_nested_bin	profile	36	the same inside a sandbox, where asb's Python is not; state: profile_bin
@@ -369,8 +362,7 @@ _as_conda_prefix_ok	net	15
 _as_conda_mode	net	41	
 _as_path_drop	net	12	conda (PATH without the active env); state: launch's _inner_path
 _as_conda_base_only	net	15	state: launch's _conda_base_only, _inner_path
-_as_dotfile_role_envpath	net	27	conda env path of a role (_df_conda_*, _as_conda_mode, _as_sandbox_env_prefix); sole caller _as_roles_open's setup check (could be roles)
-(after _as_dotfile_role_envpath)	net	5	_as_gpu_default, the GPUs' default device globs; read by _as_gpu_spec
+(after _as_conda_base_only)	net	5	_as_gpu_default, the GPUs' default device globs; read by _as_gpu_spec
 _as_gpu_spec	net	11	reads the launch's _gpu_devices_from/_knob_gpu_devices by dynamic scope; callers: keeper policy, briefing, --check, agent_sandbox
 _as_gpu_nodes	net	19	
 _as_system_ca_bundle	net	12	

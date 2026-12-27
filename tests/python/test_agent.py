@@ -98,6 +98,7 @@ def test_a_roles_agent_is_what_bash_made_it():
 @pytest.mark.parametrize("loc", LOCALES)
 def test_the_engine_has_the_agent_that_python_says(tmp_path, loc):
     files, asked = every_case()
+    asked = [x for x in asked if not x[2]]  # one of several roles is the package's alone (roles/opening.py)
     asked = [x for x in asked if x[0] in ("both", "none")] + [x for x in asked if x[0] not in ("both", "none")][::6]  # each a start of Python
     bash = bash_reads(tmp_path, files, asked, loc)
     for x in asked:
@@ -141,8 +142,6 @@ def test_the_roles_an_invocation_is_taken_to_ask_for():
         return [a.role for a in Asked.read(words).agents(p)]
     assert roles("whose=launch") == ["b"] and roles("role=z") == ["z"] and roles("role=") == [""]
     assert roles(p=policy.read("")) == ["default"] == roles(p=policy.read("[sandbox]\nrole =\n"))
-    assert roles("whose=roles", "role=z", "role=a") == ["z", "a"]
-    assert roles("whose=roles") == ["a", "c-1"] and roles("whose=roles", p=policy.read("")) == []  # each that the file names
 
 
 def test_the_agents_fault_is_not_the_accounts():

@@ -451,10 +451,10 @@ def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv"}
     assert {key for key, row in bridge.NAMES.items() if not row} == {("env", "refuse"), ("channel", LIST), ("preset", LIST)}
     with open(ENGINE, encoding="utf-8") as fh:
-        parse = fh.read().split("\n_as_dotfile_role_globs() {\n")[1].split("\n}\n")[0]
-    declared = set(re.findall(r"\b(_df_\w+)=", parse))
-    # the lines bash keeps aside, compared above; and the preset a launch picks after the parse
-    assert declared - names == {"_df_role_lines", "_df_preset"} and names <= declared
+        declared = set(re.findall(r"\b(_df_\w+)=", fh.read()))
+    # the lines bash keeps aside, compared above; the preset a launch picks after the parse; and what is said of the file, not in it
+    of_the_file = {"_df_asked", "_df_from_keeper", "_df_place", "_df_rn", "_df_src", "_df_standing"}
+    assert declared - names - of_the_file == {"_df_role_lines", "_df_preset"} and names <= declared
 
 
 def test_no_code_of_the_bridge_names_a_section_or_a_key():

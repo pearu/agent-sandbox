@@ -99,10 +99,6 @@ _as_proc_start	tests/unit/serve.bats	1	call	process machinery	keeper	6	stays
 _as_profile_dotfile	tests/helpers/adapters.bash	0	call	pure logic	profile	5a	Python at once	
 _as_profile_dotfile	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
 _as_profile_dotfile	tests/unit/profile-contract.bats	1	call	pure logic	profile	5a	Python at once	
-_as_profile_facts	tests/helpers/adapters.bash	0	call	pure logic	profile	5a	Python at once	the harness's reading of a profile, for the adapters' tests in every layer; goes with the function (Stage 5a)
-_as_profile_facts	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	its lines, dumped for tests/python/test_contract.py; goes with the function (Stage 5a)
-_as_profile_versions	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_profile_versions	tests/unit/profile-contract.bats	1	call	pure logic	profile	5a	Python at once	
 _as_project_dir	tests/helpers/contract-dump.sh	0	define	pure logic	core	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
 _as_proxy_port	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last stage	
 _as_python	tests/unit/harness.bats	1	source	leaf	core	1	stays	harness.bats reads its source; Stage 1 changes which Python it runs: also in mechanism-pins

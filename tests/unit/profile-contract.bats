@@ -115,11 +115,7 @@ contract_recipe() {
   ((${#versions[@]}))
   [ "$(profile_facts "$1" pin | wc -l)" -eq 1 ]
   [[ " ${versions[*]} " == *" $(profile_facts "$1" pin) "* ]]
-  # shellcheck disable=SC2016 # for the inner bash
-  run env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c 'source "$1"; profile=$2 _as_profile_versions "$3" 2>&1 >/dev/null' _ \
-    "$ENGINE" "$1" "$REPO_ROOT/profiles/$1/versions"
-  [ "$status" -eq 0 ]
-  [ -z "$output" ]
+  [ -z "$(profile_facts "$1" versions-said)" ]
   # the resolver takes the contract's arguments: nothing fetched for a version not exact
   run "$REPO_ROOT/profiles/$1/resolve.sh" not-a-version x86_64-gnu "$H/nowhere"
   [ "$status" -eq 2 ]

@@ -45,16 +45,16 @@ use_adapter() {
 # profile_get NAME VAR... -- each VAR, one element per line, as a launch of profile NAME
 # sets it from its profile.sh and its dot-file: the engine's own reading
 # (_as_profile_dotfile), with a clean environment but HOME and the working directory
-# (the base expands under HOME, {slug} from the directory). For what _as_profile_facts
-# does not emit: the command, the base's variable, the hide list, the daemon's argv.
+# (the base expands under HOME, {slug} from the directory). For what profile_facts
+# does not say: the command, the base's variable, the hide list, the daemon's argv.
 profile_get() {
   local name="$1"
   shift
   # shellcheck disable=SC2016 # for the inner bash
   env -i HOME="$HOME" PATH=/usr/bin:/bin AGENT_SANDBOX_TEST_PYTHON="${AGENT_SANDBOX_TEST_PYTHON:-$(command -v python3) -I}" bash -c '
     engine=$1 dir=$2 name=$3
+    source "$1"
     shift 3
-    source "$engine"
     _as_msg() { :; }
     profile=$name profile_command=$name profile_home=$dir
     source "$dir/profile.sh" >/dev/null 2>&1 || exit 1
@@ -67,14 +67,14 @@ profile_get() {
   ' _ "$ENGINE" "$REPO_ROOT/profiles/$name" "$name" "$@"
 }
 
-# profile_facts NAME KIND -- the fields after the profile's name of each
-# `KIND<TAB>NAME<TAB>...` line _as_profile_facts emits for NAME, tab-separated, one line
-# each (HOME and the working directory as for profile_get).
+# profile_facts NAME KIND -- what the profile NAME says of KIND, as the package reads it (tests/helpers/profile_facts.py), or for `channel` a
+# line for each of a launch's, `CHANNEL<TAB>kind:path...` (HOME and the working directory as for profile_get).
 profile_facts() {
-  # shellcheck disable=SC2016 # for the inner bash
-  env -i HOME="$HOME" PATH=/usr/bin:/bin AGENT_SANDBOX_TEST_PYTHON="${AGENT_SANDBOX_TEST_PYTHON:-$(command -v python3) -I}" bash -c 'source "$1"; _as_profile_facts "$2" channels' _ \
-    "$ENGINE" "$REPO_ROOT/profiles/$1/profile.sh" | awk -F'\t' -v k="$2" -v n="$1" '
-      $1 == k && $2 == n { s = ""; for (i = 3; i <= NF; i++) s = s (i > 3 ? "\t" : "") $i; print s }'
+  if [[ "$2" == channel ]]; then
+    profile_get "$1" profile_channels
+  else
+    env -i HOME="$HOME" PATH=/usr/bin:/bin "$(command -v python3)" -I -B "$REPO_ROOT/tests/helpers/profile_facts.py" "$REPO_ROOT" "$1" "$2"
+  fi
 }
 
 # fake_agent_file OUT -- write the shared fake agent (tests/helpers/fake-agent.sh) for

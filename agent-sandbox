@@ -1286,21 +1286,6 @@ _as_dotfile_place() {
   done
 }
 
-# _as_dotfile_role_globs FILE -- the role globs of FILE's role-suffixed sections, one per
-# line (none: the file has no role section, and any role name is accepted), as a launch's
-# _as_role_resolve matches them.
-_as_dotfile_role_globs() {
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$1" 2>/dev/null || return 1
-  ((${#_df_role_globs[@]} == 0)) || printf '%s\n' "${_df_role_globs[@]}" | sort -u
-}
-
 # Split a `key = value` line into the caller's ck (whitespace removed) and cv
 # (trimmed). Used for the key/value sections ([conda], [net]).
 # shellcheck disable=SC2034
@@ -1323,7 +1308,7 @@ _as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
 # The logins that came with an answer (_as_login_expiry): FILE<TAB>KEYPATH and Python's word of
 # it, in turn. The line's --agent and --account, FLAG<TAB>GLOB<TAB>VALUE<TAB>the form as typed
 # (GLOB empty: for every role), and why the first that is none is none.
-_as_df_logins=() _as_df_forms=() _as_df_fault=""
+_as_df_logins=() _as_df_fault=""
 
 # _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
 # be read. No process, and no here-string, which wants room for a temporary file: without
@@ -1382,13 +1367,11 @@ _as_dotfile_ask() {
   mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" \
     | _as_package dotfile "$HOME" "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox" ${_df_asked[@]+"${_df_asked[@]}"} -- ${names[@]+"${names[@]}"})
   local base=${#_as_df_steps[@]}
-  local -a forms=()
   local fault=""
   for ((i = 0; i + 2 < ${#got[@]}; i += 3)); do
     if ((n == ${#keys[@]})); then # after every file
       case "${got[i]}" in
         login) _as_df_logins+=("${got[i + 1]}" "${got[i + 2]}") ;;
-        form) forms+=("${got[i + 1]}"$'\t'"${got[i + 2]}") ;;
         fault) [[ -n "$fault" ]] || fault="${got[i + 2]}" ;;
         *) break ;;
       esac
@@ -1401,7 +1384,7 @@ _as_dotfile_ask() {
   done
   _as_df_steps+=(${got[@]+"${got[@]}"})
   if ((n == ${#keys[@]} && start == ${#got[@]})); then
-    _as_df_forms=(${forms[@]+"${forms[@]}"}) _as_df_fault="$fault"
+    _as_df_fault="$fault"
     return 0
   fi
   _as_msg "asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
@@ -1857,7 +1840,7 @@ _as_contract_names=" profile_command profile_verbs profile_verbs_observe profile
   profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts
   profile_channels profile_channel_sources profile_channel_filters profile_channel_vendor profile_channel_start
   profile_channel_links profile_channel_presets profile_channel_templates profile_channel_reach
-  profile_channel_env profile_channel_create profile_channel_login profile_versions profile_version_pin
+  profile_channel_env profile_channel_create profile_channel_login
   profile_self_contained profile_project_env_set profile_by_name_only profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
@@ -1868,14 +1851,6 @@ _as_contract_names="${_as_contract_names//$'\n'/}"
 # what stood before the refusal is set. Nothing for one that is not there.
 _as_profile_dotfile() {
   [[ ! -f "$1" ]] || _as_contract_play - "${1%/*}"
-}
-
-# _as_profile_versions FILE -- a profile's versions table into the caller's profile_versions,
-# the versions listed, in order, and profile_version_pin. Said only where the caller lets
-# _as_msg speak: the facts read it silently, so a bad table never breaks a launch or --check;
-# --install (agent_sandbox/install) is where its problems are said.
-_as_profile_versions() {
-  [[ ! -f "$1" ]] || _as_contract_play v "${1%/*}"
 }
 
 # _as_contract_play WHEN DIR -- play the steps of the profile in DIR (dotfile/contract_steps.py
@@ -2024,107 +1999,6 @@ _as_profile_declares() {
   return 1
 }
 
-# _as_profile_facts_dotfile NAME FILE -- for _as_profile_facts, in its subshell: read the
-# profile's dot-file as a launch does, since its channel table is there (#190), its
-# resume words (#355) and its clear keys (#355).
-# shellcheck disable=SC2034 # each is set by the contract's steps: here so that none is the caller's
-_as_profile_facts_dotfile() {
-  local profile="$1" profile_base="" profile_base_env="" profile_home="${2%/*}"
-  local -a profile_verbs=() profile_verbs_observe=() profile_daemon_argv=() profile_status_argv=()
-  local -a profile_serve_new=() profile_serve_resume=()
-  local -a profile_hide=() profile_visible=() profile_env_pass=() profile_env_set=() profile_env_refuse=() _profile_allow_hosts=()
-  local -a profile_channel_sources=() profile_channel_filters=() profile_channel_vendor=()
-  local -a profile_channel_start=() profile_channel_presets=() profile_channel_templates=() profile_channel_reach=() profile_channel_env=()
-  local -a profile_channel_create=() profile_channel_login=() profile_channel_links=()
-  _as_profile_dotfile "$2" >/dev/null 2>&1 || true # fills the caller's profile_channels, profile_resume, profile_clear, profile_account_paths, profile_login, profile_account_expiry, profile_login_renew, profile_install
-  # the caller's: the base, for the review's [connect] check (#355), and the profile's own
-  # hosts, for its [deny] notes (#491)
-  _pf_base="$profile_base"
-  _pf_allow=(${_profile_allow_hosts[@]+"${_profile_allow_hosts[@]}"})
-}
-
-# _as_profile_facts FILE [channels] -- what the review and the verbs need of the profile whose
-# script is FILE, from its own dot-file and its versions table, by Python's answer: no profile
-# is loaded, and the script is not sourced. The lines: `key<TAB>NAME<TAB>KEY`, `resume<TAB>NAME<TAB>WORD...`, `clear<TAB>NAME<TAB>KEYS`,
-# `account-paths<TAB>NAME<TAB>PATH...`, `base<TAB>NAME<TAB>PATH` and
-# `login<TAB>NAME[<TAB>WORD...]`, `account-expiry<TAB>NAME<TAB>FILE<TAB>KEYPATH` and
-# `login-renew<TAB>NAME<TAB>TEXT` lines (the last seven only for a profile with [agent]
-# resume, [agent] clear, [agent] account-paths, a base, [agent] login -- empty or not --
-# [agent] account-expiry and [agent] login-renew: #355); `install<TAB>NAME<TAB>KIND
-# [<TAB>PATH]` for a profile with [agent] install, `version<TAB>NAME<TAB>V` for each
-# version of its versions table and `pin<TAB>NAME<TAB>V` for the pinned one (#6);
-# `command<TAB>NAME<TAB>CMD`, the
-# command a launch looks up ([agent] command, else the profile's name), and
-# `by-name-only<TAB>NAME` for a profile chosen by --profile alone; `env-set<TAB>NAME` for one
-# that takes a project's [env] NAME = VALUE; `allow<TAB>NAME<TAB>HOST` for each host of its
-# dot-file's [allow], the profile's own (#491). With `channels`, the review's, its channels too,
-# `channel<TAB>NAME<TAB>CHANNEL<TAB>kind:path...`: a path's {slug} is the script's to say
-# (profile_slug), and for that alone it is sourced, where a channel has one, in the subshell
-# that asks. What a script adds at a launch, a variable it sets or profile_prepare, is not here.
-# transitional: 5a
-_as_profile_facts() {
-  (
-    local name l
-    name="$(basename -- "$(dirname -- "$1")")"
-    # shellcheck disable=SC2030 # the subshell's own copy, on purpose: the facts are printed
-    local -a profile_channels=() profile_dotfile_keys=() profile_resume=() profile_account_paths=() profile_login=() profile_account_expiry=()
-    local -a profile_install=() profile_versions=()
-    local profile_project_env_set=0 profile_clear="" _pf_base="" profile_login_set=0 profile_login_renew="" profile_version_pin=""
-    local -a _pf_allow=()
-    # not the caller's (a launch has its own): unset, the launch's defaults apply below
-    unset profile_command profile_by_name_only profile_self_contained
-    # shellcheck disable=SC2329 # replaces the engine's, for what the reading says
-    _as_msg() { :; }
-    _pf_script="$1" _pf_channels="${2:-}"
-    # shellcheck disable=SC2329 # asked by _as_slug_expand, in a $(...)
-    profile_slug() {
-      [[ -n "$_pf_channels" ]] || { # no channel is asked about: any name does
-        echo -
-        return 0
-      }
-      unset -f profile_slug
-      # shellcheck disable=SC1090
-      source "$_pf_script" >/dev/null 2>&1 && declare -F profile_slug >/dev/null && profile_slug "$1"
-    }
-    _as_profile_facts_dotfile "$name" "${1%/*}/agent-sandbox"
-    _as_profile_versions "${1%/*}/versions" # silent here (_as_msg above): what the table gets wrong is the installer's to say
-    [[ -z "${profile_command-$name}" ]] || printf 'command\t%s\t%s\n' "$name" "${profile_command-$name}"
-    ((! ${profile_by_name_only:-0})) || printf 'by-name-only\t%s\n' "$name"
-    if [[ -n "$_pf_channels" ]]; then
-      for l in ${profile_channels[@]+"${profile_channels[@]}"}; do printf 'channel\t%s\t%s\n' "$name" "$l"; done
-    fi
-    for l in ${profile_dotfile_keys[@]+"${profile_dotfile_keys[@]}"}; do printf 'key\t%s\t%s\n' "$name" "$l"; done
-    if ((${#profile_resume[@]})); then
-      printf 'resume\t%s' "$name"
-      printf '\t%s' "${profile_resume[@]}"
-      printf '\n'
-    fi
-    [[ -z "$profile_clear" ]] || printf 'clear\t%s\t%s\n' "$name" "$profile_clear"
-    [[ -z "$_pf_base" ]] || printf 'base\t%s\t%s\n' "$name" "$_pf_base"
-    for l in ${_pf_allow[@]+"${_pf_allow[@]}"}; do printf 'allow\t%s\t%s\n' "$name" "$l"; done
-    if ((${#profile_account_paths[@]})); then
-      printf 'account-paths\t%s' "$name"
-      printf '\t%s' "${profile_account_paths[@]}"
-      printf '\n'
-    fi
-    if ((profile_login_set)); then
-      printf 'login\t%s' "$name"
-      ((${#profile_login[@]} == 0)) || printf '\t%s' "${profile_login[@]}"
-      printf '\n'
-    fi
-    ((${#profile_account_expiry[@]} != 2)) || printf 'account-expiry\t%s\t%s\t%s\n' "$name" "${profile_account_expiry[@]}"
-    [[ -z "$profile_login_renew" ]] || printf 'login-renew\t%s\t%s\n' "$name" "$profile_login_renew"
-    if ((${#profile_install[@]})); then
-      printf 'install\t%s' "$name"
-      printf '\t%s' "${profile_install[@]}"
-      printf '\n'
-    fi
-    for l in ${profile_versions[@]+"${profile_versions[@]}"}; do printf 'version\t%s\t%s\n' "$name" "$l"; done
-    [[ -z "$profile_version_pin" ]] || printf 'pin\t%s\t%s\n' "$name" "$profile_version_pin"
-    ((! profile_project_env_set)) || printf 'env-set\t%s\n' "$name"
-  )
-}
-
 # _as_agent_sect GLOB -- the [agent] section a _df_agent line came from, as written.
 _as_agent_sect() {
   if [[ "$1" == "*" ]]; then printf '[agent]'; else printf '[agent:%s]' "$1"; fi
@@ -2189,14 +2063,6 @@ _as_level_none() {
   return 1
 }
 # end transitional
-
-# _as_form_split FORM -- one of _as_df_forms into the caller's _fm_flag, _fm_glob, _fm_value and
-# _fm_text, the form as typed.
-_as_form_split() {
-  _fm_flag="${1%%$'\t'*}" _fm_glob="${1#*$'\t'}"
-  _fm_value="${_fm_glob#*$'\t'}" _fm_glob="${_fm_glob%%$'\t'*}"
-  _fm_text="${_fm_value#*$'\t'}" _fm_value="${_fm_value%%$'\t'*}"
-}
 
 # _as_agent_resolve ROLE [PLACE] -- the agent of ROLE: sets _agent_cmd (its words: AGENT, then
 # the fixed arguments) and _agent_cmd_from (`line`, `dotfile:[agent:<glob>]` or
@@ -2384,19 +2250,6 @@ _as_login_expiry() {
 _as_login_due() {
   _due="" _due_date="" _due_days=0
   [[ -z "$1" ]] || read -r _due _due_date _due_days <<<"$1"
-}
-
-# _as_login_renew PROFILE NAME TEXT -- what renews the login of account NAME of PROFILE
-# (#355): `asb --agent PROFILE --account NAME --login`; for the base (NAME empty) `run TEXT`, TEXT
-# the profile's [agent] login-renew (claude: /login, Claude Code's in-session command),
-# and nothing at all when the profile has none: no renewal is invented.
-# transitional: 3d
-_as_login_renew() {
-  if [[ -n "$2" ]]; then
-    printf '%s --agent %s --account %s --login' "${invoked:-asb}" "$1" "$2"
-  elif [[ -n "$3" ]]; then
-    printf 'run %s' "$3"
-  fi
 }
 
 # _as_account_check -- the launch's account (_acct_name, _acct_from: _as_account_resolve),
@@ -2815,7 +2668,6 @@ _as_check_plan() {
       done < <(profile_check_notes)
     fi
     printf '  %-28s %-15s %-24s %s\n' "channel or path" mode source "set by"
-    # shellcheck disable=SC2031 # the launch's own profile_channels, not _as_profile_facts' copy
     for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
       ch="${line%%$'\t'*}"
       mode="${_connect_mode[$ch]:-}"
@@ -2901,7 +2753,6 @@ _as_check_actas() {
     return 1
   }
   # The GitHub credential: the gh channel's directory, or what a declaration puts there.
-  # shellcheck disable=SC2031 # the launch's own profile_channels, not _as_profile_facts' copy
   for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
     [[ "${line%%$'\t'*}" == gh ]] || continue
     ghp="${line#*$'\t'}" ghp="${ghp%%$'\t'*}" ghp="${ghp#*:}"
@@ -3118,7 +2969,6 @@ _as_check_reach() {
     _how[$ch]="$how" _note[$ch]="$note"
   done
   _rank() { case "$1" in context) echo 1 ;; searched) echo 2 ;; pointed) echo 3 ;; never) echo 5 ;; *) echo 4 ;; esac }
-  # shellcheck disable=SC2031 # the launch's own profile_channels, not _as_profile_facts' copy
   for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
     ch="${line%%$'\t'*}"
     mode="${_connect_mode[$ch]:-}"
@@ -3149,7 +2999,6 @@ _as_check_reach() {
     # inside a channel: that channel's reach (a share of another project's memory is
     # inside `projects`); outside every one: pointed
     local best="" bestlen=0 entry cpath
-    # shellcheck disable=SC2031 # the launch's own profile_channels, not _as_profile_facts' copy
     for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
       IFS=$'\t' read -r -a _f <<<"$line"
       for entry in "${_f[@]:1}"; do
@@ -3214,7 +3063,6 @@ _as_check_binds() {
   local -a _items=() fields=() _sorted=()
   local line entry path i=0 item what ch kind mode s seen store
   if ! _as_preset_is_native; then _as_hide_spec; fi
-  # shellcheck disable=SC2031 # the launch's own profile_channels, not _as_profile_facts' copy
   for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
     IFS=$'\t' read -r -a fields <<<"$line"
     for entry in "${fields[@]:1}"; do
@@ -10671,7 +10519,7 @@ _as_path_tools() {
 # ---- asb [--agent AGENT] --account NAME --login (#355): an account's login, sandboxed ----
 # _as_login_scratch -- the scratch project a login runs from, as named (not made): --login is told it, and
 # --list leaves it out.
-# transitional: 3d
+# transitional: 5a
 _as_login_scratch() {
   printf '%s' "${XDG_CACHE_HOME:-$HOME/.cache}/agent-sandbox/account-login"
 }
@@ -11517,34 +11365,6 @@ _as_conda_base_only() {
     _inner_path="$1/condabin${p:+:$p}"
   fi
   return 0
-}
-
-# _as_dotfile_role_envpath FILE ROLE -- the conda environment ROLE's [conda] lines in FILE
-# name, as a path: `prefix` as written (a leading ~ is the home), `name` under the conda
-# base that applies (_as_conda_mode; under agent-sandbox's conda root, in the directory of
-# FILE's project, _as_sandbox_env_prefix); nothing when ROLE has none.
-_as_dotfile_role_envpath() {
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  _as_dotfile_parse "$1" 2>/dev/null || return 1
-  _as_dotfile_apply_role "$2" 2>/dev/null
-  if [[ -n "$_df_conda_prefix" ]]; then
-    printf '%s' "${_df_conda_prefix/#\~/$HOME}"
-  elif [[ -n "$_df_conda_name" ]]; then
-    local _conda_mode="" _conda_mode_src="" _conda_hbase="" _b
-    _as_conda_mode "$_df_conda_base" 2>/dev/null
-    if [[ "$_conda_mode" == sandbox ]]; then
-      _as_sandbox_env_prefix "$_df_conda_name" "$(cd -- "$(dirname -- "$1")" && pwd -P)"
-    else
-      _b="$_conda_hbase"
-      [[ -z "$_b" ]] || printf '%s/envs/%s' "$_b" "$_df_conda_name"
-    fi
-  fi
 }
 
 # The GPUs' device nodes when nothing names them (AGENT_SANDBOX_GPU_DEVICES, [gpu]
@@ -14900,6 +14720,7 @@ agent_sandbox() (
   # [env] NAME = VALUE honoured; a profile never chosen but by --profile. See profiles.md.
   # Its own dot-file's to say, as the keys a project's [NAME] section may have.
   local -a profile_ro_binds=() profile_dotfile_keys=()
+  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
   local profile_self_contained=0 profile_project_env_set=0 profile_by_name_only=0
   # The role's store on the host, never bound (#335): set before profile_prepare.
   local profile_role_dir=""
@@ -14925,6 +14746,7 @@ agent_sandbox() (
   # every later one, `{id}` the session's id; the prompt goes last. None: no --serve.
   local -a profile_serve_new=() profile_serve_resume=()
   # What `asb --roles` types into a role's pane, then Enter, on a reset marker (#329).
+  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
   local profile_clear=""
   # What --resume appends to the agent's arguments (#355; claude: --continue).
   local -a profile_resume=()
@@ -14943,13 +14765,16 @@ agent_sandbox() (
   local -a profile_account_paths=()
   # What starts its agent's login, for --login (#355); read here only so that the
   # profile's dot-file sets these and nothing global.
+  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
   local -a profile_login=()
+  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
   local profile_login_set=0
   # Where its agent's login says when it expires, FILE KEYPATH (#355): none, nothing said.
   local -a profile_account_expiry=()
   # What renews the base's login, said when it is due (#355; claude: /login): none, not said.
   local profile_login_renew=""
   # How asb installs its agent, KIND [PATH] (#6): none, not one asb installs.
+  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
   local -a profile_install=()
   # The profile's channel map: `channel<TAB>kind:path...` (profile contract 3).
   local -a profile_channels=()

@@ -14,8 +14,7 @@ from ..core.policy import Policy
 
 class Asked(NamedTuple):
     """What an invocation will want. WHOSE: the logins whose dates it asks for (profile/login.py):
-    `launch`, the one of the launch's role; `roles`, none,
-    but several roles' agents; "" for none. What the line says: the ROLES, the PROFILE and the FORMS of --agent and --account."""
+    `launch`, the one of the launch's role; "" for none. What the line says: the ROLES, the PROFILE and the FORMS of --agent and --account."""
 
     whose: str = ""
     roles: tuple[str, ...] = ()
@@ -34,12 +33,7 @@ class Asked(NamedTuple):
 
     def agents(self, p: Policy) -> list[RoleAgent]:
         """The agent, by the project's file P, of each role the invocation will ask for. WHICH ROLES
-        IS A GUESS, where the line names none: a launch's by the file, and for --roles each that
-        the file names. The engine asks by the role's name, so that a wrong guess costs it a
+        IS A GUESS, where the line names none: the launch's by the file. The engine asks by the role's name, so that a wrong guess costs it a
         start of Python and never a wrong agent."""
-        roles: Iterable[str] = self.roles
-        if self.whose == "roles":
-            roles = roles or dict.fromkeys(g for g in p.role_globs if not set(g) & set("*?["))
-            return [agent.of_role(r, agent.forms_for(r, self.forms), p) for r in roles]
         e = p.for_role("").one("sandbox", "role")
-        return [agent.of_role(r, self.forms, p) for r in roles or (e.value if e is not None and e.value else "default",)]
+        return [agent.of_role(r, self.forms, p) for r in self.roles or (e.value if e is not None and e.value else "default",)]

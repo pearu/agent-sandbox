@@ -115,16 +115,6 @@ def _channels(c: Contract) -> Iterator[Step]:
         yield Step("-", "+profile_channel_presets", "%s\t%s" % (name, " ".join("%s=%s" % x[1:] for x in c.presets if x[0] == name)))
 
 
-def of_versions(c: Contract) -> Iterator[Step]:
-    """What its versions table leaves."""
-    for v in c.versions:
-        yield Step("v", "+profile_versions", v)
-    if c.pin:
-        yield Step("v", "=profile_version_pin", c.pin)
-    for text in c.versions_said:
-        yield Step("v", ",", text)
-
-
 def of_levels(p: Policy) -> Iterator[Step]:
     """The levels in the file P that are none of their keys'."""
     bad = {(e.key, e.value) for e in p.everyone().entries if e.section == "agent" and e.key in agent.LEVELS and not agent.takes(e.key, e.value)}
