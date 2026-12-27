@@ -435,6 +435,8 @@ Stated plainly. These are what the adversary above can still do.
   record, are printed the same way, and read from the role's transcripts, from a regular file alone with
   no link followed: a record there that is not as expected is passed over, so one role's files hide no
   other's from the list.
+  `--status` prints the command lines of a role's processes, and what its agent says of its
+  background sessions, the same way: they are text of the sandbox's too, and can mislead as the line can.
 - **`--allow` is scoped per session.** The engine mints a per-session token,
   carries it in the sandbox's proxy URL, and the addon grants the global
   allowlist plus only the matching live session's `--allow`, so one session's

@@ -58,7 +58,7 @@ _as_has_terminal	core	4
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	74	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
+_as_query	core	75	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_place	dotfile	22	transitional (5a): where the answer for a project's file is, for _as_role_agent; callers the launch, --roles, the restart marker
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
@@ -68,7 +68,7 @@ _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
 _as_dotfile_ask	dotfile	61	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
-_as_dotfile_asked	dotfile	33	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
+_as_dotfile_asked	dotfile	30	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
 _as_dotfile_first	dotfile	13	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
 _as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
@@ -118,8 +118,8 @@ _as_auto_compact_apply	profile	27
 _as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_auto_compact_apply; 7 call sites in agent_sandbox
 _as_account_where	profile	12	
 _as_account_dir	profile	13	
-_as_login_expiry	profile	24	an account's login state (profile_account_expiry), read by --status, the briefing and roles' account checks, never by --login (could be install)
-_as_login_due	profile	9	as _as_login_expiry; callers _as_account_record, _as_briefing_agent, _as_roles_account_ok
+_as_login_expiry	profile	24	an account's login state (profile_account_expiry), read by the briefing and roles' account checks, never by --login (could be install)
+_as_login_due	profile	9	as _as_login_expiry; callers _as_briefing_agent, _as_roles_account_ok
 _as_login_renew	profile	13	as _as_login_expiry; prints the --login line or the profile's login-renew text
 _as_account_check	profile	17	state: _acct_name, _acct_from, _acct_dir, profile_account_paths; callers launch, --check, _as_install_now
 _as_resolve_bin	profile	20	the one place a word becomes the agent's binary: the package's (core/which.py). state: profile_bin, profile_bin_dir, profile
@@ -273,11 +273,8 @@ _as_models_list	init	8	also used in agent_sandbox's --init usage message
 _as_init_py	init	18	the hand-over to the package (#504 Stage 3a): agent_sandbox/init/ is --init
 (after _as_init_py)	roles	4	the roles section's banner
 _as_role_name_ok	roles	6	the role-name rule, as core/stores.py has it (tests/python/test_stores.py); callers launch, remote, roles; until 5a
-_as_role_delete	roles	29	
-_as_role_status	roles	85	
-_as_agent_record	roles	15	--status line; state: <sb>/agent written by _as_keeper_start
-_as_version_record	roles	19	--status line; uses install's _as_version_said
-_as_account_record	roles	44	--status line; uses _as_login_expiry/_due/_renew and profile_account_expiry (state: <sb>/account, keeper policy)
+_as_role_delete	roles	11	the hand-over of --delete (agent_sandbox/roles/deletion.py); until 5a
+_as_role_status	roles	21	the hand-over of --status (agent_sandbox/roles/status.py), and the join for the daemon's sessions; until 5a
 _as_role_list	roles	11	the hand-over of --list to the package (agent_sandbox/roles/); until 5a
 _as_roles_open	roles	347	reads the trust review, links ask, agent/account resolution, tmux; state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag, _do_resume
 _as_roles_served	roles	11	
@@ -298,7 +295,7 @@ _as_role_summarize	serve	89
 (after _as_role_summarize)	serve	26	the --serve banner
 _as_serve_resolve	serve	18	state: _df_serve; also read by _as_check_plan
 _as_watch_resolve	serve	12	sets _watch_path for a terminal launch (agent_sandbox); state: _df_serve
-_as_serve_record	serve	12	also read by _as_role_status (state: <sb>/serve)
+_as_serve_record	serve	12	state: <sb>/serve; --status reads it in Python
 _as_serve_foreign	serve	18	
 _as_serve_put	serve	17	
 _as_serve_reset	serve	29	also the host side of --roles (_as_roles_resets, _as_roles_restart; kind restart); state: .asb/coord/to/ROLE.KIND markers
@@ -418,7 +415,7 @@ _as_keeper_grace	keeper	11
 _as_keeper_policy	keeper	104	state: agent_sandbox's resolved locals (_preset, _connect_*, _knob_*, _ssh_*, ports, profile_bin) by dynamic scope
 _as_keeper_policy/_kp	keeper	1	
 _as_keeper_admit	keeper	51	
-_as_keeper_dotfile_hash	keeper	15	uses trust's _as_standing; also read by --status
+_as_keeper_dotfile_hash	keeper	15	uses trust's _as_standing
 _as_keeper_find	keeper	23	
 _as_keeper_tie	keeper	68	
 _as_keeper_tie/start	keeper	11	defined inside the watcher's bash -c string

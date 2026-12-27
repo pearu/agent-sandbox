@@ -122,7 +122,7 @@ AGENT
   [[ "$output" == *"--login: the login role's stores are still at "*"once it has ended, the next login removes them"*"has its login"*"status 0" ]]
   [ -d "$STORES" ]
   run login $'second-code\n'
-  [[ "$output" == *"--login: a login is running already "*"status 2" ]]
+  [[ "$output" == *"--login: something still runs in the login's role "*"status 2" ]]
   [ ! -e "$STORES/keeper/stop" ] # nor was the keeper told to end: the profile's words for a daemon were given
   (cd "$SCRATCH" && env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" \
     AGENT_SANDBOX_SESSION_BASE="$I/base" "$ENGINE" --role account-login --shutdown acct)
@@ -147,7 +147,7 @@ status 130" ]]
   wait_until -m "the first login asks" test -e "$I/go.up"
   run login $'secret-code\n'
   echo "$output"
-  [[ "$output" == *"--login: a login is running already (the role account-login of $SCRATCH); finish it, or end it with: cd $SCRATCH && agent-sandbox --role account-login --shutdown acct
+  [[ "$output" == *"--login: something still runs in the login's role (account-login of $SCRATCH); finish it, or end it with: cd $SCRATCH && agent-sandbox --role account-login --shutdown acct
 status 2" ]]
   : >"$I/go"
   wait "$FIRST"

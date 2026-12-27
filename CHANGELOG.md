@@ -1291,6 +1291,22 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`--status` and `--delete` of a role run in Python (T106).** What a user sees change:
+  - the command lines of the processes in the sandbox, and what the agent says of its background sessions,
+    are printed as text alone: a character that does not print is left out, and one that is not ASCII too where the
+    locale is not UTF-8. A line break in a command line is a blank;
+  - a process in the sandbox that calls itself `bwrap` is listed: the sandbox's own two are left out by their PIDs, and no longer
+    by that name;
+  - an account whose name has a letter that is not ASCII is shown, in every locale;
+  - `--status` says nothing of a role when asb's Python fails: only what Python said, with status 1.
+    `--shutdown` ends the role as before;
+  - `--status` exits 0 for a role that runs, whatever the command that lists the background sessions exits with;
+  - `--delete` of a role whose directory, or one above it in the state directory, is a symbolic link is refused, where it
+    changed the modes of what the link leads to and removed the link;
+  - `--login` beside one that runs is refused with "something still runs in the login's role", as it may be the daemon that an
+    earlier login left;
+  - what `--delete` cannot remove is said in one line, with the path and the reason; and where asb cannot tell whether the
+    role is running, that is said, and its stores are left.
 - **`asb --list` and `--list-all` run in Python (T106).** What a user sees change:
   - what an agent wrote is printed as text alone, a project's path that comes from the agent's own history
     with it: a character that does not print is left out, and one that is not ASCII too where the locale is

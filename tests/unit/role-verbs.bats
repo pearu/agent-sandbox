@@ -287,12 +287,22 @@ agent-sandbox: profiles available in $H/profiles: bad claude other" ]
 }
 
 @test "--delete is refused while anything is joined, naming --shutdown, and removes nothing" {
-  engine_bg -- asb claude --version
-  run_engine -- asb --delete claude
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"is running; end it first with:"*"--shutdown"* ]]
-  [ -d "$SBOX" ]
+  engine_bg -- asb --role r claude --version
+  run_engine -- asb --role r --delete claude
+  [ "$status" -eq 1 ]
+  [ "${lines[-1]}" = "agent-sandbox: role 'r' is running; end it first with: asb --role r --shutdown claude" ]
+  [ -d "${SBOX%/default}/r" ]
   release_bg
+}
+
+@test "--delete where the role's lock is held names that role, and removes nothing (T106)" {
+  run_engine -- asb --role r claude --version
+  printf '#!/bin/sh\nexit 1\n' >"$H/bin/flock" # as after its 30 s
+  chmod +x "$H/bin/flock"
+  run_engine -- asb --role r --delete claude
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"role 'r': another launch of this role has held its lock"* && "$output" == *"role 'r': whether it is running could not be told"* ]]
+  [ -d "${SBOX%/default}/r" ]
 }
 
 @test "--delete ends an idle keeper first, as a reset does" {

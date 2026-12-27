@@ -1245,9 +1245,10 @@ _as_query() {
       ;;
     keeper-stop-idle)
       # SANDBOXDIR WORD... -- _as_keeper_stop_idle: its keeper ended, where nothing is joined and no daemon runs, which the
-      # profile's WORDs mark; 1 where something holds it. Stays, as the keeper does.
+      # profile's WORDs mark; and a holder of an engine before the keeper. 1 where something holds it. Stays, as the keeper does.
+      local _role="${1##*/}" # which the lock's message names
       local -a profile_daemon_argv=("${@:2}")
-      _as_keeper_stop_idle "$1"
+      _as_keeper_stop_idle "$1" && _as_holder_legacy_stop "$1"
       ;;
     *)
       _as_msg "internal: no query '$q'"
@@ -1420,8 +1421,7 @@ _as_dotfile_why() {
 }
 
 # _as_dotfile_asked -- what this invocation will want beside what the files say, into the
-# caller's _df_asked (dotfile/asked.py): whose logins' dates, those of the
-# role --status looks at, or the one of the launch that the line makes, and none for what makes
+# caller's _df_asked (dotfile/asked.py): whose logins' dates, the one of the launch that the line makes, and none for what makes
 # no launch; the roles and the profile the line names, and its --agent and --account. What the
 # line leaves to the file Python takes from there; a role that is not among those it brings is
 # asked for when it is wanted (_as_role_agent), and costs a start.
@@ -1432,9 +1432,7 @@ _as_dotfile_asked() {
   if ((_roles_set)); then
     _df_asked=(whose=roles)
     for e in ${_roles[@]+"${_roles[@]}"}; do _df_asked+=("role=$e"); done
-  elif ((_do_status)); then
-    _df_asked=(whose=status "slug=$(_as_path_slug "$(pwd -P)")")
-  elif ((! (_do_check || _do_trust || _do_shutdown || _do_delete || _do_login))) \
+  elif ((! (_do_check || _do_trust || _do_status || _do_shutdown || _do_delete || _do_login))) \
     && [[ -z "$_reset_connection$_setup_remote" ]] && ((! ${#_apply_words[@]} && ! ${#_install[@]})); then
     _df_asked=(whose=launch)
   fi
@@ -8228,196 +8226,36 @@ _as_role_name_ok() {
   [[ "$1" != *[![:ascii:]]* && "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && ((${#1} <= 200))
 }
 
-# _as_role_delete -- remove every store of this role (#126). Refused while anything
-# holds its keeper, naming --shutdown: keeping processes running on stores that are
-# gone makes no sense, and the refusal is what stands between a typo and a lost role.
-# An idle keeper is ended first, as a reset does.
+# _as_role_delete -- remove every store of this role (#126), unless something runs in it: the package's (agent_sandbox/roles/deletion.py),
+# which asks the keeper here (keeper-stop-idle).
+# transitional: 5a
+# shellcheck disable=SC2154
 _as_role_delete() {
-  local sb
-  sb="$(_as_sandbox_dir)"
-  if [[ ! -d "$sb" ]]; then
-    _as_msg "role '${_role:-default}' has nothing stored"
-    return 0
-  fi
-  if ! _as_keeper_stop_idle "$sb"; then
-    _as_msg "role '${_role:-default}' is running; end it first with: $(_as_self_cmd --role "${_role:-default}" --shutdown)"
-    return 1
-  fi
-  _as_holder_legacy_stop "$sb"
-  # The chmod comes first: an overlay leaves <work>/work at mode 000, and du, unable to
-  # read it, would fail -- ending this function under set -e with no message.
-  local size
-  chmod -R u+rwX -- "$sb" 2>/dev/null
-  size="$(du -sh -- "$sb" 2>/dev/null | cut -f1)"
-  rm -rf -- "$sb" || {
-    _as_msg "role '${_role:-default}': could not remove all of $sb"
-    return 1
-  }
-  _as_msg "role '${_role:-default}': deleted its stores (${size:-?}, $sb); the next launch starts from the source"
-  return 0
+  local slug
+  slug="$(_as_path_slug "$_proj")"
+  _as_package delete "$invoked" "$engine" "$slug" "$profile" "${_role:-default}" "$(_as_self_cmd --role "${_role:-default}" --shutdown)" \
+    ${profile_daemon_argv[@]+"${profile_daemon_argv[@]}"}
 }
 
-# _as_role_status -- what --shutdown would end (#123, #126): the keeper (running since
-# when, under which dot-file), the processes in its namespace -- a host-side view --
-# and the background daemon's sessions, which only a join can ask for.
+# _as_role_status -- what --shutdown would end (#123, #126): the package's (agent_sandbox/roles/status.py), told what is to be said of the
+# proxy's CA, and its port. Then the background daemon's sessions, which only a join can ask for: what it says is
+# a sandbox's, and printed as the package prints that.
+# transitional: 5a
 # shellcheck disable=SC2154
 _as_role_status() {
-  local sb kd spid since dot now
-  sb="$(_as_sandbox_dir)" kd="$sb/keeper"
-  if ! _as_keeper_live "$sb"; then
-    if [[ -d "$sb" ]]; then
-      printf "role '%s' of %s: not running; its stores (%s) are at %s\n" "${_role:-default}" "$_proj" \
-        "$(du -sh -- "$sb" 2>/dev/null | cut -f1)" "$sb"
-      _as_agent_record "$sb"
-      _as_version_record "$sb" stopped
-      _as_account_record "$sb" stopped
-    else
-      printf "role '%s' of %s: not running, and nothing stored\n" "${_role:-default}" "$_proj"
-    fi
-    return 0
-  fi
-  spid="$_keeper_spid"
-  since="$(date -d "@$(stat -c %Y "$kd/id")" '+%F %T' 2>/dev/null)"
-  dot="$(cat "$kd/dotfile" 2>/dev/null)"
-  local unsure=0
-  now="$(_as_keeper_dotfile_hash)" || unsure=1
-  printf "role '%s' of %s: running since %s (supervisor pid %s)\n" "${_role:-default}" "$_proj" "$since" "$spid"
-  _as_agent_record "$sb"
-  _as_version_record "$sb" running
-  _as_account_record "$sb" running
-  if [[ "$dot" == - ]]; then
-    printf '  dot-file: none approved when it started'
-  else
-    printf '  dot-file: the approved one of then (%s)' "${dot:0:12}"
-  fi
-  if ((unsure)); then
-    printf "; asb's Python could not say whether .agent-sandbox is approved (above: why), so asb cannot tell whether it has changed since\n"
-  elif [[ "$dot" == "$now" ]]; then printf '\n'; else printf ', changed since\n'; fi
-  # The proxy CA's bind (_as_ca_check): said here as a join says it.
-  local _ca_note=""
-  _as_ca_check "$sb" "/proc/$_keeper_target/mountinfo"
-  [[ -z "$_ca_note" ]] || printf '  %s\n' "$_ca_note"
-  # The proxy's port (#335), when it is not the default: what a launch now would use.
-  local pp
-  if [[ -s "$sb/keeper/own-proxy" ]]; then
-    printf '  proxy: its own, at 127.0.0.1:%s\n' "$(cat "$sb/keeper/own-proxy")"
-  else
-    pp="$(_as_proxy_port 2>/dev/null)" || pp="(AGENT_SANDBOX_PROXY_PORT is not a port)"
-    [[ "$pp" == 8888 ]] || printf '  proxy: 127.0.0.1:%s\n' "$pp"
-  fi
-  # --serve (#277): the loop holding it, what it waits on, and the session it runs.
-  if _as_serve_record "$sb"; then
-    local sw="" sf="" sid=""
-    { read -r _ && read -r sw && read -r sf; } <"$sb/serve" 2>/dev/null
-    [[ -n "$sf" && -f "$_proj/$sf" && ! -L "$_proj/$sf" ]] && read -r sid <"$_proj/$sf" 2>/dev/null
-    [[ "$sid" =~ ^[0-9a-f-]{36}$ ]] || sid=""
-    printf '  serving: pid %s, a turn of session %s per change to %s\n' "$_sv_pid" "${sid:-(none yet: the first turn makes it)}" "$sw"
-  fi
-  printf '  processes:\n'
-  _as_python - "$_keeper_target" <<'PY'
-import os, sys
-t = sys.argv[1]
-ns = os.readlink(f"/proc/{t}/ns/pid")
-for p in sorted((x for x in os.listdir("/proc") if x.isdigit()), key=int):
-    try:
-        if os.readlink(f"/proc/{p}/ns/pid") != ns or p == t:
-            continue
-        a = open(f"/proc/{p}/cmdline", "rb").read().split(b"\0")
-    except OSError:
-        continue
-    cmd = " ".join(x.decode(errors="replace") for x in a if x)
-    if cmd.startswith("bwrap "):
-        continue  # the sandbox's own pid 1
-    print(f"    {p:>8}  {cmd[:120]}")
-PY
-  if _as_keeper_daemon "$kd"; then
-    if ((${#profile_status_argv[@]})); then
-      printf '  background sessions:\n'
-      _as_keeper_lock "$sb" && _as_keeper_live "$sb" || return 0
-      _as_keeper_join "$sb" "$profile_bin" "${profile_status_argv[@]}" 2>&1 | sed 's/^/    /'
-    fi
-  else
+  local sb pp _ca_note=""
+  sb="$(_as_sandbox_dir)"
+  ! _as_keeper_live "$sb" || _as_ca_check "$sb" "/proc/$_keeper_target/mountinfo"
+  pp="$(_as_proxy_port 2>/dev/null)" || pp="(AGENT_SANDBOX_PROXY_PORT is not a port)"
+  _as_package status "$profile_dir" "$invoked" "$_proj" "$(_as_path_slug "$_proj")" "$profile" "${_role:-default}" "$_ca_note" "$pp" || return 1
+  _as_keeper_live "$sb" || return 0
+  if ! _as_keeper_daemon "$sb/keeper"; then
     printf '  no background daemon\n'
+  elif ((${#profile_status_argv[@]})); then
+    printf '  background sessions:\n'
+    _as_keeper_lock "$sb" && _as_keeper_live "$sb" || return 0
+    { _as_keeper_join "$sb" "$profile_bin" "${profile_status_argv[@]}" 2>&1 || :; } | _as_package printed || return 1
   fi
-  return 0
-}
-
-# _as_agent_record SB -- --status's line for the role's agent, from the record its last
-# launch wrote (<sb>/agent, _as_keeper_start); nothing when there is none.
-_as_agent_record() {
-  local from="" cmd="" where
-  [[ -f "$1/agent" && ! -L "$1/agent" ]] || return 0
-  { read -r from && read -r cmd; } <"$1/agent" 2>/dev/null || :
-  [[ -n "$from" && -n "$cmd" ]] || return 0
-  case "$from" in
-    line) where="named on the line" ;;
-    dotfile:*) where=".agent-sandbox ${from#dotfile:}" ;;
-    *) where="$from" ;;
-  esac
-  printf '  agent: %s -- %s\n' "$cmd" "$where"
-}
-
-# _as_version_record SB running|stopped -- --status's line for the version of the role's
-# agent (#6, D8), when it is asb's install of it: the running keeper's (its policy's
-# `version`), else the store's record (<sb>/version: PROFILE<TAB>VERSION), named as a
-# launch names it (_as_version_said). Nothing when there is none, or it is not this
-# profile's, or not a version. Uses the engine's profile.
-# shellcheck disable=SC2154
-_as_version_record() {
-  local sb="$1" p="" v="" _vs_line="" _vs_why=""
-  if [[ "$2" == running ]]; then
-    p="$profile"
-    v="$(awk -F'\t' '$1 == "version" { print $2; exit }' "$sb/keeper/policy" 2>/dev/null)" || v=""
-  elif [[ -f "$sb/version" && ! -L "$sb/version" ]]; then
-    IFS=$'\t' read -r p v <"$sb/version" 2>/dev/null || :
-  fi
-  [[ "$p" == "$profile" && "$v" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]] || return 0
-  _as_version_said "$p" "$v"
-  printf '  version: %s\n' "$_vs_line"
-}
-
-# _as_account_record SB running|stopped -- --status's line for the role's account (#355):
-# the running keeper's (its policy's `account`: PROFILE/NAME, `-` for the base), else
-# the store's record (<sb>/account: PROFILE<TAB>NAME; none is the base), with its
-# directory and, when the profile says where the login's expiry is written ([agent]
-# account-expiry), its date, always (D13): valid until, due (within 7 days) or expired,
-# with what renews it (_as_login_renew). Nothing when the record does not read as one.
-# Uses the engine's profile, profile_base, profile_account_expiry and profile_login_renew.
-# shellcheck disable=SC2154
-_as_account_record() {
-  local sb="$1" v p="$profile" n="" dir line ms="" _due="" _due_date="" _due_days=0
-  if [[ "$2" == running ]]; then
-    v="$(awk -F'\t' '$1 == "account" { print $2; exit }' "$sb/keeper/policy" 2>/dev/null)" || v=""
-    [[ -n "$v" ]] || return 0
-    [[ "$v" == - ]] || p="${v%%/*}" n="${v#*/}"
-  elif [[ -e "$sb/account" || -L "$sb/account" ]]; then
-    [[ -f "$sb/account" && ! -L "$sb/account" ]] || return 0
-    p=""
-    IFS=$'\t' read -r p n <"$sb/account" 2>/dev/null || :
-  fi
-  [[ "$p" == "$profile" ]] || return 0
-  [[ -z "$n" || "$n" =~ ^[[:alnum:]][[:alnum:]._-]*$ ]] || return 0 # letters of any alphabet
-  if [[ -n "$n" ]]; then
-    dir="$(_as_state_dir)/$p/accounts/$n"
-    line="account: $n ($(_as_tilde "$dir"))"
-  else
-    dir="$profile_base"
-    line="account: none, the base${dir:+ ($(_as_tilde "$dir"))}"
-  fi
-  if ((${#profile_account_expiry[@]} == 2)) && [[ -n "$dir" ]]; then
-    ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""
-  fi
-  _as_login_due "$ms"
-  case "$_due" in
-    valid) line+=", login valid until $_due_date" ;;
-    due) line+=", login due $_due_date (in $_due_days day$( ((_due_days == 1)) || printf s))" ;;
-    expired) line+=", login expired $_due_date" ;;
-  esac
-  if [[ "$_due" == due || "$_due" == expired ]]; then
-    v="$(_as_login_renew "$p" "$n" "${profile_login_renew:-}")"
-    [[ -z "$v" ]] || line+=": $v"
-  fi
-  printf '  %s\n' "$line"
 }
 
 # _as_role_list here|all [WORD] -- the role sessions you can resume (#314), this project's or every project's: the package's to say

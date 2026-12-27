@@ -1539,7 +1539,8 @@ account; the login itself still lands in the account's directory. Afterwards tha
 stores are removed, whatever the login's outcome -- under `isolated` the config copy is
 the role's own and would carry one account's identity into the next login -- and Ctrl-C
 at the login ends the login, not the cleanup; a run killed outright leaves them, and the
-next run removes them first (a login still running there refuses the second). The
+next run removes them first (what still runs there, a login or its agent's daemon, refuses
+the second). The
 scratch project is never listed by `--list` or `--list-all`. Last it says whether the
 account has its login file (the profile's first `account-paths` entry: claude's
 `.credentials.json`, a file, or a symlink to one), naming its path, never opening it. The exit status is the login's

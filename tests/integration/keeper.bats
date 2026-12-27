@@ -727,6 +727,72 @@ S
   [ ! -e "$SB/keeper" ]
 }
 
+@test "--status and --delete of a role in a real sandbox: what its processes and its daemon's sessions say is text, and nothing is deleted while it runs (T106)" {
+  local ESC=$'\e' t first
+  # the command that --status joins for the daemon's sessions
+  cat >"$I/probe.sh" <<'PROBE'
+#!/usr/bin/env bash
+printf 'session\tone \e[2J\e]0;owned\a \xe2\x80\xaeof %s\n' "$*"
+printf '\xc2\x9b31mtwo\n' >&2
+exit 3
+PROBE
+  printf 'profile_status_argv=(agents)\n' >>"$IPROFILES/probe/profile.sh"
+  # a process inside that gives itself a name
+  printf '%s\n' '#!/usr/bin/env bash' "exec -a \$'\\e[2J\\e[31mNAMED\\xe2\\x80\\xae INSIDE' sleep 300" >"$IWORK/named" # wait-ok: a process that only has to live
+  bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c "bash ./named & $(hold a)"
+  first=$BG_PID
+  t="$(keeper_payload)"
+  run_sandboxed "${BASE[@]}" -- --status probe
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"role 'default' of "*": running since "* && "$output" == *$'\n'"  no background daemon" ]]
+  [[ "$output" == *"  [2J[31mNAMED INSIDE 300"* && "$output" != *"$ESC"* && "$output" != *$'\xe2\x80\xae'* ]] || {
+    printf '%s\n' "$output" | cat -v
+    return 1
+  }
+  [[ "$output" != *"  bwrap "* ]] # the sandbox's own
+  # a join holds it
+  run_sandboxed "${BASE[@]}" -- --delete probe
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"role 'default' is running; end it first with: "*"--shutdown"* ]]
+  [ -d "/proc/$t" ]
+  # And its daemon alone does, whose join has ended. That join is in the background too, and neither it nor the launch is waited for before --shutdown: under
+  # coverage each returns only once all that it started inside has gone, as every process inherits the pipe that kcov reads to its end.
+  bg_sandboxed b "${BASE[@]}" -- --profile probe --exec sh -c 'setsid python3 -c "import time; open(\"d.up\", \"w\").close(); time.sleep(300)" daemon run </dev/null >/dev/null 2>&1 & until [ -e d.up ]; do sleep 0.05; done; touch b.in' # wait-ok: a process that only has to live (the daemon), and a poll for the file it writes
+  release a
+  wait_until -m "the supervisor's line for the daemon's hold" keeper_said "nothing joined: held by a daemon"
+  run_sandboxed "${BASE[@]}" -- --status probe
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\n  background sessions:\n'* && "$output" == *$'\n    session one [2J]0;owned of agents'* && "$output" == *$'\n    31mtwo'* ]]
+  [[ "$output" != *"$ESC"* && "$output" != *$'\a'* && "$output" != *$'\xe2\x80\xae'* && "$output" != *$'\xc2\x9b'* ]]
+  run_sandboxed "${BASE[@]}" -- --delete probe
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"role 'default' is running; end it first with: "* ]]
+  [ -d "/proc/$t" ]
+  [ "$(keeper_payload)" = "$t" ]
+  run_sandboxed "${BASE[@]}" -- --shutdown probe
+  [ "$status" -eq 0 ]
+  wait_gone "$t"
+  wait "$first" "$BG_PID" || :
+  run_sandboxed "${BASE[@]}" -- --delete probe
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"role 'default': deleted its stores ("* ]]
+  [ ! -e "$SB" ]
+}
+
+@test "--delete ends a keeper that is idle in its grace, and removes the stores (T106)" {
+  KEEPER_GRACE=600 bg_sandboxed a "${BASE[@]}" -- --profile probe --exec sh -c "$(hold a)"
+  local t
+  t="$(keeper_payload)"
+  release a
+  wait "$BG_PID"
+  [ -d "/proc/$t" ]
+  run_sandboxed "${BASE[@]}" -- --delete probe
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"role 'default': deleted its stores ("* ]]
+  wait_gone "$t"
+  [ ! -e "$SB" ]
+}
+
 @test "once the daemon exits, the keeper ends on its own" {
   # In the background for the same reason as above: traced, the launch returns only
   # once the daemon has gone.

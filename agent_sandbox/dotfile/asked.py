@@ -14,24 +14,22 @@ from ..core.policy import Policy
 
 class Asked(NamedTuple):
     """What an invocation will want. WHOSE: the logins whose dates it asks for (profile/login.py):
-    `launch`, the one of the launch's role; `status`, those its role's stores ran on; `roles`, none,
-    but several roles' agents; "" for none. SLUG: for `status`, the project's
-    name in the state directory, by the engine, which makes the stores. What the line says: the ROLES, the PROFILE and the FORMS of --agent and --account."""
+    `launch`, the one of the launch's role; `roles`, none,
+    but several roles' agents; "" for none. What the line says: the ROLES, the PROFILE and the FORMS of --agent and --account."""
 
     whose: str = ""
-    slug: str = ""
     roles: tuple[str, ...] = ()
     profile: str = ""
     forms: tuple[Form, ...] = ()
 
     @classmethod
     def read(cls, words: Iterable[str]) -> Asked:
-        """From WORDS, each KEY=VALUE: whose, slug, role, profile, agent, account."""
+        """From WORDS, each KEY=VALUE: whose, role, profile, agent, account."""
         d: dict[str, list[str]] = {}
         for w in words:
             k, _, v = w.partition("=")
             d.setdefault(k, []).append(v)
-        return cls("".join(d.get("whose", [])), "".join(d.get("slug", [])), tuple(d.get("role", [])), "".join(d.get("profile", [])),
+        return cls("".join(d.get("whose", [])), tuple(d.get("role", [])), "".join(d.get("profile", [])),
                    tuple(agent.form("--" + k, v) for k in ("agent", "account") for v in d.get(k, [])))
 
     def agents(self, p: Policy) -> list[RoleAgent]:

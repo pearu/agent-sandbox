@@ -980,7 +980,7 @@ codex_profile() {
   engine_bg LANG=xx_XX.UTF-8 -- asb --agent claude --account work --login
   run_engine LANG=xx_XX.UTF-8 -- asb --agent claude --account personal --login
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--login: a login is running already "* ]]
+  [[ "$output" == *"--login: something still runs in the login's role "* ]]
   release_bg
   [ "$BG_STATUS" -eq 0 ]
   run find "$H/homé/.local/state/agent-sandbox/claude" -name account-login
@@ -995,7 +995,7 @@ codex_profile() {
   [ -d "$LSB" ]
   run_engine -- asb --agent claude --account personal --login
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--login: a login is running already (the role account-login of $LSCR); finish it, or end it with: cd $LSCR && asb --role account-login --shutdown claude"* ]]
+  [[ "$output" == *"--login: something still runs in the login's role (account-login of $LSCR); finish it, or end it with: cd $LSCR && asb --role account-login --shutdown claude"* ]]
   [ -d "$LSB" ]
   [ ! -s "$H/argv" ]
   release_bg

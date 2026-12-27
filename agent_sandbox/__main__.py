@@ -62,8 +62,9 @@ def _dotfile(argv: list[str]) -> int:
         said = [p for own, p in read if not own and not isinstance(p, core.Refused)]
         agents = asked.agents(next((p for p in said if p.lines), policy.read("")))
         contracts = {p.name: p for own, p in read if own}
-        for path, keypath, due in login.first(asked.whose, state, asked.slug, asked.profile, agents, contracts):
-            out += ("login", "%s\t%s" % (path, keypath), due)
+        found = login.of_launch(state, asked.profile, agents[0], contracts) if asked.whose == "launch" else None
+        if found:
+            out += ("login", "%s\t%s" % found[:2], found[2])
     sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(core.ENC, core.ERRS))
     return 0
 

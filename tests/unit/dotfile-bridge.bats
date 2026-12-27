@@ -51,7 +51,7 @@ login() { # DIR -- a login there, due in 3 days
 # words -- those of the last question, up to the profiles' names
 words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
 
-@test "one question an invocation, with the role's agent and the logins it will ask for: a launch on the base, on the file's account and on the line's; --status; none for --list, nor for what reads no file (T103)" {
+@test "one question an invocation, with the role's agent and the logins it will ask for: a launch on the base, on the file's account and on the line's; none for --status and --list, nor for what reads no file (T103)" {
   login "$H/home/.claude"
   login "$H/home/.local/state/agent-sandbox/claude/accounts/work"
   asb claude --version # no file
@@ -69,14 +69,13 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
     [[ "$(setenv_value CLAUDE_CONFIG_DIR)" == "$H/home/.claude" ]]
     argv_has --bind "$H/home/.local/state/agent-sandbox/claude/accounts/work"
   done
-  asb --status # of a role that has run: its file and its login in one start
+  asb --status # of a role that has run: its file, and the verb, which reads its login itself
   [ "$status" -eq 0 ]
   [[ "$output" == *"account: work "*", login due "*" (in 3 days)"* ]]
-  [ "$RAN" = dotfile ]
-  local slug="slug=${PROJ//[^A-Za-z0-9-]/-}" # by which that role's stores are found
-  [ "$(words)" = "whose=status $slug" ]
+  [ "$RAN" = "dotfile status" ]
+  [ -z "$(words)" ]
   run_engine AGENT_SANDBOX_ROLE=r -- asb --status # a role that the environment names
-  [ "$(words)" = "whose=status $slug role=r" ]
+  [ "$(words)" = "role=r" ]
   : >"$H/ran"
   run_engine -- asb --roles a r --agent a=claude --agent r=claude # each of several, in the one start
   [[ "$output" == *"role 'a' matches no role section"* ]]
@@ -98,24 +97,13 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   for w in "--check claude" --trust "--role r --shutdown" "--role r --delete" "--apply [deny] y.example"; do # none of these reads a login
     # shellcheck disable=SC2086 # the words, split
     asb $w
-    [[ "$RAN" = dotfile || "$w" = --apply* ]] # which asks about the file it made too
+    [[ "$RAN" = dotfile || "$w $RAN" = *"--delete dotfile delete" || "$w" = --apply* ]] # which asks about the file it made too
     [[ "$(words)" != *whose=* ]]
   done
   asb --engine-help
   [ -z "$RAN" ]
   asb --init github --no-env
   [ "$RAN" = init ]
-}
-
-@test "the first answer has the login of --status, in a project whose path is not ASCII, where LANG names a locale that the host has not (T106)" {
-  login "$H/home/.claude"
-  mkdir "$H/pré"
-  RUN_CWD="$H/pré" run_engine LANG=xx_XX.UTF-8 -- asb claude --version
-  [ "$status" -eq 0 ]
-  : >"$H/ran"
-  RUN_CWD="$H/pré" run_engine LANG=xx_XX.UTF-8 -- asb --status
-  [[ "$output" == *", login due "*" (in 3 days)"* ]]
-  [ "$(grep -c -e dotfile -e login-expiry "$H/ran")" -eq 1 ] # no start for the date
 }
 
 @test "a restart marker asks one question for its role's agent, in the host side's process, which has asked none (T103)" {
@@ -260,6 +248,19 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   rm "$H/instead"
   asb --profile claude --status
   [[ "$output" == *"not running"* ]]
+}
+
+@test "--status says nothing of a role when the package fails, or what it is to say it with does; --shutdown ends the role (T106)" {
+  engine_bg -- asb claude --version
+  local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
+  # shellcheck disable=SC2016 # the stub's own
+  printf '#!/bin/bash\n[[ "$2" != status ]] || { echo broken >&2; exit 7; }\nexec %q -I -S "$@"\n' "$py" >"$H/py-stub"
+  asb --profile claude --status
+  [ "$status" -eq 1 ]
+  [[ "$output" == *broken && "$output" != *"running"* && "$output" != *"daemon"* ]]
+  asb --profile claude --shutdown
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"role 'default': ended"* ]]
 }
 
 @test "with no answer --status and --shutdown act on the default agent, whatever --agent names; a launch refuses (T103)" {

@@ -208,7 +208,7 @@ python_says() {
   run ! compgen -G "$H/home/.local/state/agent-sandbox/claude/*/a/keeper/id"
 }
 
-@test "with no answer from the gate, a join and --status of a role that runs say so, not that its file has changed" {
+@test "with no answer from the gate, a join into a role that runs says so, not that its file has changed" {
   local s to="could not say whether .agent-sandbox is approved (above: why), so asb cannot tell whether it has changed since"
   for s in none approved; do
     unset AGENT_SANDBOX_TEST_PYTHON
@@ -219,8 +219,6 @@ python_says() {
     python_says 'exit 1'
     says 0 no "$to this role's keeper started. Joining it under the policy it started with." --role a claude --version
     [[ "$output" != *".agent-sandbox has changed since"* ]]
-    says 0 no "$to" --role a --status
-    [[ "$output" != *", changed since"* ]]
     release_bg
   done
 }

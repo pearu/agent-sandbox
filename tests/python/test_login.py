@@ -329,7 +329,7 @@ def test_a_login_that_runs_already_is_not_ended(h):
     h.stores.mkdir(parents=True)
     (h.home / "busy").write_text("1")
     status, said = h.login()
-    assert (status, said) == (2, "a login is running already (the role account-login of T/home/.cache/agent-sandbox/account-login); finish it, or end it with: "
+    assert (status, said) == (2, "something still runs in the login's role (account-login of T/home/.cache/agent-sandbox/account-login); finish it, or end it with: "
                                  "cd T/home/.cache/agent-sandbox/account-login && asb --role account-login --shutdown fake\n")
     assert h.stores.is_dir() and h.nothing()
 
