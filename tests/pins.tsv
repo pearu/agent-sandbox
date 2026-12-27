@@ -76,7 +76,6 @@ _as_links_rec	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the las
 _as_links_record	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	a fixture writer for the tests; as above
 _as_ln_acct_base	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	reads _as_ro_pins' _ln_* maps by dynamic scope
 _as_ln_acct_mount	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	as above
-_as_login_clean	tests/unit/accounts.bats	1	call	pure logic	install	3c	Python at once	a verb's (--login): called once
 _as_maybe_inside	tests/helpers/common.bash	0	call	leaf	core	last	leaf, until the last stage	the harness's require_host and inside_sandbox call it: the harness, not a test, depends on it
 _as_msg	tests/helpers/adapters.bash	0	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
 _as_msg	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
