@@ -61,10 +61,10 @@ _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as
 _as_query	core	79	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_kv	dotfile	10	
-(after _as_dotfile_kv)	dotfile	22	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
+(after _as_dotfile_kv)	dotfile	23	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
 _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process; writes its caller's _dt
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
-_as_lf_take	dotfile	12	transitional (5a): an answer's records into the _lf_* of the table _as_lf_names (dotfile/launch.py)
+_as_lf_take	dotfile	18	transitional (5a): an answer's records into the _lf_* of the table _as_lf_names, and the purpose files' texts into _lf_files (dotfile/launch.py)
 _as_dotfile_ask	dotfile	67	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
 _as_dotfile_asked	dotfile	26	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
@@ -74,7 +74,7 @@ _as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers'
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
 _as_dotfile_apply_role	dotfile	6	transitional (5a): state: _as_df_cur, the file parsed last
 (after _as_dotfile_apply_role)	dotfile	2	the end of the bridge
-_as_dotfile_clean	dotfile	17	the file's plain-text rule; used by trust review, --check, the launch and --init
+_as_dotfile_clean	dotfile	21	the file's plain-text rule; used by trust review, --check, the launch and --init
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	80	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	16	
@@ -251,7 +251,7 @@ _as_git_ssh_host	briefing	14	ssh-flavoured (net), but its only caller is _as_bri
 _as_briefing_abs	briefing	9	
 _as_briefing_resolve	briefing	40	
 _as_briefing_role_of	briefing	12	
-_as_purpose_text	briefing	10	
+_as_purpose_text	briefing	11	
 (after _as_purpose_text)	briefing	14	the [briefing] start banner
 _as_briefing_start_resolve	briefing	14	
 (after _as_briefing_start_resolve)	briefing	14	the context-file banner
@@ -478,7 +478,7 @@ agent_sandbox:local _pb	connect	47	The preset: the role's [sandbox] preset, then
 agent_sandbox:# ---- the account (#355): the role's state directory	profile	10	_as_account_resolve: _acct_name, _acct_from (read by keeper, connect's base bind, --check).
 agent_sandbox:# The tools env (install.sh's; _as_tools_slot)	install	12	_tools_slot and _inner_path.
 agent_sandbox:# Seed every channel the profile declares from the preset.	connect	55	Seed from the preset, parse [connect]/env/flag, the dot-file's own read-only declaration (#143).
-agent_sandbox:THE ROLE'S PURPOSE (#222)	briefing	28	The purpose files and addenda, read-only; and the first turn's file resolved (_start_as).
+agent_sandbox:THE ROLE'S PURPOSE (#222)	briefing	30	The purpose files and addenda, read-only; and the first turn's file resolved (_start_as).
 agent_sandbox:# The context file (#456) and the role's levels	briefing	27	the context and asking files resolved and handed to the profile by dynamic scope; the levels come along through _as_context_resolve
 agent_sandbox:# The role's inbox ([serve] watch)	serve	5	_watch_path, handed to the profile.
 agent_sandbox:# The session's summary line (#314), handed to the profile	connect	11	_summary_line, then _as_connect_report and the channel login notes.

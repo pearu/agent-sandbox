@@ -1,7 +1,7 @@
 """What a launch goes by of the project's .agent-sandbox, and for which role (#504, Stage 5a).
 
 ONE READING. `read` reads the file and the purpose files that it names once. What is judged, what is in force, the role that the file
-names, every word said of it, what the keeper records and what it keeps for the joins are functions of that reading. A change after it does not
+names, every word said of it, what the keeper records, what it keeps for the joins and what a role is briefed from are functions of that reading. A change after it does not
 touch this launch; the next one judges the file anew. After a review `read` is asked again, and its later answer is the one that holds.
 
 IN FORCE is a file that is approved as it was read, or one that is there where there is no gate (under --check, and inside a sandbox); that gives
@@ -202,11 +202,20 @@ def of_held(x: Held | Ends, asked: str) -> Iterator[tuple[str, str]]:
     yield "copy", "1" if x.keeper else ""
 
 
-def fields(names: Iterable[tuple[str, str]]) -> Iterator[str]:
-    """NAMES as the bridge's fields, three each, and the record that closes the answer: without it there is none."""
+def fields(names: Iterable[tuple[str, str]], purpose: Iterable[tuple[str, str]] = ()) -> Iterator[str]:
+    """NAMES, and each PURPOSE file's path and text, as the bridge's fields, three each, and the record that closes the answer: without it there is none."""
     for name, value in names:
         yield from ("file", name, value)
+    for path, text in purpose:
+        yield from ("purpose", path, text)
     yield from ("closed", "", "")
+
+
+def answer(x: Live | None) -> Iterator[str]:
+    """The first question's, of X. Every purpose file of the content in force is in it: which of them the role is briefed from is the briefing's to say."""
+    if x is None:
+        return fields(())
+    return fields(of_live(x), x.content.purpose.items() if x.content is not None else ())
 
 
 def asked(words: Iterable[str], home: str, environ: Mapping[str, str], profiles: Iterable[str]) -> Live | None:

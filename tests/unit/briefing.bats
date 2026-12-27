@@ -417,13 +417,19 @@ CHECK
   grep -q 'from purposes/all.txt' "$OUT/hook-SessionStart.json"
 }
 
-@test "a purpose file that does not exist refuses the role's launch, naming it (#222)" {
+@test "a purpose file that does not exist refuses the role's launch, naming it; an empty one does not (#222)" {
   printf '[briefing:reviewer]\n' >"$PROJ/.agent-sandbox"
   approve
   run_engine -- asb --role reviewer claude --version
   [ "$status" -ne 0 ]
   [[ "$output" == *"briefed from '.asb/roles/reviewer.md'"*"does not exist"* ]]
   [ ! -s "$H/argv" ]
+  mkdir -p "$PROJ/.asb/roles"
+  : >"$PROJ/.asb/roles/reviewer.md"
+  approve
+  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer claude --version
+  [ "$status" -eq 0 ]
+  grep -qF 'Your purpose, from .asb/roles/reviewer.md:' "$OUT/hook-SessionStart.json"
 }
 
 @test "a purpose file is part of the approval: an edit refuses the launch, and the review shows the difference (#222)" {

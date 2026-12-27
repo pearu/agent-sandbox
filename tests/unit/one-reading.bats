@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # A launch reads the project's .agent-sandbox once (#504, Stage 5a): the text that was judged is the one that its policy is from, that the keeper has on
-# record, and that a join goes by; a change after the reading is the next launch's. What it goes by: tests/python/test_launch.py. These run the engine, whose bash hands
+# record, that a join goes by, and that the role is briefed from; a change after the reading is the next launch's. What it goes by: tests/python/test_launch.py. These run the engine, whose bash hands
 # the text on to the launch's phases and to the keeper.
 
 setup() {
@@ -24,12 +24,13 @@ approve() {
   (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
 }
 
-# after QUESTION -- the project's file is another, once asb's Python has answered QUESTION for the first time
+# after QUESTION -- the project's file is another, or the commands of $H/change are run where there are any, once asb's Python has answered QUESTION for the first time
 after() {
   local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
   text two >"$H/next"
+  [[ -e "$H/change" ]] || printf 'cat %q >%q\n' "$H/next" "$D" >"$H/change"
   # shellcheck disable=SC2016 # the stub's own
-  printf '#!/bin/bash\n%q -I -S "$@"\nrc=$?\n[[ "$2" != %s || ! -e %q ]] || mv %q %q\nexit $rc\n' "$py" "$1" "$H/next" "$H/next" "$D" >"$H/py-stub"
+  printf '#!/bin/bash\n%q -I -S "$@"\nrc=$?\n[[ "$2" != %s || ! -e %q ]] || { bash %q && rm %q; }\nexit $rc\n' "$py" "$1" "$H/next" "$H/change" "$H/next" >"$H/py-stub"
   chmod +x "$H/py-stub"
   # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
   AGENT_SANDBOX_TEST_PYTHON="$H/py-stub"
@@ -87,6 +88,57 @@ after() {
   done
 }
 
+# keep_hook -- the stub bwrap keeps what the session's hook is given, as $H/hook; briefed -- that, its JSON undone
+keep_hook() {
+  # shellcheck disable=SC2016 # the stub's own
+  { printf 'cat "$AGENT_SANDBOX_SESSION_BASE"/session.*/briefing/hook-SessionStart.json >"%s/hook"\n' "$H" && cat "$H/bin/keeper-tail"; } >"$H/tail"
+  mv "$H/tail" "$H/bin/keeper-tail"
+}
+briefed() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["hookSpecificOutput"]["additionalContext"])' "$H/hook"; }
+
+@test "a purpose file or addendum that changes, goes or appears after the launch has read it touches nothing of that launch: the role is briefed from the texts that were approved" {
+  # shellcheck disable=SC2016 # no expansion: a name that a shell would act on
+  local as='.asb/ro]les $(x) "é' q how rec want got
+  local at="$PROJ/$as"
+  keep_hook
+  mkdir -p "$at"
+  { text one && printf '[briefing:a-*]\nfile = %s/{role}.md\n' "$as"; } >"$D"
+  # shellcheck disable=SC2016 # nor here
+  want='Do $(this).'$'\n\n'"agent-sandbox: this project's addendum, from $as/a.addendum.md; it extends the text above and overrides it where they differ:"$'\n\n''And `that`,'$'\n\n'
+  for q in dotfile held; do
+    for how in changed gone new; do
+      unset AGENT_SANDBOX_TEST_PYTHON
+      # shellcheck disable=SC2016 # nor here
+      printf 'Do $(this).\n' >"$at/a-1.md"
+      # shellcheck disable=SC2016 # nor here
+      printf 'And `that`,\n\n' >"$at/a.addendum.md"
+      rm -f "$at/a-1.addendum.md"
+      approve
+      {
+        printf 'cd %q\n' "$at"
+        case "$how" in
+          changed) echo 'echo OTHER >a-1.md; echo OTHER >a.addendum.md' ;;
+          gone) echo 'rm a.addendum.md' ;;
+          new) echo 'echo OTHER >a-1.addendum.md' ;;
+        esac
+      } >"$H/change"
+      after "$q"
+      run_engine -- asb --role a-1 claude --version </dev/null
+      [ "$status" -eq 0 ]
+      [ ! -e "$H/next" ] # it has changed
+      got="$(briefed)"
+      [[ "$got" == *"Your purpose, from $as/a-1.md:"$'\n\n'"${want%$'\n\n'}"* && "$got" != *OTHER* ]]
+      rec="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/a-1/purpose.sha256)"
+      [ "$(cat "$rec")" = "$(printf '%s' "$want" | sha256sum | cut -d' ' -f1)" ]
+      [[ "$output" != *"its purpose changed"* ]]
+      unset AGENT_SANDBOX_TEST_PYTHON
+      run_engine -- asb --role a-1 claude --version </dev/null # the next launch judges it anew
+      [ "$status" -eq 1 ]
+      [[ "$output" == *"or a purpose file or addendum it names, has changed since you approved it"* ]]
+    done
+  done
+}
+
 # opened TTY WORDS... -- how often `asb WORDS`, at a terminal that answers yes (TTY 1) or with none, opens the project's file for reading
 opened() {
   local tty="$1" line
@@ -104,19 +156,22 @@ opened() {
   grep -cE '/proj/\.agent-sandbox", O_RDONLY.* = [0-9]' "$H/trace"
 }
 
-@test "a launch, a join and --shutdown open the project's file once; a launch whose review is answered yes four times, five where the yes takes @owner lines out" {
+@test "a launch, a join, --status and --shutdown open the project's file once, and a launch the role's purpose file; a launch whose review is answered yes four times, five where the yes takes @owner lines out" {
   command -v strace >/dev/null || skip "no strace"
   [[ -z "${AGENT_SANDBOX_KCOV:-}" ]] || skip "kcov traces the launch itself"
-  text one >"$D"
+  mkdir -p "$PROJ/.asb/roles"
+  printf 'Report.\n' >"$PROJ/.asb/roles/a.md"
+  { text one && printf '[briefing:a]\n'; } >"$D"
   approve
   [ "$(opened 0 claude --version)" -eq 1 ]
+  [ "$(grep -cE '/\.asb/roles/a\.md", O_RDONLY.* = [0-9]' "$H/trace")" -eq 1 ]
   [ "$(opened 0 --role a claude --version)" -eq 1 ]
   [ "$(opened 0 --preset none claude --version)" -eq 1 ]
   engine_bg -- asb claude --version
   [ "$(opened 0 --role a claude --version)" -eq 1 ]
   grep -q "joining role 'a'\|agent: claude" "$H/out"
-  # --status reads it a second time, for whether it has changed
-  [ "$(opened 0 --role a --status claude)" -eq 2 ]
+  [ "$(opened 0 --role a --status claude)" -eq 1 ]
+  grep -q 'dot-file: the approved one of then (.*)$' "$H/out"
   [ "$(opened 0 --shutdown claude)" -eq 1 ]
   release_bg
   # what the launch read first, what is shown, that it is still that, and what the launch goes by

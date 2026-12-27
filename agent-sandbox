@@ -1290,10 +1290,11 @@ _as_df_logins=() _as_df_fault=""
 # What this launch goes by of the project's file, by one reading of it (agent_sandbox/dotfile/launch.py), as the answer's records name it:
 # REFUSED, why the file gives no policy; ASK, a review has something to ask; the ROLE and FROM where, both empty where only the file could say it and may not,
 # and UNNAMED, why; UNAPPROVED, that it is not in force; GATE, why no launch starts a sandbox; VERB, what a line says that needs no file; NONE, why nothing runs as the role;
-# TEXT, the file's in force, and SHA, its digest, or `-`. Of what runs: COPY, the keeper's file is the one to go by; END, the line ends here with that status; SAY, why.
+# TEXT, the file's in force, and SHA, its digest, or `-`; empty, there was no answer. Of what runs: COPY, the keeper's file is the one to go by; END, the line ends here with that status; SAY, why.
 _as_lf_names=" refused ask role from gate verb unnamed unapproved none text sha copy end say "
 _lf_refused="" _lf_ask="" _lf_role="" _lf_from="" _lf_gate="" _lf_verb="" _lf_unnamed="" _lf_unapproved="" _lf_none="" _lf_text="" _lf_sha=- _lf_copy="" _lf_end="" _lf_say=""
-_lf_place="" # where the steps of the file in force are, as _as_df_places has it; empty: none is
+_lf_place=""             # where the steps of the file in force are, as _as_df_places has it; empty: none is
+declare -gA _lf_files=() # each purpose file and addendum of the file in force: its text, as it was judged, by its path
 
 # _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
 # be read. No process, and no here-string, which wants room for a temporary file: without
@@ -1317,16 +1318,22 @@ _as_dotfile_find() {
   return 1
 }
 
-# _as_lf_take ANSWER FROM -- the records of the array ANSWER from FROM to its end, into the _lf_* that they name. 1, and none is taken: one names
-# another, or none closes the answer, which was cut short.
+# _as_lf_take ANSWER FROM -- the records of the array ANSWER from FROM to its end, into the _lf_* that they name, and _lf_files. 1, and none is
+# taken: one names another, or none closes the answer, which was cut short.
 _as_lf_take() {
   local -n _lf_got="$1"
   local i n=${#_lf_got[@]}
   for ((i = $2; i + 5 < n; i += 3)); do
-    [[ "${_lf_got[i]}" == file && "$_as_lf_names" == *" ${_lf_got[i + 1]} "* ]] || return 1
+    [[ "${_lf_got[i]}" == purpose && "${_lf_got[i + 1]}" == /* ]] || [[ "${_lf_got[i]}" == file && "$_as_lf_names" == *" ${_lf_got[i + 1]} "* ]] || return 1
   done
   ((i + 3 == n)) && [[ "${_lf_got[i]}" == closed ]] || return 1
-  for ((i = $2; i + 3 < n; i += 3)); do printf -v "_lf_${_lf_got[i + 1]}" '%s' "${_lf_got[i + 2]}"; done
+  for ((i = $2; i + 3 < n; i += 3)); do
+    if [[ "${_lf_got[i]}" == purpose ]]; then
+      _lf_files["${_lf_got[i + 1]}"]="${_lf_got[i + 2]}"
+    else
+      printf -v "_lf_${_lf_got[i + 1]}" '%s' "${_lf_got[i + 2]}"
+    fi
+  done
 }
 
 # _as_dotfile_ask OWN FILE [OWN FILE...] -- ask what each FILE says, in one start of asb's
@@ -1450,7 +1457,7 @@ _as_dotfile_first() {
   if [[ -n "$_lf_project" ]]; then
     _df_asked+=("project=$_lf_project" "invoked=${invoked:-asb}")
     _as_inside_sandbox || ((${_do_check:-0})) || _df_asked+=(gate)
-    _lf_place="" _lf_sha=- _lf_refused="" _lf_role="${AGENT_SANDBOX_ROLE:-}" _lf_from="${AGENT_SANDBOX_ROLE:+AGENT_SANDBOX_ROLE}"
+    _lf_place="" _lf_sha="" _lf_files=() _lf_refused="" _lf_role="${AGENT_SANDBOX_ROLE:-}" _lf_from="${AGENT_SANDBOX_ROLE:+AGENT_SANDBOX_ROLE}"
     _lf_unnamed="asb's Python could not say what .agent-sandbox says (above: why)"
     ((! ${_role_flag_set:-0})) || _df_asked+=("flag=$_role_flag") _lf_role="$_role_flag" _lf_from=--role
   fi
@@ -1546,15 +1553,14 @@ _as_dotfile_apply_role() { [[ -z "$_as_df_cur" ]] || _as_dotfile_play : "$1"; }
 # file, and that review is where the trust decision is made; the format never needs one.
 # A line may end in CRLF, as a Windows editor saves it, mixed with LF or not: a carriage
 # return directly before the newline overwrites nothing, and every reader takes the line
-# as its LF twin. Checked at review and again at launch. NAME is the file as the message
-# calls it, by the path the user knows (never a copy's): .agent-sandbox by default.
-_as_dotfile_clean() { # $1 = file, $2 = NAME
+# as its LF twin. The message calls the file .agent-sandbox, whatever FILE is: a keeper's copy too.
+_as_dotfile_clean() { # $1 = file
   local n
   # counted, not read back: a command substitution drops a NUL, which is one too. A CR
   # before an LF goes first; any other is left for the count, a final one with no LF after it too.
   n="$(LC_ALL=C sed -z 's/\r\n/\n/g' <"$1" 2>/dev/null | LC_ALL=C tr -d '\011\012\040-\176\200-\377' | head -c1 | wc -c)"
   if ((n > 0)); then
-    _as_msg "${2:-.agent-sandbox} contains control characters (a terminal could hide lines when showing it); refusing it." \
+    _as_msg ".agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it." \
       "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there."
     return 1
   fi
@@ -2609,7 +2615,7 @@ _as_check_plan() {
     done < <(_as_tools_telemetry)
     ((${_retrieve_only:-0})) && printf '  network: retrieve-only -- GET and HEAD only (a GraphQL query, not a mutation; git'"'"'s fetch where [net] git allows it, not a push), but to the profile'"'"'s own hosts\n'
     if [[ -n "${_purpose_file:-}" ]]; then
-      printf '  briefed from: %s%s\n' "$_purpose_as" "$([[ -f "$_purpose_file" ]] || printf ' -- MISSING: a launch refuses')"
+      printf '  briefed from: %s\n' "$_purpose_as"
       local _pa
       for _pa in ${_purpose_addenda_as[@]+"${_purpose_addenda_as[@]}"}; do
         printf "  then this project's addendum: %s (it extends the purpose file, and wins where they differ)\n" "$_pa"
@@ -7321,7 +7327,7 @@ _as_briefing_handing() {
 
 # _as_purpose_record -- 0 when the role's purpose (_as_purpose_text: its file and its
 # addenda, #353) differs from the one its previous launch was briefed from, 1 otherwise
-# (first launch, unchanged, unreadable); then record its hash for the next launch --
+# (first launch, unchanged); then record its hash for the next launch --
 # with no addendum, the purpose file's own. A resumed conversation keeps following
 # the purpose its earlier turns were given unless the session is told the text it has
 # now replaces it. The record is the role's own (purpose.sha256 in its state
@@ -7822,7 +7828,7 @@ _as_briefing_abs() {
 # project's addenda the role reads (#353), in order, into _purpose_addenda (absolute)
 # and _purpose_addenda_as (as written): beside the purpose file, the role's
 # <NAME>.addendum.md, NAME from a matching [briefing:NAME-*] or [briefing:NAME], then
-# the instance's <ROLE>.addendum.md; each only when it exists.
+# the instance's <ROLE>.addendum.md; each only when it was there as the file was judged (_lf_files).
 _as_briefing_resolve() {
   local proj="$1" role="$2" g e pat="" briefed=0 base=""
   _purpose_file="" _purpose_as=""
@@ -7850,7 +7856,7 @@ _as_briefing_resolve() {
   dir="$(dirname -- "$_purpose_file")" || :
   dir_as="$(dirname -- "$_purpose_as")"
   for n in "${names[@]}"; do
-    [[ -f "$dir/$n.addendum.md" ]] || continue
+    [[ -n "${_lf_files["$dir/$n.addendum.md"]+x}" ]] || continue
     _purpose_addenda+=("$dir/$n.addendum.md")
     if [[ "$dir_as" == . ]]; then _purpose_addenda_as+=("$n.addendum.md"); else _purpose_addenda_as+=("$dir_as/$n.addendum.md"); fi
   done
@@ -7870,12 +7876,13 @@ _as_briefing_role_of() {
 
 # _as_purpose_text -- the role's purpose as every reader gets it (#353): the purpose
 # file, then each addendum after a line that says where it is from and that it wins.
+# The texts are those that were judged (_lf_files); no file is read.
 _as_purpose_text() {
-  cat -- "$_purpose_file" || return 1
+  printf '%s' "${_lf_files["$_purpose_file"]}"
   local i
   for i in ${_purpose_addenda[@]+"${!_purpose_addenda[@]}"}; do
     printf '\nagent-sandbox: this project'"'"'s addendum, from %s; it extends the text above and overrides it where they differ:\n\n' "${_purpose_addenda_as[i]}"
-    cat -- "${_purpose_addenda[i]}" || return 1
+    printf '%s' "${_lf_files["${_purpose_addenda[i]}"]}"
   done
 }
 
@@ -8120,7 +8127,7 @@ _as_role_status() {
   sb="$(_as_sandbox_dir)"
   ! _as_keeper_live "$sb" || _as_ca_check "$sb" "/proc/$_keeper_target/mountinfo"
   pp="$(_as_proxy_port 2>/dev/null)" || pp="(AGENT_SANDBOX_PROXY_PORT is not a port)"
-  _as_package status "$profile_dir" "$invoked" "$_proj" "$(_as_path_slug "$_proj")" "$profile" "${_role:-default}" "$_ca_note" "$pp" || return 1
+  _as_package status "$profile_dir" "$invoked" "$_proj" "$(_as_path_slug "$_proj")" "$profile" "${_role:-default}" "$_ca_note" "$pp" "$_lf_sha" "$_lf_unapproved" || return 1
   _as_keeper_live "$sb" || return 0
   if ! _as_keeper_daemon "$sb/keeper"; then
     printf '  no background daemon\n'
@@ -15419,17 +15426,15 @@ agent_sandbox() (
   # copy-on-write it can write it (inside, or on the host).
   # Its addenda (#353) the same way: approved with it, read with it, bound as it is.
   # Asked for by a line that starts a session in a sandbox, and by --check, which says what that would do. Any other briefs nobody, and asks nothing of the file.
-  local _purpose_file="" _purpose_as="" _pf _pfk
+  local _purpose_file="" _purpose_as="" _pf
   local -a _purpose_addenda=() _purpose_addenda_as=()
   ((_do_manage || _df_from_keeper || _do_delete)) || [[ -n "$_reset_connection" ]] || _as_briefing_resolve "$_proj" "$_role"
   if [[ -n "$_purpose_file" ]]; then
-    if [[ ! -f "$_purpose_file" ]]; then
+    if [[ -z "${_lf_files["$_purpose_file"]+x}" ]]; then
       _as_msg "role '$_role' is briefed from '$_purpose_as' ([briefing]), which does not exist. Refusing rather than running the role without its purpose: create it, or drop the role's [briefing] section, then $invoked --trust."
       return 1
     fi
     for _pf in "$_purpose_file" ${_purpose_addenda[@]+"${_purpose_addenda[@]}"}; do
-      if [[ "$_pf" == "$_purpose_file" ]]; then _pfk="purpose file"; else _pfk=addendum; fi
-      _as_dotfile_clean "$_pf" "$_pfk $(_as_tilde "$_pf")" || return 1
       if [[ -n "${_connect_key[$_pf]:-}" ]]; then
         if [[ "${_connect_mode[$_pf]}" == read-write ]]; then
           _as_msg "connect (${_connect_where[$_pf]}): '${_connect_key[$_pf]} = read-write' is refused: a role's purpose file and its addenda are part of its approved policy (#222, #353). Any other mode keeps its writes inside."

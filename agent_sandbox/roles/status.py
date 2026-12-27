@@ -10,7 +10,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import BinaryIO
 
 from .. import core
-from ..core import accounts, approval, files, keeper, logins, profiles
+from ..core import accounts, files, keeper, logins, profiles
 from ..core.contract import Contract
 from ..core.external import disk
 from ..core.stores import On, Store
@@ -46,12 +46,11 @@ def runs_on(on: On, c: Contract, state: str, home: str, invoked: str) -> Iterato
     yield out
 
 
-def approved_since(s: Store, project: str, home: str, invoked: str) -> str:
-    """Which .agent-sandbox the keeper of S started under; and whether the one there now is not approved, or one that is approved is another."""
+def approved_since(s: Store, now: str, unapproved: str, invoked: str) -> str:
+    """Which .agent-sandbox the keeper of S started under; and that the one there now is UNAPPROVED, where it is, or whether the one in force NOW, by
+    its digest or `-`, is another. "" and "": that is not known, and nothing is said of it."""
     then = files.read_if_regular(s.path + "/keeper/dotfile", 4096).decode("ascii", "replace").strip()
-    read = approval.now(project, home)
-    now = core.sha256_text(read.content.text) if read.content is not None else "-"
-    later = "; %s: review it with %s --trust" % (read.unapproved, invoked) if read.unapproved else "" if then == now else ", changed since"
+    later = "; %s: review it with %s --trust" % (unapproved, invoked) if unapproved else "" if now in ("", then) else ", changed since"
     return "dot-file: %s%s" % ("none approved when it started" if then == "-" else "the approved one of then (%s)" % then[:12], later)
 
 
@@ -90,9 +89,10 @@ def _since(s: Store) -> str:
 
 
 def main(argv: Sequence[str], environ: Mapping[str, str]) -> int:
-    """`status PROFILES INVOKED PROJECT SLUG PROFILE ROLE NOTE PORT`: SLUG, the project's, by the engine that made the stores; NOTE, what is to be said of the proxy's CA in the sandbox, or ""; PORT, the
-    proxy's, that a launch now would use."""
-    directory, invoked, project, slug, name, role, note, port = argv
+    """`status PROFILES INVOKED PROJECT SLUG PROFILE ROLE NOTE PORT DIGEST UNAPPROVED`: SLUG, the project's, by the engine that made the stores; NOTE, what is to be said of the proxy's CA in the sandbox, or ""; PORT, the
+    proxy's, that a launch now would use; DIGEST, of the project's file that is in force, `-` for none, and
+    UNAPPROVED, that it is not, by the engine's first question (dotfile/launch.py); both "" where that had no answer."""
+    directory, invoked, project, slug, name, role, note, port, digest, unapproved = argv
     home, state = environ["HOME"], core.state_dir(environ)
     c = profiles.contract_of(directory, name, environ)
     s = Store.of(state, name, slug, role)
@@ -107,7 +107,7 @@ def main(argv: Sequence[str], environ: Mapping[str, str]) -> int:
         return 0
     own = files.read_if_regular(s.path + "/keeper/own-proxy", 4096).decode("ascii", "replace").strip()
     print(lead + "running since %s (supervisor pid %s)" % (since, k[0]))
-    _say(*agent(s), *runs_on(s.on(True), c, state, home, invoked), approved_since(s, project, home, invoked))
+    _say(*agent(s), *runs_on(s.on(True), c, state, home, invoked), approved_since(s, digest, unapproved, invoked))
     if note:
         print("  " + note)  # asb's own words, whole in every locale
     _say(*(["proxy: its own, at 127.0.0.1:" + own] if own else ["proxy: 127.0.0.1:" + port] if port != "8888" else []),
