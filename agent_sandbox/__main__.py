@@ -74,7 +74,7 @@ def main(argv: list[str]) -> int:
 
         gc.disable()
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["which"], ["version"], ["set-default-agent"], ["default"], ["to-check"]):
+    if argv[:1] in (["install"], ["login"], ["which"], ["version"], ["account"], ["set-default-agent"], ["default"], ["to-check"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -126,8 +126,15 @@ def main(argv: list[str]) -> int:
 
         install: Callable[..., int] = importlib.import_module(_package().__name__ + ".install").main
         return install(argv, os.environ)
-    # `which ...`, the agent's binary (_as_resolve_bin); `version ...`, how one is said (_as_version_said)
-    if argv[:1] in (["which"], ["version"]):
+    # `login ...`, --login
+    if argv[:1] == ["login"]:
+        import os
+
+        account_login: Callable[..., int] = importlib.import_module(_package().__name__ + ".install.login").main
+        return account_login(argv[1:], os.environ)
+    # `which ...`, the agent's binary (_as_resolve_bin); `version ...`, how one is said (_as_version_said); `account ...`,
+    # an account's directory (_as_account_dir)
+    if argv[:1] in (["which"], ["version"], ["account"]):
         import os
 
         launch: Callable[..., int] = getattr(importlib.import_module(_package().__name__ + ".install.launch"), argv[0])
