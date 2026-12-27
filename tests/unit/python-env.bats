@@ -151,7 +151,7 @@ refused_cleanly() {
   [[ "$output" != *"asb's Python environment"* ]]
 }
 
-@test "everything else checks first: a verb, a review, an agent's own --help (a launch), the --roles watcher" {
+@test "everything else checks first: a verb, a review, an agent's own --help (a launch)" {
   rm -rf "$PE"
   local -a cmd
   for cmd in "--list" "--trust" "--check claude" "--profile claude --help" "--status claude"; do
@@ -161,13 +161,6 @@ refused_cleanly() {
     [ "$status" -eq 1 ]
     [[ "$output" == "agent-sandbox: asb's Python environment is missing: "* ]]
   done
-  # the internal watcher --roles starts beside its tmux session: refused before it asks tmux
-  printf '#!/bin/sh\necho "$*" >>"%s"\nexit 1\n' "$H/tmux-called" >"$H/bin/tmux-none"
-  chmod +x "$H/bin/tmux-none"
-  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "$ENGINE" __roles-resets "$H/bin/tmux-none" sess "$H/proj" </dev/null
-  [ "$status" -eq 1 ]
-  [[ "$output" == "agent-sandbox: asb's Python environment is missing: "* ]]
-  [ ! -e "$H/tmux-called" ]
 }
 
 @test "inside a sandbox there is no check: an asb there runs what it names" {

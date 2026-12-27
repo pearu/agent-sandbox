@@ -59,6 +59,7 @@ if [[ "${1:-}" == attach-session ]]; then
   exit
 fi
 : >"${TMUX_DUMP:?}"
+printf '%s' "${LC_ALL-none}" >"$TMUX_DUMP.locale"
 for a in "$@"; do printf '%s\n' "$a" >>"$TMUX_DUMP"; done
 STUB
   chmod +x "$1"
@@ -156,6 +157,11 @@ no_tmux_path() {
   # the session is looked up by its exact name: tmux matches a prefix otherwise
   [ "$(cat "$TM.has")" = $'has-session\n-t\n=proj' ]
   [ ! -s "$H/argv" ] # nothing launched from here
+  # the panes have the locale that asb was called in, where asb's own Python has another
+  run_engine TMUX_DUMP="$TM" LANG=C -- asb --roles planner-1
+  [ "$(cat "$TM.locale")" = none ]
+  run_engine TMUX_DUMP="$TM" LC_ALL=et_EE.ISO-8859-1 -- asb --roles planner-1
+  [ "$(cat "$TM.locale")" = et_EE.ISO-8859-1 ]
 }
 
 @test "--roles on a bubblewrap below 0.12.0: nothing is opened while a listed role would start a sandbox; roles all running are only joined, and open" {
@@ -357,6 +363,11 @@ no_tmux_path() {
   [ "${PC[0]}" = "$(window --role a --account work)" ]
   [ "${PC[1]}" = "$(window --role b1 --agent claude --account -)" ]
   [ "${PC[2]}" = "$(window --role b2 --account x)" ]
+  # a preset that binds no account's directory
+  run_engine TMUX_DUMP="$TM.no" -- asb --roles a b --account b=x --preset native
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--roles: role 'b': the account 'x' (--account): --preset native binds no account's directory"* ]]
+  [ ! -e "$TM.no" ]
   # the file's account: the pane resolves it itself
   agents '[agent]' 'command = claude' 'account = work'
   run_engine TMUX_DUMP="$TM" -- asb --roles a b
@@ -592,6 +603,24 @@ no_tmux_path() {
   [[ "$output" == *"approve this link for $PROJ? [y/N] agent-sandbox: the link's record could not be written to $REC.links.lock; the file's approval stands, and the link stays unapproved (asked again at the next review)."* ]]
   [[ "$output" != *"approve this .agent-sandbox"* ]]
   [ -e "$TM" ] # the panes opened
+}
+
+# The host's side (tests/python/test_watcher.py), as asb leaves it: beside a session that this stub never has, so it ends at its first look.
+@test "--roles leaves the host's side of the session behind it, where the project has the markers' directory: what it takes and its log are said, by the name of the project's stores, and it holds no stream of asb's (#329, #416, T106)" {
+  local log="$H/home/.local/state/agent-sandbox/.roles-resets/${PROJ//[^A-Za-z0-9-]/-}.log"
+  run_engine TMUX_DUMP="$TM" -- asb --roles a
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"the host takes"* ]]
+  [ ! -e "$log" ]
+  mkdir -p "$PROJ/.asb/coord/to"
+  run_engine TMUX_DUMP="$TM" -- asb --roles a # and the run ends, with no process that has its output open
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the host takes resets: an empty .asb/coord/to/ROLE.reset types the role's fresh start (/clear) in that role's pane, then goes (log: $log)"* ]]
+  [[ "$output" == *"the host takes restarts: "*"(log: $log)"*"To attach to it: tmux attach -t proj"* ]]
+  wait_until -m "the host's side ended with the session" grep -q "tmux session 'proj' is gone; no more resets taken" "$log"
+  # the log's directory is no profile's
+  run_engine -- asb --list-all
+  [[ "$output" != *"roles-resets"* ]]
 }
 
 @test "--roles without a terminal: a pending link already approved needs no review, the panes open (#401)" {

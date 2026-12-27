@@ -58,7 +58,7 @@ _as_has_terminal	core	4
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	15	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked, profile, _cmd_word, _profile_given
 _as_ro_pins_norm	core	10	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	75	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
+_as_query	core	79	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	4	the dotfile section's banner
 _as_dotfile_place	dotfile	22	transitional (5a): where the answer for a project's file is, for _as_role_agent; callers the launch, --roles, the restart marker
 _as_dotfile_role_globs	dotfile	15	a quiet parse returning _df_role_globs; sole caller _as_roles_open (could be roles)
@@ -68,7 +68,7 @@ _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
 _as_dotfile_ask	dotfile	61	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
-_as_dotfile_asked	dotfile	30	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
+_as_dotfile_asked	dotfile	26	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
 _as_dotfile_first	dotfile	13	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
 _as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
@@ -276,18 +276,8 @@ _as_role_name_ok	roles	6	the role-name rule, as core/stores.py has it (tests/pyt
 _as_role_delete	roles	11	the hand-over of --delete (agent_sandbox/roles/deletion.py); until 5a
 _as_role_status	roles	21	the hand-over of --status (agent_sandbox/roles/status.py), and the join for the daemon's sessions; until 5a
 _as_role_list	roles	11	the hand-over of --list to the package (agent_sandbox/roles/); until 5a
-_as_roles_open	roles	347	reads the trust review, links ask, agent/account resolution, tmux; state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag, _do_resume
-_as_roles_served	roles	11	
-_as_roles_line	roles	11	
-_as_roles_resets	roles	93	the __roles-resets watcher; uses serve's _as_serve_reset
-_as_roles_pane	roles	13	
-_as_roles_restart_wait	roles	8	
-_as_roles_restart_kind	roles	73	
-_as_roles_account_ok	roles	97	checks profile facts, account dirs and login expiry (profile, install) for a restart marker's account move; state: the marker, _ra_why/_ra_note
-_as_roles_restart	roles	92	
-_as_roles_account_now	roles	19	
-_as_roles_restart_answer	roles	17	writes through serve's _as_serve_put
-(after _as_roles_restart_answer)	serve	4	the serve section's banner
+_as_roles_open	roles	33	the reviews of --roles, and its hand-over to the package (agent_sandbox/roles/opening.py); until 5a. state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag
+(after _as_roles_open)	serve	4	the serve section's banner
 _as_role_has_conversation	serve	21	only caller _as_role_summarize, despite its header naming --list
 _as_summarize_forget	serve	63	
 _as_summary_line_since	serve	19	
@@ -298,7 +288,7 @@ _as_watch_resolve	serve	12	sets _watch_path for a terminal launch (agent_sandbox
 _as_serve_record	serve	12	state: <sb>/serve; --status reads it in Python
 _as_serve_foreign	serve	18	
 _as_serve_put	serve	17	
-_as_serve_reset	serve	29	also the host side of --roles (_as_roles_resets, _as_roles_restart; kind restart); state: .asb/coord/to/ROLE.KIND markers
+_as_serve_reset	serve	22	state: .asb/coord/to/ROLE.reset markers
 _as_serve_context	serve	14	
 _as_serve_failed	serve	13	
 _as_serve_text	serve	35	also reads [briefing] start's file for agent_sandbox
@@ -450,7 +440,6 @@ _as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_l
 _as_bwrap_nargs	launch	27	only caller is _as_ro_pins (connect); state: _as_bwrap_table, the engine's one bwrap option table: should follow _as_bwrap_options wherever it goes
 _as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	22	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard, lines 19957-19975.
-agent_sandbox:# ---- internal: the host side of `asb --roles` (#329)	roles	10	
 agent_sandbox:# ---- engine flags (must precede the agent's own arguments)	cli	31	Declares the flag locals every later phase reads (_do_*, _ssh_*, _init_*, _roles*, _install, _setup_remote*).
 agent_sandbox:# Connections: the resolved channel -> mode map	connect	37	Declarations only: the _connect_* maps, _connect_project_mode, _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:local _role=default _reset_connection=	cli	450	The rest of the flag locals (_role, _preset_flag, _agent_flag, _account_flag, _acct_*) and the parse loop to the end of the flags.
@@ -459,7 +448,7 @@ agent_sandbox:# ---- [--agent AGENT] --account NAME --login (#355)	install	30	--
 agent_sandbox:# ---- --set-default-agent [AGENT] (#6)	profile	5	The default agent, then exit.
 agent_sandbox:# ---- --install AGENT[@VERSION] [--from FILE] (#6)	install	5	
 agent_sandbox:# ---- --summarize (#314): what it cannot be combined with	serve	17	Exclusions plus _summ_flags, the words the turn is started with. state: _summ_flags (read by _as_role_summarize).
-agent_sandbox:# ---- --roles (#317): what it cannot be combined with	roles	68	Exclusions plus _roles_flags and _roles_setup_argv, which _as_roles_open reads by dynamic scope.
+agent_sandbox:# ---- --roles (#317): what it cannot be combined with	roles	47	Exclusions plus _roles_flags, which _as_roles_open reads by dynamic scope.
 agent_sandbox:# ---- --serve (#277): what it cannot be combined with	serve	25	Exclusions plus _serve_flags/_serve_given, read by _as_serve by dynamic scope.
 agent_sandbox:# ---- --resume (#355): a launch's, so not with	cli	21	a pure mode exclusion (cli's 'which modes exclude which'); the resume words themselves are profile's, later.
 agent_sandbox:# ---- the command (#151): asb [ENGINE FLAGS] CMD	cli	22	Sets _cmd_word, _cmd_typed, _profile_given.

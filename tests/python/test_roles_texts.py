@@ -8,6 +8,7 @@ import re
 
 import pytest
 
+from agent_sandbox.roles import watcher
 from model_texts import (EXECUTING, ONE, PROTOCOL, SENDING, TWO, Project, has_lines, lacks, says, tree, values,
                          wrapped)
 
@@ -457,7 +458,7 @@ def test_a_move_to_another_account(one):
          "A move lasts for this `asb --roles` session; for a lasting one, the user puts the account on the line or in the file.")
     # among the restart's bullets, before "never your own", which stands for a move too
     assert flat.index("**Moving a role to another account:**") < flat.index("Never your own `.restart`")
-    # the marker it writes is the one the engine takes (_as_roles_restart_kind)
+    # the marker it writes is the one the engine takes (roles/watcher.py)
     assert len(sup.with_text("account=")) >= 2
     # the four watching roles' start texts: the line, as the briefing's "Your agent" says
     # (`You run as AGENT on the account 'NAME'`, or `on the user's own login`); none in S's
@@ -523,11 +524,9 @@ def test_a_restart_after_a_policy_change(one):
          "Never your own `.restart`: it would end you in the turn that wrote it.")
     # the waits, from the engine: its wait for a live keeper and --shutdown's 15 s, which
     # the Supervisor's 60 s outlasts with the second between looks, and the docs say so
-    engine = tree("agent-sandbox")
-    w = [m[1] for m in (re.fullmatch(r'  local w="\$\{AGENT_SANDBOX_RESTART_WAIT:-([0-9]+)\}"', x) for x in engine.lines) if m]
-    assert w == ["30"]
-    has_lines(engine, "  for ((i = 0; i < 1500; i++)); do")  # _as_keeper_shutdown: 1500 x 0.01 s
-    w = int(w[0])
+    w = watcher.WAIT
+    assert w == 30
+    has_lines(tree("agent-sandbox"), "  for ((i = 0; i < 1500; i++)); do")  # _as_keeper_shutdown: 1500 x 0.01 s
     assert 60 > 15 + w + 1
     says(flat, f"up to 15 s to end it, {w} s to see it run and 1 s to look, inside the 60.")
     docs = tree("docs/roles.md").flat
