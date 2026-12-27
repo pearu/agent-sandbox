@@ -2665,6 +2665,42 @@ _as_resolve_bin() {
   return 0
 }
 
+# _as_nested_bin WORD -- inside a sandbox, where asb's Python is not: set profile_bin to the agent that WORD names, as
+# core/which.py does. A path; the version that asb installed of the profile WORD, which a launch binds, and
+# `current` beside it; else the first WORD on PATH, but for an entry that is not absolute, and asb itself.
+# shellcheck disable=SC2154
+_as_nested_bin() {
+  local w="$1" i d f
+  profile_bin=""
+  if [[ "$w" == */* ]]; then
+    [[ -f "$w" && -x "$w" ]] || {
+      _as_msg "'$w' is not an executable file"
+      return 1
+    }
+    profile_bin="$(readlink -f -- "$w")"
+    return
+  fi
+  i="$(_as_state_dir)/$w/install"
+  d="$(readlink -- "$i/current" 2>/dev/null)" || d=""
+  if [[ "$d" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ && ! -L "$i/$d" && -f "$i/$d/$w" && -x "$i/$d/$w" ]]; then
+    profile_bin="$(readlink -f -- "$i/$d/$w")"
+    return
+  fi
+  while IFS= read -r -d : d; do
+    f="$d/$w"
+    [[ "$d" == /* && -f "$f" && -x "$f" ]] || continue
+    f="$(readlink -f -- "$f")"
+    if [[ "$f" == "$engine" ]] || { [[ "${f##*/}" == agent-sandbox ]] && grep -q '^agent_sandbox()' "$f" 2>/dev/null; }; then
+      _as_msg "note: $d/$w is agent-sandbox itself, not the agent; passing over it"
+      continue
+    fi
+    profile_bin="$f"
+    return
+  done <<<"$PATH:"
+  _as_msg "no '$w' on PATH to run. Install the agent, or name its binary: $invoked /path/to/$w"
+  return 1
+}
+
 # ===== MODULE trust =====================================================================
 # The dot-file's approval. The record, the gate and the review are Python's (core/approval.py,
 # trust/); the shells that ask it, and --check's plan: Stage 5a.
@@ -16325,8 +16361,7 @@ agent_sandbox() (
     if ((_do_exec)) || [[ -n "$_cmd_word" ]]; then
       if ((! _do_exec)); then
         # the version asb installed, as a launch runs it (#6), where there is one; else PATH's
-        { [[ "$_cmd_word" != */* ]] && _as_installed_bin "$_cmd_word" "$_cmd_word" 2>/dev/null; } \
-          || profile="" _as_resolve_bin "$_cmd_word" || return 1
+        _as_nested_bin "$_cmd_word" || return 1
         set -- "$profile_bin" "$@"
       fi
       [[ ! -f .agent-sandbox ]] || _as_msg "note: .agent-sandbox is not read here: asb's Python environment is the host's, and is not inside a sandbox"
