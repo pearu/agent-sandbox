@@ -13,9 +13,9 @@ import time
 
 import pytest
 
-from agent_sandbox.core import path_slug
 from agent_sandbox.roles import listing
 from conftest import ROOT
+from path_slug import path_slug
 from test_stores import started
 
 DAY = 86400

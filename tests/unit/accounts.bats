@@ -973,11 +973,12 @@ codex_profile() {
   [[ "$output" == *"the account 'work' of codex has no login: there is no ~/.local/state/agent-sandbox/codex/accounts/work/auth.json"* ]]
 }
 
-@test "--login from a home that is not ASCII, where LANG names a locale that the host has not: the login role's stores are found, and go (T105)" {
+@test "--login from a home that is a link to one that is not ASCII, where LANG names a locale that the host has not: the login role's stores are found, and go (T105)" {
   require_host "asb --login is the host's; the engine refuses it inside a sandbox"
   mv "$H/home" "$H/homé"
-  engine_bg HOME="$H/homé" LANG=xx_XX.UTF-8 -- asb --agent claude --account work --login
-  run_engine HOME="$H/homé" LANG=xx_XX.UTF-8 -- asb --agent claude --account personal --login
+  ln -s "$H/homé" "$H/home" # the stores are named after the path that it leads to
+  engine_bg LANG=xx_XX.UTF-8 -- asb --agent claude --account work --login
+  run_engine LANG=xx_XX.UTF-8 -- asb --agent claude --account personal --login
   [ "$status" -eq 2 ]
   [[ "$output" == *"--login: a login is running already "* ]]
   release_bg
@@ -1040,6 +1041,9 @@ codex_profile() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"$PROJ"* ]]
   [[ "$output" != *account-login* ]]
+  ln -s "$H/home" "$H/link" # resolved before it is named
+  run_engine HOME="$H/link" -- asb --list-all
+  [[ "$output" == *"$PROJ"* && "$output" != *account-login* ]]
   RUN_CWD="$LSCR" run_engine -- asb --list
   [[ "$output" != *"account-login"*"stopped"* ]]
   [[ "$output" == *"no role"* ]]

@@ -46,6 +46,39 @@ binds_of() {
   release_bg
 }
 
+@test "--init and --apply know the project's own running roles, and a neighbour's for another's, where LANG names a locale that the host has not (T106)" {
+  local st="$H/home/.local/state/agent-sandbox/claude" own other
+  mv "$PROJ" "$H/pré"
+  mkdir "$H/pr_" # its stores' name is what a shell that has the locale makes of the other's
+  cp -r "$REPO_ROOT/models" "$H/models"
+  # there WORDS... -- asb in the project, a yes to what it asks
+  there() {
+    engine_cmd "$H/bin/asb"
+    run bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" LANG=xx_XX.UTF-8 AGENT_SANDBOX_MODELS_DIR="$4" "${@:5}"' _ \
+      "$H/pré" "$H/home" "$H/bin:/usr/bin:/bin" "$H/models" "${ENGINE_CMD[@]}" "$@"
+  }
+  there --init roles --no-env
+  [ "$status" -eq 0 ]
+  there --trust
+  RUN_CWD="$H/pré" engine_bg LANG=xx_XX.UTF-8 AGENT_SANDBOX_NET=none -- asb --role supervisor claude
+  own="$(ls -d "$st"/*/supervisor)"
+  # the neighbour's role, which runs too: the same keeper, on its record
+  other="$(cd "$H/pr_" && pwd -P)"
+  mkdir "$st/${other//[^A-Za-z0-9-]/-}"
+  cp -r "$own" "$st/${other//[^A-Za-z0-9-]/-}/reviewer-1"
+  echo "$other" >"$st/${other//[^A-Za-z0-9-]/-}/reviewer-1/project"
+  echo "NEW LINE" >>"$H/models/roles/roles/supervisor.md"
+  there --init roles --no-env
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"  role 'supervisor': .asb/roles/supervisor.md would "*" -- first: asb --role supervisor --shutdown claude"* ]]
+  [[ "$output" == *"  role 'reviewer-1' of the project $other: "* ]]
+  there --apply '[deny]' x.example
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"role 'supervisor' is running: the change applies at the next keeper"* ]]
+  [[ "$output" != *"role 'reviewer-1' is running"* ]]
+  release_bg
+}
+
 @test "_as_keeper_binds: the mount point's host path, whatever the source; hidden by a later mount, none; under an overlay, none; --remount-ro; symbolic links resolved; a newline kept in one field (#389)" {
   source_engine
   local d="$BATS_TEST_TMPDIR/k"

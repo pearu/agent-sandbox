@@ -73,9 +73,10 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"account: work "*", login due "*" (in 3 days)"* ]]
   [ "$RAN" = dotfile ]
-  [ "$(words)" = "whose=status" ]
+  local slug="slug=${PROJ//[^A-Za-z0-9-]/-}" # by which that role's stores are found
+  [ "$(words)" = "whose=status $slug" ]
   run_engine AGENT_SANDBOX_ROLE=r -- asb --status # a role that the environment names
-  [ "$(words)" = "whose=status role=r" ]
+  [ "$(words)" = "whose=status $slug role=r" ]
   : >"$H/ran"
   run_engine -- asb --roles a r --agent a=claude --agent r=claude # each of several, in the one start
   [[ "$output" == *"role 'a' matches no role section"* ]]
@@ -104,6 +105,17 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   [ -z "$RAN" ]
   asb --init github --no-env
   [ "$RAN" = init ]
+}
+
+@test "the first answer has the login of --status, in a project whose path is not ASCII, where LANG names a locale that the host has not (T106)" {
+  login "$H/home/.claude"
+  mkdir "$H/pré"
+  RUN_CWD="$H/pré" run_engine LANG=xx_XX.UTF-8 -- asb claude --version
+  [ "$status" -eq 0 ]
+  : >"$H/ran"
+  RUN_CWD="$H/pré" run_engine LANG=xx_XX.UTF-8 -- asb --status
+  [[ "$output" == *", login due "*" (in 3 days)"* ]]
+  [ "$(grep -c -e dotfile -e login-expiry "$H/ran")" -eq 1 ] # no start for the date
 }
 
 @test "a restart marker asks one question for its role's agent, in the host side's process, which has asked none (T103)" {

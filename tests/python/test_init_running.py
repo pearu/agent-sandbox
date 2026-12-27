@@ -10,9 +10,9 @@ import subprocess
 
 import pytest
 
-from agent_sandbox.core import path_slug
 from init_harness import ROOT, Harness
 from model_texts import says
+from path_slug import path_slug
 from test_init_env import MSG, tree_of
 from test_init_links import but_its_environment
 

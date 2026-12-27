@@ -238,7 +238,7 @@ def running(run: Run) -> None:
         if not why:
             continue
         who, cmd = "role '%s'" % role, "%s --role %s --shutdown %s" % (T.quote(run.invoked), role, prof)
-        if slug != core.path_slug(str(proj), run.environ):
+        if slug != run.h.slug:
             if a:
                 who += " of the project " + T.quote(a)
                 cmd = "cd %s && %s" % (T.quote(a), cmd)

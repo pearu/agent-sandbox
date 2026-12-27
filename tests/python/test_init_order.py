@@ -21,11 +21,11 @@ import subprocess
 
 import pytest
 
-from agent_sandbox import core
 from agent_sandbox.core import text as T
 from agent_sandbox.core.document import Document
 from agent_sandbox.init import checks
 from conftest import ROOT
+from path_slug import path_slug
 from init_harness import Harness
 
 
@@ -114,7 +114,7 @@ def test_the_models_templates_are_looked_at_in_code_point_order(hs, en_us, tmp_p
 def _running_other(hs, proj, role, binds):
     """A faked running sandbox of another project PROJ (Harness.running's, for a project not
     the harness's): ROLE's keeper, a live process of this test's, and its BINDS records."""
-    sb = hs.home / ".local/state/agent-sandbox/claude" / core.path_slug(proj) / role
+    sb = hs.home / ".local/state/agent-sandbox/claude" / path_slug(proj) / role
     (sb / "keeper").mkdir(parents=True)
     (sb / "project").write_text(proj + "\n")
     p = subprocess.Popen(["sleep", "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

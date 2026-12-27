@@ -11,6 +11,7 @@ import sys
 import time
 
 from agent_sandbox import init
+from path_slug import path_slug
 
 # the tree, as conftest has it; not imported from conftest, which imports pytest: the bats
 # suites import this module through dotfile_corpus with a python3 that need not have it
@@ -47,7 +48,7 @@ class Harness:
         """`asb --init WORDS` in the project, or in CWD: (status, what it said on stdout and
         stderr). MODELS: the models' directory (AGENT_SANDBOX_MODELS_DIR), the shipped ones'
         by default."""
-        argv = handover(shlex.split(words), models)
+        argv = handover(shlex.split(words), models, path_slug(str(self.proj)))
         env = dict(self.environ, **(extra_env or {}))
         self.capfd.readouterr()
         status = init.main(argv, environ=env, cwd=str(cwd or self.proj), clock=clock)
@@ -60,9 +61,8 @@ class Harness:
         as the engine's _as_keeper_live checks them; POLICY, its keeper/policy. PROJ: another
         project's, by its path (a str); BINDS: its keeper's records, (D, MODE, SELF, PATH);
         None: it has none, as one an older asb started."""
-        from agent_sandbox import core
         proj = str(self.proj) if proj is None else proj
-        sb = self.home / ".local/state/agent-sandbox" / profile / core.path_slug(proj) / role
+        sb = self.home / ".local/state/agent-sandbox" / profile / path_slug(proj) / role
         (sb / "keeper").mkdir(parents=True, exist_ok=True)
         (sb / "project").write_bytes((proj + "\n").encode("utf-8", "surrogateescape"))
         p = subprocess.Popen(["sleep", "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -104,9 +104,9 @@ class Harness:
                               env=self.environ, check=True).stdout.decode().strip()
 
 
-def handover(words, models=None):
-    """The engine's hand-over for `--init WORDS` (its flag parse, as cli does it)."""
-    h = {"--engine": ENGINE, "--invoked": "agent-sandbox", "--models-dir": str(models or os.path.join(ROOT, "models")),
+def handover(words, models=None, slug=""):
+    """The engine's hand-over for `--init WORDS` (its flag parse, as cli does it), of the project whose stores are at SLUG."""
+    h = {"--engine": ENGINE, "--invoked": "agent-sandbox", "--slug": slug, "--models-dir": str(models or os.path.join(ROOT, "models")),
          "--model": words[0], "--env": "", "--shared": "0", "--gpu": "", "--env-dir": "", "--env-dir-set": "0",
          "--conda-base": "", "--conda-base-set": "0", "--no-env": "0"}
     counts, i = [], 1

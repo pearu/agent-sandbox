@@ -8,8 +8,8 @@ import os
 
 import pytest
 
-from agent_sandbox import core
 from init_harness import Harness
+from path_slug import path_slug
 
 # each test here takes a file's read permission away (mode 000), which root ignores
 nonroot = pytest.mark.skipif(os.getuid() == 0, reason="root reads a file whatever its mode")
@@ -107,7 +107,7 @@ def test_a_kept_migration_copy_that_cannot_be_read_is_replaced_as_it_was(hs):
 def test_a_running_sandboxs_kept_migration_copy_counts_as_replaced_unless_it_holds_the_models_text(hs, copy_is, status):
     copy = kept_with_a_copy(hs)
     hs.running("supervisor")
-    sb = hs.home / ".local/state/agent-sandbox/claude" / core.path_slug(str(hs.proj)) / "supervisor"
+    sb = hs.home / ".local/state/agent-sandbox/claude" / path_slug(str(hs.proj)) / "supervisor"
     (sb / "keeper/binds").write_bytes(("ro\0ro\0n\0%s\0" % copy).encode())
     if copy_is == "stale":
         copy.write_text("stale\n")
