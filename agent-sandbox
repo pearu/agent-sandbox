@@ -14120,9 +14120,12 @@ agent_sandbox() (
   # ---- asb's Python environment (#504): checked at the start ----
   # Before any verb, review or launch, so a refusal changes nothing. Not for the engine's
   # own usage (`asb --help`, --engine-help; --version returned above), and not inside a
-  # sandbox, where an asb runs what it names and there is no environment.
-  if ((! _do_engine_help)) && ! [[ -z "$profile" && ("${1:-}" == -h || "${1:-}" == --help) ]] \
-    && { ! _as_inside_sandbox || _as_python_here; }; then
+  # sandbox, where an asb runs what it names and there is no environment. A verb with -h or
+  # --help after it is no usage: it is done, for the role that the line names.
+  local _own_usage=$_do_engine_help
+  [[ -n "$profile$_reset_connection" || ("${1:-}" != -h && "${1:-}" != --help) ]] \
+    || ((_do_status || _do_shutdown || _do_delete || _do_summarize || _do_check)) || _own_usage=1
+  if ((! _own_usage)) && { ! _as_inside_sandbox || _as_python_here; }; then
     _as_inside_sandbox || _as_py_check || return 1
     # What the dot-files say, asked once, here in the main process (_as_dotfile_ask): the
     # project's and the profiles', the profiles' alone where the project's is not read, and
@@ -14946,6 +14949,11 @@ agent_sandbox() (
   { ((_do_shutdown || _do_status)) || { ((_do_verb && ! _do_delete)) && [[ -z "$_reset_connection" ]]; }; } && _do_manage=1
   ((_do_status)) && _verb_observe=1
   if ((! _check_plan)) && { ((_do_manage)) || [[ -n "$_lf_from" ]]; }; then
+    # an empty name that was given is refused as any other that is none: only with no name is the one that runs meant
+    [[ -n "$_lf_role" || -z "$_lf_from" ]] || {
+      _as_msg "$_lf_none"
+      return 1
+    }
     local _hverb=""
     ((! _do_manage)) || _hverb="${1:-shut down}"
     if ! _as_held "$_hverb" "${_verb_observe:-0}"; then

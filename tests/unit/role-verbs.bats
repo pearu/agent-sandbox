@@ -337,6 +337,69 @@ agent-sandbox: profiles available in $H/profiles: bad claude other" ]
   [ "$(cat "${at[0]}/project")" = "$(cd "$H/pr_" && pwd -P)" ]
 }
 
+# The role that a line names is the one it acts on (T107): role a runs, b and default are stopped, each with a skill of its own.
+three_roles() {
+  local r
+  S="${SBOX%/default}"
+  for r in b default; do TEST_PRESET=isolated run_engine -- asb --role "$r" claude --version; done
+  TEST_PRESET=isolated engine_bg -- asb --role a claude --version
+  for r in a b default; do
+    mkdir -p "$S/$r/skills/own/$(slugify "$C/skills")"
+    printf 'MINE\n' >"$S/$r/skills/own/$(slugify "$C/skills")/x.md"
+  done
+}
+
+# skill_of ROLE -- is the role's own skill there?
+skill_of() { [ -e "$S/$1/skills/own/$(slugify "$C/skills")/x.md" ]; }
+
+@test "a verb with --help or -h after it acts on the role that the line names, or default, and never on the one that runs" {
+  local h
+  three_roles
+  for h in --help -h; do
+    run_engine -- asb --role b --status "$h"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"role 'b' of $PROJ: not running"* ]]
+    run_engine -- asb --status "$h"
+    [[ "$output" == *"role 'default' of $PROJ: not running"* ]]
+    run_engine -- asb --role b --shutdown "$h"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"role 'b' is not running"* ]]
+    run_engine -- asb --shutdown "$h"
+    [[ "$output" == *"role 'default' is not running"* ]]
+    [ -e "$S/a/keeper/id" ]
+  done
+  run_engine -- asb --role b --reset skills -h
+  [ "$status" -eq 0 ]
+  run ! skill_of b
+  skill_of default
+  skill_of a
+  run_engine -- asb --role b --delete -h
+  [ "$status" -eq 0 ]
+  [ ! -e "$S/b" ]
+  skill_of default
+  skill_of a
+  run_engine -- asb --role a --shutdown --help # and the one that runs, where it is the one named
+  [[ "$output" == *"role 'a': ended"* ]]
+}
+
+@test "an empty role name, --role=, is refused by a verb and a launch alike: the role that runs is not shown, joined, ended or deleted" {
+  local line
+  three_roles
+  : >"$H/join"
+  for line in "--status claude" "--shutdown claude" "--shutdown --help" "--delete claude" "--reset skills claude" "claude stop x" "claude agents" "claude --version"; do
+    # shellcheck disable=SC2086 # the words, split
+    run_engine -- asb --role= $line
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"role (--role): '' is not a role name"* ]]
+    [[ "$output" != *"role 'a'"* && "$output" != *"running"* ]]
+    [ ! -s "$H/join" ]
+    [ -e "$S/a/keeper/id" ]
+    skill_of a
+    skill_of b
+    skill_of default
+  done
+}
+
 @test "--delete names only its own role" {
   run_engine -- asb --role keep claude --version
   run_engine -- asb --role gone claude --version

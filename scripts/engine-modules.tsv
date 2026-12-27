@@ -433,7 +433,7 @@ _as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start a
 agent_sandbox	launch	22	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard, lines 19957-19975.
 agent_sandbox:# ---- engine flags (must precede the agent's own arguments)	cli	31	Declares the flag locals every later phase reads (_do_*, _ssh_*, _init_*, _roles*, _install, _setup_remote*).
 agent_sandbox:# Connections: the resolved channel -> mode map	connect	37	Declarations only: the _connect_* maps, _connect_project_mode, _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
-agent_sandbox:local _role=default _reset_connection=	cli	450	The rest of the flag locals (_role, _preset_flag, _agent_flag, _account_flag, _acct_*) and the parse loop to the end of the flags.
+agent_sandbox:local _role=default _reset_connection=	cli	489	The rest of the flag locals (_role, _preset_flag, _agent_flag, _account_flag, _acct_*) and the parse loop to the end of the flags.
 agent_sandbox:# ---- --all (#491): the whole review	cli	11	A mode exclusion: --all needs --trust, --check or --apply; --yes needs --trust alone.
 agent_sandbox:# ---- [--agent AGENT] --account NAME --login (#355)	install	30	--login's own line check, then _as_login and exit.
 agent_sandbox:# ---- --set-default-agent [AGENT] (#6)	profile	5	The default agent, then exit.
@@ -465,7 +465,7 @@ agent_sandbox:# ---- knobs (AGENT_SANDBOX_*) ----	net	23	Mostly net/conda/gpu/se
 agent_sandbox:local cwd	launch	14	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- per-project config (.agent-sandbox), trust-gated ----	dotfile	22	Declares the _df_* variables, _ssh_df, _perm_df, _permission_rules, _trust_rec.
 agent_sandbox:THE REVIEW IS PART OF THE LAUNCH (#143)	trust	14	The trust prompt at a launch; reads _trust_asked and _do_verb.
-agent_sandbox:A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE	keeper	51	What runs, asked of the package (_as_held); whose file this line goes by, or why it ends here. state: _do_manage, _df_from_keeper, _df_place (keeper/dotfile.copy is the keeper's file).
+agent_sandbox:A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE	keeper	56	What runs, asked of the package (_as_held); whose file this line goes by, or why it ends here. state: _do_manage, _df_from_keeper, _df_place (keeper/dotfile.copy is the keeper's file).
 agent_sandbox:if [[ -n "$_df_place" ]]; then	dotfile	26	The role's sections over the file's; merge [allow]/[deny]/[ssh]/[permissions] into the launch's lists and _knob_forward.
 agent_sandbox:# network mode: an explicit AGENT_SANDBOX_NET in your shell wins over the	net	91	The file's [net], [seccomp], [gpu] over the knobs; also [briefing] mode (briefing) and the conda scalars, by the same knob-wins rule.
 agent_sandbox:# ---- conda: whose conda the sandbox gets	net	92	_conda_mode, CONDA_PREFIX, _inner_path; read by the conda bind phase.
