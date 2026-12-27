@@ -1291,6 +1291,27 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **`asb --install` runs in Python (T105).** What a user sees change:
+  - "is now the current version" is said only where it is: a directory left at
+    `install/current.new` took the place of `current`, and no launch could run;
+  - **a tarball (`[agent] install = tar PATH`) is read by asb's own Python, not by the host's `tar`:**
+    plain, gzip, bzip2, xz, lzma, and zstd where that Python is 3.14 or newer. Another format, lzip or
+    compress say, is refused, naming these. A version that is installed is not touched;
+  - every member of it is judged before one is written, and three shapes more are refused: a name
+    that comes twice, a member below a link or a file of the tarball's own, and a hard link to a
+    symlink of its own;
+  - a directory of a version can be read, written and entered by its owner, whatever the tarball says: one of
+    mode 555 in it is 755 on disk;
+  - a tarball with a symlink that leads through itself (`m -> m/e/d/m`) is refused at once: `--install`
+    never ended on one;
+  - a failure that a tool said in its own words is a line of asb's, with the path and the
+    reason: a directory that cannot be made or written, a full disk, no `curl`;
+  - the resolver's answer is taken only as the one line that it is to be: no tab before, after or
+    twice between its fields. A size such as `08` is a number;
+  - a Ctrl-C ends `asb` by the signal wherever it comes, a TERM and a HUP too, with nothing said;
+  - a profile whose own `agent-sandbox` file is refused is refused here too, as at every launch of
+    it; and one of the message's two forms, "is a symlink" or "is not a directory", is said of
+    a level of the state directory that asb does not install through.
 - **A profile's name is a word of a to z, digits, `_` and `-`, and not `agent`, wherever asb lists or
   takes one (T105).** A directory `Foo` or `agent` in the profiles' directory was listed among those
   available, and no launch took it. The list is by code point, in every locale.

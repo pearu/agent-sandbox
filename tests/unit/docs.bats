@@ -23,8 +23,11 @@ code_flags() { # engine flags, from the argument parser only
   awk '/---- engine flags \(must precede/,/^      \*\) break ;;/' "$ENGINE" \
     | grep -oE '^      --[a-z-]+( \| --[a-z-]+)*\)' | tr -d ' )' | tr '|' '\n' | sort -u
 }
-code_env() { # variables the engine and its profiles read from the environment
-  grep -ohE '\$\{AGENT_SANDBOX_[A-Z_]+' "$ENGINE" "$REPO_ROOT"/profiles/*.sh | sed 's/.*{//' | sort -u
+code_env() { # variables the engine, its profiles and its package read from the environment
+  {
+    grep -ohE '\$\{AGENT_SANDBOX_[A-Z_]+' "$ENGINE" "$REPO_ROOT"/profiles/*.sh | sed 's/.*{//'
+    grep -rohE --include='*.py' '"AGENT_SANDBOX_[A-Z_]+"' "$REPO_ROOT/agent_sandbox" | tr -d '"'
+  } | sort -u
 }
 code_sections() { dotfile_grammar | cut -f1 | sort -u; } # those a .agent-sandbox takes
 code_keys() { dotfile_grammar | awk -F'\t' -v s="$1" '$1 == s && $2 != "" { print $2 }' | sort -u; }

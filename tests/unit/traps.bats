@@ -150,8 +150,6 @@ _as_woke=1|USR1
 sig=1|INT TERM HUP
 _serve_stop=1|INT TERM HUP
 :|INT
-chmod -R u+rwX -- "$tmp" 2>/dev/null; rm -rf -- "$tmp"|EXIT
-exit 130|INT TERM HUP
 EOF
   )"
   # _as_session_exit, _as_session_signal (_as_session_begin): a launch's setup, until the
@@ -166,8 +164,6 @@ EOF
   # _serve_stop=1 (_as_serve): the loop; single substitutions, and the ending ignores the
   #   three until it returns.
   # : INT (_as_login): around one foreground subshell.
-  # the EXIT and exit 130 of _as_install_fetch: single substitutions; a hit ends the fetch,
-  #   its temporary directory removed.
   local got
   got="$(handlers "$ENGINE")"
   [ "$(LC_ALL=C sort <<<"$got")" = "$(LC_ALL=C sort <<<"$expected")" ]
