@@ -2,7 +2,7 @@
 engine has of it.
 
 THE READER is held to the one it replaced: contract_answers.json has every variable of the
-contract, message and status that bash's _as_profile_dotfile and _as_profile_versions left, of
+contract, message and status that bash's _as_profile_dotfile left, and the reader of a versions table then, of
 the files by hand and of 240 generated ones, as recorded from the last engine that read them
 itself, in the C locale; a reading that changes on purpose changes its answer there. It started
 with what a profile's script could have set.
@@ -98,11 +98,21 @@ def slug_filled(x, whole):
     return re.sub(r"\{slug(:[^}]+)?\}", one, x)
 
 
+def of_versions(c):
+    """What a versions table left in bash, as the answers recorded have it."""
+    for v in c.versions:
+        yield steps.Step("v", "+profile_versions", v)
+    if c.pin:
+        yield steps.Step("v", "=profile_version_pin", c.pin)
+    for text in c.versions_said:
+        yield steps.Step("v", ",", text)
+
+
 def played(c, when="-", have=None):
     """The variables the steps of the contract C leave, as the engine will play them."""
     out = {k: list(v) for k, v in (SCRIPT if have is None else have).items()}
     said, status = [], ["0"]
-    for s in (*steps.of_contract(c), *steps.of_versions(c)):
+    for s in (*steps.of_contract(c), *of_versions(c)):
         if s.when != when:
             continue
         if s.what in ("!", ","):
@@ -213,100 +223,23 @@ def test_the_engine_plays_what_the_contract_says(tmp_path, loc):
     files = every_file()
     bash = bash_reads(tmp_path, files, loc)
     assert len(bash) == len(files)
-    for name, (text, table, moved) in files.items():
+    for name, (text, _, moved) in files.items():
         d = str(tmp_path / name)
-        assert python_reads(d, text, table, moved) == bash[d], "%s\n%s" % (name, text)
+        assert python_reads(d, text, None, moved) == bash[d], "%s\n%s" % (name, text)
 
 
-# ---- the facts: what the review and the verbs ask of a profile that is not loaded ----------------
-
-def facts_of(name, directory, out):
-    """The lines of _as_profile_facts, of the variables OUT that a reading left."""
-    def line(kind, *words):
-        lines.append("\t".join((kind, name, *words)))
-    lines, got = [], lambda v: out.get(v, [])
-    if (command := (got("profile_command") or [name])[0]):
-        line("command", command)
-    if got("profile_by_name_only"):
-        line("by-name-only")
-    for kind, v in (("channel", "profile_channels"), ("key", "profile_dotfile_keys")):
-        for x in got(v):
-            line(kind, x)
-    if got("profile_resume"):
-        line("resume", *got("profile_resume"))
-    for kind, v in (("clear", "profile_clear"), ("base", "profile_base")):
-        if got(v) and got(v)[0]:
-            line(kind, got(v)[0])
-    for x in got("_profile_allow_hosts"):
-        line("allow", x)
-    if got("profile_account_paths"):
-        line("account-paths", *got("profile_account_paths"))
-    if got("profile_login_set"):
-        line("login", *got("profile_login"))
-    if len(got("profile_account_expiry")) == 2:
-        line("account-expiry", *got("profile_account_expiry"))
-    if got("profile_login_renew") and got("profile_login_renew")[0]:
-        line("login-renew", got("profile_login_renew")[0])
-    if got("profile_install"):
-        line("install", *got("profile_install"))
-    for x in got("profile_versions"):
-        line("version", x)
-    if got("profile_version_pin"):
-        line("pin", got("profile_version_pin")[0])
-    if got("profile_project_env_set"):
-        line("env-set")
-    return "".join(x + "\n" for x in lines)
-
-
-def contracts_facts(directory, text, table, moved):
-    c = contract.read(os.path.basename(directory), directory, text, table or "", HOME, {} if moved is None else {"T103_BASE": moved})
-    return facts_of(c.name, directory, played(c, "v", played(c, have={})[0])[0])
-
-
-def test_the_facts_are_those_of_before(tmp_path):
-    """The lines of the engine that sourced the script for them, recorded (facts_answers.json), and the contract's own."""
-    was, files = json.loads(ANSWERS.with_name("facts_answers.json").read_text()), every_file()
-    bash = bash_reads(tmp_path, files, what="facts")
-    assert set(was) == {k for k in files if not k.startswith(("shipped-", "keys-"))}
-    for name, (text, table, moved) in files.items():
-        d = str(tmp_path / name)
-        got = "".join(bash[d].get("facts", []))
-        assert got == contracts_facts(d, text, table, moved), "%s\n%s" % (name, text)
-        if name in was:
-            got = got.replace(d, "DIR")
-            assert (got if name.startswith("hand") else hashlib.sha256(got.encode(ENC, ERRS)).hexdigest()[:16]) == was[name], "%s\n%s" % (name, text)
-
-
-def test_the_script_is_sourced_for_a_channels_slug_alone(tmp_path):
-    """By a reader that asks for the channels, the review; by no other, and for no other thing."""
-    asks = """source "$1"; engine="$1" invoked=asb; for how in "" channels; do _as_profile_facts "$2/profile.sh" $how; echo "$(cat "$2/sourced" 2>/dev/null)."; done"""
-    for text, sourced in (("[agent]\nresume = r\n[channel:c]\n/a/{slug}/b\n", "x."), ("[agent]\nresume = r\n[channel:c]\n/a/b\n", ".")):
-        d = tmp_path / ("p" + sourced[:1])
-        d.mkdir()
-        (d / "agent-sandbox").write_text(text)
-        (d / "profile.sh").write_text("printf x >>%s/sourced\nprofile_resume=(script)\nprofile_slug() { printf S; }\n" % d)
-        p = subprocess.run(["bash", "-c", asks, "_", ENGINE, str(d)], capture_output=True, text=True,
-                           env={"PATH": os.environ["PATH"], "HOME": HOME, "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I -S"})
-        n = d.name
-        head, tail = "command\t%s\t%s\n" % (n, n), "resume\t%s\tr\n" % n  # the file's, and not the script's
-        assert p.stdout == head + tail + ".\n" + head + "channel\t%s\tc\tfile:/a/%sb\n" % (n, "S/" if sourced == "x." else "") + tail + sourced + "\n", p.stderr
+# ---- the profiles that asb has ------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("name", sorted(os.listdir(os.path.join(ROOT, "profiles"))))
-def test_an_installed_profiles_facts(tmp_path, name):
-    """Of each profile here: a line for each key that its file has, its own hosts, its base under the home, and no word said of the file."""
+def test_an_installed_profile_says_what_its_file_has_and_nothing_is_said_of_it(name):
     text, table, _ = every_file()["shipped-" + name]
-    bash = bash_reads(tmp_path, {name: (text, table, None)}, what="facts")
-    lines = [x.split("\t") for x in "".join(bash[str(tmp_path / name)]["facts"]).splitlines()]
-    kinds, p = {x[0] for x in lines}, policy.read_own(text)
-    assert {x[1] for x in lines} == {name}
+    c, p = contract.read(name, "/p/" + name, text, table or "", HOME, {}), policy.read_own(text)
     has = {e.key for e in p.unsuffixed().of_profile("agent")}
-    for key, kind in [(k, k) for k in ("resume", "clear", "login", "account-paths", "account-expiry", "login-renew", "install", "base", "command", "by-name-only")] + [
-            ("project-keys", "key"), ("project-env-set", "env-set")]:
-        assert (kind in kinds) == (key in has or key == "command"), key
-    assert [x[2] for x in lines if x[0] == "allow"] == [e.value for e in p.unsuffixed().many("allow")]
-    assert all(x[2].startswith(HOME + "/") for x in lines if x[0] == "base")
-    c = contract.read(name, "/p/" + name, text, table or "", HOME, {})
+    for key in ("resume", "clear", "login", "account-paths", "account-expiry", "login-renew", "install", "base", "command", "by-name-only", "project-keys", "project-env-set"):
+        assert (getattr(c, key.replace("-", "_")) not in (None, (), "", False)) == (key in has), key
+    assert list(c.allow) == [e.value for e in p.unsuffixed().many("allow")]
+    assert not c.base or c.base.startswith(HOME + "/")
     assert not (c.notices or c.said or c.said_after or c.versions_said or c.refused)
 
 
@@ -484,26 +417,26 @@ def test_a_slugs_path_is_no_part_of_the_path_around_it():
 
 def test_the_engine_lists_the_same_names(tmp_path):
     names = bash_says(tmp_path, "values", [["x"]], "C")["names"]["contract"]
-    assert sorted(names) == sorted(LISTS + SCALARS)
+    assert sorted([*names, "profile_versions", "profile_version_pin"]) == sorted(LISTS + SCALARS)  # those two are the package's alone
 
 
 # a call after another file's parse, whose answer stays the one that is current; a table with no file; a slug with no script
 # to say it; and Python that fails
 CALLS = """source "$1"; engine="$1" invoked=asb profile_dir=/none profile=mine; cd "$2"
-_as_df_cur="7 9" profile_versions=() profile_version_pin="" profile_channel_sources=() profile_channel_templates=()
-_as_profile_versions table/versions; echo "$? ${profile_versions[*]} $profile_version_pin $_as_df_cur"
+_as_df_cur="7 9" profile_command="" profile_channel_sources=() profile_channel_templates=()
+_as_profile_dotfile table/agent-sandbox; echo "$? $profile_command $_as_df_cur"
 _as_profile_dotfile "$2/slug/agent-sandbox"; echo "$? ${#profile_channel_templates[@]} ${#profile_channel_sources[@]}"
 AGENT_SANDBOX_TEST_PYTHON=false profile_command=before
 _as_profile_dotfile "$2/failed/agent-sandbox" 2>/dev/null; echo "$? $profile_command\""""
 
 
 def test_the_engine_alone(tmp_path):
-    for d, f, text in (("table", "versions", "1.2 pinned\n1.3\n"), ("slug", "agent-sandbox", "[channel:one]\n/a = outside:/o/{slug}\n"), ("failed", "agent-sandbox", "[agent]\ncommand = x\n")):
+    for d, f, text in (("table", "agent-sandbox", "[agent]\ncommand = y\n"), ("slug", "agent-sandbox", "[channel:one]\n/a = outside:/o/{slug}\n"), ("failed", "agent-sandbox", "[agent]\ncommand = x\n")):
         (tmp_path / d).mkdir()
         (tmp_path / d / f).write_text(text)
     p = subprocess.run(["bash", "-c", CALLS, "_", ENGINE, str(tmp_path)], capture_output=True, text=True,
                        env={"PATH": os.environ["PATH"], "HOME": HOME, "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I -S"})
-    assert p.stdout == "0 1.2 1.3 1.2 7 9\n1 1 0\n1 before\n"
+    assert p.stdout == "0 y 7 9\n1 1 0\n1 before\n"
     # the source's own words, not the line's: its path has no slug
     assert p.stderr == "agent-sandbox: '/o/{slug}': {slug} needs a profile that defines profile_slug; profile 'mine' does not\n"
 
@@ -553,9 +486,9 @@ def test_the_steps_name_nothing_but_the_contracts_variables():
     seen = set()
     for name, (text, table, moved) in every_file().items():
         c = contract.read(name, "/p/" + name, text, table or "", HOME, {"T103_BASE": moved or ""})
-        seen |= {s.what for s in (*steps.of_contract(c), *steps.of_versions(c))}
+        seen |= {s.what for s in steps.of_contract(c)}
     names = {x[1:] for x in seen - {"!", ",", "base", "refused"}}
-    assert names == set(LISTS) | set(SCALARS)  # each is reached, and no other
+    assert names == (set(LISTS) | set(SCALARS)) - {"profile_versions", "profile_version_pin"}  # each is reached, and no other
 
 
 # ---- what bash keeps too ------------------------------------------------------------------------

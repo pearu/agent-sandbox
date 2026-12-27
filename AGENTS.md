@@ -115,7 +115,7 @@ number.
   installer's layout), its options that come before a subcommand, its base's layout for
   `--check`, a fake login of its shape, and its live turn. What the profile states --
   base, hide list, resume, clear and login words, account paths -- the tests read the
-  engine's way (`_as_profile_facts`, the dot-file; `profile_facts`, `profile_get`). The
+  engine's way (the package, the dot-file; `profile_facts`, `profile_get`). The
   agent is the shared fake, `tests/helpers/fake-agent.sh`, whose words (`--version`,
   `fetch URL`, `env`, `args`, `sh`, `--bg`) are the tests' own. A test only one agent
   can have goes under `tests/<layer>/profile-<name>/`. **A new profile adds its adapter

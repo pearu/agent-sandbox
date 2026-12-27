@@ -20,7 +20,7 @@
 # whether this machine can run a real turn, and how.
 #
 # What the profile already states is NOT here; the shared tests read it the engine's
-# way, from _as_profile_facts and the dot-file (tests/helpers/adapters.bash:
+# way, from the package and the dot-file (tests/helpers/adapters.bash:
 # profile_facts, profile_get): the command, the base and its variable, the hide list,
 # the resume, clear and login words, the account paths and the login's expiry key, the
 # daemon's argv and status verb, the [allow] hosts.

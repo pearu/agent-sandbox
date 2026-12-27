@@ -181,7 +181,7 @@ def fields(read: Read, home: str, asked: Asked) -> Iterator[str]:
         if isinstance(p, Refused):
             yield from ("-", "refused", p.messages[0])
         elif isinstance(p, Contract):
-            for step in (*contract_steps.of_contract(p), *contract_steps.of_versions(p)):
+            for step in contract_steps.of_contract(p):
                 yield from step
         else:
             yield from answer(p, home)
@@ -189,4 +189,5 @@ def fields(read: Read, home: str, asked: Asked) -> Iterator[str]:
                 yield from step
         yield from ("-", "end", "")
     for f in asked.forms:
-        yield from ("fault", f.flag, f.bad) if f.bad else ("form", "%s\t%s\t%s" % (f.flag, f.glob, f.value), f.text)
+        if f.bad:
+            yield from ("fault", f.flag, f.bad)
