@@ -697,6 +697,62 @@ def test_a_yes_takes_the_owner_lines_out_and_no_other_byte(p):
     assert p.put(OWNED).trust()[0] == 0 and p.file.read_text() == OWNED  # a no takes nothing out
 
 
+@pytest.mark.parametrize("text, left", [
+    ("[allow]\r\n@owner = roles\r\npypi.org\n[deny]\n@owner = roles\nbad.example\r\n", "[allow]\r\npypi.org\n[deny]\nbad.example\r\n"),  # mixed line ends stay so
+    ("[allow]\n# @owner = kept, a comment\n@owners = x\n  @ owner=roles  # by --init\nok.example", "[allow]\n# @owner = kept, a comment\n@owners = x\nok.example"),
+    ("[deny]\n@owner = m # caf\udcc3\nb.example\nc.example\n", "[deny]\nb.example\nc.example\n"),  # a character cut short takes no newline with it
+    ("[deny] # caf\udcc3\n@owner = m\nb.example\n[allow]\na.example\udcc3", "[deny] # caf\udcc3\nb.example\n[allow]\na.example\udcc3")])
+def test_an_owner_line_goes_alone(p, text, left):
+    assert p.put(text).trust("y\n")[0] == 0
+    assert p.file.read_bytes() == left.encode("utf-8", "surrogateescape") and p.standing is Standing.APPROVED
+
+
+def test_a_file_that_a_yes_does_not_change_is_not_written(p):
+    """One with no @owner line; and one with some, where the yes is not recorded."""
+    was = p.put().file.stat()
+    assert "@owner" not in p.trust("y\n")[1] and p.file.stat().st_ino == was.st_ino and p.file.stat().st_mtime_ns == was.st_mtime_ns
+    was = p.put(OWNED).file.stat()
+    p.patch.setattr(review, "_yes", lambda q: (p.roles / "a.md").write_text("B.\n") > 0)
+    assert p.trust()[0] == 1 and p.file.read_text() == OWNED and p.file.stat().st_mtime_ns == was.st_mtime_ns
+
+
+@pytest.mark.parametrize("approved", [None, TEXT, TEXT + "Write\n"])
+def test_what_is_shown_is_what_was_read_once(p, approved):
+    """The files are others while the review shows them, and back again at the yes: it shows what it approves."""
+    if approved:
+        p.put(approved, a="Before.\n" if approved == TEXT else "A.\n").ok()
+    p.put(TEXT + "Write\n")
+    shown, was = review.shown, p.trust()[1]
+
+    def swapped(*args):
+        p.put("[allow]\nother.org\n", a="B.\n", a__addendum="more\n")
+        yield from shown(*args)
+    p.patch.setattr(review, "shown", swapped)
+
+    def back(q):
+        p.put(TEXT + "Write\n")
+        (p.roles / "a.addendum.md").unlink()
+        return True
+    p.patch.setattr(review, "_yes", back)
+    status, said = p.trust()
+    if approved == TEXT + "Write\n":  # approved as it is: nothing is asked
+        assert (status, said) == (0, was)
+        return
+    assert status == 0 and said == was.removesuffix(ASKED + NO) + "agent-sandbox: approved.\n" and p.standing is Standing.APPROVED
+
+
+def test_an_edit_once_the_yes_is_checked_is_not_approved(p):
+    """The record is of what was shown, and so not of the files."""
+    now = Content.now(str(p.put().proj), str(p.home))
+    approve = Record.approve
+
+    def late(record, c):
+        p.put(TEXT + "Write\n", a="B.\n")
+        approve(record, c)
+    p.patch.setattr(Record, "approve", late)
+    assert p.trust("y\n")[0] == 0 and p.record.content() == now and p.standing is Standing.CHANGED
+
+
 GOES = "agent-sandbox: %s review began (by you, by the agent, or by a pull), so this yes is not recorded; review it again: asb --trust\n"
 FILE, PURPOSE, ADDENDUM = "PROJ/.agent-sandbox", "purpose file PROJ/.asb/roles/a.md", "addendum PROJ/.asb/roles/a.addendum.md"
 EDITS = [
