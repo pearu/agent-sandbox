@@ -53,7 +53,7 @@ after() {
     run_engine -- asb --role a claude --version </dev/null
     [ "$status" -eq 0 ]
     [[ "$output" == *"connect: ~/one/ = read-only"* && "$output" != *"~/two/"* ]]
-    [[ "$output" == *".agent-sandbox has changed since this role's keeper started"* ]]
+    [[ "$output" == *".agent-sandbox, or a purpose file it names, is not approved as it is now. Joining it"* ]]
     release_bg
     run_engine -- asb claude --version </dev/null # the next launch judges it anew
     [ "$status" -eq 1 ]

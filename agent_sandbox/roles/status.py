@@ -10,7 +10,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import BinaryIO
 
 from .. import core
-from ..core import Refused, accounts, approval, files, keeper, logins, profiles
+from ..core import accounts, approval, files, keeper, logins, profiles
 from ..core.contract import Contract
 from ..core.external import disk
 from ..core.stores import On, Store
@@ -46,15 +46,13 @@ def runs_on(on: On, c: Contract, state: str, home: str, invoked: str) -> Iterato
     yield out
 
 
-def approved_since(s: Store, project: str, home: str) -> str:
-    """Which .agent-sandbox the keeper of S started under, and whether the one that is approved now is another."""
+def approved_since(s: Store, project: str, home: str, invoked: str) -> str:
+    """Which .agent-sandbox the keeper of S started under; and whether the one there now is not approved, or one that is approved is another."""
     then = files.read_if_regular(s.path + "/keeper/dotfile", 4096).decode("ascii", "replace").strip()
-    try:
-        content = approval.Content.now(project, home)
-        now = core.sha256_text(content.text) if approval.Record(project, home).holds(content) else "-"
-    except (OSError, Refused):
-        now = "-"  # there is none, or none that a launch would take
-    return "dot-file: %s%s" % ("none approved when it started" if then == "-" else "the approved one of then (%s)" % then[:12], "" if then == now else ", changed since")
+    read = approval.now(project, home)
+    now = core.sha256_text(read.content.text) if read.content is not None else "-"
+    later = "; %s: review it with %s --trust" % (read.unapproved, invoked) if read.unapproved else "" if then == now else ", changed since"
+    return "dot-file: %s%s" % ("none approved when it started" if then == "-" else "the approved one of then (%s)" % then[:12], later)
 
 
 def served(s: Store, project: str) -> Iterator[str]:
@@ -109,7 +107,7 @@ def main(argv: Sequence[str], environ: Mapping[str, str]) -> int:
         return 0
     own = files.read_if_regular(s.path + "/keeper/own-proxy", 4096).decode("ascii", "replace").strip()
     print(lead + "running since %s (supervisor pid %s)" % (since, k[0]))
-    _say(*agent(s), *runs_on(s.on(True), c, state, home, invoked), approved_since(s, project, home))
+    _say(*agent(s), *runs_on(s.on(True), c, state, home, invoked), approved_since(s, project, home, invoked))
     if note:
         print("  " + note)  # asb's own words, whole in every locale
     _say(*(["proxy: its own, at 127.0.0.1:" + own] if own else ["proxy: 127.0.0.1:" + port] if port != "8888" else []),

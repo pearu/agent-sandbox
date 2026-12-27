@@ -311,7 +311,7 @@ other_agent() { # a second claude, as an update or another install would give
   printf '[connect]\nskills = own native\n[net]\nmode = none\n' >"$PROJ/.agent-sandbox" # not approved
   TEST_PRESET="" run_engine -- asb --role r claude --version
   [ "$status" -eq 0 ]
-  [[ "$output" == *".agent-sandbox has changed since this role's keeper started"* ]]
+  [[ "$output" == *"role 'r': .agent-sandbox, or a purpose file it names, is not approved as it is now. Joining it under the policy it started with"* ]]
   [[ "$output" != *"Refusing to launch"* ]]
   [ -s "$H/join" ]
   release_bg

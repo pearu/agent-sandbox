@@ -123,7 +123,8 @@ def test_a_control_character_is_not_taken_by_whatever_means_it_was_approved(p, b
 
 def test_an_approved_file_that_is_not_taken_does_not_say_which_role_is_meant(p):
     x = read(approve(p.put(text=FILE + "# \1\n")))
-    assert x.role == ("", "") and x.names_no_role == "asb does not take what .agent-sandbox says"
+    assert x.role == ("", "") and x.names_no_role == names(x)["unapproved"] == "asb does not take what .agent-sandbox says"
+    assert x.not_needed == "asb does not take what .agent-sandbox says; this command does not need it."
     assert read(p, role="b").role == ("b", "--role") and read(p, environment="b").role == ("b", "AGENT_SANDBOX_ROLE")
 
 
@@ -196,18 +197,22 @@ def test_a_role_matches_a_section_where_the_file_in_force_has_any(p, name, ok):
 REVIEW = "launch from a terminal to be asked, or review it with: asb --trust"
 
 
+UNAPPROVED = ".agent-sandbox, or a purpose file it names, is not approved as it is now"
+
+
 @pytest.mark.parametrize("standing, ask, refusal, verb, unnamed", [
     ("none", "", "", "", ""),
     ("approved", "", "", "", ""),
     ("new", "1", ".agent-sandbox is here but has never been approved. Refusing to launch until it is reviewed: %s (asb --trust --yes approves it without asking)" % REVIEW,
      ".agent-sandbox is here but has never been approved; this command does not need it.", ""),
     ("changed", "1", ".agent-sandbox, or a purpose file or addendum it names, has changed since you approved it (by you, by the agent, or by a pull). Refusing to launch until it is reviewed: " + REVIEW,
-     "", ".agent-sandbox has changed since you approved it"),
+     UNAPPROVED + "; this command does not need it.", ".agent-sandbox has changed since you approved it"),
     ("gone", "1", "this project's approved .agent-sandbox is missing; its policy (memory scoping, paths, ports, ...) would silently fall back to the defaults. Refusing to launch: restore the file, "
-     "launch from a terminal to be asked, or forget the approval with: asb --trust", "", "this project's approved .agent-sandbox is missing")])
+     "launch from a terminal to be asked, or forget the approval with: asb --trust", UNAPPROVED + "; this command does not need it.", "this project's approved .agent-sandbox is missing")])
 def test_what_is_said_of_each_standing(p, standing, ask, refusal, verb, unnamed):
     x = names(read(stand(p, standing)))
     assert (x["ask"], x["gate"], x["verb"], x["unnamed"], x["refused"]) == (ask, refusal, verb, unnamed, "")
+    assert x["unapproved"] == ("" if standing in ("none", "approved") else UNAPPROVED)
 
 
 def test_a_purpose_file_that_changed_is_a_change(p):

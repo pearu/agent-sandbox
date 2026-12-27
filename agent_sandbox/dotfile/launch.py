@@ -24,6 +24,9 @@ from ..core.policy import Policy
 from ..core.text import fnmatch
 
 
+NOT_TAKEN = "asb does not take what .agent-sandbox says"  # approved, and with a control character or no policy
+
+
 class Line(NamedTuple):
     """What the invocation says: the ROLE of --role, None where it is not given; that of the ENVIRONMENT, or ""; the name asb was INVOKED by; and is
     there a GATE, which a file has to be approved for?"""
@@ -76,15 +79,21 @@ class Live:
         }.get(self.read.standing, self.not_taken)
 
     @property
+    def not_in_force(self) -> str:
+        """That the file is not in force, where there is one or one was approved; else ""."""
+        return self.read.unapproved or (NOT_TAKEN if self.not_taken else "")
+
+    @property
     def not_needed(self) -> str:
-        """What a line that looks at or stops what runs says of a file that is new; "" of any other."""
-        return ".agent-sandbox is here but has never been approved; this command does not need it." if self.read.standing is Standing.NEW else ""
+        """What a line that looks at or stops what runs, and does not go by a keeper's file, says of one that is not in force; else ""."""
+        why = ".agent-sandbox is here but has never been approved" if self.read.standing is Standing.NEW else self.not_in_force
+        return why and why + "; this command does not need it."
 
     @property
     def names_no_role(self) -> str:
         """Why the file cannot say which role is meant; "" where it can, or names none."""
         return {Standing.CHANGED: ".agent-sandbox has changed since you approved it", Standing.GONE: "this project's approved .agent-sandbox is missing"}.get(
-            self.read.standing, "asb does not take what .agent-sandbox says" if self.not_taken else "")
+            self.read.standing, NOT_TAKEN if self.not_taken else "")
 
     @property
     def no_role(self) -> str:
@@ -175,6 +184,7 @@ def of_live(x: Live) -> Iterator[tuple[str, str]]:
     yield "gate", x.refusal
     yield "verb", x.not_needed
     yield "unnamed", x.names_no_role
+    yield "unapproved", x.not_in_force
     yield "none", x.no_role
     yield "text", "" if x.content is None else x.content.text
     yield "sha", x.digest

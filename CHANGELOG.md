@@ -1297,6 +1297,8 @@ names are gone; there are no aliases for removed names before 1.0.
   - when asb's Python cannot say what the file says, or what runs, nothing is launched and nothing is joined, and one line says which. A join went on
     where Python failed at some of its questions;
   - a file that changes while a launch starts is said to have changed, where it was said that it could not be read.
+- **A join, and `--status`, say which it is of a `.agent-sandbox` that is not the running role's (T107):** that another has been approved since the role started, or that the file,
+  or a purpose file it names, is not approved as it is now, and how to review it. Both were said to have "changed since", also where only the approval was gone.
 - **`asb --roles`, and the host's side of its session, run in Python (T106).** What a user sees change:
   - **the host's side goes by the asb and the profiles that the session was opened with,** over an install too. A profile that
     changes under a session, its `account-paths` or `account-expiry`, was read again at each restart; the next `asb --roles` takes it now;
@@ -2212,6 +2214,8 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **`--status` and `--shutdown` of a role that does not run say so, status 0, whatever became of `.agent-sandbox` (T107).** With the file changed since its approval,
+  or missing, they were refused with the words of a launch, status 1. They say that the file is not approved and not needed.
 - **The offer to keep `.agent-sandbox` out of git works below the repository's top (T104):** the line
   added names the file by its path from there, where `/.agent-sandbox` ignored nothing. It is a line
   of its own also after a last line with no newline, and a missing `info` directory is made.
