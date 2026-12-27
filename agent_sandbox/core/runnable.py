@@ -62,11 +62,11 @@ def runnable(directory: str, engine: str, environ: Mapping[str, str]) -> Runnabl
     """Those of the profiles in DIRECTORY. ENGINE, asb's own file, which is never an agent."""
     can: list[str] = []
     others: list[str] = []
-    broken: list[tuple[str, str]] = []
+    bad: list[tuple[str, str]] = []
     for name in profiles.names(directory):
         c = profiles.contract_of(directory, name, environ)
-        if found := _broken(c, environ):
-            broken.append((name, found))
+        if found := broken(c, environ):
+            bad.append((name, found))
         elif not c.by_name_only:
             (can if there(c, engine, environ) else others).append(name)
     file = default_file(environ)
@@ -80,7 +80,7 @@ def runnable(directory: str, engine: str, environ: Mapping[str, str]) -> Runnabl
             pass
         except OSError as e:
             unread = e.strerror or str(e)
-    return Runnable(tuple(can), tuple(others), tuple(broken), tilde(file, environ["HOME"]), chosen, unread)
+    return Runnable(tuple(can), tuple(others), tuple(bad), tilde(file, environ["HOME"]), chosen, unread)
 
 
 def default_file(environ: Mapping[str, str]) -> str:
@@ -92,7 +92,7 @@ def _first_word(text: str) -> str:
     return (text.split("\n")[0].split() or [""])[0]
 
 
-def _broken(c: Contract, environ: Mapping[str, str]) -> str:
+def broken(c: Contract, environ: Mapping[str, str]) -> str:
     """What is wrong with a profile that no launch can use; "" where nothing is. Its script is read, and not run."""
     if c.refused:
         return "file is refused: " + c.refused.removeprefix("profile '%s': " % c.name)
