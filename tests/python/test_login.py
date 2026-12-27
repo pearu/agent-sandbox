@@ -28,7 +28,8 @@ home = os.environ["HOME"]
 if sys.argv[1] == "__query":
     with open(home + "/asked", "a") as f:
         f.write(" ".join(sys.argv[2:]) + "\n")
-    sys.exit(int(open(home + "/busy").read()) if os.path.exists(home + "/busy") else 0)
+    no = {"keeper-stop-idle": "/busy", "bwrap": "/old-bwrap"}[sys.argv[3]]
+    sys.exit(int(open(home + no).read()) if os.path.exists(home + no) else 0)
 status = signal.pthread_sigmask(signal.SIG_BLOCK, [])
 json.dump({"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ), "group": os.getpgrp(), "tty": os.isatty(0),
            "ignored": signal.getsignal(signal.SIGINT) == signal.SIG_IGN, "held": signal.SIGINT in status}, open(home + "/ran", "w"))
@@ -277,7 +278,7 @@ def test_what_a_killed_run_left_goes_first_and_after_however_the_login_ends(h, d
     h.does("assert not os.path.exists(stores + '/left')\n" + does)
     status, said = h.login()
     assert status != 2 and "Traceback" not in said and not h.stores.parent.exists()
-    assert (h.home / "asked").read_text().splitlines() == ["asb keeper-stop-idle %s daemon run" % h.stores] * 2  # with what marks a daemon, which holds the keeper too
+    assert (h.home / "asked").read_text().splitlines() == ["asb bwrap"] + ["asb keeper-stop-idle %s daemon run" % h.stores] * 2  # with what marks a daemon, which holds the keeper too
 
 
 @pytest.mark.parametrize("does, why", [
@@ -323,6 +324,11 @@ def test_the_projects_directory_stays_where_another_role_is_in_it(h):
     (h.stores.parent / "other").mkdir(parents=True)
     h.login()
     assert os.listdir(h.stores.parent) == ["other"]
+
+
+def test_a_bubblewrap_that_no_login_could_start_under_refuses_before_anything_is_made(h):
+    (h.home / "old-bwrap").write_text("1")  # the engine has said why
+    assert h.login() == (1, "") and h.nothing() and (h.home / "asked").read_text() == "asb bwrap\n"
 
 
 def test_a_login_that_runs_already_is_not_ended(h):

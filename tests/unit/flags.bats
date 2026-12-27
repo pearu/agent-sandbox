@@ -742,7 +742,7 @@ STUB
 @test "--resume: refused with --serve, --exec, a verb and a review; under a profile with no resume words, naming [agent] resume (#355)" {
   local f
   for f in --serve --summarize --status --shutdown --delete --check --trust; do
-    run_engine -- asb --role r --resume "$f" claude
+    run_engine -- asb --role r --resume "$f"
     [ "$status" -eq 2 ]
     [[ "$output" == *"--resume resumes the agent's last session at a launch; it is not combined with $f"* ]]
     [ ! -s "$H/argv" ]

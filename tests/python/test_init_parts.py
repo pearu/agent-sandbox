@@ -8,7 +8,6 @@ import dataclasses
 import os
 import subprocess
 import sys
-import types
 
 import pytest
 
@@ -20,7 +19,7 @@ from agent_sandbox.init.render import Renderer
 from agent_sandbox.init.template import Template
 from agent_sandbox.init.writer import Writer
 from conftest import ROOT
-from init_harness import ENGINE, Harness
+from init_harness import Harness
 
 
 def bash(script, *args):
@@ -310,7 +309,7 @@ def test_listed_takes_its_directory_as_given_and_leaves_out_dot_names(tmp_path):
 
 @pytest.mark.parametrize("loc", ["C", "C.UTF-8", "en_US.UTF-8"])
 def test_the_models_listed_are_the_engines_list_in_its_order(tmp_path, loc):
-    # the engine's _as_models_list: `DIR/*/agent-sandbox` globbed, each a file, its directory's
+    # `DIR/*/agent-sandbox` as bash globs it, each a file, its directory's
     # name; the glob sorts the whole path, so `a b`, `a-` and `a` sort so in C, where the names
     # alone sort `a`, `a b`, `a-`
     d = tmp_path / "models"
@@ -324,11 +323,10 @@ def test_the_models_listed_are_the_engines_list_in_its_order(tmp_path, loc):
     (tmp_path / "elsewhere" / "agent-sandbox").write_text("")
     os.symlink(tmp_path / "elsewhere", d / "linked")
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": loc}
-    want = subprocess.run(["bash", "-c", 'source "$1"; AGENT_SANDBOX_MODELS_DIR="$2" _as_models_list', "_", ENGINE, str(d)],
+    want = subprocess.run(["bash", "-c", 'for d in "$1"/*/agent-sandbox; do [[ -f "$d" ]] && basename -- "$(dirname -- "$d")"; done | paste -sd" "', "_", str(d)],
                           stdout=subprocess.PIPE, env=env, check=True).stdout
-    code = ("import sys, types; sys.path.insert(0, %r); from agent_sandbox import init\n"
-            "run = types.SimpleNamespace(h=types.SimpleNamespace(models_dir=%r))\n"
-            "sys.stdout.buffer.write(init._models(run).encode('utf-8', 'surrogateescape'))" % (ROOT, str(d)))
+    code = ("import sys; sys.path.insert(0, %r); from agent_sandbox import init\n"
+            "sys.stdout.buffer.write(init.shipped(%r).encode('utf-8', 'surrogateescape'))" % (ROOT, str(d)))
     got = subprocess.run([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE, env=env, check=True).stdout
     assert got == want.rstrip(b"\n")
     if loc == "C":
@@ -337,8 +335,7 @@ def test_the_models_listed_are_the_engines_list_in_its_order(tmp_path, loc):
 
 def test_no_models_directory_lists_none(tmp_path):
     from agent_sandbox import init
-    run = types.SimpleNamespace(h=types.SimpleNamespace(models_dir=str(tmp_path / "none")))
-    assert init._models(run) == ""
+    assert init.shipped(str(tmp_path / "none")) == ""
 
 
 def test_a_renderer_renders_with_its_own_environment_and_with_env_gives_another():

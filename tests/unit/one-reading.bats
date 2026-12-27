@@ -38,7 +38,7 @@ after() {
 
 @test "a file that changes after the launch has read it touches nothing of that launch: its binds, the keeper's record and copy, and what a join goes by, are the approved text's" {
   local q kd
-  for q in dotfile which held version; do
+  for q in line which held version; do
     unset AGENT_SANDBOX_TEST_PYTHON
     text one >"$D"
     approve
@@ -105,7 +105,7 @@ briefed() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["ho
   { text one && printf '[briefing:a-*]\nfile = %s/{role}.md\n' "$as"; } >"$D"
   # shellcheck disable=SC2016 # nor here
   want='Do $(this).'$'\n\n'"agent-sandbox: this project's addendum, from $as/a.addendum.md; it extends the text above and overrides it where they differ:"$'\n\n''And `that`,'$'\n\n'
-  for q in dotfile held; do
+  for q in line held; do
     for how in changed gone new; do
       unset AGENT_SANDBOX_TEST_PYTHON
       # shellcheck disable=SC2016 # nor here

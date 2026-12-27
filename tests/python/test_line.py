@@ -17,10 +17,11 @@ from agent_sandbox.core.line import FLAGS, USAGE, VERBS, Host
 from conftest import ROOT
 
 PROFILES = ("claude", "sshd")
+FILES = ("KEY", "/home/user/.ssh/key", ".")  # that can be read
 
 
 def host(invoked="asb", **environ):
-    return Host(invoked, environ, lambda w: os.path.basename(w.rstrip("/")) in PROFILES, lambda: ("github", "roles"))
+    return Host(invoked, environ, lambda w: os.path.basename(w.rstrip("/")) in PROFILES, lambda f: f in FILES, lambda: "github roles")
 
 
 def read(words, **environ):
@@ -52,7 +53,7 @@ TAKES = {
     "--host-port": ("5432", "none", "a port (1024-65535), or none", True),
     "--agent-port": ("8000", "255.0.0.1:8001", "a port (1024-65535, or ADDR:PORT), or none", True),
     "--ssh": ("hosta", "u@hostb", "a host (hostname, user@host, or ~/.ssh/config alias)", True),
-    "--ssh-key": (os.path.join(ROOT, "VERSION"), os.path.join(ROOT, "README.md"), "a path", False),
+    "--ssh-key": (*FILES[:2], "a path", False),
     "--ssh-timeout": ("30m", "3600", "a lifetime (seconds, or e.g. 30m)", False),
     "--connect": ("skills=own", "~/a/=read-only", "a spec, e.g. --connect 'instructions=read-only native'", True),
     "--overlay": ("off", "auto", "a value (auto or off)", False),
@@ -63,6 +64,7 @@ TAKES = {
 }
 BARE = ("--ssh-unrestricted", "--verbose", "--all", "--yes", "--resume")
 # a verb: a line of it, and how many words of a command it reads: none, the agent's name, or all
+LISTS_NONE = "names an agent, and what --list and --list-all read is a word to look for, in the roles of every agent"
 READS = {
     "--exec": ("--profile claude --exec true", "all"), "--serve": ("--role a --serve claude", "all"),
     "--status": ("--status claude", "agent"), "--shutdown": ("--shutdown claude", "agent"), "--delete": ("--delete claude", "agent"), "--reset": ("--reset skills claude", "agent"),
@@ -224,7 +226,7 @@ def test_x3_what_a_verb_does_not_read_is_refused(verb):
     elif verb == "--roles":
         assert refused(words + " --verbose x").startswith("'x' is nothing that --roles reads: asb ")
     if verb in ("--list", "--list-all"):
-        assert refused(verb + " claude").startswith("'claude' is nothing that %s reads" % verb)  # an agent's name is no search word
+        assert refused(verb + " claude") == refused(verb + " x claude").replace("is nothing that %s reads: asb %s [WORD]" % (verb, verb), LISTS_NONE)
 
 
 def test_x4_the_flags_that_go_with_some_verbs_alone():
@@ -506,7 +508,7 @@ def test_the_form_of_each_verb_is_in_what_is_said_of_a_word_that_it_does_not_rea
 RULED = {  # why a line, W, is judged otherwise than main judged it, by what is on it and what the reader says now: the LINE x, or its REFUSAL
     "help is the usage, and nothing is done": lambda w, x, no: not no and x.verb == USAGE,
     "one verb on a line, once": lambda w, x, no: "are two verbs" in no or "is given once" in no,
-    "what a verb does not read is refused": lambda w, x, no: "is nothing that" in no,
+    "what a verb does not read is refused": lambda w, x, no: "is nothing that" in no or no.endswith(LISTS_NONE),
     "an empty value, or command, is refused": lambda w, x, no: no and ("" in w or any(v.endswith("=") for v in w)),
     "a value does not begin with a dash": lambda w, x, no: " needs " in no,
     "--version is a verb, and its line is judged": lambda w, x, no: no and "--version" in w,
@@ -516,21 +518,18 @@ RULED = {  # why a line, W, is judged otherwise than main judged it, by what is 
 }
 
 
-def test_beside_mains_record_nothing_else_changed(tmp_path):
-    key = tmp_path / "key"
-    key.touch()
+def test_beside_mains_record_nothing_else_changed():
     with open(os.path.join(ROOT, "tests/python/line_answers.json"), encoding="utf-8") as fh:
         record = json.load(fh)
     same, ruled, known = 0, dict.fromkeys(RULED, 0), {was for was, _ in record} | NEW
     for was, recorded in record:
         for words, environ in recorded:
-            words = [w.replace("KEY", str(key)) for w in words]
             now = outcomes(words, **environ)
-            is_now = ("the usage" if now.verb == USAGE else "") if not isinstance(now, str) else now.replace(str(key), "KEY")
+            is_now = ("the usage" if now.verb == USAGE else "") if not isinstance(now, str) else now
             if is_now == was:
                 same += 1
                 continue
-            assert is_now in known or is_now.rpartition(" is nothing that ")[2] in {"%s reads: asb %s" % x for x in FORMS.items()}, (words, environ, is_now)  # no sentence that nobody has read
+            assert is_now in known or is_now.endswith(LISTS_NONE) or is_now.rpartition(" is nothing that ")[2] in {"%s reads: asb %s" % x for x in FORMS.items()}, (words, environ, is_now)  # no sentence that nobody has read
             why = [k for k, holds in RULED.items() if holds(words, now, now if isinstance(now, str) else "")]
             assert why or was and is_now and was != "the usage", (words, environ, was, is_now)  # with neither: two refusals, and another is said first, or one of NEW's words
             for k in why[:1]:

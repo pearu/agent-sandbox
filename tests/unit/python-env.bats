@@ -132,29 +132,10 @@ refused_cleanly() {
   [ -s "$H/argv" ]
 }
 
-@test "the engine's own usage and version need no environment: --help, -h, --engine-help, --version" {
-  rm -rf "$PE"
-  run_engine -- asb --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == "usage: asb "* ]]
-  run_engine -- asb -h
-  [ "$status" -eq 0 ]
-  [[ "$output" == "usage: asb "* ]]
-  run_engine -- asb --engine-help
-  [ "$status" -eq 0 ]
-  [[ "$output" == "usage: asb "* ]]
-  run_engine -- asb --profile claude --engine-help
-  [ "$status" -eq 0 ]
-  [[ "$output" == "usage: asb "* ]]
-  run_engine -- asb --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"asb's Python environment"* ]]
-}
-
-@test "everything else checks first: a verb, a review, an agent's own --help (a launch)" {
+@test "every line checks first: a verb, a review, a launch, the usage and the version" {
   rm -rf "$PE"
   local -a cmd
-  for cmd in "--list" "--trust" "--check claude" "--profile claude --help" "--status claude"; do
+  for cmd in "--list" "--trust" "--check claude" "claude --help" "--status claude" --help -h --engine-help --version --nosuch; do
     # shellcheck disable=SC2206 # the words, split
     cmd=($cmd)
     run_engine -- asb "${cmd[@]}"
@@ -166,13 +147,13 @@ refused_cleanly() {
 @test "inside a sandbox there is no check: an asb there runs what it names" {
   rm -rf "$PE"
   # shellcheck disable=SC2016 # the inner bash's
-  local inside='source "$1"; _as_pid1_bwrap() { return 0; }; agent_sandbox --profile claude --exec echo ran-inside'
+  local inside='source "$1"; _as_pid1_bwrap() { return 0; }; agent_sandbox --exec echo ran-inside'
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c "$inside" _ "$ENGINE"
   [ "$status" -eq 0 ]
   [ "$output" = ran-inside ]
   # the marker alone is not "inside" (pid 1 not bubblewrap): the check runs
   # shellcheck disable=SC2016 # the inner bash's
-  local marker='source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --profile claude --exec echo ran'
+  local marker='source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --exec echo ran'
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c "$marker" _ "$ENGINE"
   [ "$status" -eq 1 ]
   [[ "$output" == "agent-sandbox: asb's Python environment is missing: "* ]]
@@ -185,24 +166,32 @@ inside() {
     'cd "$1" && source "$2" && _as_pid1_bwrap() { return 0; }; agent_sandbox "${@:3}"' _ "$H/proj" "$ENGINE" "$@"
 }
 
-@test "inside a sandbox without asb's Python: a named command and --exec run, saying the dot-file was not read; what needs it is the host's" {
+@test "inside a sandbox asb CMD and asb --exec CMD run the command, with its words and its status, saying the dot-file was not read; every other line is refused in one line; no Python is started" {
   rm -rf "$PE"
   mkdir -p "$H/proj"
   printf '#!/bin/sh\necho "agent: $*"\n' >"$H/bin/claude"
   chmod +x "$H/bin/claude"
-  local note="agent-sandbox: note: .agent-sandbox is not read here: asb's Python environment is the host's, and is not inside a sandbox" w
+  local note="agent-sandbox: note: .agent-sandbox is not read inside a sandbox" w
   inside claude -p hello
   [ "$status" -eq 0 ]
   [ "$output" = "agent: -p hello" ] # no file: nothing to say
   printf '[agent]\ncommand = claude\neffort = high\n' >"$H/proj/.agent-sandbox"
-  inside claude -p hello
+  inside claude --role r --help
   [ "$status" -eq 0 ]
-  [ "$output" = "$note"$'\n'"agent: -p hello" ]
-  inside --preset none claude x
-  [ "$output" = "$note"$'\n'"agent: x" ]
-  inside --profile claude --exec echo ran
-  [ "$status" -eq 0 ]
-  [ "$output" = "$note"$'\nran' ]
+  [ "$output" = "$note"$'\n'"agent: --role r --help" ]
+  inside --exec bash -c 'printf "<%s>" "$@"; exit 7' _ "a b" "" --help
+  [ "$status" -eq 7 ]
+  [ "$output" = "$note"$'\n<a b><><--help>' ]
+  for w in -h -c; do # a command of that name, and no option of bash's exec
+    printf '#!/bin/sh\necho "it: $*"\n' >"$H/bin/$w"
+    chmod +x "$H/bin/$w"
+    inside --exec "$w" echo ran
+    [ "$status" -eq 0 ]
+    [ "$output" = "$note"$'\n'"it: echo ran" ]
+  done
+  inside nosuch
+  [ "$status" -eq 1 ]
+  [[ "$output" == "agent-sandbox: no 'nosuch' on PATH to run"* ]]
   # the version asb installed, as a launch runs it, before PATH's
   local inst="$H/home/.local/state/agent-sandbox/claude/install"
   mkdir -p "$inst/9.9.9"
@@ -211,35 +200,15 @@ inside() {
   ln -sfn 9.9.9 "$inst/current"
   inside claude x
   [ "$output" = "$note"$'\n'"installed: x" ]
-  # the agent is the file's to name; the rest reads the file, or a role's stores
-  for w in "" "--check" "--trust" "--check claude" "--resume claude" "--profile claude --status" "--profile claude --shutdown" "--role r --serve claude"; do
+  for w in "" "--exec" "--check" "--trust" "--check claude" "--resume claude" "--role r claude" "--profile claude --exec true" "--profile claude --status" "--shutdown" "--role r --serve claude" "--verbose claude" "--preset none claude" \
+    --list --list-all --help -h --version "--init roles" "--install claude" "--account x --login" "--apply [allow] x" "--setup-remote h" --nosuch --; do
     # shellcheck disable=SC2086 # the words, split
     inside $w
-    [ "$status" -eq 1 ]
-    [ "$output" = "agent-sandbox: asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host" ]
+    [ "$status" -eq 2 ]
+    [[ "$output" == "agent-sandbox: inside a sandbox asb runs a command as it is, "* && "${#lines[@]}" -eq 1 ]]
   done
-}
-
-@test "inside a sandbox --list and --list-all refuse, saying they run on the host" {
-  rm -rf "$PE"
-  local w
-  for w in --list --list-all; do
-    # shellcheck disable=SC2016 # the inner bash's
-    run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 \
-      bash -c 'source "$1"; _as_pid1_bwrap() { return 0; }; agent_sandbox "$2"' _ "$ENGINE" "$w"
-    [ "$status" -eq 1 ]
-    [ "$output" = "agent-sandbox: $w runs on the host: it reads the roles' stores, which are not inside a sandbox" ]
-  done
-}
-
-@test "inside a sandbox, _as_python says the environment is the host's: never Run install.sh, and nothing started" {
-  rm -rf "$PE"
-  # shellcheck disable=SC2016 # the inner bash's
-  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 \
-    bash -c 'source "$1"; _as_pid1_bwrap() { return 0; }; _as_python -c "open(\"$2\", \"w\")"' _ "$ENGINE" "$H/ran"
-  [ "$status" -eq 1 ]
-  [ "$output" = "agent-sandbox: asb's Python environment is the host's, and is not inside a sandbox: what needs it runs on the host" ]
-  [ ! -e "$H/ran" ]
+  inside "" x
+  [ "$status" -eq 2 ]
 }
 
 @test "inside a sandbox where the environment is there (native binds the host's \$HOME), _as_python runs it" {

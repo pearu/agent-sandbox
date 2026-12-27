@@ -233,10 +233,10 @@ no_tmux_path() {
 @test "--roles takes no command: a command or agent arguments after the engine words are refused, and a role word naming a profile is a misread agent (#355)" {
   run_engine TMUX_DUMP="$TM" -- asb --roles a b --resume claude --model x
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--roles takes no command: name the agents with --agent or [agent:<glob>] command; native arguments go in command =, or asb --role ROLE CMD ARGS"* ]]
+  [[ "$output" == *"'claude' is nothing that --roles reads: asb --roles ROLE... [ENGINE FLAGS], each role's agent by --agent AGENT or [agent:<glob>] command"* ]]
   run_engine TMUX_DUMP="$TM" -- asb --roles a --allow x.org nosuch
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--roles takes no command"* ]]
+  [[ "$output" == *"'nosuch' is nothing that --roles reads"* ]]
   run_engine TMUX_DUMP="$TM" -- asb --roles a b claude
   [ "$status" -eq 2 ]
   [[ "$output" == *"'claude' names an agent, not a role: --agent claude, or [agent:<glob>] command"* ]]
@@ -483,15 +483,14 @@ no_tmux_path() {
       echo "$w: $status $output"
       false
     }
-    [[ "$output" == *"--roles opens a session of role launches; it is not combined with --exec, a verb or a review"* ]]
+    [[ "$output" == *"--roles and ${w%% *} are two verbs, and a line does one"* ]]
   done
   run_engine TMUX_DUMP="$TM" -- asb --roles a --exec bash
   [ "$status" -eq 2 ]
-  [[ "$output" == *"not combined with --exec"* ]]
-  # --summarize (#314) refuses first, in its own words, naming --roles
+  [[ "$output" == *"--roles and --exec are two verbs"* ]]
   run_engine TMUX_DUMP="$TM" -- asb --roles a --summarize
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--summarize runs one turn in a stopped role's sandbox; it is not combined with --exec, --serve, --roles, a verb or a review"* ]]
+  [[ "$output" == *"--roles and --summarize are two verbs"* ]]
   [ ! -e "$TM" ] && [ ! -e "$TM.has" ]
 }
 
@@ -502,7 +501,7 @@ no_tmux_path() {
     cd "$1" && source "$2" && _as_inside_sandbox() { return 0; } && agent_sandbox --roles a
   ' _ "$PROJ" "$ENGINE" </dev/null
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--roles opens a tmux session on the host, and this is a sandbox"* ]]
+  [[ "$output" == *"inside a sandbox asb runs a command as it is"* ]]
   [ ! -e "$TM" ]
 }
 

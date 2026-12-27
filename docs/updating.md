@@ -90,9 +90,9 @@ In each case `./install.sh` (with `--dev` if that is how asb is installed) puts 
 right. The check reads files only, so one case is met later: an interpreter that is
 there but cannot start (a library it needs gone, say) is found at the first Python call
 of that invocation, which then says so with the same integrity refusal -- by then the
-launch may already have started something, such as its sandbox. The help (`--help`,
-`--engine-help`) and `--version` need no environment, and an `asb` inside a sandbox does
-not check: it runs what it names.
+launch may already have started something, such as its sandbox. Every line needs it, `asb
+--help` and `asb --version` too, since asb's Python is what reads the line; an `asb` inside a
+sandbox does not check: it runs the command that it names.
 
 The same re-run updates the tools environment sandboxes find on PATH (`gh` by
 default): `./install.sh` rebuilds it from conda-forge every time, so its packages are

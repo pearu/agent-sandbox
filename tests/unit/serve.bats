@@ -246,7 +246,7 @@ CHECK
   for f in --status --shutdown --delete --check; do
     run_engine -- asb --role planner-1 --serve "$f" claude
     [ "$status" -eq 2 ]
-    [[ "$output" == *"--serve runs a role's session with no terminal; it is not combined with --exec, a verb or a review"* ]]
+    [[ "$output" == *"--serve and $f are two verbs, and a line does one"* ]]
   done
   run_engine -- asb --role planner-1 --serve --profile claude --exec true
   [ "$status" -eq 2 ]

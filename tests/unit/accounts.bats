@@ -869,7 +869,12 @@ codex_profile() {
     # shellcheck disable=SC2086 # the words, split
     run_engine -- asb $w
     [ "$status" -eq 2 ]
-    [ "$output" = "agent-sandbox: --login takes --agent AGENT and --account NAME, each at most once, and nothing else on the line: asb [--agent AGENT] --account NAME --login" ]
+    # --login's own words, or, for a second verb, an option that is none and --login twice, the line's
+    [[ "$output" == "agent-sandbox: --login takes --agent AGENT and --account NAME, each at most once, and nothing else on the line: asb [--agent AGENT] --account NAME --login" ||
+      "$output" == *" are two verbs, and a line does one: run them on their own" || "$output" == *" is not an option of agent-sandbox. "* || "$output" == "agent-sandbox: --login is given once" ]] || {
+      echo "asb $w: $output"
+      return 1
+    }
   done
   for w in a/b .hidden; do
     run_engine -- asb --agent claude --account "$w" --login
@@ -902,7 +907,7 @@ codex_profile() {
     # shellcheck disable=SC2086 # the words, split
     run_engine -- asb $w
     [ "$status" -eq 2 ]
-    [ "$output" = "agent-sandbox: --login takes no command: the agent is named with --agent, asb [--agent AGENT] --account NAME --login" ]
+    [[ "$output" == "agent-sandbox: '"*"' is nothing that --login reads: asb [--agent AGENT] --account NAME --login" ]]
   done
   [ ! -s "$H/argv" ]
   [ ! -e "$H/home/.cache/agent-sandbox" ]
@@ -931,7 +936,9 @@ codex_profile() {
 }
 
 @test "--login: refused inside a sandbox (AGENT_SANDBOX=1)" {
-  run_engine AGENT_SANDBOX=1 -- asb --agent claude --account fresh --login
+  # by the marker alone; where pid 1 is bubblewrap too, no such line is taken at all
+  # shellcheck disable=SC2016 # the inner shell's
+  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c 'source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --agent claude --account fresh --login' _ "$ENGINE"
   [ "$status" -eq 2 ]
   [[ "$output" == *"--login runs on the host"* ]]
   [ ! -e "$ACC/fresh" ]

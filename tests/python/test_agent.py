@@ -191,7 +191,7 @@ def test_the_steps_name_nothing_but_what_the_engine_lists(tmp_path):
 
 
 ALONE = """source "$1"; engine="$1" invoked=asb profile_dir=/none
-declare -A _ra=(); _df_asked=(role=a agent=b=x)
+declare -A _ra=(); _agent_flag=(b=x) _account_flag=() _df_asked=(role=a agent=b=x)
 n() { echo "${#_as_df_places[@]}"; }
 _as_dotfile_ask "" "$2"; _as_dotfile_text "$2"; _as_dotfile_find ":$_dt"; _dp_place="$_as_df_cur"; echo "$? $(n)"
 _as_role_agent b "$_dp_place"; echo "$? ${_ra[command]-} ${_ra[command_from]-} $(n)"

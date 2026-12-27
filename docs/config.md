@@ -1603,8 +1603,8 @@ later suffixed line winning; there is no line form. `effort = -` names no level,
 weaker line says.
 
 A launch of the role puts the profile's words **before** the agent's own arguments,
-after the briefing's, under every preset, and for a command typed on the line too, a
-join, and the agent an `asb` inside a sandbox runs: `asb --role planner-1 --resume`
+after the briefing's, under every preset, for a command typed on the line too,
+and a join: `asb --role planner-1 --resume`
 runs `claude --effort high --continue`, and `asb claude mcp list` runs `claude --effort
 medium mcp list`. A subcommand takes them there and refuses them after it (`claude mcp
 list --effort high` is "unknown option"), and the words after a typed `--` stay the
@@ -1676,8 +1676,8 @@ own settings files and the `/config` toggle (Claude Code reads policy, then
   `"idleCompaction": true` alone compacts as Claude Code does by default.
 
 The value travels with the briefing: with `[briefing] mode = off` (or
-`AGENT_SANDBOX_BRIEFING=off`), under `--preset none`, in a join of a role whose keeper
-has no briefing, and for the agent an `asb` inside a sandbox runs, there is no settings
+`AGENT_SANDBOX_BRIEFING=off`), under `--preset none`, and in a join of a role whose keeper
+has no briefing, there is no settings
 file to carry it, and the launch says, once, that it is not applied. So does a launch
 whose agent's profile has no `profile_auto_compact_args`. A launch says the value in
 force at its start (`auto-compact: off (the default for a role)`). A value that is not

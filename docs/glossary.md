@@ -341,8 +341,9 @@ start (its agent's profile's `[agent] clear`; claude: `/clear`) in that role's p
 read-only, and a hook summary re-read on every launch, resume and compaction. *shipped*
 
 **Route.** The profile's decision, from the agent's argv, whether a launch is sandboxed
-or run as it is (an `asb claude` typed inside a sandbox runs there without a second
-one). *shipped*
+or run as it is. (An `asb` typed inside a sandbox asks no profile: `asb claude ...` and
+`asb --exec CMD ...` run the command there, without a second sandbox, and any other line is
+refused.) *shipped*
 
 **`--exec`.** Run a command other than the agent in the sandbox the profile would have
 built: same binds, environment, network and state isolation. It is a join like any

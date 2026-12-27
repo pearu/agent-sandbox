@@ -9,12 +9,11 @@ setup() {
   PROJ="$H/proj"
   D="$PROJ/.agent-sandbox"
   # the engine's Python, by the only way to replace it: what it is run for goes to $H/ran,
-  # a word a line; for `dotfile` $H/instead runs in its place, when it is there
+  # a word a line; for `line` $H/instead runs in its place, when it is there
   cat >"$H/py-stub" <<X
 #!/bin/bash
 case "\$1" in *__main__.py) echo "\$2" ;; *) echo other ;; esac >>"$H/ran"
-[[ "\$2" != dotfile ]] || printf '%s\n' "\${@:5}" >"$H/words" # what it is to bring beside the files
-[[ "\$2" != dotfile || ! -x "$H/instead" ]] || exec "$H/instead" "\$@"
+[[ "\$2" != line || ! -x "$H/instead" ]] || exec "$H/instead" "\$@"
 exec "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I "\$@"
 X
   chmod +x "$H/py-stub"
@@ -46,16 +45,12 @@ login() { # DIR -- a login there, due in 3 days
   printf '{"claudeAiOauth":{"refreshTokenExpiresAt":%s}}\n' "$((($(date +%s) + 3 * 86400) * 1000))" >"$1/.credentials.json"
 }
 
-# words -- those of the last question, up to the profiles' names, but of the project's file, which test_launch.py has
-words() { sed -E '/^--$/,$d; /^(project=|invoked=|flag=|gate$)/d' "$H/words" | paste -sd' '; }
-
-@test "one question an invocation, with the role's agent and the logins it will ask for: a launch on the base, on the file's account and on the line's; none for --status and --list, nor for what reads no file (T103)" {
+@test "one question an invocation, with the role's agent and the login it will ask for: a launch on the base, on the file's account and on the line's; and a verb that is done where the line is read asks no other" {
   login "$H/home/.claude"
   login "$H/home/.local/state/agent-sandbox/claude/accounts/work"
   asb claude --version # no file
   [ "$status" -eq 0 ]
-  [ "$RAN" = dotfile ]
-  [ "$(words)" = "whose=launch profile=claude" ]
+  [ "$RAN" = line ]
   printf '[sandbox]\nrole = r\n[agent:r]\ncommand = claude --version\naccount = work\n[deny]\nx.example\n' >"$D"
   approve
   local w
@@ -63,45 +58,30 @@ words() { sed -E '/^--$/,$d; /^(project=|invoked=|flag=|gate$)/d' "$H/words" | p
     # shellcheck disable=SC2086 # the words, split
     asb $w
     [ "$status" -eq 0 ]
-    [ "$RAN" = dotfile ]
+    [ "$RAN" = line ]
     [[ "$(setenv_value CLAUDE_CONFIG_DIR)" == "$H/home/.claude" ]]
     argv_has --bind "$H/home/.local/state/agent-sandbox/claude/accounts/work"
   done
   asb --status # of a role that has run: its file, and the verb, which reads its login itself
   [ "$status" -eq 0 ]
   [[ "$output" == *"account: work "*", login due "*" (in 3 days)"* ]]
-  [ "$RAN" = "dotfile status" ]
-  [ -z "$(words)" ]
-  run_engine AGENT_SANDBOX_ROLE=r -- asb --status # a role that the environment names
-  [ "$(words)" = "role=r" ]
-  : >"$H/ran"
-  run_engine -- asb --roles a r --agent a=claude --agent r=claude # whose agents the package finds itself
+  [ "$RAN" = "line status" ]
+  asb --roles a r --agent a=claude --agent r=claude # whose agents the package finds itself
   [[ "$output" == *"role 'a' matches no role section"* ]]
-  [ "$(words)" = "agent=a=claude agent=r=claude" ]
-  [ "$(grep -c dotfile "$H/ran")" -eq 1 ]
-  asb --role x --account x=work claude --version
-  [ "$status" -ne 0 ] # no section names x
-  [ "$(words)" = "whose=launch role=x profile=claude account=x=work" ]
+  [ "$(grep -c line "$H/ran")" -eq 1 ]
   asb --account - claude --version
   [ "$status" -eq 0 ]
-  [ "$RAN" = dotfile ]
-  asb --list # which reads the state directory alone
-  [[ "$output" == *", base, login due in "*" days"* ]]
-  [ "$RAN" = list ]
+  [ "$RAN" = line ]
   asb --profile claude --exec true
-  [ "$(words)" = "whose=launch profile=claude" ]
-  asb "$H/bin/claude" --version # the command as a path
-  [ "$(words)" = "whose=launch profile=claude" ]
-  for w in "--check claude" --trust "--role r --shutdown" "--role r --delete" "--apply [deny] y.example"; do # none of these reads a login
+  [ "$RAN" = line ]
+  asb --list
+  [[ "$output" == *", base, login due in "*" days"* ]]
+  [ "$RAN" = line ]
+  for w in --engine-help "--init github --no-env" --version --nosuch "--set-default-agent"; do
     # shellcheck disable=SC2086 # the words, split
     asb $w
-    [[ "$RAN" = dotfile || "$w $RAN" = *"--delete dotfile delete" || "$w" = --apply* ]] # which asks about the file it made too
-    [[ "$(words)" != *whose=* ]]
+    [ "$RAN" = line ]
   done
-  asb --engine-help
-  [ -z "$RAN" ]
-  asb --init github --no-env
-  [ "$RAN" = init ]
 }
 
 @test "every form of the line is held against the roles --roles opens, not the last alone (T103)" {
@@ -150,7 +130,7 @@ words() { sed -E '/^--$/,$d; /^(project=|invoked=|flag=|gate$)/d' "$H/words" | p
   printf '[agent]\ncommand = claude -u\n' >"$D"
   local w before wide=$'\u3000'
   before="$(find "$H/home" "$PROJ" | sort)"
-  for w in "--agent|a b|--agent 'a b': AGENT is one word" "--agent=|x|--agent '': AGENT is one word" "--account|a/b|--account 'a/b': 'a/b' is not an account name" \
+  for w in "--agent|a b|--agent 'a b': AGENT is one word" "--agent=|x|--agent needs an agent" "--account|a/b|--account 'a/b': 'a/b' is not an account name" \
     "--account|a b=c|--account 'a b=c': 'a b' is not a role or a glob of roles" "--agent|x${wide}y|AGENT is one word"; do
     local f="${w%%|*}" v="${w#*|}"
     v="${v%%|*}"
@@ -175,14 +155,14 @@ words() { sed -E '/^--$/,$d; /^(project=|invoked=|flag=|gate$)/d' "$H/words" | p
   rec="$(echo "$H/home/.config/agent-sandbox/trust/"*.approved)"
   [ -f "$rec" ]
   before="$(cat "${rec%.approved}")"
-  for how in 'echo "Traceback: put in by the test" >&2; exit 1' 'printf "%s\0" - end ""' 'exit 0'; do
+  for how in 'echo "Traceback: put in by the test" >&2; exit 1' 'printf ".%s\n" - end "" >&3' 'exit 0'; do
     printf '#!/bin/bash\n%s\n' "$how" >"$H/instead"
     chmod +x "$H/instead"
     for w in "claude --version" "--role r claude" "--check" "--trust" "--apply [allow] c.example"; do
       # shellcheck disable=SC2086 # the words, split
       asb $w
       [ "$status" -eq 1 ]
-      [[ "$output" == *"asb's Python could not say what .agent-sandbox says"* ]]
+      [[ "$output" == *"asb's Python could not read this line, or what .agent-sandbox says"* ]]
       [ ! -s "$H/argv" ]
     done
     approve || :
@@ -219,21 +199,6 @@ words() { sed -E '/^--$/,$d; /^(project=|invoked=|flag=|gate$)/d' "$H/words" | p
   done
 }
 
-@test "a running role is stopped, and looked at, when Python cannot answer" {
-  engine_bg -- asb claude --version
-  printf '#!/bin/bash\nexit 1\n' >"$H/instead"
-  chmod +x "$H/instead"
-  asb --profile claude --status
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"running"* && "$output" != *"not running"* ]]
-  asb --profile claude --shutdown
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"is not running"* ]]
-  rm "$H/instead"
-  asb --profile claude --status
-  [[ "$output" == *"not running"* ]]
-}
-
 @test "--status says nothing of a role when the package fails, or what it is to say it with does; --shutdown ends the role (T106)" {
   engine_bg -- asb claude --version
   local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
@@ -247,42 +212,19 @@ words() { sed -E '/^--$/,$d; /^(project=|invoked=|flag=|gate$)/d' "$H/words" | p
   [[ "$output" == *"role 'default': ended"* ]]
 }
 
-@test "with no answer --status and --shutdown act on the default agent, whatever --agent names; a launch refuses (T103)" {
-  engine_bg -- asb --agent claude --role r
-  printf '#!/bin/bash\nexit 1\n' >"$H/instead"
-  chmod +x "$H/instead"
-  asb --agent r=claude --role r
-  [ "$status" -eq 1 ]
-  asb --agent other --role r --status
+@test "a running role is looked at and stopped under an approved file that asb refuses now" {
+  local rec
+  rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$PROJ" && pwd -P)" | sha256sum | cut -d' ' -f1)"
+  printf '[allow]\na.example\n[sandbox]\nrole = r\n[deny:r]\nb.example\n' >"$D"
+  approve
+  engine_bg -- asb claude --version
+  # approved by an asb that read it
+  printf '[sandbox]\nrole = r\n[deny:!(x)]\nb.example\n' >"$D"
+  sha256sum <"$D" | cut -d' ' -f1 >"$rec"
+  asb --profile claude --status
   [ "$status" -eq 0 ]
-  [[ "$output" == *"asb's Python could not say"* ]]
   [[ "$output" == *"role 'r' of "*": running since "* ]]
-  asb --agent other --role r --shutdown
+  asb --profile claude --shutdown
   [ "$status" -eq 0 ]
   [[ "$output" == *"role 'r': ended"* ]]
-}
-
-@test "a running role is looked at and stopped under an approved file that asb refuses now, and under one Python has no answer for" {
-  local how rec
-  rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$PROJ" && pwd -P)" | sha256sum | cut -d' ' -f1)"
-  for how in fails refused; do
-    printf '[allow]\na.example\n[sandbox]\nrole = r\n[deny:r]\nb.example\n' >"$D"
-    approve
-    engine_bg -- asb claude --version
-    if [ "$how" = fails ]; then
-      printf '#!/bin/bash\nexit 1\n' >"$H/instead"
-      chmod +x "$H/instead"
-    else # approved by an asb that read it
-      printf '[sandbox]\nrole = r\n[deny:!(x)]\nb.example\n' >"$D"
-      sha256sum <"$D" | cut -d' ' -f1 >"$rec"
-    fi
-    asb --profile claude --status
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"role 'r' of "*": running since "* ]]
-    asb --profile claude --shutdown
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"role 'r': ended"* ]]
-    rm -f "$H/instead" "$H/hold"
-    wait "$BG_PID" || : # before the next one takes its place
-  done
 }

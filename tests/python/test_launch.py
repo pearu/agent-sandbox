@@ -101,7 +101,6 @@ def test_what_a_role_is_briefed_from_is_each_purpose_file_and_addendum_as_it_was
     at = str(p.path / ".asb/roles") + "/"
     want = {at + "a.md": "A.\n", at + "a.addendum.md": "more\r\nno end", at + "b.md": ""}
     assert purposes(read(p, gate=False)) == want == purposes(read(approve(p))) == purposes(read(p, role="b"))
-    assert list(launch.answer(None)) == ["closed", "", ""]
 
 
 @pytest.mark.parametrize("standing", ["none", "new", "changed", "gone"])
@@ -226,7 +225,7 @@ UNAPPROVED = ".agent-sandbox, or a purpose file it names, is not approved as it 
      "launch from a terminal to be asked, or forget the approval with: asb --trust", UNAPPROVED + "; this command does not need it.", "this project's approved .agent-sandbox is missing")])
 def test_what_is_said_of_each_standing(p, standing, ask, refusal, verb, unnamed):
     x = names(read(stand(p, standing)))
-    assert (x["ask"], x["gate"], x["verb"], x["unnamed"], x["refused"]) == (ask, refusal, verb, unnamed, "")
+    assert (x["ask"], x["gate"], x["verb"], x["unnamed"]) == (ask, refusal, verb, unnamed)
     assert x["unapproved"] == ("" if standing in ("none", "approved") else UNAPPROVED)
 
 
@@ -310,27 +309,24 @@ def run(*argv, env, stdin=b""):
 
 
 def test_an_answer_ends_with_the_record_that_closes_it(p, host):
+    """The second question's, and that of a text that the first did not have; the first's: test_entry.py."""
     env = {"HOME": str(p.home), "PATH": "/usr/bin:/bin"}
-    r = run("dotfile", str(p.home), str(host.state), "project=" + str(p.path), "invoked=asb", "gate", "--", "plain", env=env, stdin=b"\0\0")
-    fields = r.stdout.split(b"\0")
-    assert (r.returncode, fields[-4:]) == (0, [b"closed", b"", b"", b""]) and b"never been approved" in r.stdout
+    r = run("dotfile", str(p.home), "role=a", "agent=x", "--", "plain", env=env, stdin=b"\0[deny]\nx.example\n\0")
+    assert r.returncode == 0 and b"%a\0=command\0x\0" in r.stdout and b"file\0" not in r.stdout and r.stdout.endswith(b"-\0end\0\0closed\0\0\0")
     r = run("held", str(host.state), "plain", host.slug, "a", "", "0", "", env=env)
     assert r.stdout == b"file\0copy\0\0closed\0\0\0"
-
-
-def test_a_question_that_asks_about_no_projects_file_reads_none(host):
-    r = run("dotfile", str(host.home), str(host.state), "--", env={"HOME": str(host.home)}, stdin=b"\0\0")
-    assert r.returncode == 0 and b"file\0" not in r.stdout and r.stdout.endswith(b"closed\0\0\0")
 
 
 def test_a_failure_anywhere_under_the_first_question_ends_the_process_with_no_answer(p, tmp_path):
     tree = tmp_path / "tree"
     subprocess.run(["cp", "-r", os.path.join(ROOT, "agent_sandbox"), str(tree)], check=True)
     f = tree / "dotfile/launch.py"
-    f.write_text(f.read_text().replace('    d = dict(w.partition("=")[::2] for w in words)\n', '    raise ValueError("put in by the test")\n'))
-    r = subprocess.run([sys.executable, "-I", str(tree / "__main__.py"), "dotfile", str(p.home), "/nowhere", "project=" + str(p.path), "invoked=asb", "gate", "--"],
-                       env={"HOME": str(p.home)}, input=b"\0\0", capture_output=True, check=False)
-    assert r.returncode != 0 and r.stdout == b"" and b"put in by the test" in r.stderr
+    old = "    now = approval.now(project, home, line.gate)\n"
+    assert f.read_text().count(old) == 1
+    f.write_text(f.read_text().replace(old, '    raise ValueError("put in by the test")\n'))
+    ask = ["bash", "-c", '"$@" 3>&1 1>/dev/null', "_", sys.executable, "-I", str(tree / "__main__.py"), "line", "/e", "/s", "asb", "/nowhere", "", "-p", "/x", "-x", "", "/m", "", "--", "--check"]
+    r = subprocess.run(ask, env={"HOME": str(p.home), "PATH": "/usr/bin:/bin"}, cwd=p.path, capture_output=True, check=False)
+    assert r.returncode == 1 and r.stdout == b"" and b"put in by the test" in r.stderr
 
 
 def test_the_path_of_a_project_is_its_own(p, tmp_path):
