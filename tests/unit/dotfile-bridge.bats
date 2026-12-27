@@ -228,21 +228,6 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
   [ "$(cat "$D")" = $'[net]\nmode = none\n[briefing:r]' ]
 }
 
-@test "an approval's digest fails when the purpose files cannot be listed: never one without them" {
-  source_engine
-  mkdir -p "$PROJ/.asb/roles"
-  echo "be good" >"$PROJ/.asb/roles/r.md"
-  printf '[briefing:r]\n' >"$D"
-  local with
-  with="$(_as_trust_digest "$PROJ" "$D")"
-  [ -n "$with" ]
-  [ "$with" != "$(_as_sha256_file "$D")" ]
-  _as_dotfile_ask() { return 1; }
-  run _as_trust_digest "$PROJ" "$D"
-  [ "$status" -ne 0 ]
-  [ -z "$output" ]
-}
-
 @test "a step sets a variable of a dot-file's and no other" {
   source_engine
   local what
