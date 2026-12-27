@@ -38,9 +38,10 @@ HEADERS = [h for n in LINES for h in (
 
 @pytest.mark.parametrize("header", HEADERS)
 def test_an_owner_line_changes_nothing_of_what_the_engine_gets(header):
-    body = LINES[re.split("[:\\]]", header[1:])[0]]
+    name = re.split("[:\\]]", header[1:])[0]
+    body = LINES[name]
     plain = steps(header + "\n" + body)
-    assert any(what != "!" for _, what, _ in plain)  # the section is taken
+    assert any(what != "!" for _, what, _ in plain) == (name not in ("channel", "preset"))  # the section is taken; of two, no bash reads it
     for d in ("@owner = some-model", "@owner", "  @ own er=m  # c"):
         assert steps("%s\n%s\n%s%s\n" % (header, d, body, d)) == plain
     # and the section with nothing else in it

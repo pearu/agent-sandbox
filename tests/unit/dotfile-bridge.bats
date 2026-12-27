@@ -241,11 +241,11 @@ words() { sed '/^--$/,$d' "$H/words" | paste -sd' '; }
     [ "$status" -eq 1 ]
     [ "$output" = "agent-sandbox: internal: asb's Python named '$what', which is no variable of a dot-file's" ]
   done
-  local _df_net_mode="" _df_hosts_seen=" a"
+  local _df_net_mode=""
   local -a _df_allow=(a)
-  _as_df_steps=(- "=_df_net_mode" strict - ._df_hosts_seen " b" - +_df_allow "b c") _as_df_cur="0 9"
+  _as_df_steps=(- "=_df_net_mode" strict - +_df_allow "b c") _as_df_cur="0 6"
   _as_dotfile_play -
-  [ "$_df_net_mode|$_df_hosts_seen|${_df_allow[*]}|${#_df_allow[@]}" = "strict| a b|a b c|2" ]
+  [ "$_df_net_mode|${_df_allow[*]}|${#_df_allow[@]}" = "strict|a b c|2" ]
 }
 
 @test "why a file is refused is said of plain text alone: one with a control character gets that refusal, and its bytes reach no terminal" {

@@ -70,7 +70,7 @@ _as_dotfile_ask	dotfile	61	transitional (5a): one start of agent_sandbox/dotfile
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
 _as_dotfile_asked	dotfile	35	transitional (5a): what the first question asks beside the files (dotfile/asked.py). state: the flags of cli's parse
 _as_dotfile_first	dotfile	13	transitional (5a): the invocation's first question, in the main process; called by agent_sandbox and _as_query
-_as_dotfile_play	dotfile	41	transitional (5a): plays the steps into the callers' _df_* variables
+_as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
 _as_dotfile_apply_role	dotfile	6	transitional (5a): state: _as_df_cur, the file parsed last
 (after _as_dotfile_apply_role)	dotfile	2	the end of the bridge
