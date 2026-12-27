@@ -11,7 +11,6 @@ import os
 import time
 from collections.abc import Iterator, Mapping, Sequence
 
-from .. import core
 from ..core.agent import RoleAgent
 from ..core.contract import Contract
 from ..core.logins import Login, ending, expiry
@@ -23,10 +22,10 @@ def said(x: Login | None) -> str:
     return "%s %s %d" % x if x else ""
 
 
-def first(whose: str, state: str, cwd: str, profile: str, agents: Sequence[RoleAgent],
+def first(whose: str, state: str, slug: str, profile: str, agents: Sequence[RoleAgent],
           contracts: Mapping[str, Contract]) -> Iterator[tuple[str, str, str]]:
     """(FILE, KEYPATH, its word) of each login that an invocation will ask the date of, by
-    WHOSE they are (dotfile/asked.py). STATE: asb's state directory; PROFILE: the
+    WHOSE they are, in the project SLUG (dotfile/asked.py). STATE: asb's state directory; PROFILE: the
     line's, "" for none; AGENTS: the launch's role's; CONTRACTS: the installed profiles', by
     name."""
     if whose == "launch":
@@ -34,7 +33,7 @@ def first(whose: str, state: str, cwd: str, profile: str, agents: Sequence[RoleA
         word = (a.command.value.split() or [""])[0]
         logins = [(profile or os.path.basename(word), a.account.value.removeprefix("-"))]
     elif whose == "status":
-        ran_on = [(s.profile, s.on(False).account) for s in stores(state, contracts, core.path_slug(cwd)) if s.role == agents[0].role]
+        ran_on = [(s.profile, s.on(False).account) for s in stores(state, contracts, slug) if s.role == agents[0].role]
         logins = [(p, x) for p, x in ran_on if x is not None]
     else:
         return

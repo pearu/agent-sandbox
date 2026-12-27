@@ -48,16 +48,6 @@ def test_tilde():
     assert core.tilde("/h/ux", "/h/u") == "/h/ux"
 
 
-@pytest.mark.parametrize("path", ["/tmp/p", "/a b/c.d_e", "/x" * 150, "/ünï/çödé", "/ü" * 120])
-@pytest.mark.parametrize("lang", ["", "C.UTF-8"])
-def test_path_slug_is_the_engines(path, lang):
-    env = {"PATH": "/usr/bin:/bin"}
-    if lang:
-        env["LC_ALL"] = lang
-    want = bash('source "$1"; _as_path_slug "$2"', ENGINE, path, env=env)
-    assert core.path_slug(path, env) == want
-
-
 TEXTS = ["", "a\nb\n", "a\r\nb\r\n", "a\r\nb\n", "a\nb\r\n", "a\r\nb", "a\nb", "\n\r\n\n", "a\r\r\nb\n",
          "a\rb\n", "a\nb\r", "a\r\nb\r", "\r\n", "\n",
          # a CRLF line, then more than a pipe holds of LF lines, and no final newline

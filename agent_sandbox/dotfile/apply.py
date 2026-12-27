@@ -24,8 +24,9 @@ _HEADER = re.compile(r"\[([a-z][a-z0-9_-]*)(?::([^\[\]]+))?\]")
 
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`apply ENGINE INVOKED PROFILE WHOLE PROFILES PROJECT HEADER LINE...`: the lines added, then the review. PROFILE,
-    the one that the line chose, or empty; WHOLE, `all` or empty; PROFILES, the profiles' directory. The review's
+    """`apply ENGINE INVOKED PROFILE WHOLE PROFILES SLUG PROJECT HEADER LINE...`: the lines added, then the review. PROFILE,
+    the one that the line chose, or empty; WHOLE, `all` or empty; PROFILES, the profiles' directory; SLUG, the project's name in the
+    state directory, by the engine, which makes the stores. The review's
     status; 2, refused; 1, not written. `add PROFILES PROJECT HEADER LINE...`, for --setup-remote
     (until Stage 3b), which has its own words for what follows: added, 0, and no more."""
     verb, *words = argv
@@ -34,16 +35,16 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
             profiles, project, head, *lines = words
             add(project, head, lines, names(profiles), environ)
             return 0
-        engine, invoked, profile, whole, profiles, project, head, *lines = words
+        engine, invoked, profile, whole, profiles, slug, project, head, *lines = words
         added = add(project, head, lines, names(profiles), environ)
-        return _reviewed(Engine(engine, invoked, environ), project, head, added, profile, bool(whole), environ)
+        return _reviewed(Engine(engine, invoked, environ), slug, project, head, added, profile, bool(whole), environ)
     except Refused as e:
         for m in e.messages:
             core.msg(m)
         return e.status
 
 
-def _reviewed(engine: Engine, project: str, head: str, added: bool, profile: str, whole: bool, environ: Mapping[str, str]) -> int:
+def _reviewed(engine: Engine, slug: str, project: str, head: str, added: bool, profile: str, whole: bool, environ: Mapping[str, str]) -> int:
     """The review of the file as it is now, and what follows it; its status."""
     home = environ["HOME"]
     if not added and approval.approved(project, home):
@@ -51,11 +52,11 @@ def _reviewed(engine: Engine, project: str, head: str, added: bool, profile: str
         return 0
     status = approval.review_written(engine, project, home, profile, whole)
     if approval.approved(project, home):
-        _follows(engine, project, head, environ)
+        _follows(engine, slug, head, environ)
     return status
 
 
-def _follows(engine: Engine, project: str, head: str, environ: Mapping[str, str]) -> None:
+def _follows(engine: Engine, slug: str, head: str, environ: Mapping[str, str]) -> None:
     """What comes next of an approved change to the section HEAD: a remote's applies where it is set up, any
     other at a launch, and a role that runs keeps the policy it has."""
     suffix = head.strip("[]").partition(":")[2]
@@ -63,7 +64,7 @@ def _follows(engine: Engine, project: str, head: str, environ: Mapping[str, str]
         core.msg("then: %s --setup-remote %s" % (engine.invoked, suffix))
         return
     core.msg("the change applies at the next launch of %s." % ("the roles matching '%s'" % suffix if suffix else "every role"))
-    keepers = glob.glob("%s/*/%s/*/keeper/id" % (glob.escape(core.state_dir(environ)), core.path_slug(project, environ)))
+    keepers = glob.glob("%s/*/%s/*/keeper/id" % (glob.escape(core.state_dir(environ)), slug))
     stores = [x.removesuffix("/keeper/id") for x in sorted(keepers)]
     for x in engine.ask("keeper-live", *(x for x in stores if not suffix or fnmatch(os.path.basename(x), suffix)))[1]:
         profile, _, role = x.split("/")[-3:]

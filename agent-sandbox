@@ -1433,7 +1433,7 @@ _as_dotfile_asked() {
     _df_asked=(whose=roles)
     for e in ${_roles[@]+"${_roles[@]}"}; do _df_asked+=("role=$e"); done
   elif ((_do_status)); then
-    _df_asked=(whose=status)
+    _df_asked=(whose=status "slug=$(_as_path_slug "$(pwd -P)")")
   elif ((! (_do_check || _do_trust || _do_shutdown || _do_delete || _do_login))) \
     && [[ -z "$_reset_connection$_setup_remote" ]] && ((! ${#_apply_words[@]} && ! ${#_install[@]})); then
     _df_asked=(whose=launch)
@@ -1687,7 +1687,7 @@ _as_apply() {
   fi
   local whole=""
   ((! ${_review_all:-0})) || whole=all
-  _as_package apply "$engine" "$invoked" "${profile:-}" "$whole" "$profile_dir" "$@"
+  _as_package apply "$engine" "$invoked" "${profile:-}" "$whole" "$profile_dir" "$(_as_path_slug "$1")" "$@"
 }
 
 # ===== MODULE profile ===================================================================
@@ -8213,7 +8213,7 @@ _as_init_py() {
   local models
   models="$(_as_models_dir)"
   _as_package init \
-    --engine "$engine" --invoked "$invoked" --models-dir "$models" --model "$1" --env "$2" \
+    --engine "$engine" --invoked "$invoked" --slug "$(_as_path_slug "$(pwd -P)")" --models-dir "$models" --model "$1" --env "$2" \
     --shared "${_init_shared:-0}" --gpu "${_init_gpu:-}" --env-dir "${_init_envdir:-}" \
     --env-dir-set "${_init_envdir_set:-0}" --conda-base "${_init_cbase:-}" \
     --conda-base-set "${_init_cbase_set:-0}" --no-env "${_init_noenv:-0}" -- "${@:3}"

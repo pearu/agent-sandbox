@@ -9,9 +9,10 @@ import sys
 
 import pytest
 
-from agent_sandbox.core import approval, path_slug
+from agent_sandbox.core import approval
 from agent_sandbox.core.approval import Content, Record, Standing
 from conftest import ROOT
+from path_slug import path_slug
 
 ENGINE, MAIN = os.path.join(ROOT, "agent-sandbox"), os.path.join(ROOT, "agent_sandbox", "__main__.py")
 STAYS = "agent-sandbox: the change stays in .agent-sandbox, unapproved, for you to look at: asb --trust reviews it again.\n"
@@ -41,7 +42,7 @@ class Apply:
     def __call__(self, say, *words, at_the_question=None, profile="", whole="", **env):
         """(the status, what was said) of `--apply WORDS`, with SAY on its standard input. AT_THE_QUESTION: done, with
         the process, once the file's question stands."""
-        p = subprocess.Popen([sys.executable, "-I", MAIN, "apply", ENGINE, "asb", profile, whole, os.path.join(ROOT, "profiles"), str(self.proj), *words],
+        p = subprocess.Popen([sys.executable, "-I", MAIN, "apply", ENGINE, "asb", profile, whole, os.path.join(ROOT, "profiles"), path_slug(str(self.proj)), str(self.proj), *words],
                              env=self.env | env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))  # a background job starts with it ignored
         said = b""
@@ -63,7 +64,7 @@ class Apply:
 
     def runs(self, role, profile="claude", proj=None, live=True):
         """A role whose keeper runs, by its record; or one that ended."""
-        sb = self.home / ".local/state/agent-sandbox" / profile / path_slug(proj or str(self.proj), self.env) / role
+        sb = self.home / ".local/state/agent-sandbox" / profile / path_slug(proj or str(self.proj)) / role
         (sb / "keeper").mkdir(parents=True)
         p = subprocess.Popen(["sleep", "600"])
         self.ended.append(p)

@@ -1308,6 +1308,9 @@ names are gone; there are no aliases for removed names before 1.0.
   - the project's `.agent-sandbox` is not read, so nothing is said of it.
 - **A role's name is of ASCII letters and digits in every locale (T106),** with `.`, `_` and `-` after the first, 200
   characters at most. A name such as `é1` was a role's under some locales and refused under others; it is refused.
+- **`--apply` and `--init` know the project's running roles in every locale (T106).** In a project whose path is not ASCII, with a
+  `LANG` that the host has no locale of, `--apply` did not say which roles run and keep their policy until they are ended, or
+  named another project's; and `--init` named this project's roles as another's.
 - **`asb --install` runs in Python (T105).** What a user sees change:
   - "is now the current version" is said only where it is: a directory left at
     `install/current.new` took the place of `current`, and no launch could run;

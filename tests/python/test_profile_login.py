@@ -10,10 +10,11 @@ import time
 
 import pytest
 
-from agent_sandbox.core import contract, path_slug, policy
+from agent_sandbox.core import contract, policy
 from agent_sandbox.dotfile.asked import Asked
 from agent_sandbox.profile import login
 from conftest import ROOT
+from path_slug import path_slug
 
 OWN = "[agent]\nbase = ~/.claude\nbase-env = CLAUDE_CONFIG_DIR\naccount-expiry = c.json a.b\n"
 
@@ -37,11 +38,11 @@ def at(tmp_path):
         (tmp_path / d).mkdir(parents=True)
         (tmp_path / d / "c.json").write_text(json.dumps({"a": {"b": n + 1}}))
 
-    def asked(whose, role="", profile="", account="", file=None, own=OWN, environ=None, cwd="/p"):
+    def asked(whose, role="", profile="", account="", file=None, own=OWN, environ=None, project="/p"):
         words = ["whose=" + whose, *(["role=" + role] if role else []), *(["account=" + account] if account else [])]
         agents = Asked.read(words).agents(policy.read(file or "", ("claude",)))
         contracts = {n: contract.read(n, "/p/" + n, text, "", str(home), environ or {}) for n, text in (("claude", own), ("other", "[agent]\ncommand = other\n"))}
-        got = list(login.first(whose, str(state), cwd, profile, agents, contracts))
+        got = list(login.first(whose, str(state), path_slug(project), profile, agents, contracts))
         assert all(k == "a.b" and login.said(login.ending(login.expiry(f, k), time.time())) == word != "" for f, k, word in got)
         return [os.path.relpath(os.path.dirname(f), home) for f, _, _ in got]
 
@@ -109,5 +110,5 @@ def test_the_status_of_a_role_reads_the_login_that_its_store_names(at):
             (sb / "account").write_text(record)
     # that one alone, whatever the line's account is
     assert [at("status", r) for r in "abcefg"] == [["state/claude/accounts/work"], [".claude"], [".claude"], [], [], []]
-    assert at("status", "a", cwd="/none") == []
+    assert at("status", "a", project="/none") == []
     assert at("status", file="[sandbox]\nrole = b\n") == [".claude"] and at("status", "a", account="spare") == ["state/claude/accounts/work"]

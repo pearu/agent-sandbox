@@ -15,8 +15,8 @@ import pytest
 
 from conftest import ROOT
 from install_harness import BINARY, Host
+from path_slug import path_slug
 
-from agent_sandbox import core
 from agent_sandbox.core.contract import read
 from agent_sandbox.install import launch, login
 
@@ -71,7 +71,7 @@ class Accounts(Host):
 
     @property
     def stores(self):
-        return self.state / "fake" / core.path_slug(str(self.scratch.resolve()), self.environ) / "account-login"
+        return self.state / "fake" / path_slug(str(self.scratch.resolve())) / "account-login"
 
     def nothing(self):
         """Nothing is made, and nothing is run."""
