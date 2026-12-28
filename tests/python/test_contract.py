@@ -25,6 +25,7 @@ import pytest
 
 from agent_sandbox.core import ENC, ERRS, Refused, contract, policy
 from agent_sandbox.launch import names
+from agent_sandbox.core.values import HOST
 from conftest import ROOT
 from contract_generated import REST, profiles
 
@@ -454,7 +455,7 @@ def test_a_projects_name_is_asked_for_once_and_that_of_another_by_its_path():
 def test_the_hosts_pattern_and_the_modes_are_the_engines(tmp_path):
     words = ["a", "a.b", ".a.b", "a-b.c", "-a", "a-", "a..b", ".", "a_b", "A9.x", "a.b.", "*", "a b"]
     got = bash_says(tmp_path, "values", [words], "C")["host"]
-    assert {w: [str(int(contract.HOST.fullmatch(w) is not None))] for w in words} == got
+    assert {w: [str(int(HOST.fullmatch(w) is not None))] for w in words} == got
     # connect's, which holds a declaration's mode against its own list
     with open(ENGINE, encoding=ENC, errors=ERRS) as fh:
         lists = re.findall(r"^ +(own \| seed-only[a-z| -]+)\) ;;$", fh.read(), re.M)

@@ -16,7 +16,6 @@ from typing import NamedTuple
 
 from . import Refused, agent, values
 from .agent import Form
-from .contract import HOST
 from .stores import role_name_ok
 
 HELP = ("-h", "--help", "--engine-help")  # where a word of asb's is due: the usage, and nothing else
@@ -404,7 +403,7 @@ def _forms(line: Line, host: Host) -> Iterator[str]:
         yield "--ssh-timeout: bad lifetime '%s' (seconds, or e.g. 30m, 2h)" % life
     if key and not host.can_be_read(key):
         yield "--ssh-key: cannot read '%s'" % key
-    yield from ("--allow: bad host '%s' (expected a hostname, or .domain)" % h for h in line.each("--allow") if not HOST.fullmatch(h))
+    yield from ("--allow: bad host '%s' (expected a hostname, or .domain)" % h for h in line.each("--allow") if not values.HOST.fullmatch(h))
     yield from ("--host-port: " + bad for p in line.each("--host-port") if (bad := values.host_port_fault(p)))
     yield from ("--agent-port" + bad for p in line.each("--agent-port") if (bad := values.agent_port_fault(p)))
     verbose, profiles = host.environ.get("AGENT_SANDBOX_VERBOSE", ""), host.environ.get("AGENT_SANDBOX_PROFILE_DIR", "")

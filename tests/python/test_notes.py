@@ -131,6 +131,23 @@ def test_a_line_that_its_own_section_replaces_has_no_note(place, section, key, b
     assert len(place.notes("[%s]\n%s = %s\n%s = %s\n" % (section, key, good, key, bad))) == 1
 
 
+def test_an_unknown_word_leaves_the_note_of_the_line_that_holds(place):
+    unknown = "[net] mode 'zz' unknown (proxy|strict|open|none); ignoring"
+    opened = "[net] mode = open: the egress allowlist is off, for every role"
+    assert place.texts("[net]\nmode = open\nmode = zz\n") == [opened, unknown]
+    assert place.texts("[net]\nmode = zz\nmode = open\n") == [opened]
+    assert place.texts("[net]\nmode = open\n[net:a]\nmode = zz\n") == [opened, unknown.replace("[net]", "[net:a]")]
+    # two of them: the last alone, as for lines that are read; a line that is not read for another reason is always said
+    assert place.texts("[net]\nmode = yy\nmode = zz\n") == [unknown]
+    assert len(place.texts("[briefing:a]\nmode = on\nmode = zz\n[net]\nmode\nmode = none\n")) == 3
+
+
+def test_a_base_and_a_name_of_condas_that_are_none(place):
+    assert place.texts("[conda]\nbase = x\nname = a/b\n[conda:a]\nname = ..\nbase = host\nname = x\n") == [
+        "[conda] base 'x' unknown (host|sandbox); ignoring", "[conda] name 'a/b' is not the name of an environment (one by its path: prefix = PATH); ignoring",
+        "[conda:a] name '..' is not the name of an environment (one by its path: prefix = PATH); ignoring"]
+
+
 def test_every_line_of_hosts_is_said(place):
     """The replaced one too; its whole value is the word, as a launch takes it."""
     got = place.notes("[net]\nhosts = public\nhosts = allowlist\n[net:a]\nhosts = public\nhosts = public x\nhosts =\n")

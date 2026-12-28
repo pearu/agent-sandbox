@@ -30,8 +30,8 @@ def steps(text):
 # ---- a directive is no entry of its section (T69) ----------------------------------------
 
 # a line that each section takes, a profile's among them; and the forms its header has
-LINES = {n: "%s = 1\n" % next(iter(g.keys)) if g.split is policy._pair else {"env": "MY_TOOL\nA = 1\n-B\n", "connect": "/ro = read-only\n"}.get(n, "x.example\n")
-         for n, g in SECTIONS.items()} | {"claude": "model = x\n"}
+LINES = {n: "%s = 1\n" % next(iter(g.keys)) if g.split is policy._pair else {"env": "MY_TOOL\nA = 1\n-B\n", "connect": "/ro = read-only\n", "permissions": "Read\n"}.get(n, "x.example\n")
+         for n, g in SECTIONS.items()} | {"claude": "model = x\n", "net": "mode = none\n"}
 HEADERS = [h for n in LINES for h in (
     ["[%s:isolated]" % n] if n in SECTIONS and SECTIONS[n].suffix is Suffix.NAME
     else ["[%s]" % n] if n not in SECTIONS or SECTIONS[n].suffix is Suffix.NONE else ["[%s]" % n, "[%s:*]" % n, "[%s:default]" % n])]
@@ -54,8 +54,8 @@ def test_a_share_memory_with_an_owner_line_alone_still_shares_nothing():
 
 
 def test_a_line_whose_name_is_no_directives_is_an_entry_a_key_or_a_variable():
-    assert steps("[allow]\n@bogus\n@disabled\nok.example\n@ownerx\n[net]\n@owners = x\n[env]\n@owner_ = 1\n[connect]\n@data/ = read-only\n") == [
-        ("-", "+_df_allow", "@bogus"), ("-", "+_df_allow", "@disabled"), ("-", "+_df_allow", "ok.example"), ("-", "+_df_allow", "@ownerx"),
+    assert steps("[share-memory]\n@bogus\n@disabled\nok.example\n@ownerx\n[net]\n@owners = x\n[env]\n@owner_ = 1\n[connect]\n@data/ = read-only\n") == [
+        ("-", "=_df_share_set", "1"), ("-", "+_df_share", "@bogus"), ("-", "+_df_share", "@disabled"), ("-", "+_df_share", "ok.example"), ("-", "+_df_share", "@ownerx"),
         ("-", "!", ".agent-sandbox: ignoring unknown [net] key '@owners'"),
         ("-", "!", ".agent-sandbox: [env] '@owner_' is not a variable name; ignoring: @owner_ = 1"),
         ("-", "+_df_connect", "*\t@data/ = read-only")]

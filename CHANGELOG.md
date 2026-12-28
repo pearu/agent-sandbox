@@ -1321,6 +1321,9 @@ names are gone; there are no aliases for removed names before 1.0.
 - **A join is refused where what `.agent-sandbox` said when the role started can no longer be read (T110).** It went on without the file's lines, `[permissions]` among them, and said nothing.
 - Who runs is found by the question that a launch begins with, in place of several (T110): a launch, and a join, start sooner. A word that names no profile is refused in the same words everywhere, by `--check`
   before it shows the file; and a line that is refused for its agent, its account or a level no more says first what network, conda environment or ports it would have had.
+- **A line of `.agent-sandbox` whose value is none of its key's is no line (T111),** as the review says of it, and what stands before it holds. It is so for the modes of `[net]`, `[seccomp]`,
+  `[gpu]` and `[briefing]`, for `[net] retrieve-only`, `hosts` and `git`, for `[conda] base`, and for a host or a rule of a list. An empty value is its key's default, and a port that is none refuses the launch.
+  The review names two more: a `[conda] base` that is neither `host` nor `sandbox`, and a `[conda] name` with a `/` in it, or `.` or `..`, which is no environment's name; `prefix = PATH` gives one by its path.
 - `--status` and `--shutdown` of a role whose profile's own file is refused go by every other line of that file, wherever it stands,
   and so do the notes of a review and of `--check` (T110).
 - **Inside a sandbox asb takes `asb CMD ARGS...` and `asb --exec CMD ARGS...`,** and refuses any other line

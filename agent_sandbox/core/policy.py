@@ -12,8 +12,11 @@ file order, as a Header, an Entry, or an Unread line; blank lines, comments and 
 version does not know included.
 
 A VIEW is what applies to one role (Policy.for_role) or to the review (Policy.everyone), in
-the order it applies. The values are as written: they are checked where the flags and the
-environment are, at a launch, but for the few whose bad value is no entry at all."""
+the order it applies.
+
+A LINE WHOSE VALUE IS NONE OF ITS KEY'S IS NO LINE: it is Unread, the review says why, and what
+stood before it holds. So whoever asks a view meets no such value. A port that is none stays a
+line, which a launch refuses; `[conda] write` takes any word, of which `1` alone is yes."""
 
 from __future__ import annotations
 
@@ -26,7 +29,7 @@ from . import Refused
 from .document import Document, Line, squash
 from .syntax import extglob
 from .text import and_list, awk_fields, fnmatch
-from .values import VARIABLE, not_a_node
+from .values import HOST, VARIABLE, not_a_node, permission_rule, ssh_host
 
 LIST = ""  # the key of a list's entries: the line is the value
 
@@ -41,6 +44,10 @@ _CHANNEL = re.compile(r"[a-z][a-z0-9_-]*")
 
 class _Bad(Exception):
     """A line, or a header, that is none, and why: in the review's words."""
+
+
+class _Unknown(_Bad):
+    """A line whose value is no word of its key's."""
 
 
 class Suffix(enum.Enum):
@@ -66,6 +73,7 @@ type Check = Callable[[str, str], tuple[str, tuple[str, ...]]]
 class Key:
     take: Take
     check: Check | None = None
+    judge: Check | None = None  # the same, but of a project's file alone: what a profile's own says is its contract's to judge (core/contract.py)
     clears: tuple[str, ...] = ()  # the section's keys whose earlier lines hold no more
     none: str | None = None  # the value that says "none", as if no line gave the key
     home: bool = False  # a leading `~` is the home
@@ -168,29 +176,63 @@ def _unsuffixed(name: str, key: str, what: str) -> Check:
     return check
 
 
+def _word(key: str, words: str) -> Check:
+    """KEY takes one of WORDS; `1` and `0` are `on` and `off`. With no value it is the default, as if it had no line at all."""
+    def judge(v: str, where: str) -> tuple[str, tuple[str, ...]]:
+        if v and {"1": "on", "0": "off"}.get(v, v) not in words.split("|"):
+            raise _Unknown("%s %s '%s' unknown (%s); ignoring" % (where, key, v, words))
+        return v, ()
+    return judge
+
+
+def _each(good: Callable[[str], object], says: str) -> Check:
+    """A list's line is a value that is GOOD; else SAYS, of the section and the line, why it is none."""
+    def judge(v: str, where: str) -> tuple[str, tuple[str, ...]]:
+        if not good(v):
+            raise _Bad(says.format(where=where, v=v))
+        return v, ()
+    return judge
+
+
+def _env_name(v: str, where: str) -> tuple[str, tuple[str, ...]]:
+    if "/" in v or v in (".", ".."):
+        raise _Bad("%s name '%s' is not the name of an environment (one by its path: prefix = PATH); ignoring" % (where, v))
+    return v, ()
+
+
 _ONE, _MANY = Key(Take.ONE), Key(Take.MANY)
 _LINES = {LIST: _MANY}
+
+
+def _one_of(key: str, words: str, check: Check | None = None) -> Key:
+    return Key(Take.ONE, check, _word(key, words))
+
+
+def _list_of(good: Callable[[str], object], says: str) -> dict[str, Key]:
+    return {LIST: Key(Take.MANY, judge=_each(good, says))}
+
 
 SECTIONS: dict[str, Grammar] = {
     "sandbox": Grammar(Suffix.KEPT, {
         "preset": _ONE, "role": Key(Take.ONE, _unsuffixed("sandbox", "role", "the default role"))}, _pair),
     "connect": Grammar(Suffix.KEPT, _LINES, _connect),
-    "allow": Grammar(Suffix.OVER, _LINES, _whole, aside=True),
-    "deny": Grammar(Suffix.OVER, _LINES, _whole, aside=True),
+    "allow": Grammar(Suffix.OVER, _list_of(HOST.fullmatch, "allow: bad host '{v}'; ignoring"), _whole, aside=True),
+    "deny": Grammar(Suffix.OVER, _list_of(HOST.fullmatch, "{where} bad host '{v}'; ignoring"), _whole, aside=True),
     "env": Grammar(Suffix.OVER, {"forward": _MANY, "set": _MANY, "refuse": _MANY}, _env, aside=True),
     "conda": Grammar(Suffix.OVER, {
         # one environment, by its name or by its prefix: the later line, of either
-        "name": Key(Take.ONE, clears=("prefix",)),
+        "name": Key(Take.ONE, judge=_env_name, clears=("prefix",)),
         "prefix": Key(Take.ONE, clears=("name",), none="-"),
-        "write": _ONE, "pkgs": Key(Take.ONE, home=True), "base": _ONE}, _pair, aside=True),
+        "write": _ONE, "pkgs": Key(Take.ONE, home=True), "base": _one_of("base", "host|sandbox")}, _pair, aside=True),
     "net": Grammar(Suffix.OVER, {
-        "mode": _ONE, "retrieve-only": _ONE, "hosts": _ONE, "git": _ONE,
+        "mode": _one_of("mode", "proxy|strict|open|none"), "retrieve-only": _one_of("retrieve-only", "on|off"), "hosts": _one_of("hosts", "allowlist|public"), "git": _one_of("git", "allow|fetch|refuse"),
+        # a port that is none stays a line: a launch refuses it
         "host-port": _MANY, "agent-port": _MANY}, _pair, aside=True),
-    "gpu": Grammar(Suffix.OVER, {"mode": _ONE, "devices": Key(Take.ONE, _devices)}, _pair, aside=True),
-    "ssh": Grammar(Suffix.OVER, _LINES, _whole, aside=True),
-    "permissions": Grammar(Suffix.OVER, _LINES, _whole, aside=True),
+    "gpu": Grammar(Suffix.OVER, {"mode": _one_of("mode", "on|off"), "devices": Key(Take.ONE, _devices)}, _pair, aside=True),
+    "ssh": Grammar(Suffix.OVER, _list_of(ssh_host, "{where} bad host '{v}' (a hostname, user@host, or ~/.ssh/config alias); ignoring"), _whole, aside=True),
+    "permissions": Grammar(Suffix.OVER, _list_of(permission_rule, "{where} bad rule '{v}' (a tool name, or Tool(specifier), as the agent's settings take it); ignoring"), _whole, aside=True),
     "briefing": Grammar(Suffix.KEPT, {
-        "mode": Key(Take.ONE, _unsuffixed("briefing", "mode", "the briefing's mode")),
+        "mode": _one_of("mode", "on|off", _unsuffixed("briefing", "mode", "the briefing's mode")),
         "file": _ONE, "start": _ONE, "context": _ONE, "asking": _ONE}, _pair, bare=True),
     "serve": Grammar(Suffix.KEPT, {"watch": _ONE, "prompt": _ONE}, _pair),
     "agent": Grammar(Suffix.OVER, {
@@ -201,7 +243,7 @@ SECTIONS: dict[str, Grammar] = {
         "context-plan": Key(Take.ONE, _some("context-plan", "value", "PERCENT%, or - for none")),
         "context-rescue": Key(Take.ONE, _some("context-rescue", "value", "TOKENS, or - for none"))}, _pair),
     "share-memory": Grammar(Suffix.NONE, {LIST: Key(Take.MANY, home=True)}, _whole, bare=True),
-    "seccomp": Grammar(Suffix.NONE, {"mode": _ONE}, _pair),
+    "seccomp": Grammar(Suffix.NONE, {"mode": _one_of("mode", "on|off")}, _pair),
     "overlay": Grammar(Suffix.NONE, {"mode": _ONE}, _pair),
     "remote": Grammar(Suffix.NAME, _LINES, _whole, bare=True),
     "channel": Grammar(Suffix.NAME, _LINES, _whole, profiles_own=True),
@@ -256,12 +298,13 @@ class Entry:
 class Unread:
     """A line that is no entry, and WHY. SECTION: its header's name with its suffix, blanks
     gone ("": above every header, or under `[]`). SAID: empty in a section that is not
-    read, where the header has said it."""
+    read, where the header has said it. UNKNOWN: its value is no word of its key's."""
 
     section: str
     line: Line
     why: str
     said: tuple[str, ...] = ()
+    unknown: bool = False
 
 
 type Item = Header | Entry | Unread
@@ -349,7 +392,7 @@ class Policy:
     def aside(self, x: Item) -> str | None:
         """The role glob of X, a line the bash that remains applies for the launch's role
         alone, after every other (Grammar.aside); None for any other line."""
-        section, glob = _place(x)
+        section, glob = place(x)
         kept = glob != "*" and not isinstance(x, Header) and self._is(section, Suffix.OVER) and SECTIONS[section].aside
         return glob if kept else None
 
@@ -371,7 +414,7 @@ class Policy:
         lines: tuple[list[Header | Entry], list[Header | Entry]] = [], []
         said: tuple[list[str], list[str]] = [], []
         for x in self.lines:
-            section, glob = _place(x)
+            section, glob = place(x)
             applies = not self._is(section, Suffix.OVER, Suffix.KEPT) or matches(glob)
             over = glob != "*" and self._is(section, Suffix.OVER)
             if applies and (isinstance(x, Entry) or isinstance(x, Header) and not x.said):
@@ -382,7 +425,7 @@ class Policy:
         return View(tuple(lines[0] + lines[1]), tuple(said[0] + said[1]), self.profiles)
 
 
-def _place(x: Item) -> tuple[str, str]:
+def place(x: Item) -> tuple[str, str]:
     """X's section and its glob."""
     if isinstance(x, Header):
         return x.name, x.glob
@@ -402,10 +445,10 @@ def read(text: str, profiles: Iterable[str] = ()) -> Policy:
 
 def read_own(text: str) -> Policy:
     """A profile's own file, whose [agent] is the profile's."""
-    return _read(text, frozenset(("agent",)))
+    return _read(text, frozenset(("agent",)), own=True)
 
 
-def _read(text: str, profiles: frozenset[str]) -> Policy:
+def _read(text: str, profiles: frozenset[str], own: bool = False) -> Policy:
     out: list[Item] = []
     for s in Document.parse(text).sections:
         if s.name in profiles:
@@ -432,9 +475,9 @@ def _read(text: str, profiles: frozenset[str]) -> Policy:
                 out.append(Unread(s.name, x, "its section is not read"))
             else:
                 try:
-                    out.append(_entry(name, "*" if suffix is None else suffix, x, profiles))
+                    out.append(_entry(name, "*" if suffix is None else suffix, x, profiles, own))
                 except _Bad as e:
-                    out.append(Unread(s.name, x, str(e), (str(e),)))
+                    out.append(Unread(s.name, x, str(e), (str(e),), isinstance(e, _Unknown)))
     return Policy(tuple(out), profiles)
 
 
@@ -463,15 +506,17 @@ def _take(name: str, suffix: str | None, profiles: frozenset[str]) -> None:
         raise _Bad("[%s:%s] -- [%s] does not take a role suffix (%s do); ignoring the section" % (name, suffix, name, and_list(ROLE_SECTIONS)))
 
 
-def _entry(name: str, glob: str, x: Line, profiles: frozenset[str]) -> Entry:
-    """X, a line of a section that is read; _Bad for one that is no entry."""
+def _entry(name: str, glob: str, x: Line, profiles: frozenset[str], own: bool) -> Entry:
+    """X, a line of a section that is read; _Bad for one that is no entry. OWN: the file is a profile's."""
     if name in profiles:
         return Entry(name, glob, *_pair(name, x), x)
     g = SECTIONS[name]
     key, value = g.split(name, x)
     if key not in g.keys:
         raise _Bad("ignoring unknown [%s] key '%s'" % (name, key))
-    check, said = g.keys[key].check, ()
-    if check is not None:
-        value, said = check(value, "[%s]" % name if glob == "*" else "[%s:%s]" % (name, glob))
+    said: tuple[str, ...] = ()
+    for check in (g.keys[key].check, None if own else g.keys[key].judge):
+        if check is not None:
+            value, more = check(value, "[%s]" % name if glob == "*" else "[%s:%s]" % (name, glob))
+            said += more
     return Entry(name, glob, key, value, x, said)

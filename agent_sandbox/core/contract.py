@@ -19,10 +19,9 @@ from . import Refused, lines, policy
 from .document import squash
 from .policy import Entry, Header, Policy
 from .text import BLANKS, awk_fields, realpath_s
-from .values import VARIABLE
+from .values import HOST, VARIABLE
 
 # bash has these too (_as_hostre; connect's modes), until its own go: tests/python/test_contract.py
-HOST = re.compile(r"\.?([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")
 MODES = ("own", "seed-only", "copy", "copy-on-write", "read-only", "read-write")
 
 REACHES = ("context", "searched", "pointed", "never")

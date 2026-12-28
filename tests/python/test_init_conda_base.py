@@ -1,7 +1,7 @@
 """The file's [conda] base as the launches of a model's roles take it (init/envs.conda_base,
 #432; the engine's own reading of it until T95): which line holds for each role, and when two
 bases refuse a bare name. The engine is stood in for: its `conda` query's mode is the value,
-and `host` for one that is no base, as a host with conda answers."""
+and `host` with none, as a host with conda answers."""
 
 import types
 
@@ -64,8 +64,8 @@ def test_two_bases_for_a_path_or_the_files_own_environment_take_none(over):
 
 
 def test_two_values_that_come_to_one_base_are_one():
-    # `hots` is no base: the engine ignores it, and its own answer is host here
-    assert base("[conda]\nbase = hots\n[conda:reviewer-*]\nbase = host\n") == (("hots", CALL), ["hots", "host"])
+    # `hots` is no base, so that line is none; with none the engine's own answer is host here
+    assert base("[conda]\nbase = hots\n[conda:reviewer-*]\nbase = host\n") == (("", CALL), ["", "host"])
 
 
 def test_a_model_with_no_conda_section_takes_the_files_own_line():

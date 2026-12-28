@@ -892,7 +892,9 @@ Sections:
 `proxy-ca`, `profile-dir` and `session-base` are **not** accepted in the file, on
 purpose: `proxy-ca` is a trust anchor, and `profile-dir` would point the engine at code
 to source. They stay command-line/environment knobs; see `asb --engine-help`. An unknown
-section, or a line before any section, is ignored with a warning.
+section, or a line before any section, is ignored with a warning. So is a line whose value
+is none of its key's, `mode = prxoy` say, or a host that is none: it is no line, and what
+stands before it holds. An empty value is its key's default.
 
 A ready-to-copy [agent-sandbox.example](agent-sandbox.example) lists every
 section with commented examples.

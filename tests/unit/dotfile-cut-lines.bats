@@ -90,11 +90,11 @@ launch() { run_engine LC_ALL=C.UTF-8 -- asb "$@" claude --version; }
     <(printf 'policy_file\tyes\npolicy\t[env]\npolicy\tX = caf\xc3\npolicy\tY = ab\npolicy\t[allow]\npolicy\tc.example\xc3\nkeys\tkey one\xc3\nkeys\tkey twox\n')
 }
 
-# allowed_and_denied [COMMAND] -- what the engine has of the project's [allow] and [deny], as it plays the line's answer for --check, once COMMAND is run
+# allowed_and_denied [COMMAND] -- what the engine has of the project's [allow] and [deny], and of its [permissions] where it has some, as it plays the line's answer for --check, once COMMAND is run
 allowed_and_denied() {
   # shellcheck disable=SC2016 # the inner bash's
   run env HOME="$H/home" LC_ALL=C.UTF-8 AGENT_SANDBOX_TEST_PYTHON="python3 -I" bash -c 'source "$1"; cd "$2"; eval "$3"; engine="$1" invoked=asb profile_dir="${1%/*}/profiles"
-    _df_allow=() _df_deny=() _contract=(); _as_line one --check claude; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$PROJ" "${1:-:}"
+    _df_allow=() _df_deny=() _df_perm=() _contract=(); _as_line one --check claude; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}${_df_perm[*]:+ rules: ${_df_perm[*]}}"' _ "$ENGINE" "$PROJ" "${1:-:}"
 }
 
 @test "a large file is read whole where there is no room for a temporary file" {
@@ -106,8 +106,8 @@ allowed_and_denied() {
 
 @test "a line that is a glob is read as it is written, whatever files the project has" {
   # `[deny]` is itself a glob: it matches a file named d, e, n or y
-  touch "$PROJ/d" "$PROJ/a.example" "$PROJ/.a.example" # the last: as the answer has each line, a `.` before it
-  printf '[allow]\n*.example\n[deny]\nb.example\n' >"$D"
+  touch "$PROJ/d" "$PROJ/Bash(a)" "$PROJ/.Bash(a)" # the last: as the answer has each line, a `.` before it
+  printf '[permissions]\nBash(*)\n[deny]\nb.example\n' >"$D"
   allowed_and_denied
-  [ "$output" = "allow: *.example deny: b.example" ]
+  [ "$output" = $'allow:  deny: b.example rules: *\tBash(*)' ]
 }

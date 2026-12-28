@@ -699,6 +699,17 @@ no_host_conda() {
   [[ "$output" == *"unknown [seccomp] key 'profile'"* ]]
 }
 
+@test "a role's [net] mode that is none of the four is no line: the role has the file's own mode" {
+  printf '[net]\nmode = none\n[net:a]\nmode = zz\n' >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  run_engine -- asb --role a claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"using network mode 'none' from .agent-sandbox"* ]]
+  run ! argv_has --share-net
+  run_review
+  [[ "$output" == *"[net:a] mode 'zz' unknown (proxy|strict|open|none); ignoring"* ]]
+}
+
 @test "an all entry keeps every project's state in view: projects = read-write" {
   printf '[share-memory]\nall\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"

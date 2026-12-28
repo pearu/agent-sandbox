@@ -7,6 +7,7 @@ import os
 import re
 from collections.abc import Iterable
 
+HOST = re.compile(r"\.?([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")  # a hostname, or .domain
 VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a variable's name
 _SSH = re.compile(r"([A-Za-z0-9._-]+@)?[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
 _IPV4 = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")

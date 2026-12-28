@@ -7,11 +7,10 @@ from __future__ import annotations
 import dataclasses
 import re
 
-from .contract import HOST
 from .document import Line
 from .policy import Policy
 from .text import BLANKS, awk_fields
-from .values import VARIABLE, agent_port, not_a_node, ssh_host
+from .values import HOST, VARIABLE, agent_port, not_a_node, ssh_host
 
 ONE = ("host", "account", "port", "scratch", "gpu")  # the keys that have one line
 _ACCOUNT = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
