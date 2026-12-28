@@ -2,29 +2,29 @@
 
 The line is judged (core/line.py) before anything is read or asked. Then one of two things. A VERB THAT NEEDS NOTHING OF THE ENGINE'S IS DONE HERE, in this process, as the
 usage, the version and every refusal are. For any other line THE ANSWER has what the engine's later phases read of the line, and what it goes by of the project's file, by one
-reading of it (launch/file.py).
+reading of it (launch/file.py): who runs (launch/who.py), and what the file and the profile's own say of that role, by the engine's names for it (launch/names.py).
 
 The answer is on fd 3, so that stdin, stdout and stderr stay the user's. Its last record says that it is whole: `ended`, written before a verb is done or a refusal is said, and the
-line ends with this process's status, whatever becomes of it; or `closed`, and the engine plays what stands before it. With neither there is no answer, and nothing is run.
+line ends with this process's status, whatever becomes of it; `review`, with the profile that the line names, or "", and the engine has the project's file reviewed, whose links are its own to ask about (until Stage 5a's links), and asks
+again; or `closed`, and the engine plays what stands before it. With none there is no answer, and nothing is run.
 
 No feature: it is the package's, as __main__.py is, and calls the features."""
 
 from __future__ import annotations
 
-import contextlib
 import os
 import signal
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, policy, profiles, state_dir
-from .core.contract import Contract
+from .core import agent, keeper, logins, profiles, state_dir
+from .core.external import profile
 from .core.line import LAUNCH, USAGE, Host, Line, read
+from .core.stores import Store
 from .dotfile import bridge
-from .dotfile.asked import Asked
 from .launch import file as launch
-from .profile import login
+from .launch import names, who
 
 ANSWER = 3  # the descriptor that the answer goes to
 
@@ -34,7 +34,8 @@ type Verb = Callable[[list[str]], int]  # __main__.main, of a verb's own words
 class Asb(NamedTuple):
     """What only the engine can say: its own path; asb as it was STARTED, by an absolute path, and the name it was INVOKED by; the PROFILES' directory; the TOOLS environment in use, or "";
     the PROJECT's name in the state directory, --login's SCRATCH project and its name there; LC_ALL as asb was called with it, where the package may have another; the MODELS' directory; and is this
-    MARKED as a sandbox, by one sign of two, where it runs on the host as far as the other goes?"""
+    MARKED as a sandbox, by one sign of two, where it runs on the host as far as the other goes? And HOW it asks: `first`; `again`, once the review that the first answer wanted was asked for; `one`, for
+    --check's own call for one profile of several."""
 
     engine: str
     started: str
@@ -47,6 +48,7 @@ class Asb(NamedTuple):
     lc_all: str
     models: str
     marked: str
+    how: str
 
 
 _ON_THE_HOST = {
@@ -54,6 +56,7 @@ _ON_THE_HOST = {
     "--install": "it downloads the agent there, for every sandbox to run; a role proposes the line, you run it.",
     "--set-default-agent": "agent-sandbox's user config is not inside a sandbox.",
 }
+OF_NO_AGENT = ("--trust", "--roles", "--setup-remote")  # and --roles asks for each of its roles itself
 _STOPS_OR_LOOKS = ("--status", "--shutdown")  # at what runs: such a line needs no file
 
 
@@ -149,36 +152,40 @@ def _live(x: Line, asb: Asb, environ: Mapping[str, str]) -> launch.Live:
     return live
 
 
-def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ: Mapping[str, str]) -> Iterator[str]:
-    """What the engine plays: the files' steps; what it reads of X, whose OWN words these are; and what the line goes by of the project's file."""
-    yield from _steps(x, live, asb, environ)
-    yield from ("line", "", "")
-    for record in cli.names(x, own, environ):
-        yield from record
-    yield from launch.answer(live)
+def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ: Mapping[str, str]) -> list[str]:
+    """What the engine plays: what it reads of X, whose OWN words these are, and, but for a line that no agent runs for, who runs. Or that the review comes first, and then nothing else."""
+    out = list(cli.names(x, own, environ))
+    if x.verb not in OF_NO_AGENT:
+        terminal = os.isatty(0) and os.isatty(2)
+        h = who.Host(asb.profiles, asb.engine, asb.invoked, state_dir(environ), asb.project, environ, terminal, terminal and not asb.marked and not environ.get("AGENT_SANDBOX_SERVE_TURN"), asb.how == "one")
+        w = who.who_runs(x, live, h, reviewed=asb.how == "again")
+        if isinstance(w, who.Review):
+            return ["review", x.last("--profile") if x.last("--profile") in profiles.names(asb.profiles) else ""]  # one that is none is refused after it
+        if isinstance(w, launch.Ends):
+            raise core.Refused(w.status, w.text)
+        if isinstance(w, who.Check):
+            out += names.of_check(w)
+        else:
+            for text in w.said:
+                core.msg(text)
+            out += _who(w, x, live, h)
+    return [v for record in (*out, *names.of_file(live), ("closed", "", "")) for v in record]
 
 
-def _steps(x: Line, live: launch.Live, asb: Asb, environ: Mapping[str, str]) -> Iterator[str]:
-    """Those of every profile's own file, of the empty text and of the project's, each closed by the key that the engine finds it by; and the login whose date a launch asks for."""
-    home, installed = environ["HOME"], profiles.names(asb.profiles)
-    texts = [(os.path.join(asb.profiles, n), _text(os.path.join(asb.profiles, n, "agent-sandbox"))) for n in installed] + [("", "")]
-    asked = Asked((x.role[0] or live.role.name or "default",), tuple(x.forms))
-    said = bridge.ask("".join("%s\0%s\0" % t for t in texts).encode(core.ENC, core.ERRS), installed, home, environ)
-    project = live.policy or policy.read("")
-    keys = ["%s:%s" % t for t in texts] + [":" + (live.content.text if live.content is not None else "")]
-    for key, one in zip(keys, [*said, ("", project)], strict=True):
-        yield from bridge.steps(one, home, asked)
-        yield from ("-", "end", key)
-    if x.verb in (LAUNCH, "--exec", "--serve", "--summarize"):
-        named = x.last("--profile") or (os.path.basename(x.command[0]) if x.command and x.verb != "--exec" else "")
-        with contextlib.suppress(core.Refused):  # the line's forms: the engine says it
-            found = login.of_launch(state_dir(environ), named, agent.of_role(asked.of(project)[0], asked.forms, project), {c.name: c for _, c in said if isinstance(c, Contract)})
-            if found:
-                yield from ("login", "%s\t%s" % found[:2], found[2])
+def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.Name]:
+    """W, and what the file that the line goes by and the profile's own say, for the role that is meant."""
+    c, role, home = w.contract, w.role or "default", h.environ["HOME"]
+    running = Store.of(h.state, c.name, h.project, role)
+    versions = {os.path.basename(w.binary.directory) if w.binary else "", running.on(True).version if keeper.live(running.path) else ""} - {""}
+    login = logins.of(c, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None  # which a briefing says, and no other line starts one
+    yield from names.of_who(w, x, login, versions)
+    yield from names.of_context(agent.levels_of(role, w.policy))
+    if w.policy is not None:
+        yield "set", "_df_honoured", "1"
+        yield from bridge.played(w.policy, home, role, c.name)
 
+    def slug(path: str) -> str:
+        there = os.getcwd() if not path else os.path.realpath(home + path[1:] if path[:1] == "~" else path)
+        return profile.said(h.environ, c.directory, "profile_slug", there)
 
-def _text(path: str) -> str:
-    try:
-        return core.read_text(path)
-    except OSError:
-        return ""
+    yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)

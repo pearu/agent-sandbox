@@ -1,0 +1,163 @@
+"""Transitional (#504, Stage 5a): who runs, and what the project's file and the profile's say of it, by the names that the engine's later phases have for them. No rule: a name, and its value.
+Each goes with the Task that takes its readers.
+
+An act, a name and a value: `set`, a scalar's; `add`, one more element of an array; `own`, the same of the profile's contract, a scalar's with a `=` before its name, which the engine plays once it has
+sourced the profile's script, as a list there adds to the script's own; `purpose`, a file's text by its path."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Iterable, Iterator
+
+from ..core import Refused, msg
+from ..core.agent import LINE, ROLE, Level, Levels
+from ..core.contract import SLUG, Contract
+from ..core.line import LAUNCH, Line
+from ..core.logins import Login
+from ..core.which import version_said
+from .file import Live
+from .who import OF_THE_ROLE, Check, Who
+
+type Name = tuple[str, str, str]
+
+
+def of_who(w: Who, x: Line, login: Login | None, versions: Iterable[str]) -> Iterator[Name]:
+    """W, for the line X. LOGIN, the one that it runs on, where a session is to be told; VERSIONS, those of its agent that may be said, the one to be started and the one that runs."""
+    c, typed = w.contract, bool(x.command) and x.verb != "--exec"
+    word = w.named.words[0] if w.named.words and (typed or x.verb in OF_THE_ROLE) else ""
+    yield "set", "profile", c.name
+    yield "set", "_role", w.role or "default"
+    yield "set", "_lf_from", w.where
+    yield from _given(_df_from_keeper=w.keeper, _cmd_typed=typed, _do_verb=w.verb != "", _verb_observe=w.looks)
+    # the agent: its first word, where the line runs one; how a command to type names it; and all of its words, with where they were said, as a role's record on disk has it
+    yield "set", "_cmd_word", word
+    yield "set", "_self_cmd", word if word and not x.has("--profile") else "--profile " + c.name
+    if w.named.words:
+        if x.verb == "--check" and not typed:
+            yield "set", "_review_profile", c.name  # its notes are of the role's agent, where that is named
+        yield from _each("_agent_cmd", w.named.words)
+        yield "set", "_agent_cmd_from", w.named.where if w.named.where == LINE else "dotfile:" + w.named.where
+    yield from _each("_args_before", w.before)
+    yield from _each("_args_after", w.after)
+    # its program, or that its install is to be offered, and whose it is
+    if w.binary:
+        yield "set", "profile_bin", w.binary.path
+        yield "set", "profile_bin_dir", w.binary.directory
+        yield "set", "_agent_version", os.path.basename(w.binary.directory)
+    elif x.verb == LAUNCH:
+        yield "set", "_install_pending", "1"
+        yield "set", "_install_whose", w.whose
+    for v in versions:
+        said, why = version_said(c, v)
+        yield "add", "_versions_said", "%s\t%s\t%s" % (v, why, said)
+    yield "set", "_acct_name", w.account.name
+    yield "set", "_acct_from", w.account.whence
+    yield "set", "_acct_dir", w.account.directory
+    yield "set", "_acct_wrong", w.account.wrong  # the seam's: only the keeper's phase knows that a start is cold (Stage 6), and a session that joins wants no directory
+    if login:
+        yield "set", "_login_state", login.state
+        yield "set", "_login_day", login.day
+    if w.levels:
+        yield from _level("_effort", w.levels.effort)
+        yield from _level("_auto_compact", w.levels.auto_compact)
+        yield "set", "_effort_lacks", _lacks(w, "its effort level", w.levels.effort, "profile_effort_args")
+        yield "set", "_auto_compact_lacks", _lacks(w, "its auto-compact value", w.levels.auto_compact, "profile_auto_compact_args")
+
+
+def of_context(x: Levels) -> Iterator[Name]:
+    """The levels of the context file."""
+    yield from _level("_context_plan", x.context_plan)
+    yield from _level("_context_rescue", x.context_rescue)
+
+
+def of_check(x: Check) -> Iterator[Name]:
+    """What --check goes through, each profile by a call of its own, and what is said of the others, or of the project's file, and with which status it then ends."""
+    yield "set", "_check_said", x.said
+    yield "set", "_check_ends", str(x.ends or "")
+    yield from _each("_check_profiles", x.profiles)
+
+
+def of_file(x: Live) -> Iterator[Name]:
+    """The project's file in force, for the keeper's record and a join; and every purpose file of it, as it was judged: which of them a role is briefed from is the briefing's to say."""
+    yield "set", "_lf_text", "" if x.content is None else x.content.text
+    yield "set", "_lf_sha", x.digest
+    yield "set", "_lf_unapproved", x.not_in_force
+    yield from (("purpose", path, text) for path, text in (x.content.purpose.items() if x.content else ()))
+
+
+def _given(**names: bool) -> Iterator[Name]:
+    return (("set", name, "1") for name, on in names.items() if on)
+
+
+def _each(name: str, values: Iterable[str]) -> Iterator[Name]:
+    return (("add", name, v) for v in values)
+
+
+def _level(name: str, x: Level) -> Iterator[Name]:
+    """X, where it was said, and what its key takes, where X is none of it."""
+    yield "set", name, x.value
+    yield "set", name + "_from", _at(x)
+    yield "set", name + "_bad", x.takes
+
+
+def _at(x: Level) -> str:
+    return ".agent-sandbox " + x.where if x.where[:1] == "[" else "the default for a role" if x.where == ROLE else "the default" if x.where else ""
+
+
+def _lacks(w: Who, what: str, x: Level, hook: str) -> str:
+    """The sentence for a profile that has not the HOOK that X goes to. The seam's, as only the profile's script, which the engine sources, can tell (Stage 5a, the hooks)."""
+    return "role '%s': %s %s (%s) is not applied: profile '%s' has no way to give its agent one (%s)" % (w.role or "default", what, x.value, _at(x), w.contract.name, hook)
+
+
+def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) -> Iterator[Name]:
+    """What the profile's own file says, its templates filled in by SLUG: the name, in the agent's state, of the project at a path, "" for this one. Refused: it has none that can be used; but where the
+    line GOES_ON, as one that looks at what runs or stops it does, that is said, once, and the template stays."""
+    names: dict[str, str] = {}
+
+    def filled(x: str) -> str:
+        for m in SLUG.finditer(x):
+            if m[0] not in names:
+                names[m[0]] = slug(m[1] or "")
+                if not names[m[0]] or "/" in names[m[0]]:
+                    why = "'%s': profile '%s' gave no usable slug for %s" % (x, c.name, m[1] or os.getcwd())
+                    if not goes_on:
+                        raise Refused(1, why)
+                    msg(why)
+                    names[m[0]] = m[0]
+            x = x.replace(m[0], names[m[0]])
+        return x
+
+    def each(name: str, values: Iterable[str]) -> Iterator[Name]:
+        return (("own", name, v) for v in values)
+
+    yield "own", "=profile_command", c.command
+    for name, value in {"profile_login_renew": c.renew, "profile_base_env": c.base.variable, "profile_base_from": c.base.variable if c.base.moved else "", "profile_self_contained": "1" if c.self_contained else "",
+                        "profile_project_env_set": "1" if c.project_env else ""}.items():
+        if value:
+            yield "own", "=" + name, value
+    for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later, "profile_account_paths": c.accounts.files, "profile_hide": c.hide,
+                         "profile_visible": c.visible, "profile_dotfile_keys": c.project_keys, "profile_env_pass": c.env.passed, "profile_env_refuse": c.env.refused, "_profile_allow_hosts": c.allow}.items():
+        yield from each(name, values)
+    yield from each("profile_env_set", ("%s=%s" % (n, filled(v)) for n, v in c.env.set))
+    for ch in c.channels:
+        if ch.reach[0]:
+            yield "own", "profile_channel_reach", "\t".join((ch.name, *ch.reach))
+        yield from each("profile_channel_env", ("%s\t%s" % (ch.name, v) for v in ch.variables))
+        yield from each("profile_channel_create", (ch.name,) if ch.create else ())
+        yield from each("profile_channel_login", ("\t".join((ch.name, *x)) for x in ch.logins))
+        yield from each("profile_channel_presets", ("%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)),) if ch.modes else ())
+        for p in ch.paths:
+            path = filled(p.path)
+            yield "own", "profile_channel_templates", "%s\t%s" % (path, p.written)
+            for k, v in p.says:
+                if k in _SAYS:
+                    yield "own", _SAYS[k], path if k == "links" else "%s\t%s" % (path, v if k == "filter" else filled(v))
+        if ch.paths:
+            yield "own", "profile_channels", "\t".join([ch.name, *("%s:%s" % (p.kind, filled(p.path)) for p in ch.paths)])
+        if vendor := [v for p in ch.paths for k, v in p.says if k == "vendor"]:
+            yield "own", "profile_channel_vendor", "%s\t%s" % (ch.name, " ".join(vendor))
+    if c.base.path:  # the last: the engine may refuse it, by what moved it, and that takes nothing from the others
+        yield "own", "base", c.base.path
+
+
+_SAYS = {"outside": "profile_channel_sources", "filter": "profile_channel_filters", "start": "profile_channel_start", "links": "profile_channel_links"}

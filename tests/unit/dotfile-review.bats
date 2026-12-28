@@ -510,3 +510,15 @@ PERM_NOTE="a permission rule the agent gets without asking you, for every role"
     rm -rf "$H/home/.config/agent-sandbox/trust"
   done
 }
+
+@test "--check of a file that has no section for the role shows the file, and then says that a launch is refused" {
+  local w
+  local -a a
+  printf '[connect:b]\nskills = own\n[deny]\nx.example\n' >"$H/proj/.agent-sandbox"
+  for w in "--check" "--check claude" "--role a --check"; do
+    read -r -a a <<<"$w"
+    run_engine -- asb "${a[@]}"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"x.example"*"matches no role section of .agent-sandbox (it has: b)"* ]]
+  done
+}

@@ -2,11 +2,9 @@
 files say. The engine has the names too, until Stage 5a, and is held to these."""
 
 import os
-import subprocess
 
 import pytest
 
-from conftest import ROOT
 
 from agent_sandbox.core import profiles
 from agent_sandbox.core.contract import Contract
@@ -44,17 +42,6 @@ def test_a_script_that_cannot_be_read_is_no_profile(d):
         pytest.skip("root reads every file")
     (d / "x9/profile.sh").chmod(0)
     assert "x9" not in profiles.names(str(d)) and profiles.named(str(d), "x9") is None
-
-
-@pytest.mark.parametrize("locale", ["C", "C.UTF-8", "en_US.UTF-8"])
-def test_the_engines_two_functions_say_the_same(d, locale):
-    """_as_list_profiles and _as_names_profile, which bash's callers keep until Stage 5a."""
-    ask = 'source "$1"; profile_dir="$2"; _as_list_profiles "$2"; echo; for w in "${@:3}"; do ! _as_names_profile "$w" || echo "$w"; done; profile_dir="$2/nowhere"; _as_list_profiles "$profile_dir"'
-    out = subprocess.run(["bash", "-c", ask, "_", os.path.join(ROOT, "agent-sandbox"), str(d), *WORDS], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                         env={"PATH": os.environ["PATH"], "HOME": str(d), "LC_ALL": locale}).stdout.decode()
-    listed, *named = out.split("\n")
-    assert listed == " ".join(profiles.names(str(d)))
-    assert named == [w for w in WORDS if profiles.named(str(d), w)] + ["(none)"]
 
 
 def test_a_profiles_files_say_nothing_where_there_are_none(d):

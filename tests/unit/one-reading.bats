@@ -37,29 +37,27 @@ after() {
 }
 
 @test "a file that changes after the launch has read it touches nothing of that launch: its binds, the keeper's record and copy, and what a join goes by, are the approved text's" {
-  local q kd
-  for q in line which held version; do
-    unset AGENT_SANDBOX_TEST_PYTHON
-    text one >"$D"
-    approve
-    after "$q"
-    engine_bg -- asb claude --version
-    [ ! -e "$H/next" ] # it has changed
-    unset AGENT_SANDBOX_TEST_PYTHON
-    grep -qxF "$H/home/one" "$H/argv.bg"
-    run ! grep -qxF "$H/home/two" "$H/argv.bg"
-    kd="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/a/keeper)"
-    [ "$(cat "$kd/dotfile")" = "$(text one | sha256sum | cut -d' ' -f1)" ]
-    cmp "$kd/dotfile.copy" <(text one)
-    run_engine -- asb --role a claude --version </dev/null
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"connect: ~/one/ = read-only"* && "$output" != *"~/two/"* ]]
-    [[ "$output" == *".agent-sandbox, or a purpose file it names, is not approved as it is now. Joining it"* ]]
-    release_bg
-    run_engine -- asb claude --version </dev/null # the next launch judges it anew
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"has changed since you approved it"* ]]
-  done
+  local kd
+  unset AGENT_SANDBOX_TEST_PYTHON
+  text one >"$D"
+  approve
+  after line
+  engine_bg -- asb claude --version
+  [ ! -e "$H/next" ] # it has changed
+  unset AGENT_SANDBOX_TEST_PYTHON
+  grep -qxF "$H/home/one" "$H/argv.bg"
+  run ! grep -qxF "$H/home/two" "$H/argv.bg"
+  kd="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/a/keeper)"
+  [ "$(cat "$kd/dotfile")" = "$(text one | sha256sum | cut -d' ' -f1)" ]
+  cmp "$kd/dotfile.copy" <(text one)
+  run_engine -- asb --role a claude --version </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"connect: ~/one/ = read-only"* && "$output" != *"~/two/"* ]]
+  [[ "$output" == *".agent-sandbox, or a purpose file it names, is not approved as it is now. Joining it"* ]]
+  release_bg
+  run_engine -- asb claude --version </dev/null # the next launch judges it anew
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has changed since you approved it"* ]]
 }
 
 @test "after a review the launch goes by the text that the yes was given to, its agent too; with nothing to ask there is no review" {
@@ -98,44 +96,42 @@ briefed() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["ho
 
 @test "a purpose file or addendum that changes, goes or appears after the launch has read it touches nothing of that launch: the role is briefed from the texts that were approved" {
   # shellcheck disable=SC2016 # no expansion: a name that a shell would act on
-  local as='.asb/ro]les $(x) "é' q how rec want got
+  local as='.asb/ro]les $(x) "é' how rec want got
   local at="$PROJ/$as"
   keep_hook
   mkdir -p "$at"
   { text one && printf '[briefing:a-*]\nfile = %s/{role}.md\n' "$as"; } >"$D"
   # shellcheck disable=SC2016 # nor here
   want='Do $(this).'$'\n\n'"agent-sandbox: this project's addendum, from $as/a.addendum.md; it extends the text above and overrides it where they differ:"$'\n\n''And `that`,'$'\n\n'
-  for q in line held; do
-    for how in changed gone new; do
-      unset AGENT_SANDBOX_TEST_PYTHON
-      # shellcheck disable=SC2016 # nor here
-      printf 'Do $(this).\n' >"$at/a-1.md"
-      # shellcheck disable=SC2016 # nor here
-      printf 'And `that`,\n\n' >"$at/a.addendum.md"
-      rm -f "$at/a-1.addendum.md"
-      approve
-      {
-        printf 'cd %q\n' "$at"
-        case "$how" in
-          changed) echo 'echo OTHER >a-1.md; echo OTHER >a.addendum.md' ;;
-          gone) echo 'rm a.addendum.md' ;;
-          new) echo 'echo OTHER >a-1.addendum.md' ;;
-        esac
-      } >"$H/change"
-      after "$q"
-      run_engine -- asb --role a-1 claude --version </dev/null
-      [ "$status" -eq 0 ]
-      [ ! -e "$H/next" ] # it has changed
-      got="$(briefed)"
-      [[ "$got" == *"Your purpose, from $as/a-1.md:"$'\n\n'"${want%$'\n\n'}"* && "$got" != *OTHER* ]]
-      rec="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/a-1/purpose.sha256)"
-      [ "$(cat "$rec")" = "$(printf '%s' "$want" | sha256sum | cut -d' ' -f1)" ]
-      [[ "$output" != *"its purpose changed"* ]]
-      unset AGENT_SANDBOX_TEST_PYTHON
-      run_engine -- asb --role a-1 claude --version </dev/null # the next launch judges it anew
-      [ "$status" -eq 1 ]
-      [[ "$output" == *"or a purpose file or addendum it names, has changed since you approved it"* ]]
-    done
+  for how in changed gone new; do
+    unset AGENT_SANDBOX_TEST_PYTHON
+    # shellcheck disable=SC2016 # nor here
+    printf 'Do $(this).\n' >"$at/a-1.md"
+    # shellcheck disable=SC2016 # nor here
+    printf 'And `that`,\n\n' >"$at/a.addendum.md"
+    rm -f "$at/a-1.addendum.md"
+    approve
+    {
+      printf 'cd %q\n' "$at"
+      case "$how" in
+        changed) echo 'echo OTHER >a-1.md; echo OTHER >a.addendum.md' ;;
+        gone) echo 'rm a.addendum.md' ;;
+        new) echo 'echo OTHER >a-1.addendum.md' ;;
+      esac
+    } >"$H/change"
+    after line
+    run_engine -- asb --role a-1 claude --version </dev/null
+    [ "$status" -eq 0 ]
+    [ ! -e "$H/next" ] # it has changed
+    got="$(briefed)"
+    [[ "$got" == *"Your purpose, from $as/a-1.md:"$'\n\n'"${want%$'\n\n'}"* && "$got" != *OTHER* ]]
+    rec="$(echo "$H/home/.local/state/agent-sandbox/claude/"*/a-1/purpose.sha256)"
+    [ "$(cat "$rec")" = "$(printf '%s' "$want" | sha256sum | cut -d' ' -f1)" ]
+    [[ "$output" != *"its purpose changed"* ]]
+    unset AGENT_SANDBOX_TEST_PYTHON
+    run_engine -- asb --role a-1 claude --version </dev/null # the next launch judges it anew
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"or a purpose file or addendum it names, has changed since you approved it"* ]]
   done
 }
 

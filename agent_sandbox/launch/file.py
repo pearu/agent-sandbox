@@ -7,18 +7,17 @@ touch this launch; the next one judges the file anew. After a review `read` is a
 IN FORCE is a file that is approved as it was read, or one that is there where there is no gate (under --check, and inside a sandbox); that gives
 a policy; and that has no control character, nor has a purpose file of it.
 
-TWO SHAPES ARE THE SEAM'S, not the rules', and go when the bash between does (Stage 5a, a role's agent): the first answer has the words of
-more than one outcome, as only bash finds out, later, whether the line is a verb of its profile's; and `held` is a question of its own, as the
-profile is known only there. It reads nothing of the project's."""
+`held` and `kept` are of what runs: which role a line means, and the file that its keeper has. They read nothing of the project's."""
 
 from __future__ import annotations
 
 import dataclasses
+import os
 import sys
 from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
-from ..core import ENC, ERRS, Refused, approval, files, keeper, policy, sha256_text, stores, tilde
+from ..core import ENC, ERRS, Refused, approval, files, keeper, policy, read_text, sha256_text, stores, tilde
 from ..core.approval import DOTFILE, Content, Now, Standing
 from ..core.policy import Policy
 from ..core.text import fnmatch
@@ -178,21 +177,20 @@ def held(state: str, profile: str, slug: str, role: str, verb: str = "", looks: 
     return Held(role, keeper.live(at) is not None and (verb != "" or keeper.joined(at) > 0))
 
 
-# ---- transitional: 5a: the two answers, as the bash that remains takes them (_as_lf_take has the table) ----
+def kept(store: str, profiles: Iterable[str]) -> Policy | None:
+    """What the file says that the keeper of the role at STORE was started by; None: that launch had no file, as the keeper's record says. Refused: the copy is not there, or cannot be read, as where
+    the role has ended meanwhile; or it gives no policy. It is never taken for a file that says nothing."""
+    record = store + "/keeper/dotfile"
+    try:
+        if read_text(record).strip() == "-":
+            return None
+        text = read_text(record + ".copy")
+    except OSError as e:
+        raise Refused(1, "role '%s': asb could not read the .agent-sandbox that it was started by, so either it has ended meanwhile or its keeper's copy is gone. Run this again, or end the role with --shutdown" % os.path.basename(store)) from e
+    return policy.read(text, profiles)
 
-def of_live(x: Live) -> Iterator[tuple[str, str]]:
-    """What the engine takes of X, by the names it has for it."""
-    yield "ask", "1" if x.to_review else ""
-    yield "role", x.role.name
-    yield "from", x.role.where
-    yield "gate", x.refusal
-    yield "verb", x.not_needed
-    yield "unnamed", x.names_no_role
-    yield "unapproved", x.not_in_force
-    yield "none", x.no_role
-    yield "text", "" if x.content is None else x.content.text
-    yield "sha", x.digest
 
+# ---- transitional: 5a: `held` as a question of its own. No line asks it any more, and it goes with the others that none asks ----
 
 def of_held(x: Held | Ends, asked: str) -> Iterator[tuple[str, str]]:
     """The same of X, the answer for the role ASKED about."""
@@ -206,22 +204,15 @@ def of_held(x: Held | Ends, asked: str) -> Iterator[tuple[str, str]]:
     yield "copy", "1" if x.keeper else ""
 
 
-def fields(names: Iterable[tuple[str, str]], purpose: Iterable[tuple[str, str]] = ()) -> Iterator[str]:
-    """NAMES, and each PURPOSE file's path and text, as the bridge's fields, three each, and the record that closes the answer: without it there is none."""
+def fields(names: Iterable[tuple[str, str]]) -> Iterator[str]:
+    """NAMES as the bridge's fields, three each, and the record that closes the answer: without it there is none."""
     for name, value in names:
         yield from ("file", name, value)
-    for path, text in purpose:
-        yield from ("purpose", path, text)
     yield from ("closed", "", "")
 
 
-def answer(x: Live) -> Iterator[str]:
-    """The first question's, of X. Every purpose file of the content in force is in it: which of them the role is briefed from is the briefing's to say."""
-    return fields(of_live(x), x.content.purpose.items() if x.content is not None else ())
-
-
 def main(argv: list[str]) -> int:
-    """`held STATE PROFILE SLUG ROLE VERB LOOKS UNNAMED`: the second question."""
+    """`held STATE PROFILE SLUG ROLE VERB LOOKS UNNAMED`."""
     state, profile, slug, role, verb, looks, unnamed = argv
     out = fields(of_held(held(state, profile, slug, role, verb, looks == "1", unnamed), role))
     sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(ENC, ERRS))

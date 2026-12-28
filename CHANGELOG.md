@@ -1310,6 +1310,17 @@ names are gone; there are no aliases for removed names before 1.0.
   - `AGENT_SANDBOX_PROFILE_DIR` has to be an absolute path.
   - `asb --help` and `asb --version` need asb's Python environment, as every line does.
   - `asb --version` of a checkout says its commit, and no more whether files in it have changed.
+- **A role is looked at, ended, reset and deleted under the agent that it has (T110).** What changes for a line that names no agent:
+  - `--status` and `--shutdown` find a role that runs under another agent than the default one, where `.agent-sandbox` names none or is not approved as it is now:
+    they said that it was not running. One that runs under several is not chosen: they are named, and `--profile NAME` says which.
+  - Where the agent that `.agent-sandbox` names for the role is no profile here, `--status`, `--shutdown`, `--reset` and `--delete` are refused, as a launch is; they went to the default agent's roles.
+  - Where which role is meant is not known, `--agent ROLE=X` and `--account ROLE=X` are refused, and `--role` is asked for.
+- **`--status`, `--shutdown`, `--reset` and `--delete` need no installed agent (T110):** a role whose agent is gone from the host can be ended and deleted.
+- **A `profile.sh` that sets `profile_verbs`, `profile_verbs_observe`, `profile_resume`, `profile_clear`, `profile_login`, `profile_install` or `profile_account_expiry` is refused at a launch (T110),**
+  with the line to write in `[agent]` of the profile's `agent-sandbox`, which alone says them now. The profiles that asb ships are not touched.
+- **A join is refused where what `.agent-sandbox` said when the role started can no longer be read (T110).** It went on without the file's lines, `[permissions]` among them, and said nothing.
+- Who runs is found by the question that a launch begins with, in place of several (T110): a launch, and a join, start sooner. A word that names no profile is refused in the same words everywhere, by `--check`
+  before it shows the file; and a line that is refused for its agent, its account or a level no more says first what network, conda environment or ports it would have had.
 - `--status` and `--shutdown` of a role whose profile's own file is refused go by every other line of that file, wherever it stands,
   and so do the notes of a review and of `--check` (T110).
 - **Inside a sandbox asb takes `asb CMD ARGS...` and `asb --exec CMD ARGS...`,** and refuses any other line

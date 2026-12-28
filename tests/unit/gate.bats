@@ -296,7 +296,6 @@ python_says() {
 }
 
 NO_ANSWER="asb's Python could not read this line, or what .agent-sandbox says (above: why). Nothing is run."
-NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
 
 @test "with no answer nothing is launched and nothing is joined, whatever the file, and that is the reason said" {
   local s
@@ -308,16 +307,12 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
     says 1 no "$NO_ANSWER" --preset none claude --version
     [[ "$output" != *"$CHANGED"* && "$output" != *"$GONE"* && "$output" != *"$NEW"* ]]
   done
-  python_says held 'exit 1'
-  says 1 no "$NOT_TOLD" claude --version
   unset AGENT_SANDBOX_TEST_PYTHON
   engine_bg -- asb claude --version
   rm -f "$H/join"
   python_says line 'exit 1'
   says 1 no "$NO_ANSWER" --role a claude --version
-  python_says held 'exit 1'
-  says 1 no "$NOT_TOLD" --role a claude --version
-  says 1 no "$NOT_TOLD" --role a --status claude # nor is a role that the line names looked at
+  says 1 no "$NO_ANSWER" --role a --status claude # nor is a role that the line names looked at
   [ ! -s "$H/join" ]
   release_bg
 }
@@ -333,31 +328,6 @@ NOT_TOLD="asb's Python could not say what runs of this project (above: why)."
     [ "$status" -eq 1 ]
     [[ "$output" != *"stub-agent argv"* ]]
   done
-}
-
-@test "an answer to the second question that is cut short, wherever, or whose program then failed, or that names what the engine does not know, is none" {
-  stand approved
-  local k n said="$NOT_TOLD"
-  python_says held "real | tee '$H/whole'; exit 0"
-  says 0 yes "" claude --version
-  n=$(($(tr -dc '\0' <"$H/whole" | wc -c) / 3)) # its records, three fields each
-  ((n >= 2))
-  for ((k = 0; k < n; k++)); do # killed after K records
-    python_says held "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; kill -9 \$\$"
-    says 1 no "$said" claude --version
-    python_says held "cat >/dev/null; head -z -n $((3 * k)) '$H/whole'; exit 0" # and with nobody to say so
-    says 1 no "$said" claude --version
-  done
-  python_says held "cat >/dev/null; head -z -n $((3 * n - 1)) '$H/whole'; exit 0" # in the middle of a record
-  says 1 no "$said" claude --version
-  python_says held "cat >/dev/null; cat '$H/whole'; exit 1"
-  says 1 no "$said" claude --version
-  python_says held "cat >/dev/null; cat '$H/whole'; printf 'file\0role\0b\0'; exit 0" # more behind the record that closes it
-  says 1 no "$said" claude --version
-  python_says held "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'file\0place\0x\0closed\0\0\0'; exit 0"
-  says 1 no "$said" claude --version
-  python_says held "cat >/dev/null; head -z -n $((3 * n - 3)) '$H/whole'; printf 'purpose\0a.md\0x\0closed\0\0\0'; exit 0" # by no path
-  says 1 no "$said" claude --version
 }
 
 @test "only the word approved, alone and with status 0, is an approval for --roles, which asks for it by itself" {

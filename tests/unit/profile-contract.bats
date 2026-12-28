@@ -55,14 +55,9 @@ contract_keys() {
   run_engine PATH="$LPATH" -- asb "$TEST_CMD" args one
   [ "$status" -eq 0 ]
   [[ "$output" != *"profile '$1': "* ]]
-  # and the engine's reader, called alone, reads it without a message
+  # and the reader has no word to say of it
   local msgs
-  # shellcheck disable=SC2016 # for the inner bash
-  msgs="$(env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c '
-    source "$1"; _as_msg() { printf "%s\n" "$*"; }
-    profile=$2 profile_home=$3
-    source "$3/profile.sh" >/dev/null 2>&1
-    _as_profile_dotfile "$3/agent-sandbox"' _ "$ENGINE" "$1" "$REPO_ROOT/profiles/$1" 2>&1)"
+  msgs="$(profile_facts "$1" said)"
   [ -z "$msgs" ] || {
     echo "$msgs"
     false

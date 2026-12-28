@@ -20,10 +20,6 @@ profile_channel_links=("$HOME/.probe/docs" "$HOME/.probe/NOTES.md" "$HOME/.probe
 # process with these argv tokens, inside the launch, keeps the role running.
 # shellcheck disable=SC2034 # engine contract
 profile_daemon_argv=(daemon run)
-# shellcheck disable=SC2034
-profile_verbs=(agents stop)
-# shellcheck disable=SC2034
-profile_verbs_observe=(agents)
 
 # One turn of --serve (#277), as the claude profile's [agent] serve-new and serve-resume
 # say it: tests/integration/serve.bats checks the probe receives these.

@@ -229,16 +229,12 @@ is refused or ignored is in it, with why, so that an approval can be over all th
 the file for its meaning any more; `tests/python/test_policy.py` holds this reader to the answers
 the bash one gave, recorded before it went.
 
-**The bridge, until Stage 5a:** the bash that remains asks what a file says and plays the answer
-into the `_df_*` variables it reads. `_as_dotfile_parse` looks the file's text up among the
-answers the invocation has, so an edit is always asked about; the line's own question
-(`_as_line`), in the invocation's main process, brings the project's file and every
-profile's own in one start of Python, since an answer that a subshell gets is lost with it. The
-date the login of the launch's role expires comes with it (`profile/login.py`), so
-the question costs a launch no start: that one was for the date. The
-answer is steps (`dotfile/bridge.py`: the variables' names and their packing, and no rule of the
-file); a role's lines of the sections bash applies last are played by `_as_dotfile_apply_role`,
-which matches the globs. A step's variable is checked to be a `_df_` name. With no answer a
+**The bridge, until Stage 5a:** the bash that remains has what a file says in the `_df_*` variables.
+The line's own answer brings them, for the one file that the line goes by, its role and its profile:
+`played` in `dotfile/bridge.py`, which has the variables' names and their packing, and no rule of the
+file. Only `--setup-remote` and what `--check` says of the remotes still ask for a file by a question of
+their own (`_as_dotfile_parse`), which looks the text up among the answers the invocation has, so an
+edit is always asked about. A variable is checked to be a `_df_` name. With no answer a
 launch, a review and an approval refuse: there is never an empty policy.
 
 **What a profile's own file says, and a role's agent** (`core/contract.py`, `core/agent.py`,
@@ -254,14 +250,10 @@ that its script declared until this stage, is in it too, so what asks of a profi
 loaded reads its files alone, and sources no script.
 A role's agent is one value too: the
 command, the account and the levels, each with where it was said, by one order for every
-reader; a form of the line's that does not reach the role is a refusal, and no value. The contract comes with the engine's first question, and bash plays it into the
-profile's variables (`_as_contract_play`; `dotfile/contract_steps.py` has their names, until
-Stage 5a); `tests/python/test_contract.py` holds this reader to the answers the bash one gave,
-recorded before it went. The same answer has the agent of each role that the invocation will
-ask for (`dotfile/asked.py`), kept with the text of the file it is from. Bash takes it by the
-role's name where it resolved it before, after the approval, and one that was not foreseen
-costs a start (`_as_role_agent`). `tests/python/test_agent.py` holds the rule to bash's answers
-too. And it has the dates of the logins that will be asked for (`profile/login.py`).
+reader; a form of the line's that does not reach the role is a refusal, and no value. The contract's variables come with the
+line's answer (`launch/names.py`), and bash plays them once it has sourced the profile's script (`_as_contract_play`), since a list
+of the file's adds to the script's own. `tests/python/test_contract.py` holds the reader, and the engine's variables, to what the bash
+reader gave, recorded before it went; `tests/python/test_agent.py` holds a role's agent so.
 
 **The approval** (`core/approval.py`, Stage 4c): an approval is of a content, the file's text and
 that of every purpose file and addendum that a launch can brief a role from. The record holds its
@@ -281,17 +273,21 @@ loop said stands beside.
 **The one question** (`entry.py`). Every line begins with one start of asb's Python, which judges the line before it reads or asks
 anything, and then does one of two things. A verb that needs nothing of the engine's is done in that process: the usage, the version,
 every refusal, `--init`, `--install`, `--set-default-agent`, the lists, `--login` and `--apply`. For any other line the answer has what the
-engine's later phases read of the line (`cli/__init__.py` names them, `_as_line_names` is the engine's table of them) and what it goes by of
-the project's file. The answer is on fd 3 and says at its end that it is whole; with none, or with one that is not, nothing is run, and the
-gate is closed until an answer opens it. The engine takes it by a command substitution, in which a Ctrl-C reaches such a verb under every
+engine's later phases read of the line (`cli/__init__.py` names them), who runs, and what the project's file and the profile's own say of
+that role (`launch/names.py`); `_as_line_names` is the engine's table of the names. Where the project's file is to be reviewed first and someone is at a
+terminal, the answer is that and no more: the review is asked, and then the same question again. The answer is on fd 3 and says at its end that it is whole; with none, or with one that is not, nothing is run, and the
+gate is closed until an answer opens it (`_line_open`, looked at once, right after the answer, and set by its player alone). The engine takes it by a command substitution, in which a Ctrl-C reaches such a verb under every
 bash. An `asb` inside a sandbox asks nothing: it runs a command as it is (`_as_inside`), and refuses any other line.
 `tests/python/test_entry.py` holds the answers to the clauses, and `tests/unit/line.bats` the engine to them, for each kind of line.
 
-**Who runs** (`launch/who.py`, Stage 5a, T110; no caller yet): the role's agent and its arguments, its
+**Who runs** (`launch/who.py`, Stage 5a, T110): the role's agent and its arguments, its
 profile, binary, account and levels, or why the line is refused, as one function of the line, what
 `launch/file.py` has of the project's file, and the host. It is in the order in which a user meets
 it: what the line alone says, the review, the role's agent, what runs, the gate, the levels and the
-account. A kind of line that needs no binary, account or level asks for none.
+account. A kind of line that needs no binary, account or level asks for none. What is left to bash decides nothing of it: a level goes
+to the profile's hook, and where there is none, which only the script can tell, the answer's own sentence says so (`_as_levels_apply`); an account's directory is
+wanted by a cold start alone, which only the keeper's phase knows (`_as_account_start`); and the offer to install an agent comes after what the later
+phases refuse (`_as_install_now`).
 `tests/python/test_who.py` holds it by clause, over lines made of every way to name an agent, a
 profile and an account, and beside a record of what the engine did.
 
@@ -299,9 +295,8 @@ profile and an account, and beside a record of what the engine did.
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
 the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path; which
 of them are the role's is the briefing's to say). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
-for by a line that starts a session in a sandbox, and by `--check`, and by no other. After a review the question is asked again. A second question, once the profile is loaded,
-says what runs of the project, and so whether the keeper's copy is the one to go by; it reads nothing of the project's. Bash takes
-an answer when its program ended well and its last record closes it (`_as_lf_take`), and else launches and joins nothing.
+for by a line that starts a session in a sandbox, and by `--check`, and by no other. After a review the question is asked again.
+What runs of the project, and so whether the keeper's copy is the one to go by, is asked of the state directory in the same answer (`held`), and that copy read (`kept`).
 
 **The review** (`trust/review.py`, `trust/notes.py`, Stage 4c): the content is read once, shown, and a
 yes approves that or nothing. What is shown is a value, and so are the notes, in the order of the file's
@@ -316,8 +311,7 @@ installed, or the first on PATH. An `asb` inside a sandbox has no Python of asb'
 own (`_as_nested_bin`), held to the same by a test. `core/runnable.py` says which profiles have an agent that asb
 can run and which is the default; `core/accounts.py` where an account is. `install/` is `--install`, the offer of
 it at a launch, and `--login`: a version, and an account, is whole or not there, and nothing is made or removed through a link
-(`core.files.not_own`). The bash that remains asks one question where it needs an answer (`install/launch.py`,
-`profile/default.py`), until Stage 5a, takes an answer only when it is whole, and keeps none.
+(`core.files.not_own`). The bash that remains asks for the offer of an install (`install/launch.py`), until Stage 5a, and takes an answer only when it is whole.
 
 **The roles' stores** (Stage 3d). Which directory is a role's store, and what the records in it say, is `core/stores.py`'s, for
 every verb that asks; whether a role runs is `core/keeper.py`'s, a second copy of the keeper's rule until Stage 6, held to it by a

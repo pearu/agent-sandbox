@@ -42,39 +42,22 @@ use_adapter() {
   export TEST_AGENT TEST_CMD
 }
 
-# profile_get NAME VAR... -- each VAR, one element per line, as a launch of profile NAME
-# sets it from its profile.sh and its dot-file: the engine's own reading
-# (_as_profile_dotfile), with a clean environment but HOME and the working directory
-# (the base expands under HOME, {slug} from the directory). For what profile_facts
-# does not say: the command, the base's variable, the hide list, the daemon's argv.
+# profile_get NAME VAR... -- each VAR of the profile contract, one element per line, as a launch of the profile NAME hands it to the
+# engine from the profile's dot-file (tests/helpers/profile_facts.py). HOME, under which the base is, and the working directory,
+# which {slug} is of, are the caller's. For what profile_facts does not say by a word of its own: the base's variable, the hide
+# list, the daemon's argv.
 profile_get() {
-  local name="$1"
+  local name="$1" v
   shift
-  # shellcheck disable=SC2016 # for the inner bash
-  env -i HOME="$HOME" PATH=/usr/bin:/bin AGENT_SANDBOX_TEST_PYTHON="${AGENT_SANDBOX_TEST_PYTHON:-$(command -v python3) -I}" bash -c '
-    engine=$1 dir=$2 name=$3
-    source "$1"
-    shift 3
-    _as_msg() { :; }
-    profile=$name profile_command=$name profile_home=$dir
-    source "$dir/profile.sh" >/dev/null 2>&1 || exit 1
-    _as_profile_dotfile "$dir/agent-sandbox" >/dev/null 2>&1 || exit 1
-    for v; do
-      declare -n r=$v
-      if ((${#r[@]})); then printf "%s\n" "${r[@]}"; fi
-      unset -n r
-    done
-  ' _ "$ENGINE" "$REPO_ROOT/profiles/$name" "$name" "$@"
+  for v; do profile_facts "$name" "$v"; done
 }
 
 # profile_facts NAME KIND -- what the profile NAME says of KIND, as the package reads it (tests/helpers/profile_facts.py), or for `channel` a
-# line for each of a launch's, `CHANNEL<TAB>kind:path...` (HOME and the working directory as for profile_get).
+# line for each of a launch's, `CHANNEL<TAB>kind:path...`.
 profile_facts() {
-  if [[ "$2" == channel ]]; then
-    profile_get "$1" profile_channels
-  else
-    env -i HOME="$HOME" PATH=/usr/bin:/bin "$(command -v python3)" -I -B "$REPO_ROOT/tests/helpers/profile_facts.py" "$REPO_ROOT" "$1" "$2"
-  fi
+  local kind="$2"
+  [[ "$kind" != channel ]] || kind=profile_channels
+  env -i HOME="$HOME" PATH=/usr/bin:/bin "$(command -v python3)" -I -B "$REPO_ROOT/tests/helpers/profile_facts.py" "$REPO_ROOT" "$1" "$kind"
 }
 
 # fake_agent_file OUT -- write the shared fake agent (tests/helpers/fake-agent.sh) for

@@ -6,7 +6,11 @@ due. Then what the role's agent is by the line and the file in force; what runs,
 WHAT A LINE NEEDS, AND NO MORE. One that runs nothing, --status, --shutdown, --delete, --reset and --check, asks for no binary. A verb of the agent's own (`verbs` in its profile's file)
 joins what runs: it has no account and no level. An account's directory is wanted by a start alone, and only the engine's keeper knows that it is one: `Account.wrong` is said there.
 
-It reads nothing of the project's: the file is file.Live."""
+It reads nothing of the project's: the file is file.Live.
+
+FIVE SHAPES ARE THE SEAM'S, and no clause's; each goes with the bash that it is for. `Review`, as the links' questions are the engine's to ask (Stage 5a, the links). `Host.one_of`, as --check runs the
+engine again for each profile (Stage 5a, the connections and the network). `Who.before` and `after`, two halves of the agent's arguments, as the typed ones do not travel; and the sentence for a level
+that a profile has no hook for (names.py), as only its script can tell (Stage 5a, the hooks). `Account.wrong`, as only the keeper's phase knows that a start is cold (Stage 6)."""
 
 from __future__ import annotations
 
@@ -22,7 +26,7 @@ from ..core.contract import Contract
 from ..core.line import LAUNCH, Line
 from ..core.policy import Policy
 from ..core.runnable import runnable
-from ..core.stores import stores
+from ..core.stores import Store, stores
 from ..core.which import EVERY_ROLE, Agent, NotInstalled, binary
 from . import file
 from .file import Ends, Live
@@ -34,7 +38,8 @@ OF_THE_ROLE = (LAUNCH, "--serve", "--summarize")  # which run the role's agent, 
 
 class Host(NamedTuple):
     """What a line is judged beside: the PROFILES' directory; asb's own file, the ENGINE, and the name it was INVOKED by; the STATE directory, and the PROJECT's name in it; the user's
-    ENVIRONment; is there a TERMINAL to ask at, on the host; is this a TURN that asb started of itself; and is it --check's own call for ONE_OF several profiles?"""
+    ENVIRONment; is there a TERMINAL to ask at; may one be asked there whether to INSTALL an agent, as on the host, and for no turn that asb started of itself; and is this --check's own call for
+    ONE_OF several profiles?"""
 
     profiles: str
     engine: str
@@ -43,7 +48,7 @@ class Host(NamedTuple):
     project: str
     environ: Mapping[str, str]
     terminal: bool = False
-    turn: bool = False
+    installs: bool = False
     one_of: bool = False
 
 
@@ -64,11 +69,13 @@ class Account(NamedTuple):
 class Who:
     """The profile's CONTRACT; what NAMED the agent, its first word, where anything did; the arguments that stand BEFORE and AFTER those typed on the line; its BINARY, None where the line runs
     none, or where it is not installed: its offer, which is made to no role that runs, is the engine's act; the agent's own VERB that is run, "" for a session, and does it only LOOK. Then the
-    ROLE and WHERE it was said; does the line go by the running KEEPER's file; the ACCOUNT; the LEVELS, by the live file: of the context's two, a join goes by its keeper's, and not by these. And
-    what is SAID of it, that ends nothing."""
+    ROLE and WHERE it was said; does the line go by the running KEEPER's file; what that one says, or the project's, the POLICY; the ACCOUNT; the LEVELS, by the live file: of the context's two, a
+    line goes by POLICY's, and not by these. WHOSE agent it is, for a sentence, is which.binary's word. And what is SAID, that ends nothing: of the profile's file, whose faults are said each time, as
+    it is not reviewed, and of the line."""
 
     contract: Contract
     named: Named = Named()
+    whose: str = ""
     before: tuple[str, ...] = ()
     after: tuple[str, ...] = ()
     binary: Agent | None = None
@@ -77,16 +84,19 @@ class Who:
     role: str = ""
     where: str = ""
     keeper: bool = False
+    policy: Policy | None = None
     account: Account = Account()
     levels: Levels | None = None
     said: tuple[str, ...] = ()
 
 
 class Check(NamedTuple):
-    """--check of each of these PROFILES, by its own line; and what is SAID of those that are passed over."""
+    """--check of each of these PROFILES, by its own line; and what is SAID of those that are passed over. Or of none, where the project's file is why a launch would be refused: it is shown,
+    then that is SAID, and the line ENDS with a status."""
 
     profiles: tuple[str, ...]
     said: str
+    ends: int = 0
 
 
 def who_runs(x: Line, live: Live, h: Host, reviewed: bool = False) -> Who | Review | Ends | Check:
@@ -115,10 +125,13 @@ def who_runs(x: Line, live: Live, h: Host, reviewed: bool = False) -> Who | Revi
     if not who.keeper:
         if joins and live.not_needed:
             who = _says(who, live.not_needed)
-        elif live.refusal:
+        elif live.refusal and x.verb != "--check":  # whose review says it
             raise Refused(1, live.refusal)
         if live.no_role:
+            if x.verb == "--check":
+                return Check((), live.no_role, 1)
             raise Refused(1, live.no_role)
+    who = dataclasses.replace(who, policy=_goes_by(who, live, h, joins))
     if x.verb == LAUNCH and not who.verb or x.verb == "--check":
         who = dataclasses.replace(who, levels=_levels(x, who.role, live.policy))
     return dataclasses.replace(who, account=_account(x, who, None if who.keeper else live.policy, h))
@@ -147,6 +160,11 @@ def _of_the_role(x: Line, live: Live, h: Host) -> Who | Check:
     if named.words:
         if x.verb == "--check" and named.where != LINE and not profile and profiles.named(h.profiles, named.words[0]) is None:
             return _to_check(x, h, named)  # the file may be another host's
+        if x.verb == "--check" and named.where != LINE:
+            try:
+                return _who(x, h, profile or _profile_of(named.words[0], h), named, whose)
+            except Refused as e:
+                return Check((), "\n".join(e.messages), e.status)
         return _who(x, h, profile or _profile_of(named.words[0], h), named, whose, before=named.words[1:] if x.verb in OF_THE_ROLE else ())
     if profile:
         return _who(x, h, profile)
@@ -236,12 +254,12 @@ def _who(x: Line, h: Host, profile: str, named: Named = NOBODY, whose: str = "",
     verb = first[0] if first and first[0] in c.verbs else ""
     if verb and x.verb == "--serve":
         raise Refused(2, "--serve runs the agent's session; '%s' is a verb, not a session" % verb)
-    who = Who(c, named, before, c.resume if x.has("--resume") else (), verb=verb, looks=verb in c.observes, said=(c.refused,) if c.refused else ())
+    who = Who(c, named, whose, before, c.resume if x.has("--resume") else (), verb=verb, looks=verb in c.observes, said=(*c.said, *filter(None, (c.refused,))))
     if x.verb not in RUNS_NOTHING:
         try:
             who = dataclasses.replace(who, binary=binary(named.words[0] if named.words else c.command, c, whose, h.engine, h.invoked, h.environ))
         except NotInstalled as e:
-            if not (e.absent and h.terminal and x.verb == LAUNCH and not verb and not h.turn):  # which is offered it, once nothing else refuses
+            if not (e.absent and h.installs and x.verb == LAUNCH and not verb):  # which is offered it, once nothing else refuses
                 raise
     if verb and x.has("--resume"):
         raise Refused(2, "--resume resumes the agent's last session at a launch; it is not combined with the verb '%s'" % verb)
@@ -263,6 +281,18 @@ def _what_runs(x: Line, who: Who, live: Live, h: Host, joins: bool) -> Who | End
     if isinstance(held, Ends):
         return held
     return dataclasses.replace(who, role=held.role, where=where or "the one that runs", keeper=held.keeper)
+
+
+def _goes_by(who: Who, live: Live, h: Host, joins: bool) -> Policy | None:
+    """What the file says that the line goes by, once the role is known: its keeper's, or the project's."""
+    if not who.keeper:
+        return live.policy
+    try:
+        return file.kept(Store.of(h.state, who.contract.name, h.project, who.role).path, profiles.names(h.profiles))
+    except Refused:
+        if joins:  # what looks at what runs, or stops it, needs none
+            return None
+        raise
 
 
 def _with_no_sandbox(x: Line, who: Who, policy: Policy | None) -> Who:

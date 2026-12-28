@@ -91,6 +91,7 @@ class Place:
             (k / "joined/1").write_text(_me() + "\n")
         if copy:
             (k / "dotfile.copy").write_text("")
+        (k / "dotfile").write_text("%s\n" % (hashlib.sha256(b"").hexdigest() if copy else "-"))
         return self
 
     def words(self, words):
@@ -101,7 +102,7 @@ class Place:
         environ = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.bin, **environ}
         x = line.read(self.words(words), line.Host("asb", environ, lambda w: profiles.named(str(self.profiles), w) is not None, lambda f: True))
         live = file.read(str(self.project), str(self.home), file.Line(x.last("--role") if x.has("--role") else None, environ.get("AGENT_SANDBOX_ROLE", ""), "asb", x.verb != "--check"), profiles.names(str(self.profiles)))
-        return who.who_runs(x, live, who.Host(str(self.profiles), os.path.join(ROOT, "agent-sandbox"), "asb", str(self.state), self.slug, environ, terminal, turn, one_of), reviewed)
+        return who.who_runs(x, live, who.Host(str(self.profiles), os.path.join(ROOT, "agent-sandbox"), "asb", str(self.state), self.slug, environ, terminal, terminal and not turn, one_of), reviewed)
 
     def outcome(self, words, **kw):
         """The same, or the refusal's status and its words, with this place's own directory as T."""

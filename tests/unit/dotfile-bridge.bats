@@ -90,41 +90,6 @@ login() { # DIR -- a login there, due in 3 days
   [[ "$output" == *"--agent q=claude: 'q' matches none of the roles --roles opens (r); nothing was opened"* ]]
 }
 
-@test "a role's agent that Python cannot give stops what needs it: the levels, the agent and the account; and a question asked meanwhile leaves the file that is current as it was (T103)" {
-  source_engine
-  # shellcheck disable=SC2034,SC2153 # the engine's, by dynamic scope; ENGINE is the harness's
-  local profile=claude invoked=asb profile_dir="${ENGINE%/*}/profiles" engine="$ENGINE"
-  profile_effort_args() { echo "effort given: $1"; }
-  profile_auto_compact_args() { echo "auto-compact given: $1"; }
-  printf '[agent]\neffort = high\n' >"$D"
-  # shellcheck disable=SC2034 # _as_role_agent's
-  local -A _ra=()
-  local _dp_place="" _dt=""
-  _as_df_cur="7 9"
-  _as_dotfile_ask "" "$D"
-  _as_dotfile_text "$D"
-  _as_dotfile_find ":$_dt"
-  _dp_place="$_as_df_cur" _as_df_cur="7 9"
-  _as_role_agent unforeseen "$_dp_place"
-  [ "${_ra[effort]}" = high ]
-  [ "$_as_df_cur" = "7 9" ]
-  local f
-  # shellcheck disable=SC2317,SC2329 # what they all ask
-  eval "_as_role_agent() { return 1; }"
-  for f in _as_effort_resolve _as_auto_compact_resolve _as_context_levels_resolve _as_effort_apply _as_auto_compact_apply; do
-    run "$f" r "$_dp_place"
-    [ "$status" -eq 1 ] || {
-      echo "$f: $status"
-      return 1
-    }
-    [ -z "$output" ]
-  done
-  for f in _as_agent_resolve _as_account_resolve; do # nor is a launch run on the base for want of an answer
-    run "$f" r "$_dp_place"
-    [ "$status" -eq 2 ]
-  done
-}
-
 @test "an --agent or an --account that is none is refused, 2, before the review asks about the file and before anything is made; which of two faults of a line is said (T103)" {
   command -v script >/dev/null || skip "script(1) is not on PATH: no terminal to test the review on"
   printf '[agent]\ncommand = claude -u\n' >"$D"
