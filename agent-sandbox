@@ -8449,7 +8449,7 @@ _as_install_now() {
 }
 
 # _as_version_said VERSION -- how VERSION of the agent, an asb install (#6, D8), is named, into _vs_line, and into _vs_why why a launch says it whatever the
-# verbosity: `not the pin`, `untested`, or empty (core/which.py). One that the answer has not, a role's that began meanwhile, is its number alone.
+# verbosity: `older` than the pin, `untested`, or empty (core/which.py). One that the answer has not, a role's that began meanwhile, is its number alone.
 # transitional: 5a
 _as_version_said() {
   local x
@@ -11796,13 +11796,13 @@ agent_sandbox() (
       _as_keeper_unlock
       return 2
     }
-    # The agent's version (#6, D8): said with --verbose when it is the pin, always when not.
+    # The agent's version (#6, D8): said always when it is older than the pin, or untested with asb; else with --verbose.
     if [[ -n "$_agent_version" ]] && ((! _do_exec)); then
       local _vs_line="" _vs_why=""
       _as_version_said "$_agent_version"
       case "$_vs_why" in
         "") _as_info "agent: $_vs_line" ;;
-        "not the pin") _as_msg "agent: $_vs_line ($invoked --install $profile moves to the pin)" ;;
+        older) _as_msg "agent: $_vs_line ($invoked --install $profile moves to the pin)" ;;
         *) _as_msg "agent: $_vs_line" ;;
       esac
     fi

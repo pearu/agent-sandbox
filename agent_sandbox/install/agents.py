@@ -15,7 +15,7 @@ from ..core import ENC, ERRS, profiles
 from ..core.contract import Contract
 from ..core.runnable import Runnable, broken, default_file, runnable
 from ..core.terminal import shown
-from ..core.which import NotInstalled, installed, on_path, there
+from ..core.which import OLDER, UNTESTED, NotInstalled, installed, on_path, there, version_said
 
 type Record = tuple[str, str]
 
@@ -53,11 +53,14 @@ def _installed(c: Contract, environ: Mapping[str, str]) -> Record:
         version = os.path.basename(installed(c, "asb", environ).directory)
     except NotInstalled as e:
         return "warn", "%s: not installed; asb --install %s%s" % (c.name, c.name, ", or it is offered at the first launch" if e.absent else "")
-    if not c.versions.pin:
-        return "ok", "%s %s" % (c.name, version)
     if version == c.versions.pin:
         return "ok", "%s %s, the pin" % (c.name, version)
-    return "warn", "%s %s, pinned %s: asb --install %s moves to the pin" % (c.name, version, c.versions.pin, c.name)
+    said, why = version_said(c, version)
+    if why == OLDER:
+        return "warn", "%s %s, pinned %s: asb --install %s moves to the pin" % (c.name, version, c.versions.pin, c.name)
+    if why == UNTESTED and c.versions.known:
+        return "warn", "%s: once the live tests pass with it, it goes into profiles/%s/versions (tests/live/README.md)" % (said, c.name)
+    return "ok", said if c.versions.known else "%s %s" % (c.name, version)
 
 
 def of_default(r: Runnable, file: str) -> Iterator[Record]:

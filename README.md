@@ -222,8 +222,8 @@ installed, `asb claude` at a terminal asks once,
 `install claude 2.1.321 (342 MB from downloads.claude.ai)? [y/N]`, and installs it on
 `y`; any other answer, or no terminal (a script, CI), refuses with that line.
 `asb --agent claude --account NAME --login` installs it first, unasked. The launch line
-names the version when it is not the pin
-(`agent: claude, running 2.1.300, pinned 2.1.321`), and `--status` and `--list` show the
+names the version when it is older than the pin
+(`agent: claude, running 2.1.300, pinned 2.1.321`) or untested with asb, and `--status` and `--list` show the
 one each role last ran. A binary of your own still runs by its path:
 `asb --profile claude /path/to/claude`. With more than one agent asb can run,
 `asb --set-default-agent AGENT` picks the one a role verb with no command acts on
@@ -234,6 +234,7 @@ An install or a re-run of `./install.sh` never installs, updates or removes an a
 one line per agent: for one asb installs, the installed version against the profile's
 pin (`claude 2.1.321, the pin`;
 `claude 2.1.300, pinned 2.1.321: asb --install claude moves to the pin`;
+`claude 2.1.358, tested with asb (the pin is 2.1.321)`;
 `claude: not installed; asb --install claude, or it is offered at the first launch`),
 and for any other, the command on your PATH it runs. At a terminal, with several agents
 asb can run and no default set, it asks once which is the default (a number or a name;

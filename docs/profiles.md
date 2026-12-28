@@ -293,19 +293,22 @@ that is not a symlink, names a version that is not there, or a version's directo
 without the binary.
 
 **The version a launch runs** is said on its launch line: `agent: claude 2.1.321`
-with `--verbose` when it is the pin, and always, whatever the verbosity, when it is
-not -- after an `asb --install claude@V`, or once an `install.sh` run has brought a
-new pin:
+with `--verbose` when it is the pin, or one that the table lists and that is newer; and
+always, whatever the verbosity, when it is older -- after an `asb --install claude@V`, or
+once an `install.sh` run has brought a new pin -- or when the table does not list it:
 
 ```
 agent-sandbox: agent: claude, running 2.1.300, pinned 2.1.321 (asb --install claude moves to the pin)
-agent-sandbox: agent: claude, running 9.9.9 (untested with asb), pinned 2.1.321 (asb --install claude moves to the pin)
+agent-sandbox: agent: claude 9.9.9 (untested with asb; the pin is 2.1.321)
 ```
+
+Versions compare by their numbers. The command that moves to the pin is said of an older one
+alone. `install.sh` reports by the same rule.
 
 A join says the running role's (`agent: claude 2.1.321, the running role's`). Each
 launch records it in the role's store, `<store>/version` (`PROFILE<TAB>VERSION`, empty
 for an agent named by path), and in its keeper's policy (`version`): `--status` says it
-(`version: claude 2.1.321`, or `running V, pinned W`), and `--list` names it after the
+(`version: claude 2.1.321`, in the launch line's words), and `--list` names it after the
 profile (`claude 2.1.321, base`). The briefing does not. A name that is not the
 profile's command (`asb --profile claude other`) is refused: PATH is not read for this
 profile, so name another binary by its path.

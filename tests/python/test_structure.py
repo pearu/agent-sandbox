@@ -322,6 +322,7 @@ SENTINELS = {
     ("agent_sandbox/core/connect.py", "writes"): "none: '' for what does not have the sandbox write the file (T112)",
     ("agent_sandbox/core/connect.py", "_moved"): "none: '' for a path that never was an environment's (T112)",
     ("agent_sandbox/core/connect.py", "reading"): "none: '' for a path whose line would say something else, or be refused (T113)",
+    ("agent_sandbox/core/which.py", "version_said"): "none: the reason that a version is said always, where nothing is wrong with it (T113)",
     ("agent_sandbox/core/conda.py", "_editable"): "none: '' for a wheel that is not marked editable, or names no directory (T113)",
     ("agent_sandbox/core/conda.py", "active"): "no environment is active in the shell, or it is not there",
     ("agent_sandbox/core/conda.py", "whole"): "none: '' for a path that is not the root, the home or what holds it (T111)",

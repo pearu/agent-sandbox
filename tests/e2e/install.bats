@@ -123,7 +123,7 @@ teardown_file() {
       elif [ "$v" = "$pin" ]; then
         [[ "$out" == *"$a $v, the pin"* ]]
       else
-        [[ "$out" == *"$a $v, pinned $pin: asb --install $a moves to the pin"* ]]
+        [[ "$out" == *"$a $v, pinned $pin: asb --install $a moves to the pin"* || "$out" == *"$a $v, tested with asb (the pin is $pin)"* || "$out" == *"$a $v (untested with asb; the pin is $pin)"* ]]
       fi
       [[ "$out" != *"$a: not installed"* ]]
     else

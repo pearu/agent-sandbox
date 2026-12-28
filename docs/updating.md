@@ -24,7 +24,7 @@ replaced by one running the new version.
 **Moving to a new pin.** An asb release may pin a newer version: re-running `install.sh`
 never installs, updates or removes an agent -- it downloads none (only `--uninstall`
 removes the agents asb installed) -- and only reports, in its Agents section, the
-installed version against the pin:
+installed version against the pin, an older one with the command that moves to it:
 
 ```
     [warn] claude 2.1.300, pinned 2.1.321: asb --install claude moves to the pin
@@ -38,9 +38,14 @@ the version installed before, and every launch line says so, whatever the verbos
 agent-sandbox: agent: claude, running 2.1.300, pinned 2.1.321 (asb --install claude moves to the pin)
 ```
 
-(`(untested with asb)` follows the running version when the profile's table does not
-list it). With the pin installed the line is `agent: claude 2.1.321`, shown only with
-`--verbose`. `asb --status` names the version each role last ran.
+With the pin installed the line is `agent: claude 2.1.321`, shown only with `--verbose`.
+
+**A version newer than the pin** that the profile's table lists has nothing wrong with it: the
+report has `[ok] claude 2.1.358, tested with asb (the pin is 2.1.321)`, and a launch says so
+with `--verbose` alone. One that the table does not list and that is not older is
+`(untested with asb; the pin is 2.1.321)`, in the report and at every launch, with no advice
+to go back: once the live tests pass with it, it goes into the table, `profiles/claude/versions`,
+whose head has the steps ([tests/live/README.md](../tests/live/README.md)). `asb --status` names the version each role last ran.
 
 With nothing installed at all, `asb claude` at a terminal asks once to install the
 pin (`install claude 2.1.321 (342 MB from downloads.claude.ai)? [y/N]`); without a
