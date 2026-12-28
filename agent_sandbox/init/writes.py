@@ -25,6 +25,7 @@ from .. import core
 from ..core import Refused, approval, conda, files, syntax, text as T
 from ..core.document import Document, Kind, Line, Section
 from ..core.external import conda as external, git
+from ..core.terminal import shown
 from . import envs, legacy, noenv, rerun
 from .record import PATH as RECORD, name_of
 from .render import EnvDirs
@@ -284,7 +285,7 @@ def _said_env_lines(e: envs.Resolved | None, lines: list[tuple[str, str]]) -> No
     n = len(lines)
     core.msg("--init: added to .agent-sandbox, for %s %s%s, the environment's line%s its sections lacked:" % (
         "--shared-env" if e.given.shared else "--env", e.given.name, " (%s)" % e.prefix if e.prefix else "", "" if n == 1 else "s"))
-    core.say("".join("    %s %s\n" % (hd, x) for hd, x in lines))
+    core.say("".join("    %s %s\n" % (hd, shown(x)) for hd, x in lines))
 
 
 def _said_stale(stale: list[tuple[int, str]]) -> None:
@@ -615,7 +616,7 @@ def _removed(run: Run, doc: Document) -> None:
 def _shared(run: Run, left: Left, doc: Document) -> None:
     """An environment another project owns: said; the model's setup role a file from an
     earlier --init has (DOC: the file as written, its sections by their role suffix), left
-    to the user (in LEFT); the editable installs' sources declared."""
+    to the user (in LEFT); the editable installs' sources declared, and those that are not."""
     e = run.env
     if not (e is not None and e.given.shared and e.prefix):
         return
@@ -629,8 +630,10 @@ def _shared(run: Run, left: Left, doc: Document) -> None:
             core.msg("--init: .agent-sandbox has the setup role %s: a shared environment, built by the project that owns it, needs no setup role here. --init leaves it; to remove it, delete its sections from .agent-sandbox (%s)%s, then %s --trust; %s --role %s --delete claude removes its stores, if it was ever launched" % (
                 osetup, osecs, purpose, run.invoked, run.invoked, osetup))
             left.setup_left = osetup
-    if run.render.editable:
-        core.msg("--init: it imports from %s (editable installs), declared read-only where the model asks for {editable}" % ", ".join(run.tilde(e) for e in run.render.editable))
+    if e.editable:
+        core.msg("--init: it imports from %s (editable installs), declared read-only where the model asks for {editable}" % ", ".join(shown(run.tilde(s)) for s in e.editable))
+    for s in e.unwritten:
+        core.msg("--init: it imports from %s too (an editable install), whose path cannot be written as a line of [connect]: not declared, and its imports of it fail inside" % shown(run.tilde(s)))
 
 
 def _conda_section(doc: Document, hd: str) -> tuple[bool, bool, str | None]:

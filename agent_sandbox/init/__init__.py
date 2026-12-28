@@ -223,7 +223,7 @@ class Run:
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked; with
         --no-env, the one the file holds, which the run removes (T78)."""
-        self.unenv = noenv.held(self.engine, self.environ, self.proj, self.model, self.here, self.tpl_path, self.doc) if self.h.no_env else None
+        self.unenv = noenv.held(self.environ, self.proj, self.model, self.here, self.tpl_path, self.doc) if self.h.no_env else None
         self.given = envs.given(self)
 
     def _template(self) -> None:

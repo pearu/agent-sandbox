@@ -67,7 +67,7 @@ class Move:
     prefix: str
 
 
-def held(engine: core.Engine, environ: Mapping[str, str], proj: pathlib.Path, model: str, here: str, tpl_path: str, doc: Document) -> Held | None:
+def held(environ: Mapping[str, str], proj: pathlib.Path, model: str, here: str, tpl_path: str, doc: Document) -> Held | None:
     """The environment --no-env removes from the file DOC (envs._from_file, its refusals
     included); None: none. Refused (1) first where a file-wide [conda] names one (F-c)."""
     wide = ["line %d: [%s] %s" % (x.number, s.name, x.norm) for s in doc.sections if s.header is not None and s.name == "conda"
@@ -79,7 +79,7 @@ def held(engine: core.Engine, environ: Mapping[str, str], proj: pathlib.Path, mo
     if not found:
         return None
     ((name, prefix, shared),) = found
-    editable = envs.editable_sources(engine, proj, prefix) if envs._built(prefix) else None
+    editable = envs.editable_sources(proj, prefix) if envs._built(prefix) else None
     return Held(name, prefix, shared, editable)
 
 

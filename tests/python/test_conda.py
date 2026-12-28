@@ -1,5 +1,6 @@
 """Whose conda a sandbox gets (agent_sandbox/core/conda.py, #504, Stage 5a), by the clauses C1 to C4, C6 and E1, E2 of its spec."""
 
+import os
 import re
 import subprocess
 import sys
@@ -193,3 +194,54 @@ def test_a_prefix_is_as_long_as_condas_packages_can_take(prefix, bytes_):
     with pytest.raises(Refused) as e:
         conda.fits(prefix, "WHAT")
     assert e.value.status == 1 and e.value.messages[0].startswith("WHAT: the conda prefix %s is %d bytes, longer than 255: " % (prefix, bytes_))
+
+
+# ---- the source trees of an environment's editable installs ----
+
+URL = '{"url": "%s", "dir_info": {"editable": %s}}'
+
+
+@pytest.fixture
+def imports(tmp_path):
+    """imports(NAME, TEXT, ...): the sources of an environment that has these files, %T being the directory that has src/a, src/b c and the environment, each by its name in there."""
+    def ask(*files, python="python3.12"):
+        site = tmp_path / "env/lib" / python / "site-packages"
+        for name, text in zip(files[::2], files[1::2], strict=True):
+            (site / name).parent.mkdir(parents=True, exist_ok=True)
+            (site / name).write_bytes(text.replace("%T", str(tmp_path)).encode("utf-8", "surrogateescape"))
+        got = conda.sources(str(tmp_path / "env"))
+        assert all(x.startswith(str(tmp_path) + "/") for x in got)
+        return [x[len(str(tmp_path)) + 1:] for x in got]
+    for d in ("src/a", "src/b c", "env/own"):
+        (tmp_path / d).mkdir(parents=True)
+    return ask
+
+
+@pytest.mark.parametrize("name, text, found", [
+    ("a-1.dist-info/direct_url.json", URL % ("file://%T/src/a", "true"), ["src/a"]),
+    ("a-1.dist-info/direct_url.json", URL % ("file://%T/src/b%20c/", "true"), ["src/b c"]),
+    ("a-1.dist-info/direct_url.json", URL % ("file://%T/src/a", "false"), []),
+    ("a-1.dist-info/direct_url.json", '{"url": "file://%T/src/a", "dir_info": {}}', []),
+    ("a-1.dist-info/direct_url.json", URL % ("https://example.org/a", "true"), []),
+    ("a-1.dist-info/direct_url.json", "[" * 200000, []),
+    ("a-1.dist-info/direct_url.json", URL % ("file://%T/src/\\ud800", "true"), []),
+    ("a-1.dist-info/direct_url.json", "\udcff", []),
+    ("a.egg-link", "%T/src/a\n%T/src/b c\n", ["src/a"]),  # the first line; the second is where its setup.py is
+    ("a.egg-link", ".\n", []),
+    ("a.egg-link", "", []),
+    ("a.pth", "import x\nsrc/a\n%T/src/b c\n%T/src/a/\n%T/src/../src/a\n%T/src/gone", ["src/a", "src/b c"]),
+    ("a.pth", "%T/env\n%T/env/own\n%T/env/../src/a", ["src/a"]),  # the environment's own is none
+    (".a.pth", "%T/src/a\n", []),
+    ("a.txt", "%T/src/a\n", [])])
+def test_a_source_by_what_says_it(imports, name, text, found):
+    assert imports(name, text) == found
+
+
+def test_an_environments_sources_are_those_of_all_that_say_one_each_once(imports, tmp_path):
+    assert imports("a.pth", "%T/src/b c\n", "b.pth", "%T/src/a\n", "c.egg-link", "%T/src/a") == ["src/a", "src/b c"]
+    (tmp_path / "x.pth").write_text("%s/src\n" % tmp_path)
+    (tmp_path / "env/lib/python3.12/site-packages/d.pth").symlink_to(tmp_path / "x.pth")  # as an installer may leave it
+    os.mkfifo(tmp_path / "env/lib/python3.12/site-packages/e.pth")  # which is not waited on
+    (tmp_path / "env/lib/python3.12/site-packages/f.pth").mkdir()
+    assert imports() == ["src", "src/a", "src/b c"]
+    assert conda.sources(str(tmp_path / "none")) == [] and conda.sources(str(tmp_path / "src")) == []

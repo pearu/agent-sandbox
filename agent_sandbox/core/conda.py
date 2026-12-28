@@ -12,9 +12,11 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import NamedTuple
 
-from . import Refused, msg, read_text, sha256_text, tilde
+from . import ENC, ERRS, Refused, lines, msg, read_text, sha256_text, tilde
 from .external import conda
+from .files import listed, read_if_regular
 from .policy import SECTIONS
+from .text import realpath_s
 from .values import under
 
 VARIABLE = "AGENT_SANDBOX_CONDA_BASE"
@@ -160,6 +162,45 @@ def _installed(home: str) -> str:
         return read_text(home + "/.config/agent-sandbox/conda").strip()
     except OSError:
         return ""
+
+
+def sources(prefix: str) -> list[str]:
+    """The source trees that the environment at PREFIX imports from by an editable install (#268), in order, each a directory that is there and not the environment's own, by its plain name. Whoever may write in the
+    environment chooses them."""
+    found = {realpath_s("/", x) for x in _named(prefix) if x.startswith("/") and os.path.isdir(x)}
+    return sorted(x for x in found if not under(x, realpath_s("/", prefix)))
+
+
+def _named(prefix: str) -> Iterator[str]:
+    """What says one: a wheel's direct_url.json that is marked editable (pip install -e), the first line of an .egg-link (setup.py develop), and each line of a .pth."""
+    for python in listed(prefix + "/lib"):
+        site = "%s/lib/%s/site-packages" % (prefix, python)
+        for name in listed(site) if python.startswith("python") else ():
+            if name.endswith(".dist-info"):
+                yield _editable(_text(site + "/" + name + "/direct_url.json"))
+            elif name.endswith(".egg-link"):
+                yield from lines(_text(site + "/" + name))[:1]
+            elif name.endswith(".pth"):
+                yield from lines(_text(site + "/" + name))
+
+
+def _text(path: str) -> str:
+    """The text at PATH, through a link too, as an environment may have its files; "" where no regular file is there, or none that can be read."""
+    return read_if_regular(os.path.realpath(path)).decode(ENC, ERRS)
+
+
+def _editable(text: str) -> str:
+    """The directory of a direct_url.json, whose TEXT it is, that is marked editable; or ""."""
+    import json  # here, and the next: no launch needs them
+    import urllib.parse
+
+    try:
+        match json.loads(text):
+            case {"url": str(url), "dir_info": {"editable": True}}:
+                return urllib.parse.unquote_to_bytes(url.removeprefix("file://").encode(ENC, ERRS)).decode(ENC, ERRS)
+    except (ValueError, RecursionError):
+        pass
+    return ""
 
 
 def fits(prefix: str, what: str) -> None:

@@ -8,9 +8,10 @@ import re
 import pytest
 
 from agent_sandbox.core import conda, connect, contract
-from agent_sandbox.core.connect import Bad, Declared, Lacks, Of, Outside, Store, declared
+from agent_sandbox.core.connect import Bad, Declared, Lacks, Of, Outside, Store, declared, reading
 from agent_sandbox.core.contract import MODES
 from agent_sandbox.core.protected import Guard
+from odd_names import NAMES
 
 PROFILE = """[agent]
 base = ~/.agent
@@ -214,3 +215,30 @@ def test_no_line_gives_what_is_protected_or_writes_anothers_store(place, every):
         if d and isinstance(d.source, Store):
             assert d.mode in ("read-only", "copy", "seed-only") and (d.source.project, d.source.role) != (str(place.project), "a"), line
         assert not d or d.mode not in ("own", "read-write") or not (d.source if d.mode == "own" else d.scope), line
+
+
+# ---- a line that is written for a path ----
+
+@pytest.mark.parametrize("path, line", [
+    ("/s/a", "/s/a/ = read-only"), ("%H/a", "~/a/ = read-only"), ("/s/a b", "/s/a b/ = read-only"), ("/s/it's", "/s/it's/ = read-only"), ("/s/~a", "/s/~a/ = read-only"),
+    ("/s/a = read-write", ""), ("/s/a=b", ""), ("/s/a #b", ""), ("/s/a#b", ""), ("/s/{slug}", ""), ("/s/{base}", ""), ("/s/{profile}x", ""), ("/s/{x}", ""), ("/s/a\nb", ""), ("/s/a\n[allow]\nb", ""), ("/s/a\x1bb", ""), ("/s/a\rb", ""), ("/s/a/../b", ""),
+    ("%H/.ssh", ""), ("%H", ""), ("%P", ""), ("%H/to-ssh", "")])
+def test_w_a_line_is_written_for_a_path_where_it_reads_back_as_that(place, path, line):
+    """And where a launch takes it: no sandbox is given the last four."""
+    assert reading(place.filled(path), place.of) == line
+
+
+def test_w_what_is_written_reads_back_as_the_path_and_nothing_else(place):
+    """Over every odd name, in a file with more in it: the one line more is the path's, `read-only`."""
+    from agent_sandbox.core import policy
+
+    before, written = "[connect]\n~/d = own\n", 0
+    for name in NAMES:
+        path = "/s/" + name.replace("%T", "/t")
+        if not (line := reading(path, place.of)):
+            continue
+        written += 1
+        p = policy.read(before + line + "    # why\n[allow]\na.example\n")
+        got = [declared(e.value, place.of) for e in p.everyone().many("connect")]
+        assert [(d.key, d.mode, d.source, d.scope, d.directory) for d in got[1:]] == [(path, "read-only", None, "", True)] and len(p.everyone().many("allow")) == 1, repr(name)
+    assert 40 < written < len(NAMES) - 40

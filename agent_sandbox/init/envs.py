@@ -3,8 +3,8 @@
 resolved under and recorded beside it, its directory in each Implementer's clone
 ({envdir}), and the sources of its editable installs ({editable}).
 
-Whose conda applies, and a name's prefix under it, are core/conda.py's to say; the editable
-sources are asked of the engine (core.Engine), whose --check reads them too."""
+Whose conda applies, a name's prefix under it, and the editable sources are core/conda.py's
+to say."""
 
 from __future__ import annotations
 
@@ -18,7 +18,11 @@ from typing import TYPE_CHECKING
 from .. import core
 from ..core import Refused, StrPath, conda, policy, syntax, text as T
 from ..core.conda import Conda
+from ..core.connect import Of, reading
+from ..core.contract import Contract
 from ..core.document import Document, Line, Section
+from ..core.protected import Guard
+from ..core.values import under
 from . import plan, rerun
 from .render import EnvDirs
 from .template import Template
@@ -55,13 +59,14 @@ class Resolved:
     base that applies (CONDA); the base recorded beside its prefix (RECORDED_BASE, T57;
     "": none recorded); its PREFIX, for {envpath} -- None where the template names no
     {envpath}: a "none", not a "not yet"; and its EDITABLE installs' sources outside the
-    project ({editable}, #268)."""
+    project ({editable}, #268), with those that no line of [connect] can say, UNWRITTEN."""
 
     given: Given
     conda: Conda
     recorded_base: str
     prefix: str | None
     editable: tuple[str, ...]
+    unwritten: tuple[str, ...] = ()
 
 
 def instance_number(en: str) -> tuple[int, str, str]:
@@ -615,13 +620,13 @@ def resolve(run: Run, g: Given, c: Conda, recorded: str) -> Resolved:
         if not built and (not run.tpl.setup or not base):
             raise Refused(1, "--init: --env %s: no conda environment at %s" % (env, p))
         envpath = p
-    editable = editable_sources(run.engine, run.proj, envpath) if _built(envpath) else ()
-    return Resolved(g, c, recorded, envpath, editable)
+    editable = editable_sources(run.proj, envpath) if envpath and _built(envpath) else ()
+    # beside no profile: what is asked of a line is what it says, whichever agent it is for
+    of = Of(Contract("", ""), Guard(run.home, core.state_dir(run.environ), c.root), str(run.proj), "default", lambda _: "")
+    return Resolved(g, c, recorded, envpath, tuple(s for s in editable if reading(s, of)), tuple(s for s in editable if not reading(s, of)))
 
 
-def editable_sources(engine: core.Engine, proj: pathlib.Path, envpath: str | None) -> tuple[str, ...]:
+def editable_sources(proj: pathlib.Path, envpath: str) -> tuple[str, ...]:
     """{editable} (#268): the sources of the editable installs of the environment built at
-    ENVPATH, outside the project PROJ and the environment, asked of the ENGINE."""
-    p = str(proj)
-    _, sources = engine.ask("editable", envpath or "")  # none: "", as the engine was asked
-    return tuple(s for s in sources if s and s != p and not s.startswith((os.path.join(p, ""), (envpath or "") + "/")))
+    ENVPATH, outside the project PROJ and the environment."""
+    return tuple(s for s in conda.sources(envpath) if not under(s, str(proj)))

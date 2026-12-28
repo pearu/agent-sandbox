@@ -8,14 +8,21 @@ commented-out header as a section, whose tests went with them (the user's rule o
 replacing a feature, 365). In-process (init_harness)."""
 
 import collections
+import os
 import re
+import shutil
 
 import pytest
 
+from agent_sandbox.core import policy
+from agent_sandbox.core.connect import Of, declared
+from agent_sandbox.core.contract import Contract
 from agent_sandbox.core.document import Document
+from agent_sandbox.core.protected import Guard
 from agent_sandbox.init.render import EnvDirs
 from dotfile_view import has_item, items
 from init_harness import Harness
+from odd_names import NAMES, prints
 
 
 @pytest.fixture
@@ -390,3 +397,71 @@ def test_a_source_line_the_section_has_in_another_form_is_not_added_again(hs, fo
     got = items(df.read_text(), "connect:gh-*")
     assert [x for x in got if "src/torch" in x] == [mine]
     assert "src/torch" not in "".join(x for x in out.split("\n") if x.startswith("    ["))
+
+
+# ---- a source whose name is odd: declared where the line for it reads back as that source ----
+
+def _odd(hs, names, name="other"):
+    """The environment NAME imports from $H/src/N/NAME too, for each of NAMES, as pip records it."""
+    env, p = _shared(hs)
+    paths = []
+    for i, x in enumerate(names):
+        paths.append("%s/src/%d/%s" % (hs.h, i, x.replace("%T", str(hs.h))))
+        os.makedirs(paths[-1])
+        d = hs.h / "conda/envs" / name / ("lib/python3.12/site-packages/d%d-1.dist-info" % i)
+        d.mkdir()
+        (d / "direct_url.json").write_text('{"url": "file://%s", "dir_info": {"editable": true}}' % "".join("%%%02x" % b for b in os.fsencode(paths[-1])))
+    return env, paths
+
+
+def _declared(hs, text):
+    """What each role's lines of [connect] in the file TEXT declare: (key, mode, source, scope), by asb's own readers."""
+    of = Of(Contract("", ""), Guard(str(hs.home), "/state", "/root"), str(hs.proj), "x", lambda _: "")
+    return {(d.key, d.mode, d.source, d.scope) for e in policy.read(text).everyone().many("connect") if "/" in e.value.partition("=")[0] for d in [declared(e.value, of)]}
+
+
+@pytest.mark.parametrize("model", ["roles", "github"])
+@pytest.mark.parametrize("again", [False, True], ids=["first", "again"])
+def test_every_line_for_a_source_reads_back_as_that_source_and_no_name_is_said_as_it_is(hs, monkeypatch, model, again):
+    monkeypatch.setenv("LC_ALL", "C.UTF-8")
+    df = hs.p(".agent-sandbox")
+    env, _ = _shared(hs)
+    if again:
+        assert hs.init("%s --no-env" % MODELS[model], env)[0] == 0
+    else:  # beside a file with no odd source
+        assert hs.init("%s --shared-env other" % MODELS[model], env)[0] == 0
+        plain = _declared(hs, df.read_text())
+        shutil.rmtree(hs.p(".asb"))
+        df.unlink()
+    env, paths = _odd(hs, NAMES)
+    st, out = hs.init("%s --shared-env other" % MODELS[model], env)
+    assert st == 0, out[-2000:]
+    got = _declared(hs, df.read_bytes().decode("utf-8", "surrogateescape"))
+    ours = {x for x in got if "/src/" in x[0]}
+    wrote = {x[0] for x in ours} - {str(hs.h / "src/torch")}
+    assert ours == {(k, "read-only", None, "") for k in (*wrote, str(hs.h / "src/torch"))} and wrote <= set(paths) and 40 < len(wrote) < len(paths) - 40
+    assert again or got - ours == {x for x in plain if "/src/" not in x[0]}
+    said = [x for x in out.split("\n") if "/src/" in x]
+    assert all(prints(x) for x in said) and any("it imports from" in x and "%s/src/torch" % hs.h in x for x in said)
+    assert len([x for x in said if "cannot be written as a line of [connect]: not declared" in x]) == len(paths) - len(wrote)
+
+
+def test_a_source_that_is_not_declared_is_said_and_the_others_are_as_before(hs):
+    env, paths = _odd(hs, ["a = read-write outside:/x #y"])
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0, out
+    assert "agent-sandbox: --init: it imports from %s/src/torch (editable installs), declared read-only where the model asks for {editable}\n" % hs.h in out
+    assert "agent-sandbox: --init: it imports from %s too (an editable install), whose path cannot be written as a line of [connect]: not declared, and its imports of it fail inside\n" % paths[0] in out
+    text = hs.p(".agent-sandbox").read_text()
+    assert _sources(text, str(hs.h / "src/torch")) and "/src/0" not in text
+
+
+def test_a_line_that_the_file_lacks_is_said_with_what_prints(hs, monkeypatch):
+    """In the command that adds it, where the environment is in the file already."""
+    monkeypatch.setenv("LC_ALL", "C.UTF-8")
+    env, paths = _odd(hs, ["a\u202eb"])
+    assert hs.init("github --shared-env other", env)[0] == 0
+    df = hs.p(".agent-sandbox")
+    df.write_text("".join(x for x in df.read_text().splitlines(True) if "/src/0" not in x))
+    st, out = hs.init("github --shared-env other", env)
+    assert st == 0 and "--apply '[connect:gh-*]' '%s/ = read-only'" % paths[0].replace("\u202e", "M-bM-^@M-.") in out and "\u202e" not in out
