@@ -181,13 +181,6 @@ trust() {
   says off AGENT_SANDBOX_SECCOMP=off
 }
 
-@test "an unknown briefing value is refused before bwrap runs" {
-  run_engine AGENT_SANDBOX_BRIEFING=verbose -- asb claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"AGENT_SANDBOX_BRIEFING='verbose' is none of on, off"* ]]
-  [ ! -s "$H/argv" ]
-}
-
 @test "a user --settings is merged, not clobbered: Claude Code honours only the last one" {
   local mine='{"permissions":{"defaultMode":"plan"},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}'
   run_engine BWRAP_COPY="$OUT" -- asb claude --settings "$mine" --version

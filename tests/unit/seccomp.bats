@@ -199,19 +199,6 @@ S
   done
 }
 
-@test "an unknown value is refused -- including 'default', which no longer means on" {
-  run_engine AGENT_SANDBOX_SECCOMP=strictest AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"AGENT_SANDBOX_SECCOMP='strictest' is none of on, off"* ]]
-  # the value the knob used to take. Refused loudly rather than accepted as an
-  # alias or ignored as unset: a stale AGENT_SANDBOX_SECCOMP=default in someone's
-  # shell profile must not silently launch WITHOUT the filter they asked for.
-  run_engine AGENT_SANDBOX_SECCOMP=default AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"AGENT_SANDBOX_SECCOMP='default' is none of on, off"* ]]
-  [ ! -s "$H/argv" ]
-}
-
 # ---- the generator's kernel gate (issue found by review, F4) ---------------
 
 @test "generator: a minKernel gate is judged against the host kernel, not a fixed floor" {

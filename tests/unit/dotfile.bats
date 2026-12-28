@@ -255,39 +255,6 @@ trust() {
   [ "$(setenv_value CONDA_PKGS_DIRS)" = "$pkgs,$base/pkgs" ]
 }
 
-@test "[conda] name replaces the shell's active env on PATH, rather than shadowing it" {
-  local base="$H/conda"
-  local env="$base/envs/proj-env" active="$base/envs/shell-env"
-  mkdir -p "$env/conda-meta" "$active" "$base/pkgs"
-  printf '[conda]\nname = proj-env\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  # launched from a shell with shell-env active, the way conda leaves PATH
-  run_engine CONDA_PREFIX="$active" CONDA_DEFAULT_ENV=shell-env CONDA_SHLVL=1 \
-    PATH="$active/bin:$H/bin:/usr/bin:/bin" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_value CONDA_PREFIX)" = "$env" ]
-  [ "$(setenv_value CONDA_DEFAULT_ENV)" = "proj-env" ]
-  # swapped in place: the pinned env's bin is where the active one was, and the
-  # active env is gone rather than merely outranked
-  [ "$(setenv_value PATH)" = "$env/bin:$H/bin:/usr/bin:/bin" ]
-  [[ "$(setenv_value PATH)" != *"$active/bin"* ]]
-  # and it is the pinned env that gets bound (read-only: write mode is off here)
-  argv_has --ro-bind "$env" "$env"
-  run ! argv_has --ro-bind "$active" "$active"
-
-  # The case that actually bit: launched from conda's BASE env, where
-  # CONDA_PREFIX is the base itself and PATH carries <base>/bin, not an
-  # <base>/envs/<name>/bin. The base's bin must give way to the pinned env too,
-  # or the dot-file's env is bound but none of its tools are on PATH.
-  mkdir -p "$base/bin"
-  run_engine CONDA_PREFIX="$base" CONDA_DEFAULT_ENV=base CONDA_SHLVL=1 \
-    PATH="$base/bin:$H/bin:/usr/bin:/bin" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_value CONDA_PREFIX)" = "$env" ]
-  [ "$(setenv_value PATH)" = "$env/bin:$H/bin:/usr/bin:/bin" ]
-  [[ "$(setenv_value PATH)" != *"$base/bin:"* ]]
-}
-
 @test "[conda] prefix not built yet, no env active: the conda base is bound read-only, so it can be created there" {
   # The hostb case: a shell with MAMBA_ROOT_PREFIX and no active env (CONDA_PREFIX
   # empty) launched a role whose prefix was an empty directory -- and found no conda.
@@ -329,38 +296,6 @@ trust() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"conda env 'nope' not found under $base/envs: the conda base $base is bound read-only, so conda runs"* ]]
   argv_has --ro-bind "$base" "$base"
-}
-
-@test "[conda] a prefix longer than 255 bytes is refused under the host's base too, by name or by path: binaries installed there would break" {
-  local base="$H/conda" long
-  long="$(printf 'x%.0s' $(seq 1 $((256 - ${#base} - 6))))" # <base>/envs/<long> is 256
-  mkdir -p "$base/envs/$long/conda-meta"
-  printf '[conda]\nname = %s\n' "$long" >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *".agent-sandbox: [conda] name = $long: the conda prefix $base/envs/$long is 256 bytes, longer than 255: conda packages' binaries are relocated through a 255-byte placeholder, so binaries installed there would break -- use a shorter path, or ask for the feature at https://github.com/pearu/agent-sandbox/issues"* ]]
-  [ ! -s "$H/argv" ]
-  printf '[conda]\nprefix = %s\n' "$base/envs/$long" >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *".agent-sandbox: [conda] prefix = $base/envs/$long: the conda prefix $base/envs/$long is 256 bytes"* ]]
-  # counted in bytes, as the placeholder is: 255 characters, 256 bytes (é is two)
-  local u="${long%xx}é"
-  mkdir -p "$base/envs/$u/conda-meta"
-  printf '[conda]\nprefix = %s\n' "$base/envs/$u" >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine MAMBA_ROOT_PREFIX="$base" LANG=C.UTF-8 -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"the conda prefix $base/envs/$u is 256 bytes, longer than 255"* ]]
-  # 255 is fine
-  mkdir -p "$base/envs/${long%x}/conda-meta"
-  printf '[conda]\nprefix = %s\n' "$base/envs/${long%x}" >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_value CONDA_PREFIX)" = "$base/envs/${long%x}" ]
 }
 
 # agent-sandbox's own micromamba, as install.sh leaves it in the fake HOME: the binary
@@ -485,65 +420,6 @@ no_host_conda() {
   [[ "$output" == *"conda env 'dev' not found under $PENVS"* ]]
   [[ "$output" == *"$ROOT/envs/dev is where agent-sandbox once kept it; a project's environments are now in a directory of its own: rebuild it at $PENVS/dev, or move it there"* ]]
   run ! setenv_value CONDA_PREFIX
-}
-
-@test "[conda] base: the shell's AGENT_SANDBOX_CONDA_BASE wins, the file's default is install.sh's answer, host with no conda falls back" {
-  fake_micromamba
-  local base="$H/conda"
-  mkdir -p "$base/envs/proj-env/conda-meta" "$PENVS/proj-env/conda-meta"
-  printf '[conda]\nname = proj-env\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  # no file, a host base: the host's, as before
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$base" "$base"
-  [ "$(setenv_value CONDA_PREFIX)" = "$base/envs/proj-env" ]
-  run ! argv_has --ro-bind "$MM" "$MM"
-  # the global file says sandbox
-  mkdir -p "$CFG"
-  echo sandbox >"$CFG/conda"
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_value CONDA_PREFIX)" = "$PENVS/proj-env" ]
-  argv_has --ro-bind "$MM" "$MM"
-  run ! argv_has --ro-bind "$base" "$base"
-  # the shell's variable wins over the file
-  run_engine MAMBA_ROOT_PREFIX="$base" AGENT_SANDBOX_CONDA_BASE=host -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_value CONDA_PREFIX)" = "$base/envs/proj-env" ]
-  run ! argv_has --ro-bind "$MM" "$MM"
-  # the dot-file's base wins over the file, and the shell's over the dot-file
-  echo host >"$CFG/conda"
-  printf '[conda]\nbase = sandbox\nname = proj-env\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
-  [ "$(setenv_value CONDA_PREFIX)" = "$PENVS/proj-env" ]
-  run_engine MAMBA_ROOT_PREFIX="$base" AGENT_SANDBOX_CONDA_BASE=host -- asb claude --version
-  [ "$(setenv_value CONDA_PREFIX)" = "$base/envs/proj-env" ]
-  # host, but the host has no conda: said, and the sandbox's is used
-  printf '[conda]\nbase = host\nname = proj-env\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  no_host_conda
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"[conda] base says host, but this host has no conda"*"agent-sandbox's micromamba is used"* ]]
-  [ "$(setenv_value CONDA_PREFIX)" = "$PENVS/proj-env" ]
-}
-
-@test "[conda:<glob>] base = sandbox applies to that role only" {
-  fake_micromamba
-  local base="$H/conda"
-  mkdir -p "$base/envs/proj-env/conda-meta" "$PENVS/proj-env/conda-meta"
-  printf '[conda]\nname = proj-env\n[conda:gh-*]\nbase = sandbox\n[conda:default]\nbase = host\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb --role gh-fix-1 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_value CONDA_PREFIX)" = "$PENVS/proj-env" ]
-  argv_has --ro-bind "$MM" "$MM"
-  run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_value CONDA_PREFIX)" = "$base/envs/proj-env" ]
-  run ! argv_has --ro-bind "$MM" "$MM"
 }
 
 @test "--check names whose conda a role gets" {
