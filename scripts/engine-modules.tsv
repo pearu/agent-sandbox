@@ -85,10 +85,8 @@ _as_trust_check	trust	15	transitional (5a): the --check entry
 _as_check_name	trust	21	--check's path names; reads cwd and profile_slug
 _as_check_row	trust	10	
 _as_check_plan	trust	234	--check's POLICY table; state: agent_sandbox's locals (_connect_*, _acct_*, _knob_*, _conda_*, _context_*, _role) by dynamic scope; calls profile/serve/net resolvers
-_as_check_editable	trust	28	--check's conda editable-install warning; state: _connect_paths/_connect_mode
 _as_check_actas	trust	74	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
 _as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
-_as_check_unclassified	trust	52	state: profile_* contract arrays (profile_base, profile_channels, profile_hide)
 _as_check_noeffect	trust	37	reads _idle_lines, _df_agent and _connect_*; --check's report
 _as_check_source	trust	12	
 _as_check_reach	trust	89	state: profile_channel_reach, profile_channels, _connect_*
@@ -289,7 +287,6 @@ _as_seccomp_dir	net	2
 _as_port_ok	net	18	
 _as_agent_port_norm	net	35	
 _as_agent_port_say	net	17	
-_as_env_editable_sources	net	31	conda; caller _as_check_editable
 _as_conda_root	net	1	
 _as_gpu_nodes	net	19	
 _as_system_ca_bundle	net	12	

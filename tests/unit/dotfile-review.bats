@@ -408,6 +408,19 @@ check_role() {
   [[ "$u" != *"synced-at"* ]]
 }
 
+@test "--check shows the name of an entry of the agent's base with what prints, on a line of its own" {
+  local c="$H/home/.claude" u
+  mkdir -p "$c"
+  : >"$c/$(printf 'zz\n\nPolicy: profile claude, preset x')"
+  : >"$c/$(printf 'yy\033[1A\033[2Kend')"
+  : >"$c/new.json"
+  check
+  [ "$status" -eq 0 ]
+  [[ "$output" != *$'\033'* ]]
+  u="$(sed -n '/^Unclassified in/,/^$/p' <<<"$output")"
+  [ "$(tail -n +2 <<<"$u")" = "  new.json"$'\n''  yy^[[1A^[[2Kend'$'\n''  zz^J^JPolicy: profile claude, preset x' ]
+}
+
 @test "[ssh] under [net] git = refuse, fetch or retrieve-only: the review, --check's git line and SSH row say a push over SSH to the host is possible (#293)" {
   local g
   for g in refuse fetch allow; do

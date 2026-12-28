@@ -996,7 +996,8 @@ shows of a profile:
 - **what is unclassified** in the agent's state directory: every entry no channel,
   `hide` line (the profile's or this project's `[claude] hide`) or `visible` line names
   -- the native path, read-write, and every project's, which is what an unknown path
-  is by default (#82). Listed as loudly as `UNMEASURED`, so it gets decided;
+  is by default (#82). Listed as loudly as `UNMEASURED`, so it gets decided. A name is
+  shown on one line, and a character in it that does not print as `cat -v` shows it;
 - **where the role can act as you** (#226), per outside service: your agent's API (your
   login, always); GitHub -- no, when there is no credential (the `gh` channel is the
   role's own and no `GH_TOKEN` is forwarded) or no GitHub host is reachable; read only,

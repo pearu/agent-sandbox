@@ -830,7 +830,9 @@ name is this project's own environment, so another project's is given by its pat
 `--shared-env ~/.local/share/agent-sandbox/conda/envs/<project>-<hash>/NAME`, and a bare
 name is refused, the layout said. `asb --check` names an active
 environment's editable source a role cannot read, with the `asb --apply` line that
-declares it, whichever way the file was written.
+declares it, whichever way the file was written. A source whose path cannot be written as
+a line of `[connect]`, as one with an `=` or a `#` in it, is not declared: `--init` and
+`--check` name it and say so.
 
 Run it again and a numbered role given no count is left as the file has it, whatever
 instances that is (none included). A count sets the role to that many, as a first

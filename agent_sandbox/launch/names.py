@@ -81,6 +81,12 @@ def of_check(x: Check) -> Iterator[Name]:
     yield from _each("_check_profiles", x.profiles)
 
 
+def of_looks(unread: str, unclassified: str) -> Iterator[Name]:
+    """The sections of --check that the package makes (launch/check.py)."""
+    yield "set", "_check_unread", unread
+    yield "set", "_check_unclassified", unclassified
+
+
 def of_file(x: Live) -> Iterator[Name]:
     """The project's file in force, for the keeper's record and a join; and every purpose file of it, as it was judged: which of them a role is briefed from is the briefing's to say."""
     yield "set", "_lf_text", "" if x.content is None else x.content.text
