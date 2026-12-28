@@ -220,7 +220,7 @@ def broken(p, how):
 
 NOT_A_VERSION = " (" + CURRENT + " points at '%s', which is not a version beside it)"
 BROKEN = [
-    *((x, NOT_A_VERSION % x) for x in ("..", ".", "../install/1.1.0", "1.1.0/", "T/home/.local/state/agent-sandbox/fake/install/1.1.0", "1.1.0\n", "v1.1.0", "latest")),
+    *((x, NOT_A_VERSION % x.replace("\n", "^J")) for x in ("..", ".", "../install/1.1.0", "1.1.0/", "T/home/.local/state/agent-sandbox/fake/install/1.1.0", "1.1.0\n", "v1.1.0", "latest")),
     ("9.9", " (%s points at 9.9, which is not there as a directory)" % CURRENT),
     ("a version that is a link", " (%s points at 2.0, which is not there as a directory)" % CURRENT),
     ("a version that is a file", " (%s points at 2.0, which is not there as a directory)" % CURRENT),

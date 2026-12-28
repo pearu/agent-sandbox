@@ -176,7 +176,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             except core.Refused as e:
                 if x.verb != "--check":
                     raise
-                w = who.Check((), "\n".join(e.messages), e.status)  # once the file is shown
+                w = who.Check((), e.messages, e.status)  # once the file is shown
         if isinstance(w, who.Check):
             out += names.of_check(w)
         else:
@@ -194,7 +194,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             if x.verb == "--check" and r and given_:
                 of = _of(w, h)
                 out += names.of_looks(check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
-    return [v for record in (*out, *names.of_file(live), ("closed", "", "")) for v in record]
+    return [v for record in (*names.handed((*out, *names.of_file(live))), ("closed", "", "")) for v in record]
 
 
 def _of(w: who.Who, h: who.Host) -> Of:

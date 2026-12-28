@@ -166,7 +166,7 @@ REFUSED = [
 def test_refused_and_nothing_is_made(h, made, words, why):
     h.release("1.1.0")
     made(h)
-    assert h.install(*words) == (2, why + "\n")
+    assert h.install(*words) == (2, (why if "more than one" in why else why.replace("\n", "^J")) + "\n")
     assert not h.state.exists() and not (h.source / "called").exists()
 
 
@@ -293,7 +293,7 @@ SUM = "a" * 64
 def test_an_answer_of_another_shape_is_none(h, printed):
     printed = printed.replace("URL", "https://x/a")
     (h.release("1.1.0") / "printed").write_text(printed + "\n")
-    assert h.install("fake") == (1, "profile 'fake''s resolver printed '%s', not URL<TAB>SHA256<TAB>SIZE; nothing installed\n" % printed)
+    assert h.install("fake") == (1, "profile 'fake''s resolver printed '%s', not URL<TAB>SHA256<TAB>SIZE; nothing installed\n" % printed.translate({9: "^I", 10: "^J", 13: "^M"}))
     assert h.tree() == {}
 
 

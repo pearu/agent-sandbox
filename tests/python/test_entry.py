@@ -395,6 +395,12 @@ def test_what_the_engine_is_told_of_what_is_given(asb, capfd):
     assert "agent-sandbox: connect: ~/e = own (--connect)\n" in said and "agent-sandbox: %s\n" % x["_login_lacks"][0] in said
 
 
+def test_a_sentence_of_the_answer_is_shown(asb):
+    """As it is handed: a name with a character that does not print."""
+    asb.dotfile.write_text("[connect:*]\n[connect]\n~/d\u202e/ = own\n~/d\u202e/ = copy\n", encoding="utf-8")
+    assert told(asb("--role a --check claude")[1])["_idle_lines"] == ["[connect] ~/dM-bM-^@M-./: set twice; the earlier '~/dM-bM-^@M-./ = own' never applies"]
+
+
 def test_a_line_that_the_launch_does_not_take_ends_it_and_a_line_that_looks_at_what_runs_goes_on(asb, capfd):
     for line_ in ("--connect skills=bad", "--connect ~/.ssh/=read-only"):
         assert asb("--role a %s claude" % line_)[:2] == (1, ["ended"]) and capfd.readouterr().err.startswith("agent-sandbox: connect (--connect): ")

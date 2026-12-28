@@ -20,7 +20,7 @@ import sys
 
 import pytest
 
-from agent_sandbox.core import approval, contract
+from agent_sandbox.core import approval, contract, terminal
 from agent_sandbox.core.approval import Content, Record, Standing
 from agent_sandbox.core.external import profile
 from agent_sandbox import trust
@@ -318,14 +318,14 @@ def test_a_character_that_does_not_print_is_shown_as_cat_does(p, char):
 
 @pytest.mark.parametrize("char", ["\u00f6", "\u0436", "\u4e2d", "\U0001f642", "e\u0301"])
 def test_one_that_prints_is_shown_as_it_is(p, char):
-    assert review.visible(char + "\t\n") == char + "\t\n"
+    assert terminal.visible(char + "\t\n") == char + "\t\n"
 
 
 def test_no_character_that_unicode_shows_as_nothing_is_let_through(p):
     """Default_Ignorable_Code_Point (DerivedCoreProperties.txt): what is hidden in a text shows."""
     unseen = ((0xad, 0xad), (0x34f, 0x34f), (0x61c, 0x61c), (0x115f, 0x1160), (0x17b4, 0x17b5), (0x180b, 0x180f), (0x200b, 0x200f), (0x202a, 0x202e), (0x2060, 0x206f), (0x3164, 0x3164),
               (0xfe00, 0xfe0f), (0xfeff, 0xfeff), (0xffa0, 0xffa0), (0xfff0, 0xfff8), (0x1bca0, 0x1bca3), (0x1d173, 0x1d17a), (0xe0000, 0xe0fff))
-    assert [c for a, b in unseen for c in map(chr, range(a, b + 1)) if c in review.visible(c)] == []
+    assert [c for a, b in unseen for c in map(chr, range(a, b + 1)) if c in terminal.visible(c)] == []
 
 
 @pytest.mark.parametrize("locale", ["C", "en_US.ISO-8859-1"])
@@ -372,7 +372,7 @@ def test_nor_does_one_in_the_projects_own_path(p):
 @pytest.mark.skipif(shutil.which("cat") is None, reason="no cat")
 def test_every_byte_is_shown_as_cat_does():
     every = bytes(range(256))
-    assert review.visible(every.decode("utf-8", "surrogateescape")).encode() == subprocess.run(["cat", "-v"], input=every, stdout=subprocess.PIPE, check=True).stdout
+    assert terminal.visible(every.decode("utf-8", "surrogateescape")).encode() == subprocess.run(["cat", "-v"], input=every, stdout=subprocess.PIPE, check=True).stdout
 
 
 def patched(old, diff):

@@ -224,16 +224,16 @@ def _said(h: Held, gone: list[str], removed: list[str], changed: list[str], thei
     """What the removal did and left, said."""
     kind = "--shared-env" if h.shared else "--env"
     core.msg("--init: --no-env: removed from .agent-sandbox the environment %s %s (%s), as a first --init --no-env writes none of its lines:" % (kind, h.name, h.prefix))
-    core.say("".join("    %s\n" % x for x in [*dict.fromkeys(gone), *removed]))
+    core.say(T.indented([*dict.fromkeys(gone), *removed]))
     if changed:
         core.msg("--init: of those, these differed from what --init writes for %s (changed by hand), and went too:" % h.name)
-        core.say("".join("    %s\n" % x for x in changed))
+        core.say(T.indented(changed))
     if left:
         core.msg("--init: not moved, as each names no environment directory --init made inside its Implementer's clone tree: what is there is left as it is")
-        core.say("".join("    %s\n" % x for x in left))
+        core.say(T.indented(left))
     if others:
         core.msg("--init: left in the model's sections, as each names another conda environment than %s: yours to keep or remove" % h.name)
-        core.say("".join("    %s\n" % x for x in others))
+        core.say(T.indented(others))
     said_theirs(theirs)
     if h.shared and h.editable is None:
         core.msg("--init: no environment at %s, so --init cannot tell %s's editable sources: a `SRC/ = read-only` line of the model's [connect:...] sections for one is left, yours to remove" % (h.prefix, h.name))
@@ -247,7 +247,7 @@ def said_theirs(theirs: list[str]) -> None:
     """The user's own sections naming an environment, left (Q4), said."""
     if theirs:
         core.msg("--init: left as they are, in your own sections, which no model owns: a launch of their roles still takes what they name; yours to remove")
-        core.say("".join("    %s\n" % x for x in theirs))
+        core.say(T.indented(theirs))
 
 
 def theirs(doc: Document, mpats: list[str]) -> list[str]:
@@ -319,4 +319,4 @@ def said_moved(moved: list[tuple[str, str]], name: str) -> None:
     """The Implementers' environment directories moved, said."""
     if moved:
         core.msg("--init: moved each Implementer's environment, a clone of %s, out of the way -- --init never deletes one -- so a later --init --env OTHER clones OTHER there; what becomes of each is yours:" % name)
-        core.say("".join("    %s -> %s\n" % (s, d) for s, d in moved))
+        core.say(T.indented("%s -> %s" % m for m in moved))

@@ -21,7 +21,7 @@ from .. import core
 from ..core import Refused, files, profiles, tilde
 from ..core.contract import VERSION, Contract
 from ..core.external import curl, host, profile
-from ..core.terminal import confirmed, one_line, visible
+from ..core.terminal import confirmed
 from ..core.which import place, runs
 from . import tarball
 
@@ -202,7 +202,7 @@ def put(source: Source, c: Contract, root: str, version: str, environ: Mapping[s
             except OSError as e:
                 raise Refused(1, "could not rename the version into place at %s/%s: %s; nothing installed" % (root, version, e.strerror)) from e
     except tarball.Bad as e:
-        raise Refused(1, "%s; nothing installed" % visible(one_line(str(e)))) from e  # it has the vendor's names
+        raise Refused(1, "%s; nothing installed" % e) from e  # it has the vendor's names
     except OSError as e:
         raise Refused(1, "%s: %s; nothing installed" % (e.filename2 or e.filename or at, e.strerror or e)) from e
 

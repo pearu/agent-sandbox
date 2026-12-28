@@ -226,7 +226,7 @@ def test_what_asb_cannot_run_is_refused_and_nothing_changes(h, name):
     h.add("gone", "command = nosuch\n")
     h.add("bad", script="if then\n")
     h.set(b"b\n")
-    assert h.ask(name) == (2, "", "--set-default-agent: '%s' is not an agent asb can run here; the ones it can (installed or installable): a b\n" % name)
+    assert h.ask(name) == (2, "", "--set-default-agent: '%s' is not an agent asb can run here; the ones it can (installed or installable): a b\n" % name.replace("\n", "^J"))
     assert h.file.read_bytes() == b"b\n"
 
 

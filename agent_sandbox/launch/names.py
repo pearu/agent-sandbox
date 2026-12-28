@@ -16,6 +16,7 @@ from ..core.connect import PROJECT, Outside, Store
 from ..core.contract import SLUG, Contract
 from ..core.line import LAUNCH, Line
 from ..core.logins import Login
+from ..core.terminal import shown
 from ..core.which import version_said
 from .file import Live
 from .given import Channels
@@ -23,6 +24,22 @@ from .reach import Reach
 from .who import OF_THE_ROLE, Check, Who
 
 type Name = tuple[str, str, str]
+
+# what the engine says as it is handed: a sentence, or a part of one
+SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_perm_said", "_ssh_said")
+
+
+def handed(records: Iterable[Name]) -> Iterator[Name]:
+    """RECORDS with each sentence shown, as a message of the package's is (core.msg)."""
+    for act, name, value in records:
+        if name in SENTENCES:
+            value = shown(value)
+        elif name == "_check_said":  # a line for each message
+            value = "\n".join(map(shown, value.split("\0")))
+        elif name == "_versions_said":  # the version, why, and the sentence
+            version, why, said = value.split("\t", 2)
+            value = "\t".join((version, why, shown(said)))
+        yield act, name, value
 
 
 def of_who(w: Who, x: Line, login: Login | None, versions: Iterable[str]) -> Iterator[Name]:
@@ -76,7 +93,7 @@ def of_context(x: Levels) -> Iterator[Name]:
 
 def of_check(x: Check) -> Iterator[Name]:
     """What --check goes through, each profile by a call of its own, and what is said of the others, or of the project's file, and with which status it then ends."""
-    yield "set", "_check_said", x.said
+    yield "set", "_check_said", "\0".join(x.said)
     yield "set", "_check_ends", str(x.ends or "")
     yield from _each("_check_profiles", x.profiles)
 

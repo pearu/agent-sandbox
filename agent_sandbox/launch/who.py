@@ -95,7 +95,7 @@ class Check(NamedTuple):
     then that is SAID, and the line ENDS with a status."""
 
     profiles: tuple[str, ...]
-    said: str
+    said: tuple[str, ...]
     ends: int = 0
 
 
@@ -129,7 +129,7 @@ def who_runs(x: Line, live: Live, h: Host, reviewed: bool = False) -> Who | Revi
             raise Refused(1, live.refusal)
         if live.no_role:
             if x.verb == "--check":
-                return Check((), live.no_role, 1)
+                return Check((), (live.no_role,), 1)
             raise Refused(1, live.no_role)
     who = dataclasses.replace(who, policy=_goes_by(who, live, h, joins))
     if x.verb == LAUNCH and not who.verb or x.verb == "--check":
@@ -164,7 +164,7 @@ def _of_the_role(x: Line, live: Live, h: Host) -> Who | Check:
             try:
                 return _who(x, h, profile or _profile_of(named.words[0], h), named, whose)
             except Refused as e:
-                return Check((), "\n".join(e.messages), e.status)
+                return Check((), e.messages, e.status)
         return _who(x, h, profile or _profile_of(named.words[0], h), named, whose, before=named.words[1:] if x.verb in OF_THE_ROLE else ())
     if profile:
         return _who(x, h, profile)
@@ -228,7 +228,7 @@ def _to_check(x: Line, h: Host, named: Named) -> Who | Check:
             "skipped %s; check one anyway: %s --check AGENT or --profile NAME" % (skipped, h.invoked) if skipped else
             "no profile installed is picked by its command; check one: %s --check --profile NAME" % h.invoked)
     if len(r.can) != 1:
-        return Check(r.can, said)
+        return Check(r.can, (said,) if said else ())
     who = _who(x, h, r.can[0], named)
     return _says(who, said) if said else who
 

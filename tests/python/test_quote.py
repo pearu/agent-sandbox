@@ -142,11 +142,10 @@ def test_the_half_written_files_command_quotes_its_paths(tmp_path, monkeypatch, 
     [kept] = os.listdir(t)
     copy = "%s/t\x1bmp/%s" % (tmp_path, kept)
     err = capfdbinary.readouterr().err.decode("utf-8", "surrogateescape")
-    # the copy said bare first ("kept in"), raw: no quoted word, so no part of Q1's ruling
-    # (T88's Handoff names it)
+    # the copy said bare first ("kept in"), as any message shows a name
     assert err == ("agent-sandbox: %s could not be written in full, and may be half-written now. The text it was to have is "
                    "kept in %s: put it in place with  cat $'%s/t\\Emp/%s' >'%s'  (or restore the file), then review it with "
-                   "--trust\n") % (f, copy, tmp_path, kept, f)
+                   "--trust\n") % (f, copy.replace("\x1b", "^["), tmp_path, kept, f)
 
 
 def test_the_hard_links_command_quotes_the_mount_point(tmp_path, monkeypatch, capfdbinary):

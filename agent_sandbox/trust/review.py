@@ -18,11 +18,11 @@ import sys
 from collections.abc import Callable, Iterator, Mapping
 
 from .. import core
-from ..core import Refused, files, policy, sha256_text, tilde
+from ..core import Refused, files, policy, sha256_text, terminal, tilde
 from ..core.approval import DOTFILE, Content, NotKept, Record, Standing, standing, unread
 from ..core.document import Line
 from ..core.external import git
-from ..core.terminal import confirmed, one_line, read_line, visible
+from ..core.terminal import confirmed, one_line, read_line
 from .notes import INFO, REFUSED, WARNING, Facts, Note, notes
 
 NEW, GONE, SUMMARY, TEXT = "new", "no longer", "summary", "text"  # beside a note's kinds
@@ -124,22 +124,18 @@ def _name(f: Facts, path: str) -> str:
 
 def _say(kind: str, text: str, environ: Mapping[str, str]) -> None:
     if kind == TEXT:
-        core.say(visible(text))
+        core.say(text)
         return
-    line = ("" if kind in (INFO, SUMMARY) else kind + " — ") + visible(one_line(text))
+    line = ("" if kind in (INFO, SUMMARY) else kind + " — ") + terminal.shown(text)
     if kind != INFO and sys.stderr.isatty() and not environ.get("NO_COLOR"):
         line = "\x1b[%dm%s\x1b[0m" % (_COLOUR[kind], line)
-    core.msg(line)
+    core.msg(line, own=True)
 
 
 def _by_option(question: str) -> bool:
     """--yes's answer: the question is shown, and nothing is read."""
-    core.say("agent-sandbox: %s [y/N] yes (--yes)\n" % visible(one_line(question)))
+    core.say("agent-sandbox: %s [y/N] yes (--yes)\n" % terminal.shown(question))
     return True
-
-
-def _msg(text: str) -> None:
-    core.msg(visible(one_line(text)))
 
 
 # --- the verbs' part ---
@@ -166,35 +162,35 @@ def _reviewed(f: Facts, environ: Mapping[str, str], whole: bool, launching: bool
     if not os.path.isfile(os.path.join(f.project, DOTFILE)):
         if record.exists:
             return _forget(f, record, ask)
-        _msg("no .agent-sandbox in " + f.project)
+        core.msg("no .agent-sandbox in " + f.project)
         return 1
     no = "not approved." if launching else "not approved; launches from here refuse until it is."
     try:
         now = _taken(f)
     except Refused as e:
-        _msg(e.messages[0])
-        _msg(no)
+        core.msg(e.messages[0])
+        core.msg(no)
         return 1
     was, stands, said = record.content(), record.holds(now), _notes(f, now)
     for kind, text in shown(f, now, said, was, record.exists, whole):
         _say(kind, text, environ)
     if any(n.stops for n in said):
-        _msg("a launch refuses this file as it is, so it cannot be approved.")
-        _msg(no)
+        core.msg("a launch refuses this file as it is, so it cannot be approved.")
+        core.msg(no)
         return 1
     if stands and was is not None:
-        _msg("this exact content is already approved.")
+        core.msg("this exact content is already approved.")
         return 0
     text, owned = without_owner(now.text)
     if owned:
-        _msg("approving removes its @owner lines (%d): --init's marks of the model that wrote a section, which mean nothing to a launch." % owned)
+        core.msg("approving removes its @owner lines (%d): --init's marks of the model that wrote a section, which mean nothing to a launch." % owned)
     if not ask("approve this .agent-sandbox for %s?" % f.project):
-        _msg("left as it was: this exact content stays approved." if stands else no)
+        core.msg("left as it was: this exact content stays approved." if stands else no)
         return 0
     bare = dataclasses.replace(now, text=text)
     if not _approve(f, environ, record, now, bare, owned):
         if standing(f.project, f.home) is not Standing.APPROVED:
-            _msg(no)
+            core.msg(no)
         return 1
     if offer:
         _offer(f, environ)
@@ -206,9 +202,9 @@ def check(f: Facts, environ: Mapping[str, str], whole: bool = False) -> int:
     record = Record(f.project, f.home)
     if not os.path.isfile(os.path.join(f.project, DOTFILE)):
         if record.exists:
-            _msg("check: %s has no .agent-sandbox, but one was approved earlier: a launch refuses until it is restored or the approval forgotten (%s --trust)" % (f.project, f.invoked))
+            core.msg("check: %s has no .agent-sandbox, but one was approved earlier: a launch refuses until it is restored or the approval forgotten (%s --trust)" % (f.project, f.invoked))
             return 1
-        _msg("check: no .agent-sandbox in %s; a launch uses the defaults" % f.project)
+        core.msg("check: no .agent-sandbox in %s; a launch uses the defaults" % f.project)
         return 0
     try:
         now = _taken(f)
@@ -219,17 +215,17 @@ def check(f: Facts, environ: Mapping[str, str], whole: bool = False) -> int:
             raise Refused(1)
     except Refused as e:
         for m in e.messages:
-            _msg(m)
-        _msg("check: a launch refuses this file")
+            core.msg(m)
+        core.msg("check: a launch refuses this file")
         return 1
     if record.holds(now):
-        _msg("check: approved and unchanged since; a launch uses it")
+        core.msg("check: approved and unchanged since; a launch uses it")
     elif f.inside:
-        _msg("check: inside a sandbox there is no gate: a launch here uses it without asking")
+        core.msg("check: inside a sandbox there is no gate: a launch here uses it without asking")
     elif record.exists:
-        _msg("check: CHANGED since it was approved; a launch asks again (%s --trust)" % f.invoked)
+        core.msg("check: CHANGED since it was approved; a launch asks again (%s --trust)" % f.invoked)
     else:
-        _msg("check: not approved yet; a launch asks first (%s --trust)" % f.invoked)
+        core.msg("check: not approved yet; a launch asks first (%s --trust)" % f.invoked)
     return 0
 
 
@@ -261,24 +257,24 @@ def _approve(f: Facts, environ: Mapping[str, str], record: Record, now: Content,
             files.write_checked(path, bare.text, environ, lambda: begun.append(True))
         except OSError as e:
             if not begun:  # else write_checked has said what the file may be
-                _msg("%s could not be written: %s; nothing was written" % (path, e.strerror or e))
-            _msg("its @owner lines could not be removed, " + no)
+                core.msg("%s could not be written: %s; nothing was written" % (path, e.strerror or e))
+            core.msg("its @owner lines could not be removed, " + no)
             return False
-        _msg("removed %d @owner line(s) from %s." % (owned, path))
+        core.msg("removed %d @owner line(s) from %s." % (owned, path))
         if not _still(f, bare, no):
             return False
     try:
         record.approve(bare)
     except NotKept as e:
-        _msg("approved; its copy for the next review could not be written to %s, so the next review shows the whole file." % e.path)
+        core.msg("approved; its copy for the next review could not be written to %s, so the next review shows the whole file." % e.path)
         return False
     except OSError:
         if record.holds(bare):
-            _msg("the approval could not be written to %s; this exact content stays approved, as it was." % record.path)
+            core.msg("the approval could not be written to %s; this exact content stays approved, as it was." % record.path)
         else:
-            _msg("the approval could not be written to %s: not approved%s." % (record.path, ", and the file has lost its @owner lines" if owned else ""))
+            core.msg("the approval could not be written to %s: not approved%s." % (record.path, ", and the file has lost its @owner lines" if owned else ""))
         return False
-    _msg("approved.")
+    core.msg("approved.")
     return True
 
 
@@ -297,26 +293,26 @@ def _still(f: Facts, was: Content, no: str) -> bool:
         moved = [dotfile]
     for path in moved:
         what = "appeared after the" if path not in a else "changed after its" if os.path.lexists(path) else "is gone since its"
-        _msg("%s %s review began (by you, by the agent, or by a pull), %s; review it again: %s --trust" % (_name(f, path), what, no, f.invoked))
+        core.msg("%s %s review began (by you, by the agent, or by a pull), %s; review it again: %s --trust" % (_name(f, path), what, no, f.invoked))
     return not moved
 
 
 def _forget(f: Facts, record: Record, ask: Callable[[str], bool]) -> int:
     was = record.content()
-    core.say(visible("\nagent-sandbox: %s has no .agent-sandbox, but one was approved earlier%s" % (one_line(f.project), ".\n" if was is None else ":\n" + _block(was.text))))
+    core.say("\nagent-sandbox: %s has no .agent-sandbox, but one was approved earlier%s" % (one_line(f.project), ".\n" if was is None else ":\n" + _block(was.text)))
     core.say("Launching without it would put its policy (memory scoping, paths, ports, ...) back to the defaults.\n")
     if not ask("forget that approval, and launch from here with the defaults?"):
-        _msg("kept; launches from here stay refused until the file is restored or the approval forgotten.")
+        core.msg("kept; launches from here stay refused until the file is restored or the approval forgotten.")
         return 0
     if os.path.isfile(os.path.join(f.project, DOTFILE)):
-        _msg("%s is there again, so the approval is not forgotten; review it: %s --trust" % (os.path.join(f.project, DOTFILE), f.invoked))
+        core.msg("%s is there again, so the approval is not forgotten; review it: %s --trust" % (os.path.join(f.project, DOTFILE), f.invoked))
         return 1
     try:
         record.forget()
     except OSError as e:
-        _msg("the approval could not be removed: %s: %s; it stands." % (record.path, e.strerror or e))
+        core.msg("the approval could not be removed: %s: %s; it stands." % (record.path, e.strerror or e))
         return 1
-    _msg("approval forgotten; launches from here use the defaults.")
+    core.msg("approval forgotten; launches from here use the defaults.")
     return 0
 
 
@@ -334,13 +330,13 @@ def _offer(f: Facts, environ: Mapping[str, str]) -> None:
     def linked() -> bool:
         x = next((x for x in (dotgit, os.path.dirname(exclude), exclude) if os.path.islink(x)), None)
         if x:
-            _msg("%s is a symlink; .agent-sandbox is not added to %s (add %s to the repository's exclude file yourself)" % (x, exclude, line))
+            core.msg("%s is a symlink; .agent-sandbox is not added to %s (add %s to the repository's exclude file yourself)" % (x, exclude, line))
         return x is not None
     # asked again after the answer: a sandbox may write there while the question stands
     if not linked() and confirmed("add .agent-sandbox to %s so it is not committed?" % exclude) and not linked():
         try:
             os.makedirs(os.path.dirname(exclude), exist_ok=True)
             files.append(exclude, line)
-            _msg("added to " + exclude)
+            core.msg("added to " + exclude)
         except OSError as e:
-            _msg("%s could not be written: %s" % (exclude, e.strerror or e))
+            core.msg("%s could not be written: %s" % (exclude, e.strerror or e))

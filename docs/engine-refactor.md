@@ -303,6 +303,10 @@ a character that does not print, its bytes. The source trees have one reader, `c
 in the `--apply` command alike, where it reads back as that path, a directory, `read-only`, and nothing else (`core/connect.py`'s `reading`).
 `tests/python/test_check.py`, `test_connect.py` and `test_init_envlines.py` hold it by clause and over a table of odd names (`odd_names.py`).
 
+**A message of the package's** (`core.msg`) is one line, and what does not print in it is shown, whoever gave it: a caller has nothing to remember. A block of lines (`core.say`) keeps its own line breaks and tabs, and
+a list in one is `core/text.py`'s `indented`, which shows each line. The review's line alone says that it is asb's own, for its colour. What bash says of an answer is shown where the answer is handed over, by the names of the sentences (`launch/names.py`, `handed`).
+`tests/python/test_messages.py` holds it, and `conftest.py` looks at every message of the Python suite.
+
 **What a launch goes by** (`launch/file.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
 the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
