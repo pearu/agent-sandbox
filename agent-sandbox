@@ -605,12 +605,6 @@ _as_query() {
   fi
   case "$q" in
     # transitional: 5a
-    editable)
-      # PREFIX -- _as_env_editable_sources, read as --init read it: through a process
-      # substitution, whose status is not its
-      local es
-      while IFS= read -r es; do printf '%s\0' "$es"; done < <(_as_env_editable_sources "$1")
-      ;;
     review)
       # PROJECT PROFILE WHOLE -- _as_trust_review, of the file that --init or --apply wrote. PROFILE, the
       # one the line chose, or empty; WHOLE, `all` for --all

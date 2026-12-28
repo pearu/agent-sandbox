@@ -12,9 +12,11 @@ import re
 from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
+from . import Refused, tilde
 from .contract import MODES, SLUG, Contract
 from .document import squash
-from .policy import PRESETS
+from .files import no_controls
+from .policy import PRESETS, read
 from .protected import COMMANDS, Guard, agents_own
 from .stores import role_name_ok
 from .text import BLANKS, awk_fields, realpath_s
@@ -154,6 +156,17 @@ def declared(text: str, of: Of) -> Declared:
         raise Bad("'%s join-scoped' is refused for '%s': its seed is a filtered view of your file, made per launch, not a plain copy. Use '%s' for the role, or 'own join-scoped'." % (mode, key, mode))
     where = placed(key, mode, of) if is_path else key
     return Declared(where, mode, store or (_outside(key, mode, named, is_path, of) if kind == "outside" else None), scope, key, is_path and key.endswith("/"))
+
+
+def reading(path: str, of: Of) -> str:
+    """The line that gives the directory PATH `read-only`; "" where the file's reader takes that line for anything else, or refuses it: a name may have in it what ends a key, begins a comment, or is filled in."""
+    line = tilde(path, of.guard.home) + "/ = read-only"
+    try:
+        no_controls("", line + "\n", 1)
+        lines = [declared(e.value, of) for e in read("[connect]\n%s\n" % line).everyone().many("connect")]
+    except (Bad, Refused):
+        return ""
+    return line if [d._replace(written="") for d in lines] == [Declared(path, "read-only", directory=True)] else ""
 
 
 def _project(text: str, mode: str, more: str) -> Declared:

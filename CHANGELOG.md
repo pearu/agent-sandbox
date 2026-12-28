@@ -1356,6 +1356,8 @@ names are gone; there are no aliases for removed names before 1.0.
   - **A profile's script that sets its channels, or its `account-paths`, is refused,** with where in the profile's own file to write them (docs/profiles.md). No profile that asb ships does.
 - **The review reads a line of `[connect]` as a launch does (T112),** with `{base}`, `{slug}` and `{profile}` filled in, and says where a launch refuses it, in the launch's words: a channel that the profile has not, a word that
   is no mode, source or scope, a path that is protected. It says the same of a `[sandbox] preset` that a file may not name. None of it stops an approval. Of a line that is refused it says nothing else.
+- **`--init --shared-env` declares a source tree of the environment's editable installs where the line for it reads back as that path, `read-only`, and nothing else (T113).** One whose path cannot be written
+  so, with an `=` or a `#` in it, say, is named, and not declared. A character in a source's name that does not print is shown as `cat -v` shows it.
 - **An `[overlay] mode` that is neither `auto` nor `off` is no line (T112):** the review says so, as of the other modes, and what stood before it holds.
 - `--check`'s lines with no effect take a key as a launch does (T112): `~/d` and `~/d/` are one.
 - **asb looks for `conda`, and `asb --roles` for `tmux`, in the entries of `PATH` that are absolute (T111).** A profile's resolver, which `--install` and the offer of an install start, has those entries as its `PATH`.

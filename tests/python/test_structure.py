@@ -92,32 +92,31 @@ KINDS = {
     # 466); the base lines are edits of that document (T83(c): the engine's `apply` query
     # gone, and its re-read with it)
     "first, no env": (["roles --no-env"], 0, 0, 1, []),
-    "first, the default": (["roles"], 0, 0, 1, ["editable"]),
-    "first, env": (["roles --env dev"], 0, 0, 1, ["editable"]),
-    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 0, 1, ["editable"]),
-    "first, github, env": (["github --env dev"], 0, 0, 1, ["editable"]),
+    "first, the default": (["roles"], 0, 0, 1, []),
+    "first, env": (["roles --env dev"], 0, 0, 1, []),
+    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 0, 1, []),
+    "first, github, env": (["github --env dev"], 0, 0, 1, []),
     "first, market": (["market"], 0, 0, 1, []),
     "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 1, 0, []),
-    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["editable"]),
-    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["editable"]),
-    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["editable"]),
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, []),
+    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, []),
+    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, []),
     "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 1, 1, 1,
-                                         ["editable"]),
+                                         []),
     "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 1, 1, []),
     "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, []),
     "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 1, 1, 1,
-                                  ["editable"]),
+                                  []),
     "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 1, 1,
-                                 ["editable", "review"]),
+                                 ["review"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        1, 1, 1, ["editable"]),
+        1, 1, 1, []),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
 # _as_query; a new query is added here with its rule)
 QUERIES = {
-    "editable": "_as_env_editable_sources (net, Stage 5a)",
     "review": "_as_trust_review (trust, Stage 5a)",
     "keeper-live": "_as_keeper_live (keeper, stays bash)",
 }
@@ -322,6 +321,8 @@ SENTINELS = {
     ("agent_sandbox/core/connect.py", "preset_fault"): "none: '' for a preset that a file may name, and for no word (T112)",
     ("agent_sandbox/core/connect.py", "writes"): "none: '' for what does not have the sandbox write the file (T112)",
     ("agent_sandbox/core/connect.py", "_moved"): "none: '' for a path that never was an environment's (T112)",
+    ("agent_sandbox/core/connect.py", "reading"): "none: '' for a path whose line would say something else, or be refused (T113)",
+    ("agent_sandbox/core/conda.py", "_editable"): "none: '' for a wheel that is not marked editable, or names no directory (T113)",
     ("agent_sandbox/core/conda.py", "active"): "no environment is active in the shell, or it is not there",
     ("agent_sandbox/core/conda.py", "whole"): "none: '' for a path that is not the root, the home or what holds it (T111)",
     ("agent_sandbox/core/conda.py", "_found"): "none: '' for no base, and for none passed over (T111)",

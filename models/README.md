@@ -17,7 +17,8 @@ A model directory holds:
   that clone's own texts; in every other text the name the clones share, or `ENVDIR`),
   `{editable}` (each source tree the
   environment's editable installs import from, outside the project and the environment:
-  the line is written once per source, or not at all). Without `--env`, the `[conda]`
+  the line is written once per source, or not at all; a source for which it would say
+  something else than that path is not declared, and `--init` says so). Without `--env`, the `[conda]`
   sections and the lines naming `{envpath}` are not written at all; `--init` run again
   with `--env` (or `--shared-env`) adds them: the `[conda...]` sections the file lacks,
   and to each of the model's sections the file has, the environment's lines it lacks

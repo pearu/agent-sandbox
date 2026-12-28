@@ -36,6 +36,11 @@ def one_line(text: str) -> str:
     return text.replace("\n", "^J")
 
 
+def shown(name: str) -> str:
+    """NAME, which was read on the host and which asb did not choose, as a part of one line: it has only what prints, a tab and a line break made visible too."""
+    return visible(one_line(name)).replace("\t", "^I")
+
+
 def confirmed(question: str) -> bool:
     """Is the answer to QUESTION a yes? One line of standard input: another question may follow."""
     say("agent-sandbox: %s [y/N] " % visible(one_line(question)))
