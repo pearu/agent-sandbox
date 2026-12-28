@@ -210,7 +210,7 @@ class _Reader:
             there = self.h.there or "#143" not in where
             for key, g in each.items():
                 if (key == path or there and not native) and (why := writes(path, key, g.mode, g.source, self.of, never)):
-                    raise Refused(1, "connect (%s): '%s = %s' is refused: %s." % (g.where, g.written, " ".join(filter(None, (g.mode, _source(g, self.home)))), why))
+                    raise Refused(1, "connect (%s): '%s = %s' is refused: %s." % (g.where, g.written, " ".join(filter(None, (g.mode, source_of(g, self.home)))), why))
             if path not in each and there and not native:
                 try:
                     each[judged(path, written, "read-only", self.of)] = Given("read-only", where=where, written=written)
@@ -222,17 +222,17 @@ class _Reader:
         self.say("connect: preset %s (%s, for a channel of which the profile says no other)" % (preset, LADDER[preset]), always=False)
         for g in each.values():
             if g.where and not g.where.startswith(("preset ", "built in")):
-                self.say("connect: %s = %s (%s)" % (g.written, " ".join(filter(None, (g.mode, _source(g, self.home), g.scope))), g.where), always=False)
+                self.say("connect: %s = %s (%s)" % (g.written, " ".join(filter(None, (g.mode, source_of(g, self.home), g.scope))), g.where), always=False)
 
 
-def _source(g: Given, home: str) -> str:
+def source_of(g: Given, home: str) -> str:
     """G's, as a line has it."""
     return g.source.written if isinstance(g.source, Store) else "outside:" + tilde(g.source.path, home) if g.source else ""
 
 
 def _not_compared(each: Mapping[str, Given], of: Of) -> str:
     """The keeper has no record of the project's mode, nor of a source that is `outside:`."""
-    own = ["'%s = %s' (%s)" % (g.written, " ".join(filter(None, (g.mode, _source(g, of.guard.home)))), g.where)
+    own = ["'%s = %s' (%s)" % (g.written, " ".join(filter(None, (g.mode, source_of(g, of.guard.home)))), g.where)
            for key, g in each.items() if g.where in ("--connect", "AGENT_SANDBOX_CONNECT") and (key == PROJECT or isinstance(g.source, Outside))]
     return own and "this session has what the role '%s' was started with: %s %s not compared with it" % (of.role, and_list(own), "are" if own[1:] else "is") or ""
 
