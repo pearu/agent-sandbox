@@ -113,6 +113,16 @@ def test_a_value_that_is_not_taken_leaves_none_and_no_use(line):
     assert not (r.ssh_port or getattr(r, key)) or key == "host" and r.host.rpartition("@")[2] == "r"
 
 
+def test_the_names_of_all_and_of_those_with_two_headers_and_no_answer_for_a_file_that_gives_no_policy(tmp_path, capfd):
+    f = tmp_path / "f"
+    for text, names, twice in (("", "", ""), ("[allow]\nx\n", "", ""), ("[remote:b]\n[remote:a]\nhost = h\n[remote:b]\n[remote:x y]\n", "b\na\nxy\n", "b\n")):
+        f.write_text(text)
+        assert fields.names([str(f)]) == 0 and capfd.readouterr() == (names, "")
+        assert fields.names([str(f), "twice"]) == 0 and capfd.readouterr() == (twice, "")
+    f.write_text("[remote:a]\n[allow:+(a)]\nx\n")
+    assert fields.names([str(f)]) == 1 == fields.names([str(tmp_path / "none"), "twice"]) and capfd.readouterr() == ("", "")
+
+
 def test_a_host_that_is_the_remotes_own_name_is_a_value_that_is_not_taken():
     r = one("host = me@gpu:22\nport = 2222\n", "gpu")
     assert (r.host, r.usable) == ("me@gpu", False) and "shadow your alias gpu;" in r.said[0][1]
@@ -159,7 +169,13 @@ def asked(capfdbinary, tmp_path, text, name):
 def test_the_fields(capfdbinary, tmp_path):
     text = "[remote:r]\nhost = me@h:22\naccount = a\nport = 0.0.0.0:2222\nscratch = ~/p\ngpu = /dev/a /dev/b\nallow = x.org\nallow = y.org\nenv = A = 1\nenv = B=\nuser = é\n"
     rc, got = asked(capfdbinary, tmp_path, text, "r")
-    assert rc == 0 and got == ["usable", "me@h", "22", "a", "0.0.0.0:2222", "~/p", "/dev/a /dev/b", "x.org y.org", "A=1\nB=\n"]
+    assert rc == 0 and got == ["usable", "me@h", "22", "a", "0.0.0.0:2222", "~/p", "/dev/a /dev/b", "x.org y.org", "A=1\nB=\n", "", ""]
+
+
+def test_which_roles_ssh_lines_name_it_and_what_the_host_ports_are(capfdbinary, tmp_path):
+    text = "[ssh:impl-*]\nr\nother\n[net:p]\nhost-port = 1 , 2\n[remote:r]\nhost = h\nport = 2222\n[ssh]\nr\nr2\n[net]\nmode = strict\nhost-port = none\nagent-port = 9000\n[ssh:p]\nr\n[ssh:q]\nr:22\n"
+    rc, got = asked(capfdbinary, tmp_path, text, "r")
+    assert rc == 0 and got[9:] == ["*\nimpl-*\np\n", "*\tnone\np\t1 , 2\n"]  # those for every role first
 
 
 @pytest.mark.parametrize("lines, use, gpu", [(GOOD, "usable", ""), (GOOD + "gpu = none\n", "usable", "off"), (GOOD + "gpu = x\n", "unusable", "")])

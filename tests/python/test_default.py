@@ -1,5 +1,5 @@
 """Which profiles asb can run, which is the default and why there is none (agent_sandbox/core/runnable.py, T105),
-`asb --set-default-agent`, and what the engine asks for a verb with no agent (agent_sandbox/profile/default.py)."""
+and `asb --set-default-agent` (agent_sandbox/profile/default.py). What a line with no agent makes of them: test_who.py."""
 
 import errno
 import os
@@ -38,16 +38,18 @@ class Agents(Host):
         self.file.parent.mkdir(parents=True, exist_ok=True)
         self.file.write_bytes(raw)
 
-    def ask(self, verb, *words):
-        """(status, stdout, stderr) of VERB; the engine's own file is not one of these."""
-        lead = {"set-default-agent": ["asb", "/engine"], "default": ["/engine"], "to-check": ["asb", "/engine"]}[verb]
-        status = default.VERBS[verb]([str(self.profiles), *lead, *words], self.environ)
+    def ask(self, *words):
+        """(status, stdout, stderr) of --set-default-agent; the engine's own file is not one of these."""
+        status = default.main([str(self.profiles), "asb", "/engine", *words], self.environ)
         out, err = self.capfd.readouterr()
         return status, out, self.neutral(err).replace("| ", "")
 
+    @property
+    def all(self):
+        return runnable(str(self.profiles), "/engine", self.environ)
+
     def runs(self):
-        r = runnable(str(self.profiles), "/engine", self.environ)
-        return r.can, r.others, r.broken
+        return self.all.can, self.all.others, self.all.broken
 
 
 @pytest.fixture
@@ -95,12 +97,9 @@ def test_a_broken_profile_is_none_and_what_was_found_is_said(h, agent, script, f
     found = found.replace("PROFILES", str(h.profiles))
     assert h.runs() == (("good",), (), (("bad", found),))
     found = found.replace(str(h.tmp), "T")
-    status, out, err = h.ask("to-check")
-    assert (status, h.neutral(out), err) == (0, "--check: skipped bad, whose %s\0good\0" % found, "")
+    assert h.neutral(h.all.found_broken) == "bad, whose " + found and h.all.default == "good"
     h.add("other")
-    status, out, _ = h.ask("default", "asb --status")
-    assert (status, h.neutral(out)) == (0, "\0there are several agents asb can run (good other; broken: bad, whose %s) and no default is set: "
-                                        "set it, %s, or name one, asb --status AGENT or --profile NAME\0" % (found, SET_IT))
+    assert h.all.default == "" and why(h) == "there are several agents asb can run (good other; broken: bad, whose %s) and no default is set: set it, %s, or name one, asb --status AGENT or --profile NAME" % (found, SET_IT)
 
 
 def test_a_script_that_turns_extended_globs_on_is_bash(h):
@@ -138,7 +137,7 @@ def test_the_only_one_whatever_is_set(h):
     for raw in (None, b"gone\n", b"nosuch\n"):
         if raw:
             h.set(raw)
-        assert h.ask("default", "asb --status") == (0, "one\0\0", "")
+        assert h.all.default == "one"
 
 
 @pytest.mark.parametrize("raw, name", [(b"two\n", "two"), (b"two", "two"), (b"two\r\n", "two"), (b" \t two  # why\nthree\n", "two"), (b"one two\n", "one"),
@@ -152,12 +151,8 @@ def test_of_several_the_first_word_that_is_set(h, raw, name):
 
 
 def why(h, lead="asb --status", named=""):
-    if named:  # as --login asks, which is Python's
-        return h.neutral(runnable(str(h.profiles), "/engine", h.environ).none_because(lead, named))
-    status, out, err = h.ask("default", lead)
-    name, text, end = out.split("\0")
-    assert (status, name, end, err) == (0, "", "", "")
-    return h.neutral(text)
+    assert h.all.default == ""
+    return h.neutral(h.all.none_because(lead, named))
 
 
 def test_why_there_is_none(h):
@@ -191,8 +186,8 @@ def test_a_file_that_cannot_be_read_is_not_one_that_sets_none(h, how):
     h.add("a")
     unreadable(h, how)
     text = how if how == "Permission denied" else "it is not a file"
-    assert h.ask("default", "asb --status") == (0, "a\0\0", "")  # it is not needed
-    assert h.ask("set-default-agent") == (1, "", "--set-default-agent: cannot read %s: %s\n" % (WHERE, text))
+    assert h.all.default == "a"  # it is not needed
+    assert h.ask() == (1, "", "--set-default-agent: cannot read %s: %s\n" % (WHERE, text))
     h.add("b")
     assert why(h) == "the default agent cannot be read (%s: %s), of those asb can run (a b): set it again, %s, or name one, asb --status AGENT or --profile NAME" % (WHERE, text, SET_IT)
 
@@ -202,24 +197,24 @@ def test_a_file_that_cannot_be_read_is_not_one_that_sets_none(h, how):
 def test_set_and_said_and_changed(h):
     h.add("a")
     h.add("b")
-    assert h.ask("set-default-agent") == (0, "", "--set-default-agent: none is set (%s); agents asb can run here: a b. Set one: %s\n" % (WHERE, SET_IT))
+    assert h.ask() == (0, "", "--set-default-agent: none is set (%s); agents asb can run here: a b. Set one: %s\n" % (WHERE, SET_IT))
     for name in ("b", "a", "a"):
-        assert h.ask("set-default-agent", name) == (0, "", "--set-default-agent: the default agent is now %s (%s)\n" % (name, WHERE))
+        assert h.ask(name) == (0, "", "--set-default-agent: the default agent is now %s (%s)\n" % (name, WHERE))
         assert h.file.read_bytes() == name.encode() + b"\n" and os.listdir(h.file.parent) == ["default-agent"]
-        assert h.ask("set-default-agent") == (0, name + "\n", "")
-        assert h.ask("default", "asb --status") == (0, name + "\0\0", "")
+        assert h.ask() == (0, name + "\n", "")
+        assert h.all.default == name
 
 
 def test_what_holds_with_none_set(h):
-    assert h.ask("set-default-agent")[2] == "--set-default-agent: none is set (%s); agents asb can run here: none. Set one: %s\n" % (WHERE, SET_IT)
+    assert h.ask()[2] == "--set-default-agent: none is set (%s); agents asb can run here: none. Set one: %s\n" % (WHERE, SET_IT)
     h.add("a")
-    assert h.ask("set-default-agent") == (0, "", "--set-default-agent: none is set (%s); the default is a, the only agent asb can run here\n" % WHERE)
+    assert h.ask() == (0, "", "--set-default-agent: none is set (%s); the default is a, the only agent asb can run here\n" % WHERE)
 
 
 def test_one_that_is_set_and_is_none_is_said_with_it(h):
     h.add("a")
     h.set(b"gone\n")
-    assert h.ask("set-default-agent") == (0, "gone\n", "--set-default-agent: 'gone' (%s) is not one asb can run here (installed or installable: a); set another, %s\n" % (WHERE, SET_IT))
+    assert h.ask() == (0, "gone\n", "--set-default-agent: 'gone' (%s) is not one asb can run here (installed or installable: a); set another, %s\n" % (WHERE, SET_IT))
 
 
 @pytest.mark.parametrize("name", ["named", "gone", "bad", "nosuch", "../profiles/a", "x/a", "a ", "", "A", "agent", "a\n"])
@@ -231,7 +226,7 @@ def test_what_asb_cannot_run_is_refused_and_nothing_changes(h, name):
     h.add("gone", "command = nosuch\n")
     h.add("bad", script="if then\n")
     h.set(b"b\n")
-    assert h.ask("set-default-agent", name) == (2, "", "--set-default-agent: '%s' is not an agent asb can run here; the ones it can (installed or installable): a b\n" % name)
+    assert h.ask(name) == (2, "", "--set-default-agent: '%s' is not an agent asb can run here; the ones it can (installed or installable): a b\n" % name)
     assert h.file.read_bytes() == b"b\n"
 
 
@@ -249,7 +244,7 @@ def test_set_is_said_only_where_the_file_holds_it(h, how, text):
         h.set(b"b\n")
         h.file.parent.chmod(0o555)
     before = h.tree(h.home / ".config")
-    status, out, said = h.ask("set-default-agent", "a")
+    status, out, said = h.ask("a")
     after = h.tree(h.home / ".config")
     if how == "no leave":
         h.file.parent.chmod(0o755)
@@ -264,7 +259,7 @@ def test_a_full_disk_leaves_the_one_that_was_set(h, monkeypatch):
     def full(*a):  # a stub
         raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
     monkeypatch.setattr(files.os, "rename", full)
-    assert h.ask("set-default-agent", "a")[::2] == (1, "--set-default-agent: cannot write T/home/.config/agent-sandbox/default-agent: No space left on device\n")
+    assert h.ask("a")[::2] == (1, "--set-default-agent: cannot write T/home/.config/agent-sandbox/default-agent: No space left on device\n")
     assert h.tree(h.file.parent) == {"default-agent": "%o" % (h.file.stat().st_mode & 0o777)} and h.file.read_bytes() == b"b\n"
 
 
@@ -297,23 +292,6 @@ def test_a_link_there_is_read_and_replaced_not_written_through(h):
     (h.tmp / "elsewhere").write_text("b\n")
     h.file.parent.mkdir(parents=True)
     h.file.symlink_to(h.tmp / "elsewhere")
-    assert h.ask("set-default-agent") == (0, "b\n", "")
-    assert h.ask("set-default-agent", "a")[0] == 0
+    assert h.ask() == (0, "b\n", "")
+    assert h.ask("a")[0] == 0
     assert (h.tmp / "elsewhere").read_text() == "b\n" and not h.file.is_symlink() and h.file.read_text() == "a\n"
-
-
-# --- what --check goes through ---
-
-def test_each_that_asb_can_run_is_checked_and_what_is_skipped_is_said(h):
-    none = "--check: no policy or mount plan shown: "
-    assert h.ask("to-check") == (0, none + "no profile installed is picked by its command; check one: asb --check --profile NAME\0", "")
-    h.add("gone", "command = nosuch\n")
-    h.add("gone2", "command = nosuch\n")
-    how = "; check one anyway: asb --check AGENT or --profile NAME\0"
-    assert h.ask("to-check") == (0, none + "skipped gone gone2, whose command is not on PATH" + how, "")
-    h.add("bad", script="if then\n")
-    assert h.ask("to-check") == (0, none + "skipped gone gone2, whose command is not on PATH; bad, whose profile.sh is not bash" + how, "")
-    h.set(b"b\n")
-    h.add("a")
-    h.add("b")
-    assert h.ask("to-check") == (0, "--check: skipped bad, whose profile.sh is not bash\0a\0b\0", "")

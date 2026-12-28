@@ -103,8 +103,7 @@ def test_the_engine_answers_a_query_and_refuses_another(tmp_path, capfd):
     *(("x%sy\n" % chr(c), int(c < 32 and c not in (9, 10) or c == 127)) for c in (*range(1, 13), *range(14, 33), 127, 128)),  # each; a CR above
     ("a" * 300000 + "\nx\x1by\n", 1),  # read whole: the ESC is past 64 KiB of a pipe
 ])
-def test_a_control_character_is_refused_by_one_rule_to_the_review_and_to_a_launch(tmp_path, text, status):
-    # the package's, for the review and --init; and the engine's own, a launch's until Stage 5a
+def test_a_control_character_is_refused_by_one_rule_to_the_review_and_to_a_launch(text, status):
     says = (".agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it. "
             "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there.")
     if status:
@@ -113,10 +112,6 @@ def test_a_control_character_is_refused_by_one_rule_to_the_review_and_to_a_launc
         assert (e.value.status, e.value.messages) == (2, (says,))
     else:
         files.no_controls(".agent-sandbox", text, 2)
-    f = tmp_path / "f"
-    f.write_bytes(text.encode(core.ENC, core.ERRS))
-    p = subprocess.run(["bash", "-c", 'source "$1"; _as_dotfile_clean "$2"', "_", ENGINE, str(f)], env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}, capture_output=True)
-    assert (p.returncode, p.stderr.decode()) == (status, "agent-sandbox: %s\n" % says if status else "")
 
 
 def test_the_engine_refuses_every_query_inside_a_sandbox(tmp_path):

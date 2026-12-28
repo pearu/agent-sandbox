@@ -71,7 +71,7 @@ def test_a_header_with_text_after_it_is_no_header_and_gives_none(head):
 
 
 def test_a_key_and_a_value_are_the_parsers():
-    # `pre fix` is the key prefix to the launch (_as_dotfile_kv squashes its blanks); main
+    # `pre fix` is the key prefix to the launch (its blanks go); main
     # read no prefix there, so no environment; the lines naming it now tell its kind or not
     assert _from_file(MARK + OWN + "[conda:implementer-*]\npre fix = %s\n" % ENV) == [(ENV, ENV, False)]
     with pytest.raises(Refused) as e:

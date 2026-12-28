@@ -3,9 +3,7 @@
 THE RULE is held to the one it replaced: agent_answers.json has what bash's _as_agent_resolve,
 _as_account_resolve, the levels' resolvers and _as_dotfile_pick said for a role, by the line's
 forms and a project's file, for the cases by hand and 720 generated ones, as recorded from the
-last engine that resolved them itself, in the C locale.
-
-THE STEPS (dotfile/contract_steps.py) that it is said in are of no line's any more, and go with the question that has them."""
+last engine that resolved them itself, in the C locale."""
 
 import functools
 import hashlib
@@ -17,15 +15,9 @@ import pytest
 from agent_sandbox.core import agent, policy
 from agent_sandbox.core import Refused
 from agent_sandbox.core.agent import LINE, Level, Levels, Named, form, forms_for, of_role
-from agent_sandbox.dotfile import contract_steps as steps
-from agent_sandbox.dotfile.asked import Asked
 from contract_generated import ACCOUNTS, AGENTS, cases
 
 ANSWERS = pathlib.Path(__file__).with_name("agent_answers.json")
-
-# What the steps of a role's agent may name, one by one.
-NAMES = """role command command_from command_bad account account_from account_bad accounts accounts_from effort effort_from
-auto_compact auto_compact_from context_plan context_plan_from context_rescue context_rescue_from""".split()
 
 BOTH = "[agent]\ncommand = a --x\naccount = work\naccounts = work spare\neffort = low\n[agent:r]\ncommand = b\naccount = -\neffort = high\n[agent:*]\ncommand = c\n"
 
@@ -48,18 +40,21 @@ def python_says(text, role, several, words):
     forms = [form(*x.split("=", 1)) for x in words]
     if several:
         forms = forms_for(role, forms)
-    out = {}
-    for s in steps.of_role(role, forms, policy.read(text)):
-        assert s.when == "%" + role and s.what[0] == "=" and s.what[1:] in NAMES, s
-        out[s.what[1:]] = s.value
-    assert out.pop("role") == role
+    p = policy.read(text)
+    where = lambda x: "dotfile:" + x if x[:1] == "[" else x  # as bash had it  # noqa: E731
 
-    def get(k):
-        return out.get(k, "")
-    got = {"agent-status": ["2" if get("command_bad") else "0"], "agent": get("command").split(), "agent-from": [get("command_from")],
-           "agent-said": [get("command_bad")], "account-status": ["2" if get("account_bad") else "0"], "account": [get("account").removeprefix("-")],
-           "account-from": [get("account_from")], "account-said": [get("account_bad")], "accounts": [get("accounts"), get("accounts_from")]}
-    got.update({"_" + k: [get(k), get(k + "_from")] for k in ("effort", "auto_compact", "context_plan", "context_rescue")})
+    def said(of):
+        """(status, the words, where, why there are none)."""
+        try:
+            x = of(role, forms, p)
+        except Refused as e:
+            return str(e.status), (), "", e.messages[0]
+        return "0", x.words, where(x.where), ""
+    (a_status, a_words, a_from, a_said), (c_status, c_words, c_from, c_said) = said(agent.agent_of), said(agent.account_of)
+    accounts = agent.may_move_to(role, p)
+    got = {"agent-status": [a_status], "agent": list(a_words), "agent-from": [a_from], "agent-said": [a_said], "account-status": [c_status], "account": [" ".join(c_words).removeprefix("-")],
+           "account-from": [c_from], "account-said": [c_said], "accounts": [" ".join(accounts.words), where(accounts.where)]}
+    got.update({"_" + k: [x.value, where(x.where)] for k, x in agent.levels_of(role, p)._asdict().items()})
     return {k: v for k, v in got.items() if v not in ([], [""])}
 
 
@@ -114,15 +109,6 @@ def test_each_value_and_where_it_was_said():
 def test_a_level_that_its_key_does_not_take_says_what_it_takes():
     a = of_role("r", [], policy.read("[agent]\neffort = low high\nauto-compact = -\ncontext-plan = 0%\ncontext-rescue = 1\n")).levels
     assert a == (Level("low high", "[agent]", policy.EFFORT_LEVELS), Level("-", "[agent]"), Level("0%", "[agent]", "a percent of the stop, 1% to 100%"), Level("1", "[agent]"))
-
-
-def test_the_roles_an_invocation_is_taken_to_ask_for():
-    p = policy.read("[sandbox]\nrole = b\n[agent:a]\ncommand = x\n[agent:c-*]\ncommand = y\n[connect:a]\n[connect:c-1]\n")
-
-    def roles(*words, p=p):
-        return list(Asked.read(words).of(p))
-    assert roles("whose=launch") == ["b"] and roles("role=z") == ["z"] and roles("role=") == [""]
-    assert roles(p=policy.read("")) == ["default"] == roles(p=policy.read("[sandbox]\nrole =\n"))
 
 
 def test_the_agents_fault_is_not_the_accounts():

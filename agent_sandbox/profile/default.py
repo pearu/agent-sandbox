@@ -1,10 +1,7 @@
-"""`asb --set-default-agent [AGENT]` (#6; #504, Stage 3c), and what the bash that remains asks of the default agent
-(core/runnable.py): transitional, until Stage 5a."""
+"""`asb --set-default-agent [AGENT]` (#6; #504, Stage 3c)."""
 
 from __future__ import annotations
 
-import os
-import sys
 from collections.abc import Mapping, Sequence
 
 from .. import core
@@ -53,39 +50,3 @@ def _say(r: Runnable, invoked: str) -> None:
 
 def _those(names: Sequence[str]) -> str:
     return " ".join(names) or "none"
-
-
-def default(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`default PROFILES ENGINE LEAD`, for a verb with no agent on its line: two fields on stdout, each ended by a NUL, the default agent, and
-    why there is none (Runnable.none_because's LEAD)."""
-    directory, engine, lead = argv
-    r = runnable(directory, engine, environ)
-    return _answer(r.default, "" if r.default else r.none_because(lead))
-
-
-def to_check(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`to-check PROFILES INVOKED ENGINE`, for `--check` with no agent on its line: fields on stdout, each ended by a NUL: what is to be said of
-    those that are skipped, the broken ones, and where there is none to check, all; and the profiles to check, those that asb can run."""
-    directory, invoked, engine = argv
-    r = runnable(directory, engine, environ)
-    said = ""
-    if r.can and r.broken:
-        said = "--check: skipped " + r.found_broken
-    elif not r.can:
-        skipped = "; ".join(x for x in (" ".join(r.others) + ", whose command is not on PATH" if r.others else "", r.found_broken) if x)
-        said = "--check: no policy or mount plan shown: " + (
-            "skipped %s; check one anyway: %s --check AGENT or --profile NAME" % (skipped, invoked) if skipped else
-            "no profile installed is picked by its command; check one: %s --check --profile NAME" % invoked)
-    return _answer(said, *r.can)
-
-
-def _answer(*fields: str) -> int:
-    sys.stdout.buffer.write("".join(x + "\0" for x in fields).encode(core.ENC, core.ERRS))
-    return 0
-
-
-VERBS = {"set-default-agent": main, "default": default, "to-check": to_check}
-
-
-def verb(argv: list[str]) -> int:
-    return VERBS[argv[0]](argv[1:], os.environ)

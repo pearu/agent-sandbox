@@ -136,6 +136,10 @@ def test_check_is_of_each_that_asb_can_run_where_no_agent_is_named(tmp_path):
     assert one.contract.name == "plain" and one.said[0].startswith("--check: skipped bad, whose file is refused")
     none = Place(tmp_path / "3", says={n: PROFILES[n] for n in ("away", "named")}).who("--check")
     assert none == Check((), "--check: no policy or mount plan shown: skipped away, whose command is not on PATH; check one anyway: asb --check AGENT or --profile NAME")
+    p = Place(tmp_path / "5", says={n: PROFILES[n] for n in ("away", "bad")})
+    (p.profiles / "bad/agent-sandbox").write_text("[agent]\ninstall = file\n")
+    (p.profiles / "bad/profile.sh").write_text("if then\n")
+    assert p.who("--check").said == "--check: no policy or mount plan shown: skipped away, whose command is not on PATH; bad, whose profile.sh is not bash; check one anyway: asb --check AGENT or --profile NAME"
     assert Place(tmp_path / "4", says={"named": PROFILES["named"]}).who("--check").said.endswith("no profile installed is picked by its command; check one: asb --check --profile NAME")
 
 

@@ -41,33 +41,9 @@ def _interrupted() -> None:
     signal.raise_signal(signal.SIGINT)
 
 
-def _dotfile(argv: list[str]) -> int:
-    """`dotfile HOME WORD... -- NAME...`: what the texts on stdin say, for the engine (_as_dotfile_ask), and by each project's file the agent of the roles in WORDs (dotfile/asked.py): of a text that the
-    line's one question (entry.py) did not have, a keeper's copy, or for a role that it did not foresee. NAME: the installed profiles. Whatever fails here ends the process, and the engine
-    takes no answer that is not closed. Transitional, until Stage 5a."""
-    import importlib
-    import os
-
-    pkg = _package().__name__
-    core, bridge, launch = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".launch.file"))
-    home, rest = argv[0], argv[1:]
-    cut = rest.index("--")
-    asked = bridge.Asked.read(rest[:cut])
-    out: list[str] = []
-    for one in bridge.ask(sys.stdin.buffer.read(), rest[cut + 1:], home, os.environ):
-        out += (*bridge.steps(one, home, asked), "-", "end", "")
-    out += launch.fields(())
-    sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(core.ENC, core.ERRS))
-    return 0
-
-
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["dotfile"]:  # over in 20 ms: no garbage to look for
-        import gc
-
-        gc.disable()
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["login"], ["which"], ["version"], ["account"], ["set-default-agent"], ["default"], ["to-check"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"]):
+    if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -92,12 +68,6 @@ def main(argv: list[str]) -> int:
 
         line: Callable[..., int] = importlib.import_module(_package().__name__ + ".entry").main
         return line(argv[1:], os.environ, main)
-    if argv[:1] == ["dotfile"]:
-        return _dotfile(argv[1:])
-    # `held ...`: what runs of the project, for the engine's gate
-    if argv[:1] == ["held"]:
-        what_runs: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".launch.file").main
-        return what_runs(argv[1:])
     # `apply ...`, --apply; `add ...`, its lines alone, for --setup-remote
     if argv[:1] in (["apply"], ["add"]):
         import os
@@ -135,17 +105,18 @@ def main(argv: list[str]) -> int:
 
         account_login: Callable[..., int] = importlib.import_module(_package().__name__ + ".install.login").main
         return account_login(argv[1:], os.environ)
-    # `which ...`, the agent's binary (_as_resolve_bin); `version ...`, how one is said (_as_version_said); `account ...`,
-    # an account's directory (_as_account_dir)
-    if argv[:1] in (["which"], ["version"], ["account"]):
+    # `which ...`, the offer of an agent's install, and its binary (_as_install_now)
+    if argv[:1] == ["which"]:
         import os
 
-        launch: Callable[..., int] = getattr(importlib.import_module(_package().__name__ + ".install.launch"), argv[0])
-        return launch(argv[1:], os.environ)
-    # `set-default-agent ...`, --set-default-agent; `default ...` and `to-check ...`, what a verb with no agent takes
-    if argv[:1] in (["set-default-agent"], ["default"], ["to-check"]):
-        default: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".profile.default").verb
-        return default(argv)
+        which: Callable[..., int] = importlib.import_module(_package().__name__ + ".install.launch").which
+        return which(argv[1:], os.environ)
+    # `set-default-agent ...`, --set-default-agent
+    if argv[:1] == ["set-default-agent"]:
+        import os
+
+        default: Callable[..., int] = importlib.import_module(_package().__name__ + ".profile.default").main
+        return default(argv[1:], os.environ)
     # `list ...`, --list and --list-all
     if argv[:1] == ["list"]:
         import os
@@ -168,15 +139,10 @@ def main(argv: list[str]) -> int:
     if argv == ["printed"]:
         joined: Callable[..., int] = importlib.import_module(_package().__name__ + ".roles.status").joined
         return joined(sys.stdin.buffer)
-    # `remote FILE NAME`: one [remote:NAME] section of FILE, for the engine (_as_remote_eval)
-    if argv[:1] == ["remote"]:
-        remote: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".remote").main
-        return remote(argv[1:])
-    # `login-expiry FILE KEYPATH...`: when logins expire, one that the first answer lacks
-    # (_as_login_expiry)
-    if argv[:1] == ["login-expiry"]:
-        login: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".profile.login").main
-        return login(argv[1:])
+    # `remote FILE NAME`: one [remote:NAME] section of FILE, for the engine (_as_remote_eval); `remotes FILE [twice]`: the names of all
+    if argv[:1] in (["remote"], ["remotes"]):
+        remote = importlib.import_module(_package().__name__ + ".remote")
+        return int((remote.main if argv[0] == "remote" else remote.names)(argv[1:]))
     if argv != ["self-check"]:
         print("usage: python3 -I agent_sandbox/__main__.py self-check", file=sys.stderr)
         return 2

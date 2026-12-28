@@ -1,5 +1,5 @@
-"""What the engine gets of a .agent-sandbox, line by line (dotfile/bridge.py's answer over
-core/policy.py): a section's directives (T69), CRLF line ends (#534), what is refused in a
+"""What the engine gets of a .agent-sandbox, line by line (dotfile/bridge.py's steps over
+core/policy.py), and what the review says of it: a section's directives (T69), CRLF line ends (#534), what is refused in a
 file, and [agent] by its glob. In the bats suites until T95, by whole launches compared; the
 answer is all the engine has of a file, so one answer is one launch and one review."""
 
@@ -9,21 +9,22 @@ import re
 import pytest
 
 from agent_sandbox.core import ENC, ERRS, policy
-from agent_sandbox.core.policy import SECTIONS, Suffix
+from agent_sandbox.core.policy import SECTIONS, Policy, Suffix
 from agent_sandbox.dotfile import bridge
-from agent_sandbox.dotfile.asked import Asked
 from conftest import ROOT
 
 PROFILES = ["claude", "sshd"]
 
 
 def steps(text):
-    """TEXT's answer, as (WHEN, WHAT, VALUE) steps, asked as the engine asks."""
-    asked = ("\0%s\0" % (text.replace("\0", ""),)).encode(ENC, ERRS)
-    (one,) = bridge.ask(asked, PROFILES, "/home/u", {})
-    f = list(bridge.steps(one, "/home/u", Asked()))
-    out = list(zip(f[::3], f[1::3], f[2::3], strict=True))
-    return [x for x in out if x[0][:1] != "%"]  # what a role's agent is comes after: test_agent.py
+    """TEXT's, as (WHEN, WHAT, VALUE), and each notice of its faults, `!`, behind the steps of its line."""
+    p, out = policy.read(text, PROFILES), []
+    for x in p.lines:
+        one = Policy((x,), p.profiles)
+        when = ":" + p.aside(x) if p.aside(x) is not None else "-"
+        out += [*((w, step.do.value + step.variable, step.value) for w, step in bridge.steps(one, "/home/u")), *((when, "!", ".agent-sandbox: " + said) for said in x.said)]
+    assert [x for x in out if x[1] != "!"] == [(w, step.do.value + step.variable, step.value) for w, step in bridge.steps(p, "/home/u")]
+    return out
 
 
 # ---- a directive is no entry of its section (T69) ----------------------------------------
@@ -41,7 +42,7 @@ def test_an_owner_line_changes_nothing_of_what_the_engine_gets(header):
     name = re.split("[:\\]]", header[1:])[0]
     body = LINES[name]
     plain = steps(header + "\n" + body)
-    assert any(what != "!" for _, what, _ in plain) == (name not in ("channel", "preset"))  # the section is taken; of two, no bash reads it
+    assert any(what != "!" for _, what, _ in plain) == (name not in ("channel", "preset", "remote"))  # the section is taken; of three, no bash reads it
     for d in ("@owner = some-model", "@owner", "  @ own er=m  # c"):
         assert steps("%s\n%s\n%s%s\n" % (header, d, body, d)) == plain
     # and the section with nothing else in it

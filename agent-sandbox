@@ -64,7 +64,7 @@ _as_line_names="${_as_line_names//$'\n'/}"
 _as_file_names=" _df_agent _df_allow _df_briefing_asking _df_briefing_context _df_briefing_files _df_briefing_globs _df_briefing_mode _df_briefing_start
   _df_conda_base _df_conda_name _df_conda_pkgs _df_conda_prefix _df_conda_write _df_connect _df_deny _df_env_set _df_forward _df_gpu_devices _df_gpu_mode
   _df_net_agent_port _df_net_git _df_net_host_port _df_net_hosts _df_net_mode _df_net_retrieve_only _df_overlay_mode _df_perm _df_preset_by _df_profile_kv
-  _df_remote _df_role _df_role_globs _df_role_lines _df_seccomp_mode _df_serve _df_share _df_share_set _df_ssh "
+  _df_role_globs _df_seccomp_mode _df_serve _df_share _df_share_set _df_ssh "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line HOW WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -648,188 +648,14 @@ _as_query() {
 # ===== MODULE dotfile ===================================================================
 # The project's .agent-sandbox: parse, read, write. Python: Stage 4.
 
-# Split a `key = value` line into the caller's ck (whitespace removed) and cv
-# (trimmed). Used for the key/value sections ([conda], [net]).
-# shellcheck disable=SC2034
-_as_dotfile_kv() {
-  ck="${1%%=*}" cv="${1#*=}"
-  ck="${ck//[[:space:]]/}"
-  cv="${cv#"${cv%%[![:space:]]*}"}"
-  cv="${cv%"${cv##*[![:space:]]}"}"
-}
-
-# ----- the bridge (#504): what a dot-file says is the Python package's (core/policy.py); the
-# bash that remains asks it, and plays the answer into its _df_* variables -----
+# ----- the project's dot-file (#504): what it says is the Python package's (core/policy.py), and comes with the line's
+# answer into the _df_* variables (_as_line_play, _as_file_names) -----
 # transitional: 5a
-# The answers this invocation has: the files asked about, each as OWN:TEXT (a project's :TEXT,
-# a profile's own DIRECTORY:TEXT: two profiles may have one text), and where each
-# one's steps are, `START COUNT` of _as_df_steps, whose fields agent_sandbox/dotfile/bridge.py
-# describes. _as_df_cur: those of the file parsed last. Kept by the text, not the name: a
-# file that has changed since is asked about again, and a copy of one is not.
-_as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
 # The project's file in force, by the line's one reading of it (_as_line): its TEXT, and SHA, its digest, or `-`; and UNAPPROVED, that it is not in force, where there is one.
 _lf_text="" _lf_sha=- _lf_unapproved=""
 declare -gA _lf_files=() # each purpose file and addendum of the file in force: its text, as it was judged, by its path
 
-# _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
-# be read. No process, and no here-string, which wants room for a temporary file: without
-# it the file would read as empty.
-_as_dotfile_text() {
-  local -a parts=()
-  local IFS=""
-  mapfile -d '' parts <"$1" || return 1
-  # shellcheck disable=SC2034 # the caller's
-  _dt="${parts[*]-}"
-}
-
-# _as_dotfile_find KEY -- set _as_df_cur to the answer for KEY, an OWN:TEXT; 1: none.
-_as_dotfile_find() {
-  local i
-  for ((i = 0; i < ${#_as_df_texts[@]}; i++)); do
-    [[ "${_as_df_texts[i]}" == "$1" ]] || continue
-    _as_df_cur="${_as_df_places[i]}"
-    return 0
-  done
-  return 1
-}
-
-# _as_dotfile_ask OWN FILE [OWN FILE...] -- ask what each FILE says that the line's own question (_as_line) did
-# not answer, in one start of asb's Python, and keep the answers. OWN: the profile's directory for a profile's own
-# file, which may not be there (its versions table is read with it), else empty; `text`, FILE is a project
-# file's text itself. A project's FILE that is not there, and one that has been asked about as
-# it is now, is not asked. The empty text is asked about beside them: what holds where no file
-# is read. Python that fails, or whose
-# answer is not whole, is said, and 1: with no answer there is no policy, and never an empty one.
-_as_dotfile_ask() {
-  local _dt f i start=0 n=0 was="$_as_df_cur" base=${#_as_df_steps[@]}
-  local -a ask=() keys=() got=() names=()
-  while (($#)); do
-    _dt=""
-    if [[ "$1" == text ]]; then
-      ask+=("" "$2") keys+=(":$2")
-    elif [[ -f "$2" && -r "$2" ]] && _as_dotfile_text "$2" || [[ -n "$1" && ! -e "$2" ]]; then
-      _as_dotfile_find "$1:$_dt" || ask+=("$1" "$_dt") keys+=("$1:$_dt")
-    fi
-    shift 2
-  done
-  _as_df_cur="$was"
-  ((${#keys[@]})) || return 0
-  _as_dotfile_find ":" || ask+=("" "") keys+=(":")
-  _as_df_cur="$was"
-  for f in "${profile_dir:-}"/*/profile.sh; do
-    f="${f%/profile.sh}" && f="${f##*/}"
-    [[ ! -r "${profile_dir:-}/$f/profile.sh" || "$f" == agent ]] || names+=("$f") # agent is reserved (#355)
-  done
-  mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" | _as_package dotfile "$HOME" -- ${names[@]+"${names[@]}"})
-  wait "$!" || got=()
-  for ((i = 0; i + 2 < ${#got[@]} && n < ${#keys[@]}; i += 3)); do
-    [[ "${got[i + 1]}" == end ]] || continue
-    _as_df_texts+=("${keys[n]}") _as_df_places+=("$((base + start)) $((i - start))")
-    n=$((n + 1)) start=$((i + 3))
-  done
-  _as_df_steps+=(${got[@]+"${got[@]}"})
-  ((n == ${#keys[@]})) && [[ "${got[start]-}" == closed ]] && return 0
-  _as_msg "asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
-  return 1
-}
-
-# _as_dotfile_why FILE -- say why FILE, a project's, gives no policy: Python's reason when it
-# refused the file, else that it could not be read. 1; 0, nothing said: it gives one.
-_as_dotfile_why() {
-  local _dt i
-  if _as_dotfile_text "$1" 2>/dev/null && _as_dotfile_find ":$_dt"; then
-    i="${_as_df_cur% *}"
-    [[ "${_as_df_steps[i + 1]:-}" == refused ]] || return 0
-    # the reason has the header as written: said of a file of plain text alone
-    _as_dotfile_clean "$1" || return 1
-    _as_msg "${_as_df_steps[i + 2]}"
-  else
-    _as_msg "asb could not read what $1 says"
-  fi
-  return 1
-}
-
-# _as_dotfile_play WHEN [ROLE] -- play the steps of the file parsed last into the caller's
-# _df_* variables: `-`, those of the parse; `:`, those of the lines kept aside for the roles
-# whose glob matches ROLE (`--all`: every role's). A step names its variable, and only a
-# _df_ name is taken: the file is read before it is approved.
-_as_dotfile_play() {
-  local i when what name
-  local end=$((${_as_df_cur% *} + ${_as_df_cur#* }))
-  for ((i = ${_as_df_cur% *}; i < end; i += 3)); do
-    when="${_as_df_steps[i]}" what="${_as_df_steps[i + 1]}"
-    case "$when" in
-      -) [[ "$1" == - ]] || continue ;;
-      %*) continue ;; # a role's agent, and the levels: the line's answer has them
-      @*) [[ "$1" == - && "${when#@}" == "${profile:-}" ]] || continue ;;
-      :*)
-        # shellcheck disable=SC2053 # the glob is the pattern
-        [[ "$1" == : && ("$2" == --all || "$2" == ${when#:}) ]] || continue
-        ;;
-    esac
-    if [[ "$what" == "!" ]]; then
-      _as_msg_warning "${_as_df_steps[i + 2]}"
-      continue
-    fi
-    [[ "$what" != refused ]] || return 1 # _as_dotfile_why says it
-    [[ "$what" =~ ^[=+]_df_[a-z_]+$ ]] || {
-      _as_msg "internal: asb's Python named '$what', which is no variable of a dot-file's"
-      return 1
-    }
-    name="${what:1}"
-    case "$what" in
-      =*) printf -v "$name" '%s' "${_as_df_steps[i + 2]}" ;;
-      +*)
-        local -n _dp_list="$name"
-        _dp_list+=("${_as_df_steps[i + 2]}")
-        unset -n _dp_list
-        ;;
-    esac
-  done
-  return 0
-}
-
-# _as_dotfile_parse FILE -- what the .agent-sandbox FILE says, into the caller's _df_* arrays
-# and scalars; what is wrong with it is said. A role's lines of the sections that are kept
-# aside wait in _df_role_lines for _as_dotfile_apply_role. 1, and nothing set, when FILE
-# cannot be read or there is no answer for it.
-_as_dotfile_parse() {
-  local _dt
-  _as_df_cur="" # never the file before's, where this one gives none
-  _as_dotfile_text "$1" || return 1
-  if ! _as_dotfile_find ":$_dt"; then
-    _as_dotfile_ask text "$_dt" && _as_dotfile_find ":$_dt" || return 1
-  fi
-  _as_dotfile_play -
-}
-
-# _as_dotfile_apply_role ROLE -- the lines of the file parsed last that were kept aside,
-# those of the sections whose role glob matches ROLE, in file order, after the unsuffixed
-# ones (#221): a key overrides, a list adds. `--all`: every one, for the review, which reads
-# the whole file whatever role launches it.
-_as_dotfile_apply_role() { [[ -z "$_as_df_cur" ]] || _as_dotfile_play : "$1"; }
 # end transitional
-
-# A .agent-sandbox must be plain text: tab, newline, printable ASCII and bytes
-# outside ASCII (UTF-8 text) only, and a role's purpose file and its addenda too (#534).
-# A control character -- ESC, backspace, NUL, DEL, a carriage return anywhere but at a
-# line's end -- could make a terminal hide or overwrite a line while --trust shows the
-# file, and that review is where the trust decision is made; the format never needs one.
-# A line may end in CRLF, as a Windows editor saves it, mixed with LF or not: a carriage
-# return directly before the newline overwrites nothing, and every reader takes the line
-# as its LF twin. The message calls the file .agent-sandbox, whatever FILE is: a keeper's copy too.
-_as_dotfile_clean() { # $1 = file
-  local n
-  # counted, not read back: a command substitution drops a NUL, which is one too. A CR
-  # before an LF goes first; any other is left for the count, a final one with no LF after it too.
-  n="$(LC_ALL=C sed -z 's/\r\n/\n/g' <"$1" 2>/dev/null | LC_ALL=C tr -d '\011\012\040-\176\200-\377' | head -c1 | wc -c)"
-  if ((n > 0)); then
-    _as_msg ".agent-sandbox contains control characters (a terminal could hide lines when showing it); refusing it." \
-      "Remove them: 'cat -v' shows each as ^X. A carriage return is allowed only at a line's end, directly before the newline: one ^M there."
-    return 1
-  fi
-  return 0
-}
 
 # _as_dotfile_write FILE < TEXT -- FILE's new text (--setup-remote's policy, on the account);
 # on failure 1, said. Python's is core.files.write_checked (--init, --apply, the approval).
@@ -7709,32 +7535,13 @@ _as_summarize_prompt() {
 #   allow   = hosts its allowlist proxy lets through, as [allow] takes them (lines add up)
 #   env     = NAME=VALUE set inside it (lines add up)
 
-# _as_remote_names [dups] -- the names of the caller's [remote:ALIAS] sections
-# (_df_remote), in the order first written, one per line; with `dups`, only the names
-# written more than once.
-_as_remote_names() {
-  local e
-  local -A n=()
-  local -a order=()
-  for e in ${_df_remote[@]+"${_df_remote[@]}"}; do
-    [[ "$e" == *$'\t' ]] || continue
-    e="${e%$'\t'}"
-    [[ -n "${n[$e]:-}" ]] || order+=("$e")
-    n[$e]=$((${n[$e]:-0} + 1))
-  done
-  for e in ${order[@]+"${order[@]}"}; do
-    [[ "${1:-}" != dups ]] || ((${n[$e]} > 1)) || continue
-    printf '%s\n' "$e"
-  done
-  return 0
-}
-
 # _as_remote_eval FILE ALIAS -- the section [remote:ALIAS] of the dot-file FILE, as asb's
 # Python reads it (agent_sandbox/core/remote.py), into the caller's _rm_host (the destination,
 # without a port), _rm_sshport (the port of host = DEST:SSHPORT, else empty), _rm_account,
 # _rm_port (the token in its one spelling), _rm_gpu (the gpu nodes, space-separated; `off` for
 # none; empty for all), _rm_scratch, _rm_allow (the hosts, space-separated), _rm_env
-# (`NAME=VALUE` lines) and _rm_bad (1: it cannot be used; the review says why). With no answer it cannot
+# (`NAME=VALUE` lines), _rm_ssh (the globs of the roles whose [ssh] lines name it, a line each), _rm_host_ports (what the
+# file's [net] host-port lines give, `GLOB<TAB>VALUE` lines) and _rm_bad (1: it cannot be used; the review says why). With no answer it cannot
 # be used, which is said.
 # transitional: 3b
 # shellcheck disable=SC2034 # the caller's
@@ -7744,8 +7551,8 @@ _as_remote_eval() {
   wait "$!" || got=() # an answer cut short
   _rm_bad=1
   _rm_host="${got[1]:-}" _rm_sshport="${got[2]:-}" _rm_account="${got[3]:-}" _rm_port="${got[4]:-}"
-  _rm_scratch="${got[5]:-}" _rm_gpu="${got[6]:-}" _rm_allow="${got[7]:-}" _rm_env="${got[8]:-}"
-  if ((${#got[@]} < 9)); then
+  _rm_scratch="${got[5]:-}" _rm_gpu="${got[6]:-}" _rm_allow="${got[7]:-}" _rm_env="${got[8]:-}" _rm_ssh="${got[9]:-}" _rm_host_ports="${got[10]:-}"
+  if ((${#got[@]} < 11)); then
     _as_msg "asb's Python could not say what [remote:$2] says (above: why)"
     return 0
   fi
@@ -7756,15 +7563,8 @@ _as_remote_eval() {
 # role's plan: one per section, and nothing when there is none.
 _as_check_remotes() {
   [[ -f "$1" ]] || return 0
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  local a first=1 _rm_host _rm_sshport _rm_account _rm_port _rm_gpu _rm_bad _rm_scratch _rm_allow _rm_env
-  _as_dotfile_parse "$1" 2>/dev/null || return 1
+  local a names first=1 _rm_host _rm_sshport _rm_account _rm_port _rm_gpu _rm_bad _rm_scratch _rm_allow _rm_env _rm_ssh _rm_host_ports
+  names="$(_as_package remotes "$1" 2>/dev/null)" || return 1
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
     _as_remote_eval "$1" "$a"
@@ -7775,7 +7575,7 @@ _as_check_remotes() {
     else
       printf 'remote %s: %s as %s, port %s\n' "$a" "$_rm_host${_rm_sshport:+:$_rm_sshport}" "${_rm_account:-the ssh user}" "$_rm_port" >&2
     fi
-  done < <(_as_remote_names)
+  done <<<"$names"
   return 0
 }
 
@@ -8039,17 +7839,9 @@ _as_setup_remote() {
       return 2
     fi
   fi
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  local _rm_host _rm_sshport _rm_account _rm_port _rm_bad _rm_gpu _rm_scratch _rm_allow _rm_env rnames="" have=""
+  local _rm_host _rm_sshport _rm_account _rm_port _rm_bad _rm_gpu _rm_scratch _rm_allow _rm_env _rm_ssh _rm_host_ports rnames="" twice have=""
   if [[ -f "$file" ]]; then
-    _as_dotfile_parse "$file" 2>/dev/null || return 1
-    rnames="$(_as_remote_names)"
+    rnames="$(_as_package remotes "$file" 2>/dev/null)" || return 1
   fi
   [[ -z "$rnames" ]] || have=" (it has: $(paste -sd' ' - <<<"$rnames"))"
   if grep -qxF -- "$word" <<<"$rnames"; then
@@ -8091,7 +7883,8 @@ _as_setup_remote() {
   if grep -qxF -- "$alias" <<<"$rnames"; then
     # the file has it: used as written, when it says what the command line says
     _as_msg "$p [remote:$alias] of .agent-sandbox is used"
-    if ! grep -qxF -- "$alias" <<<"$(_as_remote_names dups)"; then
+    twice="$(_as_package remotes "$file" twice 2>/dev/null)" || return 1
+    if ! grep -qxF -- "$alias" <<<"$twice"; then
       _as_remote_eval "$file" "$alias"
       local -a diffs=()
       local sacct="$_rm_account"
@@ -8153,19 +7946,12 @@ _as_setup_remote() {
 # instead of the preflight. Uses invoked and engine by dynamic scope.
 # shellcheck disable=SC2154
 _as_setup_remote_alias() {
-  local cwd="$1" alias="$2" port="${3:-}" verb="${4:-}" file a
+  local cwd="$1" alias="$2" port="${3:-}" verb="${4:-}" file a twice
   file="$cwd/.agent-sandbox"
   local p="remote $alias:"
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=() _df_net_host_port=() _df_net_agent_port=()
-  local -a _df_connect=() _df_preset_by=() _df_role_globs=() _df_profile_kv=() _df_deny=() _df_role_lines=()
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_gpu_devices=()
-  local -a _df_remote=()
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode="" _df_overlay_mode="" _df_preset="" _df_role=""
-  local _rm_host _rm_sshport _rm_account _rm_port _rm_bad _rm_gpu _rm_scratch _rm_allow _rm_env
-  _as_dotfile_parse "$file" 2>/dev/null || return 1
-  if grep -qxF -- "$alias" <<<"$(_as_remote_names dups)"; then
+  local _rm_host _rm_sshport _rm_account _rm_port _rm_bad _rm_gpu _rm_scratch _rm_allow _rm_env _rm_ssh _rm_host_ports
+  twice="$(_as_package remotes "$file" twice 2>/dev/null)" || return 1
+  if grep -qxF -- "$alias" <<<"$twice"; then
     _as_msg "--setup-remote: [remote:$alias] is written more than once in .agent-sandbox; rename or remove one"
     return 2
   fi
@@ -9142,17 +8928,12 @@ _as_remote_account() {
   _as_remote_checks || fails=$?
 
   # ---- the end ----
-  # an [ssh] line, or an [ssh:ROLE] one (the parser keeps those as the role's lines)
-  local reached=""
-  for x in ${_df_ssh[@]+"${_df_ssh[@]}"} ${_df_role_lines[@]+"${_df_role_lines[@]}"}; do
-    [[ "${x#*$'\t'}" == "$alias" || "${x#*$'\t'}" == ssh$'\t'"$alias" ]] && reached=1 && break
-  done
   if ((fails)); then
     _as_msg "$p set up, and $fails check(s) failed (above): ssh $alias"
   else
     _as_msg "$p set up: ssh $alias"
   fi
-  [[ -n "$reached" ]] || _as_msg "$p for a role to reach it: $invoked --apply '[ssh:ROLE]' $alias"
+  [[ -n "$_rm_ssh" ]] || _as_msg "$p for a role to reach it: $invoked --apply '[ssh:ROLE]' $alias"
   ((${same:-0})) && _as_remote_same_host_roles
   _as_msg "$p after a reboot of $dest: $invoked --setup-remote $alias"
   ((fails == 0))
@@ -9166,28 +8947,15 @@ _as_remote_account() {
 # role gives the port already. A login at one other address only is not reached that way.
 # shellcheck disable=SC2154
 _as_remote_same_host_roles() {
-  local x g r t ok ck cv
+  local x g r t ok
   local -a globs=() hp=() ts=()
   if [[ "$_rm_port" == *:* && "$_rm_port" != 0.0.0.0:* ]]; then
     _as_msg "$p a role on this machine does not reach it: it listens at ${_rm_port%:*} only, and a strict sandbox here has this machine's addresses as its own; port = $aport or 0.0.0.0:$aport in [remote:$alias] is reached over 127.0.0.1"
     return 0
   fi
-  for x in ${_df_ssh[@]+"${_df_ssh[@]}"}; do
-    [[ "${x#*$'\t'}" == "$alias" ]] && globs+=("${x%%$'\t'*}")
-  done
-  for x in ${_df_role_lines[@]+"${_df_role_lines[@]}"}; do
-    [[ "${x#*$'\t'}" == ssh$'\t'"$alias" ]] && globs+=("${x%%$'\t'*}")
-  done
+  mapfile -t globs < <(printf %s "$_rm_ssh")
   ((${#globs[@]})) || globs=(ROLE)
-  # the host-port lines: `*<TAB>VALUE` for [net], `GLOB<TAB>VALUE` for [net:GLOB]
-  for x in ${_df_net_host_port[@]+"${_df_net_host_port[@]}"}; do hp+=("*"$'\t'"$x"); done
-  for x in ${_df_role_lines[@]+"${_df_role_lines[@]}"}; do
-    t="${x#*$'\t'}"
-    [[ "$t" == net$'\t'* ]] || continue
-    t="${t#net$'\t'}"
-    _as_dotfile_kv "$t"
-    [[ "$ck" == host-port ]] && hp+=("${x%%$'\t'*}"$'\t'"$cv")
-  done
+  mapfile -t hp < <(printf %s "$_rm_host_ports")
   for g in "${globs[@]}"; do
     ok=0
     for x in ${hp[@]+"${hp[@]}"}; do
@@ -12419,13 +12187,12 @@ agent_sandbox() (
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one: _df_honoured, there is one
   local -a _contract=()
   local _df_honoured=""
-  local -a _df_allow=() _df_deny=() _df_share=() _df_forward=() _df_env_set=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=() _df_connect=() _df_role_lines=()
+  local -a _df_allow=() _df_deny=() _df_share=() _df_forward=() _df_env_set=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=() _df_connect=()
   local -a _df_net_host_port=() _df_net_agent_port=() _df_preset_by=() _df_role_globs=()
   local -a _df_gpu_devices=() # [gpu] devices (#335): one `glob<TAB>entries` per line, in the order applied
-  local -a _df_remote=()      # [remote:ALIAS] (#344): `ALIAS<TAB>` per header, `ALIAS<TAB>line` per line
   local -a _df_profile_kv=()  # [<profile>] section pairs, handed to the profile
   local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_overlay_mode="" _df_preset="" _df_role=""
+  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_overlay_mode="" _df_preset=""
   local _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base="" _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode=""
   # and what the line itself says
   local _roles_set=0 _reset_connection=""

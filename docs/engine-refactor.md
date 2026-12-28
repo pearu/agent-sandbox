@@ -231,10 +231,9 @@ the bash one gave, recorded before it went.
 
 **The bridge, until Stage 5a:** the bash that remains has what a file says in the `_df_*` variables.
 The line's own answer brings them, for the one file that the line goes by, its role and its profile:
-`played` in `dotfile/bridge.py`, which has the variables' names and their packing, and no rule of the
-file. Only `--setup-remote` and what `--check` says of the remotes still ask for a file by a question of
-their own (`_as_dotfile_parse`), which looks the text up among the answers the invocation has, so an
-edit is always asked about. A variable is checked to be a `_df_` name. With no answer a
+`dotfile/bridge.py` has the variables' names and their packing, and no rule of the
+file. No bash reads or asks for a file by itself. `--setup-remote`, and what `--check` says of the remotes, ask for the names of
+the `[remote:NAME]` sections, and for what one of them says (`remote/`), until Stage 3b. With no answer a
 launch, a review and an approval refuse: there is never an empty policy.
 
 **What a profile's own file says, and a role's agent** (`core/contract.py`, `core/agent.py`,

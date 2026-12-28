@@ -59,18 +59,7 @@ _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
 _as_ro_pins_norm	core	11	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
 _as_query	core	81	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
-(after _as_query)	dotfile	4	the dotfile section's banner
-_as_dotfile_kv	dotfile	9	
-(after _as_dotfile_kv)	dotfile	14	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
-_as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process; writes its caller's _dt
-_as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
-_as_dotfile_ask	dotfile	40	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
-_as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
-_as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers' _df_* variables
-_as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
-_as_dotfile_apply_role	dotfile	5	transitional (5a): state: _as_df_cur, the file parsed last
-(after _as_dotfile_apply_role)	dotfile	2	the end of the bridge
-_as_dotfile_clean	dotfile	21	the file's plain-text rule; used by trust review, --check, the launch and --init
+(after _as_query)	dotfile	13	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	15	
@@ -261,9 +250,8 @@ _as_serve/_sv_reset	serve	13
 _as_serve/_sv_output	serve	14	
 _as_summarize_prompt	serve	31	
 (after _as_summarize_prompt)	remote	20	the remote section's banner, then the [remote:ALIAS] banner
-_as_remote_names	remote	20	
-_as_remote_eval	remote	23	
-_as_check_remotes	remote	26	--check's lines for [remote:*]; callers agent_sandbox's --check paths; state: _rm_*
+_as_remote_eval	remote	24	
+_as_check_remotes	remote	19	--check's lines for [remote:*]; callers agent_sandbox's --check paths; state: _rm_*
 (after _as_check_remotes)	remote	10	the --setup-remote banner
 _as_remote_probe	remote	135	
 _as_remote_checkout	remote	23	
@@ -271,8 +259,8 @@ _as_remote_pubkey	remote	22
 _as_remote_same_host	remote	11	
 _as_remote_pkg	remote	10	
 _as_ssh_user	remote	20	callers only _as_setup_remote and _as_remote_verb
-_as_setup_remote	remote	136	
-_as_setup_remote_alias	remote	317	
+_as_setup_remote	remote	129	
+_as_setup_remote_alias	remote	310	
 _as_remote_verb	remote	64	state: _as_setup_remote_alias's locals (_rm_*, alias, p) by dynamic scope
 _as_remote_admin_script	remote	113	state: _as_setup_remote's locals (pkgs, prof_*, rebuild, adduser, co) by dynamic scope
 (after _as_remote_admin_script)	remote	16	banner comment of --setup-remote's account part
@@ -281,8 +269,8 @@ _as_remote_apply_script	remote	83	ships _as_msg, _as_path_slug, _as_sha256_str, 
 _as_remote_policy	remote	30	writes a dot-file text from [remote:*] (_rm_*); state: _as_remote_account's locals
 _as_remote_ssh_config	remote	53	
 _as_remote_known_hosts	remote	18	
-_as_remote_account	remote	267	state: _as_setup_remote's locals (_rm_*, sp, spo, ruser, same) and the parsed _df_ssh/_df_role_lines
-_as_remote_same_host_roles	remote	49	reads _df_ssh, _df_role_lines, _df_net_host_port (dot-file state) to suggest [net] host-port lines; the message is remote's
+_as_remote_account	remote	262	state: _as_setup_remote's locals (_rm_*, sp, spo, ruser, same)
+_as_remote_same_host_roles	remote	36	reads _rm_ssh, _rm_host_ports (_as_remote_eval) to suggest [net] host-port lines; the message is remote's
 _as_remote_checks	remote	118	state: _as_remote_account's locals (acct, dallow, gids)
 (after _as_remote_checks)	install	4	the install section's banner
 _as_tools_slot	install	16	the tools env install.sh builds; callers launch, --install, --roles
@@ -396,7 +384,7 @@ _as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_l
 _as_bwrap_nargs	launch	27	only caller is _as_ro_pins (connect); state: _as_bwrap_table, the engine's one bwrap option table: should follow _as_bwrap_options wherever it goes
 _as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
-agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	31	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
+agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	30	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
 agent_sandbox:# Connections: the resolved channel -> mode map	connect	37	Declarations only: the _connect_* maps, _connect_project_mode, _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	26	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), after the review where one is due, and the agent's arguments put together.
 agent_sandbox:local _hostre=	cli	5	_hostre, read later by dotfile's host merge, and _help_footer, read by the keeper's join.
