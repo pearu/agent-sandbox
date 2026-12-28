@@ -370,7 +370,7 @@ STUB
   rm -rf "$H/home/.config/agent-sandbox/trust"
   run_engine AGENT_SANDBOX_GPU=maybe -- asb claude --version
   [ "$status" -ne 0 ]
-  [[ "$output" == *"AGENT_SANDBOX_GPU=maybe: expected on or off"* ]]
+  [[ "$output" == *"AGENT_SANDBOX_GPU='maybe' is none of on, off"* ]]
   run_engine AGENT_SANDBOX_GPU_DEVICES="$H/none*" -- asb claude --version
   run ! argv_has --ro-bind /sys /sys
 }
@@ -409,14 +409,6 @@ gpu_binds() { # the --dev-bind sources of the launch, one per line
   run ! argv_has --ro-bind /sys /sys
 }
 
-@test "[gpu] devices: the list is the default's replacement, whatever the host has (#335)" {
-  # Deterministic on a host without GPUs too: the resolved list, by the launch's rule.
-  run bash -c '. "$1"; _gpu_devices_from=""; _as_gpu_spec; echo; _gpu_devices_from="[gpu] devices" _knob_gpu_devices="/dev/nvidia1"; _as_gpu_spec' _ "$ENGINE"
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "/dev/nvidia* /dev/kfd /dev/dri" ]
-  [ "${lines[1]}" = "/dev/nvidia1" ]
-}
-
 @test "[gpu] mode = off beats [gpu] devices, and AGENT_SANDBOX_GPU=off beats both (#335)" {
   gpu_dotfile '[gpu]\nmode = off\ndevices = /dev/null\n'
   run_engine -- asb claude --version
@@ -438,7 +430,7 @@ gpu_binds() { # the --dev-bind sources of the launch, one per line
   gpu_dotfile '[gpu]\ndevices = /dev/null\n'
   run_engine AGENT_SANDBOX_GPU_DEVICES="$H/dev-nvidia0" -- asb claude --version
   [ "$status" -eq 0 ]
-  [[ "$output" == *"agent-sandbox: AGENT_SANDBOX_GPU_DEVICES=$H/dev-nvidia0 overrides the .agent-sandbox [gpu] devices '/dev/null'"* ]]
+  [[ "$output" == *"agent-sandbox: AGENT_SANDBOX_GPU_DEVICES=$H/dev-nvidia0 is used, and not [gpu] devices = /dev/null of .agent-sandbox"* ]]
   [ "$(gpu_binds | paste -sd' ')" = "$H/dev-nvidia0" ]
 }
 

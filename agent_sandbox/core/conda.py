@@ -43,9 +43,14 @@ class Conda(NamedTuple):
         return own_env(self.root, name, project) if self.own else self.host and "%s/envs/%s" % (self.host, name)
 
 
+def own(root: str, project: str) -> str:
+    """What holds PROJECT's environments under asb's ROOT: its name made plain, cut short, and a part of its path's digest."""
+    return "%s/envs/%s-%s" % (root, re.sub("[^A-Za-z0-9._-]", "-", os.path.basename(project))[:32], sha256_text(project)[:12])
+
+
 def own_env(root: str, name: str, project: str) -> str:
-    """That of NAME under asb's ROOT: PROJECT's directory there is its name made plain, cut short, and a part of its path's digest."""
-    return "%s/envs/%s-%s/%s" % (root, re.sub("[^A-Za-z0-9._-]", "-", os.path.basename(project))[:32], sha256_text(project)[:12], name)
+    """That of NAME there."""
+    return own(root, project) + "/" + name
 
 
 def placed(environ: Mapping[str, str]) -> tuple[str, str]:

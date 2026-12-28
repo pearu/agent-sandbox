@@ -158,18 +158,18 @@ trust() {
   [ "$status" -eq 0 ]
   # ...and says so, which is what distinguishes "the file was read" from "the
   # default happened to match"
-  [[ "$output" == *"using briefing mode 'off' from .agent-sandbox"* ]]
+  [[ "$output" == *"using [briefing] mode = off from .agent-sandbox"* ]]
   [ "${#JOINB[@]}" -eq 0 ]
   # an explicit knob in the shell overrides the file, as everywhere else
   run_engine AGENT_SANDBOX_BRIEFING=on -- asb claude --version
   [ "${JOINB[*]}" = "--settings $IN/settings.json" ]
-  [[ "$output" == *"overrides the .agent-sandbox briefing mode 'off'"* ]]
+  [[ "$output" == *"AGENT_SANDBOX_BRIEFING=on is used, and not [briefing] mode = off of .agent-sandbox"* ]]
 }
 
 @test "an unknown briefing value is refused before bwrap runs" {
   run_engine AGENT_SANDBOX_BRIEFING=verbose -- asb claude --version
   [ "$status" -eq 2 ]
-  [[ "$output" == *"not recognised"* && "$output" == *"'on' or 'off'"* ]]
+  [[ "$output" == *"AGENT_SANDBOX_BRIEFING='verbose' is none of on, off"* ]]
   [ ! -s "$H/argv" ]
 }
 

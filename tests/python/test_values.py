@@ -35,7 +35,7 @@ def home(tmp_path_factory):
 def engine(home):
     """engine(FUNCTION, WORD...): (does the engine's rule take the WORDs, what it prints). The engine is
     sourced once, and one bash answers for all."""
-    calls = [("_as_ssh_spec_ok", v) for v in HOSTS] + [("_as_agent_port_norm", "x", v) for v in PORTS] + [("_as_perm_rule_ok", v) for v in RULES]
+    calls = [("_as_ssh_spec_ok", v) for v in HOSTS] + [("_as_agent_port_norm", "x", v) for v in PORTS]
     calls += [("_as_serve_path_ok", v) for v in IN_PROJECT] + [("_as_deny_takes", v, h) for v in DENIED for h in OWN]
     calls += [("_as_base_refused", at(p, home), str(home / ".claude"), LOGIN) for p in PLACES]
     script = 'source "$1"; while mapfile -d "" -t -n 1 n && ((${#n[@]})); do mapfile -d "" -t -n "${n[0]}" w; o="$("${w[@]}" 2>/dev/null)"; printf "%s\\0%s\\0" "$?" "$o"; done'
@@ -70,9 +70,9 @@ def test_a_device_node_and_a_variables_name():
     assert [v for v in ("A", "_", "a1_B", "1a", "", "A-B", "A B", "é", "A\n") if values.VARIABLE.fullmatch(v)] == ["A", "_", "a1_B"]
 
 
-@pytest.mark.parametrize("v", RULES)
-def test_a_permission_rule(engine, v):
-    assert values.permission_rule(v) == engine("_as_perm_rule_ok", v)[0]
+def test_a_permission_rule():
+    """A tool's name, alone or with something between parentheses, whatever that is."""
+    assert [v for v in RULES if values.permission_rule(v)] == ["Bash", "Bash(git push:*)", "Bash(a) (b)", "mcp__x-1", "Web-Fetch(\u00e9)"]
 
 
 @pytest.mark.parametrize("v", IN_PROJECT)

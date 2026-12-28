@@ -1,10 +1,13 @@
 """Whose conda a sandbox gets (agent_sandbox/core/conda.py, #504, Stage 5a), by the clauses C1 to C4, C6 and E1, E2 of its spec."""
 
 import re
+import subprocess
+import sys
 
 import pytest
 
 from agent_sandbox.core import Refused, conda
+from conftest import ROOT
 from reach_harness import Place
 
 
@@ -171,6 +174,15 @@ def test_a_projects_own_directory_under_asbs_root(project, plain):
     """Two projects of one name have two, and it is short whatever the path."""
     got = conda.own_env("/r", "x", project)
     assert re.fullmatch("/r/envs/%s-[0-9a-f]{12}/x" % re.escape(plain), got) and conda.own_env("/r", "x", "/other" + project) != got
+
+
+@pytest.mark.parametrize("locale", ["C", "C.UTF-8", "xx_XX.UTF-8"])
+def test_the_directory_of_a_project_is_where_its_environments_have_been(locale):
+    """By hand, with sha256sum, so that one that is there is found: a character is one, whatever the locale, and one that the host does not have is as C."""
+    want = {"/home/user/proj": "proj-7d73bf4fdeae", "/w/a b+c": "a-b-c-eb765b234557", "/w/pr\u00e9": "pr--f3ad91bc304a"}
+    code = "import sys; sys.path[:0] = [%r]; from agent_sandbox.core import conda; print(*(conda.own_env('/r', 'x', p) for p in sys.argv[1:]), sep='\\n')" % ROOT
+    said = subprocess.run([sys.executable, "-I", "-S", "-c", code, *(p.encode() for p in want)], env={"LC_ALL": locale}, capture_output=True, check=True).stdout.decode()
+    assert said.split() == ["/r/envs/%s/x" % d for d in want.values()] == [conda.own("/r", p) + "/x" for p in want]
 
 
 @pytest.mark.parametrize("prefix, bytes_", [("/" + "p" * 254, 255), ("/" + "p" * 255, 256), ("/" + "\u00e9" * 127, 255), ("/" + "\u00e9" * 128, 257)])

@@ -1324,6 +1324,22 @@ names are gone; there are no aliases for removed names before 1.0.
 - **A line of `.agent-sandbox` whose value is none of its key's is no line (T111),** as the review says of it, and what stands before it holds. It is so for the modes of `[net]`, `[seccomp]`,
   `[gpu]` and `[briefing]`, for `[net] retrieve-only`, `hosts` and `git`, for `[conda] base`, and for a host or a rule of a list. An empty value is its key's default, and a port that is none refuses the launch.
   The review names two more: a `[conda] base` that is neither `host` nor `sandbox`, and a `[conda] name` with a `/` in it, or `.` or `..`, which is no environment's name; `prefix = PATH` gives one by its path.
+- **What a sandbox may reach is found before anything is made for it (T111).** What a user sees:
+  - **A variable of asb's whose value is none is refused at once,** `AGENT_SANDBOX_NET`, `_SECCOMP`, `_GPU`, `_BRIEFING` and `_CONDA_BASE`, with the values that it takes, by a launch, a join and `--check`; the last also by `--init` and `--roles`, where they ask whose conda it is. The first four were refused late, and by
+    `--check` not at all; the last was said and passed over.
+  - **`--check` is refused by what refuses the launch,** once it has shown the file: a `host-port` or an `agent-port` that is no port, or one port with two addresses.
+  - **`--status`, `--shutdown`, `--reset` and `--delete` look at none of it:** an environment's prefix that is too long, or `--ssh-key` with no host, no more stops them.
+  - **The host's conda base is bound read-only wherever conda is in play,** as the documentation has it. It was left out where a `[conda] prefix` was there and only the active environment, or `conda` itself, says where the base is.
+    It is the base of the host's conda, and no other: a `prefix` under another directory's `envs/` brings nothing of that directory with it.
+    The root, the home and what holds the home are no base and no environment of conda's, whatever names them: asb says so, and goes on without.
+  - **Where no environment is active in the shell, the file's comes first on the `PATH`,** and nothing of the `PATH` gives way to it. It stood where the conda base's `bin` stood; on a host whose conda is known by `CONDA_EXE` or `MAMBA_EXE` alone it took the
+    place of `/bin`.
+  - Under `[conda] base = sandbox` a project whose name is not ASCII has its environments in one place under every locale, that of a UTF-8 one. One made under `LC_ALL=C`, or under a locale that the host does not have, may be in another:
+    it is said to be not found, with where it is looked for.
+  - A `[conda] name` is an environment once it has its `conda-meta/`, as a `prefix` is; a directory that has none yet is said to be none. The host's conda is the one that `CONDA_EXE` names, where it does, for its base as for `--init`'s clones.
+  - `AGENT_SANDBOX_FORWARD` takes commas between names too, and a name that no variable can have is said and left out; each ended the launch. `--check` counts each name in it: a token named with a colon beside it was left out of "Can act as you at".
+  - A host, a permission rule and a port count once, however many lines name them, and a join by `--host-port 05432` is one by 5432.
+  - One sentence says which word is used, for every key alike: `using [net] mode = strict from .agent-sandbox`, with `--verbose`, and `AGENT_SANDBOX_NET=open is used, and not [net] mode = strict of .agent-sandbox`, where the two differ.
 - **asb looks for `conda`, and `asb --roles` for `tmux`, in the entries of `PATH` that are absolute (T111).**
 - `--status` and `--shutdown` of a role whose profile's own file is refused go by every other line of that file, wherever it stands,
   and so do the notes of a review and of `--check` (T110).

@@ -136,7 +136,7 @@ own_bind() { argv_has --bind "$STATE/$1/$2/own/$(slugify "$3")" "$3"; }
 @test "a suffix on a section that does not take one is said, not silently honoured" {
   dotfile $'[seccomp:impl-*]\nmode = off\n[connect:*]\n'
   run_engine -- asb --role impl-1 claude --version
-  [[ "$output" != *"seccomp mode 'off'"* ]] # the skipped section applied to nobody
+  [[ "$output" != *"using [seccomp"* ]] # the skipped section applied to nobody
   run_review
   [[ "$output" == *"[seccomp:impl-*]"*"role suffix"* ]]
 }

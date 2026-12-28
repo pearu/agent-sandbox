@@ -393,3 +393,68 @@ def test_what_the_engine_did(shared, n):
     if was.get("whose", "") is None:  # the record has the variable's word, and not what came of it
         got["whose"] = None
     assert got == was
+
+
+# ---- what conda has is bound whole ----
+
+@pytest.fixture
+def at_home(tmp_path):
+    """A home that is an environment of conda's itself, and a link to it."""
+    p = Place(tmp_path)
+    (p.home / "conda-meta").mkdir()
+    (p.home / "to-home").symlink_to(p.home)
+    return p
+
+
+NOT_BOUND = "conda's %s is %s, so it is not bound: the sandbox would have all that is in it. asb goes on without it"
+WHOLE = [("%H", "the home directory"), ("%H/to-home", "the home directory"), ("/", "the root"), ("%T", "a directory that holds the home")]
+
+
+@pytest.mark.parametrize("path, what", WHOLE)
+def test_the_shells_environment_is_not_the_home(at_home, path, what):
+    """Nor the root, nor what holds the home: nothing of it is given, and it is said, once."""
+    path = path.replace("%H", str(at_home.home)).replace("%T", str(at_home.home.parent))
+    for file in None, "[conda]\nwrite = 1\n", "[conda]\nbase = host\n":
+        for more in {}, {"CONDA_EXE": "/usr/bin/true"}:
+            r = at_home.reach(file, environ=at_home.environ() | {"CONDA_PREFIX": path, "CONDA_DEFAULT_ENV": "base", "CONDA_SHLVL": "1"} | more)
+            assert (r.conda.env, r.conda.name, r.conda.level, r.conda.base) == ("", "", "", "") and said(r)[0] == [NOT_BOUND % (path, what)]
+
+
+@pytest.mark.parametrize("path, what", WHOLE)
+def test_the_files_environment_is_not_the_home(at_home, path, what):
+    """By its `prefix`, or by a `name` that leads there; and it is not said to be no environment yet, nor the host to have no conda."""
+    written = {"%H": "~", "%H/to-home": "~/to-home"}.get(path, "../" if path == "%T" else path)
+    path = path.replace("%H", str(at_home.home)).replace("%T", str(at_home.home.parent))
+    r = at_home.reach("[conda]\nbase = host\nprefix = %s\n" % written, kind="root")
+    assert (r.conda.env, r.conda.base) == ("", str(at_home.home / "cb")) and said(r)[0] == [NOT_BOUND % (path, what)]
+    (at_home.home / "cb/envs/h").symlink_to(path)
+    r = at_home.reach("[conda]\nname = h\n", kind="root")
+    assert r.conda.env == "" and said(r)[0] == [NOT_BOUND % (at_home.home / "cb/envs/h", what)]
+
+
+def test_an_environment_that_is_its_base_is_said_once(at_home):
+    home = str(at_home.home)
+    r = at_home.reach("[conda]\nname = nosuch\n", environ=at_home.environ() | {"MAMBA_ROOT_PREFIX": home, "CONDA_PREFIX": home})
+    assert said(r)[0] == [NOT_BOUND % (home, "the home directory"), ".agent-sandbox: conda env 'nosuch' not found: the host's conda base is not bound"]
+
+
+def test_with_the_base_passed_over_an_environment_in_the_home_is_one(at_home):
+    env = at_home.environ() | {"MAMBA_ROOT_PREFIX": str(at_home.home)}
+    r = at_home.reach("[conda]\nprefix = ~/cb/envs/x\n", environ=env)
+    assert (r.conda.env, r.conda.base) == (str(at_home.home / "cb/envs/x"), "") and said(r)[0] == [NOT_BOUND % (at_home.home, "the home directory")]
+    assert said(at_home.reach("[conda]\nname = nosuch\n", environ=env))[0][1:] == [".agent-sandbox: conda env 'nosuch' not found: the host's conda base is not bound"]
+
+
+def test_with_the_home_active_conda_is_in_play_as_with_any_other(at_home):
+    """A real base is bound; and asb's own conda is given where that is asked for, with no word of the home, which it would leave out anyway."""
+    home, mm = str(at_home.home), str(at_home.home / ".local/share/agent-sandbox/micromamba/bin")
+    env = at_home.environ() | {"CONDA_PREFIX": home, "CONDA_DEFAULT_ENV": "base", "CONDA_SHLVL": "1", "PATH": home + "/bin:/usr/bin"}
+    r = at_home.reach(None, environ=env | {"MAMBA_ROOT_PREFIX": home + "/cb"})
+    assert (r.conda.env, r.conda.base) == ("", home + "/cb") and said(r)[0] == [NOT_BOUND % (home, "the home directory")]
+    r = at_home.reach("[conda]\nbase = sandbox\n", environ=env)
+    assert (r.conda.env, r.conda.base, r.conda.path) == ("", home + "/.local/share/agent-sandbox/conda", mm + ":/usr/bin") and said(r)[0] == []
+
+
+def test_the_home_by_the_shell_and_by_the_file_is_said_once(at_home):
+    home = str(at_home.home)
+    assert said(at_home.reach("[conda]\nprefix = ~\n", environ=at_home.environ() | {"CONDA_PREFIX": home}))[0] == [NOT_BOUND % (home, "the home directory")]

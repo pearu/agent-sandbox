@@ -224,7 +224,7 @@ trust() {
 @test "[conda] write and name are applied; name pins the env, write makes it writable" {
   local base="$H/conda"
   local env="$base/envs/proj-env"
-  mkdir -p "$env" "$base/pkgs" "$H/pkgs"
+  mkdir -p "$env/conda-meta" "$base/pkgs" "$H/pkgs"
   printf '[conda]\nname = proj-env\nwrite = 1\npkgs = %s/pkgs\n' "$H" >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine MAMBA_ROOT_PREFIX="$base" -- asb claude --version
@@ -258,7 +258,7 @@ trust() {
 @test "[conda] name replaces the shell's active env on PATH, rather than shadowing it" {
   local base="$H/conda"
   local env="$base/envs/proj-env" active="$base/envs/shell-env"
-  mkdir -p "$env" "$active" "$base/pkgs"
+  mkdir -p "$env/conda-meta" "$active" "$base/pkgs"
   printf '[conda]\nname = proj-env\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   # launched from a shell with shell-env active, the way conda leaves PATH
@@ -447,6 +447,28 @@ no_host_conda() {
   [ "$(setenv_value PATH)" = "$MM:$H/bin:/usr/bin:/bin" ]
 }
 
+@test "[conda] the environment that is active inside is the file's, whatever its path ends in and whatever the profile's script sets; one that is left outside is named by no variable, under native too" {
+  fake_micromamba
+  local active="$H/conda/envs/shell-env" of="$H/profiles2"
+  mkdir -p "$active/conda-meta" "$PROJ/env=/conda-meta" "$of"
+  cp -r "$REPO_ROOT/profiles/claude" "$of/claude"
+  printf 'CONDA_PREFIX=/elsewhere _line_env=()\n' >>"$of/claude/profile.sh"
+  local -a shell=(AGENT_SANDBOX_PROFILE_DIR="$of" MAMBA_ROOT_PREFIX="$H/conda" CONDA_PREFIX="$active" CONDA_DEFAULT_ENV=shell-env CONDA_SHLVL=1)
+  printf '[conda]\nprefix = env=\n' >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  run_engine "${shell[@]}" -- asb claude --version
+  [ "$status" -eq 0 ]
+  [ "$(setenv_value CONDA_PREFIX)" = "$PROJ/env=" ]
+  [ "$(setenv_value CONDA_SHLVL)" = 1 ]
+  argv_has --ro-bind "$PROJ/env=" "$PROJ/env="
+  printf '[conda]\nbase = sandbox\n' >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  TEST_PRESET="" run_engine "${shell[@]}" -- asb --preset native claude --version
+  [ "$status" -eq 0 ]
+  argv_has --setenv MAMBA_ROOT_PREFIX "$ROOT"
+  run ! grep -xE 'CONDA_(PREFIX|DEFAULT_ENV|SHLVL)' "$H/argv"
+}
+
 @test "[conda] base = sandbox, the old layout: a declaration of <root>/envs/NAME is refused naming the project's new path; a name built there is not found, and the message says where it went" {
   fake_micromamba
   mkdir -p "$ROOT/envs/dev/conda-meta"
@@ -468,7 +490,7 @@ no_host_conda() {
 @test "[conda] base: the shell's AGENT_SANDBOX_CONDA_BASE wins, the file's default is install.sh's answer, host with no conda falls back" {
   fake_micromamba
   local base="$H/conda"
-  mkdir -p "$base/envs/proj-env" "$PENVS/proj-env"
+  mkdir -p "$base/envs/proj-env/conda-meta" "$PENVS/proj-env/conda-meta"
   printf '[conda]\nname = proj-env\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   # no file, a host base: the host's, as before
@@ -511,7 +533,7 @@ no_host_conda() {
 @test "[conda:<glob>] base = sandbox applies to that role only" {
   fake_micromamba
   local base="$H/conda"
-  mkdir -p "$base/envs/proj-env" "$PENVS/proj-env"
+  mkdir -p "$base/envs/proj-env/conda-meta" "$PENVS/proj-env/conda-meta"
   printf '[conda]\nname = proj-env\n[conda:gh-*]\nbase = sandbox\n[conda:default]\nbase = host\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine MAMBA_ROOT_PREFIX="$base" -- asb --role gh-fix-1 claude --version
@@ -552,12 +574,12 @@ no_host_conda() {
   trust "$PROJ"
   run_engine -- asb claude --version
   [ "$status" -eq 0 ]
-  [[ "$output" == *"using network mode 'none' from .agent-sandbox"* ]]
+  [[ "$output" == *"using [net] mode = none from .agent-sandbox"* ]]
   run ! argv_has --share-net
   run ! setenv_value HTTPS_PROXY
   run_engine AGENT_SANDBOX_NET=proxy -- asb claude --version # the shell's knob wins
   [ "$status" -eq 0 ]
-  [[ "$output" == *"AGENT_SANDBOX_NET=proxy overrides the .agent-sandbox network mode 'none'"* ]]
+  [[ "$output" == *"AGENT_SANDBOX_NET=proxy is used, and not [net] mode = none of .agent-sandbox"* ]]
   argv_has --share-net
   [[ "$(setenv_value HTTPS_PROXY)" =~ ^http://[0-9a-f]{32}:x@127\.0\.0\.1:8888$ ]]
   printf '[net]\nmode = bogus\n' >"$PROJ/.agent-sandbox"
@@ -631,7 +653,7 @@ no_host_conda() {
     trust "$PROJ"
     run_engine AGENT_SANDBOX_VERBOSE= -- asb claude --version
     [ "$status" -eq 0 ]
-    [[ "$output" != *"allowlist is off"* && "$output" != *"filter is off"* && "$output" != *"using network mode"* ]]
+    [[ "$output" != *"allowlist is off"* && "$output" != *"filter is off"* && "$output" != *"using [net] mode"* ]]
   done
 }
 
@@ -644,11 +666,11 @@ no_host_conda() {
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
   argv_has --seccomp 10
-  [[ "$output" == *"using seccomp mode 'on' from .agent-sandbox"* ]]
+  [[ "$output" == *"using [seccomp] mode = on from .agent-sandbox"* ]]
   # an explicit knob in the launching shell wins, as it does for [net] mode
   run_engine AGENT_SANDBOX_SECCOMP=off AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
-  [[ "$output" == *"overrides the .agent-sandbox seccomp mode 'on'"* ]]
+  [[ "$output" == *"AGENT_SANDBOX_SECCOMP=off is used, and not [seccomp] mode = on of .agent-sandbox"* ]]
   run ! argv_has --seccomp
   # ...and without approval the file asks for nothing: a file never approved refuses
   # the launch (#143), so its `mode = off` never takes the filter away.
@@ -658,7 +680,7 @@ no_host_conda() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"has never been approved"*"--trust"* ]]
   [ ! -s "$H/argv" ]
-  [[ "$output" != *"using seccomp mode 'off' from .agent-sandbox"* ]]
+  [[ "$output" != *"using [seccomp] mode"* ]]
 }
 
 @test "[seccomp] mode: off is accepted; an unknown value or a malformed line is reported and leaves the default on" {
@@ -672,7 +694,7 @@ no_host_conda() {
   # ...and the engine says it took the value from the file. The filter is on by
   # default, so its absence here is already the file's doing; the message is
   # what proves WHICH line did it rather than some other path to the same argv.
-  [[ "$output" == *"using seccomp mode 'off' from .agent-sandbox"* ]]
+  [[ "$output" == *"using [seccomp] mode = off from .agent-sandbox"* ]]
   run ! argv_has --seccomp
   printf '[seccomp]\nmode = default\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
@@ -704,7 +726,7 @@ no_host_conda() {
   trust "$PROJ"
   run_engine -- asb --role a claude --version
   [ "$status" -eq 0 ]
-  [[ "$output" == *"using network mode 'none' from .agent-sandbox"* ]]
+  [[ "$output" == *"using [net] mode = none from .agent-sandbox"* ]]
   run ! argv_has --share-net
   run_review
   [[ "$output" == *"[net:a] mode 'zz' unknown (proxy|strict|open|none); ignoring"* ]]
