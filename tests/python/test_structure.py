@@ -319,6 +319,8 @@ def test_the_notions_of_a_dot_file_header_line_stay_at_their_ceiling():
 # ceiling is the candidates' number, and a new candidate fails until it is listed.
 
 SENTINELS = {
+    ("agent_sandbox/core/connect.py", "preset_fault"): "none: '' for a preset that a file may name, and for no word (T112)",
+    ("agent_sandbox/core/connect.py", "_moved"): "none: '' for a path that never was an environment's (T112)",
     ("agent_sandbox/core/conda.py", "active"): "no environment is active in the shell, or it is not there",
     ("agent_sandbox/core/conda.py", "whole"): "none: '' for a path that is not the root, the home or what holds it (T111)",
     ("agent_sandbox/core/conda.py", "_found"): "none: '' for no base, and for none passed over (T111)",

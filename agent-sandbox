@@ -57,7 +57,7 @@ _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_from _effort_bad _effort_lacks _auto_compact _auto_compact_from _auto_compact_bad _auto_compact_lacks
-  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles
+  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles _idle_lines
   _lf_text _lf_sha _lf_unapproved _review_profile _conda_own
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
   _knob_forward _permission_rules _perm_said _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none
@@ -1576,49 +1576,15 @@ _as_check_unclassified() {
 
 # _as_check_noeffect -- the file's lines that change nothing for this role, for `--check`:
 # a line that does nothing is a design error that a launch never reports.
-#   - a [connect] line at the preset's own rung, when it is the only line of the file
-#     for that channel that applies to this role (a role's line restating the preset
-#     over an unsuffixed one is an override, and is not this);
-#   - the same key twice in one [connect] or [agent] section: the earlier one never applies;
+#   - a [connect] line that says what the preset gives already, or that a later one of its
+#     section replaces, which the package finds (agent_sandbox/launch/given.py);
+#   - the same key twice in one [agent] section: the earlier one never applies;
 #   - a [share-memory] path with nothing to share: no memory, in a role or natively.
 # (A declaration inside an `own` one above it is NOT no-effect: paths bind by depth,
 # so the deeper one is seen there.)
 _as_check_noeffect() {
-  local cs glob spec key mode rest sect n
-  local -a notes=()
-  local -A _count=() _first=() _applies=() _amode=() _asrc=() _asect=()
-  for cs in ${_df_connect[@]+"${_df_connect[@]}"}; do
-    glob="${cs%%$'\t'*}" spec="${cs#*$'\t'}"
-    key="${spec%%=*}"
-    key="${key#"${key%%[![:space:]]*}"}"
-    key="${key%"${key##*[![:space:]]}"}"
-    rest="${spec#*=}"
-    read -r mode _ <<<"$rest"
-    sect="[connect]"
-    [[ "$glob" == "*" ]] || sect="[connect:$glob]"
-    if [[ -n "${_count[$sect$'\t'$key]:-}" ]]; then
-      notes+=("$sect $key: set twice; the earlier '${_first[$sect$'\t'$key]}' never applies")
-    else
-      _first[$sect$'\t'$key]="$key = $(printf '%s' "$rest" | sed 's/^[[:space:]]*//')"
-    fi
-    _count[$sect$'\t'$key]=$((${_count[$sect$'\t'$key]:-0} + 1))
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "${_role:-default}" == $glob ]] || continue
-    _applies[$key]=$((${_applies[$key]:-0} + 1))
-    _amode[$key]="$mode" _asect[$key]="$sect" _asrc[$key]="$(
-      read -r _ t2 t3 _ <<<"$rest"
-      printf '%s%s' "$t2" "$t3"
-    )"
-  done
-  for key in "${!_applies[@]}"; do
-    [[ "$key" == */* ]] && continue # a path has no rung
-    ((${_applies[$key]} == 1)) || continue
-    [[ -z "${_asrc[$key]}" || "${_asrc[$key]}" == native ]] || continue
-    [[ -n "${_connect_mode[$key]:-}" ]] || continue
-    if [[ "${_amode[$key]}" == "$(_as_channel_preset_mode "$key" "$_preset")" ]]; then
-      notes+=("${_asect[$key]} $key = ${_amode[$key]}: already preset $_preset's rung for $key; the line does nothing")
-    fi
-  done
+  local cs glob spec key rest sect n
+  local -a notes=(${_idle_lines[@]+"${_idle_lines[@]}"}) # [connect]'s: agent_sandbox/launch/given.py
   # [agent] (#355): the same key twice in one section; the later line is the role's.
   local -A _agprev=()
   for cs in ${_df_agent[@]+"${_df_agent[@]}"}; do
@@ -11923,7 +11889,7 @@ agent_sandbox() (
   # who runs (agent_sandbox/launch/names.py): the profile and the role; what kind of join the line is; the agent's words, those that stand round the typed ones, and
   # how a command to type names it
   local profile="" _role=default _lf_from="" _df_from_keeper=0 _cmd_typed=0 _do_verb=0 _verb_observe=0 _cmd_word="" _self_cmd="" _agent_cmd_from=""
-  local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=()
+  local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
   local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends=""

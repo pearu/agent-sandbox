@@ -30,7 +30,7 @@ def said_by(text):
 
 # a line that each section takes, a profile's among them; and the forms its header has
 LINES = {n: "%s = 1\n" % next(iter(g.keys)) if g.split is policy._pair else {"env": "MY_TOOL\nA = 1\n-B\n", "connect": "/ro = read-only\n", "permissions": "Read\n"}.get(n, "x.example\n")
-         for n, g in SECTIONS.items()} | {"claude": "model = x\n", "net": "mode = none\n", "briefing": "file = x\n"}
+         for n, g in SECTIONS.items()} | {"claude": "model = x\n", "net": "mode = none\n", "overlay": "mode = off\n", "briefing": "file = x\n"}
 HEADERS = [h for n in LINES for h in (
     ["[%s:isolated]" % n] if n in SECTIONS and SECTIONS[n].suffix is Suffix.NAME
     else ["[%s]" % n] if n not in SECTIONS or SECTIONS[n].suffix is Suffix.NONE else ["[%s]" % n, "[%s:*]" % n, "[%s:default]" % n])]

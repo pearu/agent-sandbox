@@ -44,11 +44,12 @@ class Guard(NamedTuple):
         the user's commands on the PATH. And, for a path that is DECLARED, an environment of a project's under asb's conda root, ROOT/envs/PROJECT/NAME (core/conda.py), and what is in it."""
         commands = os.path.join(self.home, COMMANDS)
         control = [*(os.path.join(self.home, x) for x in CONTROL), self.state]
-        if declared and self._environment(path):
-            control = []
+        environment = declared and self._environment(path)
         for what, places in ((STORE, [os.path.join(self.home, x) for x in SECRET]), (PLANE, control)):
             for p in places:
                 how = "is" if path == p else "is inside" if under(path, p) else "contains" if under(p, path) else ""
+                if how == "is inside" and what == PLANE and environment:
+                    continue
                 if how and not (mode == "read-only" and p == commands):  # what holds it holds a store too
                     return Place(what, p, how)
         return None
@@ -61,12 +62,12 @@ class Guard(NamedTuple):
         """Is PATH the root, the home, or above it?"""
         return under(self.home, path)
 
-    def source(self, path: str, mode: str) -> str:
-        """Why PATH may be no declaration's source in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
+    def source(self, path: str, mode: str, declared: bool = True) -> str:
+        """Why PATH may be no source of a path that is DECLARED, or of a channel, in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
         for c in (path, os.path.realpath(path)):
             if self.whole(c):
                 return " (it would show all of '%s': / , $HOME or a parent of it)." % c
-            if place := self.protected(c, mode, declared=True):
+            if place := self.protected(c, mode, declared):
                 return " ('%s' %s)." % (c, place)
         why = agents_own(path, self.base, self.logins)
         return why and ": %s." % why

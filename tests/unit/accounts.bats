@@ -437,8 +437,8 @@ STUB
   # the review says it, where the file is read
   printf '[connect]\n~/.claude/ = read-write\n~/.claude/.credentials.json = read-only\n' >"$PROJ/.agent-sandbox"
   run_review
-  [[ "$output" == *"connect: '~/.claude/ = read-write': '$C' is the agent's state directory"*"(profile claude); a launch refuses the line."* ]]
-  [[ "$output" == *"connect: '~/.claude/.credentials.json = read-only': '$C/.credentials.json' is the agent's login"* ]]
+  [[ "$output" == *"connect: '~/.claude/ = read-write': refusing '~/.claude/': '$C' is the agent's state directory"*"(profile claude); a launch refuses the line."* ]]
+  [[ "$output" == *"connect: '~/.claude/.credentials.json = read-only': refusing '~/.claude/.credentials.json': '$C/.credentials.json' is the agent's login"* ]]
 }
 
 @test "a [connect] path under the base that is not its login is a declaration like any other: a share's memory, a sub-path" {
@@ -743,11 +743,10 @@ argv_count() {
   printf '[agent]\nbase = ~/.claude\naccount-paths = .credentials.json\n' >"$H/profiles2/codex/agent-sandbox"
   printf '[connect]\n~/.claude/.credentials.json = read-only\n' >"$PROJ/.agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --check
-  [[ "$output" == *"(profile claude); a launch refuses the line."* ]]
-  [[ "$output" == *"(profile codex); a launch refuses the line."* ]]
+  [[ "$output" == *"(profiles claude and codex); a launch refuses the line."* ]]
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile claude --check
   [[ "$output" == *"(profile claude); a launch refuses the line."* ]]
-  [[ "$output" != *"(profile codex)"* ]]
+  [[ "$output" != *codex*"a launch refuses the line."* ]]
 }
 
 @test "P7: a read-write source made in the base under an account is made before the entries are listed: its new directory is bound from the base at the first launch, as at every later one" {

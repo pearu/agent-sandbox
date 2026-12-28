@@ -121,9 +121,9 @@
 "generated-95-00118": "d4b0c7511f7c1446",
 "generated-95-00119": "4f9653f8ed049bd1",
 "generated-95-00120": "b1f2a11cb139d306",
-"generated-95-00121": "1a67785eaf1b12b5",
+"generated-95-00121": "eb3c46877b9f9188",
 "generated-95-00122": "22fafbc2d3eba940",
-"generated-95-00123": "6e75842596f272c1",
+"generated-95-00123": "1242d0699ea7f7fb",
 "generated-95-00124": "334b3887db3c4405",
 "generated-95-00125": "fe2ce54455eb7a49",
 "generated-95-00126": "e4cc01a3c937f5a8",
@@ -226,7 +226,7 @@
 "generated-95-00223": "656256936d2ff3d7",
 "generated-95-00224": "96303189ebdd4a35",
 "generated-95-00225": "a181557ac19b33b7",
-"generated-95-00226": "8b4b558f21ec5359",
+"generated-95-00226": "b4d23fb9b5991205",
 "generated-95-00227": "94942716cabe71bf",
 "generated-95-00228": "f569d50d361ec48c",
 "generated-95-00229": "eb014bf023a31428",
@@ -296,7 +296,7 @@
 "generated-95-00293": "57b7a0d0fdd4fae7",
 "generated-95-00294": "dc0d5c355beda87d",
 "generated-95-00295": "380fc1d49dd4e8c9",
-"generated-95-00296": "f34d1b2d95ecbb35",
+"generated-95-00296": "5d961d40eb58cfbd",
 "generated-95-00297": "654186b6973aefd5",
 "generated-95-00298": "f9f33de3e63f683d",
 "generated-95-00299": "6ca071639b095a75",
@@ -330,7 +330,7 @@
 "generated-95-00327": "185a930026587623",
 "generated-95-00328": "6217165abbae8227",
 "generated-95-00329": "20b6b29523f8d908",
-"generated-95-00330": "f42a2410ae03a09e",
+"generated-95-00330": "3520fc6b279b509e",
 "generated-95-00331": "c6f52cf7ac169400",
 "generated-95-00332": "48386ba775449532",
 "generated-95-00333": "878bc1f2a1fdb26c",
@@ -1820,7 +1820,8 @@
 ".agent-sandbox: [agent] effort names no level (effort = low medium high xhigh max, or - for none); ignoring",
 ".agent-sandbox: [agent] auto-compact names no value (auto-compact = on off idle-off, or - for none); ignoring",
 ".agent-sandbox: [agent] context-plan names no value (context-plan = PERCENT%, or - for none); ignoring",
-".agent-sandbox: [agent] context-rescue names no value (context-rescue = TOKENS, or - for none); ignoring"
+".agent-sandbox: [agent] context-rescue names no value (context-rescue = TOKENS, or - for none); ignoring",
+".agent-sandbox: [overlay] mode '1' unknown (auto|off); ignoring"
 ]
 },
 "=impl-1": {
@@ -1889,7 +1890,8 @@
 ".agent-sandbox: [agent] effort names no level (effort = low medium high xhigh max, or - for none); ignoring",
 ".agent-sandbox: [agent] auto-compact names no value (auto-compact = on off idle-off, or - for none); ignoring",
 ".agent-sandbox: [agent] context-plan names no value (context-plan = PERCENT%, or - for none); ignoring",
-".agent-sandbox: [agent] context-rescue names no value (context-rescue = TOKENS, or - for none); ignoring"
+".agent-sandbox: [agent] context-rescue names no value (context-rescue = TOKENS, or - for none); ignoring",
+".agent-sandbox: [overlay] mode '1' unknown (auto|off); ignoring"
 ],
 "one:agent.command": [
 "1"

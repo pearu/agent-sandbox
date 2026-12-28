@@ -6,17 +6,20 @@ order of printing alone: which line holds is core.policy's."""
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import functools
 import os
 import re
 from collections.abc import Callable, Iterator, Mapping
 
 from ..core import agent, remote, tilde
+from ..core.connect import Bad, Declared, Lacks, Of, Outside, Store, declared, filled, preset_fault
 from ..core.contract import Contract
-from ..core.document import squash
 from ..core.policy import Entry, Header, Item, Policy, Unread, place
-from ..core.protected import agents_own
-from ..core.text import BLANKS, awk_fields, fnmatch, realpath_s
+from ..core.protected import Guard
+from ..core.stores import role_name_ok
+from ..core.text import and_list, awk_fields, fnmatch
 from ..core.values import agent_port, denies, project_path, under
 
 INFO, WARNING, REFUSED = "info", "warning", "refused"
@@ -24,8 +27,7 @@ INFO, WARNING, REFUSED = "info", "warning", "refused"
 # the channels whose content an agent follows as its user's own
 _INSTRUCTIONS = ("instructions", "settings", "skills", "agents", "workflows", "plugins")
 # the keys of whose lines in one section only the last has a note
-_LAST = {("net", "mode"), ("net", "retrieve-only"), ("net", "git"), ("seccomp", "mode"), ("briefing", "mode"), ("gpu", "mode")}
-_SLUG = re.compile(r"\{slug(?::([^}]+))?\}")
+_LAST = {("net", "mode"), ("net", "retrieve-only"), ("net", "git"), ("seccomp", "mode"), ("briefing", "mode"), ("gpu", "mode"), ("overlay", "mode")}
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -44,6 +46,7 @@ class Facts:
     project: str
     home: str
     state: str  # asb's state directory
+    root: str  # asb's conda root
     contracts: Mapping[str, Contract]  # the installed profiles', by name
     script: Callable[..., str]  # core.external.profile.said, in the user's environment
     invoked: str = "asb"
@@ -75,11 +78,13 @@ class _Notes:
         self.entries = [x for x in p.lines if isinstance(x, Entry)]
         self.remotes = {r.name: r for r in remote.read(p)}
         self.channels: list[tuple[str, str, str]] | None = None
+        self.of = {n: Of(c, Guard(facts.home, facts.state, facts.root, c.base.path, c.accounts.files), facts.project, "", functools.cache(functools.partial(facts.script, c.directory, "profile_slug")))
+                   for n, c in facts.contracts.items()}  # what a line of [connect] is read beside
 
     def all(self) -> Iterator[Note]:
         of = {"allow": self.host, "deny": self.host, "ssh": self.ssh, "permissions": self.permission, "env": self.env, "net": self.word,
               "seccomp": self.word, "gpu": self.gpu, "briefing": self.briefing, "serve": self.serve, "agent": self.agent,
-              "connect": self.connect, "preset": self.a_profiles, "channel": self.a_profiles}
+              "connect": self.connect, "sandbox": self.preset, "preset": self.a_profiles, "channel": self.a_profiles}
         left = dict(self.remotes)
         for n, x in enumerate(self.p.lines):
             for text in x.said if not self.replaced(n, x) else ():
@@ -278,27 +283,44 @@ class _Notes:
 
     # --- [connect] ---
 
+    def preset(self, e: Entry) -> Iterator[Note]:
+        if e.key == "preset" and self.like(e, "preset")[-1] is e and (why := preset_fault(e.value)):
+            yield _ours(REFUSED, "%s preset = %s: %s; a launch refuses it", _in(e), e.value, why)
+
     def connect(self, e: Entry) -> Iterator[Note]:
+        """What a launch would make of the line, by the reader that it has too: under each profile, or the one that was chosen."""
+        taken: dict[Declared, list[str]] = {}
+        refused: dict[str, list[str]] = {}
+        lacking: dict[str, list[str]] = {}
+        for name, of in self.of.items():
+            if self.facts.chosen in ("", name):
+                try:
+                    taken.setdefault(declared(e.value, of._replace(role=e.glob if role_name_ok(e.glob) else "")), []).append(name)
+                except Lacks as x:
+                    lacking.setdefault(str(x), []).append(name)
+                except Bad as x:
+                    refused.setdefault(str(x), []).append(name)
+        for why, names in (refused or ({} if taken else lacking)).items():
+            yield Note(REFUSED, "connect: '%s': %s (profile%s %s); a launch refuses the line." % (e.value, why.removesuffix("."), "s" * (len(names) > 1), and_list(names)))
+        yield from dict.fromkeys(n for d, names in taken.items() for n in self.takes(d, names, bool(refused)))
+
+    def takes(self, d: Declared, names: list[str], refused: bool) -> Iterator[Note]:
+        """Of what the profiles NAMES take the line for, D. Where another has REFUSED it, only what D does to a channel of theirs."""
         home, project = self.facts.home, self.facts.project
-        key, _, rest = e.value.partition("=")
-        key, (mode, *source) = key.strip(BLANKS), awk_fields(rest)[:3] or [""]
-        sandbox = next((x for x in reversed(source) if x.startswith("sandbox:")), "")
-        follows = next((realpath_s(project, _at_home(x[8:], home)) for x in reversed(source) if x.startswith("outside:") and x[8:]), "")
-        path = realpath_s(project, _at_home(key, home)) if "/" in key else ""
-        for name, c in self.facts.contracts.items():
-            for x in (path, follows):
-                if x and c.base.path and self.facts.chosen in ("", name) and (why := agents_own(x, c.base.path, c.accounts.files)):
-                    yield Note(REFUSED, "connect: '%s': %s (profile %s); a launch refuses the line." % (e.value, why, name))
-        if not path:
-            key = squash(key)  # a channel's name, as a launch takes it
-            if sandbox and key in _INSTRUCTIONS:
+        path, key, mode = d.key, d.written, d.mode
+        sandbox, follows = d.source.written if isinstance(d.source, Store) else "", d.source.path if isinstance(d.source, Outside) else ""
+        if "/" not in path:
+            if sandbox and path in _INSTRUCTIONS:
                 yield Note(INFO, "connect: '%s = %s %s': what that role's agent wrote into its %s becomes what this sandbox reads as yours -- loaded into every session, "
                            "trusted like your own configuration." % (key, mode, sandbox, key))
             return
         if self.channels is None:
             self.channels = list(self.channel_paths())
-        inside = max((x for x in self.channels if under(path, x[2])), key=lambda x: len(x[2]), default=None)
-        holds = ["'%s' (%s)" % x[1:] for x in self.channels if x[2] != path and under(x[2], path)]
+        theirs = [x for x in self.channels if not refused or x[0] in names]
+        inside = max((x for x in theirs if under(path, x[2])), key=lambda x: len(x[2]), default=None)
+        holds = ["'%s' (%s)" % x[1:] for x in theirs if x[2] != path and under(x[2], path)]
+        if refused and not inside and not holds:
+            return
         if inside:
             yield Note(INFO, "connect: '%s' overlaps the %s profile's channel '%s' ('%s'); the path declaration wins there, whatever the channel's mode." % (key, *inside))
             if sandbox and inside[1] in _INSTRUCTIONS:
@@ -321,15 +343,10 @@ class _Notes:
 
     def channel_paths(self) -> Iterator[tuple[str, str, str]]:
         """(PROFILE, CHANNEL, PATH) of each channel's paths, but those that a script gives no name for."""
-        for name, c in self.facts.contracts.items():
-            for channel, x in ((ch.name, x) for ch in c.channels for x in ch.paths):
-                slugs = {m[0]: self.facts.script(c.directory, "profile_slug", os.path.realpath(_at_home(m[1], self.facts.home)) if m[1] else self.facts.project)
-                         for m in _SLUG.finditer(x.path)}
-                path = x.path
-                for slug, s in slugs.items():
-                    path = path.replace(slug, s)
-                if all(s and "/" not in s for s in slugs.values()):
-                    yield name, channel, path
+        for name, of in self.of.items():
+            for channel, x in ((ch.name, x) for ch in of.contract.channels for x in ch.paths):
+                with contextlib.suppress(Bad):
+                    yield name, channel, filled(x.path, of)
 
 
 def _level(key: str, v: str, whom: str) -> str:
@@ -349,10 +366,6 @@ def _level(key: str, v: str, whom: str) -> str:
 
 def _pattern(glob: str) -> bool:
     return bool(set(glob) & set("*?["))
-
-
-def _at_home(x: str, home: str) -> str:
-    return home + x[1:] if x == "~" or x.startswith("~/") else x
 
 
 def _ways(path: str) -> Iterator[str]:

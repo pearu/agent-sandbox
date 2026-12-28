@@ -96,6 +96,13 @@ def test_a_place_what_is_in_it_and_what_holds_it(guard, place):
             assert guard.protected(p + "x", mode, declared) is None
 
 
+def test_a_place_that_an_environment_is_or_holds_is_protected_in_it_too(guard):
+    """asb's state directory may be put anywhere."""
+    env = guard.root + "/envs/p/x"
+    for state, how in (env, "is"), (env + "/state", "contains"):
+        assert str(guard._replace(state=state).protected(env, "read-only", True)) == "%s the sandbox's own control plane '%s'" % (how, state)
+
+
 def test_a_projects_environment_is_none_for_a_declaration_alone(guard):
     env = guard.root + "/envs/p/x"
     assert guard.protected(env, "read-write", declared=True) is guard.protected(env + "/bin", "own", declared=True) is None

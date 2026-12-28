@@ -16,7 +16,9 @@ import re
 import pytest
 
 from agent_sandbox.core import contract, policy
+from agent_sandbox.core.connect import Bad, Of, declared
 from agent_sandbox.core.external import profile
+from agent_sandbox.core.protected import Guard
 from agent_sandbox.trust.notes import INFO, REFUSED, WARNING, Facts, Note, notes
 from conftest import ROOT
 
@@ -47,7 +49,7 @@ class Place:
         return text.replace("%P", str(self.proj)).replace("%H", str(self.home)).replace("%S", re.sub("[^A-Za-z0-9-]", "-", str(self.proj)))
 
     def notes(self, text, **facts):
-        given = dict(state=str(self.home / ".local/state/agent-sandbox"), contracts=self.contracts, script=functools.partial(profile.said, self.env))
+        given = dict(state=str(self.home / ".local/state/agent-sandbox"), root=str(self.home / ".local/share/agent-sandbox/conda"), contracts=self.contracts, script=functools.partial(profile.said, self.env))
         return notes(policy.read(self.filled(text), self.contracts), Facts(str(self.proj), str(self.home), **(given | facts)))
 
     def texts(self, text, **facts):
@@ -284,15 +286,14 @@ def connect(place, line, **facts):
 
 
 @pytest.mark.parametrize("line, first", [
-    ("~/.claude = own", "'%H/.claude' is the agent's state directory '%H/.claude'"), ("~/ = own", "'%H' contains the agent's state directory '%H/.claude'"),
-    ("/ = read-only", "'/' contains the agent's state directory '%H/.claude'"), ("~/lc/ = own", "'%H/.claude' is the agent's state directory '%H/.claude'"),
-    ("~/.claude/.credentials.json = own", "'%H/.claude/.credentials.json' is the agent's login ('.credentials.json' in its state directory)"), ("x/ = own outside:~/lc", "'%H/.claude' is the agent's state directory '%H/.claude'"),
-    ("skills = own outside:~/.claude", "'%H/.claude' is the agent's state directory '%H/.claude'"),
-    ("x/ = own outside:/", "'/' contains the agent's state directory '%H/.claude'"), ("x/ = own outside:~", "'%H' contains the agent's state directory '%H/.claude'")])
+    ("~/.claude = own", "refusing '~/.claude': '%H/.claude' is the agent's state directory '%H/.claude'"), ("{base}/ = own", "refusing '{base}/': '%H/.claude' is the agent's state directory '%H/.claude'"),
+    ("~/lc/ = own", "refusing '~/lc/': '%H/.claude' is the agent's state directory '%H/.claude'"),
+    ("~/.claude/.credentials.json = own", "refusing '~/.claude/.credentials.json': '%H/.claude/.credentials.json' is the agent's login ('.credentials.json' in its state directory)"),
+    ("x/ = copy outside:~/lc", "refusing 'outside:~/lc': '%H/.claude' is the agent's state directory '%H/.claude'"), ("gh = copy outside:{base}", "refusing 'outside:{base}': '%H/.claude' is the agent's state directory '%H/.claude'")])
 def test_the_agents_state_is_no_path_of_a_projects(place, line, first):
-    kind, text = connect(place, line)[0]
+    (kind, text), = connect(place, line)
     assert kind == REFUSED and text.startswith(place.filled("'%s': %s" % (line, first))) and text.endswith("(profile claude); a launch refuses the line.")
-    assert connect(place, line, chosen="claude")[0] == (kind, text) and all(k != REFUSED for k, _ in connect(place, line, chosen="sshd"))
+    assert connect(place, line, chosen="claude")[0] == (kind, text) and ("{base}" in line or all(k != REFUSED for k, _ in connect(place, line, chosen="sshd")))
 
 
 def test_a_path_and_the_channels(place):
@@ -321,23 +322,25 @@ def test_a_channel_named_by_another_projects_path(place, tmp_path):
 
 
 @pytest.mark.parametrize("line, says", [
-    ("skills = own sandbox:b", "'skills = own sandbox:b': what that role's agent wrote into its skills becomes"), ("sk ills = own x sandbox:b", "'skills = own sandbox:b': what that role's agent wrote into its skills becomes"),
-    ("'skills' = own sandbox:b", None),  # no channel's name, to a launch
-    ("memory = own sandbox:b", None), ("skills = own", None), ("skills = own outside:/x", None)])
+    ("skills = copy sandbox:@b", "'skills = copy sandbox:@b': what that role's agent wrote into its skills becomes"), ("sk ills = copy run-scoped sandbox:@b", "'skills = copy sandbox:@b': what that role's agent wrote into its skills becomes"),
+    ("memory = copy sandbox:@b", None), ("skills = own", None), ("gh = copy outside:/x", None)])
 def test_another_sandbox_that_writes_this_ones_instructions(place, line, says):
     got = connect(place, line)
     assert [t.startswith(says or "") for _, t in got] == [True] * (says is not None)
 
 
 def test_the_same_by_a_path(place):
-    got = connect(place, "~/.claude/skills/ = own sandbox:b")
-    assert [t for _, t in got][1:] == ["'~/.claude/skills/ = own sandbox:b': what that role's agent wrote there becomes what this sandbox reads as yours."]
-    assert len(connect(place, "~/.claude/projects/%S/memory/ = own sandbox:b")) == 1
+    for key in "~/.claude/skills/", "{base}/skills/":
+        got = connect(place, key + " = copy sandbox:@b")
+        assert [t for _, t in got] == [place.filled("'%s' overlaps the claude profile's channel 'skills' ('%%H/.claude/skills'); the path declaration wins there, whatever the channel's mode." % key),
+                                       "'%s = copy sandbox:@b': what that role's agent wrote there becomes what this sandbox reads as yours." % key]
+    for key in "~/.claude/projects/%S/memory/", "{base}/projects/{slug}/memory/":
+        assert len(connect(place, key + " = copy sandbox:@b")) == 1
 
 
 @pytest.mark.parametrize("name", ["instructions", "settings", "skills", "agents", "workflows", "plugins"])
 def test_the_channels_of_instructions(place, name):
-    assert name in [c.name for c in place.contracts["claude"].channels if c.paths] and len(connect(place, name + " = own sandbox:b")) == 1
+    assert name in [c.name for c in place.contracts["claude"].channels if c.paths] and len(connect(place, name + " = copy sandbox:@b")) == 1
 
 
 def test_a_path_under_the_home_and_what_it_follows(place):
@@ -347,21 +350,21 @@ def test_a_path_under_the_home_and_what_it_follows(place):
     home, follows = connect(place, "~/n/ = read-only outside:~/d/../k")
     assert home[1].endswith(place.filled("this puts your real '%H/k' there, at read-only."))
     assert follows[1] == place.filled("'~/n/' follows '%H/k' outside, not the path of the same name; under --preset native it is not bound at all.")
-    assert connect(place, "sub/ = own") == connect(place, "/etc/ = own") == connect(place, "~x/ = own") == connect(place, "sub/ = own outside:") == []
+    assert connect(place, "sub/ = own") == connect(place, "/etc/ = own") == []
 
 
 def test_a_project_under_the_home_is_no_home(place):
     inside = place.home / "p"
     inside.mkdir()
-    facts = Facts(str(inside), str(place.home), "/s", place.contracts, lambda *a: "")
-    assert notes(policy.read("[connect]\nx/ = own\n~/p/ = own\n~/p/y/ = own\n"), facts) == []
+    facts = Facts(str(inside), str(place.home), "/s", "/r", place.contracts, lambda *a: "")
+    assert notes(policy.read("[connect]\nx/ = own\n~/p/y/ = own\n"), facts) == []
     assert len(notes(policy.read("[connect]\n~/py/ = own\n"), facts)) == 1
 
 
 @pytest.mark.parametrize("line, says", [
     ("pf = own", "'pf/' is a file"), ("./pf = own", ". It is bound over, so it cannot be deleted or renamed from inside the sandbox."), ("./pf/ = own", None), ("pl/ = own", None),
     ("./pl/f = own", " reached through a symbolic link. The file it leads to is bound over, so that file cannot be deleted or renamed from inside the sandbox; a link on its way, in a directory the role can write, can be."),
-    ("./n = own outside:~/lf", ". It is bound over, so it cannot be deleted or renamed from inside the sandbox."),
+    ("./n = copy outside:~/lf", ". It is bound over, so it cannot be deleted or renamed from inside the sandbox."),
     ("./pf = copy-on-write", ". It is bound over, so it cannot be deleted or renamed from inside the sandbox. And copy-on-write on a file is copy: overlayfs cannot stack on a single file.")])
 def test_a_file(place, line, says):
     got = [t for _, t in connect(place, line) if " is a file" in t]
@@ -370,7 +373,7 @@ def test_a_file(place, line, says):
 
 def test_a_home_that_is_a_link_is_no_way_that_a_role_can_change(place, tmp_path):
     (tmp_path / "h").symlink_to(place.home)
-    facts = Facts(str(place.proj), str(tmp_path / "h"), "/s", {}, lambda *a: "")
+    facts = Facts(str(place.proj), str(tmp_path / "h"), "/s", "/r", place.contracts, lambda *a: "")
     got = [n.text for n in notes(policy.read("[connect]\n~/f = own\n~/lf = own\n"), facts) if " is a file" in n.text]
     assert ["symbolic link" in t for t in got] == [False, True]
 
@@ -407,8 +410,62 @@ def test_a_script_by_itself(tmp_path):
     assert profile.said(env, str(tmp_path), "f") == ""
 
 
+# --- N5: a line of [connect], or a preset, that a launch refuses ---
+
+@pytest.mark.parametrize("line", ["skills = bogus", "skills = own own", "~/d/ = bogus", "~/ = own", "/ = read-only", "~x/ = own", "sub/ = own outside:", "skills = own sandbox:@b", "~/.ssh/ = read-only", "project = own", "x/ = copy {slug:x}", "~/d = copy outside:rel"])
+def test_a_line_that_a_launch_refuses_has_the_launchs_words_and_no_other_note(place, line):
+    """Whichever profile the line chose; and with none chosen, as each says it."""
+    c = place.contracts["claude"]
+    of = Of(c, Guard(str(place.home), str(place.home / ".local/state/agent-sandbox"), str(place.home / ".local/share/agent-sandbox/conda"), c.base.path, c.accounts.files), str(place.proj), "", lambda path: "x")
+    with pytest.raises(Bad) as why:
+        declared(line, of)
+    assert connect(place, line, chosen="claude") == [(REFUSED, "'%s': %s (profile claude); a launch refuses the line." % (line, str(why.value).removesuffix(".")))]
+    assert {k for k, _ in connect(place, line)} == {REFUSED}
+
+
+def test_what_one_profile_lacks_is_said_where_every_profile_lacks_it(place):
+    assert connect(place, "gh = own") == connect(place, "gh = own", chosen="claude") == [] and connect(place, "{base}/skills/ = own") == connect(place, "{base}/skills/ = own", chosen="claude") != []
+    for line, words in ("gh = own", "profile 'sshd' has no channel 'gh'. It carries: none"), ("{base}/x = own", "'{base}/x': {base} needs a profile with an [agent] base; profile 'sshd' has none"):
+        assert connect(place, line, chosen="sshd") == [(REFUSED, "'%s': %s (profile sshd); a launch refuses the line." % (line, words))]
+    assert [t.partition("': ")[2][:42] for _, t in connect(place, "nosuch = own")] == ["profile 'claude' has no channel 'nosuch'. ", "profile 'sshd' has no channel 'nosuch'. It"]
+
+
+def test_a_role_that_reads_its_own_store(place):
+    """The section's role is the one that is meant, where it names one."""
+    at = lambda head: [n.kind for n in place.notes("[%s]\nskills = copy sandbox:@b\n" % head)]  # noqa: E731
+    assert (at("connect:b"), at("connect:a"), at("connect"), at("connect:b*")) == ([REFUSED], [INFO], [INFO], [INFO])
+
+
+def test_a_preset_that_no_file_may_name(place):
+    assert place.notes("[sandbox]\npreset = isolated\n[sandbox:a]\npreset =\n") == []
+    for word, says in ("bad", "unknown preset 'bad' (isolated|inherit|shared|native|none)"), ("native", "'native' turns this sandbox's state isolation off entirely"), ("none", "'none' runs the agent with no sandbox at all"):
+        (n,) = place.notes("[sandbox:a]\npreset = %s\n" % word)
+        assert n.kind == REFUSED and not n.stops and n.text.startswith(OURS + "[sandbox:a] preset = %s: %s" % (word, says)) and n.text.endswith("; a launch refuses it")
+        assert place.notes("[sandbox]\npreset = %s\npreset = shared\n" % word) == []
+
+
 # --- N7: what stops an approval is S3's fourth, and nothing else ---
 
 def test_a_line_that_a_launch_refuses_does_not_stop_an_approval(place):
     got = place.notes("[net]\nagent-port = x\n[briefing]\nstart = /x\n[serve:a]\nprompt = p\n[remote:r]\n[connect]\n~/.claude = own\n[sshd]\nhome = x\n")
     assert sum(n.kind == REFUSED for n in got) == 6 and not any(n.stops for n in got)
+
+
+@pytest.fixture
+def two(place):
+    """With a profile more, the first by its name: of another base, and with two paths in a channel that has one in claude's."""
+    text = "[agent]\ncommand = aaa\nbase = ~/.aaa\n[channel:agents]\ndir {base}/agents\ndir {base}/more\n"
+    place.contracts = {"aaa": contract.read("aaa", os.path.join(ROOT, "profiles", "sshd"), text, "", str(place.home), place.env), **place.contracts}
+    return place
+
+
+def test_a_key_with_the_base_has_the_notes_of_its_place_under_each_profile(two):
+    said = two.texts("[connect:x]\n{base}/CLAUDE.md = read-only sandbox:@b\n")
+    assert "connect: '{base}/CLAUDE.md = read-only sandbox:@b': what that role's agent wrote there becomes what this sandbox reads as yours." in said
+    assert sum("overlaps the claude profile's channel 'instructions'" in x for x in said) == 1 and len(set(said)) == len(said)
+
+
+def test_a_line_that_one_profile_refuses_has_the_notes_of_what_it_does_to_anothers_channel(two):
+    said = two.texts("[connect:x]\n~/.claude/skills/ = read-only outside:~/.aaa\n")
+    assert "(profile aaa); a launch refuses the line." in said[0] and any("overlaps the claude profile's channel 'skills'" in x for x in said) and any("follows '%s/.aaa' outside" % two.home in x for x in said)
+    assert [x.endswith("(profile claude); a launch refuses the line.") for x in two.texts("[connect:x]\n~/.claude = read-only\n")] == [True]

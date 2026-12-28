@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from .. import core
 from ..core import Refused, files, syntax, text as T
+from ..core.connect import place
 from ..core.document import GAP, Document, Kind, Line, Section
 from . import legacy
 from .record import name_of
@@ -260,16 +261,9 @@ def overlap(model: str, name: str, mpats: list[str], ex: Existing, record: Recor
 
 def path_key(name: str, key: str, home: str, proj: str) -> str:
     """KEY of the section NAME as the launch keys it: in a [connect...] section, a path's
-    (a key with a `/`) is the path it resolves to (_as_connect_parse_path: `~` as HOME, a
-    relative one under the project PROJ, lexically, no trailing slash), so `~/src/x/` and
-    `$HOME/src/x` are one key; any other key as it is."""
-    if not (name == "connect" or name.startswith("connect:")) or "/" not in key:
-        return key
-    if key == "~" or key.startswith("~/"):
-        key = home + key[1:]
-    elif not key.startswith("/"):
-        key = os.path.join(proj, key)
-    return os.path.normpath(key)
+    (a key with a `/`) is its place (core.connect.place), so `~/src/x/` and `$HOME/src/x` are
+    one key; any other key as it is."""
+    return place(key, proj, home) if (name == "connect" or name.startswith("connect:")) and "/" in key else key
 
 
 class EnvLines:

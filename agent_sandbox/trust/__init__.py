@@ -6,7 +6,7 @@ import functools
 from collections.abc import Mapping
 
 from .. import core
-from ..core import profiles
+from ..core import conda, profiles
 from ..core.external import profile
 from . import review
 from .notes import Facts
@@ -19,7 +19,7 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
     `links`, the links' questions follow."""
     how, project, directory, invoked, chosen, *words = argv
     home = environ["HOME"]
-    f = Facts(project, home, core.state_dir(environ), {n: profiles.contract_of(directory, n, environ) for n in profiles.names(directory)}, functools.partial(profile.said, environ),
+    f = Facts(project, home, core.state_dir(environ), conda.placed(environ)[0], {n: profiles.contract_of(directory, n, environ) for n in profiles.names(directory)}, functools.partial(profile.said, environ),
               invoked, chosen, "inside" in words)
     whole = "all" in words
     return review.check(f, environ, whole) if how == "check" else review.trust(f, environ, whole, launching=how == "launch", yes="yes" in words, links="links" in words)
