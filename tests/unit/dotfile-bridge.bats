@@ -136,23 +136,6 @@ login() { # DIR -- a login there, due in 3 days
   [ "$(cat "$D")" = $'[net]\nmode = none\n[briefing:r]' ]
 }
 
-@test "a step sets a variable of a dot-file's and no other" {
-  source_engine
-  local what
-  # shellcheck disable=SC2016 # not to be run
-  for what in =PATH +_as_df_steps '=_df_net_mode[$(touch x)]' =_dfx "=_df_A" =; do
-    _as_df_steps=(- "$what" /nowhere) _as_df_cur="0 3"
-    run _as_dotfile_play -
-    [ "$status" -eq 1 ]
-    [ "$output" = "agent-sandbox: internal: asb's Python named '$what', which is no variable of a dot-file's" ]
-  done
-  local _df_net_mode=""
-  local -a _df_allow=(a)
-  _as_df_steps=(- "=_df_net_mode" strict - +_df_allow "b c") _as_df_cur="0 6"
-  _as_dotfile_play -
-  [ "$_df_net_mode|${_df_allow[*]}|${#_df_allow[@]}" = "strict|a b c|2" ]
-}
-
 @test "why a file is refused is said of plain text alone: one with a control character gets that refusal, and its bytes reach no terminal" {
   printf '[deny:!(\033[2J)]\nx.example\n' >"$D"
   local w

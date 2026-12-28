@@ -327,26 +327,7 @@ def test_a_keepers_copy_that_cannot_be_read_is_no_file_that_says_nothing(host, g
     assert e.value.status == 1 and e.value.messages[0].startswith("role 'a': asb could not read the .agent-sandbox that it was started by") and "Run this again" in e.value.messages[0]
 
 
-# ---- the question that no line asks any more, and N ----
-
-def test_the_second_answer_names_the_role_only_where_it_found_it():
-    assert dict(launch.of_held(Held("a", True), "a")) == {"copy": "1"}
-    assert dict(launch.of_held(Held("a", False), "")) == {"role": "a", "from": "the one that runs", "copy": ""}
-    assert dict(launch.of_held(Ends(1, "why"), "")) == {"end": "1", "say": "why"}
-
-
-def run(*argv, env, stdin=b""):
-    return subprocess.run([sys.executable, "-I", MAIN, *argv], env=env, input=stdin, capture_output=True, check=False)
-
-
-def test_an_answer_ends_with_the_record_that_closes_it(p, host):
-    """The second question's, and that of a text that the first did not have; the first's: test_entry.py."""
-    env = {"HOME": str(p.home), "PATH": "/usr/bin:/bin"}
-    r = run("dotfile", str(p.home), "role=a", "agent=x", "--", "plain", env=env, stdin=b"\0[deny]\nx.example\n\0")
-    assert r.returncode == 0 and b"%a\0=command\0x\0" in r.stdout and b"file\0" not in r.stdout and r.stdout.endswith(b"-\0end\0\0closed\0\0\0")
-    r = run("held", str(host.state), "plain", host.slug, "a", "", "0", "", env=env)
-    assert r.stdout == b"file\0copy\0\0closed\0\0\0"
-
+# ---- N ----
 
 def test_a_failure_anywhere_under_the_first_question_ends_the_process_with_no_answer(p, tmp_path):
     tree = tmp_path / "tree"

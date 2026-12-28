@@ -13,11 +13,10 @@ from __future__ import annotations
 
 import dataclasses
 import os
-import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from typing import NamedTuple
 
-from ..core import ENC, ERRS, Refused, approval, files, keeper, policy, read_text, sha256_text, stores, tilde
+from ..core import Refused, approval, files, keeper, policy, read_text, sha256_text, stores, tilde
 from ..core.approval import DOTFILE, Content, Now, Standing
 from ..core.policy import Policy
 from ..core.text import fnmatch
@@ -188,32 +187,3 @@ def kept(store: str, profiles: Iterable[str]) -> Policy | None:
     except OSError as e:
         raise Refused(1, "role '%s': asb could not read the .agent-sandbox that it was started by, so either it has ended meanwhile or its keeper's copy is gone. Run this again, or end the role with --shutdown" % os.path.basename(store)) from e
     return policy.read(text, profiles)
-
-
-# ---- transitional: 5a: `held` as a question of its own. No line asks it any more, and it goes with the others that none asks ----
-
-def of_held(x: Held | Ends, asked: str) -> Iterator[tuple[str, str]]:
-    """The same of X, the answer for the role ASKED about."""
-    if isinstance(x, Ends):
-        yield "end", str(x.status)
-        yield "say", x.text
-        return
-    if not asked:
-        yield "role", x.role
-        yield "from", "the one that runs"
-    yield "copy", "1" if x.keeper else ""
-
-
-def fields(names: Iterable[tuple[str, str]]) -> Iterator[str]:
-    """NAMES as the bridge's fields, three each, and the record that closes the answer: without it there is none."""
-    for name, value in names:
-        yield from ("file", name, value)
-    yield from ("closed", "", "")
-
-
-def main(argv: list[str]) -> int:
-    """`held STATE PROFILE SLUG ROLE VERB LOOKS UNNAMED`."""
-    state, profile, slug, role, verb, looks, unnamed = argv
-    out = fields(of_held(held(state, profile, slug, role, verb, looks == "1", unnamed), role))
-    sys.stdout.buffer.write("".join(x + "\0" for x in out).encode(ENC, ERRS))
-    return 0

@@ -382,11 +382,6 @@ class Policy:
         return View(tuple(lines[0] + lines[1]), tuple(said[0] + said[1]), self.profiles)
 
 
-def section_of(x: Item) -> str:
-    """The name of the section X is a header of, or a line of, without its suffix."""
-    return _place(x)[0]
-
-
 def _place(x: Item) -> tuple[str, str]:
     """X's section and its glob."""
     if isinstance(x, Header):

@@ -20,7 +20,7 @@ from agent_sandbox.trust import review
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
 
-# every section kind the parser knows, as _as_dotfile_parse dispatches them (T69's list),
+# every section kind the parser knows (T69's list),
 # role-suffixed ones and a profile's among them
 KINDS = ["allow", "deny", "share-memory", "env", "ssh", "permissions", "remote:r1", "connect", "conda", "net",
          "gpu", "seccomp", "sandbox", "overlay", "briefing", "serve", "agent", "claude", "allow:x", "env:x",
@@ -66,7 +66,7 @@ def test_a_launch_reads_what_the_writer_writes_as_it_read_the_file(inputs):
     # with its section, its value and what is wrong with it, in the file's order (a later key
     # wins), the file before and each writing of it
     def says(text):
-        return [(type(x).__name__, policy.section_of(x), getattr(x, "glob", ""), getattr(x, "key", ""), getattr(x, "value", ""), x.line.norm, x.said)
+        return [(type(x).__name__, getattr(x, "section", getattr(x, "name", "")), getattr(x, "glob", ""), getattr(x, "key", ""), getattr(x, "value", ""), x.line.norm, x.said)
                 for x in policy.read(text, ("claude", "sshd")).lines]
 
     bad = [(n, v) for n, t in inputs.items() for v, w in _variants(t).items() if says(w) != says(t)]

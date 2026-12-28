@@ -1,11 +1,11 @@
 """The dot-file as one document (#504, T67, T68): each line read once, as the launch's
-parser reads it (the engine's _as_dotfile_parse), into a structure of sections; and the
+parser reads it (the engine's own, until T95), into a structure of sections; and the
 one writer of its text, which lays the file out canonically.
 
 THE LINES. A line is the text between two newlines, as `read -r` takes it: a CR, a byte
 that is not UTF-8 (kept as a surrogate, core.ENC/ERRS) and a last line with no newline all
 stay the line's own text. Each line knows its number in the file read, for a message (0: a
-line an edit made). The parser's reading of a line, taken from _as_dotfile_parse:
+line an edit made). The parser's reading of a line, taken from that parser:
 - a NUL is dropped (bash's `read` drops it); the text keeps it;
 - the comment is everything from the first `#` (`${line%%#*}`), wherever it stands; its
   text, the blanks around it gone, is the line's `comment`;

@@ -228,7 +228,7 @@ BROKEN = [
     *((x, " (~/.local/state/agent-sandbox/fake/install/1.1.0 has no executable fakeagent)") for x in ("no binary", "not executable", "a binary elsewhere"))]
 
 
-@pytest.mark.parametrize("how", ["", "later", "offer"])
+@pytest.mark.parametrize("how", ["", "offer"])
 @pytest.mark.parametrize("broke, why", BROKEN, ids=[repr(x[0]) for x in BROKEN])
 def test_a_broken_install_is_refused_and_never_offered(p, monkeypatch, broke, why, how):
     broken(p, broke)
@@ -237,11 +237,8 @@ def test_a_broken_install_is_refused_and_never_offered(p, monkeypatch, broke, wh
     assert p.ask("fake", "fake", how=how) == (1, [], INSTALL % why) and p.tree() == before
 
 
-def test_not_installed_has_a_status_of_its_own_where_it_is_to_be_offered(p):
+def test_not_installed_is_refused_where_it_is_not_offered(p):
     assert p.ask("fake", "fake") == (1, [], INSTALL % "")
-    assert p.ask("fakeagent", "fake", how="later") == (launch.ABSENT, [], "")
-    assert p.ask("nosuch", "plain", how="later")[0] == 1 and p.ask("nosuch", "fake", how="later")[0] == 1
-    assert launch.ABSENT not in (0, 1, 2)  # an answer, a refusal or a failure of Python's, a refusal
 
 
 @pytest.mark.parametrize("yes", [True, False])
@@ -287,12 +284,12 @@ def test_inside_a_broken_one_is_none_and_path_is_read(p, broke):
     assert p.nested("fake") == (0, "T/real/fake", "")
 
 
-@pytest.mark.parametrize("words", [["which", "PROFILES", "asb", ENGINE, "", "fake", "fake", "", "later"], ["version", "PROFILES", "fake", "1.0"]])
-def test_a_ctrl_c_while_it_is_asked_ends_it_with_nothing_said(p, words):
+def test_a_ctrl_c_while_it_is_asked_ends_it_with_nothing_said(p):
+    words = ["which", str(p.profiles), "asb", ENGINE, "", "fake", "fake", "", ""]
     """At any launch: the profile's file is a FIFO here, so that the question waits as it reads it."""
     (p.profiles / "fake/agent-sandbox").unlink()
     os.mkfifo(p.profiles / "fake/agent-sandbox")
-    q = subprocess.Popen([sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), *(str(p.profiles) if w == "PROFILES" else w for w in words)],
+    q = subprocess.Popen([sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), *words],
                          env=p.environ, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
     with open(p.profiles / "fake/agent-sandbox", "wb"):  # opened once it is read
         q.send_signal(signal.SIGINT)
@@ -310,11 +307,8 @@ def test_a_ctrl_c_while_it_is_asked_ends_it_with_nothing_said(p, words):
     ("1.0 pinned\n1.1 pinned\n", "1.0", ("fake 1.0", "")),
     ("", "1.0", ("fake 1.0 (untested with asb)", "untested")),
     ("1.0 1.1\n", "1.0", ("fake 1.0 (untested with asb)", "untested"))])
-def test_how_a_version_is_said_and_why_always(p, table, version, said):
+def test_how_a_version_is_said_and_why_always(table, version, said):
     assert which.version_said(contract.read("fake", "/x", "", table, "/h", {}), version) == said
-    p.profile("fake", "install = file\n", table)
-    assert launch.version([str(p.profiles), "fake", version], p.environ) == 0
-    assert p.capfd.readouterr() == ("%s\0%s\0" % said, "")  # what is wrong with the table is --install's to say
 
 
 def test_the_shipped_profile(p):

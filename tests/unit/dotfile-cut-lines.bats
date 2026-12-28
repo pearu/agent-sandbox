@@ -90,31 +90,24 @@ launch() { run_engine LC_ALL=C.UTF-8 -- asb "$@" claude --version; }
     <(printf 'policy_file\tyes\npolicy\t[env]\npolicy\tX = caf\xc3\npolicy\tY = ab\npolicy\t[allow]\npolicy\tc.example\xc3\nkeys\tkey one\xc3\nkeys\tkey twox\n')
 }
 
-# allowed_and_denied BASH FILE -- the parse of FILE under BASH: its [allow] and [deny] items
+# allowed_and_denied [COMMAND] -- what the engine has of the project's [allow] and [deny], as it plays the line's answer for --check, once COMMAND is run
 allowed_and_denied() {
-  # shellcheck disable=SC2016 # the other bash's
-  LC_ALL=C.UTF-8 AGENT_SANDBOX_TEST_PYTHON="python3 -I" "$1" -c 'source "$1"; _as_dotfile_parse "$2"; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$2"
-}
-
-@test "a NUL in a line is dropped, and the rest of the line is read" {
-  printf '[allow]\na.ex\0ample\n\0[deny]\nb.example\0' >"$D"
-  run allowed_and_denied bash "$D"
-  [ "$output" = "allow: a.example deny: b.example" ]
+  # shellcheck disable=SC2016 # the inner bash's
+  run env HOME="$H/home" LC_ALL=C.UTF-8 AGENT_SANDBOX_TEST_PYTHON="python3 -I" bash -c 'source "$1"; cd "$2"; eval "$3"; engine="$1" invoked=asb profile_dir="${1%/*}/profiles"
+    _df_allow=() _df_deny=() _contract=(); _as_line one --check claude; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$PROJ" "${1:-:}"
 }
 
 @test "a large file is read whole where there is no room for a temporary file" {
   # over 64 KiB, what a here-string puts in a pipe; the limit stands in for a full disk
   { printf '[allow]\na.example\n' && printf '# %0100d\n' {1..2000} && printf '[deny]\nb.example\n'; } >"$D"
-  # shellcheck disable=SC2016 # the inner bash's
-  AGENT_SANDBOX_TEST_PYTHON="python3 -I" run bash -c 'trap "" XFSZ; ulimit -f 1; source "$1"; _as_dotfile_parse "$2"; echo "allow: ${_df_allow[*]-} deny: ${_df_deny[*]-}"' _ "$ENGINE" "$D"
+  allowed_and_denied 'trap "" XFSZ; ulimit -f 1'
   [ "$output" = "allow: a.example deny: b.example" ]
 }
 
 @test "a line that is a glob is read as it is written, whatever files the project has" {
   # `[deny]` is itself a glob: it matches a file named d, e, n or y
-  touch "$PROJ/d" "$PROJ/a.example"
+  touch "$PROJ/d" "$PROJ/a.example" "$PROJ/.a.example" # the last: as the answer has each line, a `.` before it
   printf '[allow]\n*.example\n[deny]\nb.example\n' >"$D"
-  cd "$PROJ"
-  run allowed_and_denied bash "$D"
+  allowed_and_denied
   [ "$output" = "allow: *.example deny: b.example" ]
 }

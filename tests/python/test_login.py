@@ -17,8 +17,9 @@ from conftest import ROOT
 from install_harness import BINARY, Host
 from path_slug import path_slug
 
+from agent_sandbox.core import Refused, accounts, profiles, state_dir
 from agent_sandbox.core.contract import read
-from agent_sandbox.install import launch, login
+from agent_sandbox.install import login
 
 # asb as --login starts it: its words, directory, environment and signals recorded, then by LOGIN what the login does; and the engine's
 # answer to the one question that is asked of it
@@ -434,26 +435,28 @@ class Asked:
         self.h = h
 
     def __call__(self, name="work", whence="--account"):
-        status = launch.account([str(self.h.profiles), "asb", "fake", name, whence], self.h.environ)
-        out, err = self.h.capfd.readouterr()
-        return status, out.replace(str(self.h.tmp), "T"), err.replace(str(self.h.tmp), "T")
+        c = profiles.contract_of(str(self.h.profiles), "fake", self.h.environ)
+        try:
+            return 0, accounts.directory(c, name, state_dir(self.h.environ), whence, "asb").replace(str(self.h.tmp), "T"), ""
+        except Refused as e:
+            return e.status, "", e.messages[0].replace(str(self.h.tmp), "T")
 
 
-SAID = "agent-sandbox: the account 'work' (--account): "
+SAID = "the account 'work' (--account): "
 
 
 def test_a_launch_is_given_the_directory_resolved(h):
     (h.tmp / "elsewhere/agent-sandbox/fake/accounts/work").mkdir(parents=True)
     h.environ["XDG_STATE_HOME"] = str(h.tmp / "xdg")
     (h.tmp / "xdg").symlink_to(h.tmp / "elsewhere")
-    assert Asked(h)() == (0, "T/elsewhere/agent-sandbox/fake/accounts/work\0", "")
+    assert Asked(h)() == (0, "T/elsewhere/agent-sandbox/fake/accounts/work", "")
 
 
 def test_a_launch_on_an_account_that_is_not_there_is_told_how_to_log_it_in(h):
-    assert Asked(h)() == (1, "", SAID + "there is no T/home/.local/state/agent-sandbox/fake/accounts/work for the agent fake: log it in with asb --agent fake --account work --login\n")
+    assert Asked(h)() == (1, "", SAID + "there is no T/home/.local/state/agent-sandbox/fake/accounts/work for the agent fake: log it in with asb --agent fake --account work --login")
     h.profile("fake", "command = x\n")
-    assert Asked(h)(whence="a restart marker") == (1, "", "agent-sandbox: the account 'work' (a restart marker): profile 'fake' says nothing of which of its agent's files are an account's "
-                                                   "([agent] account-paths), so it has no accounts; run it on its base: --account -\n")
+    assert Asked(h)(whence="a restart marker") == (1, "", "the account 'work' (a restart marker): profile 'fake' says nothing of which of its agent's files are an account's "
+                                                   "([agent] account-paths), so it has no accounts; run it on its base: --account -")
 
 
 @pytest.mark.parametrize("level", ["fake", "fake/accounts", "fake/accounts/work"])
@@ -462,7 +465,7 @@ def test_a_launch_takes_no_account_through_a_level_that_is_not_its_own(h, level,
     stands(h, h.state / level, what)
     if what == "link":
         (h.tmp / "elsewhere/accounts/work").mkdir(parents=True)
-    assert Asked(h)() == (1, "", SAID + "T/home/.local/state/agent-sandbox/%s %s; an account is a directory of its own, its login's one home\n" % (level, why))
+    assert Asked(h)() == (1, "", SAID + "T/home/.local/state/agent-sandbox/%s %s; an account is a directory of its own, its login's one home" % (level, why))
 
 
 @pytest.mark.parametrize("name", ["..", ".", "a/b", "", "-"])
