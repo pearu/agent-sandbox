@@ -1340,6 +1340,20 @@ names are gone; there are no aliases for removed names before 1.0.
   - `AGENT_SANDBOX_FORWARD` takes commas between names too, and a name that no variable can have is said and left out; each ended the launch. `--check` counts each name in it: a token named with a colon beside it was left out of "Can act as you at".
   - A host, a permission rule and a port count once, however many lines name them, and a join by `--host-port 05432` is one by 5432.
   - One sentence says which word is used, for every key alike: `using [net] mode = strict from .agent-sandbox`, with `--verbose`, and `AGENT_SANDBOX_NET=open is used, and not [net] mode = strict of .agent-sandbox`, where the two differ.
+- **What each channel and path is given is found before anything is made for it (T112).** What a user sees:
+  - **A line break in `AGENT_SANDBOX_CONNECT` or in a `--connect` is a blank,** so what stands behind it is read, or the whole is refused.
+  - **A path of `[connect]`, and an `outside:` source, is judged by its name and by where it leads, and so is each place that is protected.**
+  - **Nothing is `read-write` that leads to the project's `.agent-sandbox`, or to a file that the role is briefed from,** by a link, by an `outside:` source, or by a channel's own directory, whether a line or the preset has it so; the launch is refused, and says where it leads. Any other mode is given as before, and `--preset native` has no such rule. At its own place a directory that
+    holds it may be, and the file is read-only in it. The review says it of the project's file.
+  - **`--status`, `--shutdown`, `--delete` and `--reset` look at none of it:** a bad line of `[connect]`, a bad preset or a bad share no more stops them.
+  - **An `--overlay` or `AGENT_SANDBOX_OVERLAY` that is neither `auto` nor `off` is refused,** 2; asb said so and took `auto`. A `--preset` or `AGENT_SANDBOX_PRESET` that is none ends 2 too; it was 1.
+  - **`[share-memory]`: a project may have any character in its path.** One with a blank or an `=` refused every launch, and one with an `@` was taken for another. A relative project is relative to this one, as a pattern is;
+    `~user/x` is refused, as in `[connect]`; and `all` stands alone.
+  - A channel's `outside:` source has `{base}`, `{slug}` and `{profile}` filled in, as a path's has. One rule and one sentence say what such a source may not be.
+  - **A join says that the mode of `project`, or an `outside:` source, which its line names is not compared with what runs.** It has what the role was started with.
+  - A login that a channel's source lacks is looked for in that source, another sandbox's store too.
+  - With `--verbose`: what differs from the preset stands in the order in which it is said, with its scope and its `outside:` source, and before the role's own line.
+  - **A profile's script that sets its channels, or its `account-paths`, is refused,** with where in the profile's own file to write them (docs/profiles.md). No profile that asb ships does.
 - **The review reads a line of `[connect]` as a launch does (T112),** with `{base}`, `{slug}` and `{profile}` filled in, and says where a launch refuses it, in the launch's words: a channel that the profile has not, a word that
   is no mode, source or scope, a path that is protected. It says the same of a `[sandbox] preset` that a file may not name. None of it stops an approval. Of a line that is refused it says nothing else.
 - **An `[overlay] mode` that is neither `auto` nor `off` is no line (T112):** the review says so, as of the other modes, and what stood before it holds.

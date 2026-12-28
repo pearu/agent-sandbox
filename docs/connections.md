@@ -772,7 +772,8 @@ foreground/background scope axis and the `<scope>` key segment it planned are wi
   for this invocation, with no next keeper to apply to. Both rules protect what is
   joined: a keeper in its grace, with nothing joined, is ended and replaced by an
   invocation with another policy or under a changed dot-file, so running commands one
-  after another with different flags just works.
+  after another with different flags just works. The mode of `project` and an `outside:` source
+  that a join names are not compared with the keeper's yet: the join says so, and has what runs.
 - **A join reads the keeper's dot-file.** The keeper keeps a copy of the approved
   `.agent-sandbox` it started with, and a join parses that copy. So an edit to the live
   file that is not yet approved does not refuse a join: the trust gate exists because an

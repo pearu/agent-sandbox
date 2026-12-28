@@ -489,7 +489,7 @@ Sections:
   Narrowing a channel needs nothing beyond this file's own approval. Widening
   one back toward `read-write` is what the `--trust` review is for, the same as
   `[net] mode = open`. The same syntax works as `--connect 'instructions=read-only'`
-  and, semicolon-separated, as `AGENT_SANDBOX_CONNECT`; the flag beats the
+  and, semicolon-separated, as `AGENT_SANDBOX_CONNECT` (in either a line break is a blank); the flag beats the
   variable, which beats this file. A channel name the profile does not carry
   refuses the launch instead of being ignored, because a typo that quietly left
   a channel at `read-write` would read to you as a channel you had closed.
@@ -527,7 +527,8 @@ Sections:
   under `~`, never with `own`, and not bound at all under `--preset native`. Every mode
   is checked alike, key and source: secret stores (`~/.ssh`, `~/.aws`, ...), the
   sandbox's own configuration, any directory containing one of them, `/`, `$HOME`, any
-  parent of `$HOME`, and the project or a parent of it are refused. A path that does not
+  parent of `$HOME`, and the project or a parent of it are refused, each path judged by its
+  name and by where it leads, and so each of these places. A path that does not
   exist is skipped until it does, except under `own`, which creates the sandbox's own: a
   directory when the key ends in `/`, else a file (#189). Where the path exists, its
   kind is the host's, and a `/` on a file is refused. A key with no `/` is still a
@@ -676,8 +677,8 @@ Sections:
   an edit you make to your own copy and a snapshot does not. A channel path naming a
   **file** always uses the fallback, because overlayfs mounts directories and cannot
   stack on a single file. `AGENT_SANDBOX_OVERLAY` and `--overlay` are the other two
-  forms. A `mode` with any other word is no line: the review says so, and what stood
-  before it holds.
+  forms; any other word in one of them refuses the launch. A `mode` with any other word is no
+  line: the review says so, and what stood before it holds.
 
 - **`[claude]`** — key/value lines, read by the `claude` profile rather than by the
   engine (a section named after the active profile; a `[codex]` section in a claude run
@@ -1133,7 +1134,10 @@ scoped policy.
 of its own policy, whoever wrote the rest of the project. A declaration can give
 the sandbox a copy of its own instead — `./.agent-sandbox = copy` under
 `[connect]`, for an inner engine or a `git pull` run inside — and any mode but
-`read-write`, which is refused. Two exceptions, both deliberate: under
+`read-write`, which is refused, and so is a path, an `outside:` source or a channel's own
+directory at `read-write` that leads to the file, or to what holds it, at another place. The same goes for the
+files that the role is briefed from. A directory that holds one, at its own place, may be
+`read-write`: the file is read-only in it. Two exceptions, both deliberate: under
 `--preset native`, which differs from `none` in nothing, the file is left as the
 project has it (a declaration still applies); and a project with **no** dot-file
 gets no mount point for one, which would leave an empty `.agent-sandbox` in your
@@ -1189,7 +1193,8 @@ a project's own `[connect]` overrides it:
 - **present but empty** is this project only, which is the default anyway.
 
 A share naming this project is dropped: its memory is already there, at its own
-mode.
+mode. A project may have any character in its path, a blank or an `=` too, and a relative one is
+relative to this project. `all` stands alone: beside another share it refuses the launch.
 
 ### What counts as "the project" inside the sandbox
 

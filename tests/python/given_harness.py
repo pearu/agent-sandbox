@@ -33,6 +33,7 @@ class Place:
         self.contracts = {n: contract.read(n, ROOT + "/profiles/" + n, pathlib.Path(ROOT, "profiles", n, "agent-sandbox").read_text(encoding="utf-8"), "", str(self.home), {}) for n in ("claude", "sshd")}
         for p in ("p", "p2", "p3", "p@v", "p 4", "p=5", "ps/one", "ps/two"):  # which have a memory, natively
             self.memory(p).mkdir(parents=True)
+        (self.home / ".claude/projects" / slug(str(self.project)) / "memory").mkdir(parents=True)
 
     def memory(self, project):
         return self.home / ".claude/projects" / slug(str(self.home / project)) / "memory"

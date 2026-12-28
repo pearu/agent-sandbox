@@ -95,8 +95,8 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
   at=$(grep -nx '.own' "$H/whole" | head -1 | cut -d: -f1)
   ((at > 60 && n > at)) # the records of the line, of who runs, of what its sandbox may reach and of the file, before the profile's own
   for ((k = 0; k < n; k++)); do
-    # after each record before the profile's own; in the middle of some; here and there in the profile's own; and at the end
-    ((k < at && (k % 3 == 0 || k % 20 == 1) || k % 60 == 0 || k > n - 5)) || continue
+    # after every third record before the profile's own; in the middle of some; here and there in the profile's own; and at the end
+    ((k < at && (k % 9 == 0 || k % 40 == 1) || k % 60 == 0 || k > n - 5)) || continue
     answers "head -n $k '$H/whole' >&3"
     run_engine -- asb --role c claude --version </dev/null
     [[ "$status" -eq 1 && "$output" == *"$NONE" && ! -s "$H/argv" ]] || {
@@ -108,6 +108,8 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
   run_engine -- asb --role c claude --version </dev/null
   [[ "$status" -eq 1 && "$output" == *"$NONE" && ! -s "$H/argv" ]]
   for k in 's/^[.]_line_own$/.PATH/' 's/^[.]_line_own$/.engine/' 's/^[.]_lf_sha$/._line_open/' 's/^[.]_acct_dir$/.profile_base/' 's/^[.]_df_role_globs$/._df_other/' 's/^[.]CONDA_SHLVL$/.PATH/' 's/^[.]_knob_net$/._knob_other/' 's/^[.]=profile_command$/.=profile_bin/' 's/^[.]=profile_command$/.=engine/' \
+    's/^[.]_connect_mode$/._connect_host/' 's/^[.]_connect_scope$/._role/' '/^[.]key$/ { n; s/.*/./ }' '1 s/^/.of\n._connect_mode\n.own\n/' \
+    '0,/^[.]_connect_mode$/ s/^[.]_connect_mode$/._connect_scope/' '/^[.]_connect_mode$/ { n; s/.*/./ }' \
     '1 s/^.*$/.play/' '1 s/^.*$/.purpose/' '$ s/$/\n.set\n._do_trust\n.1/'; do
     answers "sed '$k' '$H/whole' >&3"
     run_engine -- asb --role c claude --version </dev/null

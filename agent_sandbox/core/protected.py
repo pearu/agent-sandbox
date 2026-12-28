@@ -1,6 +1,6 @@
 """What no sandbox is given, whoever asks for it (#504, Stage 5a): a secret store of the user's, asb's own control plane, and the agent's own state and login.
 
-A blocklist cannot be complete: what is bound and is not listed here is the user's to judge. bash has these rules too, for its callers that stay, each until its Task: the profile's base and
+A blocklist cannot be complete: what is bound and is not listed here is the user's to judge. bash has these rules too, each place by its name alone, for its callers that stay, each until its Task: the profile's base and
 the working directory (Stage 5a, the build), a link's implied source (the links), the binds. tests/python/test_protected.py holds it to them."""
 
 from __future__ import annotations
@@ -40,27 +40,27 @@ class Guard(NamedTuple):
     logins: tuple[str, ...] = ()
 
     def protected(self, path: str, mode: str = "", declared: bool = False) -> Place | None:
-        """The place that PATH, as it stands, would give away in MODE, "" for the working directory. Two are none. `~/.local/bin`, and what is in it, `read-only`: its harm is a write, and so it puts
+        """The place that PATH, as it stands, would give away in MODE, "" for the working directory; each place by its name and by where it leads. Two are none. `~/.local/bin`, and what is in it, `read-only`: its harm is a write, and so it puts
         the user's commands on the PATH. And, for a path that is DECLARED, an environment of a project's under asb's conda root, ROOT/envs/PROJECT/NAME (core/conda.py), and what is in it."""
         commands = os.path.join(self.home, COMMANDS)
         control = [*(os.path.join(self.home, x) for x in CONTROL), self.state]
         environment = declared and self._environment(path)
         for what, places in ((STORE, [os.path.join(self.home, x) for x in SECRET]), (PLANE, control)):
             for p in places:
-                how = "is" if path == p else "is inside" if under(path, p) else "contains" if under(p, path) else ""
-                if how == "is inside" and what == PLANE and environment:
-                    continue
-                if how and not (mode == "read-only" and p == commands):  # what holds it holds a store too
-                    return Place(what, p, how)
+                for q in _both(p):
+                    how = "is" if path == q else "is inside" if under(path, q) else "contains" if under(q, path) else ""
+                    if how == "is inside" and what == PLANE and environment:
+                        continue
+                    if how and not (mode == "read-only" and p == commands):  # what holds it holds a store too
+                        return Place(what, p, how)
         return None
 
     def _environment(self, path: str) -> bool:
-        envs = self.root + "/envs/"
-        return path.startswith(envs) and len(path[len(envs):].split("/")) > 1
+        return any(path.startswith(r + "/envs/") and path.count("/", len(r + "/envs/")) for r in _both(self.root))
 
     def whole(self, path: str) -> bool:
         """Is PATH the root, the home, or above it?"""
-        return under(self.home, path)
+        return any(under(h, path) for h in _both(self.home))
 
     def source(self, path: str, mode: str, declared: bool = True) -> str:
         """Why PATH may be no source of a path that is DECLARED, or of a channel, in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
@@ -71,6 +71,11 @@ class Guard(NamedTuple):
                 return " ('%s' %s)." % (c, place)
         why = agents_own(path, self.base, self.logins)
         return why and ": %s." % why
+
+
+def _both(path: str) -> tuple[str, ...]:
+    """PATH, by its name and by where it leads."""
+    return tuple(dict.fromkeys((path, os.path.realpath(path))))
 
 
 def agents_own(path: str, base: str, logins: Iterable[str]) -> str:

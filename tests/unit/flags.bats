@@ -266,13 +266,13 @@ STUB
     "profile_project_env_set=1|profile_project_env_set|project-env-set = yes" "profile_by_name_only=1|profile_by_name_only|by-name-only = yes" \
     "profile_dotfile_keys=(a b)|profile_dotfile_keys|project-keys = a b" "profile_verbs=(a b)|profile_verbs|verbs = a b" "profile_verbs_observe=(a)|profile_verbs_observe|verbs-observe = a" \
     "profile_resume=(--r x)|profile_resume|resume = --r x" "profile_clear=/new|profile_clear|clear = /new" "profile_login=(in)|profile_login|login = in" "profile_install=(tar a/b)|profile_install|install = tar a/b" \
-    "profile_account_expiry=(f k.e)|profile_account_expiry|account-expiry = f k.e"; do
+    "profile_account_expiry=(f k.e)|profile_account_expiry|account-expiry = f k.e" "profile_account_paths=(a b)|profile_account_paths|account-paths = a b"; do
     how="${w%%|*}" w="${w#*|}"
     [[ "$how" != *" y" ]] || how="profile_command='/x y'"
     printf '%s\n' "$how" >"$P/profile.sh"
     run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --exec true
     [ "$status" -eq 1 ]
-    [ "$output" = "agent-sandbox: profile 'other': $P/profile.sh sets ${w%%|*}, which its own dot-file says now: write '${w#*|}' in [agent] of $P/agent-sandbox, and take it out of the script (docs/profiles.md, The profile's dot-file)" ] || {
+    [ "${lines[-1]}" = "agent-sandbox: profile 'other': $P/profile.sh sets ${w%%|*}, which its own dot-file says now: write '${w#*|}' in [agent] of $P/agent-sandbox, and take it out of the script (docs/profiles.md, The profile's dot-file)" ] || {
       echo "$how: $output"
       return 1
     }
@@ -283,6 +283,14 @@ STUB
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --check
   [ "$status" -ne 0 ]
   [[ "$output" == *"sets profile_self_contained, profile_dotfile_keys, which its own dot-file says now: write 'self-contained = yes', 'project-keys = k' in [agent]"* ]]
+  # its channels, which the script says in another shape
+  # shellcheck disable=SC2016 # the script's own
+  printf 'profile_channels=("x\tdir:$HOME/x")\nprofile_channel_presets=("x\tinherit=own")\n' >"$P/profile.sh"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --exec true
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$P/profile.sh sets profile_channels, profile_channel_presets, which its own dot-file says now: write each channel in a [channel:NAME] section of $P/agent-sandbox, its modes under a preset in [preset:PRESET], and take them out of the script"* ]]
+  [ ! -s "$H/argv" ]
+  printf 'profile_self_contained=1\n' >"$P/profile.sh"
   # what looks at a role that runs, or stops it, goes on
   for w in --status --shutdown; do
     run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile other --role r "$w"
@@ -303,10 +311,12 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(setenv_value MY_TOOL)" = on ]
   local program="${JOINV[0]}" words="${JOINV[*]:1}"
-  printf 'profile_bin=/bin/echo profile_bin_dir=/opt/x _role=other _agent_version=9 _effort=max\n_args_before=(--more) _knob_forward=OTHER\n' >>"$H/profiles2/claude/profile.sh"
+  run ! grep -qxF "$H/home/.claude/skills" "$H/argv" # `read-write`, by the suite's preset: in the base's own bind
+  printf 'profile_bin=/bin/echo profile_bin_dir=/opt/x _role=other _agent_version=9 _effort=max\n_args_before=(--more) _knob_forward=OTHER\n_connect_mode[skills]=own _preset=native _connect_paths+=(/x)\n' >>"$H/profiles2/claude/profile.sh"
   run_engine MY_TOOL=on OTHER=on AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r claude -p x
   [ "$status" -eq 0 ]
   [[ "$program" == */claude && "${JOINV[0]}" == "$program" && "${JOINV[*]:1}" == "$words" ]]
+  run ! grep -qxF "$H/home/.claude/skills" "$H/argv"
   [ "$(setenv_value MY_TOOL)" = on ]
   run ! setenv_value OTHER
   run ! compgen -G "$H/home/.local/state/agent-sandbox/claude/-*/other"

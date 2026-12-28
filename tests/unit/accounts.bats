@@ -416,7 +416,7 @@ STUB
     connect_refused ${acct[@]+"${acct[@]}"} --connect '~/.claude/.credentials.json=read-only'
     [[ "$output" == *"is the agent's login"* ]]
     connect_refused ${acct[@]+"${acct[@]}"} --connect 'config=read-only outside:~/.claude/.credentials.json'
-    [[ "$output" == *"refusing 'outside:~/.claude/.credentials.json' for 'config': '$C/.credentials.json' is the agent's login"* ]]
+    [[ "$output" == *"refusing 'outside:~/.claude/.credentials.json': '$C/.credentials.json' is the agent's login"* ]]
     # a declaration's outside: source at the base; the refresh lock, even as own
     connect_refused ${acct[@]+"${acct[@]}"} --connect "$H/home/.mirror/=read-only outside:~/.claude"
     [[ "$output" == *"refusing 'outside:~/.claude': '$C' is the agent's state directory"* ]]

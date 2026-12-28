@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
 from .contract import MODES, SLUG, Contract
@@ -21,6 +21,9 @@ from .text import BLANKS, awk_fields, realpath_s
 from .values import under
 
 PROJECT = "project"
+# why no line has the sandbox write what the role's own policy is made of: the project's file, and what the role is briefed from
+OWN_FILE = "the sandbox's own policy file is never the agent's to write (#143). Any other mode keeps its writes inside; 'copy' gives it a copy of its own"
+OWN_PURPOSE = "a role's purpose file and its addenda are part of its approved policy (#222, #353). Any other mode keeps its writes inside"
 _SCOPES = ("run-scoped", "join-scoped")
 _PLACEHOLDER = re.compile(r"\{[a-z][a-z0-9_:-]*\}")
 
@@ -149,7 +152,7 @@ def declared(text: str, of: Of) -> Declared:
         raise Bad("unknown scope '%s' for '%s' (%s; nothing written means the role)." % (scope, key, "|".join(_SCOPES)))
     if scope == "join-scoped" and channel and mode in ("copy", "seed-only", "copy-on-write") and any(k in ("filter", "outside") for p in channel.paths for k, _ in p.says):
         raise Bad("'%s join-scoped' is refused for '%s': its seed is a filtered view of your file, made per launch, not a plain copy. Use '%s' for the role, or 'own join-scoped'." % (mode, key, mode))
-    where = _path(key, mode, of) if is_path else key
+    where = placed(key, mode, of) if is_path else key
     return Declared(where, mode, store or (_outside(key, mode, named, is_path, of) if kind == "outside" else None), scope, key, is_path and key.endswith("/"))
 
 
@@ -162,7 +165,7 @@ def _project(text: str, mode: str, more: str) -> Declared:
     return Declared(PROJECT, mode, written=PROJECT)
 
 
-def _path(key: str, mode: str, of: Of) -> str:
+def placed(key: str, mode: str, of: Of) -> str:
     """The place of KEY, judged by its name and by where it leads: a declaration is bound after the project, and over the home."""
     path = filled(key, of)
     if of_another(path):
@@ -184,6 +187,31 @@ def judged(path: str, key: str, mode: str, of: Of) -> str:
     if why := agents_own(path, of.guard.base, of.guard.logins):
         raise Bad("refusing '%s': %s." % (key, why))
     return path
+
+
+def writes(file: str, key: str, mode: str, source: Outside | Store | None, of: Of, why: str) -> str:
+    """Why nobody is given KEY in MODE from SOURCE: the sandbox would write FILE, which it may not, WHY, at its place or at another that shows it; "" where it would not.
+    A directory that holds it, at its own place, is no such: there the file is `read-only` in it."""
+    if mode != "read-write":
+        return ""
+    if key == file:
+        return why
+    real = os.path.realpath(file)
+    for at, shows in _shown(key, source, of):
+        held = os.path.realpath(shows)
+        if under(real, held) and os.path.normpath(os.path.join(at, os.path.relpath(real, held))) != file:
+            leads = "it shows '%s'" % file if shows == held else "'%s' leads to '%s'" % (shows, held) + ("" if held == file else ", which %s '%s'" % ("is" if held == real else "holds", file))
+            return "%s, and %s" % (leads, why)
+    return ""
+
+
+def _shown(key: str, source: Outside | Store | None, of: Of) -> Iterator[tuple[str, str]]:
+    """Each place that KEY is, a path or the paths of a channel, and what of the user's own is shown there."""
+    if "/" in key:
+        yield key, source.path if isinstance(source, Outside) else key
+    for p in next((c.paths for c in of.contract.channels if c.name == key), ()):
+        at = filled(p.path, of)
+        yield at, source.path if isinstance(source, Outside) else filled(dict(p.says).get("outside", at), of)
 
 
 def _moved(path: str, of: Of) -> str:

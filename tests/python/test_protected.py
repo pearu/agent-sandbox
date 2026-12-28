@@ -96,6 +96,52 @@ def test_a_place_what_is_in_it_and_what_holds_it(guard, place):
             assert guard.protected(p + "x", mode, declared) is None
 
 
+@pytest.fixture
+def elsewhere(tmp_path):
+    """A home by a link to it, with a store, asb's own configuration, its state, its conda root and the user's commands each a link."""
+    home, real = tmp_path / "home", tmp_path / "real"
+    for name, to in {".ssh": "ssh", ".config/agent-sandbox": "conf", ".local/bin": "bin", "state": "st", "conda": "cr"}.items():
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        (real / to / "envs/p/x").mkdir(parents=True)
+        (home / name).symlink_to(real / to)
+    (tmp_path / "hl").symlink_to(home)
+    return Guard(str(tmp_path / "hl"), str(home / "state"), str(home / "conda")), home, real
+
+
+def test_a_place_is_protected_where_it_leads_too(elsewhere):
+    """The store itself by any of its names, what is in it, and what holds it; and it is said by the name that it is listed by."""
+    g, home, real = elsewhere
+    top = g.home
+    for path in top + "/.ssh", str(real / "ssh"):
+        for mode in ("", *MODES):
+            assert str(g.protected(path, mode, True)) == "is the secret store '%s/.ssh'" % top, path
+    assert "is the secret store" in g.source(str(home / ".ssh"), "read-only")  # a third name of it, which is judged by where it leads
+    assert str(g.protected(str(real / "ssh/id"), "read-only", True)) == "is inside the secret store '%s/.ssh'" % top and str(g.protected(str(real), "read-only", True)) == "contains the secret store '%s/.ssh'" % top
+    assert str(g.protected(str(real / "conf"), "read-only", True)) == "is the sandbox's own control plane '%s/.config/agent-sandbox'" % top and str(g.protected(str(real / "st"), "own", True)) == "is the sandbox's own control plane '%s'" % (home / "state")
+    assert g.protected(str(real / "sshx"), "own", True) is None and g.whole(str(home)) and g.whole(top) and not g.whole(str(real))
+
+
+def test_the_two_exceptions_by_where_they_lead(elsewhere):
+    g, _, real = elsewhere
+    assert g.protected(str(real / "bin"), "read-only", True) is None and g.protected(str(real / "bin/x"), "read-only", True) is None and g.protected(str(real / "bin"), "copy", True) is not None
+    under = g._replace(root=g.home + "/.config/agent-sandbox/conda")
+    (real / "conf/conda/envs/p/x").mkdir(parents=True)
+    for root in g.home + "/.config/agent-sandbox", str(real / "conf"):
+        assert under.protected(root + "/conda/envs/p/x/bin", "read-write", True) is None and under.protected(root + "/conda/envs/p", "read-only", True) is not None
+
+
+@pytest.mark.parametrize("home", ["%H/", "%H//", "/%H", "%H/."])
+def test_a_home_that_is_written_otherwise(guard, home):
+    g = guard._replace(home=home.replace("%H", guard.home))
+    assert str(g.protected(guard.home + "/.ssh", "read-only", True)).startswith("is the secret store") and g.whole(guard.home) and g.whole(os.path.dirname(guard.home)) and not g.whole(guard.home + "/d")
+
+
+def test_a_source_is_judged_by_its_name_too(guard):
+    """What a store's own name leads out of it shows is the store's."""
+    os.symlink(guard.home + "/d", guard.home + "/.ssh/out")
+    assert guard.source(guard.home + "/.ssh/out", "read-only") == " ('%s/.ssh/out' is inside the secret store '%s/.ssh')." % (guard.home, guard.home) and guard.source(guard.home + "/d", "read-only") == ""
+
+
 def test_a_place_that_an_environment_is_or_holds_is_protected_in_it_too(guard):
     """asb's state directory may be put anywhere."""
     env = guard.root + "/envs/p/x"

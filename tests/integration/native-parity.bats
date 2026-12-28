@@ -150,7 +150,7 @@ capture() { # capture NAME engine-args...
 }
 
 @test "a read-only channel the profile creates, under native: missing, it is made as with no check, and bound" {
-  printf '%s\n' 'profile_channel_create=(docs)' >>"$IPROFILES/probe/profile.sh"
+  printf '[channel:docs]\ncreate = yes\n' >>"$IPROFILES/probe/agent-sandbox"
   rm -rf "$IHOME/.probe/docs"
   run_sandboxed "${PAR[@]}" -- --preset native --connect 'docs = read-only' --profile probe --exec bash -c '
     echo "v=$([ -d "$HOME/.probe/docs" ] && echo dir)" >view'

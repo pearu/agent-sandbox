@@ -1,0 +1,13 @@
+[agent]
+# the verbs of its daemon, which the script cannot say
+verbs = agents stop
+verbs-observe = agents
+
+# Each path may be reached through a symbolic link (#401), so that the link rule's tests can act on them;
+# a channel path without the word is refused through one.
+[channel:docs]
+~/.probe/docs/ = links:yes
+~/.probe/NOTES.md = links:yes
+
+[channel:extra]
+~/.probe/extra/ = links:yes
