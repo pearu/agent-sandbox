@@ -193,7 +193,8 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             out += _who(w, x, live, h)
             if x.verb == "--check" and r and given_:
                 of = _of(w, h)
-                out += names.of_looks(check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
+                seen = check.Seen(w, r, given_, profile.facts(environ, w.contract.directory), of, asb.invoked)
+                out += names.of_looks(check.policy(seen), check.rows(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
     return [v for record in (*names.handed((*out, *names.of_file(live))), ("closed", "", "")) for v in record]
 
 

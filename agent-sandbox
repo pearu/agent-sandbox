@@ -56,12 +56,12 @@ _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete
   _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
-  _login_state _login_day _effort _effort_from _effort_bad _effort_lacks _auto_compact _auto_compact_from _auto_compact_bad _auto_compact_lacks
-  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles _idle_lines _check_unread _check_unclassified
+  _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
+  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles _idle_lines _check_policy _check_rows _check_unread _check_unclassified
   _lf_text _lf_sha _lf_unapproved _review_profile _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
   _purpose_file _purpose_as _purpose_addenda _purpose_addenda_as
-  _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
-  _knob_forward _permission_rules _perm_said _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none
+  _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
+  _knob_forward _permission_rules _perm_said _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
@@ -1198,130 +1198,8 @@ _as_check_row() {
 # seen there. Nothing is created, bound or started; a `sandbox:` source is resolved from
 # that role's record, as at a launch. --verbose adds the store paths.
 _as_check_plan() {
-  local k mode where source line ch entry path g
   {
-    printf '\nPolicy: profile %s, role %s (%s), preset %s\n' "$profile" "${_role:-default}" "${_lf_from#.agent-sandbox }" "$_preset"
-    if ((${#_df_role_globs[@]})); then
-      printf '  roles in this file: %s; see another with: %s --check --role NAME\n' \
-        "$(printf '%s\n' "${_df_role_globs[@]}" | sort -u | paste -sd' ' | sed 's/ /, /g')" "$invoked"
-    fi
-    # The role's agent (#355): the one that wins, and where it was named,
-    # then the [agent] lines that match this role, in file order, as written.
-    if [[ -n "${_agent_cmd[*]-}" ]]; then
-      case "${_agent_cmd_from:-}" in
-        line) printf '  agent: %s -- named on the line, over any line below\n' "${_agent_cmd[*]}" ;;
-        dotfile:*) printf '  agent: %s -- .agent-sandbox %s wins\n' "${_agent_cmd[*]}" "${_agent_cmd_from#dotfile:}" ;;
-      esac
-    fi
-    # Its account (#355): the one in force and where it was named, else the base.
-    # A directory that cannot be one's (_acct_wrong) is said so (--check reports, a launch refuses).
-    if [[ -n "${_acct_name:-}" && -n "${_acct_dir:-}" ]]; then
-      (printf "  account: %s -- %s; its directory %s is the state directory; the base's other entries bound one by one, never its login\n" "$_acct_name" \
-        "$_acct_from" "$(_as_tilde "$_acct_dir")")
-    elif [[ -n "${_acct_name:-}" ]]; then
-      (printf '  account: %s -- %s; its directory %s is NOT USABLE (above), so a launch refuses: log it in with %s --agent %s --account %s --login\n' \
-        "$_acct_name" "$_acct_from" "$(_as_tilde "$(_as_state_dir)/$profile/accounts/$_acct_name")" \
-        "$invoked" "$profile" "$_acct_name")
-    elif [[ -n "${_acct_from:-}" ]]; then
-      printf '  account: the base (-, %s)\n' "$_acct_from"
-    fi
-    # Its effort level: the one in force and where it was named, and whether the profile
-    # gives it (profile_effort_args, not called here: --check runs no agent), or that it
-    # does not (a launch says so, and goes on); `-`, none.
-    if [[ "$_effort" == - ]]; then
-      printf "  effort: none, the agent's own (-, %s)\n" "$_effort_from"
-    elif [[ -n "$_effort" ]] && [[ -n "$_effort_bad" ]]; then
-      printf '  effort: %s -- %s; NOT AN EFFORT LEVEL (%s), so a launch refuses\n' "$_effort" "$_effort_from" "$_effort_bad"
-    elif [[ -n "$_effort" ]] && declare -F profile_effort_args >/dev/null; then
-      printf "  effort: %s -- %s; given by profile %s (profile_effort_args) before the agent's arguments\n" "$_effort" "$_effort_from" "$profile"
-    elif [[ -n "$_effort" ]]; then
-      printf "  effort: %s -- %s; NOT APPLIED: profile %s has no way to give its agent one (profile_effort_args)\n" "$_effort" "$_effort_from" "$profile"
-    fi
-    local _ag_e _ag_g
-    for _ag_e in ${_df_agent[@]+"${_df_agent[@]}"}; do
-      _ag_g="${_ag_e%%$'\t'*}" _ag_e="${_ag_e#*$'\t'}"
-      # shellcheck disable=SC2053 # the glob is the pattern
-      [[ "${_role:-default}" == $_ag_g ]] || continue
-      printf '  agent: %s %s = %s\n' "$(_as_agent_sect "$_ag_g")" "${_ag_e%%$'\t'*}" "${_ag_e#*$'\t'}"
-    done
-    # Its auto-compact value (#438), as its effort level is, the default for a role included,
-    # after the lines: the profile records it for the briefing's settings, so with the
-    # briefing off it is not applied either (a launch says so).
-    local _acw="$_auto_compact_from"
-    if [[ "$_auto_compact" == - ]]; then
-      printf "  auto-compact: none, the agent's own (-, %s)\n" "$_acw"
-    elif [[ -n "$_auto_compact" ]] && [[ -n "$_auto_compact_bad" ]]; then
-      printf '  auto-compact: %s -- %s; NOT A VALUE (%s), so a launch refuses\n' "$_auto_compact" "$_acw" "$_auto_compact_bad"
-    elif [[ -n "$_auto_compact" ]] && ! declare -F profile_auto_compact_args >/dev/null; then
-      printf "  auto-compact: %s -- %s; NOT APPLIED: profile %s has no way to give its agent one (profile_auto_compact_args)\n" "$_auto_compact" "$_acw" "$profile"
-    elif [[ -n "$_auto_compact" && "${_knob_briefing:-on}" =~ ^(off|0)$ ]]; then
-      printf "  auto-compact: %s -- %s; NOT APPLIED: profile %s gives it in the briefing's settings, and the briefing is off\n" "$_auto_compact" "$_acw" "$profile"
-    elif [[ -n "$_auto_compact" ]]; then
-      printf "  auto-compact: %s -- %s; given by profile %s (profile_auto_compact_args) in the briefing's settings\n" "$_auto_compact" "$_acw" "$profile"
-    fi
-    case "${_knob_gpu:-on}" in
-      off | 0) printf '  gpu: off -- no GPU device in the sandbox\n' ;;
-      *)
-        local _gl
-        _gl="$(_as_gpu_nodes "$_knob_gpu_devices" | paste -sd' ')"
-        printf '  gpu: on -- %s\n' "${_gl:-none on this host}"
-        # A list named for this launch (#335), as written: what the project asks for.
-        [[ -z "${_gpu_devices_from:-}" ]] \
-          || printf '  gpu devices: %s -- %s\n' "${_knob_gpu_devices:-none}" "$_gpu_devices_from"
-        ;;
-    esac
-    case "${_conda_mode:-}" in
-      sandbox)
-        (printf "  conda: agent-sandbox's micromamba, root %s%s -- %s\n" "$(_as_tilde "$_conda_root")" \
-          "$([[ -x "$_conda_mm/micromamba" ]] || printf ' (NOT INSTALLED: a launch with conda refuses; run install.sh)')" "$_conda_mode_src")
-        ;;
-      host) # with neither, what the host has is not bound
-        printf "  conda: the host's %s (conda) -- %s\n" "$(if [[ -n "${_conda_base:-${CONDA_PREFIX:-}}" ]]; then printf 'at %s' "$(_as_tilde "${_conda_base:-$CONDA_PREFIX}")"; else printf 'is not bound'; fi)" "$_conda_mode_src"
-        ;;
-    esac
-    ((${_git_refuse:-0})) && printf '  git transport: refused -- git over HTTPS to any host\n'
-    ((${_git_fetch_only:-0})) && printf '  git transport: fetch only -- a push over HTTPS is refused\n'
-    ((${_hosts_public:-0})) && printf '  network: every public host -- the allowlist does not apply; localhost, the LAN and [deny] stay refused\n'
-    # The agent ports as a strict launch publishes them (#335): flags, knob and the file.
-    if [[ "${_knob_net:-proxy}" == strict ]]; then
-      local _ck_t
-      for _ck_t in ${_agent_ports[@]+"${_agent_ports[@]}"}; do
-        printf '  network: agent port %s published at %s\n' "${_ck_t##*:}" "$(_as_agent_port_say "$_ck_t")"
-      done
-    fi
-    # The agent's own telemetry (#276): refused like any unlisted host, and kept out of the
-    # refusal hook's note. Under hosts = public it is not refused, so nothing to say.
-    local _tn=0
-    declare -F profile_telemetry_hosts >/dev/null && _tn="$(profile_telemetry_hosts | grep -c .)" || true
-    if ((_tn)) && ! ((${_hosts_public:-0})) && [[ "${_knob_net:-proxy}" == proxy || "${_knob_net:-proxy}" == strict ]]; then
-      printf "  network: the agent's own telemetry is refused and not reported to it (%d hosts)\n" "$_tn"
-    fi
-    # The tools' telemetry (#304): off by its variable under every mode, but not under
-    # `native`, where the variables are the shell's; its host refused where the allowlist
-    # applies, under `native` too. Under `native` without the allowlist, nothing to say.
-    local _tt_tool _tt_host _tt_env _tt_refused=0
-    if ! ((${_hosts_public:-0})) && [[ "${_knob_net:-proxy}" == proxy || "${_knob_net:-proxy}" == strict ]]; then
-      _tt_refused=1
-    fi
-    while IFS=$'\t' read -r _tt_tool _tt_host _tt_env; do
-      if _as_preset_is_native; then
-        if ((_tt_refused)); then
-          printf "  telemetry: %s's %s is refused and not reported; under native its usage telemetry is not turned off (%s and DO_NOT_TRACK are your shell's)\n" "$_tt_tool" "$_tt_host" "${_tt_env%%=*}"
-        fi
-      elif ((_tt_refused)); then
-        printf "  telemetry: %s's usage telemetry is off (%s, DO_NOT_TRACK=1) and %s is refused; opt in with an [allow] line\n" "$_tt_tool" "$_tt_env" "$_tt_host"
-      else
-        printf "  telemetry: %s's usage telemetry is off (%s, DO_NOT_TRACK=1)\n" "$_tt_tool" "$_tt_env"
-      fi
-    done < <(_as_tools_telemetry)
-    ((${_retrieve_only:-0})) && printf '  network: retrieve-only -- GET and HEAD only (a GraphQL query, not a mutation; git'"'"'s fetch where [net] git allows it, not a push), but to the profile'"'"'s own hosts\n'
-    if [[ -n "${_purpose_file:-}" ]]; then
-      printf '  briefed from: %s\n' "$_purpose_as"
-      local _pa
-      for _pa in ${_purpose_addenda_as[@]+"${_purpose_addenda_as[@]}"}; do
-        printf "  then this project's addendum: %s (it extends the purpose file, and wins where they differ)\n" "$_pa"
-      done
-    fi
+    printf '%s' "$_check_policy" # agent_sandbox/launch/check.py, as the three below
     if [[ -n "${_start_as:-}" ]]; then
       if ! _as_serve_path_ok "$_start_as"; then
         printf '  first turn: refused -- [briefing] start %s is not a path in the project\n' "$_start_as"
@@ -1396,32 +1274,13 @@ _as_check_plan() {
         [[ -n "$_pn" ]] && printf '  %s\n' "$_pn"
       done < <(profile_check_notes)
     fi
-    printf '  %-28s %-15s %-24s %s\n' "channel or path" mode source "set by"
-    for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-      ch="${line%%$'\t'*}"
-      mode="${_connect_mode[$ch]:-}"
-      [[ -n "$mode" ]] || continue
-      source="native"
-      [[ -n "${_connect_src[$ch]:-}" ]] && source="outside:$(_as_tilde "${_connect_src[$ch]}")"
-      [[ -n "${_connect_sandbox[$ch]:-}" ]] && source="${_connect_sandbox[$ch]##*$'\t'}"
-      [[ -n "${_connect_scope[$ch]:-}" ]] && mode="$mode ${_connect_scope[$ch]}"
-      printf '  %-28s %-15s %-24s %s\n' "$ch" "$mode" "$source" "${_connect_where[$ch]}"
-    done
-    printf '  %-28s %-15s %-24s %s\n' project "$_connect_project_mode" "the working tree" "${_connect_project_where:-default}"
-    for path in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-      mode="${_connect_mode[$path]}"
-      source="the same path"
-      [[ -n "${_connect_src[$path]:-}" ]] && source="outside:$(_as_tilde "${_connect_src[$path]}")"
-      [[ -n "${_connect_sandbox[$path]:-}" ]] && source="${_connect_sandbox[$path]##*$'\t'}"
-      [[ -n "${_connect_scope[$path]:-}" ]] && mode="$mode ${_connect_scope[$path]}"
-      printf '  %-28s %-15s %-24s %s\n' "${_connect_key[$path]}" "$mode" "$source" "${_connect_where[$path]}"
-    done
+    printf '%s' "$_check_rows"
   } >&2
-  printf '%s' "$_check_unread" >&2 # agent_sandbox/launch/check.py
+  printf '%s' "$_check_unread" >&2
   _as_check_noeffect
   _as_check_reach
   _as_check_actas
-  printf '%s' "$_check_unclassified" >&2 # as above
+  printf '%s' "$_check_unclassified" >&2
   _as_check_binds
 }
 
@@ -8987,43 +8846,7 @@ _as_agent_port_norm() { # $1 = label for messages, $2 = token
   if [[ -z "$addr" || "$addr" == 127.0.0.1 ]]; then printf '%s' "$port"; else printf '%s:%s' "$addr" "$port"; fi
 }
 
-# Where a normalized agent-port token is published, as the launch line, the review,
-# --check and the briefing say it. An address is said loudly: it is reachable from
-# wherever that address is, and the host's firewall is the user's.
-_as_agent_port_say() { # $1 = token from _as_agent_port_norm
-  local t="$1"
-  case "$t" in
-    *:*)
-      if [[ "${t%:*}" == 0.0.0.0 ]]; then
-        printf '%s -- every address of this host, reachable from the network (the host'"'"'s firewall is yours)' "$t"
-      else
-        printf '%s -- that address of this host, reachable from wherever it is (the host'"'"'s firewall is yours)' "$t"
-      fi
-      ;;
-    *) printf "the host's 127.0.0.1:%s" "$t" ;;
-  esac
-}
-
 _as_conda_root() { printf '%s/conda' "$(_as_conda_home)"; }
-# _as_gpu_nodes SPEC [SAY] -- the device nodes SPEC's entries expand to on this host, one
-# per line, in its order. With SAY, an entry that names no node here is said (a listed
-# node that is absent is skipped, never an error).
-_as_gpu_nodes() {
-  local e n found
-  local -a ents=()
-  read -r -a ents <<<"$1"
-  for e in ${ents[@]+"${ents[@]}"}; do
-    found=0
-    # shellcheck disable=SC2086 # the entry is a glob, expanded here
-    for n in $e; do
-      [[ -e "$n" ]] || continue
-      printf '%s\n' "$n"
-      found=1
-    done
-    ((found)) || [[ -z "${2:-}" ]] || _as_msg "gpu: $e is not on this host; not passed in"
-  done
-}
-
 # The system CA bundle (Debian/Ubuntu/Arch, Fedora/RHEL, openSUSE), or fail.
 _as_system_ca_bundle() {
   local cand
@@ -11190,10 +11013,10 @@ agent_sandbox() (
   local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
-  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_unread="" _check_unclassified=""
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_rows="" _check_unread="" _check_unclassified=""
   local -a _versions_said=()
-  # the levels, each with where it was said, what its key takes where it is none of it, and the sentence for a profile that has no hook for it
-  local _effort="" _effort_from="" _effort_bad="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_bad="" _auto_compact_lacks=""
+  # the levels, each with the sentence for a profile that has no hook for it; the context's two with where each was said, and what its key takes where it is none of it
+  local _effort="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_lacks=""
   local _context_plan="" _context_plan_from="" _context_plan_bad="" _context_rescue="" _context_rescue_from="" _context_rescue_bad=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
@@ -11208,6 +11031,8 @@ agent_sandbox() (
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
   local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_from="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
   local _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_mode_src="" _conda_base="" _conda_root="" _conda_mm="" _inner_path=""
+  # the GPUs' nodes on this host; and what a launch says of a node that is not there, and of a port at an address
+  local -a _gpu_nodes=() _gpu_lacks=() _ports_said=()
   local -a _permission_rules=() _perm_said=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
@@ -11970,27 +11795,18 @@ agent_sandbox() (
   # driver's libraries are in /usr, already read-only inside. Measured on this
   # project's development host: two GPUs visible and a CUDA matmul under bubblewrap,
   # with the default syscall filter on; without the nodes, "no CUDA GPUs".
-  local _gpu_nodes=()
-  case "${_knob_gpu:-on}" in
-    off | 0) ;;
-    on | 1)
-      local _gn
-      # Which device nodes are the GPUs', as globs, is agent_sandbox/launch/reach.py's to say. A
-      # node that a list named for the launch has and this host lacks is said and skipped. Measured (#335): with only nvidiactl,
-      # nvidia-uvm, nvidia-uvm-tools and one /dev/nvidiaN, nvidia-smi and torch see that
-      # card alone, as device 0.
-      while IFS= read -r _gn; do
-        [[ -n "$_gn" ]] || continue
-        args+=(--dev-bind "$_gn" "$_gn")
-        _gpu_nodes+=("$_gn")
-      done < <(_as_gpu_nodes "$_knob_gpu_devices" "${_gpu_devices_from:+say}")
-      # The driver's management library (NVML: nvidia-smi, torch's device queries)
-      # reads the devices' PCI records under /sys, which is otherwise not in the
-      # sandbox: without it, measured, "GPU access blocked by the operating system".
-      # Read-only; it shows the host's hardware, not its files.
-      ((${#_gpu_nodes[@]})) && args+=(--ro-bind /sys /sys)
-      ;;
-  esac
+  # Which nodes they are, and what is said of one that a list named for the launch has and this
+  # host lacks, is agent_sandbox/launch/reach.py's to say. Measured (#335): with only nvidiactl,
+  # nvidia-uvm, nvidia-uvm-tools and one /dev/nvidiaN, nvidia-smi and torch see that
+  # card alone, as device 0.
+  local _gn
+  for _gn in ${_gpu_lacks[@]+"${_gpu_lacks[@]}"}; do _as_msg "$_gn"; done
+  for _gn in ${_gpu_nodes[@]+"${_gpu_nodes[@]}"}; do args+=(--dev-bind "$_gn" "$_gn"); done
+  # The driver's management library (NVML: nvidia-smi, torch's device queries)
+  # reads the devices' PCI records under /sys, which is otherwise not in the
+  # sandbox: without it, measured, "GPU access blocked by the operating system".
+  # Read-only; it shows the host's hardware, not its files.
+  ((${#_gpu_nodes[@]})) && args+=(--ro-bind /sys /sys)
 
   # The proxy's port (#335), for the modes that use the proxy: install.sh's choice, or
   # AGENT_SANDBOX_PROXY_PORT. Resolved here, before anything is set up, so a bad knob
@@ -12680,11 +12496,11 @@ agent_sandbox() (
           [[ -n "${_ap_by[${_ap%:*}]:-}" ]] || _ap_addrs+=" ${_ap%:*}"
           _ap_by[${_ap%:*}]+="${_ap_by[${_ap%:*}]:+,}${_ap##*:}"
           _reply_ports+="${_reply_ports:+, }${_ap##*:}"
-          _as_msg "strict: agent port ${_ap##*:} published at $(_as_agent_port_say "$_ap")"
         else
           _ap_lo+="${_ap_lo:+,}$_ap"
         fi
       done
+      for _ap in ${_ports_said[@]+"${_ports_said[@]}"}; do _as_msg "$_ap"; done
       if ((${#_agent_ports[@]})); then
         _tcp_host=""
         [[ -n "$_ap_lo" ]] && _tcp_host="127.0.0.1/$_ap_lo"

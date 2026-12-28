@@ -1364,6 +1364,7 @@ names are gone; there are no aliases for removed names before 1.0.
   that is so of every character that is not ASCII, as in the review.
 - **`--check` shows each entry of the agent's state directory under "Unclassified" on a line of its own (T113),** and a character in its name that does not print as `cat -v` shows it.
   Its `--apply` line for a source tree of the active conda environment is given where `--init` would declare that source; another is named without one.
+- **`--check` shows a name in its table with what prints (T113):** a path, an account, a word of the project's file, the host's conda. A character that does not print is shown as `cat -v` shows it.
 - **An `[overlay] mode` that is neither `auto` nor `off` is no line (T112):** the review says so, as of the other modes, and what stood before it holds.
 - `--check`'s lines with no effect take a key as a launch does (T112): `~/d` and `~/d/` are one.
 - **asb looks for `conda`, and `asb --roles` for `tmux`, in the entries of `PATH` that are absolute (T111).** A profile's resolver, which `--install` and the offer of an install start, has those entries as its `PATH`.

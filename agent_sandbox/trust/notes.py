@@ -21,7 +21,7 @@ from ..core.policy import Entry, Header, Item, Policy, Unread, place
 from ..core.protected import Guard
 from ..core.stores import role_name_ok
 from ..core.text import and_list, awk_fields, fnmatch, realpath_s
-from ..core.values import agent_port, denies, project_path, under
+from ..core.values import agent_port, denies, project_path, published, under
 
 INFO, WARNING, REFUSED = "info", "warning", "refused"
 
@@ -160,12 +160,7 @@ class _Notes:
             yield _ours(REFUSED, "%s agent-port = %s: not a port (PORT, or ADDR:PORT with ADDR an IPv4 address of this host or 0.0.0.0 for every one; "
                         "the port 1024-65535; or none); a launch refuses it", _in(e), e.value)
             return
-        where = "the host's 127.0.0.1:" + port
-        if port.startswith("0.0.0.0:"):
-            where = port + " -- every address of this host, reachable from the network (the host's firewall is yours)"
-        elif ":" in port:
-            where = port + " -- that address of this host, reachable from wherever it is (the host's firewall is yours)"
-        yield _ours(INFO, "%s agent-port = %s: (strict) published, for %s, at %s", _in(e), e.value, _whom(e), where)
+        yield _ours(INFO, "%s agent-port = %s: (strict) published, for %s, at %s", _in(e), e.value, _whom(e), published(port))
 
     def gpu(self, e: Entry) -> Iterator[Note]:
         if e.key != "devices":

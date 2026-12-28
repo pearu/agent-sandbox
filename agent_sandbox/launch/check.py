@@ -1,21 +1,27 @@
-"""WHAT `--check` SAYS, of the lines that the package makes and the engine prints at their place (#504, Stage 5a): two sections, of what is on the host and has a name that asb did not choose.
+"""WHAT `--check` SAYS, of the lines that the package makes and the engine prints at their place (#504, Stage 5a): the policy, what a launch of the role would go by, and a row for each channel and path of
+it; then two sections, of what is on the host and has a name that asb did not choose.
 
-EACH IS A TEXT, "" where there is nothing to say. A NAME IS SHOWN, NEVER SENT: whoever may write in the agent's state directory or in a conda environment chooses the names there, so of a character
-in one that does not print, a tab and a line break among them, its bytes are shown."""
+EACH IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py). A NAME IS SHOWN, NEVER SENT:
+whoever may write in the agent's state directory or in a conda environment chooses the names there, so of a character in one that does not print, a tab and a line break among them, its bytes are shown."""
 
 from __future__ import annotations
 
 import contextlib
 import os
 from collections.abc import Iterable, Iterator, Mapping
+from typing import NamedTuple
 
 from ..core import conda, tilde
-from ..core.connect import Of, Outside, filled, reading
+from ..core.agent import BASE, LINE, Level
+from ..core.connect import PROJECT, Of, Outside, filled, reading
+from ..core.external.profile import Facts
 from ..core.policy import Header, Policy
 from ..core.terminal import shown
 from ..core.text import awk_fields, quote, realpath_s
-from ..core.values import under
-from .given import Given
+from ..core.values import published, under
+from .given import Channels, Given, source_of
+from .reach import Reach
+from .who import Who
 
 
 def _section(head: str, rows: Iterable[str]) -> str:
@@ -61,3 +67,114 @@ def _entries(p: Policy | None, of: Of) -> Iterator[str]:
         if at in known:
             continue
         yield "%s/ -- only %s is classified" % (n, ", ".join(parts)) if parts else n + "/" * (os.path.isdir(at) and not os.path.islink(at))
+
+
+# ---- the policy ----
+
+TOOLS = (("gh", "cafe.github.com", "GH_TELEMETRY=false"),)  # those that asb ships and that send of their own: each with where, and what turns it off (#304). Bash has it too, until Stage 5a's briefing and environment
+
+
+class Seen(NamedTuple):
+    """What the policy is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, and the FACTS that the profile's script alone has; what names stand beside, OF; and the name asb was INVOKED by."""
+
+    who: Who
+    reach: Reach
+    given: Channels
+    facts: Facts
+    of: Of
+    invoked: str
+
+
+def policy(s: Seen) -> str:
+    """The head, and a line for each thing that holds."""
+    head = "Policy: profile %s, role %s (%s), preset %s" % (s.who.contract.name, s.of.role, s.who.where.removeprefix(".agent-sandbox "), s.given.preset.value)
+    return _section(head, [*_who(s), *_reach(s), *_briefed(s)])
+
+
+def rows(s: Seen) -> str:
+    """Each channel, in the profile's order; the project; each path, in the order in which it was first said."""
+    each = s.given.each
+
+    def row(key: str, g: Given, own: str) -> tuple[str, str, str, str]:
+        return g.written if "/" in key else key, " ".join(filter(None, (g.mode, g.scope))), source_of(g, s.of.guard.home) or own, g.where or "default"
+
+    table = [("channel or path", "mode", "source", "set by"), *(row(k, g, "native") for k, g in each.items() if "/" not in k and k != PROJECT), row(PROJECT, each[PROJECT], "the working tree"),
+             *(row(k, g, "the same path") for k, g in each.items() if "/" in k)]
+    return "".join("  %s\n" % shown("%-28s %-15s %-24s %s" % r) for r in table)
+
+
+def _who(s: Seen) -> Iterator[str]:
+    """The roles that the file names; and the agent, its account and its levels, with the file's lines of [agent] for the role."""
+    w, c, a, home = s.who, s.who.contract, s.who.account, s.of.guard.home
+    globs = sorted({x.glob for x in w.policy.lines if isinstance(x, Header) and x.names_roles}) if w.policy else []
+    if globs:
+        yield "roles in this file: %s; see another with: %s --check --role NAME" % (", ".join(globs), s.invoked)
+    if w.named.words:
+        yield "agent: %s -- %s" % (" ".join(w.named.words), "named on the line, over any line below" if w.named.where == LINE else ".agent-sandbox %s wins" % w.named.where)
+    if a.name and a.directory:
+        yield "account: %s -- %s; its directory %s is the state directory; the base's other entries bound one by one, never its login" % (a.name, a.whence, tilde(a.directory, home))
+    elif a.name:
+        at = tilde("%s/%s/accounts/%s" % (s.of.guard.state, c.name, a.name), home)
+        yield "account: %s -- %s; its directory %s is NOT USABLE (above), so a launch refuses: log it in with %s --agent %s --account %s --login" % (a.name, a.whence, at, s.invoked, c.name, a.name)
+    elif a.whence:
+        yield "account: the base (-, %s)" % a.whence
+    if w.levels:
+        yield from _level(s, "effort", w.levels.effort, "profile_effort_args", "before the agent's arguments")
+    for e in w.policy.for_role(s.of.role).entries if w.policy else ():
+        if e.section == "agent":
+            yield "agent: %s %s = %s" % ("[agent]" if e.glob == "*" else "[agent:%s]" % e.glob, e.key, e.value)
+    if w.levels:
+        yield from _level(s, "auto-compact", w.levels.auto_compact, "profile_auto_compact_args", "in the briefing's settings", s.reach.briefing.value == "off")
+
+
+def _level(s: Seen, what: str, x: Level, hook: str, given: str, off: bool = False) -> Iterator[str]:
+    """X, a level of the session's, which the profile's HOOK takes, if its script has it. It is GIVEN by a way that may be OFF. One that is no value never comes here: the review stops at such a file."""
+    name = s.who.contract.name
+    if x.value == BASE:
+        yield "%s: none, the agent's own (-, %s)" % (what, x.whence)
+    elif x.value:
+        how = ("NOT APPLIED: profile %s has no way to give its agent one (%s)" % (name, hook) if hook not in s.facts.takes
+               else "NOT APPLIED: profile %s gives it %s, and the briefing is off" % (name, given) if off
+               else "given by profile %s (%s) %s" % (name, hook, given))
+        yield "%s: %s -- %s; %s" % (what, x.value, x.whence, how)
+
+
+def _reach(s: Seen) -> Iterator[str]:
+    """The GPUs, conda, and the network."""
+    r, c, home = s.reach, s.reach.conda, s.of.guard.home
+    if r.gpu.value == "off":
+        yield "gpu: off -- no GPU device in the sandbox"
+    else:
+        yield "gpu: on -- %s" % (" ".join(r.nodes) or "none on this host")
+        if r.devices.where:
+            yield "gpu devices: %s -- %s" % (r.devices.value or "none", r.devices.where)
+    if c.whose and c.whose.own:
+        there = os.access(c.whose.tool + "/micromamba", os.X_OK)
+        yield "conda: agent-sandbox's micromamba, root %s%s -- %s" % (tilde(c.whose.root, home), "" if there else " (NOT INSTALLED: a launch with conda refuses; run install.sh)", c.whose.why)
+    elif c.whose:
+        yield "conda: the host's %s (conda) -- %s" % ("at " + tilde(c.base or c.env, home) if c.base or c.env else "is not bound", c.whose.why)
+    listed = r.net.value in ("proxy", "strict") and not r.public  # does the allowlist apply?
+    if r.git == "refuse":
+        yield "git transport: refused -- git over HTTPS to any host"
+    if r.git == "fetch":
+        yield "git transport: fetch only -- a push over HTTPS is refused"
+    if r.public:
+        yield "network: every public host -- the allowlist does not apply; localhost, the LAN and [deny] stay refused"
+    if r.net.value == "strict":
+        yield from ("network: agent port %s published at %s" % (p.rpartition(":")[2], published(p)) for p in r.agent_ports.each)
+    if s.facts.telemetry and listed:
+        yield "network: the agent's own telemetry is refused and not reported to it (%d hosts)" % len(s.facts.telemetry)
+    for tool, host, off in TOOLS:
+        if s.given.preset.value != "native":  # whose variables are the shell's
+            yield "telemetry: %s's usage telemetry is off (%s, DO_NOT_TRACK=1)%s" % (tool, off, " and %s is refused; opt in with an [allow] line" % host if listed else "")
+        elif listed:
+            yield "telemetry: %s's %s is refused and not reported; under native its usage telemetry is not turned off (%s and DO_NOT_TRACK are your shell's)" % (tool, host, off.partition("=")[0])
+    if r.retrieve_only:
+        yield "network: retrieve-only -- GET and HEAD only (a GraphQL query, not a mutation; git's fetch where [net] git allows it, not a push), but to the profile's own hosts"
+
+
+def _briefed(s: Seen) -> Iterator[str]:
+    """The role's purpose file, and its addenda."""
+    if b := s.given.briefed:
+        yield "briefed from: %s" % b.written
+        yield from ("then this project's addendum: %s (it extends the purpose file, and wins where they differ)" % written for _, written in b.addenda)

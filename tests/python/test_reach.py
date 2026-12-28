@@ -468,3 +468,21 @@ def test_with_the_home_active_conda_is_in_play_as_with_any_other(at_home):
 def test_the_home_by_the_shell_and_by_the_file_is_said_once(at_home):
     home = str(at_home.home)
     assert said(at_home.reach("[conda]\nprefix = ~\n", environ=at_home.environ() | {"CONDA_PREFIX": home}))[0] == [NOT_BOUND % (home, "the home directory")]
+
+
+# ---- D, the GPUs' nodes ----
+
+def test_d_the_nodes_that_are_on_this_host(place, monkeypatch):
+    """In the order of the globs, a glob's own by code point; and each glob that a list named, and that has none."""
+    dev = place.home / "dev"
+    for n in ("nvidia1", "nvidia0", "nvidia-uvm", "dri/card0", ".nvidia9"):
+        (dev / n).parent.mkdir(parents=True, exist_ok=True)
+        (dev / n).write_text("")
+    (dev / "nvidia-gone").symlink_to("nowhere")
+    r = place.reach(GPU_DEVICES="%H/dev/dri %H/dev/kfd %H/dev/nvidia* x/dev/null %H/dev/dri/*")
+    at = lambda *names: tuple(str(dev / n) for n in names)  # noqa: E731
+    assert (r.nodes, r.absent) == (at("dri", "nvidia-uvm", "nvidia0", "nvidia1", "dri/card0"), (*at("kfd"), "x/dev/null"))
+    monkeypatch.setattr(reach, "DEVICES", "%s/kfd %s/nvidia0" % (dev, dev))
+    r = place.reach()
+    assert (r.nodes, r.absent) == (at("nvidia0"), ())  # nobody named the default's
+    assert [(x.nodes, x.absent) for x in (place.reach(GPU="off", GPU_DEVICES="/dev/null"), place.reach(GPU="0", GPU_DEVICES="/dev/null"), place.reach("[gpu]\ndevices =\n"))] == [((), ())] * 3
