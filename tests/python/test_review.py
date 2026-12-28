@@ -59,7 +59,7 @@ class Project:
         names = ("claude", "sshd")
         dirs = {n: os.path.join(ROOT, "profiles", n) for n in names}
         cs = {n: contract.read(n, d, pathlib.Path(d, "agent-sandbox").read_text(encoding="utf-8"), "", str(self.home), self.env) for n, d in dirs.items()}
-        return Facts(str(self.proj), str(self.home), "/s", cs, functools.partial(profile.said, self.env), **more)
+        return Facts(str(self.proj), str(self.home), "/s", "/r", cs, functools.partial(profile.said, self.env), **more)
 
     def said(self, run, say=""):
         """(the status, what was said) of RUN, with SAY on standard input."""
@@ -971,7 +971,7 @@ from agent_sandbox.core.external import profile
 from agent_sandbox.trust import review
 from agent_sandbox.trust.notes import Facts
 core.streams()
-sys.exit(review.trust(Facts(sys.argv[2], sys.argv[3], "/s", {}, functools.partial(profile.said, os.environ)), os.environ))
+sys.exit(review.trust(Facts(sys.argv[2], sys.argv[3], "/s", "/r", {}, functools.partial(profile.said, os.environ)), os.environ))
 """
 
 

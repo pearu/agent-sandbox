@@ -1340,6 +1340,10 @@ names are gone; there are no aliases for removed names before 1.0.
   - `AGENT_SANDBOX_FORWARD` takes commas between names too, and a name that no variable can have is said and left out; each ended the launch. `--check` counts each name in it: a token named with a colon beside it was left out of "Can act as you at".
   - A host, a permission rule and a port count once, however many lines name them, and a join by `--host-port 05432` is one by 5432.
   - One sentence says which word is used, for every key alike: `using [net] mode = strict from .agent-sandbox`, with `--verbose`, and `AGENT_SANDBOX_NET=open is used, and not [net] mode = strict of .agent-sandbox`, where the two differ.
+- **The review reads a line of `[connect]` as a launch does (T112),** with `{base}`, `{slug}` and `{profile}` filled in, and says where a launch refuses it, in the launch's words: a channel that the profile has not, a word that
+  is no mode, source or scope, a path that is protected. It says the same of a `[sandbox] preset` that a file may not name. None of it stops an approval. Of a line that is refused it says nothing else.
+- **An `[overlay] mode` that is neither `auto` nor `off` is no line (T112):** the review says so, as of the other modes, and what stood before it holds.
+- `--check`'s lines with no effect take a key as a launch does (T112): `~/d` and `~/d/` are one.
 - **asb looks for `conda`, and `asb --roles` for `tmux`, in the entries of `PATH` that are absolute (T111).** A profile's resolver, which `--install` and the offer of an install start, has those entries as its `PATH`.
 - **The briefing says that the syscall filter is on where the launch has it (T111).** It said that it was off where nothing asked for it, which is the default, and it is on.
 - `--status` and `--shutdown` of a role whose profile's own file is refused go by every other line of that file, wherever it stands,

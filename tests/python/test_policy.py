@@ -396,6 +396,7 @@ WORDS = {
     ("conda", "base"): ("host sandbox", "none Host conda", "sandbox"),
     ("seccomp", "mode"): ("on off 1 0", "default strict no", "on 1"),
     ("briefing", "mode"): ("on off 1 0", "no none", "off 0"),
+    ("overlay", "mode"): ("auto off", "on 0 none Off", "off"),
 }
 OTHERS = {  # a value of one word or more, of a key that takes one line, or of a list
     ("conda", "name"): (["x", "x.y-1", "-", "..x"], ["a/b", "../o/x", "/x", ".", "..", "x/"]),
@@ -405,7 +406,7 @@ OTHERS = {  # a value of one word or more, of a key that takes one line, or of a
     ("permissions", LIST): (["Bash", "Bash(git push:*)"], ["1x", "Bash(", "a b"]),
 }
 NONE = [(k, bad) for k, (_, bads, _) in WORDS.items() for bad in bads.split()] + [(k, bad) for k, (_, bads) in OTHERS.items() for bad in bads]
-FILE_ONLY = ("seccomp", "briefing")  # whose lines are for every role
+FILE_ONLY = ("seccomp", "briefing", "overlay")  # whose lines are for every role
 
 
 def line(key, value):

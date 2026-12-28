@@ -676,7 +676,8 @@ Sections:
   an edit you make to your own copy and a snapshot does not. A channel path naming a
   **file** always uses the fallback, because overlayfs mounts directories and cannot
   stack on a single file. `AGENT_SANDBOX_OVERLAY` and `--overlay` are the other two
-  forms.
+  forms. A `mode` with any other word is no line: the review says so, and what stood
+  before it holds.
 
 - **`[claude]`** — key/value lines, read by the `claude` profile rather than by the
   engine (a section named after the active profile; a `[codex]` section in a claude run

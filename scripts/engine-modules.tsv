@@ -89,7 +89,7 @@ _as_check_editable	trust	28	--check's conda editable-install warning; state: _co
 _as_check_actas	trust	74	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
 _as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
 _as_check_unclassified	trust	52	state: profile_* contract arrays (profile_base, profile_channels, profile_hide)
-_as_check_noeffect	trust	71	reads _df_connect/_df_agent and _connect_*; --check's report
+_as_check_noeffect	trust	37	reads _idle_lines, _df_agent and _connect_*; --check's report
 _as_check_source	trust	12	
 _as_check_reach	trust	89	state: profile_channel_reach, profile_channels, _connect_*
 _as_check_reach/_rank	trust	1	

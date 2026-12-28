@@ -12,6 +12,7 @@ No feature: it is the package's, as __main__.py is, and calls the features."""
 
 from __future__ import annotations
 
+import functools
 import os
 import signal
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -19,12 +20,14 @@ from typing import NamedTuple
 
 from . import cli, core
 from .core import agent, conda, keeper, logins, profiles, state_dir
+from .core.connect import Of
 from .core.external import profile
 from .core.line import LAUNCH, USAGE, Host, Line, read
+from .core.protected import Guard
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import names, reach, who
+from .launch import given, names, reach, who
 
 ANSWER = 3  # the descriptor that the answer goes to
 
@@ -204,4 +207,7 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
         there = os.getcwd() if not path else os.path.realpath(home + path[1:] if path[:1] == "~" else path)
         return profile.said(h.environ, c.directory, "profile_slug", there)
 
+    if x.verb == "--check" and w.policy is not None and (preset := given.preset(x, w.policy.for_role(role), h.environ)) in given.LADDER:  # another is refused, by the engine
+        of = Of(c, Guard(home, h.state, conda.placed(h.environ)[0], c.base.path, c.accounts.files), os.getcwd(), role, functools.cache(slug))
+        yield from (("add", "_idle_lines", text) for text in given.idle(w.policy, of, preset))
     yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)

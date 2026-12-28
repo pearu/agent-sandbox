@@ -183,9 +183,11 @@ def spelled(v: str) -> str:
 
 
 def _word(key: str, words: str) -> Check:
-    """KEY takes one of WORDS. With no value it is the default, as if it had no line at all."""
+    """KEY takes one of WORDS, `on` and `off` also as `1` and `0`. With no value it is the default, as if it had no line at all."""
+    takes = {*words.split("|"), *(("1", "0") if "on" in words.split("|") else ())}
+
     def judge(v: str, where: str) -> tuple[str, tuple[str, ...]]:
-        if v and spelled(v) not in words.split("|"):
+        if v and v not in takes:
             raise _Unknown("%s %s '%s' unknown (%s); ignoring" % (where, key, v, words))
         return v, ()
     return judge
@@ -250,7 +252,7 @@ SECTIONS: dict[str, Grammar] = {
         "context-rescue": Key(Take.ONE, _some("context-rescue", "value", "TOKENS, or - for none"))}, _pair),
     "share-memory": Grammar(Suffix.NONE, {LIST: Key(Take.MANY, home=True)}, _whole, bare=True),
     "seccomp": Grammar(Suffix.NONE, {"mode": _one_of("mode", "on|off")}, _pair),
-    "overlay": Grammar(Suffix.NONE, {"mode": _ONE}, _pair),
+    "overlay": Grammar(Suffix.NONE, {"mode": _one_of("mode", "auto|off")}, _pair),
     "remote": Grammar(Suffix.NAME, _LINES, _whole, bare=True),
     "channel": Grammar(Suffix.NAME, _LINES, _whole, profiles_own=True),
     "preset": Grammar(Suffix.NAME, _LINES, _whole, profiles_own=True),

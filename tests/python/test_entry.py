@@ -512,6 +512,7 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
         said = said.union(*(told(run(w, terminal=True, PATH="%s:/usr/bin:/bin" % place.bin)[1]) for w in ("", *(("--role r", "--role r fake agents", "--resume") if installed else ("--check --profile fake",)))))
     for file in (REACH, REACH.replace("[net:a]\ngit = refuse\n", "")):
         said |= told(run("--role a --check fake", PATH="%s:/usr/bin:/bin" % place.file(file).bin, MAMBA_ROOT_PREFIX=str(tmp_path), AGENT_SANDBOX_FORWARD="BAR")[1]).keys()
+    said |= told(run("--role a --check fake", PATH="%s:/usr/bin:/bin" % place.file("[connect:a]\n~/d/ = own\n~/d = copy\n").bin)[1]).keys()
     place.file(None)
     said |= told(run("--check", PATH="%s:/usr/bin:/bin" % place.bin)[1]).keys()
     said = {k for k in said if not k.startswith(("own ", "env ", "/")) and not (k.startswith("_df_") and k not in table)}
