@@ -326,7 +326,9 @@ that a sandbox writes is read by `core.files.read_if_regular`, and printed by `c
 **A remote host** (`core/remote.py`, Stage 4c): what a `[remote:NAME]` section says, its values,
 whether it can be used, and what the review says of each line. `--setup-remote` and `--check`
 ask it of a file's one remote (`_as_remote_eval`, a player until Stage 3b). What a
-value may be, where more than one feature asks, is `core/values.py`'s.
+value may be, where more than one feature asks, is `core/values.py`'s; and what no sandbox is
+given, a secret store, asb's own files, the agent's state and login, is `core/protected.py`'s
+(Stage 5a), beside bash's own rules until their last caller goes.
 
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the

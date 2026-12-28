@@ -384,7 +384,7 @@ _as_state_dir() { printf '%s' "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandb
 # <root>/envs/<project>/<name> (agent_sandbox/core/conda.py) and what is inside it, never
 # shallower -- the root, its envs/ and a project's directory there stay refused, as does
 # every sibling of the root (micromamba, the tools and proxy envs, seccomp). $1 is resolved
-# by the caller, so a link inside an environment is judged by where it leads.
+# by the caller, so a link inside an environment is judged by where it leads. The package has the rule too, core/protected.py; tests/python/test_protected.py holds the two together.
 _as_path_protected() {
   local real="$1" mode="${2:-}" decl="${3:-}" kind p croot
   _prot_what="" _prot_path="" _prot_how=""
