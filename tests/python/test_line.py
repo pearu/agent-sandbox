@@ -64,6 +64,7 @@ TAKES = {
 }
 BARE = ("--ssh-unrestricted", "--verbose", "--all", "--yes", "--resume")
 # a verb: a line of it, and how many words of a command it reads: none, the agent's name, or all
+NO_SANDBOX = "--preset none runs the agent, or --exec's command, with no sandbox; it is not combined with "
 LISTS_NONE = "names an agent, and what --list and --list-all read is a word to look for, in the roles of every agent"
 READS = {
     "--exec": ("--profile claude --exec true", "all"), "--serve": ("--role a --serve claude", "all"),
@@ -242,6 +243,23 @@ def test_x4_the_flags_that_go_with_some_verbs_alone():
     assert refused("--roles a --serve --resume") == "--resume resumes the agent's last session at a launch; it is not combined with --serve"
 
 
+def test_x4_no_sandbox_goes_with_a_launch_exec_and_the_panes_of_roles_alone():
+    for verb, (words, _) in READS.items():
+        for none in (["--preset", "none"], ["--preset=none"], ["--preset", "isolated", "--preset", "none"]):
+            x = said([*none, *words.split()], host())
+            if verb in ("--exec", "--roles"):
+                assert x.verb == verb and x.last("--preset") == "none"
+            elif verb in ALONE:
+                assert "nothing else on the line" in x
+            else:
+                assert x == NO_SANDBOX + verb
+        if verb not in ALONE:
+            for other in (["--preset", "none", "--preset", "isolated"], ["--preset", "native"]):  # the last counts
+                assert said([*other, *words.split()], host()).verb == verb
+    assert refused("--roles a --serve --preset none") == NO_SANDBOX + "--serve"
+    assert read("--preset none claude agents").verb == read("--resume --preset none claude").verb == read("--preset none").verb == ""
+
+
 def test_x5_x7_the_agent_is_one_and_is_named_once():
     assert refused("--agent claude claude -p x").startswith("the agent is named once: --agent claude or the command 'claude', not both")
     assert refused(["--agent", "claude x"]).startswith("--agent 'claude x': AGENT is one word")
@@ -399,6 +417,24 @@ def test_a_line_with_no_role_says_that_it_names_none_and_an_empty_one_is_refused
             assert outcomes(empty + words) == "--role needs a name"
 
 
+def test_a_line_with_a_verb_is_that_verbs_whatever_stands_beside_it():
+    """One that has a verb is that verb's, whatever flags stand beside it; and where there is to be no sandbox, no verb is on it but --exec, or --roles, whose panes are launches."""
+    verbs = done = 0
+    for words in LINES:
+        x = outcomes(words)
+        if not isinstance(x, str):
+            assert x.verb == USAGE or (x.verb != "") == any(w.partition("=")[0] in VERBS for w in words[:x.own]), (words, x)
+            verbs += x.verb not in ("", USAGE)
+        for i, none in itertools.product(range(len(words) + 1), (["--preset", "none"], ["--preset=none"])):
+            whole = words[:i] + none + words[i:]
+            x = outcomes(whole)
+            if isinstance(x, str) or x.last("--preset") != "none":  # refused, the usage, or past asb's own words
+                continue
+            done += 1
+            assert x.verbs in ((), ("--exec",), ("--roles",)), (whole, x)
+    assert verbs > 300 and done > 300
+
+
 def test_help_among_asbs_own_words_is_the_usage_and_nothing_else():
     n = 0
     for words in LINES:
@@ -492,6 +528,7 @@ NEW = {
     *("the command is empty, as an unset variable leaves it: asb " + f for f in FORMS.values()), *("%s takes nothing else on the line: asb %s" % (v, FORMS[v]) for v in ("--install", "--set-default-agent")),
     *("%s and %s are two verbs, and a line does one: run them on their own" % x for x in itertools.permutations(READS, 2)), *("%s is given once" % v for v in READS),
     *("%s; it is not combined with %s" % (GOES[f], v) for f in GOES for v in ("--version", "--list-all", "--exec")), *("%s; it is not combined with %s" % (GOES["--resume"], v) for v in ("--serve", "--setup-remote")),
+    *(NO_SANDBOX + v for v in READS),
 }
 
 
@@ -514,6 +551,7 @@ RULED = {  # why a line, W, is judged otherwise than main judged it, by what is 
     "--version is a verb, and its line is judged": lambda w, x, no: no and "--version" in w,
     "the environment is judged for every line": lambda w, x, no: "AGENT_SANDBOX_VERBOSE" in no or "AGENT_SANDBOX_PROFILE_DIR" in no,
     "--resume goes with a launch and --roles alone": lambda w, x, no: no.startswith("--resume resumes") and "--setup-remote" in w,
+    "--preset none goes with a launch, --exec and --roles alone": lambda w, x, no: no.startswith(NO_SANDBOX),
     "after --exec nothing is asb's": lambda w, x, no: not no and x.verb == "--exec" and x.command[0] in ("-h", "--help"),
 }
 

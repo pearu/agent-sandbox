@@ -221,6 +221,21 @@ PY
   [[ "$status" -eq 2 && "$output" == *"the command is empty"* ]]
 }
 
+@test "--preset none beside a verb: the line is refused, and nothing is done" {
+  local verb
+  local -a v
+  roles
+  for verb in --status --shutdown --delete "--reset skills" --check --summarize --serve; do
+    read -r -a v <<<"$verb"
+    run_engine -- asb --role a --preset none "${v[@]}" claude </dev/null
+    [[ "$status" -eq 2 && "${#lines[@]}" -eq 1 && "$output" == "agent-sandbox: --preset none runs the agent, or --exec's command, with no sandbox; it is not combined with ${v[0]}" ]]
+    as_it_was
+    run_engine -- asb --role c "${v[@]}" --preset=none claude </dev/null
+    [[ "$status" -eq 2 && "${#lines[@]}" -eq 1 && "$output" == *"it is not combined with ${v[0]}" ]]
+    as_it_was
+  done
+}
+
 @test "the usage to a reader that has gone says nothing, and to a full disk one line" {
   engine_cmd
   local -a asb=(env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}")
