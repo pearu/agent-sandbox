@@ -191,9 +191,7 @@ flags over as explicit arguments (`_as_init_py`). **What a bash module still own
 Python asks the engine:** `ENGINE __query INVOKED NAME ARG...` (core.Engine), answered by
 `_as_query` in the engine's core, refused inside a sandbox, in no usage text. Each of its
 arms is a call of the function that owns the rule and nothing more, its answer fields on
-stdout ended by NULs, the function's own messages on stderr, stdin the caller's (the review
-asks on the user's terminal); each is marked with the stage that removes it:
-`review` 5a; `keeper-live` stays. The shipped
+stdout ended by NULs, the function's own messages on stderr. `keeper-live` stays. The shipped
 models' list the Python makes itself, as `_as_models_list` does. The Python reads the keepers' records itself (`keeper/binds`, `keeper/policy`,
 `project`, as `_as_keeper_binds` and `_as_keeper_policy` write them) and asks only whether
 a keeper runs. Messages and files are byte for byte the engine's, with one difference,
@@ -368,10 +366,10 @@ given, a secret store, asb's own files, the agent's state and login, is `core/pr
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the
 document's own layout, so every other byte stays; the write; and what is said of them. Then,
-since Stage 4c, the review and what follows it: the engine runs the review when it is asked
-(`review`, a query until the last PR of the links), and the standing afterwards, not
-the review's status, says whether the change was approved. `--init` asks for its review the
-same way (`core.approval.review_written`). `--setup-remote DEST` takes the lines alone
+since Stage 4c, the review and what follows it: the standing afterwards, not the review's
+status, says whether the change was approved. The review is `trust`'s (`trust.written`), which
+`__main__.py` hands to the verb as a function (`core.approval.Review`), as no feature imports
+another; `--init` is handed it too. `--setup-remote DEST` takes the lines alone
 (`add`), and asks for the review and the standing itself, until Stage 3b.
 
 **Two things the program keeps true.** The version has one source, `VERSION`: the

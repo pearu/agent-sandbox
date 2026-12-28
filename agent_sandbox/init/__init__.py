@@ -27,7 +27,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, files, syntax, text as T
+from ..core import Refused, approval, files, syntax, text as T
 from ..core.document import Document
 from ..core.external import git
 from . import checks, envs, legacy, noenv, plan, purpose, report, rerun, writes
@@ -54,6 +54,7 @@ class Run:
     # the invocation (here): the hand-over, the process's environment, the project, the
     # home its paths are said under, the engine asked, and every write's one writer
     h: Handover
+    review: approval.Review  # what the file that it writes is reviewed by
     environ: dict[str, str]
     proj: pathlib.Path  # the project: str() of it where its text is shown or handed on
     home: str
@@ -97,8 +98,8 @@ class Run:
     purpose: Purpose
     decls: list[str]
 
-    def __init__(self, h: Handover, environ: dict[str, str], cwd: str) -> None:
-        self.h, self.environ = h, environ
+    def __init__(self, h: Handover, environ: dict[str, str], cwd: str, review: approval.Review) -> None:
+        self.h, self.environ, self.review = h, environ, review
         self.proj = pathlib.Path(cwd)
         self.home = environ.get("HOME", "")
         self.engine = core.Engine(h.engine, h.invoked, environ)
@@ -286,11 +287,11 @@ class Run:
         report.next_steps(self, report.missing(self, left.doc), left)
 
 
-def main(argv: list[str], environ: Mapping[str, str], cwd: str, clock: Clock = time.gmtime) -> int:
+def main(argv: list[str], environ: Mapping[str, str], cwd: str, review: approval.Review, clock: Clock = time.gmtime) -> int:
     """--init with the engine's hand-over ARGV; its status. CLOCK gives the time a backup
     is named by (a test fixes it). An OSError no step made a refusal is the one handler's:
     one line, status 1 (T85); any other exception is a bug, its traceback kept."""
-    run = Run(Handover.parse(argv), dict(environ), cwd)
+    run = Run(Handover.parse(argv), dict(environ), cwd, review)
     try:
         go(run, clock)
         return 0

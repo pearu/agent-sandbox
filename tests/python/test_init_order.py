@@ -105,7 +105,7 @@ def test_the_models_templates_are_looked_at_in_code_point_order(hs, en_us, tmp_p
     argv = handover([os.path.join(ROOT, "models/github"), "--no-env"])
     argv[argv.index("--models-dir") + 1] = str(md)
     hs.capfd.readouterr()
-    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), clock=clock)
+    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), review=None, clock=clock)
     out, err = hs.capfd.readouterr()
     assert st == 1, out + err
     assert "this .agent-sandbox has unsuffixed what looks like model 'B''s common sections" in out + err
@@ -173,7 +173,7 @@ def test_the_models_are_looked_at_by_their_names(hs, tmp_path, each_locale):
     argv = handover([os.path.join(ROOT, "models/github"), "--no-env"])
     argv[argv.index("--models-dir") + 1] = str(md)
     hs.capfd.readouterr()
-    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), clock=clock)
+    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), review=None, clock=clock)
     out, err = hs.capfd.readouterr()
     assert st == 1, out + err
     assert "this .agent-sandbox has unsuffixed what looks like model 'a''s common sections" in out + err

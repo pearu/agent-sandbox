@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from agent_sandbox import core
+from agent_sandbox import core, trust
 from agent_sandbox.core import files
 from agent_sandbox.init import purpose, writes
 from init_harness import Harness
@@ -297,19 +297,12 @@ def test_a_clones_environment_that_conda_cannot_make_is_said(hs):
     assert out.endswith("agent-sandbox: --init: 'conda create --clone dev -p .asb/impl/1/.env' failed\n")
 
 
-@pytest.mark.parametrize("status", [1, 3, 137])  # a review's own, and those of one that broke
-def test_the_base_lines_review_failing_stops_the_run(hs, monkeypatch, status):
+def test_the_base_lines_review_failing_stops_the_run(hs, monkeypatch):
     env = built(hs)
     st, _ = hs.init("roles --env %s" % (hs.h / "conda/envs/dev"), env)  # a path: no base recorded
     assert st == 0
     assert "base = " not in hs.p(".agent-sandbox").read_text()
-    real = core.Engine.ask
-
-    def ask(self, name, *a, **kw):
-        if name == "review":
-            return status, []
-        return real(self, name, *a, **kw)
-    monkeypatch.setattr(core.Engine, "ask", ask)
+    monkeypatch.setattr(trust, "written", lambda *a, **k: 1)
     st, out = hs.init("roles --env dev", env)
     assert st == 1
     assert "Next, yours:" not in out

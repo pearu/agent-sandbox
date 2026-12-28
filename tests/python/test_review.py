@@ -243,7 +243,6 @@ def test_why_it_is_all(p):
     def first(said):
         return said.split("\n")[0]
     assert first(p.put().trust()[1]) == "agent-sandbox: nothing approved to compare with: the whole review"
-    assert first(p.check(inside=True)[1]) == "agent-sandbox: inside a sandbox, where no approval is recorded, so there is nothing to compare with: the whole review"
     p.ok()
     os.unlink(p.record.text)
     said = p.put(TEXT + "Write\n").trust()[1]
@@ -912,7 +911,6 @@ def test_what_check_says_of_the_standing(p):
     def last(**f):
         return p.check(**f)[1].split("\n")[-2]
     assert p.put().check()[0] == 0 and last() == "agent-sandbox: check: not approved yet; a launch asks first (asb --trust)"
-    assert last(inside=True) == "agent-sandbox: check: inside a sandbox there is no gate: a launch here uses it without asking"
     before = p.ok().store()
     assert last() == "agent-sandbox: check: approved and unchanged since; a launch uses it"
     assert p.put(a="B.\n").check()[0] == 0 and last() == "agent-sandbox: check: CHANGED since it was approved; a launch asks again (asb --trust)" and p.store() == before

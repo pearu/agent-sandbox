@@ -27,7 +27,7 @@ def ask(tmp_path, capfd):
     def run(raw, *words):
         if raw is not None:
             df.write_bytes(raw)
-        st = apply.main(["add", str(tmp_path / "profiles"), str(tmp_path / "p"), *words], {"TMPDIR": str(tmp_path)})
+        st = apply.main(["add", str(tmp_path / "profiles"), str(tmp_path / "p"), *words], {"TMPDIR": str(tmp_path)}, None)
         out, err = capfd.readouterr()
         assert out == ""
         said = err.replace(str(df), "FILE").replace("agent-sandbox: ", "")

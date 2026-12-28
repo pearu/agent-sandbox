@@ -52,7 +52,6 @@ class Facts:
     script: Callable[..., str]  # core.external.profile.said, in the user's environment
     invoked: str = "asb"
     chosen: str = ""  # the profile that the line chose
-    inside: bool = False  # inside a sandbox, where there is no gate and no record
 
 
 def notes(p: Policy, facts: Facts) -> list[Note]:

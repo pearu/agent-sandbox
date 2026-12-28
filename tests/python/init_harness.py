@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from agent_sandbox import init
+from agent_sandbox import init, trust
 from path_slug import path_slug
 from system_path import SYSTEM
 
@@ -52,7 +52,7 @@ class Harness:
         argv = handover(shlex.split(words), models, path_slug(str(self.proj)))
         env = dict(self.environ, **(extra_env or {}))
         self.capfd.readouterr()
-        status = init.main(argv, environ=env, cwd=str(cwd or self.proj), clock=clock)
+        status = init.main(argv, environ=env, cwd=str(cwd or self.proj), review=trust.written, clock=clock)
         out, err = self.capfd.readouterr()
         return status, out + err
 
@@ -107,7 +107,7 @@ class Harness:
 
 def handover(words, models=None, slug=""):
     """The engine's hand-over for `--init WORDS` (its flag parse, as cli does it), of the project whose stores are at SLUG."""
-    h = {"--engine": ENGINE, "--invoked": "agent-sandbox", "--slug": slug, "--models-dir": str(models or os.path.join(ROOT, "models")),
+    h = {"--engine": ENGINE, "--invoked": "agent-sandbox", "--slug": slug, "--profiles": os.path.join(ROOT, "profiles"), "--models-dir": str(models or os.path.join(ROOT, "models")),
          "--model": words[0], "--env": "", "--shared": "0", "--gpu": "", "--env-dir": "", "--env-dir-set": "0",
          "--conda-base": "", "--conda-base-set": "0", "--no-env": "0"}
     counts, i = [], 1

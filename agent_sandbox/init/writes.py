@@ -22,7 +22,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, approval, conda, files, syntax, text as T
+from ..core import Refused, conda, files, syntax, text as T
 from ..core.document import Document, Kind, Line, Section
 from ..core.external import conda as external, git
 from . import envs, legacy, noenv, rerun
@@ -660,7 +660,7 @@ def _base(run: Run, left: Left, c: Composed) -> None:
         core.msg(x)
     if c.base_added:
         left.cbrev = True
-        if st := approval.review_written(run.engine, str(run.proj), run.home):
+        if st := run.review(str(run.proj), run.h.profiles, run.invoked, run.environ):
             raise Refused(st)
 
 

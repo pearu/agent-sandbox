@@ -122,7 +122,7 @@ def test_a_verb_that_needs_nothing_of_the_engines_is_done_with_its_words_and_its
     ("--init roles --enable-gpu", {"gpu": "enable"}, []), ("--init roles --enable-gpu --disable-gpu", {"gpu": "disable"}, []),
 ])
 def test_the_words_of_init(asb, tmp_path, words, said, counts):
-    want = {"engine": "/app/agent-sandbox", "invoked": "asb", "slug": "-proj", "models-dir": str(tmp_path / "models"), "model": "roles", "env": "", "shared": "0", "gpu": "", "env-dir": "", "env-dir-set": "0", "conda-base": "", "conda-base-set": "0", "no-env": "0", **said}
+    want = {"engine": "/app/agent-sandbox", "invoked": "asb", "slug": "-proj", "profiles": asb.profiles, "models-dir": str(tmp_path / "models"), "model": "roles", "env": "", "shared": "0", "gpu": "", "env-dir": "", "env-dir-set": "0", "conda-base": "", "conda-base-set": "0", "no-env": "0", **said}
     status, fields, ran = asb(words)
     cut = ran.index("--")
     assert (status, fields, ran[0], ran[cut + 1:]) == (OURS, ["ended"], "init", counts) and dict(zip(ran[1:cut:2], ran[2:cut:2], strict=True)) == {"--" + k: v for k, v in want.items()}

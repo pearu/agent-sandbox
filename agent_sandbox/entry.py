@@ -143,7 +143,7 @@ def _init(words: tuple[str, ...], asb: Asb) -> list[str]:
     given = {name: value for name, _, value in (w.partition("=") for w in own) if name.startswith("-")}  # of one given twice, the last
     gpu = [w.removeprefix("--").removesuffix("-gpu") for w in own if w in ("--enable-gpu", "--disable-gpu")]
     shared = "--shared-env" in given
-    said: dict[str, str | bool] = {"engine": asb.engine, "invoked": asb.invoked, "slug": asb.project, "models-dir": asb.models, "model": model, "env": given.get("--shared-env", given.get("--env", "")), "shared": shared,
+    said: dict[str, str | bool] = {"engine": asb.engine, "invoked": asb.invoked, "slug": asb.project, "profiles": asb.profiles, "models-dir": asb.models, "model": model, "env": given.get("--shared-env", given.get("--env", "")), "shared": shared,
             "gpu": gpu[-1] if gpu else "", "env-dir": given.get("--env-dir", ""), "env-dir-set": "--env-dir" in given, "conda-base": given.get("--conda-base", ""), "conda-base-set": "--conda-base" in given,
             "no-env": "--no-env" in given}
     return ["init", *(w for k, v in said.items() for w in ("--" + k, str(int(v)) if isinstance(v, bool) else v)), "--", *(w for w in own if not w.startswith("-"))]

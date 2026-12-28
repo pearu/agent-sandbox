@@ -12,6 +12,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from types import ModuleType
+from typing import Any
 
 
 def _package() -> ModuleType:
@@ -41,6 +42,14 @@ def _interrupted() -> None:
     signal.raise_signal(signal.SIGINT)
 
 
+def _review(*of: Any, **how: Any) -> int:
+    """What a verb that writes the project's file has it reviewed by (core.approval.Review), loaded once it is."""
+    import importlib
+
+    status: int = importlib.import_module(_package().__name__ + ".trust").written(*of, **how)
+    return status
+
+
 def main(argv: list[str]) -> int:
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
     if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"], ["agents"], ["conda-base"]):
@@ -59,7 +68,7 @@ def main(argv: list[str]) -> int:
 
         verb: Callable[..., int] = importlib.import_module(_package().__name__ + ".init").main
         try:
-            return verb(argv[1:], environ=os.environ, cwd=os.getcwd())  # the process's, chosen here
+            return verb(argv[1:], environ=os.environ, cwd=os.getcwd(), review=_review)  # the process's, chosen here
         except KeyboardInterrupt:
             _interrupted()
     # `line ...`: what a line of asb says; many a verb is done there, by main, with its own words
@@ -74,7 +83,7 @@ def main(argv: list[str]) -> int:
 
         apply: Callable[..., int] = importlib.import_module(_package().__name__ + ".dotfile.apply").main
         try:
-            return apply(argv, os.environ)
+            return apply(argv, os.environ, _review)
         except KeyboardInterrupt:
             _interrupted()
     # `standing PROJECT`: is its .agent-sandbox approved? One word of core.approval.Standing, for

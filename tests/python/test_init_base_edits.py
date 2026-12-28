@@ -10,7 +10,7 @@ once"), and the new feature has its own here:
   - a head twice (a template writing one section twice) gets one base line;
   - the run writes the file once, asks no `apply`, and runs the review once after it."""
 
-from agent_sandbox import core
+from agent_sandbox import core, trust
 from agent_sandbox.core.document import Document
 from dotfile_view import items
 from init_harness import Harness
@@ -34,9 +34,11 @@ def _conda(hs):
 
 
 def _asked(monkeypatch):
+    """The engine's queries, and each `review`."""
     asked = []
-    real = core.Engine.ask
+    real, review = core.Engine.ask, trust.written
     monkeypatch.setattr(core.Engine, "ask", lambda self, name, *a, **k: (asked.append(name), real(self, name, *a, **k))[1])
+    monkeypatch.setattr(trust, "written", lambda *a, **k: (asked.append("review"), review(*a, **k))[1])
     return asked
 
 
