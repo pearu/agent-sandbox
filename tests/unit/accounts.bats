@@ -1118,11 +1118,11 @@ linked_cache() {
   TRUST="$H/home/.config/agent-sandbox/trust"
   VIEWS="$TRUST/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.view."
 }
-# trust_answer ANSWERS -- `asb --trust` in the project, ANSWERS (printf %b) typed in
+# trust_answer ANSWERS -- `asb --trust` in the project, a person at a terminal typing ANSWERS
 trust_answer() {
   engine_cmd
-  run bash -c 'cd "$1" && printf "%b" "$2" | env -i HOME="$3" PATH="$4" "${@:5}" --trust 2>&1' _ \
-    "$PROJ" "$1" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
+  run bash -c 'cd "$1" && "$5" "$2" env -i HOME="$3" PATH="$4" "${@:6}" --trust' _ \
+    "$PROJ" "$1" "$H/home" "$H/bin:/usr/bin:/bin" "$REPO_ROOT/tests/helpers/person.py" "${ENGINE_CMD[@]}"
 }
 CACHE_LINE='  ~/.claude/cache = read-write outside:~/dot/cache'
 CHANGELOG_LINE='  ~/.claude/cache/changelog.md = read-write outside:~/dot/cache/changelog.md'
@@ -1317,7 +1317,7 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   ln -s ../dot/creds.json "$C/.credentials.json"
   run_engine -- asb claude --version
   engine_cmd
-  (cd "$PROJ" && yes | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
+  (cd "$PROJ" && "$REPO_ROOT/tests/helpers/person.py" 'y\ny\ny\ny\ny\ny\ny\ny\ny\ny\ny\ny\n' env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
   run_engine -- asb claude --version
   [ "$status" -eq 0 ]
   argv_has --bind "$H/home/dot/creds.json" "$H/home/dot/creds.json" # approved on the base
@@ -1493,8 +1493,8 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   TEST_PRESET=inherit run_engine LANG=en_US.UTF-8 -- asb claude --version
   [ "$status" -ne 0 ]
   engine_cmd
-  run bash -c 'cd "$1" && yes | env -i HOME="$2" PATH="$3" LANG=en_US.UTF-8 "${@:4}" --trust 2>&1' _ \
-    "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
+  run bash -c 'cd "$1" && "$4" "$5" env -i HOME="$2" PATH="$3" LANG=en_US.UTF-8 "${@:6}" --trust' _ \
+    "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$REPO_ROOT/tests/helpers/person.py" 'y\ny\ny\ny\n' "${ENGINE_CMD[@]}"
   [[ "$output" == *"$CACHE_LINE"* ]]
   [[ "$output" == *"~/.claude/cache/changelog.md = copy outside:~/dot/cache/changelog.md: within ~/.claude/cache, approved; not asked."* ]]
   [ "$(grep -c 'approve this link' <<<"$output")" = 1 ]

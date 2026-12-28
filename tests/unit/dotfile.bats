@@ -25,15 +25,15 @@ slugify() {
 # memory is your native memory, bound back inside it.
 projects_own() { printf '%s/projects/own/%s' "${1:-$SBOX}" "$(slugify "$C/projects")"; }
 
-# Run `--trust` from inside the project, feeding $1 as the prompt answers.
+# Run `--trust` from inside the project, a person at a terminal typing $1, the answers.
 run_trust() {
   local answers="$1"
   engine_cmd
   run bash -c '
     cd "$2" || exit 99
-    printf "%b" "$3" | env -i HOME="$1/home" PATH="$1/bin:/usr/bin:/bin" USER=tester \
-      AGENT_SANDBOX_SESSION_BASE="$1/base" "${@:4}" --profile claude --trust
-  ' _ "$H" "$PROJ" "$answers" "${ENGINE_CMD[@]}"
+    "$4" "$3" env -i HOME="$1/home" PATH="$1/bin:/usr/bin:/bin" USER=tester \
+      AGENT_SANDBOX_SESSION_BASE="$1/base" "${@:5}" --profile claude --trust
+  ' _ "$H" "$PROJ" "$answers" "$REPO_ROOT/tests/helpers/person.py" "${ENGINE_CMD[@]}"
 }
 
 # Run `--apply ARGS...` from inside the project, feeding $1 as the prompt answers; `-`
@@ -52,6 +52,16 @@ run_apply() {
     env -i HOME="$h/home" PATH="$h/bin:/usr/bin:/bin" USER=tester \
       AGENT_SANDBOX_SESSION_BASE="$h/base" "${e[@]}" --profile claude --apply "$@"
   ' _ "$H" "$PROJ" "$answers" "${#ENGINE_CMD[@]}" "${ENGINE_CMD[@]}" "$@"
+}
+
+# The same with a person at a terminal, who types $1.
+run_apply_person() {
+  local answers="$1"
+  shift
+  engine_cmd
+  # shellcheck disable=SC2016 # the shell's own
+  run bash -c 'cd "$1" && exec "${@:2}"' _ "$PROJ" "$REPO_ROOT/tests/helpers/person.py" "$answers" \
+    env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" USER=tester AGENT_SANDBOX_SESSION_BASE="$H/base" "${ENGINE_CMD[@]}" --profile claude --apply "$@"
 }
 
 # Record approval of $1/.agent-sandbox the way the engine's --trust would.
@@ -740,13 +750,12 @@ ssh_constraints() { grep -A1 -x -- -h "$H/ssh-add.log" | grep -vx -e -h -e -- | 
 # The approval record's files and their sha256, to compare before and after a review.
 trust_sums() { (cd "$CFG/trust" && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
 
-# A link a launch found and could not ask about, pending for the review (#401): $PROJ/x
-# to $H/ext, read-write.
+# A link that waits for the review (#401): $PROJ/x to $H/ext, in the project, which a role's launch
+# had read-write, by its view on record.
 pending_link() {
   mkdir -p "$H/ext" "$CFG/trust"
   ln -s "$H/ext" "$PROJ/x"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$PROJ/x" "$PROJ/x -> $H/ext" "$H/ext" dir read-write \
-    >"$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.pending.r"
+  printf '%s\trw\t%s\tread-write\n' "$PROJ" "$PROJ" >"$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.view.r"
 }
 
 @test "--trust --yes approves the file and no link: the one that waits is named, and nothing is read; a file that is gone is forgotten" {
@@ -773,43 +782,20 @@ pending_link() {
   [ ! -e "$rec" ] && [ ! -e "$rec.links" ]
 }
 
-@test "printf y | asb --trust approves no link: with no terminal the first line is the file's, asked about or not; the next is the link's" {
+@test "with no terminal --trust asks about no link, whatever is on its input: the first line is the file's, and the links that wait are named" {
   pending_link
-  local lrec
-  lrec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
-  local said
+  local lrec said
+  lrec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
   for said in "agent-sandbox: approved." "this exact content is already approved."; do
-    run_trust 'y\n'
+    run_engine -- asb --trust < <(yes)
     [ "$status" -eq 0 ]
-    [[ "$output" == *"$said"* ]]
-    [[ "$output" == *"approve this link for $PROJ? [y/N] " ]]
+    [[ "$output" == *"$said"*"x = read-write outside:"*"1 implied declaration(s) not approved: with no terminal no link is asked about; asb --trust asks about each at one" ]]
+    [[ "$output" != *"approve this link"* ]]
     [ ! -e "$lrec" ]
   done
-  run_trust 'y\ny\n'
+  run_trust 'y\n'
   [ "$status" -eq 0 ] && [ -s "$lrec" ]
-}
-
-@test "a review that breaks may have read no line, so it asks about no link: Python's 1, any other status, a kill" {
-  pending_link
-  local lrec how
-  lrec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
-  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
-  for how in 'exit 1' 'exit 2' 'exit 127' 'kill -9 $$' 'shift 3; set -- -c "raise MemoryError"'; do
-    # shellcheck disable=SC2016 # the stub's own
-    printf '#!/bin/bash\n[[ "$2" != review ]] || { %s; }\nexec %q -I -S "$@"\n' "$how" "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py-stub"
-    chmod +x "$H/py-stub"
-    AGENT_SANDBOX_TEST_PYTHON="$H/py-stub" run_trust 'y\ny\n'
-    [ "$status" -eq 1 ]
-    [[ "$output" != *"approve this link"* ]]
-    [ ! -e "$lrec" ] && [ -z "$(record_of)" ]
-  done
-  # a review that ends with its own 1 is not one that broke
-  printf '[allow]\npypi.org\033\n' >"$PROJ/.agent-sandbox"
-  run_trust 'y\nn\n'
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"control characters"*"approve this link for $PROJ? [y/N] " ]]
-  [ ! -e "$lrec" ]
 }
 
 # the trust record of $PROJ: none, or not what the file is now
@@ -1065,10 +1051,10 @@ trust_signalled() {
 
 @test "--apply asks about a link that waits after the file, on the same input, and then says what became of the change (T104)" {
   pending_link
-  run_apply 'n\ny\n' '[allow]' pypi.org # each answer its own question's
+  run_apply_person 'n\ny\n' '[allow]' pypi.org # each answer its own question's
   [ "$status" -eq 0 ]
   [[ "$output" == *"approve this .agent-sandbox for $PROJ? [y/N] agent-sandbox: not approved;"*"approve this link for $PROJ? [y/N] agent-sandbox: approved."$'\n'"agent-sandbox: the change stays in .agent-sandbox, unapproved"* ]]
-  run_apply 'y\n' '[allow]' github.com
+  run_apply_person 'y\n' '[allow]' github.com
   [ "$status" -eq 0 ]
   [[ "$output" != *"approve this link"* && "$output" == *"agent-sandbox: approved."$'\n'"agent-sandbox: the change applies at the next launch of every role." ]]
 }
@@ -1103,7 +1089,7 @@ trust_signalled() {
 @test "--apply on a link whose record cannot be written: 1, and the file's approval and what follows it stand (T104)" {
   pending_link
   mkdir "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.lock"
-  run_apply 'y\ny\n' '[allow]' pypi.org
+  run_apply_person 'y\ny\n' '[allow]' pypi.org
   [ "$status" -eq 1 ]
   [[ "$output" == *"the file's approval stands, and the link stays unapproved"*$'\n'"agent-sandbox: the change applies at the next launch of every role." ]]
 }

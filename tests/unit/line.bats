@@ -69,7 +69,7 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
     n=0
     for line in "${KINDS[@]}"; do
       # a verb that is done where the line is read has said so before it began: it is not to be begun
-      [[ "$how" != real* || ! "$line" =~ --(list|help|version|set-default-agent|apply|init) || "$line" == *claude\ --version ]] || continue
+      [[ "$how" != real* || ! "$line" =~ --(list|help|version|set-default-agent|apply|init|trust) || "$line" == *claude\ --version ]] || continue
       answers "H='$H'; $how"
       # shellcheck disable=SC2086 # the words, split
       run_engine -- asb $line </dev/null
@@ -81,7 +81,7 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
       diff -r "$H/home/.config" "$H/config"
       n=$((n + 1))
     done
-    ((n >= 23))
+    ((n >= 21))
   done
 }
 
@@ -120,46 +120,52 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
   done
 }
 
-@test "an answer that wants the review and is not whole is none, and one after the review that wants it again is none: nobody is asked, and nothing starts" {
-  local how
-  command -v script >/dev/null || skip "script(1) is not on PATH: no terminal to test the review on"
-  printf '# more\n' >>"$PROJ/.agent-sandbox"
-  for how in "printf '.review\n' >&3" "printf '.review\n.' >&3" "printf '.review\n.a b\n' >&3" "printf '.review\n.\n.\n' >&3" "printf '.review\n.\n' >&3; exit 1"; do
-    answers "$how"
-    run_engine_tty 'y\n' -- asb claude --version
-    [[ "$status" -eq 1 && "$output" == *"$NONE"* && "$output" != *"approve this"* && ! -s "$H/argv" ]] || {
-      echo "# by <$how>: $status: $output"
-      return 1
-    }
-  done
-  answers "printf '.review\n.\n' >&3"
-  run_engine_tty 'n\n' -- asb claude --version
-  [[ "$status" -eq 1 && "$output" == *"approve this"*"asb's Python wants the review of .agent-sandbox a second time, though it was asked for. Nothing is run."* && ! -s "$H/argv" ]]
-}
-
 # at_ctrl_c CODE -- asb --version, done by CODE in place of the package, at a terminal where Ctrl-C is typed once it says `ready`: what is seen, and how asb ended
 at_ctrl_c() {
   answers "echo .ended >&3; exec 3>&-; $1"
+  ctrl_c_at ready --version
+}
+
+# ctrl_c_at TEXT WORDS... -- asb WORDS in the project, at a terminal where Ctrl-C is typed once it says TEXT: what is seen, and how asb ended
+ctrl_c_at() {
   AGENT_SANDBOX_KCOV="" engine_cmd "$H/bin/asb" # not traced: kcov, the launch's parent, ends 255 for one that a signal ended, and how asb ends is what is asked here
-  run python3 - "${ENGINE_CMD[@]}" <<'PY'
+  run env AT="$1" PROJ="$PROJ" python3 - "${ENGINE_CMD[@]}" "${@:2}" <<'PY'
 import os, pty, signal, sys
+at = os.environ["AT"].encode()
 pid, fd = pty.fork()
 if not pid:
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    os.execvpe("env", ["env", *sys.argv[1:], "--version"], {"HOME": os.environ["H"] + "/home", "PATH": os.environ["H"] + "/bin:/usr/bin:/bin"})
+    os.chdir(os.environ["PROJ"])
+    os.execvpe("env", ["env", *sys.argv[1:]], {"HOME": os.environ["H"] + "/home", "PATH": os.environ["H"] + "/bin:/usr/bin:/bin"})
 seen = b""
 while True:
     try:
         new = os.read(fd, 999)
     except OSError:
         break
-    if b"ready" in new and b"ready" not in seen:
+    if at in seen + new and at not in seen:
         os.write(fd, b"\x03")
     seen += new
     if not new:
         break
 print(seen.decode().replace("\r", "").replace("^C", ""), "ended", os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 PY
+}
+
+@test "a launch at a terminal asks about the file where the line is read, and goes by what it then is; a Ctrl-C at the question ends asb with nothing recorded" {
+  command -v script >/dev/null || skip "script(1) is not on PATH: no terminal to test the review on"
+  printf '[allow]\nmore.example\n' >>"$PROJ/.agent-sandbox"
+  cp -r "$H/home/.config" "$H/config"
+  run_engine_tty 'n\n' -- asb claude --version
+  [[ "$status" -eq 1 && "$output" == *"approve this .agent-sandbox for $PROJ? [y/N] "*"changed since you approved it"* && ! -s "$H/argv" ]]
+  ctrl_c_at "[y/N] " claude --version
+  [[ "$output" == *"approve this .agent-sandbox for $PROJ? [y/N] "*" ended -2" && "$output" != *Traceback* && "$output" != *"approved."* && ! -s "$H/argv" ]] || {
+    echo "$status: $output"
+    return 1
+  }
+  diff -r "$H/home/.config" "$H/config"
+  run_engine_tty 'y\n' -- asb claude --version
+  [[ "$status" -eq 0 && "$output" == *"approved."*"session allowlist:"*"more.example"* && "$(grep -c 'approve this' <<<"$output")" -eq 1 && -s "$H/argv" ]]
 }
 
 @test "Ctrl-C while a verb is done where the line is read: one that tidies up ends as it means to, one that dies of it takes asb with it" {
@@ -178,8 +184,7 @@ PY
   chmod +x "$H/eng/agent-sandbox"
   run ! cmp -s "$ENGINE" "$H/eng/agent-sandbox"
   cp -r "$H/home/.config" "$H/config"
-  for w in "--role c claude --version" "--preset none claude --version" "--profile claude --exec true" "--role c --delete claude" "--roles a" "--setup-remote hosta" "--check claude" "--trust --yes"; do
-    [[ "$w" != --trust* ]] || printf '# more\n' >>"$PROJ/.agent-sandbox" # what it would approve
+  for w in "--role c claude --version" "--preset none claude --version" "--profile claude --exec true" "--role c --delete claude" "--roles a" "--setup-remote hosta" "--check claude"; do
     # shellcheck disable=SC2086 # the words, split
     run_engine AGENT_SANDBOX_PROFILE_DIR="$REPO_ROOT/profiles" -- "$H/eng/agent-sandbox" $w </dev/null
     [[ "$status" -eq 1 && "$output" == *"asb has not read this line, nor what .agent-sandbox says, so nothing starts" && "$output" != *"stub-agent argv"* && ! -s "$H/argv" ]] || {

@@ -81,6 +81,14 @@ class Link(NamedTuple):
         """Does its line read back as this link? A name may have in it what ends a field, or a step."""
         return self.line.count("\t") == 4 and "\n" not in self.line and _read_back(_said(self.way)) == self.way
 
+    def on(self, approved: Iterable[str]) -> bool:
+        """Has one of those APPROVED, the record's lines, this way and this target, whatever it was approved for?"""
+        return self.recordable and any(p.split("\t")[1:3] == [_said(self.way), self.target] for p in approved)
+
+    def is_met(self, line: str) -> bool:
+        """Is LINE this link, as the pass over a launch's binds met it? That pass goes on from where a parent leads, so its way is this one's, whole or from a later link on."""
+        return any(self._replace(way=self.way[n:]).line == line for n in range(len(self.way)))
+
     def covered(self, approved: Iterable[str]) -> str:
         """The path of the link that covers this one, of those APPROVED, the record's lines; "" for none."""
         return next((p.split("\t")[0] for p in approved if self.within(p)), "")
@@ -118,6 +126,10 @@ class Record:
 
     def __init__(self, project: str, home: str) -> None:
         self.path = os.path.join(home, ".config/agent-sandbox/trust", sha256_text(project) + ".links")
+
+    def view(self, profile: str, role: str) -> str:
+        """The view that the last launch of ROLE under PROFILE left, beside it: what showed at each of its paths (trust/links.py)."""
+        return "%s.view.%s" % (self.path, sha256_text("%s/%s" % (profile, role)))
 
     def lines(self) -> list[str]:
         with contextlib.suppress(OSError):

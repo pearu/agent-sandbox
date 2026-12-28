@@ -117,7 +117,7 @@ KINDS = {
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
 # _as_query; a new query is added here with its rule)
 QUERIES = {
-    "review": "_as_trust_review (trust, Stage 5a)",
+    "review": "the package's own review, asked for by a verb that wrote the file (trust, Stage 5a)",
     "keeper-live": "_as_keeper_live (keeper, stays bash)",
 }
 

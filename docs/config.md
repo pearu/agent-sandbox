@@ -1067,7 +1067,7 @@ asb --trust --yes        # shows the review and approves the file without asking
 `--yes` answers the question about the file, to approve it or to forget one that is gone, and nothing
 else: a symbolic link that waits (below) is named and stays unapproved, and what cannot be approved
 is refused as ever. It goes with `--trust`, and with `--apply` for less (below). Without it and without a terminal, the first line of
-stdin is the file's answer, also where the file is approved already and nothing is asked about it.
+stdin is the file's answer. A link is asked about at a terminal alone, whatever is on stdin: without one it is named, and stays unapproved.
 `asb --trust` also offers to add `.agent-sandbox` to the repository's
 `.git/info/exclude`, since its contents (your other project paths, your hosts)
 are machine-local and usually should not be committed. The line is never added through a

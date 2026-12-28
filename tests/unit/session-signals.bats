@@ -11,9 +11,8 @@
 # substitution runs is handled when bash starts to parse the next substitution of the
 # same simple command, and the handler fails there ("trap: line 2: unexpected EOF while
 # looking for matching `)'"), abandoning the launch (exit 2; the EXIT trap still cleans
-# up). Setup runs one substitution per simple command; the tests here send the TERM
-# inside the first of what were two (fire_in), under a bash 5.2 (bash52), and the EXIT
-# trap's own cleanup ignores the three signals.
+# up). Setup runs one substitution per simple command (tests/unit/traps.bats reads the
+# engine for that), and the EXIT trap's own cleanup ignores the three signals.
 #
 # And the hand-over (#422, R1's N3 on it): from the keeper's supervisor's start until the
 # start's outcome is known, the session's owner is changing, and a signal is only
@@ -159,7 +158,7 @@ at_lock() {
 # launch_free [VAR=value...] -- ARGS... -- a launch of ARGS in the background, not held:
 # it runs through setup to its join, or to a refusal. Its output in $H/out; its xtrace
 # (not under coverage) in $H/trace, each line naming the process that ran it ('+PID: '),
-# for fire_in. Sets LAUNCH_PID.
+# for the tests that count its cleanups. Sets LAUNCH_PID.
 launch_free() {
   local -a envs=()
   # shellcheck disable=SC2016 # PS4 is the engine's to expand
@@ -190,52 +189,6 @@ owner_of() {
     [[ -s "$d/owner.id" ]] && read -r OWNER _ <"$d/owner.id" && SESS="$d"
   done
   [[ -n "$OWNER" ]]
-}
-
-# fire_in FUNCTION COMMAND -- COMMAND, ahead of the real one on the harness's PATH, sends
-# the launch's owner one TERM and waits until the owner has taken it (out of its pending
-# set, /proc's ShdPnd), once: when it runs under a
-# substitution whose child called FUNCTION (that child's traced command, launch_free),
-# however deep below the owner, so that the TERM arrives while the owner waits on its
-# own substitution around it. The first such call after the session is stamped decides,
-# so FUNCTION is one whose first call there was a sibling's before #423
-# (_as_links_view_file: _as_links_view_write's; now inside its _as_one).
-fire_in() {
-  local real
-  real="$(command -v "$2")"
-  cat >"$H/bin/$2" <<X
-#!/bin/bash
-set +x
-if [[ ! -e "$H/fired" ]]; then
-  o="" c=\$\$ p="" hit=""
-  for d in "$H"/base/session.*; do [[ -s "\$d/owner.id" ]] && read -r o _ <"\$d/owner.id"; done
-  while [[ -n "\$o" && "\$c" -gt 1 ]]; do
-    grep -q "^+*\$c: $1\\( \\|\$\\)" "$H/trace" && hit=1
-    p=""
-    while read -r k v; do [[ "\$k" == PPid: ]] && p="\$v"; done </proc/\$c/status
-    [[ "\$p" == "\$o" ]] && break
-    c="\$p"
-  done
-  if [[ -n "\$o" && "\$p" == "\$o" && -n "\$hit" ]]; then
-    : >"$H/fired"
-    kill -TERM "\$o"
-    while :; do
-      m=0
-      while read -r k v; do [[ "\$k" == ShdPnd: ]] && m="\$v"; done 2>/dev/null </proc/\$o/status
-      (((16#\$m & 0x4000) == 0)) && break
-      sleep 0.01 # wait-ok: a stub's poll for the TERM's delivery (an event wait)
-    done
-  fi
-fi
-exec "$real" "\$@"
-X
-  chmod +x "$H/bin/$2"
-}
-
-# bash_is_52 -- the engine is run by a bash 5.2 (bash52), linked first on its PATH.
-bash_is_52() {
-  bash52
-  ln -sf "$BASH52" "$H/bin/bash"
 }
 
 # launch_end -- wait for the launch; sets LAUNCH_STATUS.
@@ -371,26 +324,6 @@ signal_once() {
   gone "$(cat "$H/agent.pid")"
   [[ -n "${AGENT_SANDBOX_KCOV:-}" ]] || grep -q '^+* _as_placeholder_release$' "$H/trace"
   release_lock
-}
-
-# fired_clean FUNCTION -- under a bash 5.2, a TERM during the owner's substitution that
-# calls FUNCTION, which ran beside another substitution in one command before #423, ends
-# the launch 143, cleaned up, with no parse error.
-fired_clean() {
-  [[ -z "${AGENT_SANDBOX_KCOV:-}" ]] || skip "fire_in reads the launch's xtrace, which coverage takes"
-  bash_is_52
-  : >"$H/home/.ssh/id_ed25519.pub"
-  fire_in "$1" sha256sum
-  launch_free -- --ssh example.test claude --version
-  launch_end
-  [ -e "$H/fired" ]
-  [ "$LAUNCH_STATUS" -eq 143 ]
-  run ! grep -q "unexpected EOF" "$H/out"
-  [ -z "$(find "$H/base" -maxdepth 1 -name 'session.*' -print -quit)" ]
-}
-
-@test "bash 5.2: a TERM while the launch's links view is named ends it 143, not with a parse error (#423)" {
-  fired_clean _as_links_view_file
 }
 
 @test "a signal while a launch's exit runs its cleanup is ignored: the launch keeps its own status, cleaned up once (#423)" {

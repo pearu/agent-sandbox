@@ -448,7 +448,7 @@ def test_yes_answers_the_files_question_and_no_other(p):
     assert p.left == "n\nn\n" and p.standing is Standing.APPROVED and "@owner =" not in p.file.read_text()
     assert "/.agent-sandbox" not in (p.proj / ".git/info/exclude").read_text()
     before = p.store()
-    status, said = p.trust("n\n", yes=True, links=True)  # approved, and kept: no question
+    status, said = p.trust("n\n", yes=True)  # approved, and kept: no question
     assert status == 0 and said.endswith("\n" + SAME) and "[y/N]" not in said and p.left == "n\n" and p.store() == before
     p.file.unlink()
     status, said = p.trust("n\n", yes=True)
@@ -467,19 +467,6 @@ def test_yes_is_of_what_was_shown(p):
     p.patch.setattr(review, "_by_option", lambda q: (p.put(a="B.\n"), True)[1])
     status, said = p.trust(yes=True)
     assert status == 1 and "a.md changed after its review began" in said and p.standing is Standing.NEW
-
-
-@pytest.mark.parametrize("make, terminal, left", [
-    (lambda p: p.ok(), False, "y\n"), (lambda p: p.put(TEXT + "x\x1by\n"), False, "y\n"),  # not asked about: the line is still the file's
-    (lambda p: p.put(TEXT + "[remote:x]\nhost = h\n[remote:x]\n"), False, "y\n"),
-    (lambda p: p, False, "y\n"), (lambda p: p.ok().file.unlink(), False, "y\n"),  # asked
-    (lambda p: p.ok(), True, "y\ny\n")])
-def test_the_first_line_is_the_files_with_no_terminal(p, make, terminal, left):
-    """S5: so it answers no question about a link."""
-    make(p.put())
-    p.patch.setattr(review.os, "isatty", lambda fd: terminal)
-    p.trust("y\ny\n", links=True)
-    assert p.left == left
 
 
 def test_no_file(p):
@@ -934,7 +921,7 @@ def test_what_check_says_of_the_standing(p):
 # --- the verb, as the engine starts it (trust.main) ---
 
 def test_the_words_of_the_verb(p, tmp_path):
-    """Which review; the profiles, one with no file of its own among them, and one of a name that is a section's; the name asb was called by; the profile chosen; all, and inside."""
+    """Which review; the profiles, one with no file of its own among them, and one of a name that is a section's; the name asb was called by; the profile chosen, where there is one of that name; all, and yes."""
     profiles = tmp_path / "profiles"
     for n in ("bare", "agent"):
         (profiles / n).mkdir(parents=True)
@@ -943,22 +930,22 @@ def test_the_words_of_the_verb(p, tmp_path):
     (profiles / "claude").symlink_to(os.path.join(ROOT, "profiles/claude"))
     p.put("[bare]\nk = v\n[none]\nk = v\n[agent]\ncommand = claude\n[connect]\n~/.claude = own\n")
 
-    def verb(how, *words, chosen="", say="n\n"):
-        return p.said(lambda: trust.main([how, str(p.proj), str(profiles), "zz", chosen, *words], p.env), say)
-    status, said = verb("trust")
+    def verb(*words, chosen="", say="n\n"):
+        return p.said(lambda: trust.main([str(p.proj), str(profiles), "zz", chosen, *words], p.env), say)
+
+    def of(does, say="n\n"):
+        return p.said(lambda: does(trust.Trust.of(str(p.proj), str(profiles), "zz", "", p.env)), say)
+    status, said = verb()
     assert status == 0 and "[bare] key 'k' is not one this profile reads" in said and "unknown section [none]" in said and "the agent of every role is claude" in said
-    assert said.endswith(ASKED + NO) and "(profile claude); a launch refuses the line." in said and "(profile claude)" not in verb("trust", chosen="bare")[1]
-    assert verb("launch")[1].endswith(ASKED + "agent-sandbox: not approved.\n")
-    assert verb("check")[1].endswith("a launch asks first (zz --trust)\n") and p.left == "n\n"
-    assert "inside a sandbox, where no approval is recorded" in verb("check", "inside")[1]
-    assert verb("trust", say="y\n")[0] == 0 and p.standing is Standing.APPROVED
-    assert verb("trust", "links", say="y\ny\n")[0] == 0 and p.left == "y\n"
+    assert said.endswith(ASKED + NO) and "(profile claude); a launch refuses the line." in said and "(profile claude)" not in verb(chosen="bare")[1] and verb(chosen="nosuch")[1] == said
+    assert of(lambda x: x.asked(launching=True)[0])[1].endswith(ASKED + "agent-sandbox: not approved.\n")
+    assert of(lambda x: x.checked(False))[1].endswith("a launch asks first (zz --trust)\n") and p.left == "n\n"
+    assert verb(say="y\n")[0] == 0 and p.standing is Standing.APPROVED
     p.put(p.file.read_text() + "[allow]\nx.org\n")
-    assert "[y/N] yes (--yes)\n" in verb("trust", "yes", say="y\n")[1] and p.left == "y\n" and p.standing is Standing.APPROVED
+    assert "[y/N] yes (--yes)\n" in verb("yes", say="y\n")[1] and p.left == "y\n" and p.standing is Standing.APPROVED
     p.put(p.file.read_text() + "y.org\n")
-    for how in "trust", "check":
-        assert "new — " in (plain := verb(how)[1]) and "zz --trust --all shows the whole review." in plain
-        assert "zz --trust --all" not in (whole := verb(how, "all")[1]) and "[agent] command = claude" in whole
+    for part, whole in ((verb()[1], verb("all")[1]), tuple(of(lambda x, w=w: x.checked(w))[1] for w in (False, True))):
+        assert "new — " in part and "zz --trust --all shows the whole review." in part and "zz --trust --all" not in whole and "[agent] command = claude" in whole
 
 
 # --- a process of its own ---

@@ -330,15 +330,14 @@ NO_ANSWER="asb's Python could not read this line, or what .agent-sandbox says (a
   done
 }
 
-@test "only the word approved, alone and with status 0, is an approval for --roles, which asks for it by itself" {
-  stand approved
-  stub_tmux
+@test "only the word approved, alone and with status 0, is an approval for --setup-remote, which asks for it by itself" {
+  require_host "--setup-remote is refused inside a sandbox"
+  stand approved '[remote:hosta]\nhost = me@host.example.org\nport = 2222\n'
   local how
   for how in 'exit 1' 'exit 0' 'echo approved; exit 1' 'echo approved; kill -9 $$' 'echo approved; echo approved; exit 0' 'echo Approved; exit 0' \
     'echo "approved "; exit 0' 'echo "not approved"; exit 0' 'echo changed; exit 0' 'echo "Traceback: put in by the test" >&2; exit 1'; do
     python_says standing "$how"
-    says 1 no "--roles: .agent-sandbox needs your review" --roles a
-    [ ! -e "$H/tmux" ]
+    says 2 no "--setup-remote: .agent-sandbox is not approved as it stands" --setup-remote hosta
   done
 }
 

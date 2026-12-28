@@ -39,7 +39,11 @@ pins() {
   # shellcheck disable=SC2016 # the script's own expansions
   # (AGENT_SANDBOX cleared, as run_engine clears it: inside a role's sandbox the gate
   # would take this for a launch inside one, which asks nothing)
-  mapfile -d '' _all < <(env -u AGENT_SANDBOX HOME="$BATS_TEST_TMPDIR/home" XDG_STATE_HOME="$BATS_TEST_TMPDIR/xdg" PINS_PRE="${PINS_PRE:-}" ${_wrap[@]+"${_wrap[@]}"} bash -c 'source "$1"; eval "$PINS_PRE"; shift; _preset="$1"; shift; IN=("$@")
+  mapfile -d '' _all < <(env -u AGENT_SANDBOX HOME="$BATS_TEST_TMPDIR/home" XDG_STATE_HOME="$BATS_TEST_TMPDIR/xdg" AGENT_SANDBOX_TEST_PYTHON="$(command -v python3) -I" PINS_PRE="${PINS_PRE:-}" ${_wrap[@]+"${_wrap[@]}"} bash -c 'source "$1"; eval "$PINS_PRE"; shift; _preset="$1"; shift; IN=("$@")
+    # what the line'"'"'s answer has: the record of the links approved, and this role'"'"'s view; asb'"'"'s profiles
+    _links_asked=0 profile_dir="${engine%/*}/profiles"
+    _links_record="$HOME/.config/agent-sandbox/trust/$(_as_sha256_str "${_proj:-$PWD}").links"
+    _links_view="$_links_record.view.$(_as_sha256_str "${profile:-}/${_role:-default}")"
     _as_ro_pins IN OUT PIN 2>"$BATS_TEST_TMPDIR/msg"; rc=$?
     printf "%s\0" "$rc" "${#OUT[@]}" "${OUT[@]}" ${PIN[@]+"${PIN[@]}"}' _ "$ENGINE" "$preset" "$@")
   RC="${_all[0]}"
@@ -110,11 +114,16 @@ both() {
   B="$(printf '%s\n' "${ARGV[@]}" | sed 's|/session\.[^/]*|/session.X|g')"
 }
 
+# in_project -- a home and a project of its own: H, and PROJ, by its real path
+in_project() {
+  make_harness
+  PROJ="$(cd "$H/proj" && pwd -P)"
+}
+
 # model NAME -- `asb --init NAME --no-env` in a fresh git project, approved as `--trust`
 # records it: the model's pins, with no environment (T77's default is init-*.bats').
 model() {
-  make_harness
-  PROJ="$(cd "$H/proj" && pwd -P)"
+  in_project
   git -C "$PROJ" init -q
   git -C "$PROJ" -c user.name=t -c user.email=t@example.org commit -q --allow-empty -m init
   engine_cmd
@@ -318,6 +327,13 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
   [[ "$MSG" == *"review it with: "*"--trust"* ]]
 }
 
+# ask ANSWERS -- `asb --trust` in the project, a person at a terminal typing ANSWERS
+ask() {
+  engine_cmd
+  # shellcheck disable=SC2016 # the shell's own
+  run bash -c 'cd "$1" && exec "${@:2}"' _ "$PROJ" "$REPO_ROOT/tests/helpers/person.py" "$1" env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust
+}
+
 @test "links: a declared path through a link to a host object outside the view is the declaration it implies: refused without a terminal, launched once approved, the mount at the target's own path" {
   local e="$BATS_TEST_TMPDIR/ext"
   mkdir -p "$e/b"
@@ -420,10 +436,43 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
   mkdir -p "$e"
   touch "$e/f.md"
   ln -s "$e/f.md" "$P/l.md"
-  ln_mode "$P/l.md" read-only
-  pins -- --bind "$P" "$P" --ro-bind "$ST/f" "$P/l.md"
+  PINS_PRE="_proj=$P; declare -A _ln_mode=([$P/l.md]=read-only) _ln_store=([$P/l.md]=1)" pins -- --bind "$P" "$P" --ro-bind "$ST/f" "$P/l.md"
   [ "$RC" -eq 0 ]
   [[ " ${OUT[*]} " == *" --ro-bind $ST/f $e/f.md "* ]]
+}
+
+@test "links: a declared path that is a link and takes another sandbox's store asks nothing: launched, and nothing to review" {
+  in_project
+  mkdir -p "$H/home/out/d"
+  ln -s "$H/home/out/d" "$PROJ/l"
+  run_engine AGENT_SANDBOX_NET=none -- asb --role b claude --version </dev/null
+  [ "$status" -eq 0 ]
+  # role b's store at that path, by its record
+  local b
+  b="$(echo "$H"/home/.local/state/agent-sandbox/claude/*/b)"
+  mkdir -p "$b/store/l"
+  printf 'l\town\t%s\t%s\n' "$PROJ/l" "$b/store/l" >>"$b/record.tsv"
+  run_engine AGENT_SANDBOX_NET=none -- asb --role a --connect './l/ = read-only sandbox:@b' claude --version </dev/null
+  [ "$status" -eq 0 ] || {
+    echo "$output" >&2
+    return 1
+  }
+  argv_has --ro-bind "$b/store/l" "$H/home/out/d"
+  ask 'n\n'
+  [[ "$output" != *"$PROJ/l = read-only"* ]]
+}
+
+@test "links: under a home that is a link, a source through a link to what the role already sees asks nothing" {
+  in_project
+  mkdir -p "$H/home/.claude/skills/realdir"
+  echo HOST >"$H/home/.claude/skills/realdir/n.md"
+  ln -s realdir "$H/home/.claude/skills/l"
+  mv "$H/home" "$H/really"
+  ln -s really "$H/home"
+  # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
+  run_engine AGENT_SANDBOX_NET=none -- asb --connect './cfg/n.md = read-only outside:~/.claude/skills/l/n.md' claude --version </dev/null
+  [ "$status" -eq 0 ]
+  argv_has --ro-bind "$H/really/.claude/skills/realdir/n.md" "$PROJ/cfg/n.md"
 }
 
 @test "links: a link at or above the home or the project is no declaration" {
@@ -986,7 +1035,7 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
   [ "$status" -ne 0 ]
   [ "$(printf '%s\n' "$output" | grep -c "is reached through a symbolic link ($proj/lnk -> $H/ext)")" -eq 1 ]
   [ ! -s "$H/argv" ]
-  run_engine AGENT_SANDBOX_NET=none -- asb --trust <<<$'y\ny' # one question per link
+  run_engine_tty 'y\ny\n' AGENT_SANDBOX_NET=none -- asb --trust # one question per link
   [ "$status" -eq 0 ]
   # the link itself, in the project (the scan's), asked first; approved read-write, it
   # covers the declaration's path through it, which is then not asked (#409)
@@ -1108,50 +1157,133 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
   HLINK=1 NOCACHE=1 cache_pins market market-1=./.asb,./.asb/roles default=
 }
 
-@test "links: the record and a pending file written by launches at once lose nobody's lines (the lock); a launch prunes only its own role's file, and there only lines of the mode it has" {
-  local h="$BATS_TEST_TMPDIR/home"
-  mkdir -p "$h"
-  # shellcheck disable=SC2016 # the inner script's own expansions
-  run env -u AGENT_SANDBOX HOME="$h" bash -c 'source "$1"
-    f="$HOME/t/p"
-    for i in $(seq 1 24); do
-      _as_links_locked "$f" _as_links_pending_update "$f" "/l$i	c	/t$i	dir	read-write" -- &
-      _as_links_record /proj "/r$i	c	/t$i	dir	read-only" &
-    done
-    wait
-    wc -l <"$f"; wc -l <"$(_as_links_rec /proj)"
-    # a launch of this role with /l1 at mode copy: /l1 read-write (another preset) stays;
-    # /l2 at read-write, not found now, goes
-    declare -A _ln_mode=([/l1]=copy [/l2]=read-write)
-    _as_links_pending_update "$f" --
-    grep -c "^/l1	" "$f"; grep -c "^/l2	" "$f" || true' _ "$REPO_ROOT/agent-sandbox"
+@test "links: a path declared in a declared directory that is a link is named and asked about by itself, with its own mode; a no to it refuses the launch, and a parent's mode grants it where it is no wider" {
+  in_project
+  mkdir -p "$H/home/out/d"
+  ln -s "$H/home/out" "$PROJ/p"
+  local -a on=(AGENT_SANDBOX_NET=none -- asb --connect './p/ = read-only' --connect './p/d/ = read-write' claude --version)
+  run_engine "${on[@]}" </dev/null
+  [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
+  [[ "$output" == *"it stands for '$PROJ/p = read-only outside:~/out'"*"it stands for '$PROJ/p/d = read-write outside:~/out/d'"* ]]
+  ask 'y\nn\n'
+  [ "$(grep -c 'approve this link for' <<<"$output")" -eq 2 ]
+  run_engine "${on[@]}" </dev/null
+  [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
+  [[ "$output" != *"'$PROJ/p = "* && "$output" == *"it stands for '$PROJ/p/d = read-write outside:~/out/d'"* ]]
+  run_engine AGENT_SANDBOX_NET=none -- asb --connect './p/ = read-only' --connect './p/d/ = read-only' claude --version
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = 24 ]
-  [ "${lines[1]}" = 24 ]
-  [ "${lines[2]}" = 1 ]
-  [ "${lines[3]}" = 0 ]
+  run_engine "${on[@]}" </dev/null # which leaves its own view for the review
+  [ "$status" -eq 1 ]
+  ask 'y\n'
+  run_engine "${on[@]}" </dev/null
+  [ "$status" -eq 0 ]
+  argv_has --bind "$H/home/out/d" "$PROJ/p/d"
 }
 
-@test "links: a launch of another role, or under another preset, leaves the pending lines it did not write for the review" {
-  mkdir -p "$BATS_TEST_TMPDIR/home"
-  ln -s ../ext "$P/lnk"
-  mkdir -p "$BATS_TEST_TMPDIR/ext"
-  local rec
-  rec="$BATS_TEST_TMPDIR/home/.config/agent-sandbox/trust/$(printf '%s' "$P" | sha256sum | cut -d' ' -f1).links"
-  PINS_PRE="_proj=$P; profile=probe; _role=a; declare -A _ln_mode=([$P/lnk]=read-write)" \
-    pins -- --bind "$P/lnk" "$P/lnk"
-  [ "$RC" -eq 1 ]
-  PINS_PRE="_proj=$P; profile=probe; _role=b; declare -A _ln_mode=([$P/lnk]=copy)" \
-    pins -- --bind "$P/lnk" "$P/lnk"
-  [ "$RC" -eq 1 ]
-  PINS_PRE="_proj=$P; profile=probe; _role=a; declare -A _ln_mode=([$P/lnk]=copy)" \
-    pins -- --bind "$P/lnk" "$P/lnk"
-  [ "$RC" -eq 1 ]
-  run bash -c 'cat "$1".pending.* | cut -f1,5 | sort' _ "$rec"
-  [ "$output" = "$P/lnk"$'\t'"copy"$'\n'"$P/lnk"$'\t'"copy"$'\n'"$P/lnk"$'\t'"read-write" ] || {
-    echo "$output" >&2
-    return 1
-  }
+@test "links: a declared path that is a link of its own, in a declared directory that is one, is its parent's to grant, whatever its name, or asked about by itself" {
+  in_project
+  local text mode
+  mkdir -p "$H/home/out"
+  ln -s "$H/home/out" "$PROJ/p"
+  for text in xy 'x -> y' 'x ; y'; do
+    mkdir "$H/home/out/$text"
+    ln -sfn "$text" "$H/home/out/c"
+    for mode in read-write read-only; do
+      local -a on=(AGENT_SANDBOX_NET=none -- asb --connect "./p/ = $mode" --connect './p/c/ = read-only' claude --version)
+      run_engine "${on[@]}" </dev/null
+      [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
+      ask 'y\nn\n'
+      [ "$(grep -c 'approve this link for' <<<"$output")" -eq 1 ]
+      run_engine "${on[@]}" </dev/null
+      [ "$status" -eq 0 ] || {
+        echo "$text, $mode: $output" >&2
+        return 1
+      }
+      argv_has --ro-bind "$H/home/out/$text" "$H/home/out/$text"
+      run_engine "${on[@]}" </dev/null # and the one after it
+      [ "$status" -eq 0 ]
+      rm "$H/home/.config/agent-sandbox/trust/"*.links
+      : >"$H/argv"
+    done
+  done
+  # wider than its parent: its own question; one whose text cannot be on record is said to have none
+  local -a on=(AGENT_SANDBOX_NET=none -- asb --connect './p/ = read-only' --connect './p/c/ = read-write' claude --version)
+  run_engine "${on[@]}" </dev/null
+  ask 'y\nn\n'
+  run_engine "${on[@]}" </dev/null
+  [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
+  [[ "$output" == *"$PROJ/p/c: a symbolic link on its way has in its name or its text"* ]]
+  ln -sfn xy "$H/home/out/c"
+  run_engine "${on[@]}" </dev/null
+  [ "$status" -eq 1 ] && [[ "$output" == *"it stands for '$PROJ/p/c = read-write outside:~/out/xy'"* ]]
+  ask 'y\n'
+  run_engine "${on[@]}" </dev/null
+  [ "$status" -eq 0 ]
+  argv_has --bind "$H/home/out/xy" "$H/home/out/xy"
+  # turned between the pass and the gate, to what its parent grants too: refused
+  local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
+  # shellcheck disable=SC2016 # the stub's own
+  printf '#!/bin/bash\n[[ "$2" != links ]] || ln -sfn "x -> y" %q\nexec %q -I -S "$@"\n' "$H/home/out/c" "$py" >"$H/turns"
+  chmod +x "$H/turns"
+  : >"$H/argv"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
+  AGENT_SANDBOX_TEST_PYTHON="$H/turns"
+  run_engine AGENT_SANDBOX_NET=none -- asb --connect './p/ = read-only' --connect './p/c/ = read-only' claude --version </dev/null
+  [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
+  [[ "$output" == *"connect: a symbolic link on the way of a declared path cannot be judged: it changed while this launch looked at it"* ]]
+}
+
+@test "links: a session that joins reads a source through a link that was made since only where that link is approved, or leads to what the role sees" {
+  in_project
+  mkdir -p "$H/home/store/real/in" "$H/home/seen/in" "$H/home/priv/in" "$H/home/out/in"
+  echo mine >"$H/home/priv/in/letter"
+  echo ours >"$H/home/out/in/letter"
+  # what a join's store has, by a join that only looks
+  cat >"$H/bin/look.py" <<PY
+import subprocess
+open("$H/look", "w").write(subprocess.run(["grep", "-rh", ".", "$H/home/.local/state/agent-sandbox", "--include=letter"], capture_output=True, text=True).stdout)
+PY
+  # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
+  local -a on=(AGENT_SANDBOX_NET=none -- asb --connect '~/store/ = read-write' --connect '~/seen/ = read-only' --connect './x/ = copy join-scoped outside:~/store/real/in/' claude --version)
+  engine_bg "${on[@]}"
+  rm -r "$H/home/store/real"
+  # its text has a line of the record in it, between two line breaks: one value, and not that line's
+  ln -s "$H/home/out" "$PROJ/ok"
+  local rec text up
+  rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
+  printf '%s\t%s\t%s\tdir\tread-write\n' "$PROJ/ok" "$PROJ/ok -> $H/home/out" "$H/home/out" >"$rec"
+  text="$(printf 'a\n%s -> %s\t%s\nb' "$PROJ/ok" "$H/home/out" "$H/home/out")"
+  mkdir -p "$H/home/store/$text"
+  up="$(tr -cd / <<<"$text" | sed 's,/,../,g')../../"
+  local -a joins=(AGENT_SANDBOX_JOIN="$H/bin/look.py" "${on[@]}")
+  local to
+  for to in "$H/home/priv" "$text/${up}priv"; do
+    ln -s "$to" "$H/home/store/real"
+    [ -e "$H/home/store/real/in/letter" ]
+    run_engine "${joins[@]}"
+    [ "$status" -eq 1 ] && [ ! -e "$H/look" ]
+    [[ "$output" == *"its source is reached through a symbolic link"*"new or changed since the launch this joins, and a join cannot ask"* ]]
+    rm "$H/home/store/real"
+  done
+  # to what the role sees; and one that is approved, whose text is read where it leads
+  ln -s ../seen "$H/home/store/real"
+  run_engine "${joins[@]}"
+  [ "$status" -eq 0 ]
+  ln -sfn ../out "$H/home/store/real"
+  run_engine "${joins[@]}"
+  [ "$status" -eq 1 ]
+  printf '%s\t%s\t%s\tdir\tcopy\n' "$PROJ/x" "$H/home/store/real -> ../out" "$H/home/out/in" >>"$rec"
+  run_engine "${joins[@]}"
+  [ "$status" -eq 0 ] && [ "$(cat "$H/look")" = ours ]
+  # where the source is the link itself, what it leads to is copied, and no link
+  rm "$H/look" "$H/home/store/real"
+  mkdir "$H/home/store/real"
+  ln -s ../../out/in "$H/home/store/real/in"
+  printf '%s\t%s\t%s\tdir\tcopy\n' "$PROJ/x" "$H/home/store/real/in -> ../../out/in" "$H/home/out/in" >>"$rec"
+  run_engine "${joins[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$H/look")" = ours ]
+  release_bg
 }
 
 @test "links: inside a sandbox there is no gate (a nested launch only narrows): a link outside the view is neither asked nor refused, nothing written to the trust store" {

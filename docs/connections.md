@@ -578,10 +578,14 @@ it, a linked `~/.claude/skills/` and `~/.claude/cache/`; a link on a declared pa
 the way to its source; links inside the project and the other directories bound plainly
 from the host; a linked home or project. Where a link would show the role a host path it
 does not otherwise see, it is asked about on its own -- one question per link, by a launch
-at a terminal or by `asb --trust`, which a launch without one names -- and what you
-approve is the line the question shows, its mode included: a link on a declared or channel
+at a terminal or by `asb --trust` at one, which a launch without one names; no other input answers it -- and what you
+approve is the line the question shows, its mode included. A launch names, or asks about, every link that its paths need at once, a path
+declared inside a linked one among them, with its own mode: an approved link covers what lies in it only where its mode grants that, `read-write` every
+mode and `read-only` every one but `read-write`. And a change is asked about again: a link on a declared or channel
 path that is new or changed, or that a launch would use with another mode, is asked again.
-Each question names the declaration that makes it unnecessary: write `P = MODE outside:T`
+A link whose name has a tab, a line break, ` ; ` or ` -> ` in it cannot be approved, which is said; nor can one to what a
+written `outside:` may not name, a secret store that is itself a link among them.
+Each question names the declaration that makes it unnecessary, where the file can say it: write `P = MODE outside:T`
 in the dot-file yourself and that link asks nothing from the next launch on (a link the
 review finds inside a plainly bound directory is asked once more by the review that
 approves your edit: the scan reads what the last launch bound). A declaration naming P

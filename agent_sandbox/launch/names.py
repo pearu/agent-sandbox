@@ -56,8 +56,6 @@ def of_who(w: Who, x: Line, login: Login | None, versions: Iterable[str]) -> Ite
     yield "set", "_cmd_word", word
     yield "set", "_self_cmd", word if word and not x.has("--profile") else "--profile " + c.name
     if w.named.words:
-        if x.verb == "--check" and not typed:
-            yield "set", "_review_profile", c.name  # its notes are of the role's agent, where that is named
         yield from _each("_agent_cmd", w.named.words)
         yield "set", "_agent_cmd_from", w.named.where if w.named.where == LINE else "dotfile:" + w.named.where
     yield from _each("_args_before", w.before)
