@@ -111,11 +111,16 @@ def bash_reads(tmp_path, files, views=PLAYED, loc="C", home=HOME):
     return out
 
 
-# (section, key) -> the variable that bash had for it, and its packing: what only the review read; the role that the file names and the remotes, which no bash reads
+# (section, key) -> the variable that bash had for it, and its packing, where no bash reads it any more: what is Python's to judge now, the review's or the launch's. The record has them all
 SET, ADD = bridge.Do.SET, bridge.Do.ADD
 WAS_READ = {("env", "set"): (ADD, "_df_env_set_by", "{glob}\t{value}"), ("env", "refuse"): (ADD, "_df_env_refuse", "{value}"),
             ("channel", LIST): (ADD, "_df_channel_lines", "{glob}\t{value}"), ("preset", LIST): (ADD, "_df_preset_lines", "{glob}\t{value}"),
-            ("sandbox", "role"): (SET, "_df_role", "{value}"), ("remote", LIST): (ADD, "_df_remote", "{glob}\t{value}")}
+            ("sandbox", "role"): (SET, "_df_role", "{value}"), ("remote", LIST): (ADD, "_df_remote", "{glob}\t{value}"),
+            ("allow", LIST): (ADD, "_df_allow", "{value}"), ("deny", LIST): (ADD, "_df_deny", "{value}"), ("env", "forward"): (ADD, "_df_forward", "{value}"),
+            ("ssh", LIST): (ADD, "_df_ssh", "{glob}\t{value}"), ("permissions", LIST): (ADD, "_df_perm", "{glob}\t{value}"), ("gpu", "devices"): (ADD, "_df_gpu_devices", "{glob}\t{value}"),
+            **{("net", k + "-port"): (ADD, "_df_net_%s_port" % k, "{value}") for k in ("host", "agent")}, **{("net", k): (SET, "_df_net_" + k.replace("-", "_"), "{value}") for k in ("mode", "retrieve-only", "hosts", "git")},
+            **{("conda", k): (SET, "_df_conda_" + k, "{value}") for k in ("name", "prefix", "write", "pkgs", "base")}, **{(n, "mode"): (SET, "_df_%s_mode" % n, "{value}") for n in ("gpu", "seccomp", "briefing")}}
+NO_ROW = WAS_READ.keys() - {("env", "set")}  # which bash has too, without its role
 NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
 
 
@@ -130,7 +135,7 @@ def played(steps):
     return {k: v for k, v in out.items() if v != [""] or k not in SCALARS}
 
 
-SCALARS = {name for row in bridge.NAMES.values() for do, name, _ in row if do is not ADD} | {"_df_role"}
+SCALARS = {name for row in bridge.NAMES.values() for do, name, _ in row if do is not ADD} | {name for do, name, _ in WAS_READ.values() if do is SET}
 
 
 @functools.cache  # the same in every locale
@@ -156,10 +161,11 @@ def python_reads(text, view_name, launching=PROFILES):
         else:
             steps += bridge.of_entry(x, HOME)
             if (x.section, x.key) in WAS_READ:
+                steps += [(SET, WAS_READ[x.section, k][1], "") for k in SECTIONS[x.section].keys[x.key].clears]
                 do, name, form = WAS_READ[x.section, x.key]
                 steps.append((do, name, form.format(glob=x.glob, value=policy.resolved(x, HOME))))
     out = played(steps)
-    if asked := "".join(" " + e.value for e in policy.hosts_asked(v)):
+    if asked := "".join(" " + e.value for e in v.entries if (e.section, e.key) == ("net", "hosts")):
         out["_df_hosts_seen"] = [asked]
     out["said"] = [".agent-sandbox: " + x for x in v.notices]
     out["_df_role_lines"] = []
@@ -179,7 +185,7 @@ def python_reads(text, view_name, launching=PROFILES):
             out["one:briefing." + k] = [x.replace("{role}", view_name[1:]) for x in out["one:briefing." + k]]
         for n, k in {(n, k) for n, g in SECTIONS.items() for k, key in g.keys.items() if key.take is Take.MANY}:
             out["many:%s.%s" % (n, k)] = [policy.resolved(e, HOME) for e in v.many(n, k)]
-        out["hosts asked"] = ["".join(" " + e.value for e in policy.hosts_asked(v))]
+        out["hosts asked"] = [asked]
     return {k: x for k, x in out.items() if x and not (x == [""] and (k[:4] == "one:" or k == "hosts asked"))}
 
 
@@ -209,7 +215,7 @@ def differ(tmp_path, files, views=PLAYED, loc="C"):
     for (name, view), got in bash_reads(tmp_path, files, views, loc).items():
         a, b = as_bash_has_it(got, view), python_reads(text_of(files[name]), view)
         # a role's agent is not picked from the variables: test_agent.py; and what no bash reads is in none
-        b = {k: v for k, v in b.items() if k[:10] != "one:agent." and k not in NO_BASH | {"hosts asked", "one:sandbox.role", "many:env.refuse", "many:channel.", "many:preset.", "many:remote."}}
+        b = {k: v for k, v in b.items() if k[:10] != "one:agent." and k not in NO_BASH | {"hosts asked"} | {"%s:%s.%s" % (how, *row) for how in ("one", "many") for row in NO_ROW}}
         if a != b:
             out.append((name, view, {k: (a.get(k), b.get(k)) for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)}))
     return out
@@ -297,9 +303,9 @@ def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc)
 
 
 def test_a_class_in_a_role_glob_is_ascii():
-    text = "[deny:[[:alpha:]]]\nx.org\n"
+    text = "[env:[[:alpha:]]]\nX = 1\n"
     for role, held in (("a", True), ("\u00e9", False)):
-        assert ("_df_deny" in python_reads(text, "=" + role)) == held == (("add", "_df_deny", "x.org") in bridge.played(policy.read(text), HOME, role, "claude"))
+        assert ("_df_env_set" in python_reads(text, "=" + role)) == held == (("add", "_df_env_set", "X=1") in bridge.played(policy.read(text), HOME, role, "claude"))
 
 
 @pytest.mark.parametrize("glob", ["!(impl-*)", "@(p|q)", "impl-+([0-9])", "a?(b)", "*(a|b)"])
@@ -319,13 +325,13 @@ def test_a_role_glob_with_an_extended_pattern_refuses_the_file(section, glob):
 @pytest.mark.parametrize("cut", [b"\xc3", b"\xe6\xbc", b"\xf0\x9f\x98"])
 @pytest.mark.parametrize("loc", ["C", "C.UTF-8", "en_US.UTF-8"])
 def test_a_line_that_ends_inside_a_character_ends_there(tmp_path, loc, cut):
-    # whatever the bash, since T97: the `[deny]` below is a line of its own
+    # whatever the bash, since T97: the header below is a line of its own
     locale_or_skip(loc)
-    data = b"[allow]\na.org # caf" + cut + b"\n[deny]\nb.org\n"
+    data = b"[env]\nA = 1 # caf" + cut + b"\n[share-memory]\nb.org\n"
     got = python_reads(text_of(data), "review")
-    assert (got["_df_allow"], got["_df_deny"]) == (["a.org"], ["b.org"])
+    assert (got["_df_env_set"], got["_df_share"]) == (["A=1"], ["b.org"])
     was = bash_reads(tmp_path, {"f": data}, ["=p"], loc)["f", "=p"]
-    assert (was["_df_allow"], was["_df_deny"]) == (["a.org"], ["b.org"])
+    assert (was["_df_env_set"], was["_df_share"]) == (["A=1"], ["b.org"])
 
 
 def test_a_home_with_an_ampersand_is_that_home(tmp_path):
@@ -334,7 +340,7 @@ def test_a_home_with_an_ampersand_is_that_home(tmp_path):
     v = policy.read(text).everyone()
     assert [policy.resolved(e, home) for e in v.entries] == [home + "/m", home + "/p"]
     got = bash_reads(tmp_path, {"f": text.encode()}, ["=p"], home=home)["f", "=p"]
-    assert got["_df_share"] == ["/home/a&b/m"] and got["_df_conda_pkgs"] == ["/home/a&b/p"]
+    assert got["_df_share"] == ["/home/a&b/m"]
 
 
 # ---- the policy is total -----------------------------------------------------------------
@@ -551,13 +557,13 @@ def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     assert set(bridge.HEADERS) == {n for n, g in SECTIONS.items() if g.bare}
     rows = [*bridge.NAMES.values(), *bridge.HEADERS.values()]
     names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv"}
-    assert {key for key, row in bridge.NAMES.items() if not row} == {("env", "refuse"), ("channel", LIST), ("preset", LIST), ("sandbox", "role"), ("remote", LIST)}
+    assert {key for key, row in bridge.NAMES.items() if not row} == NO_ROW
     with open(ENGINE, encoding="utf-8") as fh:
         text = fh.read()
     declared = set(re.findall(r"\b(_df_\w+)=", text))
     assert set(re.search(r'(?s)\n_as_file_names="(.*?)"', text)[1].split()) == names  # what an answer may set of the file: these, and no other
     # the preset a launch picks after the parse; and what is said of the file, not in it
-    of_the_file = {"_df_from_keeper", "_df_honoured", "_df_rn", "_df_standing"}
+    of_the_file = {"_df_from_keeper", "_df_rn", "_df_standing"}
     assert declared - names - of_the_file == {"_df_preset"} and names <= declared
 
 

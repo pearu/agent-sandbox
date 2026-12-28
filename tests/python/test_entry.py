@@ -413,21 +413,21 @@ def test_an_install_that_is_to_be_offered_is_said_with_whose_agent_it_is(tmp_pat
 
 
 def test_the_lines_of_the_file_are_those_for_the_role_and_the_profile_and_a_roles_own_come_last(place, at):
-    text = "[connect:*]\n[deny:a]\na.example\n[env:a]\nset = X=a\n[deny]\nall.example\n[deny:b]\nb.example\n[net:a]\nmode = strict\n[net]\nmode = proxy\n[fake]\nk = v\n[other]\nk = w\n"
+    text = "[connect:*]\n[deny:a]\na.example\n[env:a]\nX = a\n[env]\nX = all\n[deny]\nall.example\n[deny:b]\nb.example\n[net:a]\nmode = strict\n[net]\nmode = proxy\n[fake]\nk = v\n[other]\nk = w\n"
     x = told(at("--role a fake")[1])
-    assert "_df_honoured" not in x and x["_lf_sha"] == "-" and not [k for k in x if k.startswith("_df_")]
+    assert x["_lf_sha"] == "-" and not [k for k in x if k.startswith("_df_")]
     place.file(text)
     x = told(at("--role a fake")[1])
-    assert (x["_df_honoured"], x["_df_deny"], x["_df_net_mode"], x["_df_profile_kv"], x["_lf_text"]) == ("1", ["all.example", "a.example"], "strict", ["k=v"], text)
+    assert (x["_df_env_set"], x["_deny_hosts"], x["_knob_net"], x["_df_profile_kv"], x["_lf_text"]) == (["X=all", "X=a"], ["all.example", "a.example"], "strict", ["k=v"], text)
     x = told(at("--role c fake")[1])
-    assert (x["_df_deny"], x["_df_net_mode"]) == (["all.example"], "proxy")
+    assert (x["_df_env_set"], x["_deny_hosts"], x["_knob_net"]) == (["X=all"], ["all.example"], "proxy")
 
 
 def test_a_join_goes_by_the_lines_of_the_keepers_file_and_is_told_that_the_live_one_is_not_in_force(place, at):
     place.runs("default", copy=True).file("[deny]\nlive.example\n", "changed")
     (place.state / "fake" / place.slug / "default/keeper/dotfile.copy").write_text("[deny]\nkept.example\n")
     x = told(at("--role default fake")[1])
-    assert (x["_df_deny"], x["_lf_text"], x["_lf_sha"]) == (["kept.example"], "", "-") and "is not approved as it is now" in x["_lf_unapproved"]
+    assert (x["_deny_hosts"], x["_lf_text"], x["_lf_sha"]) == (["kept.example"], "", "-") and "is not approved as it is now" in x["_lf_unapproved"]
 
 
 def test_a_keepers_file_that_gives_no_policy_stops_what_would_join_and_not_what_looks_or_stops(place, at, capfd):
@@ -439,7 +439,7 @@ def test_a_keepers_file_that_gives_no_policy_stops_what_would_join_and_not_what_
             assert at(words)[:2] == (1, ["ended"]) and why in capfd.readouterr().err, words
         for words in ("--status fake", "--shutdown fake", "fake agents", "fake stop"):
             x = told(at(words)[1])
-            assert "_df_honoured" not in x and x["_df_from_keeper"] == "1"
+            assert [k for k in x if k.startswith("_df_")] == ["_df_from_keeper"] and x["_df_from_keeper"] == "1"
 
 
 def test_every_purpose_file_of_the_file_in_force_comes_with_its_text(asb):

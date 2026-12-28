@@ -303,7 +303,7 @@ STUB
   [ "$status" -eq 0 ]
   [ "$(setenv_value MY_TOOL)" = on ]
   local program="${JOINV[0]}" words="${JOINV[*]:1}"
-  printf 'profile_bin=/bin/echo profile_bin_dir=/opt/x _role=other _agent_version=9 _effort=max\n_args_before=(--more) _df_forward=(OTHER)\n' >>"$H/profiles2/claude/profile.sh"
+  printf 'profile_bin=/bin/echo profile_bin_dir=/opt/x _role=other _agent_version=9 _effort=max\n_args_before=(--more) _knob_forward=OTHER\n' >>"$H/profiles2/claude/profile.sh"
   run_engine MY_TOOL=on OTHER=on AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r claude -p x
   [ "$status" -eq 0 ]
   [[ "$program" == */claude && "${JOINV[0]}" == "$program" && "${JOINV[*]:1}" == "$words" ]]

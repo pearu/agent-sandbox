@@ -349,7 +349,7 @@ class View:
     def many(self, section: str, key: str = LIST) -> tuple[Entry, ...]:
         """Every line of KEY, one each line of which adds."""
         self._key(section, key, Take.MANY)
-        return self._each(section, key)
+        return tuple(e for e in self.entries if e.section == section and e.key == key)
 
     def of_profile(self, name: str) -> tuple[Entry, ...]:
         """The lines of the profile NAME's own section, any key: the profile knows them."""
@@ -357,20 +357,11 @@ class View:
             raise KeyError("no profile's section was read as [%s]" % name)
         return tuple(e for e in self.entries if e.section == name)
 
-    def _each(self, section: str, key: str) -> tuple[Entry, ...]:
-        return tuple(e for e in self.entries if e.section == section and e.key == key)
-
     def _key(self, section: str, key: str, take: Take) -> None:
         if section in self.profiles or section not in SECTIONS or key not in SECTIONS[section].keys:
             raise KeyError("no key %r of a section [%s]" % (key, section))
         if SECTIONS[section].keys[key].take is not take:
             raise KeyError("[%s] %r: %s" % (section, key, SECTIONS[section].keys[key].take.value))
-
-
-def hosts_asked(v: View) -> tuple[Entry, ...]:
-    """Every `[net] hosts` line of V, the replaced ones too: the review names each, so that
-    a later line does not hide one that opens the network to every host."""
-    return v._each("net", "hosts")
 
 
 def resolved(e: Entry, home: str) -> str:

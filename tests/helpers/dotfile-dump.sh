@@ -11,13 +11,10 @@ set -uo pipefail
 # shellcheck source=/dev/null
 source "$1"
 
-ARRAYS=(_df_allow _df_deny _df_share _df_forward _df_env_set _df_net_host_port _df_net_agent_port _df_ssh _df_perm _df_gpu_devices
-  _df_profile_kv)
+ARRAYS=(_df_share _df_env_set _df_profile_kv)
 GLOBBED=(_df_connect _df_preset_by _df_role_globs _df_briefing_globs _df_briefing_files _df_briefing_start
   _df_briefing_context _df_briefing_asking _df_serve _df_agent)
-SCALARS=(_df_net_git _df_net_retrieve_only _df_net_hosts _df_net_mode _df_share_set _df_conda_name
-  _df_conda_prefix _df_conda_write _df_conda_pkgs _df_conda_base _df_gpu_mode _df_seccomp_mode _df_briefing_mode
-  _df_overlay_mode)
+SCALARS=(_df_share_set _df_overlay_mode)
 
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 
@@ -32,7 +29,7 @@ picks() { # ROLE -- by the engine's own readers of the lines kept with a glob
   _as_serve_resolve "$role"
   put one:serve.watch ${_serve_watch:+"$_serve_watch"}
   put one:serve.prompt ${_serve_prompt:+"$_serve_prompt"}
-  # the three that are read in place: the launch's loop, the purpose file's, the devices' last
+  # the two that are read in place: the launch's loop, the purpose file's
   k=""
   for e in ${_df_preset_by[@]+"${_df_preset_by[@]}"}; do
     # shellcheck disable=SC2053 # the glob is the pattern
@@ -45,11 +42,6 @@ picks() { # ROLE -- by the engine's own readers of the lines kept with a glob
     [[ "$role" == ${e%%$'\t'*} ]] && k="${e#*$'\t'}"
   done
   put one:briefing.file ${k:+"$k"}
-  if ((${#_df_gpu_devices[@]})); then
-    e="${_df_gpu_devices[${#_df_gpu_devices[@]} - 1]}"
-    e="${e#*$'\t'}"
-    put one:gpu.devices ${e:+"$e"}
-  fi
 }
 
 dump() { # FILE ROLE ANSWER

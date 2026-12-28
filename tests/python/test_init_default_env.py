@@ -10,7 +10,6 @@ import pytest
 from agent_sandbox.core import Refused, policy
 from agent_sandbox.init import envs
 from agent_sandbox.core.document import Document
-from agent_sandbox.dotfile import bridge
 from dotfile_view import dot_equal, has_item
 from init_harness import Harness
 
@@ -325,10 +324,10 @@ def test_no_env_on_a_file_whose_file_wide_conda_names_an_environment_is_refused(
 
 
 def test_a_launch_reads_prefix_dash_as_no_environment():
-    # the prefix the engine is given: none, over a name or a prefix above it
+    # none, over a name or a prefix above it
     for text in ("prefix = -\n", "prefix = /e\nprefix = -\n", "name = dev\nprefix = -\n"):
-        steps = [(x.variable, x.value) for e in policy.read("[conda]\n" + text).everyone().entries for x in bridge.of_entry(e, "/h")]
-        assert dict(steps) == {"_df_conda_prefix": "", "_df_conda_name": ""}
+        v = policy.read("[conda]\n" + text).everyone()
+        assert v.one("conda", "name") is v.one("conda", "prefix") is None
 
 
 def test_no_env_on_a_file_without_the_record_adds_it_and_says_so_not_that_nothing_was_added(hs):
