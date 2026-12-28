@@ -1357,6 +1357,8 @@ names are gone; there are no aliases for removed names before 1.0.
   or a purpose file it names, is not approved as it is now, and how to review it. Both were said to have "changed since", also where only the approval was gone.
 - **A role is briefed from its purpose file and addenda as that launch read them to judge them (T107),** and what is on record to tell a later session that its purpose
   has changed is of the same text. `--status` goes by that one reading too: when asb's Python cannot say what `.agent-sandbox` says, it says nothing of a change.
+- **`install.sh` asks the installed asb whether the host has a conda, once asb's Python environment is there (T111),** so it finds the one that a launch finds. The question of which conda sandboxes use has a section of its own, after
+  that environment's; a dry run on a host that has no such environment yet does not say what it would ask. A base that a launch passes over is said to be here too.
 - **`install.sh`'s Agents section asks the installed asb (T108),** so what it reports is what a launch finds; it had rules of its own. It runs no profile's
   script any more. What a user sees change:
   - an install of an agent that a launch would refuse, its binary gone or `current` naming no version, is `not installed`; it was `ok`, or behind the pin. And it is not

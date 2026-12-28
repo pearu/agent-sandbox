@@ -1269,8 +1269,8 @@ native_launcher() { # a machine with Claude Code installed the normal way
 # ---- agent-sandbox's own micromamba, and which conda sandboxes use --------------------
 MM_SUM_X86=366cd9cd8be14df1ab8ed50352a82111082a36686b2d389fdb79a92c3fafb3e3
 
-# step [ENV=VAL ...] [-- ARGS] -- install.sh's micromamba step alone, for real (not a dry
-# run), with $T/bin first on PATH; answers to its question from $T/answers.
+# step [ENV=VAL ...] [-- ARGS] -- install.sh's micromamba step alone, or $STEP, for real (not
+# a dry run), with $T/bin first on PATH; answers to a question from $T/answers.
 step() {
   local -a envs=()
   while [[ $# -gt 0 && "$1" != "--" ]]; do
@@ -1280,7 +1280,14 @@ step() {
   [[ "${1:-}" == "--" ]] && shift
   mkdir -p "$T/bin"
   run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" \
-    AGENT_SANDBOX_INSTALL_STEP=micromamba AGENT_SANDBOX_TTY="$T/answers" "${envs[@]}" "$REPO_ROOT/install.sh" "$@"
+    AGENT_SANDBOX_INSTALL_STEP="${STEP:-micromamba}" AGENT_SANDBOX_TTY="$T/answers" "${envs[@]}" "$REPO_ROOT/install.sh" "$@"
+}
+
+# conda_step [ENV=VAL ...] [-- ARGS] -- the same of the question of whose conda sandboxes
+# use, which asb's Python environment, there as a whole install builds it before, answers.
+conda_step() {
+  python_env_in "$T/home"
+  STEP=conda step "$@"
 }
 
 # no host conda: a CI runner has conda on PATH, so `conda`/`mamba` stubs that find no base
@@ -1292,7 +1299,7 @@ stub_no_host_conda() {
   chmod +x "$T/bin/conda" "$T/bin/mamba"
 }
 
-# a host conda the engine's discovery finds: `conda info --base` names $T/hostconda
+# a host conda that asb finds: `conda info --base` names $T/hostconda
 stub_host_conda() {
   mkdir -p "$T/bin" "$T/hostconda"
   # shellcheck disable=SC2016 # $1 $2 are the stub's own arguments
@@ -1325,8 +1332,15 @@ STUB
   [[ "$output" == *"(dry-run) and install it as $st/micromamba/bin/micromamba (mode 755)"* ]]
   [[ "$output" == *"(dry-run) would create the conda root $st/conda (empty; environments go under envs/)"* ]]
   [ ! -e "$st/micromamba" ] && [ ! -e "$st/conda" ]
-  # no conda on this host: sandbox, said, not written
-  [[ "$output" == *"(dry-run) would write 'sandbox' to $T/home/.config/agent-sandbox/conda (no conda on this host)"* ]]
+  # with no Python of asb's yet there is nothing that says whether the host has a conda: after its section, that it is looked at later
+  [[ "$output" == *"==> asb's Python environment ("*"==> Which conda sandboxes use"*"(dry-run) whether this host has conda is looked at once asb's Python environment is built"*"==> Agents"* ]]
+  [[ "$output" != *"would ask: Sandboxes"* && "$output" != *"(dry-run) would write 'sandbox'"* && "$output" != *"could not say"* ]]
+  [ ! -e "$T/home/.config/agent-sandbox/conda" ]
+  python_env_in "$T/home"
+  run env -i ${BASH_ENV:+BASH_ENV="$BASH_ENV"} HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" "$REPO_ROOT/install.sh" --dry-run
+  [ "$status" -eq 0 ]
+  # no conda base on this host: sandbox, said, not written
+  [[ "$output" == *"(dry-run) would write 'sandbox' to $T/home/.config/agent-sandbox/conda (this host has no conda base that they can use)"* ]]
   [ ! -e "$T/home/.config/agent-sandbox/conda" ]
   # a host conda: the question, printed
   stub_host_conda
@@ -1446,51 +1460,100 @@ STUB
 }
 
 @test "which conda sandboxes use: asked where the host has conda, sandbox without asking where it has none, --yes says host, a file there is kept" {
-  [[ "$(uname -m)" == x86_64 ]] || skip "the stubbed .sha256 is linux-64's"
   local f="$T/home/.config/agent-sandbox/conda"
-  stub_curl_micromamba "$MM_SUM_X86"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/sha256sum"
-  chmod +x "$T/bin/sha256sum"
   # no conda on the host: sandbox, nothing asked
   stub_no_host_conda
   : >"$T/answers"
-  step
+  conda_step
   [ "$status" -eq 0 ]
   [ "$(cat "$f")" = sandbox ]
-  [[ "$output" == *"(no conda on this host): wrote 'sandbox' to $f"* ]]
+  [[ "$output" == *"sandboxes use agent-sandbox's micromamba (this host has no conda base that they can use): wrote 'sandbox' to $f"* && "$output" != *"is not bound"* ]]
   [[ "$output" != *"[host/sandbox]"* ]]
   # a file there is kept, and not asked over
   stub_host_conda
-  step
+  conda_step
   [ "$status" -eq 0 ]
   [[ "$output" == *"$f kept (sandbox): sandboxes use agent-sandbox's micromamba"* ]]
   [[ "$output" != *"[host/sandbox]"* ]]
   # a host conda, answered host (after an answer that is neither)
   rm "$f"
   printf 'maybe\nhost\n' >"$T/answers"
-  step
+  conda_step
   [ "$status" -eq 0 ]
   [[ "$output" == *"Sandboxes use the host's conda at $T/hostconda, or agent-sandbox's own micromamba? [host/sandbox]"* ]]
   [ "$(cat "$f")" = host ]
   # answered sandbox
   rm "$f"
   printf 'sandbox\n' >"$T/answers"
-  step
+  conda_step
   [ "$status" -eq 0 ]
   [ "$(cat "$f")" = sandbox ]
   # --yes: host, not asked
   rm "$f"
   printf 'sandbox\n' >"$T/answers"
-  step -- --yes
+  conda_step -- --yes
   [ "$status" -eq 0 ]
   [ "$(cat "$f")" = host ]
   [[ "$output" != *"[host/sandbox]"* ]]
   # nothing to ask on: host, said
   rm "$f"
-  step AGENT_SANDBOX_TTY="$T/no/such/tty"
+  conda_step AGENT_SANDBOX_TTY="$T/no/such/tty"
   [ "$status" -eq 0 ]
   [ "$(cat "$f")" = host ]
   [[ "$output" == *"no terminal to ask on"* ]]
+}
+
+@test "which conda sandboxes use: the host's is the one that a launch finds: by a variable that names it, and by the entries of PATH that are absolute (T111)" {
+  local f="$T/home/.config/agent-sandbox/conda"
+  : >"$T/answers"
+  mkdir -p "$T/named"
+  stub_host_conda
+  conda_step MAMBA_ROOT_PREFIX="$T/named" -- --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--yes, and this host has conda at $T/named)"* ]]
+  # the directory that install.sh is started in is none of PATH's
+  rm "$f"
+  mkdir "$T/here" "$T/none"
+  mv "$T/bin/conda" "$T/here/conda"
+  cd "$T/here"
+  local path
+  for path in ":/usr/bin:/bin" ".:/usr/bin:/bin" "$T/none:/usr/bin:/bin:"; do
+    # a CI runner may have a conda in /usr/bin: whatever is found, it is not this one
+    conda_step PATH="$path" -- --yes
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"$T/hostconda"* ]]
+    [ -s "$f" ]
+    rm "$f"
+  done
+  conda_step PATH="$T/here:/usr/bin:/bin" -- --yes
+  [[ "$output" == *"--yes, and this host has conda at $T/hostconda)"* ]]
+}
+
+@test "which conda sandboxes use: a base that a launch passes over is said to be, and with no other it is sandbox (T111)" {
+  local f="$T/home/.config/agent-sandbox/conda" over
+  over="agent-sandbox: conda's $T/home is the home directory, so it is not bound"
+  : >"$T/answers"
+  stub_no_host_conda
+  conda_step MAMBA_ROOT_PREFIX="$T/home" -- --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$over"*"(this host has no conda base that they can use): wrote 'sandbox' to $f"* && "$output" != *"could not say"* ]]
+  # the next sign is asked
+  rm "$f"
+  stub_host_conda
+  conda_step MAMBA_ROOT_PREFIX="$T/home" -- --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$over"*"--yes, and this host has conda at $T/hostconda): wrote 'host' to $f"* ]]
+}
+
+@test "which conda sandboxes use: an answer that fails is none: it is said, nothing is written, and the install goes on (T111)" {
+  : >"$T/answers"
+  stub_host_conda
+  python_does 'echo /half/of/it; echo "Traceback: put in by the test" >&2; exit 1' conda-base
+  STEP=conda step -- --yes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Traceback: put in by the test"*"[warn] asb's Python could not say whether this host has conda (above: why); $T/home/.config/agent-sandbox/conda is not written, and the next run of install.sh asks again"* ]]
+  [[ "$output" != *"/half/of/it"* ]]
+  [ ! -e "$T/home/.config/agent-sandbox/conda" ]
 }
 
 @test "--uninstall: the micromamba and the tools env go; the sandboxes' conda environments are asked about, and --yes keeps them" {
@@ -1909,7 +1972,7 @@ two_agents() {
   [[ "$output" == *"[ok] the default agent is ships, the only one asb can run here"* ]]
 }
 
-# python_does BODY -- asb's Python in $T/home, asked of the agents, does as the shell text BODY says
+# python_does BODY [VERB] -- asb's Python in $T/home, asked for VERB (agents), does as the shell text BODY says
 python_does() {
   local env="$T/home/.local/share/agent-sandbox/python-env/a/env" real
   if [ ! -e "$T/real" ]; then
@@ -1920,7 +1983,7 @@ python_does() {
   fi
   real="$(cat "$T/real")/bin/python3"
   # shellcheck disable=SC2016 # the stub's own
-  printf '#!/bin/bash\nreal=(%q "$@")\nif [[ "${4:-}" == agents ]]; then\n%s\nfi\nexec "${real[@]}"\n' "$real" "$1" >"$env/bin/python3"
+  printf '#!/bin/bash\nreal=(%q "$@")\nif [[ "${4:-}" == %s ]]; then\n%s\nfi\nexec "${real[@]}"\n' "$real" "${2:-agents}" "$1" >"$env/bin/python3"
   chmod +x "$env/bin/python3"
 }
 

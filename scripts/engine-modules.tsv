@@ -302,7 +302,6 @@ _as_port_ok	net	18
 _as_agent_port_norm	net	35	
 _as_agent_port_say	net	17	
 _as_env_editable_sources	net	31	conda; callers _as_check_editable, _as_init
-_as_conda_base	net	21	install.sh's question alone (host_conda_base); asb asks core/conda.py
 _as_conda_root	net	1	
 _as_gpu_nodes	net	19	
 _as_system_ca_bundle	net	12	

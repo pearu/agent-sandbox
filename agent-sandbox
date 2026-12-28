@@ -9740,27 +9740,6 @@ _as_env_editable_sources() {
   return 0
 }
 
-# _as_conda_base -- the host's conda base, or nothing: for install.sh alone, which asks before asb's Python is there. asb itself asks agent_sandbox/core/conda.py.
-_as_conda_base() {
-  if [[ -n "${MAMBA_ROOT_PREFIX:-}" && -d "${MAMBA_ROOT_PREFIX}" ]]; then
-    printf '%s' "$MAMBA_ROOT_PREFIX"
-  elif [[ -n "${CONDA_ROOT_PREFIX:-}" && -d "${CONDA_ROOT_PREFIX}" ]]; then
-    printf '%s' "$CONDA_ROOT_PREFIX"
-  elif [[ -n "${CONDA_PYTHON_EXE:-}" && -x "${CONDA_PYTHON_EXE}" ]]; then
-    printf '%s' "$(dirname "$(dirname "$CONDA_PYTHON_EXE")")"
-  elif [[ "${CONDA_PREFIX:-}" == */envs/* ]]; then
-    printf '%s' "${CONDA_PREFIX%/envs/*}"
-  elif [[ -n "${CONDA_PREFIX:-}" && -d "${CONDA_PREFIX:-}/envs" ]]; then
-    printf '%s' "$CONDA_PREFIX"
-  else
-    local b
-    b="$({ command -v conda >/dev/null && conda info --base; } 2>/dev/null \
-      || { command -v mamba >/dev/null && mamba info --base; } 2>/dev/null || true)"
-    [[ -n "$b" && -d "$b" ]] && printf '%s' "$b"
-  fi
-  return 0 # a query: finding no base is not a failure (would trip set -e at the caller)
-}
-
 _as_conda_root() { printf '%s/conda' "$(_as_conda_home)"; }
 # _as_gpu_nodes SPEC [SAY] -- the device nodes SPEC's entries expand to on this host, one
 # per line, in its order. With SAY, an entry that names no node here is said (a listed

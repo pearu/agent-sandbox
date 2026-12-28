@@ -12,7 +12,7 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import NamedTuple
 
-from . import Refused, read_text, sha256_text, tilde
+from . import Refused, msg, read_text, sha256_text, tilde
 from .external import conda
 from .policy import SECTIONS
 from .values import under
@@ -80,6 +80,14 @@ def host(environ: Mapping[str, str]) -> str:
     """The base of the host's conda, by the first sign that holds: a variable that names it, the active environment's place, and what conda itself says, or mamba; "": none. One that is
     WHOLE is none, and the next sign is asked."""
     return _found(environ)[0]
+
+
+def host_said(environ: Mapping[str, str]) -> str:
+    """The same, and one that something named and that is passed over before it is said, as a launch says it."""
+    base, over = _found(environ)
+    if over:
+        msg(passed_over(over, environ["HOME"]))
+    return base
 
 
 def _found(environ: Mapping[str, str]) -> tuple[str, str]:

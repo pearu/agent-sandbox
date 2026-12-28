@@ -743,15 +743,11 @@ install_micromamba() {
   fi
 }
 
-# host_conda_base -- the host's conda base, found as the engine finds it (_as_conda_base:
-# MAMBA_ROOT_PREFIX, CONDA_ROOT_PREFIX, CONDA_PYTHON_EXE, CONDA_PREFIX, conda/mamba on
-# PATH); nothing if there is none.
+# host_conda_base -- HOST_CONDA, the host's conda base, or nothing if there is none: what a launch finds, said by the package that asb runs after this install
+# ($PKG_ROOT, agent_sandbox/core/conda.py). Fails where there is no answer.
+HOST_CONDA=""
 host_conda_base() {
-  (
-    # shellcheck disable=SC1090
-    source "$ENGINE" >/dev/null 2>&1 || exit 0
-    _as_conda_base
-  ) 2>/dev/null || true
+  HOST_CONDA="$("$PYENV_DIR/current/env/bin/python3" -I -S "$PKG_ROOT/agent_sandbox/__main__.py" conda-base)"
 }
 
 # ask_conda BASE -- the question, until it is answered (on fd 3); prints host or sandbox,
@@ -771,8 +767,10 @@ ask_conda() {
 }
 
 # choose_conda -- which conda sandboxes use, asked once: the answer is kept in
-# $CONDA_CHOICE, and a file that is there is never asked over.
+# $CONDA_CHOICE, and a file that is there is never asked over. It asks asb's Python, so it
+# comes after install_python_env.
 choose_conda() {
+  section "Which conda sandboxes use"
   local base word="" answer="" why
   if [[ -f "$CONDA_CHOICE" ]]; then
     word="$(tr -d '[:space:]' <"$CONDA_CHOICE")"
@@ -784,9 +782,17 @@ choose_conda() {
     ok "$CONDA_CHOICE kept ($word): sandboxes use $why"
     return 0
   fi
-  base="$(host_conda_base)"
+  if ((PYENV_LATER)); then
+    info "(dry-run) whether this host has conda is looked at once asb's Python environment is built; where it has, a real run asks which one sandboxes use"
+    return 0
+  fi
+  host_conda_base || {
+    warn "asb's Python could not say whether this host has conda (above: why); $CONDA_CHOICE is not written, and the next run of install.sh asks again"
+    return 0
+  }
+  base="$HOST_CONDA"
   if [[ -z "$base" ]]; then
-    word=sandbox why="no conda on this host"
+    word=sandbox why="this host has no conda base that they can use"
   elif ((ASSUME_YES)); then
     word=host why="--yes, and this host has conda at $base"
   elif ((DRY_RUN)); then
@@ -2306,7 +2312,7 @@ if ((REBUILD_BWRAP)); then
 fi
 
 case "${AGENT_SANDBOX_INSTALL_STEP:-}" in
-  micromamba | tools | python | proxy | seccomp | agents) ;;
+  micromamba | conda | tools | python | proxy | seccomp | agents) ;;
   *) ((UNINSTALL)) || packages_section ;;
 esac
 # The tests run the Packages section alone: AGENT_SANDBOX_INSTALL_STEP=packages.
@@ -2347,6 +2353,12 @@ fi
 # curl: AGENT_SANDBOX_INSTALL_STEP=micromamba.
 if [[ "${AGENT_SANDBOX_INSTALL_STEP:-}" == micromamba ]]; then
   install_micromamba
+  exit 0
+fi
+# ... and the question of whose conda sandboxes use alone, with the checkout's package and
+# asb's Python environment as it is: AGENT_SANDBOX_INSTALL_STEP=conda.
+if [[ "${AGENT_SANDBOX_INSTALL_STEP:-}" == conda ]]; then
+  PKG_ROOT="$SCRIPT_DIR"
   choose_conda
   exit 0
 fi
@@ -3302,10 +3314,11 @@ fi
 # ----- 2. micromamba and asb's Python environment: before anything runs the engine -----
 # The Agents section below runs the installed engine (asb --set-default-agent), and the
 # engine refuses to start without asb's Python environment (#504): so it is built here,
-# with agent-sandbox's own micromamba, and a failed build stops the install here.
+# with agent-sandbox's own micromamba, and a failed build stops the install here. Whose
+# conda sandboxes use is asked after it, as asb's Python says whether the host has one.
 install_micromamba
-choose_conda
 install_python_env "$PKG_ROOT"
+choose_conda
 
 # ----- 3. the agents themselves, one per profile -----
 # What `asb <cmd>` will run (agents_report), and the default agent (choose_default_agent).
