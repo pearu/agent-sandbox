@@ -19,7 +19,7 @@
 # function goes in its module's section, and its row here at the same place.
 #
 # ITEM	MODULE	LINES	NOTE
-(header)	cli	455	the file's usage-style header: flags, knobs, layout; the reference a reader of cli needs
+(header)	cli	36	what the file is, and where the reference is
 _as_engine_help_footer	cli	12	the engine-help pointer; state: _help_footer, profile_command, invoked
 (after _as_engine_help_footer)	cli	11	the line's section, and _as_line_names, what an answer may set
 _as_line	cli	45	transitional (5a): the one question of every line (agent_sandbox/entry.py)

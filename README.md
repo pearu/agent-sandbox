@@ -276,7 +276,7 @@ not exist. Values and defaults are in the last column.
 | — | — | `[net] retrieve-only` | `on`: GET and HEAD only (a GraphQL query, not a mutation; git's fetch where `[net] git` allows it, not a push), but to the profile's own hosts -- read, publish nothing (off) ([network.md](docs/network.md)) |
 | `--host-port PORT` | `AGENT_SANDBOX_HOST_PORTS` | `[net] host-port` | `strict` only: host loopback ports the sandbox may reach, space-separated in the variable; `none` closes the direction (none) ([network.md](docs/network.md)) |
 | `--agent-port [ADDR:]PORT` | `AGENT_SANDBOX_AGENT_PORTS` | `[net] agent-port` | `strict` only: agent ports published on the host's loopback, or at ADDR (an IPv4 address of the host, `0.0.0.0` = every one: reachable from the network); `none` closes the direction (none) ([network.md](docs/network.md)) |
-| — | `AGENT_SANDBOX_FORWARD` | `[env]` | extra environment variables to forward, by name, space-separated (only the built-in set: locale, proxy, CA, CUDA); under the `sshd` profile a project's `NAME = VALUE` also sets one (#335) ([config.md](docs/config.md)) |
+| — | `AGENT_SANDBOX_FORWARD` | `[env]` | extra environment variables to forward, by name, separated by spaces or colons (only the built-in set: locale, proxy, CA, CUDA); under the `sshd` profile a project's `NAME = VALUE` also sets one (#335) ([config.md](docs/config.md)) |
 | — | `AGENT_SANDBOX_CONDA_WRITE` | `[conda] write` | `1` makes the active conda env writable; its base install and other envs stay read-only (read-only) |
 | — | `AGENT_SANDBOX_CONDA_PKGS` | `[conda] pkgs` | the sandbox-owned package cache conda downloads into, persistent; a relative path is the project's, like `[conda] prefix` (`~/.cache/agent-sandbox/conda-pkgs`) |
 | — | `AGENT_SANDBOX_CONDA_BASE` | `[conda] base` | whose conda the sandbox gets: `host` (yours, passed through) or `sandbox` (agent-sandbox's own `micromamba` and its conda root; none of the host's conda is bound) (`~/.config/agent-sandbox/conda`, which `install.sh` asks; else `host` where the host has conda) ([config.md](docs/config.md)) |
@@ -351,7 +351,8 @@ Ten more variables name locations rather than behaviour and are rarely set by ha
 `~/.config/agent-sandbox/proxy-port`), `AGENT_SANDBOX_MITMDUMP` (the mitmdump a
 self-contained profile, `sshd`, runs as its proxy of its own; `install.sh`'s by
 default), `AGENT_SANDBOX_PROFILE_DIR`, `AGENT_SANDBOX_HOME` (where `install.sh` put
-micromamba and its conda root), `AGENT_SANDBOX_MODELS_DIR` (the development models
+micromamba, its conda root and the tools environment; `~/.local/share/agent-sandbox` by
+default), `AGENT_SANDBOX_MODELS_DIR` (the development models
 `--init` reads), `AGENT_SANDBOX_SESSION_BASE`, `AGENT_SANDBOX_SECCOMP_DIR`,
 `AGENT_SANDBOX_CONNECT_SYNC` (the `copy` mode's sync helper) and `AGENT_SANDBOX_JOIN`
 (the helper that joins an app into its role's running launch), the last three normally
@@ -359,7 +360,8 @@ found beside the engine. Two more are timing: `AGENT_SANDBOX_KEEPER_GRACE`, how 
 seconds a role's launch waits once nothing is joined into it before it ends (2), so that
 commands run one after another share it, and `AGENT_SANDBOX_RESTART_WAIT`, how many
 seconds the host side of `asb --roles` waits for a restarted role to run again (30,
-[roles.md](docs/roles.md) section 9). `--engine-help` prints each with its default.
+[roles.md](docs/roles.md) section 9). `--engine-help` prints these but for
+`AGENT_SANDBOX_HOME` and those of the models, the seccomp filter and the sync helper.
 And two are the test suite's: `AGENT_SANDBOX_TEST_PYTHON`, the command the engine runs
 its Python with instead of its environment's interpreter (the environment is still
 checked at the start), which the coverage stages point at coverage.py, and `AGENT_SANDBOX_INSTALL_BASE`, the source `asb --install` has the
@@ -372,8 +374,9 @@ turn, which has its prompt, is not also given the role's `[briefing] start`.
 
 Engine flags go before the agent's own arguments. `agent-sandbox --help` lists
 them, and `asb claude --help`, the agent's own, ends with a footer pointing at
-`asb --engine-help`, which shows the same. A line does one verb, and nothing on it is passed over:
-two verbs, a word that a verb does not read, or an empty value are refused. The per-project file has a
+`asb --engine-help`, which shows the same. A line does one verb:
+two verbs, a word that a verb does not read, or an empty value are refused. The
+per-project file has a
 commented template in
 [docs/agent-sandbox.example](docs/agent-sandbox.example).
 
