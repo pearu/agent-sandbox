@@ -1,4 +1,4 @@
-"""What --init needs of conda: an environment cloned. The tool is chosen here: under the
+"""conda, run: where its base is, and an environment cloned. The clone's tool is chosen here: under the
 sandbox base, agent-sandbox's micromamba under its conda root; else the host's conda."""
 
 from __future__ import annotations
@@ -6,7 +6,17 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Mapping
 
+from .. import ENC, ERRS
 from . import process
+
+
+def base(program: str, env: Mapping[str, str]) -> str:
+    """The base that PROGRAM, a conda or a mamba, says is its own; "" where it says none, or is not there."""
+    try:
+        p = process.run([program, "info", "--base"], env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return ""
+    return "" if p.returncode else p.stdout.decode(ENC, ERRS).rstrip("\n")
 
 
 def tool(sandbox: tuple[str, str] | None) -> str:

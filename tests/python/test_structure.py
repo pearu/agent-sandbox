@@ -306,6 +306,9 @@ def test_the_notions_of_a_dot_file_header_line_stay_at_their_ceiling():
 # ceiling is the candidates' number, and a new candidate fails until it is listed.
 
 SENTINELS = {
+    ("agent_sandbox/core/conda.py", "active"): "no environment is active in the shell, or it is not there",
+    ("agent_sandbox/core/conda.py", "_installed"): "install.sh kept no answer that can be read",
+    ("agent_sandbox/core/external/conda.py", "base"): "the program is not there, fails, or says none",
     ("agent_sandbox/core/document.py", "key"): "none: no key (a line with no `=`, or not an item)",
     ("agent_sandbox/core/policy.py", "one"): "none: no line gives the key, or the one that holds says none (T95)",
     ("agent_sandbox/core/policy.py", "resolved"): "none: '' for the value that says none, as bash keeps it (T95)",
