@@ -149,7 +149,7 @@ def has(place, env, name, *path):
     def check(r):
         dirs = r.conda.path.split(":")
         assert (r.conda.env, r.conda.name) == (env and str(env), name if name != "" or not env else str(env))
-        assert dirs == [*map(str, path), "/usr/bin", "/bin"]
+        assert dirs == [*map(str, path), *place.system]
         return r
     return check
 
@@ -219,23 +219,23 @@ def test_i1_the_shells_level_is_the_hosts_alone(place):
 @pytest.mark.parametrize("kind, dirs", [("mexe", ""), ("root", ""), ("root", "%H/cb/bin:")])
 def test_i3_where_none_is_active_the_environment_is_first(place, kind, dirs):
     """With a base or with none, and wherever the base's own `bin` stands: nothing of the PATH gives way."""
-    env = place.environ(kind) | {"PATH": place.filled("/usr/bin:%s/bin" % dirs)}
+    env = place.environ(kind) | {"PATH": "%s:%s%s" % (place.system[0], place.filled(dirs), place.system[1])}
     assert place.reach("[conda]\nprefix = .env\n", environ=env).conda.path == "%s/.env/bin:%s" % (place.project, env["PATH"])
 
 
 def test_i3_the_hosts_base_is_off_the_path_under_asbs_own_and_stays_under_the_hosts(place):
     cb, mm = place.home / "cb", place.home / ".local/share/agent-sandbox/micromamba/bin"
-    env = place.environ("root") | {"PATH": "%s/bin:/usr/bin:%s/condabin:/bin" % (cb, cb)}
-    assert place.reach("[conda]\nbase = sandbox\nname = nosuch\n", environ=env).conda.path == "%s:/usr/bin:/bin" % mm
+    env = place.environ("root") | {"PATH": "%s/bin:%s:%s/condabin:%s" % (cb, place.system[0], cb, place.system[1])}
+    assert place.reach("[conda]\nbase = sandbox\nname = nosuch\n", environ=env).conda.path == place.filled("%s:%%P" % mm)
     assert place.reach("[conda]\nname = nosuch\n", environ=env).conda.path == env["PATH"]  # its condabin is there already
     env = place.environ("root")
     assert place.reach("", "--check", environ=env).conda.path == env["PATH"]  # nothing names an environment: it is looked for, and no more
 
 
 def test_i3_the_path_is_as_it_was_where_conda_changes_nothing(place):
-    env = place.environ("root") | {"PATH": "/usr/bin::/bin:"}
-    assert place.reach("", environ=env).conda.path == "/usr/bin::/bin:"
-    assert place.reach("[conda]\nname = x\n", environ=env).conda.path == "%s/cb/envs/x/bin:/usr/bin:/bin" % place.home
+    env = place.environ("root") | {"PATH": "%s::%s:" % place.system}
+    assert place.reach("", environ=env).conda.path == env["PATH"]
+    assert place.reach("[conda]\nname = x\n", environ=env).conda.path == place.filled("%H/cb/envs/x/bin:%P")
     env = place.environ("active")
     env["PATH"] += ":"
     assert place.reach("", environ=env).conda.path == place.reach("[conda]\nname = w\n", environ=env).conda.path == env["PATH"]
@@ -383,6 +383,8 @@ def answer(place, r):
     out = {"net": r.net.value, "seccomp": r.seccomp.value, "gpu": r.gpu.value, "briefing": r.briefing.value, "devices": r.devices.value, "write": r.write.value, "pkgs": r.pkgs.value, "whose": "" if c.whose is None else "sandbox" if c.whose.own else "host",
            "allow": " ".join(r.allow), "deny": " ".join(r.deny), "ssh": " ".join(h for h, _ in r.ssh), "host-ports": "none" if r.host_ports.closed else " ".join(r.host_ports.each), "agent-ports": "none" if r.agent_ports.closed else " ".join(r.agent_ports.each),
            "switches": " ".join(filter(None, (r.retrieve_only and "retrieve-only", r.public and "public", r.git))), "env": c.env if pathlib.Path(c.env).is_dir() and c.env else "", "path": c.path}
+    system = dict(zip(place.system, ("/usr/bin", "/bin"), strict=True))
+    out["path"] = ":".join(system.get(p, p) for p in out["path"].split(":"))
     return {k: v.replace(str(place.own), "%O").replace(str(place.project), "%J").replace(str(place.home), "%H") for k, v in out.items() if v}
 
 
@@ -448,11 +450,11 @@ def test_with_the_base_passed_over_an_environment_in_the_home_is_one(at_home):
 def test_with_the_home_active_conda_is_in_play_as_with_any_other(at_home):
     """A real base is bound; and asb's own conda is given where that is asked for, with no word of the home, which it would leave out anyway."""
     home, mm = str(at_home.home), str(at_home.home / ".local/share/agent-sandbox/micromamba/bin")
-    env = at_home.environ() | {"CONDA_PREFIX": home, "CONDA_DEFAULT_ENV": "base", "CONDA_SHLVL": "1", "PATH": home + "/bin:/usr/bin"}
+    env = at_home.environ() | {"CONDA_PREFIX": home, "CONDA_DEFAULT_ENV": "base", "CONDA_SHLVL": "1", "PATH": home + "/bin:" + at_home.system[0]}
     r = at_home.reach(None, environ=env | {"MAMBA_ROOT_PREFIX": home + "/cb"})
     assert (r.conda.env, r.conda.base) == ("", home + "/cb") and said(r)[0] == [NOT_BOUND % (home, "the home directory")]
     r = at_home.reach("[conda]\nbase = sandbox\n", environ=env)
-    assert (r.conda.env, r.conda.base, r.conda.path) == ("", home + "/.local/share/agent-sandbox/conda", mm + ":/usr/bin") and said(r)[0] == []
+    assert (r.conda.env, r.conda.base, r.conda.path) == ("", home + "/.local/share/agent-sandbox/conda", mm + ":" + at_home.system[0]) and said(r)[0] == []
 
 
 def test_the_home_by_the_shell_and_by_the_file_is_said_once(at_home):

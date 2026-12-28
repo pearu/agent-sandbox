@@ -17,6 +17,7 @@ from agent_sandbox import remote as fields
 from agent_sandbox.core import policy, remote
 from agent_sandbox.core.remote import Remote
 from conftest import ROOT
+from system_path import SYSTEM
 
 ANSWERS = json.loads(pathlib.Path(__file__).with_name("remote_answers.json").read_text(encoding="utf-8"))
 GOOD = "host = h\nport = 2222\n"
@@ -203,7 +204,7 @@ def test_with_no_answer_a_remote_cannot_be_used_and_the_engine_says_so(tmp_path,
     (proj / ".agent-sandbox").write_text("[remote:r]\n" + GOOD)
     python.write_text("#!/bin/sh\nfor a; do [ \"$a\" != remote ] || { printf '%s'; exit 1; }; done\nexec %s -I -S \"$@\"\n" % (answer, sys.executable))
     python.chmod(0o755)
-    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "AGENT_SANDBOX_TEST_PYTHON": str(python)}
+    env = {"HOME": str(home), "PATH": SYSTEM, "LC_ALL": "C.UTF-8", "AGENT_SANDBOX_TEST_PYTHON": str(python)}
     got = subprocess.run([os.path.join(ROOT, "agent-sandbox"), "--check"], cwd=proj, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
     assert "asb's Python could not say what [remote:r] says" in got
     assert "remote r: unusable as written" in got and "remote r: me@" not in got

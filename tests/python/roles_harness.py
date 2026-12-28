@@ -12,6 +12,7 @@ import time
 
 from conftest import ROOT
 from path_slug import path_slug
+from system_path import SYSTEM
 from test_stores import started
 
 from agent_sandbox.core import contract
@@ -50,7 +51,7 @@ class Host:
             d.mkdir(parents=True)
         self.state = self.home / ".local/state/agent-sandbox"
         self.slug = path_slug(str(self.project))
-        self.env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.bin, "LANG": "C.UTF-8", "TMUX_TMPDIR": str(tmp / "sock"), "SHELL": "/bin/sh", "TERM": "xterm"}
+        self.env = {"HOME": str(self.home), "PATH": "%s:%s" % (self.bin, SYSTEM), "LANG": "C.UTF-8", "TMUX_TMPDIR": str(tmp / "sock"), "SHELL": "/bin/sh", "TERM": "xterm"}
         self.children = []
         self.profile("plain", PLAIN)
 

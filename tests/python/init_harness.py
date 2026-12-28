@@ -12,6 +12,7 @@ import time
 
 from agent_sandbox import init
 from path_slug import path_slug
+from system_path import SYSTEM
 
 # the tree, as conftest has it; not imported from conftest, which imports pytest: the bats
 # suites import this module through dotfile_corpus with a python3 that need not have it
@@ -34,7 +35,7 @@ class Harness:
         self.proj = self.proj.resolve()
         self.capfd = capfd
         # (the engine's queries ask what the file says: this Python answers)
-        self.environ = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.bin,
+        self.environ = {"HOME": str(self.home), "PATH": "%s:%s" % (self.bin, SYSTEM),
                         "AGENT_SANDBOX_TEST_PYTHON": os.environ.get("AGENT_SANDBOX_TEST_PYTHON") or sys.executable + " -I"}
         for args in (["init", "-q"], ["config", "user.name", "tester"], ["config", "user.email", "tester@example.org"],
                      ["commit", "-q", "--allow-empty", "-m", "init"]):

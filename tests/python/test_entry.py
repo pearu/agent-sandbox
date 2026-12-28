@@ -18,6 +18,7 @@ from agent_sandbox.core import line, profiles
 from agent_sandbox.core.external import profile
 from agent_sandbox.core.logins import Login
 from conftest import ROOT
+from system_path import SYSTEM
 from who_harness import PROFILES, Place
 
 OURS = 3417  # a status that is a verb's
@@ -38,7 +39,7 @@ class Run:
             self.monkeypatch.setattr(entry, "ANSWER", os.dup(fh.fileno()))
         self.monkeypatch.setattr(os, "isatty", lambda fd: terminal)
         facts = entry.Asb("/app/agent-sandbox", "/bin/asb", "asb", str(self.profiles), "/tools", self.slug, "/scratch", "-scratch", "C.UTF-8", str(self.tmp / "models"), marked, how)
-        status = entry.main([*facts, "--", *(words.split() if isinstance(words, str) else words)], {"HOME": str(self.home), "PATH": "/usr/bin:/bin", **environ}, lambda argv: ran.append(argv) or OURS)
+        status = entry.main([*facts, "--", *(words.split() if isinstance(words, str) else words)], {"HOME": str(self.home), "PATH": SYSTEM, **environ}, lambda argv: ran.append(argv) or OURS)
         fields = [re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], f[1:]) for f in (self.tmp / "answer").read_text(encoding="utf-8", errors="surrogateescape").split("\n")[:-1]]
         return status, fields, ran[0] if ran else None
 
@@ -65,7 +66,7 @@ def place(tmp_path):
 def at(place, tmp_path, monkeypatch):
     """asb there."""
     run = Run(tmp_path, monkeypatch, place.project, place.home, place.profiles, place.slug)
-    return lambda words, **kw: run(place.words(words), PATH="%s:/usr/bin:/bin" % place.bin, **kw)
+    return lambda words, **kw: run(place.words(words), PATH="%s:%s" % (place.bin, SYSTEM), **kw)
 
 
 def told(fields):
@@ -328,7 +329,7 @@ def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
     want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_from": "[seccomp] mode",
             "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
             "_perm_said": ["Read ([permissions])", "Bash ([permissions:a])"], "_ssh_hosts": ["hosta", "hostb"], "_ssh_want": "1", "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
-            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_mode_src": "[conda] base", "_conda_base": base, "_inner_path": "%s/envs/x/bin:%s:/usr/bin:/bin" % (base, place.bin),
+            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_mode_src": "[conda] base", "_conda_base": base, "_inner_path": "%s/envs/x/bin:%s:%s" % (base, place.bin, SYSTEM),
             "_host_ports": ["5432", "5555"], "_agent_ports": ["8000"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000"], "_keeper_join_forward": ["BAR", "BAZ"],
             "env CONDA_PREFIX": base + "/envs/x", "env CONDA_DEFAULT_ENV": "x", "env CONDA_SHLVL": "2"}
     assert {k: x.get(k) for k in want} == want and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
@@ -520,7 +521,7 @@ def test_the_login_is_brought_for_a_line_that_starts_the_agent_alone_and_is_the_
 def test_what_check_goes_through(tmp_path, monkeypatch):
     place = Place(tmp_path / "host", {k: PROFILES[k] for k in ("plain", "other", "away", "bad")})
     run = Run(tmp_path, monkeypatch, place.project, place.home, place.profiles, place.slug)
-    at = lambda words, **kw: told(run(words, PATH="%s:/usr/bin:/bin" % place.bin, **kw)[1])  # noqa: E731
+    at = lambda words, **kw: told(run(words, PATH="%s:%s" % (place.bin, SYSTEM), **kw)[1])  # noqa: E731
     x = at("--check")
     assert x["_check_profiles"] == ["other", "plain"] and x["_check_said"].startswith("--check: skipped ") and "profile" not in x and "_review_profile" not in x and not x.get("_check_ends")
     place.file("[agent]\ncommand = bad\n")
@@ -545,12 +546,12 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
     for d, installed in (("in", True), ("out", False)):
         place = Place(tmp_path / d, installed=installed).runs("r", copy=True).file(LEVELS.replace("command = fake", "command = fake -x") + "[connect:*]\n")
         run = Run(tmp_path / d / "run", monkeypatch, place.project, place.home, place.profiles, place.slug)
-        said = said.union(*(told(run(w, terminal=True, PATH="%s:/usr/bin:/bin" % place.bin)[1]) for w in ("", *(("--role r", "--role r fake agents", "--resume") if installed else ("--check --profile fake",)))))
+        said = said.union(*(told(run(w, terminal=True, PATH="%s:%s" % (place.bin, SYSTEM))[1]) for w in ("", *(("--role r", "--role r fake agents", "--resume") if installed else ("--check --profile fake",)))))
     for file in (REACH, REACH.replace("[net:a]\ngit = refuse\n", "")):
-        said |= told(run("--role a --check fake", PATH="%s:/usr/bin:/bin" % place.file(file).bin, MAMBA_ROOT_PREFIX=str(tmp_path), AGENT_SANDBOX_FORWARD="BAR")[1]).keys()
-    said |= told(run("--role a --check fake", PATH="%s:/usr/bin:/bin" % place.file("[connect:a]\n~/d/ = own\n~/d = copy\n").bin)[1]).keys()
+        said |= told(run("--role a --check fake", PATH="%s:%s" % (place.file(file).bin, SYSTEM), MAMBA_ROOT_PREFIX=str(tmp_path), AGENT_SANDBOX_FORWARD="BAR")[1]).keys()
+    said |= told(run("--role a --check fake", PATH="%s:%s" % (place.file("[connect:a]\n~/d/ = own\n~/d = copy\n").bin, SYSTEM))[1]).keys()
     place.file(None)
-    said |= told(run("--check", PATH="%s:/usr/bin:/bin" % place.bin)[1]).keys()
+    said |= told(run("--check", PATH="%s:%s" % (place.bin, SYSTEM))[1]).keys()
     run = Run(tmp_path / "shipped", monkeypatch, place.project, place.home, os.path.join(ROOT, "profiles"), place.slug)
     place.file("[briefing:a-*]\n[connect]\ngh = read-only outside:~/o\nskills = copy sandbox:@b\n[connect:*]\n")
     for name in "a-1.md", "a.addendum.md":
@@ -569,7 +570,7 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
 
 def quick(monkeypatch):
     """For thousands of lines on one host: its profiles are read once, and their names for the engine, which start a program for each line, are left out."""
-    contract_of, is_bash, env = profiles.contract_of, profile.is_bash, {"HOME": "/h", "PATH": "/usr/bin:/bin"}
+    contract_of, is_bash, env = profiles.contract_of, profile.is_bash, {"HOME": "/h", "PATH": SYSTEM}
     read_one, runs = functools.cache(lambda directory, name: contract_of(directory, name, env)), functools.cache(lambda directory: is_bash(env, directory))
     monkeypatch.setattr(profiles, "contract_of", lambda directory, name, environ: read_one(directory, name))
     monkeypatch.setattr(profile, "is_bash", lambda env, directory: runs(directory))
@@ -626,7 +627,7 @@ def test_every_byte_of_a_field_arrives_by_bash_and_so_does_an_empty_one(tmp_path
 
 
 def test_the_question_itself_by_the_real_program(tmp_path):
-    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+    env = {"HOME": str(tmp_path), "PATH": SYSTEM}
     run = [sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), "line", os.path.join(ROOT, "agent-sandbox"), "/bin/asb", "asb", os.path.join(ROOT, "profiles"), "", "-p", "/s", "-s", "", "/nowhere", "", "first", "--"]
     r = subprocess.run(["bash", "-c", '"$@" 3>&1 1>&2', "_", *run, "--version"], env=env, capture_output=True, text=True, cwd=tmp_path)
     assert (r.returncode, r.stdout) == (0, ".ended\n") and r.stderr.startswith("agent-sandbox ")
@@ -640,7 +641,7 @@ def test_a_ctrl_c_while_the_question_is_asked_ends_it_and_nothing_is_said(tmp_pa
     os.mkfifo(held)  # the question waits here
     (tmp_path / "profiles/p/profile.sh").touch()
     p = subprocess.Popen(["bash", "-c", 'exec "$@" 3>/dev/null', "_", sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), "line", "/app/agent-sandbox", "/bin/asb", "asb", str(tmp_path / "profiles"), "",
-                          "-p", "/s", "-s", "", "/nowhere", "", "first", "--", "p"], env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}, cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          "-p", "/s", "-s", "", "/nowhere", "", "first", "--", "p"], env={"HOME": str(tmp_path), "PATH": SYSTEM}, cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))  # not ignored, as it is under a shell's `&`
     end = None
     while end is None and p.poll() is None:

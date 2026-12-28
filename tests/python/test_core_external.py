@@ -10,6 +10,7 @@ import pytest
 
 from agent_sandbox import core
 from agent_sandbox.core.external import conda, git, process, profile
+from system_path import SYSTEM
 
 FAKE = r"""#!/bin/sh
 # record the argv, NUL-separated, one call per line; act on FAKE_<step> settings
@@ -36,7 +37,7 @@ def fake(tmp_path):
         for t in tools:
             (bindir / t).write_text(FAKE)
             (bindir / t).chmod(0o755)
-        env = {"PATH": "%s:/usr/bin:/bin" % bindir, "FAKE_LOG": str(log), **settings}
+        env = {"PATH": "%s:%s" % (bindir, SYSTEM), "FAKE_LOG": str(log), **settings}
         calls = lambda: [x.split("\0")[:-1] for x in log.read_text().splitlines()]  # noqa: E731
         return env, calls
     return make

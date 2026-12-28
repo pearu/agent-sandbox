@@ -5,7 +5,7 @@ import pathlib
 from agent_sandbox.core import conda, line, policy
 from agent_sandbox.launch import reach
 
-KINDS = {  # what the shell has of conda's: %H is the home, %P the PATH that every one of them ends with
+KINDS = {  # what the shell has of conda's: %H is the home, %P the PATH that every one of them ends with, the system's
     "none": {}, "root": {"MAMBA_ROOT_PREFIX": "%H/cb"}, "root-gone": {"MAMBA_ROOT_PREFIX": "%H/gone"}, "croot": {"CONDA_ROOT_PREFIX": "%H/cb"}, "python": {"CONDA_PYTHON_EXE": "%H/cb/bin/python"},
     "active": {"CONDA_PREFIX": "%H/cb/envs/w", "CONDA_DEFAULT_ENV": "w", "CONDA_SHLVL": "2", "PATH": "%H/cb/envs/w/bin:%H/cb/condabin:%P"},
     "active-base": {"CONDA_PREFIX": "%H/cb", "CONDA_DEFAULT_ENV": "base", "CONDA_SHLVL": "1", "PATH": "%H/cb/bin:%H/cb/condabin:%P"},
@@ -23,6 +23,9 @@ class Place:
     def __init__(self, top: pathlib.Path) -> None:
         self.home, self.project = top / "home", top / "proj"
         self.root = self.home / ".local/share/agent-sandbox/conda"
+        self.system = (str(top / "system/usr/bin"), str(top / "system/bin"))  # with nothing in it: a conda of the host's that runs the tests is none of theirs
+        for d in self.system:
+            pathlib.Path(d).mkdir(parents=True)
         self.own = pathlib.Path(conda.own_env(str(self.root), "x", str(self.project))).parent
         for d in ("cb/envs/w", "cb/envs/x", "cb2/envs/x", "loose", "cl/.env", str(self.own / "x"), str(self.root / "envs/old"), str(self.root / "envs/other-0/x"), str(self.project / ".env")):
             (self.home / d / "conda-meta").mkdir(parents=True)
@@ -36,7 +39,7 @@ class Place:
         self.installed = self.home / ".config/agent-sandbox/conda"
 
     def filled(self, text: str) -> str:
-        return text.replace("%P", "/usr/bin:/bin").replace("%H", str(self.home))
+        return text.replace("%P", ":".join(self.system)).replace("%H", str(self.home))
 
     def environ(self, kind: str = "none", **asb: str) -> dict[str, str]:
         """The shell's, for a host of the KIND; ASB's own variables by the end of their names."""
