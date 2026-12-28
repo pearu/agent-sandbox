@@ -339,6 +339,9 @@ def refusals(line: Line, host: Host) -> Iterator[str]:
         beside = [v for v in verbs or (LAUNCH,) if v not in goes_with]
         if line.has(flag) and beside:
             yield text.format(invoked=host.invoked, verb=beside[0])
+    beside = [v for v in verbs if v not in ("--exec", "--roles")]
+    if line.last("--preset") == "none" and beside:
+        yield "--preset none runs the agent, or --exec's command, with no sandbox; it is not combined with %s" % beside[0]
     yield from (f.bad for f in line.forms if f.bad)
     yield from _roles_named(line, host)
     yield from _command(line, host)

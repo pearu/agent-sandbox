@@ -1303,6 +1303,7 @@ names are gone; there are no aliases for removed names before 1.0.
   - **An empty value or command is refused,** `--role=`, `--reset=`, `asb ""`, as an unset variable leaves
     it. `asb --reset= claude` launched claude. A value that is a word of its own does not begin with `-`;
     `--ssh-key=-k` names such a file.
+  - **`--preset none` goes with a launch, `--exec` and `--roles`,** and is refused beside any other verb.
   - A line is judged before the project's file is read: one that is refused asks nothing.
   - Some refusals have other words for the same reason: `--install` and `--set-default-agent` beside a flag, and `--agent` with
     `--exec`; beside `--list-all` a refusal names it, where it said `--list`.
