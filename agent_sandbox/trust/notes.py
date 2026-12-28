@@ -12,19 +12,18 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 
 from ..core import agent, remote, tilde
-from ..core.contract import HOST, Contract
+from ..core.contract import Contract
 from ..core.document import squash
-from ..core.policy import Entry, Header, Policy
+from ..core.policy import Entry, Header, Item, Policy, Unread, place
 from ..core.text import BLANKS, awk_fields, fnmatch, realpath_s
-from ..core.values import agent_port, denies, not_connected, permission_rule, project_path, ssh_host, under
+from ..core.values import agent_port, denies, not_connected, project_path, under
 
 INFO, WARNING, REFUSED = "info", "warning", "refused"
 
 # the channels whose content an agent follows as its user's own
 _INSTRUCTIONS = ("instructions", "settings", "skills", "agents", "workflows", "plugins")
-# the keys that take one of a few words; `1` and `0` are `on` and `off`
-_WORDS = {("net", "mode"): "proxy|strict|open|none", ("net", "hosts"): "allowlist|public", ("net", "retrieve-only"): "on|off",
-          ("net", "git"): "allow|fetch|refuse", ("seccomp", "mode"): "on|off", ("briefing", "mode"): "on|off", ("gpu", "mode"): "on|off"}
+# the keys of whose lines in one section only the last has a note
+_LAST = {("net", "mode"), ("net", "retrieve-only"), ("net", "git"), ("seccomp", "mode"), ("briefing", "mode"), ("gpu", "mode")}
 _SLUG = re.compile(r"\{slug(?::([^}]+))?\}")
 
 
@@ -81,9 +80,9 @@ class _Notes:
               "seccomp": self.word, "gpu": self.gpu, "briefing": self.briefing, "serve": self.serve, "agent": self.agent,
               "connect": self.connect, "preset": self.a_profiles, "channel": self.a_profiles}
         left = dict(self.remotes)
-        for x in self.p.lines:
-            for text in x.said:
-                yield _ours(WARNING, "%s", text)
+        for n, x in enumerate(self.p.lines):
+            for text in x.said if not self.replaced(n, x) else ():
+                yield Note(WARNING, ".agent-sandbox" + (" " if text.startswith("allow: ") else ": ") + text)
             if isinstance(x, Header) and x.name == "remote" and x.glob in left:
                 yield from self.remote(left.pop(x.glob))
             elif isinstance(x, Entry) and x.section in self.p.profiles:
@@ -95,13 +94,15 @@ class _Notes:
         """The lines of E's section, of the same glob; of KEY alone, if given."""
         return [x for x in self.entries if (x.section, x.glob) == (e.section, e.glob) and (not key or x.key in key)]
 
+    def replaced(self, n: int, x: Item) -> bool:
+        """Is X, the Nth line, one that is not read, and has its section a later line of its key, one of _LAST?"""
+        return isinstance(x, Unread) and (place(x)[0], x.line.key) in _LAST and any(
+            (isinstance(y, Entry) or isinstance(y, Unread) and y.unknown) and (place(y), y.line.key) == (place(x), x.line.key) for y in self.p.lines[n + 1:])
+
     # --- a line by itself ---
 
     def host(self, e: Entry) -> Iterator[Note]:
-        if not HOST.fullmatch(e.value):
-            yield Note(WARNING, ".agent-sandbox allow: bad host '%s'; ignoring" % e.value) if e.section == "allow" else \
-                _ours(WARNING, "%s bad host '%s'; ignoring", _in(e), e.value)
-        elif e.section == "allow":
+        if e.section == "allow":
             yield _ours(INFO, "%s %s: reachable for %s (this project's allowlist)", _in(e), e.value, _whom(e))
         else:
             but = ""
@@ -112,18 +113,12 @@ class _Notes:
             yield _ours(INFO, "%s %s: refused for %s, whatever the allowlist and hosts = public%s", _in(e), e.value, _whom(e), but)
 
     def ssh(self, e: Entry) -> Iterator[Note]:
-        if not ssh_host(e.value):
-            yield _ours(WARNING, "%s bad host '%s' (a hostname, user@host, or ~/.ssh/config alias); ignoring", _in(e), e.value)
-            return
         yield _ours(INFO, "%s %s: SSH to it as you, signed with your key through the broker, for %s; [net] git and retrieve-only do not reach into it: "
                     "a push over SSH to a remote on it is possible where the account allows%s", _in(e), e.value, _whom(e),
                     "; %s is the remote %s of this file, [remote:%s]" % ((e.value,) * 3) if e.value in self.remotes else "")
 
     def permission(self, e: Entry) -> Iterator[Note]:
-        if permission_rule(e.value):
-            yield _ours(INFO, "%s %s: a permission rule the agent gets without asking you, for %s", _in(e), e.value, _whom(e))
-        else:
-            yield _ours(WARNING, "%s bad rule '%s' (a tool name, or Tool(specifier), as the agent's settings take it); ignoring", _in(e), e.value)
+        yield _ours(INFO, "%s %s: a permission rule the agent gets without asking you, for %s", _in(e), e.value, _whom(e))
 
     def env(self, e: Entry) -> Iterator[Note]:
         if e.key == "refuse":
@@ -141,16 +136,13 @@ class _Notes:
     def word(self, e: Entry) -> Iterator[Note]:
         if e.key == "agent-port":
             yield from self.port(e)
-        if (e.section, e.key) not in _WORDS or not e.value or e.key != "hosts" and self.like(e, e.key)[-1] is not e:
-            return  # the last: one that a later line of its section replaces holds for no role
-        words, value = _WORDS[e.section, e.key], {"0": "off", "1": "on"}.get(e.value, e.value)
-        if value not in words.split("|"):
-            yield _ours(WARNING, "%s %s '%s' unknown (%s); ignoring", _in(e), e.key, e.value, words)
-        elif value == "open":
+        if (e.section, e.key) in _LAST and self.like(e, e.key)[-1] is not e:
+            return  # one that a later line of its section replaces holds for no role
+        if (e.key, e.value) == ("mode", "open"):
             yield _ours(INFO, "%s mode = open: the egress allowlist is off, for %s", _in(e), _whom(e))
-        elif value == "public":
+        elif (e.key, e.value) == ("hosts", "public"):
             yield _ours(INFO, "%s hosts = public: every public host is reachable, for %s; the allowlist does not apply (localhost, the LAN and [deny] stay refused)", _in(e), _whom(e))
-        elif e.section == "seccomp" and value == "off":
+        elif e.section == "seccomp" and e.value in ("off", "0"):
             yield _ours(INFO, "seccomp mode 'off': the default-deny syscall filter is off for this project")
 
     def port(self, e: Entry) -> Iterator[Note]:

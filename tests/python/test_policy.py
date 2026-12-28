@@ -273,9 +273,9 @@ def test_every_view_the_engine_plays_is_the_policys(tmp_path, files, loc):
 # file, and what it says in every locale.
 READINGS = {
     "a wide blank at a line's edge, and in a name, is a blank": (
-        "\u3000[al\u2003low]\u3000\nx\u3000\n\u2028y z\n", {"_df_allow": ["x", "y z"]}),
+        "\u3000[share-\u2003memory]\u3000\nx\u3000\n\u2028y z\n", {"_df_share": ["x", "y z"]}),
     "the same on a line with a byte that is not UTF-8": (
-        b"[allow]\nx\xff\xe3\x80\x80\n", {"_df_allow": ["x\udcff"]}),
+        b"[share-memory]\nx\xff\xe3\x80\x80\n", {"_df_share": ["x\udcff"]}),
     "an account's name may have letters of any alphabet": (
         "[agent]\naccount = \u00e9\naccounts = - \u00e9.1\n[agent:p]\naccount = \u03b1\n",
         {"_df_agent": ["*\taccount\t\u00e9", "*\taccounts\t- \u00e9.1", "p\taccount\t\u03b1"]}),
@@ -291,7 +291,7 @@ def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc)
     data = {name: text if isinstance(text, bytes) else text.encode() for name, (text, _) in READINGS.items()}
     assert differ(tmp_path, data, loc=loc) == []
     got = bash_reads(tmp_path, data, ["=p"], loc)
-    keys = {"_df_allow", "_df_agent", "_df_env_set"}
+    keys = {"_df_share", "_df_agent", "_df_env_set"}
     assert {n: {k: v for k, v in got[n, "=p"].items() if k in keys} for n in READINGS} == {n: says for n, (_, says) in READINGS.items()}
     assert not [r for n in READINGS for r in python_reads(text_of(data[n]), "review").get("_df_remote", [])]
 
@@ -351,14 +351,14 @@ def test_every_line_that_says_something_is_in_the_policy_once_and_in_order(files
 
 
 def test_a_line_that_is_not_read_says_why():
-    p = policy.read("a\n[foo]\nb = 1\n[net]\nc\nmode = x\n@owner = m\n[foo:p]\n[]\nd\n")
+    p = policy.read("a\n[foo]\nb = 1\n[net]\nc\nmode = none\n@owner = m\n[foo:p]\n[]\nd\n")
     assert [(type(x).__name__, x.line.norm, x.said) for x in p.lines] == [
         ("Unread", "a", ("ignoring 'a' before any [section]",)),
         ("Header", "[foo]", ("ignoring unknown section [foo]",)),
         ("Unread", "b = 1", ()),
         ("Header", "[net]", ()),
         ("Unread", "c", ("[net] expects 'key = value', ignoring: c",)),
-        ("Entry", "mode = x", ()),
+        ("Entry", "mode = none", ()),
         ("Header", "[foo:p]", ("[foo:p] -- [foo] does not take a role suffix (sandbox, connect, allow, deny, env, conda, net, gpu, ssh, "
                                "permissions, briefing, serve and agent do); ignoring the section",)),
         ("Header", "[]", ("ignoring unknown section []",)),
@@ -376,6 +376,108 @@ def test_a_header_that_says_something_alone():
     every = "".join("[%s]\n[%s:shared]\n" % (n, n) for n in SECTIONS)
     assert says(every) == ["[briefing:shared]", "[share-memory]", "[remote:shared]"]
     assert says("[remote:a/b]\n[remote]\n[claude]\n[foo]\n[]\n") == []  # refused, a profile's, and none
+
+
+# ---- a line whose value is none of its key's ----------------------------------------------
+
+# By hand, and not from the grammar: what each key takes, what it does not, and which of its values close, ask for less or shut off.
+WORDS = {
+    ("net", "mode"): ("proxy strict open none", "bad None 1 on proxy|strict nonee", "none strict"),
+    ("net", "retrieve-only"): ("on off 1 0", "yes true On 2", "on 1"),
+    ("net", "hosts"): ("allowlist public", "all none public. 0", "allowlist"),
+    ("net", "git"): ("allow fetch refuse", "no off deny 0", "refuse fetch"),
+    ("gpu", "mode"): ("on off 1 0", "no none Off", "off 0"),
+    ("conda", "base"): ("host sandbox", "none Host conda", "sandbox"),
+    ("seccomp", "mode"): ("on off 1 0", "default strict no", "on 1"),
+    ("briefing", "mode"): ("on off 1 0", "no none", "off 0"),
+}
+OTHERS = {  # a value of one word or more, of a key that takes one line, or of a list
+    ("conda", "name"): (["x", "x.y-1", "-", "..x"], ["a/b", "../o/x", "/x", ".", "..", "x/"]),
+    ("allow", LIST): (["a.org", ".a.org", "localhost"], ["a b", "-x", "a..b", "*.a.org", "a.org:1"]),
+    ("deny", LIST): (["a.org", ".a.org"], ["http://a.org", "a_b"]),
+    ("ssh", LIST): (["h", "me@h", "h_1"], ["-oX=1", "a b", "h:22"]),
+    ("permissions", LIST): (["Bash", "Bash(git push:*)"], ["1x", "Bash(", "a b"]),
+}
+NONE = [(k, bad) for k, (_, bads, _) in WORDS.items() for bad in bads.split()] + [(k, bad) for k, (_, bads) in OTHERS.items() for bad in bads]
+FILE_ONLY = ("seccomp", "briefing")  # whose lines are for every role
+
+
+def line(key, value):
+    return (value if key[1] == LIST else "%s = %s" % (key[1], value)) + "\n"
+
+
+def goods(key):
+    return WORDS[key][0].split() if key in WORDS else OTHERS[key][0]
+
+
+def seen(text, role):
+    """What a role has of TEXT's lines, where they stand in the order that they apply."""
+    v = policy.read(text, PROFILES).for_role(role)
+    return [(e.section, e.glob, e.key, e.value) for e in v.entries], [h.glob for h in v.headers]
+
+
+@pytest.mark.parametrize("key", [*WORDS, *OTHERS])
+def test_each_value_that_a_key_takes_is_a_line(key):
+    for value in goods(key):
+        assert seen("[%s]\n%s" % (key[0], line(key, value)), "p")[0] == [(key[0], "*", key[1], value)]
+
+
+@pytest.mark.parametrize("key, bad", NONE)
+def test_a_line_whose_value_is_none_of_its_keys_is_no_line(key, bad):
+    """What each role has with it is what it has without it, wherever it stands: before the others of its section and after them, in a role's section, one that a glob matches or
+    the file's, and in one of its own at the end. And it is said why."""
+    n, good = key[0], goods(key)
+    heads = ["[%s]\n" % n] + ([] if n in FILE_ONLY else ["[%s:p]\n" % n, "[%s:impl-*]\n" % n])
+    around = [h + "".join(line(key, v) for v in good[i:] + good[:i]) for i, h in enumerate(heads)]
+    for at, h in enumerate(heads):
+        for with_it in (h + line(key, bad) + around[at][len(h):], around[at] + line(key, bad)):
+            whole = "".join([*around[:at], with_it, *around[at + 1:]])
+            for role in ROLES:
+                assert seen(whole, role) == seen("".join(around), role), whole
+        for role in ROLES:
+            assert seen("".join(around) + h + line(key, bad), role)[0] == seen("".join(around), role)[0]
+        (x,) = [x for x in policy.read(h + line(key, bad)).lines if not isinstance(x, Header)]
+        assert isinstance(x, policy.Unread) and x.said == (x.why,) and bad in x.why and x.why.endswith("ignoring")
+
+
+# A value that shuts off, asks for less or refuses is a line, whatever else its key takes: the last word of a role's section is the role's.
+CLOSES = [(k, v) for k, (_, _, vs) in WORDS.items() for v in vs.split()] + [
+    (("conda", "write"), v) for v in ("0", "off", "no", "none", "x", "")] + [(("conda", "name"), ""), (("gpu", "devices"), ""), (("conda", "prefix"), "")]
+
+
+@pytest.mark.parametrize("key, closes", CLOSES)
+def test_a_value_that_closes_is_a_line(key, closes):
+    opens = {("conda", "write"): "1", ("conda", "name"): "x", ("conda", "prefix"): "/p", ("gpu", "devices"): "/dev/a"}
+    before = goods(key) if key in WORDS else [opens[key]]
+    last = "[%s]\n" % key[0] if key[0] in FILE_ONLY else "[%s:p]\n" % key[0]
+    for value in before:
+        assert policy.read("[%s]\n%s%s%s" % (key[0], line(key, value), last, line(key, closes))).for_role("p").one(*key).value == closes
+
+
+def test_a_port_that_is_none_and_one_that_closes_are_lines():
+    """The first for a launch to refuse."""
+    values = ["none", "80", "x", "0.0.0.0:2222", ""]
+    for key in ("host-port", "agent-port"):
+        v = policy.read("[net]\n" + "".join(line(("net", key), x) for x in values)).for_role("p")
+        assert [e.value for e in v.many("net", key)] == values
+
+
+@pytest.mark.parametrize("key", WORDS)
+def test_an_empty_value_is_a_line_and_the_keys_default(key):
+    v = policy.read("[%s]\n%s%s" % (key[0], line(key, goods(key)[0]), line(key, ""))).for_role("p")
+    assert v.one(*key).value == "" and v.notices == ()
+
+
+def test_a_name_that_is_none_leaves_the_prefix():
+    v = policy.read("[conda]\nprefix = /p\nname = a/b\n").for_role("p")
+    assert v.one("conda", "prefix").value == "/p" and v.one("conda", "name") is None
+
+
+@pytest.mark.parametrize("key, bad", NONE)
+def test_a_profiles_own_file_keeps_such_a_line_for_its_contract(key, bad):
+    text = "[%s]\n%s" % (key[0], line(key, bad))
+    v = policy.read_own(text).unsuffixed()
+    assert [(e.key, e.value) for e in v.entries] == [(key[1], bad)] and v.notices == ()
 
 
 # ---- a view, asked ------------------------------------------------------------------------
@@ -400,12 +502,12 @@ def test_no_line_holds_and_a_line_that_says_none_are_one_answer():
 
 
 def test_one_and_many_are_not_asked_for_each_other():
-    v = policy.read("[net]\nmode = x\nhost-port = 1\n").for_role("p")
+    v = policy.read("[net]\nmode = none\nhost-port = 1\n").for_role("p")
     with pytest.raises(KeyError):
         v.one("net", "host-port")
     with pytest.raises(KeyError):
         v.many("net", "mode")
-    assert v.one("net", "mode").value == "x" and [e.value for e in v.many("net", "host-port")] == ["1"]
+    assert v.one("net", "mode").value == "none" and [e.value for e in v.many("net", "host-port")] == ["1"]
 
 
 def test_a_profile_s_own_section_is_asked_by_its_name():
@@ -421,8 +523,8 @@ def test_a_profile_s_own_section_is_asked_by_its_name():
 
 
 def test_a_profile_named_as_a_section_of_the_engine_s_does_not_take_it():
-    v = policy.read("[net]\nmode = x\nfoo = 1\n", ["net"]).everyone()
-    assert v.one("net", "mode").value == "x" and v.notices == ("ignoring unknown [net] key 'foo'",)
+    v = policy.read("[net]\nmode = none\nfoo = 1\n", ["net"]).everyone()
+    assert v.one("net", "mode").value == "none" and v.notices == ("ignoring unknown [net] key 'foo'",)
 
 
 def test_the_roles_a_file_names():
