@@ -58,16 +58,14 @@ _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_from _effort_bad _effort_lacks _auto_compact _auto_compact_from _auto_compact_bad _auto_compact_lacks
   _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles
-  _df_honoured _lf_text _lf_sha _lf_unapproved _review_profile _conda_own
+  _lf_text _lf_sha _lf_unapproved _review_profile _conda_own
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
   _knob_forward _permission_rules _perm_said _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
-_as_file_names=" _df_agent _df_allow _df_briefing_asking _df_briefing_context _df_briefing_files _df_briefing_globs _df_briefing_mode _df_briefing_start
-  _df_conda_base _df_conda_name _df_conda_pkgs _df_conda_prefix _df_conda_write _df_connect _df_deny _df_env_set _df_forward _df_gpu_devices _df_gpu_mode
-  _df_net_agent_port _df_net_git _df_net_host_port _df_net_hosts _df_net_mode _df_net_retrieve_only _df_overlay_mode _df_perm _df_preset_by _df_profile_kv
-  _df_role_globs _df_seccomp_mode _df_serve _df_share _df_share_set _df_ssh "
+_as_file_names=" _df_agent _df_briefing_asking _df_briefing_context _df_briefing_files _df_briefing_globs _df_briefing_start _df_connect _df_env_set _df_overlay_mode
+  _df_preset_by _df_profile_kv _df_role_globs _df_serve _df_share _df_share_set "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line HOW WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -383,7 +381,7 @@ _as_state_dir() { printf '%s' "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandb
 # For a path declaration ($3 = decl: its key, its outside: source, the one a link implies,
 # and its bind) a project's conda environment under agent-sandbox's conda root is not the
 # control plane either -- never as CWD, a channel's source or a profile's base:
-# <root>/envs/<project>/<name> (_as_sandbox_env_prefix) and what is inside it, never
+# <root>/envs/<project>/<name> (agent_sandbox/core/conda.py) and what is inside it, never
 # shallower -- the root, its envs/ and a project's directory there stay refused, as does
 # every sibling of the root (micromamba, the tools and proxy envs, seccomp). $1 is resolved
 # by the caller, so a link inside an environment is judged by where it leads.
@@ -586,26 +584,6 @@ _as_query() {
   fi
   case "$q" in
     # transitional: 5a
-    conda)
-      # BASE NAME PROJECT -- _as_conda_mode BASE: the mode, what said so, the host's base;
-      # then _as_conda_root, _as_micromamba_bin, _as_sandbox_env_prefix NAME PROJECT
-      local _conda_mode="" _conda_mode_src="" _conda_hbase="" root mm pfx
-      _as_conda_mode "${1:-}"
-      root="$(_as_conda_root)"
-      mm="$(_as_micromamba_bin)"
-      pfx="$(_as_sandbox_env_prefix "${2:-}" "${3:-}")"
-      printf '%s\0' "$_conda_mode" "$_conda_mode_src" "$_conda_hbase" "$root" "$mm" "$pfx"
-      ;;
-    conda-names)
-      # PROJECT NAME... -- _as_conda_base, then _as_sandbox_env_prefix NAME PROJECT each
-      local nm
-      printf '%s\0' "$(_as_conda_base)"
-      for nm in "${@:2}"; do printf '%s\0' "$(_as_sandbox_env_prefix "$nm" "$1")"; done
-      ;;
-    prefix)
-      # PREFIX WHAT -- _as_conda_prefix_ok
-      _as_conda_prefix_ok "$1" "$2"
-      ;;
     editable)
       # PREFIX -- _as_env_editable_sources, read as --init read it: through a process
       # substitution, whose status is not its
@@ -9731,7 +9709,6 @@ _as_agent_port_say() { # $1 = token from _as_agent_port_norm
   esac
 }
 
-# Used to resolve a [conda] name = <env> from .agent-sandbox to <base>/envs/<env>.
 # _as_env_editable_sources PREFIX -- the source trees the conda env at PREFIX imports
 # from through an editable install (#268), one absolute path per line, sorted: a wheel's
 # direct_url.json marked editable (pip install -e), an .egg-link (setup.py develop), and a
@@ -9763,6 +9740,7 @@ _as_env_editable_sources() {
   return 0
 }
 
+# _as_conda_base -- the host's conda base, or nothing: for install.sh alone, which asks before asb's Python is there. asb itself asks agent_sandbox/core/conda.py.
 _as_conda_base() {
   if [[ -n "${MAMBA_ROOT_PREFIX:-}" && -d "${MAMBA_ROOT_PREFIX}" ]]; then
     printf '%s' "$MAMBA_ROOT_PREFIX"
@@ -9783,80 +9761,7 @@ _as_conda_base() {
   return 0 # a query: finding no base is not a failure (would trip set -e at the caller)
 }
 
-_as_micromamba_bin() { printf '%s/micromamba/bin' "$(_as_conda_home)"; }
 _as_conda_root() { printf '%s/conda' "$(_as_conda_home)"; }
-# _as_sandbox_env_prefix NAME [PROJECT] -- the prefix of the environment NAME under the
-# conda root: in a directory of the project's own, <root>/envs/<project-dir>/NAME
-# (_as_project_env_dir), so two projects' environments of one name are two. PROJECT is
-# this launch's (_as_project_dir) when not given. The host's base keeps <base>/envs/NAME:
-# those are the user's own environments, shared by name.
-_as_sandbox_env_prefix() { (printf '%s/envs/%s/%s' "$(_as_conda_root)" "$(_as_project_env_dir "${2:-$(_as_project_dir)}")" "$1"); }
-# _as_project_env_dir PROJECT -- the project's directory name under the conda root's envs/:
-# its basename made safe ([^A-Za-z0-9._-] -> -, at most 32 characters), a -, and the first
-# 12 hex digits of the SHA-256 of its path (as the trust store hashes it). Short, whatever
-# the project's path, so the prefix stays well under conda's 255 (_as_conda_prefix_ok); and
-# distinct for paths that differ only in punctuation, which a slug of the path is not.
-_as_project_env_dir() {
-  local b="${1##*/}" h
-  b="${b//[^A-Za-z0-9._-]/-}" h="$(_as_sha256_str "$1")"
-  printf '%s-%s' "${b:0:32}" "${h:0:12}"
-}
-# _as_conda_prefix_ok PREFIX WHAT -- may PREFIX be a conda environment's? Not longer than
-# 255 bytes: conda packages are built with a 255-byte placeholder for the
-# prefix, which an install rewrites in their files, binaries included, so a longer prefix
-# cannot be written into them; micromamba 2.9.0 installs there anyway, silently, and the
-# binaries break (a reviewer measured rhash segfaulting at a 315-character prefix). Any
-# base, any prefix -- an Implementer's clone's too. Counted in bytes, as the placeholder
-# is. On no, says why, with WHAT first.
-_as_conda_prefix_ok() {
-  local n
-  n="$(LC_ALL=C && printf '%s' "${#1}")"
-  ((n <= 255)) && return 0
-  _as_msg "$2: the conda prefix $1 is $n bytes, longer than 255: conda packages' binaries are relocated through a 255-byte placeholder, so binaries installed there would break -- use a shorter path, or ask for the feature at https://github.com/pearu/agent-sandbox/issues"
-  return 1
-}
-
-# _as_conda_mode [DOTFILE_BASE] -- sets _conda_mode (host | sandbox), _conda_mode_src
-# (what said so) and _conda_hbase (the host's conda base, _as_conda_base's, or empty).
-# First of: AGENT_SANDBOX_CONDA_BASE, the dot-file's [conda] base (the role's own over
-# the file's), ~/.config/agent-sandbox/conda (install.sh's question); with none of them,
-# host when this host has conda, else sandbox. `host` where the host has no conda (no
-# base, no active env) is said, and agent-sandbox's micromamba is used.
-_as_conda_mode() {
-  local f v src
-  f="$(_as_config_dir)/conda"
-  _conda_mode="" _conda_mode_src="" _conda_hbase="$(_as_conda_base)"
-  for src in AGENT_SANDBOX_CONDA_BASE "[conda] base" "$(_as_tilde "$f")"; do
-    case "$src" in
-      AGENT_SANDBOX_CONDA_BASE) v="${AGENT_SANDBOX_CONDA_BASE:-}" ;;
-      "[conda] base") v="${1:-}" ;;
-      *) v="" && [[ -r "$f" ]] && v="$(tr -d '[:space:]' <"$f")" ;;
-    esac
-    [[ -n "$v" ]] || continue
-    case "$v" in
-      host | sandbox)
-        _conda_mode="$v" _conda_mode_src="$src"
-        break
-        ;;
-      *) _as_msg "$src: conda base '$v' is neither host nor sandbox; ignoring it" ;;
-    esac
-  done
-  local have_host=0
-  if [[ -n "$_conda_hbase" ]] || [[ -n "${CONDA_PREFIX:-}" && -d "$CONDA_PREFIX" ]] \
-    || [[ -n "${CONDA_EXE:-}" && -x "$CONDA_EXE" ]] || [[ -n "${MAMBA_EXE:-}" && -x "$MAMBA_EXE" ]]; then
-    have_host=1
-  fi
-  if [[ -z "$_conda_mode" ]]; then
-    _conda_mode_src="default: $( ((have_host)) && echo "this host has conda" || echo "no conda on this host")"
-    _conda_mode=sandbox
-    ((have_host)) && _conda_mode=host
-  elif [[ "$_conda_mode" == host ]] && ((! have_host)); then
-    _as_msg "$_conda_mode_src says host, but this host has no conda (MAMBA_ROOT_PREFIX, CONDA_ROOT_PREFIX, an active env, CONDA_EXE, conda on PATH): agent-sandbox's micromamba is used"
-    _conda_mode=sandbox _conda_mode_src="$_conda_mode_src, but no conda on this host"
-  fi
-  return 0
-}
-
 # _as_gpu_nodes SPEC [SAY] -- the device nodes SPEC's entries expand to on this host, one
 # per line, in its order. With SAY, an entry that names no node here is said (a listed
 # node that is absent is skipped, never an error).
@@ -12047,16 +11952,12 @@ agent_sandbox() (
   # the levels, each with where it was said, what its key takes where it is none of it, and the sentence for a profile that has no hook for it
   local _effort="" _effort_from="" _effort_bad="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_bad="" _auto_compact_lacks=""
   local _context_plan="" _context_plan_from="" _context_plan_bad="" _context_rescue="" _context_rescue_from="" _context_rescue_bad=""
-  # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one: _df_honoured, there is one
+  # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
-  local _df_honoured=""
-  local -a _df_allow=() _df_deny=() _df_share=() _df_forward=() _df_env_set=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=() _df_connect=()
-  local -a _df_net_host_port=() _df_net_agent_port=() _df_preset_by=() _df_role_globs=()
-  local -a _df_gpu_devices=() # [gpu] devices (#335): one `glob<TAB>entries` per line, in the order applied
-  local -a _df_profile_kv=()  # [<profile>] section pairs, handed to the profile
+  local -a _df_share=() _df_env_set=() _df_serve=() _df_agent=() _df_connect=() _df_preset_by=() _df_role_globs=()
+  local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
   local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_overlay_mode="" _df_preset=""
-  local _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base="" _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode=""
+  local _df_share_set=0 _df_overlay_mode="" _df_preset=""
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _connect_flag=() _summ_flags=() _serve_flags=() _serve_given=()

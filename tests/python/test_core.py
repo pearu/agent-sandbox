@@ -82,15 +82,15 @@ def test_state_dir():
 
 def test_the_engine_answers_a_query_and_refuses_another(tmp_path, capfd):
     eng = core.Engine(ENGINE, "asb", {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)})
-    st, f = eng.ask("prefix", "/" + "x" * 300, "--init: --env x")
-    assert st == 1
-    assert "--init: --env x: the conda prefix /xxx" in capfd.readouterr().err
+    (tmp_path / "e/lib/python3.13/site-packages").mkdir(parents=True)
+    (tmp_path / "e/lib/python3.13/site-packages/x.pth").write_text("%s\n" % tmp_path)
+    assert eng.ask("editable", str(tmp_path / "e")) == (0, [str(tmp_path)]) and capfd.readouterr().err == ""
     st, f = eng.ask("nonesuch")
     assert st == 2 and f == []
     assert "agent-sandbox: internal: no query 'nonesuch'\n" == capfd.readouterr().err
     st, f = eng.ask("nonesuch", quiet=True)
     assert st == 2 and capfd.readouterr().err == ""
-    assert eng.asked == ["prefix", "nonesuch", "nonesuch"]
+    assert eng.asked == ["editable", "nonesuch", "nonesuch"]
 
 
 @pytest.mark.parametrize("text, status", [

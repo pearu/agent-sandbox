@@ -21,7 +21,7 @@
 # ITEM	MODULE	LINES	NOTE
 (header)	cli	36	what the file is, and where the reference is
 _as_engine_help_footer	cli	12	the engine-help pointer; state: _help_footer, profile_command, invoked
-(after _as_engine_help_footer)	cli	24	the line's section, and _as_line_names, what an answer may set
+(after _as_engine_help_footer)	cli	22	the line's section, and _as_line_names, what an answer may set
 _as_line	cli	53	transitional (5a): the one question of every line (agent_sandbox/entry.py)
 _as_line_play	cli	42	transitional (5a): its answer, played into the variables that later phases read
 _as_inside	cli	19	the line of an asb inside a sandbox
@@ -58,7 +58,7 @@ _as_has_terminal	core	4
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
 _as_ro_pins_norm	core	11	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	81	the engine's answers to the package's queries (D1 of Stage 3a): conda, conda-names, prefix, editable, review (transitional: 5a), keeper-live
+_as_query	core	61	the engine's answers to the package's queries (D1 of Stage 3a): editable, review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	13	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
@@ -301,14 +301,9 @@ _as_seccomp_dir	net	2
 _as_port_ok	net	18	
 _as_agent_port_norm	net	35	
 _as_agent_port_say	net	17	
-_as_env_editable_sources	net	32	conda; callers _as_check_editable, _as_init
-_as_conda_base	net	20	
-_as_micromamba_bin	net	1	
+_as_env_editable_sources	net	31	conda; callers _as_check_editable, _as_init
+_as_conda_base	net	21	install.sh's question alone (host_conda_base); asb asks core/conda.py
 _as_conda_root	net	1	
-_as_sandbox_env_prefix	net	6	
-_as_project_env_dir	net	10	
-_as_conda_prefix_ok	net	15	
-_as_conda_mode	net	41	
 _as_gpu_nodes	net	19	
 _as_system_ca_bundle	net	12	
 _as_ca_bind	net	41	state: launch's args[], _ca_record (the keeper records it as keeper/ca)
@@ -375,7 +370,7 @@ _as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_l
 _as_bwrap_nargs	launch	27	only caller is _as_ro_pins (connect); state: _as_bwrap_table, the engine's one bwrap option table: should follow _as_bwrap_options wherever it goes
 _as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
-agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	35	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
+agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	31	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
 agent_sandbox:# Connections: the resolved channel -> mode map	connect	37	Declarations only: the _connect_* maps, _connect_project_mode, _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	30	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), after the review where one is due, and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	

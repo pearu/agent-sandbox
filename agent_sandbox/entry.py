@@ -198,7 +198,6 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
     yield from names.of_context(agent.levels_of(role, w.policy))
     yield "set", "_conda_own", conda.own(conda.placed(h.environ)[0], os.getcwd())  # for a refusal of [connect]'s that names it (Stage 5a, the channels)
     if w.policy is not None:
-        yield "set", "_df_honoured", "1"
         yield from bridge.played(w.policy, home, role, c.name)
 
     def slug(path: str) -> str:

@@ -107,7 +107,7 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
   answers "printf '.closed\n.\n.\n' >&3" # one that says that it is whole, and nothing else
   run_engine -- asb --role c claude --version </dev/null
   [[ "$status" -eq 1 && "$output" == *"$NONE" && ! -s "$H/argv" ]]
-  for k in 's/^[.]_line_own$/.PATH/' 's/^[.]_line_own$/.engine/' 's/^[.]_lf_sha$/._line_open/' 's/^[.]_acct_dir$/.profile_base/' 's/^[.]_df_honoured$/._df_other/' 's/^[.]CONDA_SHLVL$/.PATH/' 's/^[.]_knob_net$/._knob_other/' 's/^[.]=profile_command$/.=profile_bin/' 's/^[.]=profile_command$/.=engine/' \
+  for k in 's/^[.]_line_own$/.PATH/' 's/^[.]_line_own$/.engine/' 's/^[.]_lf_sha$/._line_open/' 's/^[.]_acct_dir$/.profile_base/' 's/^[.]_df_role_globs$/._df_other/' 's/^[.]CONDA_SHLVL$/.PATH/' 's/^[.]_knob_net$/._knob_other/' 's/^[.]=profile_command$/.=profile_bin/' 's/^[.]=profile_command$/.=engine/' \
     '1 s/^.*$/.play/' '1 s/^.*$/.purpose/' '$ s/$/\n.set\n._do_trust\n.1/'; do
     answers "sed '$k' '$H/whole' >&3"
     run_engine -- asb --role c claude --version </dev/null

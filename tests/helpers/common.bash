@@ -534,7 +534,7 @@ argv_index() {
 }
 
 # project_env_dir PROJECT -- the project's directory under agent-sandbox's conda root's
-# envs/, as the engine names it (_as_project_env_dir): its basename made safe and cut to
+# envs/, as agent_sandbox/core/conda.py names it: its basename made safe and cut to
 # 32 characters, a -, and the first 12 hex digits of the SHA-256 of its path.
 project_env_dir() {
   local b
