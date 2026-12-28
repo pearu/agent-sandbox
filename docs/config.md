@@ -375,8 +375,9 @@ Sections:
   prompt after its own arguments, so a prompt you type yourself still wins) and declines
   where it is not a session start: `-p`, `--bg`, a subcommand. Not under `--serve` (its
   turns have their own prompt), `--exec`, a verb, or with `mode = off`. The file is read
-  on the host at launch, plain text up to 64 KiB, and a launch whose file is missing is
-  refused. It is not part of the approval, as a `[serve]` prompt is not: the review says
+  on the host at launch: one regular file in the project, plain text of at most 64 KiB,
+  taken whole. A launch for which it is anything else, missing or empty say, is refused,
+  and `--check` says so. It is not part of the approval, as a `[serve]` prompt is not: the review says
   which file a role starts with, and `--check` names it. The same text is a command,
   `/start`, in that session (claude: `.claude/commands/start.md` in the launch's
   briefing directory, added with `--add-dir`), so after `/clear` at the role's terminal
@@ -403,10 +404,13 @@ Sections:
   `context-rescue`, under [`[agent]`](#the-context-levels)), to the profile, which
   writes it from its session's hooks (claude: the status line, and the `Stop` hook)
   and, after each turn of `--serve`, from the turn's result (`profile_serve_result`,
-  [profiles.md](profiles.md)). It must be in a directory the role writes through to the
-  project: the innermost path declaration at or above it, or else the project's own
-  mode, `read-write` (under `--preset native`, always). Otherwise the launch says why
-  and goes on, with no file named. With the briefing off nothing is written: the
+  [profiles.md](profiles.md)). The role must write the file, and `PATH.level`, through to
+  the project: the innermost path declaration at or above each, or else the project's own
+  mode, is `read-write` and shows the project's own, there and where a link in its
+  directory leads. So a file that the role is briefed from, or that a line of `[connect]`
+  gives it `read-only`, is none, and so is one that a line gives by itself in any mode, as
+  it is written by a rename (under `--preset native` too, where a declaration binds
+  as elsewhere). Otherwise the launch says why and goes on, with no file named. With the briefing off nothing is written: the
   profile's writers are the briefing's hooks. No line, no file: a plain session and the
   github model are unchanged. Like `start`, it is not part of the approval, and the
   review and `--check` name it. A `[briefing:<glob>]` section briefs its roles from
@@ -433,8 +437,8 @@ Sections:
   answer itself, so after an approval it stays until the approved command ends. The
   engine only names it, and hands the path to the profile; the claude profile writes and
   removes it from its state hooks, at a terminal only -- a print run, a served role's
-  turn among them, has no pane to ask in and writes none. It must be in a directory the
-  role writes through to the project, as the context file must; otherwise the launch
+  turn among them, has no pane to ask in and writes none. The role must
+  write it through to the project, as the context file; otherwise the launch
   says why and goes on, with no file named. With the briefing off nothing is written.
   No line, no file. It is not part of the approval, and the review and `--check` name
   it. `asb --init roles` writes `asking = .asb/coord/{role}/asking` in every role's

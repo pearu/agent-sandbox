@@ -3,12 +3,14 @@ summary line. Then over whole inputs made from the tables, held to what is true 
 
 import itertools
 import os
+import subprocess
 
 import pytest
 
 from agent_sandbox.core import policy
 from agent_sandbox.launch import told
 from agent_sandbox.launch.told import MISSING, NO_PATH, SUMMARY, Kept, Start, Told
+from conftest import ROOT
 from given_harness import Place
 
 
@@ -102,8 +104,10 @@ def test_f3_one_that_cannot_be_read(p):
 
 
 def test_f1_it_is_read_for_a_line_that_starts_a_session_alone(p, monkeypatch):
+    """And not with the briefing off, which it goes with: --check says so."""
     p.put("s")
     monkeypatch.setattr(told, "first_turn", lambda *a: pytest.fail("read"))
+    assert p.told(S, briefing=False).start == Start("s")
     assert p.told(S, starts=False).start is None and p.told(S, turn="1").start is None and p.told(S, turn="summarize").start is None
 
 
@@ -146,6 +150,16 @@ def test_k2_else_it_is_not_and_why(p, key, written, lines, said):
 def test_k1_the_context_has_its_level_beside_it_and_the_asking_file_has_none(p):
     t = p.told("[briefing]\ncontext = c\nasking = c\n[connect]\n./c.level = read-only\n")
     assert t.context == Kept("c", why="[briefing] context 'c': 'c.level', which this role has read-only, not read-write") and t.asking.path == "%s/c" % p.project
+
+
+def test_k1_a_file_that_a_line_gives_by_itself_is_none(p):
+    """It is bound by itself: nothing is renamed over it, whatever its directory is."""
+    p.put("in/f")
+    p.put("in/f.level")
+    for key, lines, which in (("context", "./in/ = read-only\n./in/f = read-write\n./in/f.level = read-write\n", "'in/f'"), ("context", "./in/f = read-write\n", "'in/f'"), ("context", "./in/f.level = read-write\n", "'in/f': 'in/f.level'"), ("asking", "./in/f = read-write\n", "'in/f'")):
+        k = getattr(p.told("[briefing]\n%s = in/f\n[connect]\n%s" % (key, lines)), key)
+        assert k == Kept("in/f", why="[briefing] %s %s, which has a line of its own, and nothing is renamed over such a file" % (key, which))
+    assert p.told("[briefing]\nasking = in/f\n[connect]\n./in/f.level = read-write\n").asking.path
 
 
 def test_k1_a_file_that_the_role_is_briefed_from_is_not_its_to_write(p):
@@ -218,7 +232,7 @@ def test_a_file_is_kept_only_where_each_place_that_it_has_is_the_projects_own_an
             assert real.startswith(str(host.project) + "/")
             for f in itertools.product((got.path, real), ends):
                 g = walked(host, each, "".join(f))
-                assert g.mode == "read-write" and g.source is None, (file, preset)
+                assert g.mode == "read-write" and g.source is None and "".join(f) not in each, (file, preset)
             if preset != "native":
                 assert os.path.relpath(real, host.project) not in (".agent-sandbox", ".asb/roles/a.md")
     assert named > 500 and none > 500
@@ -253,3 +267,26 @@ def test_a_line_for_another_role_changes_nothing(host):
         if (key in ("watch", "prompt")) == (section == "serve"):
             other = "[%s:%s]\n%s = %s\n" % (section, glob, key, value)
             assert host.told(mine + other) == host.told(other + mine) == want, other
+
+
+# ---- what --serve's prompt may be: bash's own rule, until Stage 6 ----
+
+def test_a_prompt_of_serves_is_judged_as_a_first_turn_is(p, tmp_path):
+    """transitional: 6. By the loop's `_as_serve_text`, over the same files: the text is the same, or neither has one. But for the two that are named: where a text is over 64 KiB, bash counts its letters, and
+    not the line breaks at its end; and it leaves out a NUL."""
+    (p.home / "o/t").write_text("Go.\n")
+    texts = [b"Go.\n", b"Go.", b"\n a\tb\n\n", "h\u00e9\u4e2d".encode(), b"-n", b"", b" \t\n ", "\u3000".encode(), b"a\rb", b"a\x1bb", b"a\x7fb", b"x" * 65536, b"x" * 65537]
+    other = [b"a\0b", b"x" * 65536 + b"\n", "\u00e9".encode() * 40000]
+    for i, raw in enumerate([*texts, *other]):
+        p.put("t%02d" % i, raw)
+    links = {"l-in": "in/t", "l-out": p.home / "o/t", "l-gone": "gone", "l-dev": "/dev/null", "l-self": "l-self"}
+    for name, to in links.items():
+        (p.project / name).symlink_to(to)
+    p.put("in/t")
+    os.mkfifo(p.project / "fifo")
+    names = sorted(n for n in os.listdir(p.project) if n[0] in "tl" or n in ("in", "fifo"))
+    script = 'source "$1"; for f in "${@:3}"; do _as_serve_text "$2" "$2/$f" 2>/dev/null; printf "%s\\0%s\\0" "" "$?"; done'
+    out = subprocess.run(["bash", "-c", script, "_", os.path.join(ROOT, "agent-sandbox"), str(p.project), *names], capture_output=True, check=True, env={"HOME": str(p.home), "PATH": os.environ["PATH"], "LC_ALL": "C.UTF-8"}).stdout.split(b"\0")
+    of_bash = {n: os.fsdecode(text) if rc == b"0" else None for n, text, rc in zip(names, out[::2], out[1::2], strict=False)}
+    of_ours = {n: told.first_turn(str(p.project), n).text or None for n in names}
+    assert len(names) > 20 and [n for n in names if of_bash[n] != of_ours[n]] == ["t%02d" % i for i in range(len(texts), len(texts) + len(other))]

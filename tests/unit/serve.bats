@@ -70,7 +70,7 @@ run_apply() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"--serve: a turn of its session per change to inbox.md, told the text of p.md -- MISSING: --serve refuses"* ]]
   [[ "$output" == *"roles in this file: half, impl-*"* ]]
-  : >"$PROJ/p.md"
+  echo "Read your inbox." >"$PROJ/p.md"
   check_role impl-1
   [[ "$output" == *"--serve: a turn of its session per change to inbox.md, told the text of p.md"$'\n'* ]]
   check_role half

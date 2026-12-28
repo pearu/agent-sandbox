@@ -78,7 +78,7 @@ def test_a_question_is_one_line_too(said, monkeypatch):
 # ---- a text that is handed for bash to say ----
 
 
-@pytest.mark.parametrize("name", ["_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_perm_said", "_ssh_said"])
+@pytest.mark.parametrize("name", ["_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_ssh_said"])
 def test_a_sentence_of_the_answer_is_shown(name):
     """And what is no sentence is handed as it is: a path, a text."""
     assert list(names.handed([("set", name, ODD), ("set", "_acct_dir", ODD), ("purpose", "/p", ODD)])) == [("set", name, SHOWN), ("set", "_acct_dir", ODD), ("purpose", "/p", ODD)]

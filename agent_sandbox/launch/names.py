@@ -22,12 +22,13 @@ from ..core.which import version_said
 from .file import Live
 from .given import Channels
 from .reach import Reach
+from .told import Told
 from .who import OF_THE_ROLE, Check, Who
 
 type Name = tuple[str, str, str]
 
 # what the engine says as it is handed: a sentence, or a part of one
-SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_gpu_lacks", "_ports_said", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_perm_said", "_ssh_said")
+SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_gpu_lacks", "_ports_said", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_ssh_said")
 
 
 def handed(records: Iterable[Name]) -> Iterator[Name]:
@@ -87,12 +88,6 @@ def of_who(w: Who, x: Line, login: Login | None, versions: Iterable[str]) -> Ite
         yield "set", "_auto_compact_lacks", _lacks(w, "its auto-compact value", w.levels.auto_compact, "profile_auto_compact_args")
 
 
-def of_context(x: Levels) -> Iterator[Name]:
-    """The levels of the context file."""
-    yield from _level("_context_plan", x.context_plan)
-    yield from _level("_context_rescue", x.context_rescue)
-
-
 def of_check(x: Check) -> Iterator[Name]:
     """What --check goes through, each profile by a call of its own, and what is said of the others, or of the project's file, and with which status it then ends."""
     yield "set", "_check_said", "\0".join(x.said)
@@ -100,10 +95,16 @@ def of_check(x: Check) -> Iterator[Name]:
     yield from _each("_check_profiles", x.profiles)
 
 
-def of_looks(policy: str, rows: str, unread: str, unclassified: str) -> Iterator[Name]:
+def of_told(t: Told, levels: Levels) -> Iterator[Name]:
+    """What the role is started and watched with, as the profile's hooks read it (docs/profiles.md); and the first of them --serve's loop."""
+    for name, value in {"_context_path": t.context.path, "_context_plan": levels.context_plan.value.removesuffix("%"), "_context_rescue": levels.context_rescue.value, "_asking_path": t.asking.path,
+                        "_watch_path": t.inbox, "_summary_line": t.summary, "_start_text": t.start.text if t.start else ""}.items():
+        yield "set", name, value
+
+
+def of_looks(policy: str, unread: str, unclassified: str) -> Iterator[Name]:
     """The sections of --check that the package makes (launch/check.py)."""
     yield "set", "_check_policy", policy
-    yield "set", "_check_rows", rows
     yield "set", "_check_unread", unread
     yield "set", "_check_unclassified", unclassified
 
@@ -129,7 +130,7 @@ def of_reach(r: Reach) -> Iterator[Name]:
         yield "set", "_conda_root", whose.root
         yield "set", "_conda_mm", whose.tool
     yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _ssh_want=r.broker, _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
-    for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_perm_said": ["%s (%s)" % w for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
+    for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
                          "_gpu_nodes": r.nodes, "_gpu_lacks": ["gpu: %s is not on this host; not passed in" % g for g in r.absent],
                          "_ports_said": ["strict: agent port %s published at %s" % (p.rpartition(":")[2], published(p)) for p in r.agent_ports.each if ":" in p],
                          "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
@@ -173,13 +174,6 @@ def _given(**names: bool) -> Iterator[Name]:
 
 def _each(name: str, values: Iterable[str]) -> Iterator[Name]:
     return (("add", name, v) for v in values)
-
-
-def _level(name: str, x: Level) -> Iterator[Name]:
-    """X, where it was said, and what its key takes, where X is none of it."""
-    yield "set", name, x.value
-    yield "set", name + "_from", x.whence
-    yield "set", name + "_bad", x.takes
 
 
 def _lacks(w: Who, what: str, x: Level, hook: str) -> str:

@@ -12,18 +12,12 @@ set -uo pipefail
 source "$1"
 
 ARRAYS=(_df_share _df_env_set _df_profile_kv)
-GLOBBED=(_df_role_globs _df_briefing_start _df_briefing_context _df_briefing_asking _df_serve _df_agent)
+GLOBBED=(_df_role_globs _df_serve _df_agent)
 
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 
 picks() { # ROLE -- by the engine's own readers of the lines kept with a glob
-  local role="$1" _start_as _context_as _asking_as _serve_watch _serve_prompt
-  _as_briefing_start_resolve "$role"
-  put one:briefing.start ${_start_as:+"$_start_as"}
-  _as_briefing_context_resolve "$role"
-  put one:briefing.context ${_context_as:+"$_context_as"}
-  _as_briefing_asking_resolve "$role"
-  put one:briefing.asking ${_asking_as:+"$_asking_as"}
+  local role="$1" _serve_watch _serve_prompt
   _as_serve_resolve "$role"
   put one:serve.watch ${_serve_watch:+"$_serve_watch"}
   put one:serve.prompt ${_serve_prompt:+"$_serve_prompt"}

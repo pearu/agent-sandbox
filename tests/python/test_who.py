@@ -294,11 +294,13 @@ def test_z_with_no_sandbox(p):
 # ---- E, the levels ----
 
 def test_e_the_levels_of_a_session(p):
-    p.file("[connect:*]\n[agent]\neffort = low\n[agent:a]\neffort = -\nauto-compact = on\n[agent:b]\neffort = huge\n[agent:c]\nauto-compact = never\ncontext-plan = 200%\n")
+    p.file("[connect:*]\n[agent]\neffort = low\n[agent:a]\neffort = -\nauto-compact = on\n[agent:b]\neffort = huge\n[agent:c]\nauto-compact = never\ncontext-plan = 200%\n[agent:d]\ncontext-plan = 200%\n[agent:e]\ncontext-rescue = 9%\n")
     assert p.who("fake").levels.effort == Level("low", "[agent]") and p.who("fake").levels.auto_compact == Level()
     assert p.who("--role a fake").levels[:2] == (Level("-", "[agent:a]"), Level("on", "[agent:a]"))
     refused(p, "--role b fake", 2, "role 'b': .agent-sandbox [agent:b] effort = huge is not an effort level (low medium high xhigh max); refusing the launch")
     refused(p, "--role c --preset none fake", 2, "role 'c': .agent-sandbox [agent:c] auto-compact = never is not a value (on off idle-off); refusing the launch")
+    refused(p, "--role d fake", 2, "role 'd': .agent-sandbox [agent:d] context-plan = 200% is not a value (a percent of the stop, 1% to 100%); refusing the launch")
+    refused(p, "--role e fake", 2, "role 'e': .agent-sandbox [agent:e] context-rescue = 9% is not a value (tokens left before the stop, a number); refusing the launch")
     assert p.who("--role b --check fake").levels.effort.takes == "low medium high xhigh max"  # which says it
     for words in ("--role b --profile fake --exec true", "--role b fake agents", "--role b --status fake", "--role b --delete fake", "--role b --serve fake", "--role b --summarize fake"):
         assert p.who(words).levels is None

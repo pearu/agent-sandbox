@@ -27,7 +27,7 @@ from .core.protected import Guard
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import check, given, names, reach, who
+from .launch import check, given, names, reach, told, who
 
 ANSWER = 3  # the descriptor that the answer goes to
 
@@ -166,13 +166,18 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             return ["review", x.last("--profile") if x.last("--profile") in profiles.names(asb.profiles) else ""]  # one that is none is refused after it
         if isinstance(w, launch.Ends):
             raise core.Refused(w.status, w.text)
-        r, given_ = None, None
+        r, given_, told_ = None, None, None
+        starts = isinstance(w, who.Who) and not w.verb and x.verb == LAUNCH  # a session of the agent's
+        turn = environ.get("AGENT_SANDBOX_SERVE_TURN", "") if x.verb != "--check" else ""
         if isinstance(w, who.Who) and reach.needed(x):
             try:
                 view = None if w.policy is None else w.policy.for_role(w.role or "default")
                 r = reach.reach(x, view, environ, os.getcwd())
                 purpose = None if w.keeper or w.verb else live.content.purpose if live.content else {}
                 given_ = given.given(x, view, given.Host(_of(w, h), environ, asb.invoked, live.there, purpose))
+                told_ = told.told(view, _of(w, h), given_.each, r.briefing.value == "on", turn, starts or x.verb == "--check")
+                if starts and told_.start and told_.start.why:
+                    raise told.refusal(told_.start, w.role or "default", asb.invoked)
             except core.Refused as e:
                 if x.verb != "--check":
                     raise
@@ -184,17 +189,22 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 core.msg("--ssh*/--allow do nothing under --preset none: there is no sandbox to open")
             for text in w.said:
                 core.msg(text)
-            if r and given_:
+            if r and given_ and told_:
                 loud = cli.verbose(x, environ)
                 for always, text in (*r.said, *given_.said, *((True, t) for t in given_.lacking)):
                     if always or loud:
                         core.msg(text)
-                out += [*names.of_reach(r), *names.of_given(given_)]
+                if (starts or x.verb == "--serve") and not turn:
+                    for what, k in ("context", told_.context), ("asking", told_.asking):
+                        if k.why:
+                            core.msg("role '%s': %s; no %s file is written" % (w.role or "default", k.why, what))
+                of_told = [*names.of_told(told_ if starts else told_._replace(start=None), agent.levels_of(w.role or "default", w.policy))]
+                out += [*names.of_reach(r), *names.of_given(given_), *of_told]
             out += _who(w, x, live, h)
-            if x.verb == "--check" and r and given_:
+            if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)
-                seen = check.Seen(w, r, given_, profile.facts(environ, w.contract.directory), of, asb.invoked)
-                out += names.of_looks(check.policy(seen), check.rows(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
+                seen = check.Seen(w, r, given_, told_, profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told}), of, asb.invoked)
+                out += names.of_looks(check.policy(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
     return [v for record in (*names.handed((*out, *names.of_file(live))), ("closed", "", "")) for v in record]
 
 
@@ -212,7 +222,6 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
     versions = {os.path.basename(w.binary.directory) if w.binary else "", running.on(True).version if keeper.live(running.path) else ""} - {""}
     login = logins.of(c, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None  # which a briefing says, and no other line starts one
     yield from names.of_who(w, x, login, versions)
-    yield from names.of_context(agent.levels_of(role, w.policy))
     if w.policy is not None:
         yield from bridge.played(w.policy, home, role, c.name)
 

@@ -1,6 +1,5 @@
 """The sections of --check that the package makes (agent_sandbox/launch/check.py, #504, Stage 5a). E: the source trees of the active conda environment that a role cannot read; U: what is in the agent's
-state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand, and over whole
-inputs what holds of any of them; R: its rows."""
+state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand; R: its rows."""
 
 import dataclasses
 import itertools
@@ -20,6 +19,7 @@ from agent_sandbox.core.protected import Guard
 from agent_sandbox.launch import check
 from agent_sandbox.launch.given import Briefed, Channels, Given, Outside
 from agent_sandbox.launch.reach import Ports, Word
+from agent_sandbox.launch.told import MISSING, NO_PATH, Kept, Start, Told
 from agent_sandbox.launch.who import Account, Who
 from conftest import ROOT
 from odd_names import NAMES, prints
@@ -207,25 +207,26 @@ def seen(tmp_path_factory):
     """What is seen of a role under FILE: each part of WHO, REACH and GIVEN by its name, else what the file says of it."""
     reached, host = Place(tmp_path_factory.mktemp("reach")), Host(tmp_path_factory.mktemp("host"))
 
-    def one(file=None, *words, role="a", facts=HOOKS, who=None, reach=None, given=None, environ=None):
+    def one(file=None, *words, role="a", facts=HOOKS, who=None, reach=None, given=None, told=None):
         p = None if file is None else policy.read(file, ("prof",))
         w = Who(host.contract, role="" if role == "default" else role, where="--role", policy=p, levels=agent.levels_of(role, p))
-        r = reached.reach(file, *words, role=role, **(environ or {}))
-        return check.Seen(dataclasses.replace(w, **(who or {})), dataclasses.replace(r, **(reach or {})), dataclasses.replace(CHANNELS, **(given or {})), facts, host.of(role), "asb")
+        r = reached.reach(file, *words, role=role)
+        return check.Seen(dataclasses.replace(w, **(who or {})), dataclasses.replace(r, **(reach or {})), dataclasses.replace(CHANNELS, **(given or {})), Told(**(told or {})), facts, host.of(role), "asb")
     one.host, one.reached = host, reached
     return one
 
 
-def lines(s):
-    """The policy's, without the head, which is one line behind an empty one."""
-    first, head, *rows, last = check.policy(s).split("\n")
-    assert first == last == "" and head.startswith("Policy: profile prof, role ") and all(r.startswith("  ") for r in rows)
-    return [r[2:] for r in rows]
+def parts(s):
+    """The policy's lines, without the head, which is one line behind an empty one; and the rows."""
+    first, head, *found, last = check.policy(s).split("\n")
+    assert first == last == "" and head.startswith("Policy: profile prof, role ") and all(r.startswith("  ") for r in found)
+    cut = next(i for i, r in enumerate(found) if r.startswith("  channel or path  "))
+    return [r[2:] for r in found[:cut]], found[cut:]
 
 
 def of(s, *starts):
     """Those that begin with one of STARTS."""
-    return [r for r in lines(s) if r.startswith(starts)]
+    return [r for r in parts(s)[0] if r.startswith(starts)]
 
 
 def test_p_the_head(seen):
@@ -278,7 +279,7 @@ def test_p_the_gpus(seen):
 
 def test_p_conda(seen):
     home = seen.reached.home
-    of_conda = lambda r: check.Seen(*r[:4], r.of._replace(guard=r.of.guard._replace(home=str(home))), "asb")  # noqa: E731
+    of_conda = lambda r: r._replace(of=r.of._replace(guard=r.of.guard._replace(home=str(home))))  # noqa: E731
     own = of_conda(seen("[conda]\nbase = sandbox\n", "--check"))
     tool = own.reach.conda.whose.tool
     root = "conda: agent-sandbox's micromamba, root ~/.local/share/agent-sandbox/conda"
@@ -327,14 +328,61 @@ def test_p_no_part_of_it_reaches_the_terminal_as_it_is(seen):
         c = whose._replace(whose=whose.whose._replace(own=False), base="/b/" + name)
         parts = [{"who": {"named": Named(("prof", name), LINE)}}, {"who": {"account": Account(name, "--account", "/a/" + name)}}, {"who": {"account": Account(name, "--account")}}, {"who": {"where": name}}, {"reach": {"conda": c}},
                  {"reach": {"conda": whose._replace(whose=whose.whose._replace(root="/r/" + name))}}, {"reach": {"nodes": ("/dev/" + name,)}}, {"reach": {"devices": Word("/dev/" + name, "[gpu] devices")}},
-                 {"given": {"briefed": Briefed("", name, (("", name),))}}]
+                 {"given": {"briefed": Briefed("", name, (("", name),))}}, {"facts": Facts(notes=(name,))}, {"reach": {"rules": (Word(name, name),)}},
+                 *({"told": {"start": Start(name, why=w)}} for w in ("", MISSING, NO_PATH, name)), {"told": {"start": Start(name, "Go.")}}, {"told": {"context": Kept(name, "/c"), "asking": Kept(name, why=name)}}]
         yield from (check.policy(seen("", **p)) for p in parts)
         each = {"one": Given("own", Outside("/o/" + name), where="--connect"), "project": Given("read-write"), "/p/" + name: Given("read-only", Store("/q", "b", "sandbox:%s@b" % name), "", "--connect", "/p/" + name)}
-        yield check.rows(seen("", given={"each": each}))
+        yield check.policy(seen("", given={"each": each}))
     plain = [t.count("\n") for t in texts("plain")]
     for name in NAMES:
         got = list(texts(name))
         assert [t.count("\n") for t in got] == plain and all(prints(t.replace("\n", "")) for t in got), name
+
+
+def test_p_the_first_turn(seen):
+    first = lambda start, **kw: of(seen("", told={"start": start}, **kw), "first turn")  # noqa: E731
+    assert first(None) == [] and first(Start("s", "Go.")) == ["first turn at every start: the text of s"]
+    assert first(Start("s", why=MISSING)) == ["first turn at every start: the text of s -- MISSING: a launch refuses"]
+    assert first(Start("../s", why=NO_PATH)) == ["first turn: refused -- [briefing] start ../s is not a path in the project"]
+    assert first(Start("s", why="the file /p/s is empty")) == ["first turn: refused -- the file /p/s is empty"]
+    assert first(Start("s")) == ["first turn: none -- the text of s goes with the briefing, which is off"]
+
+
+def test_p_the_files_that_the_role_keeps(seen):
+    off = {"briefing": Word("off", "[briefing] mode")}
+    t = {"context": Kept("c", "/p/c"), "asking": Kept("q", "/p/q")}
+    asking = "asking file: q, there from when the role asks the user something in its pane to its next hook event after the answer"
+    assert of(seen(told=t), "context", "asking") == ["context file: c (and c.level); levels: plan at 85% of the stop (the default), rescue at 25000 tokens left (the default)", asking]
+    file = "[agent]\ncontext-plan = -\ncontext-rescue = 9\n[agent:a]\ncontext-rescue = -\n"
+    assert of(seen(file, told=t), "context") == ["context file: c (and c.level); levels: plan never (.agent-sandbox [agent]), rescue never (.agent-sandbox [agent:a])"]
+    assert of(seen(told=t, reach=off), "context", "asking") == ["%s file: %s -- NOT WRITTEN: its agent's profile writes it from the briefing's hooks, and the briefing is off" % x for x in (("context", "c"), ("asking", "q"))]
+    none = {"context": Kept("c", why="so it is"), "asking": Kept("q", why="and so")}
+    assert of(seen(told=none), "context", "asking") == of(seen(told=none, reach=off), "context", "asking") == ["context file: none -- so it is", "asking file: none -- and so"] and of(seen(), "context", "asking") == []
+
+
+def test_p_the_permission_rules(seen):
+    file = "[permissions]\nRead\n[permissions:a]\nBash(git push:*)\n"
+    said = "Read ([permissions]), Bash(git push:*) ([permissions:a])"
+    assert of(seen(file), "permission") == ["permission rules the agent gets without asking: " + said] and of(seen(), "permission") == []
+    assert of(seen(file + "[briefing]\nmode = off\n"), "permission") == ["permission rules: NOT passed -- they travel with the briefing, which is off: " + said]
+
+
+def test_p_what_serve_would_do(seen):
+    """As its loop would: a prompt is judged as a first turn is."""
+    project = seen.host.project
+    (project / "p.md").write_text("Go.\n")
+    (project / "e.md").write_text("")
+    serve = lambda watch, prompt, glob="a": of(seen("[serve:%s]\nwatch = %s\nprompt = %s\n" % (glob, watch, prompt)), "--serve")  # noqa: E731
+    turn = "--serve: a turn of its session per change to w, told the text of "
+    assert serve("w", "p.md") == [turn + "p.md"] and serve("w", "x") == [turn + "x -- MISSING: --serve refuses"] and serve("w", "e.md") == [turn + "e.md -- --serve refuses: the file %s/e.md is empty" % project]
+    assert serve("w", "") == ["--serve: watch only -- the watcher on w is enforced, the role is not served"]
+    for watch, prompt in (("../w", ""), ("", "p.md"), ("w", "/p"), ("~/w", "p.md")):
+        assert serve(watch, prompt) == ["--serve: refused -- [serve] needs watch and prompt, paths in the project (watch = %s, prompt = %s)" % (watch or "none", prompt or "none")]
+    assert serve("", "") == serve("w", "p.md", "b") == of(seen(), "--serve") == []
+
+
+def test_p_the_profiles_own_notes_are_the_last_before_the_rows(seen):
+    assert parts(seen(facts=Facts(notes=("one", "two"))))[0][-2:] == ["one", "two"]
 
 
 # ---- R, its rows ----
@@ -347,7 +395,7 @@ def test_r_each_key_has_one_row_and_its_place(seen):
     for i, order in enumerate(itertools.permutations(("one", "two", "project", "/p/a", home + "/b"))):
         given = {k: kinds[(i * 5 + j) % len(kinds)] for j, k in enumerate(order)}
         each = {k: Given(m, None if k == "project" else s[0], scope, where, k.replace(home, "~")) for k, (m, s, scope, where) in given.items()}
-        head, *rows = check.rows(seen("", given={"each": each})).splitlines()
+        head, *rows = parts(seen("", given={"each": each}))[1]
         assert head.split("  ")[1] == "channel or path" and head.split()[-4:] == ["mode", "source", "set", "by"]
         keys = [*(k for k in order if k in ("one", "two")), "project", *(k for k in order if "/" in k)]
         want = [(each[k].written, " ".join(filter(None, (each[k].mode, each[k].scope))), "the working tree" if k == "project" else given[k][1][2 if "/" in k else 1], each[k].where) for k in keys]
@@ -355,20 +403,21 @@ def test_r_each_key_has_one_row_and_its_place(seen):
 
 
 def test_r_the_project_that_nobody_has_said_anything_of(seen):
-    assert check.rows(seen("")).splitlines()[1:] == ["  %-28s %-15s %-24s %s" % ("project", "read-write", "the working tree", "default")]
+    assert parts(seen(""))[1][1:] == ["  %-28s %-15s %-24s %s" % ("project", "read-write", "the working tree", "default")]
 
 
 # ---- what the profile's script alone says ----
 
 def test_the_facts_of_a_script(tmp_path):
-    env = {"PATH": os.environ["PATH"]}
+    env, names = {"PATH": os.environ["PATH"]}, {"_watch_path": "a b", "_context_path": "$(x) 'q'=", "_asking_path": ""}
     script = tmp_path / "profile.sh"
-    script.write_text("echo noise\nprofile_effort_args() { echo never; }\nprofile_telemetry_hosts() { printf '%s\\n' a.example '' .b.example; }\n")
-    assert profile.facts(env, str(tmp_path)) == Facts(("profile_effort_args",), ("a.example", ".b.example"))
+    script.write_text("echo noise\nprofile_effort_args() { echo never; }\nprofile_telemetry_hosts() { printf '%s\\n' a.example '' .b.example; }\n"
+                      "profile_check_notes() { printf 'note: %s\\n\\n' \"$_watch_path\" \"$_context_path\" \"${_asking_path-unset}\"; }\n")
+    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_effort_args",), ("a.example", ".b.example"), ("note: a b", "note: $(x) 'q'=", "note: "))
     script.write_text("profile_auto_compact_args() { :; }\n")
-    assert profile.facts(env, str(tmp_path)) == Facts(("profile_auto_compact_args",), ())
+    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_auto_compact_args",), ())
     script.write_text("")
-    assert profile.facts(env, str(tmp_path)) == Facts()
+    assert profile.facts(env, str(tmp_path), names) == Facts()
 
 
 def test_the_tools_that_send_of_their_own_are_bashs_too():
