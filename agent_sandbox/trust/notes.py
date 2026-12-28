@@ -130,7 +130,7 @@ class _Notes:
             yield _ours(WARNING, "[env] -%s: a project's file only forwards; refusing a variable is a profile's. Ignoring", e.value)
         elif e.key == "set":
             name, _, value = e.value.partition("=")
-            sets = [n for n, c in self.facts.contracts.items() if c.project_env_set]
+            sets = [n for n, c in self.facts.contracts.items() if c.project_env]
             others = [n for n in self.facts.contracts if n not in sets]
             if not sets:
                 yield _ours(WARNING, "[env] %s = ...: a project's file only forwards; setting a variable is a profile's. Ignoring", name)
@@ -294,7 +294,7 @@ class _Notes:
         path = realpath_s(project, _at_home(key, home)) if "/" in key else ""
         for name, c in self.facts.contracts.items():
             for x in (path, follows):
-                if x and c.base and self.facts.chosen in ("", name) and (why := not_connected(x, c.base, c.account_paths)):
+                if x and c.base.path and self.facts.chosen in ("", name) and (why := not_connected(x, c.base.path, c.accounts.files)):
                     yield Note(REFUSED, "connect: '%s': %s (profile %s); a launch refuses the line." % (e.value, why, name))
         if not path:
             key = squash(key)  # a channel's name, as a launch takes it
@@ -329,14 +329,14 @@ class _Notes:
     def channel_paths(self) -> Iterator[tuple[str, str, str]]:
         """(PROFILE, CHANNEL, PATH) of each channel's paths, but those that a script gives no name for."""
         for name, c in self.facts.contracts.items():
-            for x in c.paths:
+            for channel, x in ((ch.name, x) for ch in c.channels for x in ch.paths):
                 slugs = {m[0]: self.facts.script(c.directory, "profile_slug", os.path.realpath(_at_home(m[1], self.facts.home)) if m[1] else self.facts.project)
                          for m in _SLUG.finditer(x.path)}
                 path = x.path
                 for slug, s in slugs.items():
                     path = path.replace(slug, s)
                 if all(s and "/" not in s for s in slugs.values()):
-                    yield name, x.channel, path
+                    yield name, channel, path
 
 
 def _level(key: str, v: str, whom: str) -> str:

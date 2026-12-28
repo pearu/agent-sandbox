@@ -74,7 +74,7 @@ class Installer:
         name, _, asked = word.partition("@")
         c = self._recipe(name)
         version = self._version(c, asked)
-        tested = "" if version in c.versions else " (untested with asb)"
+        tested = "" if version in c.versions.known else " (untested with asb)"
         if given and not (os.path.isfile(given.file) and os.access(given.file, os.R_OK)):
             raise Refused(2, "--from %s is not a readable file" % given.file)
         if tested:
@@ -103,7 +103,7 @@ class Installer:
         c = profiles.contract_of(self.profiles, name, self.environ)
         if c.refused:
             raise Refused(2, c.refused)
-        if not c.install:
+        if not c.recipe.kind:
             raise Refused(2, "profile '%s' has no install recipe ([agent] install in %s/agent-sandbox), so asb does not install its agent" % (name, c.directory))
         resolver = c.directory + "/resolve.sh"
         if not (os.path.isfile(resolver) and os.access(resolver, os.X_OK)):
@@ -112,16 +112,16 @@ class Installer:
 
     def _version(self, c: Contract, asked: str) -> str:
         """The one ASKED for, or the profile's pin. What is wrong with its table is said here, and nowhere else."""
-        for text in c.versions_said:
+        for text in c.versions.said:
             core.msg(text)
-        if not c.versions:
+        if not c.versions.known:
             raise Refused(2, "profile '%s' lists no versions in %s/versions" % (c.name, c.directory))
-        if not asked and not c.pin:
+        if not asked and not c.versions.pin:
             raise Refused(2, "profile '%s' has no pinned version; name one of its versions: %s --install %s@VERSION (listed: %s)" % (
-                c.name, self.invoked, c.name, " ".join(c.versions)))
+                c.name, self.invoked, c.name, " ".join(c.versions.known)))
         if asked and not VERSION.fullmatch(asked):
             raise Refused(2, "'%s' is not an exact version (1.2.3): %s --install %s@VERSION" % (asked, self.invoked, c.name))
-        return asked or c.pin
+        return asked or c.versions.pin
 
     def _root(self, c: Contract, version: str) -> str:
         """Where the profile's versions are; nothing is made through a link on the way to VERSION's place."""
@@ -189,8 +189,8 @@ def put(source: Source, c: Contract, root: str, version: str, environ: Mapping[s
             download, tree = at + "/download", at + "/tree"
             _fetch(source, download, environ)
             _check(source, download)
-            if c.install[0] == "tar":
-                tarball.unpack(download, tree, c.install[1])
+            if c.recipe.path:
+                tarball.unpack(download, tree, c.recipe.path)
             else:
                 os.mkdir(tree)
                 os.rename(download, os.path.join(tree, place(c)))

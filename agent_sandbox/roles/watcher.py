@@ -247,7 +247,7 @@ class Watcher:
             if time.monotonic() > end:
                 raise Refused(1, "relaunched in pane %s, but no keeper of it was running within %d s; see that pane" % (pane, wait))
             time.sleep(0.1)
-        now = account or agent.of_role(p.role, (), policy).account.value or "-"  # with none on its line, the file's
+        now = account or agent.account_of(p.role, (), policy).account or "-"  # with none on its line, the file's
         return "ended it, relaunched it in pane %s on %s, its keeper is live" % (pane, "the base" if now == "-" else "the account '%s'" % now)
 
     def _runs(self, role: str) -> bool:
@@ -270,25 +270,25 @@ class Watcher:
         """That P may run on ACCOUNT, by POLICY, the approved file's; what is to be said of its login, or "". Refused: why it may not."""
         who = "the base, the user's own login" if account == "-" else "the account '%s'" % account
         if account != p.launch:
-            listed = agent.of_role(p.role, (), policy).accounts
-            if account not in listed.value.split():
+            listed = agent.may_move_to(p.role, policy)
+            if account not in listed.words:
                 raise Refused(1, "%s is not one .agent-sandbox lists for role '%s' (%s), nor its launch account (%s); the user allows it on the host: %s --apply '%s' 'accounts = %s'" % (
-                    who, p.role, "%s accounts = %s" % (listed.where, listed.value) if listed.value else "no [agent] accounts line", "the base" if p.launch == "-" else "'%s'" % p.launch,
-                    self.s.invoked, listed.where or "[agent]", (listed.value + " " + account).strip()))
+                    who, p.role, "%s accounts = %s" % (listed.where, " ".join(listed.words)) if listed.words else "no [agent] accounts line", "the base" if p.launch == "-" else "'%s'" % p.launch,
+                    self.s.invoked, listed.where or "[agent]", " ".join((*listed.words, account))))
         name = account.removeprefix("-")
-        if name and not p.c.account_paths:
+        if name and not p.c.accounts.files:
             raise Refused(1, "%s: profile '%s' says nothing of which of its agent's files are an account's ([agent] account-paths), so it has no accounts; account=- runs it on its base" % (who, p.c.name))
         if name and self.s.preset in ("native", "none"):
             raise Refused(1, "%s: its line's --preset %s binds no account's directory; account=- runs it on the base" % (who, self.s.preset))
-        d = accounts.directory(p.c, name, self.state, "a restart marker", self.s.invoked) if name else p.c.base
-        if not p.c.account_paths or not d:
+        d = accounts.directory(p.c, name, self.state, "a restart marker", self.s.invoked) if name else p.c.base.path
+        if not p.c.accounts.files or not d:
             return ""
         renew = logins.renewal(p.c, name, self.s.invoked)
         how = "; " + renew if renew else ""
-        file = os.path.join(d, p.c.account_paths[0])
+        file = os.path.join(d, p.c.accounts.files[0])
         if os.path.islink(file) or not os.path.isfile(file):
             shown = os.path.join(self.state, accounts.place(p.c.name, name)) if name else d
-            raise Refused(1, "%s is not logged in: its login file %s is not a file in %s%s" % (who, p.c.account_paths[0], core.tilde(shown, self.env["HOME"]), how))
+            raise Refused(1, "%s is not logged in: its login file %s is not a file in %s%s" % (who, p.c.accounts.files[0], core.tilde(shown, self.env["HOME"]), how))
         login = logins.of(p.c, name, self.state)
         if login and login.state == "expired":
             raise Refused(1, "the login of %s expired on %s%s" % (who, login.day, how))

@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 
 from .. import core
 from ..core import Engine, Refused, accounts, agent, approval, keeper, profiles
-from ..core.agent import LINE, Said
+from ..core.agent import LINE, Named
 from ..core.external.tmux import Tmux
 from ..core.policy import Policy
 from ..core.runnable import runnable
@@ -115,18 +115,15 @@ class Opening:
     def _pane(self, role: str, p: Policy | None) -> Pane:
         """That of ROLE, as its launch will have it. Refused: why that could not start."""
         a, lead = agent.of_role(role, agent.forms_for(role, self.forms), p), "--roles: role '%s': " % role
-        for said in (a.command, a.account):
-            if said.bad:
-                raise Refused(2, said.bad)
-        if not a.command.value.split():
+        if not a.agent.words:
             example = runnable(self.directory, self.engine.path, self.env).default or "AGENT"
             raise Refused(2, "--roles: no agent for role '%s'. Name it on the line, --agent %s=AGENT (or --agent AGENT for every role), or in .agent-sandbox, [agent:%s] command = AGENT, "
                           "or for every role: %s --apply '[agent]' 'command = %s'; %s" % (role, role, role, self.invoked, example, NOTHING))
-        word = a.command.value.split()[0]
+        word = a.agent.words[0]
         name = profiles.named(self.directory, word)
         if not name:
             raise Refused(2, lead + "its agent '%s' (%s) names no profile installed here; profiles available in %s: %s. Nothing was opened" % (
-                word, _where(a.command, "named on the line"), self.directory, " ".join(profiles.names(self.directory)) or "(none)"))
+                word, _where(a.agent, "named on the line"), self.directory, " ".join(profiles.names(self.directory)) or "(none)"))
         c = profiles.contract_of(self.directory, name, self.env)
         cannot = "--roles: role '%s' cannot start; %s" % (role, NOTHING)
         if c.refused:
@@ -137,7 +134,7 @@ class Opening:
             raise Refused(1, *e.messages, cannot) from e
         if "--resume" in self.words and not c.resume:
             raise Refused(2, lead + "--resume: profile '%s' says nothing of how to resume a session ([agent] resume); %s" % (name, NOTHING))
-        account = a.account.value.removeprefix("-")
+        account = a.account.account
         if account:
             where = _where(a.account, "--account", " account")
             if self.preset in ("native", "none"):
@@ -146,7 +143,7 @@ class Opening:
                 accounts.directory(c, account, self.state, where, self.invoked)
             except Refused as e:
                 raise Refused(2, *e.messages, cannot) from e
-        return Pane(role, c, word if a.command.where == LINE else "", a.account.value if a.account.where == LINE else "", account or "-")
+        return Pane(role, c, word if a.agent.where == LINE else "", a.account.words[0] if a.account.where == LINE else "", account or "-")
 
     def _tmux(self) -> Tmux:
         """The session that is to be opened, named after the project's directory. Refused: it is open already, or there is no tmux."""
@@ -182,6 +179,6 @@ class Opening:
                  "on a failure its reason is written into it (log: %s)" % log)
 
 
-def _where(said: Said, line: str, key: str = "") -> str:
+def _where(said: Named, line: str, key: str = "") -> str:
     """Where it was SAID, for a refusal: LINE's word, or the file's section, with KEY."""
     return line if said.where == LINE else ".agent-sandbox %s%s" % (said.where, key)

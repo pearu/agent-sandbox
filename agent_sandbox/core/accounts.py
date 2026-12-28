@@ -21,7 +21,7 @@ def directory(c: Contract, name: str, state: str, whence: str, invoked: str) -> 
     """That of the account NAME of the agent of C, for a launch to bind. Refused: why it cannot be, WHENCE it was named, and
     what to do."""
     what, d = "the account '%s' (%s): " % (name, whence), os.path.join(state, place(c.name, name))
-    if not c.account_paths:
+    if not c.accounts.files:
         raise Refused(1, what + "profile '%s' says nothing of which of its agent's files are an account's ([agent] account-paths), so it has no accounts; "
                       "run it on its base: --account -" % c.name)
     if not account_name_ok(name):

@@ -316,7 +316,7 @@ def test_the_same_by_a_path(place):
 
 @pytest.mark.parametrize("name", ["instructions", "settings", "skills", "agents", "workflows", "plugins"])
 def test_the_channels_of_instructions(place, name):
-    assert any(p.channel == name for p in place.contracts["claude"].paths) and len(connect(place, name + " = own sandbox:b")) == 1
+    assert name in [c.name for c in place.contracts["claude"].channels if c.paths] and len(connect(place, name + " = own sandbox:b")) == 1
 
 
 def test_a_path_under_the_home_and_what_it_follows(place):

@@ -244,15 +244,17 @@ launch, a review and an approval refuse: there is never an empty policy.
 **What a profile's own file says, and a role's agent** (`core/contract.py`, `core/agent.py`,
 Stage 4b): `core` holds what the files say, a feature what a verb does, so these are `core`'s
 beside the policy: the review, `--install`, `--roles` and the launch need them, and a feature
-imports no other. The contract is one frozen value in place of bash's 42 variables, a function
-of the texts, the profile's directory, the home and the environment. It looks at no path: the
+imports no other. The contract is one frozen value, a field for each thing that docs/profiles.md
+says a file may state and a channel a value of its own, and a function of the texts, the
+profile's directory, the home and the environment. Each line of the file is read for itself: one
+that refuses the file takes nothing from the others (T110). It looks at no path: the
 base is held against the protected paths where it is taken, and `{slug}`, which the profile's
 script knows, stays a template until a launch fills it in. What a profile is, the five keys
 that its script declared until this stage, is in it too, so what asks of a profile that is not
 loaded reads its files alone, and sources no script.
 A role's agent is one value too: the
 command, the account and the levels, each with where it was said, by one order for every
-reader. The contract comes with the engine's first question, and bash plays it into the
+reader; a form of the line's that does not reach the role is a refusal, and no value. The contract comes with the engine's first question, and bash plays it into the
 profile's variables (`_as_contract_play`; `dotfile/contract_steps.py` has their names, until
 Stage 5a); `tests/python/test_contract.py` holds this reader to the answers the bash one gave,
 recorded before it went. The same answer has the agent of each role that the invocation will

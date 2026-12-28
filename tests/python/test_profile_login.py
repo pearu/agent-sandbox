@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from agent_sandbox.core import contract, policy
+from agent_sandbox.core import agent, contract, policy
 from agent_sandbox.dotfile.asked import Asked
 from agent_sandbox.profile import login
 from conftest import ROOT
@@ -39,9 +39,9 @@ def at(tmp_path):
 
     def asked(whose, role="", profile="", account="", file=None, own=OWN, environ=None):
         words = ["whose=" + whose, *(["role=" + role] if role else []), *(["account=" + account] if account else [])]
-        agents = Asked.read(words).agents(policy.read(file or "", ("claude",)))
+        line, project = Asked.read(words), policy.read(file or "", ("claude",))
         contracts = {n: contract.read(n, "/p/" + n, text, "", str(home), environ or {}) for n, text in (("claude", own), ("other", "[agent]\ncommand = other\n"))}
-        got = [x for x in [login.of_launch(str(state), profile, agents[0], contracts)] if x]
+        got = [x for x in [login.of_launch(str(state), profile, agent.of_role(line.of(project)[0], line.forms, project), contracts)] if x]
         assert all(k == "a.b" and login.said(login.ending(login.expiry(f, k), time.time())) == word != "" for f, k, word in got)
         return [os.path.relpath(os.path.dirname(f), home) for f, _, _ in got]
 
@@ -84,7 +84,7 @@ def test_a_launch_with_no_file_is_the_lines_on_the_base_by_default(at):
 
 
 def test_a_command_of_unicode_blanks_alone_names_no_agent(at):
-    assert at("launch", file="[agent]\ncommand = \u00a0\n") == []  # a value to the reader, no word to str.split
+    assert at("launch", file="[agent]\ncommand = \u00a0\n") == []  # a word, and no profile's name
 
 
 def test_the_base_moves_with_the_agents_own_variable(at):

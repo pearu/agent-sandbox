@@ -474,4 +474,4 @@ def test_what_is_no_account_name_is_no_directory(h, name):
 def test_the_shipped_profile_has_accounts_and_a_login():
     with open(os.path.join(ROOT, "profiles/claude/agent-sandbox"), encoding="utf-8") as f:
         c = read("claude", "/x", f.read(), "", "/h", {})
-    assert c.login == ("auth", "login") and c.account_paths[0] == ".credentials.json"
+    assert c.login == ("auth", "login") and c.accounts.files[0] == ".credentials.json"
