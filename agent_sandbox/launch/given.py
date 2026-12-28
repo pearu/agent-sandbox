@@ -1,28 +1,262 @@
-"""WHAT EACH CHANNEL AND PATH IS GIVEN, for a line of asb (#504, Stage 5a). So far what --check says of it: the lines of [connect] that change nothing. The engine still finds the rest."""
+"""WHAT EACH CHANNEL AND PATH IS GIVEN, for a line of asb (#504, Stage 5a), and which files its role is briefed from.
+
+ONE ORDER, `_said`: the preset gives every channel of the profile's its mode; then what is said of a channel, of the project or of a path, one after the other: [share-memory]; the file's lines of [connect]
+for the role; AGENT_SANDBOX_CONNECT; --connect. The last word for a key holds, and takes the whole of the earlier one's place. A line that is not understood refuses the launch: it is never passed over.
+
+THE ROLE'S OWN POLICY, the project's .agent-sandbox and the files that the role is briefed from, is `read-only` where nobody has said anything of it, and never `read-write`.
+
+It is for a line that may start or join a sandbox, and for --check (reach.needed). It has no caller yet but --check, for the lines of [connect] that change nothing: the engine still finds the rest. What a
+sandbox is built from these is the engine's later phases' (Stage 5a, the build)."""
 
 from __future__ import annotations
 
 import collections
+import contextlib
+import dataclasses
+import os
+import re
 from collections.abc import Iterator, Mapping
+from typing import NamedTuple
 
-from ..core.connect import Bad, Declared, Of, declared
-from ..core.contract import Channel
+from ..core import Refused, stores, tilde
+from ..core.approval import DOTFILE, ROLES_FILE
+from ..core.connect import PROJECT, Bad, Declared, Of, Outside, Store, at_home, declared, filled, judged, of_another, place, preset_fault
+from ..core.contract import Channel, Path
+from ..core.files import globbed
 from ..core.line import Line
-from ..core.policy import Entry, Policy, View
+from ..core.policy import SECTIONS, Entry, Header, Policy, View
+from ..core.text import BLANKS, realpath_s
+from .reach import Word
 
 LADDER = {"isolated": "own", "inherit": "copy-on-write", "shared": "read-write", "native": "read-write"}  # each preset's mode, for a channel of which the profile says no other
+_NAME = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*?)(-\*)?")  # what a [briefing:...] names: a role, or NAME-*, every role of that name
 
 
-def preset(x: Line, view: View | None, environ: Mapping[str, str]) -> str:
-    """The word that holds: the line X's, else the environment's, else that of the file, else `inherit`."""
-    e = view.one("sandbox", "preset") if view else None
-    return x.last("--preset") or environ.get("AGENT_SANDBOX_PRESET", "") or (e.value if e else "") or "inherit"
+class Given(NamedTuple):
+    """What a key is given: a line's words, and WHERE they were said. The PROJECT's own `read-write` is nobody's word: ""."""
+
+    mode: str
+    source: Outside | Store | None = None
+    scope: str = ""
+    where: str = ""
+    written: str = ""
+    directory: bool = False
+
+
+class Briefed(NamedTuple):
+    """The FILE that a role is briefed from, as WRITTEN too, and its project's ADDENDA, each its path and the same as written, in the order in which they are read."""
+
+    file: str
+    written: str
+    addenda: tuple[tuple[str, str], ...] = ()
+
+
+class Host(NamedTuple):
+    """What a line is judged beside: what a line of [connect] is read beside, OF, whose role is the one that is meant; the user's ENVIRONment; the name asb was INVOKED by; is the project's file THERE; and
+    the text of each PURPOSE file that is there, by its path, None for a line that starts no session."""
+
+    of: Of
+    environ: Mapping[str, str]
+    invoked: str = "asb"
+    there: bool = False
+    purpose: Mapping[str, str] | None = None
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Channels:
+    """The PRESET, and how copy-on-write is made, the OVERLAY; what EACH channel, by its name, the PROJECT, and each path, by its place, is given; what the role is BRIEFED from; and what is SAID, each
+    sentence, and is it said without --verbose? The LACKING: the profile's sentence for each login that a channel's source has not."""
+
+    preset: Word
+    overlay: Word
+    each: Mapping[str, Given]
+    briefed: Briefed | None
+    said: tuple[tuple[bool, str], ...]
+    lacking: tuple[str, ...]
+
+
+def given(x: Line, view: View | None, h: Host) -> Channels:
+    """For the line X, by VIEW, the file in force for the role. Refused: why the launch is."""
+    r = _Reader(x, view, h)
+    over, at = overlay(x, view, h.environ), preset(x, view, h.environ)
+    if at.value == "native":
+        r.say("preset native: state isolation is OFF -- every channel read-write, the config file whole, memory unscoped, and the per-session scratch not applied. This exists so that a difference from "
+              "`--preset none` is a bug in agent-sandbox; it is not a way to run day to day. The network mode, the syscall filter, the profile's environment pins and the CWD bind still apply.")
+    each = {c.name: Given(rung(c, at.value), where="preset " + at.value, written=c.name) for c in h.of.contract.channels if c.paths} | {PROJECT: Given("read-write", written=PROJECT)}
+    for where, d in r.lines():
+        each[d.key] = Given(d.mode, d.source, d.scope, where, d.written, d.directory)
+    b = briefed(view, h.of, h.purpose, h.invoked) if view and h.purpose is not None else None
+    r.own_policy(each, b, at.value == "native")
+    r.differs(each, at.value)
+    return Channels(at, over, each, b, tuple(r.said), tuple(_lacking(each, h.of)) if at.value != "native" else ())
+
+
+# ---- one word of a few ----
+
+def _word(x: Line, view: View | None, environ: Mapping[str, str], flag: str, variable: str, section: str, key: str) -> Word:
+    """The line's FLAG, else the VARIABLE, else the file's KEY; an empty one is none."""
+    e = view.one(section, key) if view else None
+    return next((w for w in (Word(x.last(flag), flag), Word(environ.get(variable, ""), variable), Word(e.value, ".agent-sandbox %s %s" % (_at(e), key)) if e else Word("")) if w.value), Word(""))
+
+
+def preset(x: Line, view: View | None, environ: Mapping[str, str]) -> Word:
+    """The preset that holds, `inherit` where nothing names one. Refused: it is none, or one that only the line may name."""
+    word = _word(x, view, environ, "--preset", "AGENT_SANDBOX_PRESET", "sandbox", "preset")
+    fault = "" if word == Word("native", "--preset") else preset_fault(word.value)
+    if fault:
+        raise Refused(1 if word.where.startswith(".") else 2, "preset (%s): %s" % (word.where, fault))
+    return word if word.value else Word("inherit")
+
+
+def overlay(x: Line, view: View | None, environ: Mapping[str, str]) -> Word:
+    """How copy-on-write is made: `auto`, the default, or `off`. Refused: another word; one of the file's is no line."""
+    word, words = _word(x, view, environ, "--overlay", "AGENT_SANDBOX_OVERLAY", "overlay", "mode"), SECTIONS["overlay"].keys["mode"].words
+    if word.value and word.value not in words:
+        raise Refused(2, "overlay (%s): unknown mode '%s' (%s)" % (word.where, word.value, "|".join(words)))
+    return word if word.value else Word("auto")
 
 
 def rung(c: Channel, preset: str) -> str:
     """The mode of the channel C under PRESET, which no line has moved."""
     return dict(c.modes).get(preset, LADDER[preset])
 
+
+# ---- what is said of a key ----
+
+class _Reader:
+    def __init__(self, x: Line, view: View | None, h: Host) -> None:
+        self.x, self.view, self.h, self.of, self.home = x, view, h, h.of, h.of.guard.home
+        self.said: list[tuple[bool, str]] = []
+
+    def say(self, text: str, always: bool = True) -> None:
+        self.said.append((always, text))
+
+    def lines(self) -> Iterator[tuple[str, Declared]]:
+        """What each line declares, and where it stands, in the one order. Refused: a launch does not take it."""
+        where = ".agent-sandbox [share-memory]"
+        try:
+            for d in self.shares():
+                yield where, d
+            for where, text in self._written():
+                yield where, declared(text, self.of)
+        except Bad as e:
+            raise Refused(1, "connect (%s): %s" % (where, e)) from e
+
+    def _written(self) -> Iterator[tuple[str, str]]:
+        yield from ((".agent-sandbox " + _at(e), e.value) for e in (self.view.many("connect") if self.view else ()))
+        variable = "AGENT_SANDBOX_CONNECT"
+        for name, texts in (variable, self.h.environ.get(variable, "").split(";")), ("--connect", self.x.each("--connect")):
+            yield from ((name, t) for t in texts if t.strip(BLANKS))
+
+    def shares(self) -> Iterator[Declared]:
+        """What [share-memory] declares: of `all`, the channel `projects`; of a project, its memory, as its role `default` has it. A pattern is each directory that it matches whose memory is there."""
+        values = [e.value for e in (self.view.many("share-memory") if self.view else ())]
+        channels = {c.name: c for c in self.of.contract.channels if c.paths}
+        memory = channels["memory"].paths[0] if "memory" in channels else None
+        if values == ["all"]:
+            if "projects" in channels:
+                yield Declared("projects", "read-write", written="projects")
+            else:
+                self.say("share-memory: profile '%s' has no 'projects' channel; 'all' is ignored" % self.of.contract.name)
+        elif values and (memory is None or "{slug}" not in memory.path):
+            self.say("share-memory: profile '%s' has no per-project 'memory' channel; the shares are ignored" % self.of.contract.name)
+        elif values and memory:
+            this = self._name(self.of.project)
+            for project in (p for v in values for p in self._projects(v, memory)):
+                real = os.path.realpath(project)
+                name = self._name(real)
+                if name != this:  # its own memory is there, at its own mode
+                    written = memory.written.replace("{slug}", "{slug:%s}" % project) + "/"
+                    at = judged(memory.path.replace("{slug}", name), written, "read-only", self.of)
+                    yield Declared(at, "read-only", Store(real, "default", "sandbox:" + project), "", written, True)
+
+    def _projects(self, value: str, memory: Path) -> Iterator[str]:
+        """The projects that VALUE, a line of [share-memory], names."""
+        if value == "all":
+            raise Bad("'all' is every project's memory, so it stands alone")
+        if of_another(value):
+            raise Bad("'%s': only '~' and '~/' are expanded, not another user's home" % value)
+        path = place(value, self.of.project, self.home)
+        if not set(value) & set("*?["):
+            yield path
+            return
+        found: list[str] = []
+        with contextlib.suppress(OSError):  # a directory that cannot be listed has none to share
+            found = [os.path.realpath(p) for p in globbed(path.split("/")[1:]) if os.path.isdir(p)]
+        shared = [p for p in found if self._has_memory(p, memory)]
+        if not shared:
+            self.say("share-memory: pattern '%s' matched no project with memory" % value)
+        yield from shared
+
+    def _has_memory(self, project: str, memory: Path) -> bool:
+        at = memory.path.replace("{slug}", self._name(project))
+        there = _store(self.of, project, "default").has(at, at)
+        return there != "" and os.path.isdir(there)
+
+    def _name(self, project: str) -> str:
+        name = self.of.slug(project)
+        if not name or "/" in name:
+            raise Bad("profile '%s' gave no usable slug for %s" % (self.of.contract.name, project))
+        return name
+
+    def own_policy(self, each: dict[str, Given], b: Briefed | None, native: bool) -> None:
+        """The files of the role's own policy, in EACH. Under NATIVE nothing is said for them. Refused: one is `read-write`."""
+        files = [(realpath_s(self.of.project, DOTFILE), "./" + DOTFILE, "built in, #143", self.h.there,
+                  "the sandbox's own policy file is never the agent's to write (#143). Any other mode keeps its writes inside; 'copy' gives it a copy of its own.")]
+        files += [(f, f, "built in, #222", True, "a role's purpose file and its addenda are part of its approved policy (#222, #353). Any other mode keeps its writes inside.")
+                  for f in ((b.file, *(path for path, _ in b.addenda)) if b else ())]
+        for path, written, where, there, why in files:
+            g = each.get(path)
+            if g and g.mode == "read-write":
+                raise Refused(1, "connect (%s): '%s = read-write' is refused: %s" % (g.where, g.written, why))
+            if not g and there and not native:
+                try:
+                    each[judged(path, written, "read-only", self.of)] = Given("read-only", where=where, written=written)
+                except Bad as e:
+                    raise Refused(1, "connect (%s): %s" % (where, e)) from e
+
+    def differs(self, each: Mapping[str, Given], preset: str) -> None:
+        """What is given otherwise than by PRESET, a line each, with --verbose."""
+        self.say("connect: preset %s (%s, for a channel of which the profile says no other)" % (preset, LADDER[preset]), always=False)
+        for g in each.values():
+            if g.where and not g.where.startswith(("preset ", "built in")):
+                source = g.source.written if isinstance(g.source, Store) else "outside:" + tilde(g.source.path, self.home) if g.source else ""
+                self.say("connect: %s = %s (%s)" % (g.written, " ".join(filter(None, (g.mode, source, g.scope))), g.where), always=False)
+
+
+def _store(of: Of, project: str, role: str) -> stores.Store:
+    return stores.Store.of(of.guard.state, of.contract.name, stores.slug(project), role)
+
+
+def _lacking(each: Mapping[str, Given], of: Of) -> Iterator[str]:
+    """The profile's sentence for each login that is not where its channel's source has it. A channel at `own` has none."""
+    for c in of.contract.channels:
+        if not (c.logins and c.paths) or (g := each[c.name]).mode == "own":
+            continue
+        path, native = c.paths[0].path, dict(c.paths[0].says).get("outside", c.paths[0].path)
+        at = g.source.path if isinstance(g.source, Outside) else _store(of, g.source.project, g.source.role).has(filled(path, of), filled(native, of)) if g.source else filled(native, of)
+        yield from ("%s: %s" % (c.name, note) for name, note in c.logins if at and not os.path.exists(at + "/" + name))
+
+
+# ---- what the role is briefed from ----
+
+def briefed(view: View, of: Of, purpose: Mapping[str, str], invoked: str) -> Briefed | None:
+    """By VIEW, the file for the role that OF has: one that no line of [briefing] names is briefed from nothing. PURPOSE has the text of each file that is there. Refused: the file is not."""
+    globs = [x.glob for x in view.lines if (x.name == "briefing" and x.says if isinstance(x, Header) else (x.section, x.key) == ("briefing", "file"))]
+    if not globs:
+        return None
+    named = view.one("briefing", "file")
+    written = (named.value if named and named.value else ROLES_FILE).replace("{role}", of.role)
+    file = realpath_s(of.project, at_home(written, of.guard.home))
+    if file not in purpose:
+        raise Refused(1, "role '%s' is briefed from '%s' ([briefing]), which does not exist. Refusing rather than running the role without its purpose: create it, or drop the role's [briefing] section, "
+                         "then %s --trust." % (of.role, written, invoked))
+    names = [m[1] for g in globs if (m := _NAME.fullmatch(g))][-1:]  # the last that is a name, and then the role's own
+    beside = [tuple(os.path.join(os.path.dirname(f), n + ".addendum.md") for f in (file, written)) for n in dict.fromkeys([*names, of.role])]
+    return Briefed(file, written, tuple((path, as_written) for path, as_written in beside if path in purpose))
+
+
+# ---- the lines that change nothing ----
 
 def idle(p: Policy, of: Of, preset: str) -> Iterator[str]:
     """The lines of [connect] in the file P that change nothing: one that a later line of its section replaces, for whichever role; and, for the role that OF has, the only one of a channel, where it
@@ -50,4 +284,5 @@ def idle(p: Policy, of: Of, preset: str) -> Iterator[str]:
 
 
 def _at(e: Entry) -> str:
-    return "[connect]" if e.glob == "*" else "[connect:%s]" % e.glob
+    """The section that E is written in."""
+    return "[%s]" % e.section if e.glob == "*" else "[%s:%s]" % (e.section, e.glob)

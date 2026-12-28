@@ -29,6 +29,7 @@ from .policy import Policy
 from .text import realpath_s
 
 DOTFILE = ".agent-sandbox"
+ROLES_FILE = ".asb/roles/{role}.md"  # what a role is briefed from where no line names another
 _NAME_OF = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)-\*")
 _LISTED = re.compile(r"[0-9a-f]{64}\n")
 
@@ -43,7 +44,7 @@ def _purpose_files(p: Policy, project: str, home: str) -> dict[str, tuple[str, .
     files = {}
     for g in globs:
         # the glob is put into the path's parts, last: it may have a `/` in its brackets
-        f = (next((e.value for e in reversed(lines) if e.glob in ("*", g)), "") or ".asb/roles/{role}.md").replace("{role}", "\0")
+        f = (next((e.value for e in reversed(lines) if e.glob in ("*", g)), "") or ROLES_FILE).replace("{role}", "\0")
         path = realpath_s(project, home + f[1:] if f.split("/")[0] == "~" else f)
         files[g] = tuple(name_glob(x).replace("\0", g) for x in path.split("/")[1:])
     return files

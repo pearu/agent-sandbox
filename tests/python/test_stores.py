@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from agent_sandbox.core import files, keeper
-from agent_sandbox.core.stores import On, Store, role_name_ok, stores
+from agent_sandbox.core.stores import On, Store, role_name_ok, slug, stores
 from conftest import ROOT
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
@@ -66,6 +66,23 @@ def store(tmp_path):
 def record(s, name, text):
     with open(os.path.join(s.path, name), "wb") as fh:
         fh.write(text if isinstance(text, bytes) else text.encode())
+
+
+def test_a_projects_name_in_the_state_directory_is_the_engines():
+    paths = ["/a/b", "/a b/c.d_e", "/é/x", "/", "/x" * 100, "/x" * 100 + "y", "/é" * 150]
+    said = subprocess.run(["bash", "-c", 'source "$1"; shift; for p; do printf "%s\n" "$(_as_path_slug "$p")"; done', "_", os.path.join(ROOT, "agent-sandbox"), *paths], capture_output=True, text=True, encoding="utf-8",
+                          env={"PATH": "/usr/bin:/bin", "HOME": "/h", "LC_ALL": "C.UTF-8"}, check=True).stdout.split("\n")
+    assert [slug(p) for p in paths] == said[:-1] and len({len(x) for x in said[-4:-1]}) == 2
+
+
+def test_what_the_last_launch_had_at_a_path(store):
+    """By the longest path that holds it: a place in a store of the role's, the user's own, or none; and for a role that was never launched, the user's own."""
+    assert store.has("/h/a", "/native") == "/native"
+    rows = [("one", "own", "/h/a", "/s/a"), ("two", "read-write", "/h/a/b", "/h/a/b"), ("three", "copy-on-write", "/h/c", "-"), ("four", "own", "/h/d", ""), ("bad", "row")]
+    for order in rows, rows[::-1]:
+        with open(store.path + "/record.tsv", "w", encoding="utf-8") as fh:
+            fh.write("".join("\t".join(r) + "\n" for r in order))
+        assert [store.has(p, "/native") for p in ("/h/a", "/h/a/x", "/h/a/b/x", "/h/ab", "/h/c", "/h/c/x", "/h/d", "/h")] == ["/s/a", "/s/a/x", "/h/a/b/x", "", "", "", "", ""]
 
 
 def test_its_project(store):

@@ -332,6 +332,7 @@ SENTINELS = {
     ("agent_sandbox/core/__init__.py", "tidied"): "no sentinel: a context, Iterator[None] to the type check (T105)",
     ("agent_sandbox/core/external/disk.py", "remove"): "none: '' for a tree that is gone, else why some of it stays (T106)",
     ("agent_sandbox/core/keeper.py", "live"): "none: no keeper runs (T106)",
+    ("agent_sandbox/core/stores.py", "has"): "none: '' for a path of which the role's last launch had nothing, or no one place (T112)",
     ("agent_sandbox/core/stores.py", "agent"): "none: the store does not say which agent ran (T106)",
     ("agent_sandbox/core/logins.py", "expiry"): "none: no such file, or no number in it: when the login ends is not known (T106)",
     ("agent_sandbox/core/logins.py", "ending"): "none: when the login ends is not known (T106)",
