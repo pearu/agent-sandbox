@@ -451,9 +451,11 @@ def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv"}
     assert {key for key, row in bridge.NAMES.items() if not row} == {("env", "refuse"), ("channel", LIST), ("preset", LIST)}
     with open(ENGINE, encoding="utf-8") as fh:
-        declared = set(re.findall(r"\b(_df_\w+)=", fh.read()))
+        text = fh.read()
+    declared = set(re.findall(r"\b(_df_\w+)=", text))
+    assert set(re.search(r'(?s)\n_as_file_names="(.*?)"', text)[1].split()) == names | {"_df_role_lines"}  # what an answer may set of the file: these, and no other
     # the lines bash keeps aside, compared above; the preset a launch picks after the parse; and what is said of the file, not in it
-    of_the_file = {"_df_asked", "_df_from_keeper", "_df_place", "_df_rn", "_df_src", "_df_standing"}
+    of_the_file = {"_df_from_keeper", "_df_honoured", "_df_rn", "_df_standing"}
     assert declared - names - of_the_file == {"_df_role_lines", "_df_preset"} and names <= declared
 
 

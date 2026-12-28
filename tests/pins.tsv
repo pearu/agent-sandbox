@@ -23,13 +23,6 @@
 #             the test pins
 #
 # FUNCTION	FILE	TESTS	USE	KIND	MODULE	STAGE	ROUTE	NOTE
-_as_account_resolve	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_account_resolve	tests/unit/dotfile-bridge.bats	1	call	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
-_as_agent_resolve	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_agent_resolve	tests/unit/dotfile-bridge.bats	1	call	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
-_as_auto_compact_apply	tests/unit/dotfile-bridge.bats	1	call	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
-_as_auto_compact_resolve	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_auto_compact_resolve	tests/unit/dotfile-bridge.bats	1	call	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
 _as_base_bind	tests/unit/accounts.bats	3	call	binds and pins	connect	5a	drive asb	
 _as_briefing_asking_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_briefing_context_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
@@ -43,25 +36,15 @@ _as_ca_check	tests/unit/helpers.bats	3	call	leaf	net	last	leaf, until the last s
 _as_ca_env	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
 _as_channel_store	tests/unit/routing.bats	1	define	leaf	connect	last	leaf, until the last stage	replaced by the test (define): also in mechanism-pins
 _as_connect_bind_path	tests/unit/accounts.bats	1	call	binds and pins	connect	5a	drive asb	
-_as_context_levels_resolve	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_context_levels_resolve	tests/unit/dotfile-bridge.bats	1	call	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
+_as_contract_play	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the answer's records as bash plays them, dumped for tests/python/test_contract.py; goes with the names of launch/names.py (Stage 5a)
 _as_dotfile_apply_role	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_policy.py; goes with the bridge (Stage 5a)
-_as_dotfile_ask	tests/helpers/contract-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_agent.py; goes with the bridge (Stage 5a)
 _as_dotfile_ask	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_policy.py; goes with the bridge (Stage 5a)
-_as_dotfile_ask	tests/unit/dotfile-bridge.bats	1	call	pure logic	dotfile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
-_as_dotfile_find	tests/helpers/contract-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_agent.py; goes with the bridge (Stage 5a)
-_as_dotfile_find	tests/unit/dotfile-bridge.bats	1	call	pure logic	dotfile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
 _as_dotfile_link_note	tests/unit/init-mounts.bats	1	call	leaf	dotfile	last	leaf, until the last stage	also shipped to a remote host by declare -f (_as_remote_*_script): bash while the remote side is
 _as_dotfile_parse	tests/helpers/dotfile-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_policy.py; goes with the bridge (Stage 5a)
 _as_dotfile_parse	tests/unit/dotfile-cut-lines.bats	3	source	pure logic	dotfile	4	Python at once	the text a file is asked by: a NUL dropped, whole where there is no room for a temporary file, no glob of it expanded
 _as_dotfile_play	tests/unit/dotfile-bridge.bats	1	call	pure logic	dotfile	5a	Python at once	a step that names no _df_ variable; goes with the bridge
-_as_dotfile_text	tests/helpers/contract-dump.sh	0	call	pure logic	dotfile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_agent.py; goes with the bridge (Stage 5a)
-_as_dotfile_text	tests/unit/dotfile-bridge.bats	1	call	pure logic	dotfile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
 _as_dotfile_trusted	tests/integration/dotfile.bats	1	call	pure logic	trust	4	Python at once	called inside a real sandbox (no trust store there) after sourcing a copy of the engine
 _as_dotfile_write	tests/unit/dotfile.bats	2	call	pure logic	dotfile	4	Python at once	also shipped to a remote host by declare -f
-_as_effort_apply	tests/unit/dotfile-bridge.bats	1	call	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
-_as_effort_resolve	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_effort_resolve	tests/unit/dotfile-bridge.bats	1	call	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
 _as_gpu_spec	tests/unit/argv.bats	1	call	binds and pins	net	5a	drive asb	the plan lists it as pure logic, but its inputs are set by dynamic scope (_gpu_devices_from, _knob_gpu_devices) and its output is bwrap arguments: also in mechanism-pins
 _as_host_path_of	tests/unit/accounts.bats	1	call	leaf	connect	last	leaf, until the last stage	a path mapping the account tests compute expectations with
 _as_inside_sandbox	tests/integration/dotfile.bats	1	call	leaf	core	last	leaf, until the last stage	called inside a real sandbox after sourcing a copy of the engine
@@ -82,13 +65,10 @@ _as_links_record	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the 
 _as_ln_acct_base	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	reads _as_ro_pins' _ln_* maps by dynamic scope
 _as_ln_acct_mount	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	as above
 _as_maybe_inside	tests/helpers/common.bash	0	call	leaf	core	last	leaf, until the last stage	the harness's require_host and inside_sandbox call it: the harness, not a test, depends on it
-_as_msg	tests/helpers/adapters.bash	0	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
-_as_msg	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_msg	tests/unit/profile-contract.bats	1	define	leaf	core	last	leaf, until the last stage	replaced (define) or read in the source: the message function every module prints through
-_as_msg_warning	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
+_as_msg	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the names of launch/names.py (Stage 5a)
 _as_msg_warning	tests/helpers/dotfile-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_one	tests/unit/traps.bats	5	call	leaf	core	last	leaf, until the last stage	named in traps.bats' probe text as a form the trap lint accepts: a word of the lint, not a call
-_as_path_protected	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
+_as_path_protected	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, until the last stage	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py; goes with the names of launch/names.py (Stage 5a)
 _as_path_protected	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
 _as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (state_slug)
 _as_path_tools	tests/unit/tools.bats	1	call	leaf	install	3c	leaf, until the last stage	edits the launch's _inner_path by dynamic scope; on the launch path, so not Python at once (one python3 more per launch)
@@ -100,18 +80,12 @@ _as_placeholders_in_use	tests/unit/placeholders.bats	6	call	process machinery	ke
 _as_proc_is	tests/unit/placeholders.bats	6	define	process machinery	keeper	6	stays	replaced by the test (define)
 _as_proc_start	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	
 _as_proc_start	tests/unit/serve.bats	1	call	process machinery	keeper	6	stays	
-_as_profile_dotfile	tests/helpers/adapters.bash	0	call	pure logic	profile	5a	Python at once	
-_as_profile_dotfile	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
-_as_profile_dotfile	tests/unit/profile-contract.bats	1	call	pure logic	profile	5a	Python at once	
-_as_project_dir	tests/helpers/contract-dump.sh	0	define	pure logic	core	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_contract.py and test_agent.py; goes with the bridge (Stage 5a)
 _as_proxy_port	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last stage	
 _as_python	tests/unit/harness.bats	1	source	leaf	core	1	stays	harness.bats reads its source; Stage 1 changes which Python it runs: also in mechanism-pins
 _as_python	tests/unit/python-env.bats	1	call	leaf	core	last	leaf, until the last stage	inside a sandbox (the engine sourced, _as_pid1_bwrap replaced) it says the environment is the host's, with no probe (#504, R1's F4)
 _as_remote_state_script	tests/unit/dotfile-cut-lines.bats	1	call	leaf	remote	3b	leaf, until the last stage	the script the account's bash runs, run here by a bash 5.2: the lines of the remote's policy and keys file
 _as_ro_pins	tests/unit/briefing.bats	1	source	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
 _as_ro_pins	tests/unit/ro-pins.bats	64	call	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
-_as_role_agent	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the bridge's answer as bash plays it, dumped for tests/python/test_agent.py; goes with the bridge (Stage 5a)
-_as_role_agent	tests/unit/dotfile-bridge.bats	1	call,define	pure logic	profile	5a	Python at once	what a role's agent is asked of the bridge for: no answer stops it, and the current file stays; goes with the bridge
 _as_serve_failed	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
 _as_serve_foreign	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
 _as_serve_put	tests/unit/serve.bats	2	call	process machinery	serve	6	stays	
@@ -130,7 +104,6 @@ _as_ssh_sysconfig_copies	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, unti
 _as_state_dir	tests/unit/placeholders.bats	6	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
 _as_summarize_forget	tests/unit/role-verbs.bats	1	call	process machinery	serve	6	stays	runs an inline python3 block: Stage 1 moves that block to asb's environment, not the function
 _as_system_ca_bundle	tests/unit/helpers.bats	4	call	leaf	net	last	leaf, until the last stage	
-agent_sandbox	tests/unit/line.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/dotfile.bats	3	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/flags.bats	1	call	entry	launch	5a	stays	sourced mode: bash -c "source '$ENGINE'; agent_sandbox ..." runs the launch as a shell function would
 agent_sandbox	tests/unit/init-mounts.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash

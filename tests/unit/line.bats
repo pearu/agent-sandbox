@@ -85,16 +85,18 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
   done
 }
 
-@test "an answer that is cut anywhere, that names what is no variable of a line, or that has more behind its end, is none" {
+@test "an answer that is cut anywhere, that names what is no variable of the engine's, or that has more behind its end, is none" {
   local n at k
   answers "real '$H/whole'; cat '$H/whole' >&3"
   run_engine -- asb --role c claude --version </dev/null
   [ "$status" -eq 0 ]
   [ -s "$H/argv" ]
   n=$(wc -l <"$H/whole")
-  at=$(grep -nx '.line' "$H/whole" | cut -d: -f1)
+  at=$(grep -nx '.own' "$H/whole" | head -1 | cut -d: -f1)
+  ((at > 60 && n > at)) # some twenty records of the line, of who runs and of the file, before the profile's own
   for ((k = 0; k < n; k++)); do
-    ((k >= at - 4 || k % 60 == 0)) || continue # every line past the files' steps
+    # after each record of the line, of who runs and of the file; in the middle of some; here and there in the profile's own; and at the end
+    ((k < at && (k % 3 == 0 || k % 20 == 1) || k % 60 == 0 || k > n - 5)) || continue
     answers "head -n $k '$H/whole' >&3"
     run_engine -- asb --role c claude --version </dev/null
     [[ "$status" -eq 1 && "$output" == *"$NONE" && ! -s "$H/argv" ]] || {
@@ -105,11 +107,32 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
   answers "printf '.closed\n.\n.\n' >&3" # one that says that it is whole, and nothing else
   run_engine -- asb --role c claude --version </dev/null
   [[ "$status" -eq 1 && "$output" == *"$NONE" && ! -s "$H/argv" ]]
-  for k in 's/^[.]_line_own$/.PATH/' 's/^[.]_line_own$/.engine/' 's/^[.]gate$/.place/' '$ s/$/\n.set\n._do_trust\n.1/'; do
+  for k in 's/^[.]_line_own$/.PATH/' 's/^[.]_line_own$/.engine/' 's/^[.]_lf_sha$/._line_open/' 's/^[.]_acct_dir$/.profile_base/' 's/^[.]_df_honoured$/._df_other/' 's/^[.]=profile_command$/.=profile_bin/' 's/^[.]=profile_command$/.=engine/' \
+    '1 s/^.*$/.play/' '1 s/^.*$/.purpose/' '$ s/$/\n.set\n._do_trust\n.1/'; do
     answers "sed '$k' '$H/whole' >&3"
     run_engine -- asb --role c claude --version </dev/null
-    [[ "$status" -eq 1 && "$output" == *"$NONE" && ! -s "$H/argv" ]]
+    [[ "$status" -eq 1 && "$output" == *"$NONE" && ! -s "$H/argv" ]] || {
+      echo "# by $k: $status: $output"
+      return 1
+    }
   done
+}
+
+@test "an answer that wants the review and is not whole is none, and one after the review that wants it again is none: nobody is asked, and nothing starts" {
+  local how
+  command -v script >/dev/null || skip "script(1) is not on PATH: no terminal to test the review on"
+  printf '# more\n' >>"$PROJ/.agent-sandbox"
+  for how in "printf '.review\n' >&3" "printf '.review\n.' >&3" "printf '.review\n.a b\n' >&3" "printf '.review\n.\n.\n' >&3" "printf '.review\n.\n' >&3; exit 1"; do
+    answers "$how"
+    run_engine_tty 'y\n' -- asb claude --version
+    [[ "$status" -eq 1 && "$output" == *"$NONE"* && "$output" != *"approve this"* && ! -s "$H/argv" ]] || {
+      echo "# by <$how>: $status: $output"
+      return 1
+    }
+  done
+  answers "printf '.review\n.\n' >&3"
+  run_engine_tty 'n\n' -- asb claude --version
+  [[ "$status" -eq 1 && "$output" == *"approve this"*"asb's Python wants the review of .agent-sandbox a second time, though it was asked for. Nothing is run."* && ! -s "$H/argv" ]]
 }
 
 # at_ctrl_c CODE -- asb --version, done by CODE in place of the package, at a terminal where Ctrl-C is typed once it says `ready`: what is seen, and how asb ended
@@ -144,10 +167,25 @@ PY
   [ "$output" = $'ready\n ended -2' ]
 }
 
-@test "the gate is closed until an answer opens it" {
-  # shellcheck disable=SC2016 # the inner shell's
-  run bash -c 'source "$1"; echo "$_lf_gate"' _ "$ENGINE"
-  [ "$output" = "asb has not read what .agent-sandbox says, so nothing starts" ]
+@test "the gate is closed until an answer opens it: nothing joins, starts or runs with no sandbox past one that was not played to its end" {
+  local w
+  mkdir -p "$H/eng"
+  ln -s "$REPO_ROOT/profiles" "$H/eng/profiles"
+  cp -r "$REPO_ROOT"/{agent_sandbox,components,models} "$H/eng/"
+  sed 's/^  _line_open=1$/  :/' "$ENGINE" >"$H/eng/agent-sandbox" # an engine whose player does not get there, and says nothing of it
+  chmod +x "$H/eng/agent-sandbox"
+  run ! cmp -s "$ENGINE" "$H/eng/agent-sandbox"
+  cp -r "$H/home/.config" "$H/config"
+  for w in "--role c claude --version" "--preset none claude --version" "--profile claude --exec true" "--role c --delete claude" "--roles a" "--setup-remote hosta" "--check claude" "--trust --yes"; do
+    [[ "$w" != --trust* ]] || printf '# more\n' >>"$PROJ/.agent-sandbox" # what it would approve
+    # shellcheck disable=SC2086 # the words, split
+    run_engine AGENT_SANDBOX_PROFILE_DIR="$REPO_ROOT/profiles" -- "$H/eng/agent-sandbox" $w </dev/null
+    [[ "$status" -eq 1 && "$output" == *"asb has not read this line, nor what .agent-sandbox says, so nothing starts" && "$output" != *"stub-agent argv"* && ! -s "$H/argv" ]] || {
+      echo "# asb $w: $status: $output"
+      return 1
+    }
+    diff -r "$H/home/.config" "$H/config"
+  done
 }
 
 @test "a verb of a role acts on the role that the line names, by whatever spelling and place, or does nothing: the roles that run are not touched" {

@@ -764,6 +764,17 @@ PROBE
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\n  background sessions:\n'* && "$output" == *$'\n    session one [2J]0;owned of agents'* && "$output" == *$'\n    31mtwo'* ]]
   [[ "$output" != *"$ESC"* && "$output" != *$'\a'* && "$output" != *$'\xe2\x80\xae'* && "$output" != *$'\xc2\x9b'* ]]
+  rm "$I/bin/probe" # by the program that the keeper has on record, and not by one that is looked for now
+  run_sandboxed "${BASE[@]}" -- --profile probe --status
+  ln -s "$I/probe.sh" "$I/bin/probe"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\n    session one [2J]0;owned of agents'* ]]
+  cp "$SB/keeper/policy" "$I/policy" # and where none is on record, that is said, and nothing is run in its place
+  sed -i '/^agent\t/d' "$SB/keeper/policy"
+  run_sandboxed "${BASE[@]}" -- --status probe
+  cp "$I/policy" "$SB/keeper/policy"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"  background sessions: not listed, as the keeper has no agent on record"* && "$output" != *"session one"* ]]
   run_sandboxed "${BASE[@]}" -- --delete probe
   [ "$status" -eq 1 ]
   [[ "$output" == *"role 'default' is running; end it first with: "* ]]

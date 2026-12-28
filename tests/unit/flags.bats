@@ -287,6 +287,8 @@ STUB
   [ "$status" -ne 0 ]
   [[ "$output" == *"no 'x' on PATH to run"* ]]
   # a script that sets it is refused: the dot-file says it (T103)
+  printf '#!/bin/sh\n' >"$H/bin/x"
+  chmod +x "$H/bin/x"
   printf 'profile_command=y\n' >"$H/profiles2/other/profile.sh"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --exec true
   [ "$status" -ne 0 ]
@@ -304,7 +306,9 @@ STUB
   for w in "profile_command=/x y|profile_command|command = /x y" 'profile_command="${BASH_SOURCE[0]%/*}/a.sh"|profile_command|command = {profile}/a.sh' \
     "profile_command=|profile_command|command = " "profile_self_contained=1|profile_self_contained|self-contained = yes" \
     "profile_project_env_set=1|profile_project_env_set|project-env-set = yes" "profile_by_name_only=1|profile_by_name_only|by-name-only = yes" \
-    "profile_dotfile_keys=(a b)|profile_dotfile_keys|project-keys = a b"; do
+    "profile_dotfile_keys=(a b)|profile_dotfile_keys|project-keys = a b" "profile_verbs=(a b)|profile_verbs|verbs = a b" "profile_verbs_observe=(a)|profile_verbs_observe|verbs-observe = a" \
+    "profile_resume=(--r x)|profile_resume|resume = --r x" "profile_clear=/new|profile_clear|clear = /new" "profile_login=(in)|profile_login|login = in" "profile_install=(tar a/b)|profile_install|install = tar a/b" \
+    "profile_account_expiry=(f k.e)|profile_account_expiry|account-expiry = f k.e"; do
     how="${w%%|*}" w="${w#*|}"
     [[ "$how" != *" y" ]] || how="profile_command='/x y'"
     printf '%s\n' "$how" >"$P/profile.sh"
@@ -332,6 +336,24 @@ STUB
   [ "$status" -eq 0 ]
 }
 
+@test "what the line's answer said stands, whatever the profile's script sets: the program, the role, the arguments, the file's lines" {
+  mkdir -p "$H/profiles2"
+  printf '[env]\nMY_TOOL\n' >"$H/proj/.agent-sandbox"
+  run_engine -- asb --trust --yes
+  cp -r "$REPO_ROOT/profiles/claude" "$H/profiles2/claude"
+  run_engine MY_TOOL=on OTHER=on AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r claude -p x
+  [ "$status" -eq 0 ]
+  [ "$(setenv_value MY_TOOL)" = on ]
+  local program="${JOINV[0]}" words="${JOINV[*]:1}"
+  printf 'profile_bin=/bin/echo profile_bin_dir=/opt/x _role=other _agent_version=9 _effort=max\n_args_before=(--more) _df_forward=(OTHER)\n' >>"$H/profiles2/claude/profile.sh"
+  run_engine MY_TOOL=on OTHER=on AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r claude -p x
+  [ "$status" -eq 0 ]
+  [[ "$program" == */claude && "${JOINV[0]}" == "$program" && "${JOINV[*]:1}" == "$words" ]]
+  [ "$(setenv_value MY_TOOL)" = on ]
+  run ! setenv_value OTHER
+  run ! compgen -G "$H/home/.local/state/agent-sandbox/claude/-*/other"
+}
+
 @test "the profile name 'agent' is reserved: by --profile or by the command's name, refused (#355)" {
   mkdir -p "$H/profiles2/agent"
   printf 'profile_command=agent\n' >"$H/profiles2/agent/profile.sh"
@@ -340,9 +362,9 @@ STUB
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile agent --exec true
   [ "$status" -eq 2 ]
   [[ "$output" == *"the profile name 'agent' is reserved"* ]]
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb agent
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb agent # no profile is by that name
   [ "$status" -eq 2 ]
-  [[ "$output" == *"the profile name 'agent' is reserved"* ]]
+  [[ "$output" == *"'agent' names no profile"* ]]
   [ ! -s "$H/argv" ]
 }
 
@@ -687,7 +709,7 @@ STUB
   # the line's agent naming no profile is refused
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r --agent nosuch --status
   [ "$status" -eq 2 ]
-  [[ "$output" == *"--agent 'nosuch' names no profile"* ]]
+  [[ "$output" == *"'nosuch' names no profile"* ]]
 }
 
 @test "--resume: refused with --serve, --exec, a verb and a review; under a profile with no resume words, naming [agent] resume (#355)" {

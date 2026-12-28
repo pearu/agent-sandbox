@@ -30,9 +30,9 @@ def version(directory: str, env: Mapping[str, str]) -> str:
 # ---- transitional: 5a: the line, as the bash that remains takes it (_as_line has the table of the names) ----
 
 _GIVEN = {"--exec": "_do_exec", "--trust": "_do_trust", "--check": "_do_check", "--status": "_do_status", "--shutdown": "_do_shutdown", "--delete": "_do_delete", "--serve": "_do_serve", "--summarize": "_do_summarize",
-          "--roles": "_roles_set", "--profile": "_profile_given", "--role": "_role_flag_set", "--resume": "_do_resume", "--verbose": "_do_verbose", "--all": "_review_all", "--yes": "_review_yes",
+          "--roles": "_roles_set", "--verbose": "_do_verbose", "--all": "_review_all", "--yes": "_review_yes",
           "--ssh-unrestricted": "_ssh_unrestricted"}  # 1 where the line has it
-_LAST = {"--profile": "profile", "--ssh-key": "_ssh_key", "--ssh-timeout": "_ssh_timeout", "--preset": "_preset_flag", "--overlay": "_overlay_flag", "--reset": "_reset_connection"}
+_LAST = {"--profile": "_review_profile", "--ssh-key": "_ssh_key", "--ssh-timeout": "_ssh_timeout", "--preset": "_preset_flag", "--overlay": "_overlay_flag", "--reset": "_reset_connection"}
 _EACH = {"--ssh": "_ssh_hosts", "--allow": "_allow_hosts", "--host-port": "_host_ports", "--agent-port": "_agent_ports", "--connect": "_connect_flag", "--agent": "_agent_flag", "--account": "_account_flag"}
 
 

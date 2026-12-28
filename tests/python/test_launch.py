@@ -14,10 +14,11 @@ from roles_harness import Host
 from test_approval import Project, nonroot
 from test_stores import started
 
-from agent_sandbox.core import approval, sha256_text
+from agent_sandbox.core import Refused, approval, sha256_text
 from agent_sandbox.core.approval import Content, Standing
 from agent_sandbox.launch import file as launch
-from agent_sandbox.launch.file import Ends, Held, Line, held
+from agent_sandbox.launch.file import Ends, Held, Line, held, kept
+from agent_sandbox.launch.names import of_file
 from conftest import ROOT
 
 FILE = "[sandbox]\nrole = a\n[briefing:a]\n[connect:*]\n[deny]\nx.example\n"
@@ -50,13 +51,13 @@ def read(p, role=None, environment="", gate=True, profiles=()):
 
 
 def names(x):
-    return dict(launch.of_live(x))
+    """The text and the digest that are handed on, as the engine is told them (launch/names.py)."""
+    return {n.removeprefix("_lf_"): v for act, n, v in of_file(x) if act == "set"}
 
 
 def purposes(x):
-    """The purpose files of the first question's answer: each one's text, by its path."""
-    f = list(launch.answer(x))
-    return {f[i + 1]: f[i + 2] for i in range(0, len(f), 3) if f[i] == "purpose"}
+    """The purpose files of the same: each one's text, by its path."""
+    return {path: text for act, path, text in of_file(x) if act == "purpose"}
 
 
 STANDINGS = ["none", "new", "approved", "changed", "gone"]
@@ -77,7 +78,7 @@ def test_the_file_and_each_purpose_file_are_opened_once(p, monkeypatch):
 
 @pytest.mark.parametrize("of", ["the file", "a purpose file"])
 def test_a_change_right_after_the_reading_touches_nothing_of_the_answer(p, monkeypatch, of):
-    before = list(launch.answer(read(approve(p))))
+    before = list(of_file(read(approve(p))))
     f, was = (p.dotfile if of == "the file" else p.path / ".asb/roles/a.md"), Content.of
 
     def then_change(text, project, home):
@@ -86,7 +87,7 @@ def test_a_change_right_after_the_reading_touches_nothing_of_the_answer(p, monke
         return c
     monkeypatch.setattr(Content, "of", then_change)
     x = read(p)
-    assert list(launch.answer(x)) == before and (names(x)["text"], names(x)["role"], purposes(x)) == (FILE, "a", {str(p.path / ".asb/roles/a.md"): "A.\n"})
+    assert list(of_file(x)) == before and (names(x)["text"], x.role.name, purposes(x)) == (FILE, "a", {str(p.path / ".asb/roles/a.md"): "A.\n"})
     monkeypatch.undo()
     assert read(p).read.standing is Standing.CHANGED  # the next one judges it anew
 
@@ -224,9 +225,9 @@ UNAPPROVED = ".agent-sandbox, or a purpose file it names, is not approved as it 
     ("gone", "1", "this project's approved .agent-sandbox is missing; its policy (memory scoping, paths, ports, ...) would silently fall back to the defaults. Refusing to launch: restore the file, "
      "launch from a terminal to be asked, or forget the approval with: asb --trust", UNAPPROVED + "; this command does not need it.", "this project's approved .agent-sandbox is missing")])
 def test_what_is_said_of_each_standing(p, standing, ask, refusal, verb, unnamed):
-    x = names(read(stand(p, standing)))
-    assert (x["ask"], x["gate"], x["verb"], x["unnamed"]) == (ask, refusal, verb, unnamed)
-    assert x["unapproved"] == ("" if standing in ("none", "approved") else UNAPPROVED)
+    x = read(stand(p, standing))
+    assert (x.to_review, x.refusal, x.not_needed, x.names_no_role) == (ask == "1", refusal, verb, unnamed)
+    assert names(x)["unapproved"] == ("" if standing in ("none", "approved") else UNAPPROVED)
 
 
 def test_a_purpose_file_that_changed_is_a_change(p):
@@ -296,7 +297,37 @@ def test_what_runs_is_told_with_nothing_of_the_projects_read(host, monkeypatch):
     assert asks(host, "a") == Held("a", True)
 
 
-# ---- the answers as the engine takes them, and N ----
+def test_what_a_keeper_was_started_by_is_read_from_its_own_copy_alone(host):
+    at = host.state / "plain" / host.slug / "a"
+    (at / "keeper").mkdir(parents=True)
+    copy, record = at / "keeper/dotfile.copy", at / "keeper/dotfile"
+    record.write_text("-\n")
+    assert kept(str(at), ("plain",)) is None  # its launch had no file
+    record.write_text("0a1b\n")
+    copy.write_text("[deny]\nx.example\n[plain]\nk = v\n")
+    p = kept(str(at), ("plain",))
+    assert [e.value for e in p.for_role("a").many("deny")] == ["x.example"] and p.profiles == {"plain"}
+    copy.write_text("[allow:+(a)]\nx\n")
+    with pytest.raises(Refused) as e:
+        kept(str(at), ())
+    assert e.value.status == 1 and "extended pattern" in e.value.messages[0]
+
+
+@nonroot
+@pytest.mark.parametrize("gone", ["the copy", "the keeper", "neither, and it cannot be read"])
+def test_a_keepers_copy_that_cannot_be_read_is_no_file_that_says_nothing(host, gone):
+    at = host.state / "plain" / host.slug / "a"
+    (at / "keeper").mkdir(parents=True)
+    if gone != "the keeper":
+        (at / "keeper/dotfile").write_text("0a1b\n")
+    if gone.startswith("neither"):
+        (at / "keeper/dotfile.copy").touch(mode=0)
+    with pytest.raises(Refused) as e:
+        kept(str(at), ())
+    assert e.value.status == 1 and e.value.messages[0].startswith("role 'a': asb could not read the .agent-sandbox that it was started by") and "Run this again" in e.value.messages[0]
+
+
+# ---- the question that no line asks any more, and N ----
 
 def test_the_second_answer_names_the_role_only_where_it_found_it():
     assert dict(launch.of_held(Held("a", True), "a")) == {"copy": "1"}
@@ -324,7 +355,7 @@ def test_a_failure_anywhere_under_the_first_question_ends_the_process_with_no_an
     old = "    now = approval.now(project, home, line.gate)\n"
     assert f.read_text().count(old) == 1
     f.write_text(f.read_text().replace(old, '    raise ValueError("put in by the test")\n'))
-    ask = ["bash", "-c", '"$@" 3>&1 1>/dev/null', "_", sys.executable, "-I", str(tree / "__main__.py"), "line", "/e", "/s", "asb", "/nowhere", "", "-p", "/x", "-x", "", "/m", "", "--", "--check"]
+    ask = ["bash", "-c", '"$@" 3>&1 1>/dev/null', "_", sys.executable, "-I", str(tree / "__main__.py"), "line", "/e", "/s", "asb", "/nowhere", "", "-p", "/x", "-x", "", "/m", "", "first", "--", "--check"]
     r = subprocess.run(ask, env={"HOME": str(p.home), "PATH": "/usr/bin:/bin"}, cwd=p.path, capture_output=True, check=False)
     assert r.returncode == 1 and r.stdout == b"" and b"put in by the test" in r.stderr
 

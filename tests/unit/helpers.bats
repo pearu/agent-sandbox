@@ -207,7 +207,7 @@ ca_check_fixture() {
   printf '1 0 0:1 / / rw - tmpfs tmpfs rw\n3 1 0:3 /x %s ro - ext4 /dev/x ro\n' \
     "${B%/*}" >"$BATS_TEST_TMPDIR/mi.lost"
   # shellcheck disable=SC2034 # read by the engine's functions, by dynamic scope
-  invoked=asb profile=claude _cmd_word=claude _profile_given=0 _role=gate
+  invoked=asb profile=claude _self_cmd=claude _role=gate
 }
 
 @test "_as_ca_check: the bind gone from the keeper's mountinfo is a loud line naming when, and the --shutdown" {
@@ -215,7 +215,7 @@ ca_check_fixture() {
   _as_ca_check "$SB" "$BATS_TEST_TMPDIR/mi.lost"
   [ "$_ca_note" = "warning — role 'gate': the host replaced $B (at $WHEN) and the sandbox lost the proxy's CA -- HTTPS fails until the role is restarted: asb --role gate --shutdown claude" ]
   # the profile as it was chosen
-  _profile_given=1
+  _self_cmd="--profile claude"
   _as_ca_check "$SB" "$BATS_TEST_TMPDIR/mi.lost"
   [[ "$_ca_note" == *": asb --role gate --shutdown --profile claude" ]]
 }

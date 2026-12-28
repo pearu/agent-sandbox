@@ -1,16 +1,15 @@
 """What a profile's own file says (agent_sandbox/core/contract.py, #504, Stage 4b), and what the
 engine has of it.
 
-THE READER is held to bash's: contract_answers.json has every variable of the contract, message and
-status that _as_profile_dotfile left, and the reader of a versions table then, of files by hand and
-generated ones, as recorded from the last engine that read them itself, in the C locale. It started
-with what a profile's script could have set. A file whose reading has changed on purpose since is not
-there: one that is refused, of which more is read (T110), and one with a channel in several places,
-whose lines stand together. What holds of every file, whatever is on it, is stated by itself.
+THE READER is held to bash's: contract_answers.json has every variable of the contract that the engine still
+has, each message and the status, as the last engine that read such files itself left them, of files by hand
+and generated ones, in the C locale. It started with what a profile's script could have set. A file whose
+reading has changed on purpose since is not there: one that is refused, of which more is read (T110), its base
+too, and one with a channel in several places, whose lines stand together. What holds of every file, whatever
+is on it, is stated by itself.
 
-THE BRIDGE: tests/helpers/contract-dump.sh sources the engine, which asks and plays the answer
-(_as_contract_play), and dumps the same; it is what the contract says by the steps' names
-(dotfile/contract_steps.py), for those files and the shipped profiles', in three locales."""
+THE ENGINE'S NAMES for it are launch/names.py's; tests/helpers/contract-dump.sh sources the engine, which plays
+them (_as_contract_play), for those files and the shipped profiles', in three locales."""
 
 import dataclasses
 import functools
@@ -25,7 +24,7 @@ import sys
 import pytest
 
 from agent_sandbox.core import ENC, ERRS, Refused, contract, policy
-from agent_sandbox.dotfile import contract_steps as steps
+from agent_sandbox.launch import names
 from conftest import ROOT
 from contract_generated import REST, profiles
 
@@ -35,18 +34,11 @@ ANSWERS = pathlib.Path(__file__).with_name("contract_answers.json")
 HOME = "/home/u"
 LOCALES = ("C", "C.UTF-8", "en_US.UTF-8")
 
-# What the steps may name: the profile's contract, listed one by one, as the engine lists it.
-LISTS = """profile_verbs profile_verbs_observe profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
-profile_resume profile_account_paths profile_login profile_account_expiry profile_install profile_hide profile_visible
-profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts profile_channels profile_channel_sources
-profile_channel_filters profile_channel_vendor profile_channel_start profile_channel_links profile_channel_presets
-profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create profile_channel_login profile_versions
-profile_dotfile_keys""".split()
-SCALARS = "profile_command profile_clear profile_login_set profile_login_renew profile_base_env profile_base_from profile_version_pin profile_self_contained profile_project_env_set profile_by_name_only".split()
+# The scalars among the engine's names for a contract; each other is a list.
+SCALARS = "profile_command profile_login_renew profile_base_env profile_base_from profile_self_contained profile_project_env_set".split()
 
 # What a profile's script could have set, as contract-dump.sh sets it.
-SCRIPT = {"profile_verbs": ["script"], "profile_login": ["script"], "profile_account_expiry": ["script", "x"], "profile_install": ["script"],
-          "profile_command": ["script"], "profile_clear": ["script"], "profile_login_renew": ["script"], "profile_env_set": ["SCRIPT=1"], "profile_channels": ["script"]}
+SCRIPT = {"profile_command": ["script"], "profile_login_renew": ["script"], "profile_env_set": ["SCRIPT=1"], "profile_channels": ["script"]}
 
 # Files by hand: what the others reach by chance or not at all. (text, table, T103_BASE)
 HAND = {
@@ -92,61 +84,37 @@ class Refusal(Exception):
     pass
 
 
-def slug_filled(x, whole):
-    """The engine's _as_slug_expand, over contract-dump.sh's profile_slug."""
-    def one(m):
-        p = "/proj" if m[1] is None else m[1][1:]
-        return "S" + re.sub("[^a-z0-9]", "-", os.path.normpath(HOME + p[1:] if p[:1] == "~" else p))
-    return re.sub(r"\{slug(:[^}]+)?\}", one, x)
+def slug(path):
+    """A profile's profile_slug: this project's, for ""."""
+    path = path or "/proj"
+    return "S" + re.sub("[^a-z0-9]", "-", os.path.normpath(HOME + path[1:] if path[:1] == "~" else path))
 
 
-def of_versions(c):
-    """What a versions table left in bash, as the answers recorded have it."""
-    for v in c.versions.known:
-        yield steps.Step("v", "+profile_versions", v)
-    if c.versions.pin:
-        yield steps.Step("v", "=profile_version_pin", c.versions.pin)
-    for text in c.versions.said:
-        yield steps.Step("v", ",", text)
-
-
-def played(c, when="-", have=None):
-    """The variables the steps of the contract C leave, as the engine will play them."""
-    out = {k: list(v) for k, v in (SCRIPT if have is None else have).items()}
-    said, status = [], ["0"]
-    for s in (*steps.of_contract(c), *of_versions(c)):
-        if s.when != when:
-            continue
-        if s.what in ("!", ","):
-            said.append(("!" if s.what == "!" else "") + s.value)
-        elif s.what == "refused":
-            said.append(s.value)
-            status = ["1"]
-            break
-        elif s.what == "base":  # connect's rule, bash's: contract-dump.sh's twin of it
-            if s.value in ("/", HOME, HOME + "/.ssh") or HOME.startswith(s.value + "/"):
+def played(c):
+    """The variables that the contract C leaves, as the engine is to play it, with what is said and the status."""
+    out = {k: list(v) for k, v in SCRIPT.items()}
+    out.update(said=[*c.said, *filter(None, (c.refused,))], status=["1" if c.refused else "0"])
+    for how, name, v in names.of_contract(c, slug):
+        assert how == "own"
+        if name == "base":  # connect's rule, bash's: contract-dump.sh's twin of it
+            if v in ("/", HOME, HOME + "/.ssh") or HOME.startswith(v + "/"):
                 moved = out.get("profile_base_from")
-                said.append("profile '%s': %s/agent-sandbox: refusing [agent] base '%s'%s (/, $HOME, a parent of it, or a protected path)" % (
-                    c.name, c.directory, s.value, " (from %s)" % moved[0] if moved else ""))
-                status = ["1"]
-                break
-            out["profile_base"] = [s.value]
+                out["said"] = out["said"] + ["profile '%s': %s/agent-sandbox: refusing [agent] base '%s'%s (/, $HOME, a parent of it, or a protected path)" % (
+                    c.name, c.directory, v, " (from %s)" % moved[0] if moved else "")]
+                out["status"] = ["1"]
+            else:
+                out["profile_base"] = [v]
         else:
-            act, name, v = s.what[0], s.what[1:], s.value
-            assert name in (SCALARS if act == "=" else LISTS), s
-            head, sep, tail = v.partition({"&": "\t", "$": "="}.get(act, "\0"))
-            v = {"&": slug_filled(head, v) + sep + tail, "$": head + sep + slug_filled(tail, v), "~": slug_filled(v, v)}.get(act, v)
-            out[name] = [] if act == "0" else [v] if act == "=" else out.get(name, []) + [v]
-    return out, said, status
-
-
-def python_reads(directory, text, table, moved):
-    environ = {} if moved is None else {"T103_BASE": moved}
-    c = contract.read(os.path.basename(directory), directory, text, table or "", HOME, environ)
-    out, said, status = played(c)
-    out, more, _ = played(c, "v", out)
-    out.update(status=status, said=said + more)
+            assert (name[1:] in SCALARS) if name[0] == "=" else name not in SCALARS, name
+            if name[0] == "=":
+                out[name[1:]] = [v]
+            else:
+                out[name] = out.get(name, []) + [v]
     return {k: v for k, v in out.items() if v and (v != [""] or k not in SCALARS)}
+
+
+def the_contract(directory, text, table, moved):
+    return contract.read(os.path.basename(directory), directory, text, table or "", HOME, {} if moved is None else {"T103_BASE": moved})
 
 
 # The keys that a profile's script declared until T103: bash's reader had none of them, so no answer of its is recorded.
@@ -191,30 +159,13 @@ def bash_says(tmp_path, what, shares, loc):
     return out
 
 
-# the one hook that a reading asks of a profile's script: contract-dump.sh's own
-SLUG = """profile_slug() { printf 'S%s' "${1//[^a-z0-9]/-}"; }\n"""
-
-
-def bash_reads(tmp_path, files, loc="C", what="contract"):
-    dirs = []
-    for name, (text, table, moved) in files.items():
-        d = tmp_path / name
-        d.mkdir()
-        for f, x in (("agent-sandbox", text), ("versions", table), ("moved", moved), ("profile.sh", SLUG)):
-            if x is not None:
-                (d / f).write_bytes(x.encode(ENC, ERRS))
-        dirs.append(str(d))
-    n = min(len(dirs), os.cpu_count() or 1)
-    return bash_says(tmp_path, what, [dirs[i::n] for i in range(n)], loc)
-
-
 def test_the_contract_is_what_bash_made_of_the_file():
     was = json.loads(ANSWERS.read_text())
     files = {k: v for k, v in every_file().items() if not k.startswith(("shipped-", "keys-"))}
-    assert len(was) > 150 and set(was) < set(files)
+    assert len(was) > 140 and set(was) < set(files)
     for name in was:
         text, table, moved = files[name]
-        got = python_reads("/dir/" + name, text, table, moved)
+        got = played(the_contract("/dir/" + name, text, table, moved))
         got = {k: [x.replace("/dir/" + name, "DIR") for x in v] for k, v in sorted(got.items())}
         if isinstance(was[name], str):  # a generated file's: a digest
             got = hashlib.sha256(json.dumps(got).encode()).hexdigest()[:16]
@@ -224,11 +175,15 @@ def test_the_contract_is_what_bash_made_of_the_file():
 @pytest.mark.parametrize("loc", LOCALES)
 def test_the_engine_plays_what_the_contract_says(tmp_path, loc):
     files = every_file()
-    bash = bash_reads(tmp_path, files, loc)
-    assert len(bash) == len(files)
-    for name, (text, _, moved) in files.items():
-        d = str(tmp_path / name)
-        assert python_reads(d, text, None, moved) == bash[d], "%s\n%s" % (name, text)
+    want, cases = {}, []
+    for name, (text, table, moved) in files.items():
+        c = dataclasses.replace(the_contract("/dir/" + name, text, table, moved), said=(), refused="")  # those two are said by the package
+        want["/dir/" + name] = played(c)
+        records = [x for _, k, v in names.of_contract(c, slug) for x in (k, v)]
+        cases += ["/dir/" + name, str(len(records) // 2), *records]
+    (tmp_path / "cases").write_bytes("".join(x + "\0" for x in cases).encode(ENC, ERRS))
+    bash = bash_says(tmp_path, "contract", [[str(tmp_path / "cases")]], loc)
+    assert bash == want and len(bash) == len(files)
 
 
 # ---- the profiles that asb has ------------------------------------------------------------------
@@ -256,7 +211,7 @@ OTHERWISE = {
     # it said `profile 'agent'`, its caller's word for the section
     "a refusal names the profile": ("[channel:one]\n{base}/x\n", {"status": ["1"], "said": ["'{base}/x': {base} needs a profile with an [agent] base; profile 'NAME' has none"]}),
     # it stopped, and said nothing
-    "a role glob that is refused is said": ("[agent]\nverbs = a\n[allow:@(a|b)]\nx.example\n", {"status": ["1"], "profile_verbs": ["script"], "said": [
+    "a role glob that is refused is said": ("[agent]\nverbs = a\n[allow:@(a|b)]\nx.example\n", {"status": ["1"], "said": [
         "profile 'NAME': DIR/agent-sandbox: line 3, section [allow:@(a|b)]: the role glob '@(a|b)' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which asb does not support: write it with *, ? and [...]"]}),
     # it looked for the empty name in an empty list, found it, and tripped over it
     "a preset of no channel, in a file of none": ("[preset:shared]\n= own\n", {"status": ["1"], "said": ["profile 'NAME': DIR/agent-sandbox: [preset:shared] '' is not one of its channels"]}),
@@ -272,13 +227,9 @@ OTHERWISE = {
 def test_what_the_bash_reader_did_otherwise(tmp_path, monkeypatch):
     (tmp_path / "vendor:x").touch()
     monkeypatch.chdir(tmp_path)
-    files = {"p%d" % i: (text, None, None) for i, (text, _) in enumerate(OTHERWISE.values())}
-    bash = bash_reads(tmp_path, files)
-    for name, (title, (text, want)) in zip(files, OTHERWISE.items(), strict=True):
-        d = str(tmp_path / name)
-        got = {k: [x.replace(d, "DIR").replace("'%s'" % name, "'NAME'") for x in v] for k, v in bash[d].items() if k in want or k == "said"}
-        assert got == want, title
-        assert python_reads(d, text, None, None) == bash[d], title
+    for title, (text, want) in OTHERWISE.items():
+        got = played(the_contract("/dir/NAME", text, None, None))
+        assert {k: [x.replace("/dir/NAME", "DIR") for x in v] for k, v in got.items() if k in want or k == "said"} == want, title
 
 
 def test_an_ampersand_in_the_base_is_a_character():
@@ -460,82 +411,42 @@ def test_a_slugs_path_is_no_part_of_the_path_around_it():
     assert [p.path for p in c.channels[0].paths] == ["/a/{slug:/w/../x}/b", "/a/{slug}/b"]
 
 
-# ---- the steps ----------------------------------------------------------------------------------
+# ---- the engine's names for it -------------------------------------------------------------------
 
-def test_the_engine_lists_the_same_names(tmp_path):
-    names = bash_says(tmp_path, "values", [["x"]], "C")["names"]["contract"]
-    assert sorted([*names, "profile_versions", "profile_version_pin"]) == sorted(LISTS + SCALARS)  # those two are the package's alone
-
-
-# a call after another file's parse, whose answer stays the one that is current; a table with no file; a slug with no script
-# to say it; and Python that fails
-CALLS = """source "$1"; engine="$1" invoked=asb profile_dir=/none profile=mine; cd "$2"
-_as_df_cur="7 9" profile_command="" profile_channel_sources=() profile_channel_templates=()
-_as_profile_dotfile table/agent-sandbox; echo "$? $profile_command $_as_df_cur"
-_as_profile_dotfile "$2/slug/agent-sandbox"; echo "$? ${#profile_channel_templates[@]} ${#profile_channel_sources[@]}"
-AGENT_SANDBOX_TEST_PYTHON=false profile_command=before
-_as_profile_dotfile "$2/failed/agent-sandbox" 2>/dev/null; echo "$? $profile_command\""""
+def test_the_names_are_those_that_the_engine_lists_and_each_is_reached(tmp_path):
+    listed = bash_says(tmp_path, "values", [["x"]], "C")["names"]["contract"]
+    seen = {name.removeprefix("=") for name, (text, table, moved) in every_file().items() for _, name, _ in names.of_contract(the_contract("/p/" + name, text, table, moved), slug)}
+    assert seen - {"base"} == set(listed) and len(listed) == len(set(listed))
 
 
-def test_the_engine_alone(tmp_path):
-    for d, f, text in (("table", "agent-sandbox", "[agent]\ncommand = y\n"), ("slug", "agent-sandbox", "[channel:one]\n/a = outside:/o/{slug}\n"), ("failed", "agent-sandbox", "[agent]\ncommand = x\n")):
-        (tmp_path / d).mkdir()
-        (tmp_path / d / f).write_text(text)
-    p = subprocess.run(["bash", "-c", CALLS, "_", ENGINE, str(tmp_path)], capture_output=True, text=True,
-                       env={"PATH": os.environ["PATH"], "HOME": HOME, "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I -S"})
-    assert p.stdout == "0 y 7 9\n1 1 0\n1 before\n"
-    # the source's own words, not the line's: its path has no slug
-    assert p.stderr == "agent-sandbox: '/o/{slug}': {slug} needs a profile that defines profile_slug; profile 'mine' does not\n"
+def test_a_base_is_the_last_that_is_played_so_that_one_that_is_refused_takes_nothing_from_the_others():
+    c = read("[agent]\nbase = ~/.x\nbase-env = T103_BASE\ndaemon = d\n[channel:one]\n{base}/a\n[env]\nX = 1\n", environ={"T103_BASE": "/"})
+    said = [(name, v) for _, name, v in names.of_contract(c, slug)]
+    assert said[-1] == ("base", "/") and {("=profile_base_from", "T103_BASE"), ("profile_daemon_argv", "d")} < set(said)
 
 
-# a refusal of the player's own ends the reading: a slug with no script to say it, in a path and in a variable, and a file that cannot be read
-STOPS = """source "$1"; engine="$1" invoked=asb profile_dir=/none profile=mine profile_channels=() profile_env_set=()
-[[ -z "$3" ]] || eval "$3"
-_as_profile_dotfile "$2/agent-sandbox"; echo "$? ${#profile_channels[@]} ${profile_env_set[*]}\""""
+@pytest.mark.parametrize("text", ["[channel:one]\n/a/{slug}/b\n", "[channel:one]\n/a = outside:/a/{slug}/b\n", "[env]\nX = /a/{slug}/b\n"])
+@pytest.mark.parametrize("none", ["", "a/b"])
+def test_a_slug_that_cannot_be_used_refuses_the_line(text, none):
+    c = read(text)
+    with pytest.raises(Refused) as e:
+        list(names.of_contract(c, lambda path: none))
+    assert (e.value.status, e.value.messages) == (1, ("'/a/{slug}/b': profile 'mine' gave no usable slug for %s" % os.getcwd(),))
 
 
-@pytest.mark.parametrize("text, script, out, said", [
-    ("[channel:one]\n/a/{slug}/b\n", "", "1 0 \n", "'/a/{slug}/b': {slug} needs a profile that defines profile_slug; profile 'mine' does not\n"),
-    ("[env]\nX = a/{slug}\n[channel:one]\n/a\n", "", "1 0 \n", "'a/{slug}': {slug} needs a profile that defines profile_slug; profile 'mine' does not\n"),
-    ("[env]\nX = a=b/{slug}\n[channel:one]\n/a\n", "profile_slug() { echo S; }", "0 1 X=a=b/S\n", ""),
-    (None, "", "1 0 \n", "Permission denied\n")])
-def test_what_the_player_refuses_ends_the_reading(tmp_path, text, script, out, said):
-    f = tmp_path / "agent-sandbox"
-    f.write_text(text or "[channel:one]\n/a\n")
-    if text is None:
-        f.chmod(0)
-        if os.access(f, os.R_OK):
-            pytest.skip("this user reads any file")
-    p = subprocess.run(["bash", "-c", STOPS, "_", ENGINE, str(tmp_path), script], capture_output=True, text=True,
-                       env={"PATH": os.environ["PATH"], "HOME": HOME, "AGENT_SANDBOX_TEST_PYTHON": sys.executable + " -I -S"})
-    assert p.stdout == out
-    assert p.stderr.endswith(said) and bool(p.stderr) == bool(said)
+def test_a_line_that_goes_on_says_it_once_and_has_every_other_line_of_the_file(capfd):
+    c = read("[agent]\ndaemon = d\nbase = ~/.x\n[channel:one]\n/a/{slug}\n/b/{slug}\n[channel:two]\n/c\n[env]\nX = {slug}\n")
+    said = [(name, v) for _, name, v in names.of_contract(c, lambda path: "", goes_on=True)]
+    assert {("profile_daemon_argv", "d"), ("profile_channels", "one\tfile:/a/{slug}\tfile:/b/{slug}"), ("profile_channels", "two\tfile:/c"), ("profile_env_set", "X={slug}"), ("base", HOME + "/.x")} <= set(said)
+    assert capfd.readouterr().err == "agent-sandbox: '{slug}': profile 'mine' gave no usable slug for %s\n" % os.getcwd()
 
 
-GATE = """source "$1"; engine="$1" invoked=asb profile_bin="" profile_bin_dir="" profile_command=""
-profile_verbs=() profile_config_binds=()
-_as_df_texts=("$2:") _as_df_places=("0 3") _as_df_steps=(- "$3" /x - end "")
-_as_contract_play - "$2"; echo "$? ${profile_bin}${profile_bin_dir}${profile_command}${profile_verbs[*]}${profile_config_binds[*]}\""""
-
-
-@pytest.mark.parametrize("what", ["=profile_bin", "=profile_bin_dir", "+profile_config_binds", "=profile_prepare", "+profile_slug", "=PATH", "=_df_role", "=profile_command profile_verbs",
-                                  "profile_command", "xprofile_command", "=", "=profile_x[$(echo no >&2)]", "=profile_command", "+profile_verbs"])
-def test_the_engine_takes_no_other_name(tmp_path, what):
-    p = subprocess.run(["bash", "-c", GATE, "_", ENGINE, str(tmp_path), what], capture_output=True, text=True, env={"PATH": os.environ["PATH"], "HOME": HOME})
-    if what in ("=profile_command", "+profile_verbs"):
-        assert (p.stdout, p.stderr) == ("0 /x\n", "")
-    else:
-        assert p.stdout == "1 \n"
-        assert p.stderr.endswith("internal: asb's Python named '%s', which is no variable of a profile's contract\n" % what) and p.stderr.count("\n") == 1
-
-
-def test_the_steps_name_nothing_but_the_contracts_variables():
-    seen = set()
-    for name, (text, table, moved) in every_file().items():
-        c = contract.read(name, "/p/" + name, text, table or "", HOME, {"T103_BASE": moved or ""})
-        seen |= {s.what for s in steps.of_contract(c)}
-    names = {x[1:] for x in seen - {"!", ",", "base", "refused"}}
-    assert names == (set(LISTS) | set(SCALARS)) - {"profile_versions", "profile_version_pin"}  # each is reached, and no other
+def test_a_projects_name_is_asked_for_once_and_that_of_another_by_its_path():
+    asked = []
+    c = read("[channel:one]\n/a/{slug}\n/b/{slug}/{slug:~/w}\n/c/{slug:/w/x}\n[env]\nX = a=b/{slug}\n")
+    said = [(name, v) for _, name, v in names.of_contract(c, lambda path: asked.append(path) or slug(path))]
+    assert asked == ["", "~/w", "/w/x"]
+    assert ("profile_env_set", "X=a=b/S-proj") in said and ("profile_channels", "one\tfile:/a/S-proj\tfile:/b/S-proj/S-home-u-w\tfile:/c/S-w-x") in said
 
 
 # ---- what bash keeps too ------------------------------------------------------------------------

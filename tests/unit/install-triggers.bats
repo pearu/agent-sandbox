@@ -261,9 +261,9 @@ PY
   [ ! -s "$H/argv" ]
 }
 
-@test "at a terminal, --exec, a verb, --status and --shutdown never ask: they refuse as before" {
+@test "at a terminal, --exec, a verb of the agent's, --serve and --summarize never ask: they refuse" {
   local w
-  for w in "--profile claude --exec true" "claude agents" "--status claude" "--shutdown claude"; do
+  for w in "--profile claude --exec true" "claude agents" "--role r --serve claude" "--summarize claude"; do
     # shellcheck disable=SC2086 # the words, split
     run_engine_tty 'y\n' "${KNOBS[@]}" -- asb $w
     [ "$status" -eq 1 ]
@@ -273,6 +273,54 @@ PY
     [ ! -e "$I/current" ]
     [ ! -e "$SRC/2.1.321/resolved" ]
   done
+}
+
+@test "a line that runs nothing asks for no binary: with the agent's install gone a role is looked at, ended and deleted, at a terminal unasked too" {
+  asb_install claude
+  engine_bg "${KNOBS[@]}" -- asb --role r claude --version
+  rm -rf "$I"
+  run_engine_tty 'y\n' "${KNOBS[@]}" -- asb --role r --status claude
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"role 'r' of $PROJ: running"* && "$output" != *"$REFUSAL"* && "$output" != *"[y/N]"* ]]
+  run_engine "${KNOBS[@]}" -- asb --role r --shutdown claude
+  [ "$status" -eq 0 ]
+  release_bg
+  [ -d "$ST/claude/${PROJ//[^A-Za-z0-9-]/-}/r" ]
+  run_engine "${KNOBS[@]}" -- asb --role r --reset skills claude
+  [ "$status" -eq 0 ]
+  run_engine "${KNOBS[@]}" -- asb --role r --delete claude
+  [ "$status" -eq 0 ]
+  [ ! -e "$ST/claude/${PROJ//[^A-Za-z0-9-]/-}/r" ]
+}
+
+@test "an answer to the offer that is not whole is no binary: the launch is refused, and runs nothing" {
+  require_host "an install is offered on the host alone"
+  local how w v="$I/2.1.321" said=$'2.1.321\t\tclaude 2.1.321'
+  mkdir -p "$v"
+  cp "$H/stub-agent" "$v/claude"
+  : >"$H/text"
+  # a Python that answers `which` by $H/how, and is itself for all else
+  # shellcheck disable=SC2016 # the stand-in's own expansions
+  printf '#!/bin/bash\nif [[ "$2" == which ]]; then . "%s/how"; else exec "%s" -I -S "$@"; fi\n' "$H" "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py"
+  chmod +x "$H/py"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash), which has coverage.sh's there else
+  AGENT_SANDBOX_TEST_PYTHON="$H/py"
+  for how in 'exit 1' 'exit 0' 'exit 139' "printf '%s\\0' '$v/claude'" "printf '%s\\0' '$v/claude' '$v'" "printf '%s\\0' '$v/claude' '$v' '$said'; exit 1" "printf '%s\\0' '$v/claude' '$v' '$said' x" \
+    "printf '%s\\0' '$H/nowhere' '' ''" "printf '%s\\0' '$H/text' '' ''" "printf '%s\\0' '' '' ''"; do
+    printf '%s\n' "$how" >"$H/how"
+    for w in "" "--preset none"; do
+      # shellcheck disable=SC2086 # the words, split
+      run_engine_tty '' "${KNOBS[@]}" -- asb $w claude --version
+      [[ "$status" -eq 1 && ! -s "$H/argv" && "$output" != *"stub-agent argv"* ]] || {
+        echo "$how: $status: $output"
+        false
+      }
+    done
+  done
+  printf '%s\n' "printf '%s\\0' '$v/claude' '$v' '$said'" >"$H/how" # and a whole one is
+  run_engine_tty '' "${KNOBS[@]}" -- asb claude --version
+  [ "$status" -eq 0 ]
+  grep -qxF "$v/claude" "$H/join"
 }
 
 # ---- the version: launch line, record, --status, --list, join ----

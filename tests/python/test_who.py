@@ -67,7 +67,13 @@ def test_a4_forms_that_do_not_reach_the_role_or_do_not_agree(p):
     for flag, v in (("--agent", "plain"), ("--account", "x")):
         refused(p, "--role a %s b=%s %s" % (flag, v, "" if flag == "--agent" else "fake"), 2, "%s b=%s: 'b' matches no role of this launch (its role is 'a')" % (flag, v))
     refused(p, "--role a --agent plain --agent fake", 2, "two agents for every role, 'plain' (--agent plain) and 'fake' (--agent fake); name it once")
-    refused(p, "--role a --account a=x --account a=z fake", 2, "role 'a' is given two accounts")
+    refused(p, "--role a --account a=x --account a=z fake", 2, "role 'a' is given two accounts, 'x' (--account a=x) and 'z' (--account a=z); name it once")
+    refused(p, "--account x --account z fake", 2, "--account: two accounts for every role")
+    refused(p, "--role a --agent a=plain --agent a=fake", 2, "role 'a' is given two agents, 'plain' (--agent a=plain) and 'fake' (--agent a=fake)")
+    refused(p, "--role a1 --agent a*=plain --agent a?=fake", 2, "two globs give role 'a1' two agents")
+    refused(p, "--role a --agent b*=plain", 2, "'b*' matches no role of this launch")
+    for verb in ("--shutdown", "--status", "--delete", "--reset skills"):  # nor is the role ended by another agent
+        refused(p, "--role a --agent b=plain " + verb, 2, "--agent b=plain: 'b' matches no role of this launch (its role is 'a')")
     assert p.who("--role a --agent a=plain --agent a=plain").contract.name == "plain"
 
 
@@ -131,6 +137,17 @@ def test_check_is_of_each_that_asb_can_run_where_no_agent_is_named(tmp_path):
     none = Place(tmp_path / "3", says={n: PROFILES[n] for n in ("away", "named")}).who("--check")
     assert none == Check((), "--check: no policy or mount plan shown: skipped away, whose command is not on PATH; check one anyway: asb --check AGENT or --profile NAME")
     assert Place(tmp_path / "4", says={"named": PROFILES["named"]}).who("--check").said.endswith("no profile installed is picked by its command; check one: asb --check --profile NAME")
+
+
+def test_check_shows_a_file_that_is_why_a_launch_would_be_refused_and_says_so_after_it(p):
+    p.file("[connect:a]\n[agent:a]\ncommand = bad\n[connect:b]\n")
+    for how in (" plain", " --agent plain", " --profile plain"):  # with none named, the call for each profile says it
+        w = p.who("--check" + how)
+        assert (w.profiles, w.ends) == ((), 1) and w.said.startswith("role (default): role 'default' matches no role section of .agent-sandbox (it has: a b)")
+    w = p.who("--role a --check")
+    assert (w.profiles, w.ends) == ((), 1) and "[agent] self-contained = 'no' is not yes" in w.said
+    for words, status in (("--role a --check --agent nosuch", 2), ("--role a --check bad", 1), ("--role a --check --account b=x plain", 2)):  # the line is wrong, whatever the file says
+        assert p.outcome(words)[0] == status and not isinstance(p.outcome(words), Check)
 
 
 @pytest.mark.parametrize("state", [None, "new", "changed", "gone"])
@@ -442,7 +459,7 @@ def test_what_a_kind_of_line_does_not_need_does_not_change_it(tmp_path):
     text = "[agent]\ncommand = fake\naccount = %s\neffort = %s\n"
     whole.file(text % ("x", "low"))
     broken.file(text % ("nosuch", "huge"))
-    same = lambda p, w: repr(dataclasses.replace(w, account=w.account._replace(name=""))).replace(str(p.tmp), "T")  # noqa: E731
+    same = lambda p, w: repr(dataclasses.replace(w, account=w.account._replace(name=""), policy=None)).replace(str(p.tmp), "T")  # noqa: E731
     for verb, role in itertools.product(("--status", "--shutdown", "--delete", "--reset skills"), ROLES):
         for how in ("", "fake", "--agent fake", "--profile fake"):
             words = "--role %s %s %s" % (role, verb, how)
@@ -454,7 +471,8 @@ def test_nothing_of_one_role_is_in_what_another_is_given(p):
     alone = p.file(b).who("--role b")
     assert (alone.before, alone.account.name, alone.levels.effort.value) == (("of-b",), "z", "max")
     for text, line in itertools.product((a + b, b + a, "[agent]\ncommand = nosuch\n" + a + b), ("", "--check", "--preset isolated")):
-        assert dataclasses.replace(p.file(text).who("--role b " + line), levels=None) == dataclasses.replace(p.file(b).who("--role b " + line), levels=None)
+        both, own = p.file(text).who("--role b " + line), p.file(b).who("--role b " + line)
+        assert dataclasses.replace(both, levels=None, policy=None) == dataclasses.replace(own, levels=None, policy=None)  # the policy is the whole file, for any role
         assert p.file(text).who("--role b " + line).levels == alone.levels
 
 
@@ -496,7 +514,7 @@ def test_beside_the_engines_record_nothing_else_changed(tmp_path):
                 q.runs(role, profile, joined=r[1:] != "~")
         q = places[key].file(text, state)
         w = q.outcome(words, turn="AGENT_SANDBOX_SERVE_TURN" in environ)
-        now = w[1] if isinstance(w, tuple) and not isinstance(w, (Ends, Check)) else w.text if isinstance(w, Ends) else ""
+        now = w[1] if isinstance(w, tuple) and not isinstance(w, (Ends, Check)) else w.text if isinstance(w, Ends) else w.said if isinstance(w, Check) and w.ends else ""
         if isinstance(w, who.Who):
             effort = w.levels.effort.value.removeprefix("-") if w.levels else ""
             typed = q.words(words)[len(words) - words[::-1].index("--exec"):] if "--exec" in words else []

@@ -25,6 +25,7 @@ from typing import NamedTuple
 from ..core import ENC, ERRS, Refused, contract, policy, read_text
 from ..core.contract import Contract
 from ..core.policy import LIST, Entry, Header, Policy
+from ..core.text import fnmatch
 from . import contract_steps
 from .asked import Asked
 
@@ -145,6 +146,17 @@ def answer(p: Policy, home: str) -> Iterator[str]:
             yield from (when, do.value + name, value)
         for text in x.said:
             yield from (when, "!", ".agent-sandbox: " + text)
+
+
+def played(p: Policy, home: str, role: str, profile: str) -> Iterator[tuple[str, str, str]]:
+    """What P says for ROLE under PROFILE, each step by its act, `set` or `add`, its variable and its value: the lines of a section for some roles after every other. A notice of the file's faults is the
+    review's to say."""
+    fields = list(answer(p, home))
+    steps = [x for x in zip(fields[::3], fields[1::3], fields[2::3], strict=True) if x[1] != "!"]
+    of_all = [x for x in steps if x[0] in ("-", "@" + profile)]
+    of_some = [x for x in steps if x[0][:1] == ":" and fnmatch(role, x[0][1:])]
+    for _, what, value in (*of_all, *of_some):
+        yield Do(what[0]).name.lower(), what[1:], value
 
 
 type Read = list[tuple[str, Policy | Contract | Refused]]

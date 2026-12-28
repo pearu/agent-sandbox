@@ -48,28 +48,39 @@ _as_engine_help_footer() {
 }
 
 # ---- the line: the one question that every line of asb begins with (agent_sandbox/entry.py). transitional: 5a ----
-# What an answer may set of the line, beside the _lf_* of the project's file: each has its reader among the launch's
-# phases, and a name that is not here is no answer.
-_as_line_names=" profile _profile_given _agent_flag _account_flag _role_flag_set
-  _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_resume _do_verbose
+# What an answer may set, beside the file's lines (_as_file_names) and the contract's names (_as_contract_names): what a later phase reads of the line, then who runs
+# (agent_sandbox/launch/names.py), then the file in force. A name that is not here is no answer.
+_as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose
   _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted _ssh_key _ssh_timeout _ssh_want
-  _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _connect_flag _review_all _review_yes
-  _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own "
+  _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _connect_flag _review_all _review_yes _agent_flag _account_flag
+  _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
+  profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
+  profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
+  _login_state _login_day _effort _effort_from _effort_bad _effort_lacks _auto_compact _auto_compact_from _auto_compact_bad _auto_compact_lacks
+  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles
+  _df_honoured _lf_text _lf_sha _lf_unapproved _review_profile "
 _as_line_names="${_as_line_names//$'\n'/}"
+# What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
+_as_file_names=" _df_agent _df_allow _df_briefing_asking _df_briefing_context _df_briefing_files _df_briefing_globs _df_briefing_mode _df_briefing_start
+  _df_conda_base _df_conda_name _df_conda_pkgs _df_conda_prefix _df_conda_write _df_connect _df_deny _df_env_set _df_forward _df_gpu_devices _df_gpu_mode
+  _df_net_agent_port _df_net_git _df_net_host_port _df_net_hosts _df_net_mode _df_net_retrieve_only _df_overlay_mode _df_perm _df_preset_by _df_profile_kv
+  _df_remote _df_role _df_role_globs _df_role_lines _df_seccomp_mode _df_serve _df_share _df_share_set _df_ssh "
+_as_file_names="${_as_file_names//$'\n'/}"
 
-# _as_line HOW WORD... -- ask what the line of WORDs says and what it goes by of the project's file, and play the
-# answer into the caller's variables; HOW, `again`: after a review, the file's part alone. A line that Python has done
-# itself, or refused, ends there: _line_ended is its status, else empty. The answer is on fd 3, so that such a verb has
+# _as_line HOW WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
+# variables. HOW, `first`; `again`, after the review; `one`, --check's own call for one profile of several. A line that Python has done
+# itself, or refused, ends there: _line_ended is its status, else empty. One whose file is to be reviewed first has _line_review, and
+# _review_profile, the profile that it names, and nothing else is set; `again` that is told so is refused. The answer is on fd 3, so that such a verb has
 # the terminal and the user's stdout; and it is taken by a command substitution, in which a Ctrl-C reaches the verb
 # under every bash (in a process substitution 5.3 has it ignored). A verb that a Ctrl-C ends as it means to, tidied up,
 # gives its own status; one that dies by it takes asb with it. 1, said: no answer, or one that is not whole.
 # shellcheck disable=SC2034,SC2154 # by name; the engine's, by dynamic scope
 _as_line() {
-  local how="$1" ans rc=0 i at=0 start=0 base=${#_as_df_steps[@]}
+  local how="$1" ans rc=0 i
   local started tools project scratch scratch_project lc_all models marked="" # what the package is told
   local -a got=()
   shift
-  _line_ended=""
+  _line_ended="" _line_review=""
   started="$(_as_one "$(cd -- "$(dirname -- "$0")" && pwd -P)/$(basename -- "$0")")"
   tools="$(_as_tools_slot)"
   project="$(_as_path_slug "$(pwd -P)")"
@@ -82,7 +93,7 @@ _as_line() {
   trap ':' INT
   # the words of entry.Asb, then the line's; and behind the answer the status, which a shell that the signal ended does not say
   { ans="$(
-    _as_package line "$engine" "$started" "$invoked" "$profile_dir" "$tools" "$project" "$scratch" "$scratch_project" "$lc_all" "$models" "$marked" \
+    _as_package line "$engine" "$started" "$invoked" "$profile_dir" "$tools" "$project" "$scratch" "$scratch_project" "$lc_all" "$models" "$marked" "$how" \
       -- "$@" 3>&1 1>&4 || rc=$?
     printf '=%03d' "$rc"
   )" || rc=$?; } 4>&1
@@ -95,6 +106,13 @@ _as_line() {
   if [[ "$ans" == .ended$'\n' ]]; then
     _line_ended=$rc
     return 0
+  elif [[ "$ans" =~ ^\.review$'\n'\.([a-z0-9_-]*)$'\n'$ ]] && ((rc == 0)); then
+    [[ "$how" != again ]] || {
+      _as_msg "asb's Python wants the review of .agent-sandbox a second time, though it was asked for. Nothing is run."
+      return 1
+    }
+    _line_review=1 _review_profile="${BASH_REMATCH[1]}"
+    return 0
   fi
   ((rc)) || _as_line_play || rc=1
   ((rc)) || return 0
@@ -102,43 +120,36 @@ _as_line() {
   return 1
 }
 
-# _as_line_play -- the answer ANS of _as_line's: first the steps of each file, kept as _as_dotfile_ask keeps them, and a login's date, then,
-# past the record `line`, what the line says, and the _lf_*. 1, and nothing is set: a part of it is missing, or it names
-# what is not in the table.
+# _as_line_play -- play the answer ANS of _as_line's into the caller's variables, the profile's contract into _contract, for later (_as_contract_play), and the
+# purpose files' texts into _lf_files; _line_open says that it was whole. 1, and nothing is set: its end is missing, or _line_own, which
+# every answer has, or it names what is not in the table.
 # shellcheck disable=SC2034,SC2154 # by name; the caller's
 _as_line_play() {
-  local IFS=$'\n'
+  local IFS=$'\n' n own=""
   local -
   set -f
   # shellcheck disable=SC2206 # a field a line, each with its mark, so that none is empty
   got=($ans)
   IFS=$' \t\n'
   for i in "${!got[@]}"; do printf -v 'got[i]' %b "${got[i]#.}"; done
-  for ((i = 0; i + 2 < ${#got[@]}; i += 3)); do
+  n=${#got[@]}
+  for ((i = 0; i + 5 < n; i += 3)); do
     case "${got[i]}" in
-      line) at=$((i + 3)) ;;
-      set | add) ((at)) && [[ "$_as_line_names" == *" ${got[i + 1]} "* ]] || return 1 ;;
+      set | add)
+        [[ "$_as_line_names$_as_file_names" == *" ${got[i + 1]} "* ]] || return 1
+        [[ "${got[i + 1]}" != _line_own ]] || own=1
+        ;;
+      own) [[ "${got[i + 1]}" == base || "$_as_contract_names" == *" ${got[i + 1]#=} "* ]] || return 1 ;;
+      purpose) [[ "${got[i + 1]}" == /* ]] || return 1 ;;
+      *) return 1 ;;
     esac
   done
-  ((at)) || return 1
-  for ((i = at; i + 2 < ${#got[@]}; i += 3)); do
-    [[ "${got[i]}" == set || "${got[i]}" == add ]] || break
-  done
-  local file=$i
-  _lf_place="" _lf_files=()
-  _as_lf_take got "$file" || return 1
-  for ((i = 0; i < at; i += 3)); do
-    [[ "${got[i]}" != login ]] || _as_df_logins+=("${got[i + 1]}" "${got[i + 2]}")
-    [[ "${got[i + 1]}" == end ]] || continue
-    _as_df_texts+=("${got[i + 2]}") _as_df_places+=("$((base + start)) $((i - start))")
-    start=$((i + 3))
-  done
-  _as_df_steps+=("${got[@]}")
-  [[ "$_lf_sha" == - ]] || _lf_place="${_as_df_places[-1]}" # the project's is the last
-  [[ "$how" != again ]] || return 0
-  for ((i = at; i < file; i += 3)); do
+  ((i + 3 == n)) && [[ -n "$own" && "${got[i]}" == closed ]] || return 1
+  for ((i = 0; i + 3 < n; i += 3)); do
     case "${got[i]}" in
       set) printf -v "${got[i + 1]}" '%s' "${got[i + 2]}" ;;
+      own) _contract+=("${got[i + 1]}" "${got[i + 2]}") ;;
+      purpose) _lf_files["${got[i + 1]}"]="${got[i + 2]}" ;;
       add)
         local -n _line_list="${got[i + 1]}"
         _line_list+=("${got[i + 2]}")
@@ -146,6 +157,7 @@ _as_line_play() {
         ;;
     esac
   done
+  _line_open=1
 }
 
 # _as_inside WORD... -- the line of an asb inside a sandbox: a command, run as it is (#197), and nothing else, since asb's Python, the
@@ -532,16 +544,12 @@ _as_tilde() {
 # _as_self_cmd [FLAGS...] -- the command line that runs this engine for this profile
 # with FLAGS, for a message to print: `asb --reset skills claude`. The profile's own
 # spelling -- --profile when that is how it was chosen, else the command as typed.
-# Reads the caller's invoked, profile, _cmd_word and _profile_given by dynamic scope.
+# Reads the caller's invoked and _self_cmd, how a command names the agent, by dynamic scope.
 # shellcheck disable=SC2154
 _as_self_cmd() {
   printf '%s' "$invoked"
   (($# == 0)) || printf ' %s' "$@"
-  if ((_profile_given)) || [[ -z "$_cmd_word" ]]; then
-    printf ' --profile %s' "$profile"
-  else
-    printf ' %s' "$_cmd_word"
-  fi
+  printf ' %s' "$_self_cmd"
 }
 
 # _as_ro_pins_norm NAME -- normalise the path in variable NAME: no `//`, no `/./`, no
@@ -659,16 +667,8 @@ _as_dotfile_kv() {
 # describes. _as_df_cur: those of the file parsed last. Kept by the text, not the name: a
 # file that has changed since is asked about again, and a copy of one is not.
 _as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
-# The logins that came with an answer (_as_login_expiry): FILE<TAB>KEYPATH and Python's word of
-# it, in turn.
-_as_df_logins=()
-# What this launch goes by of the project's file, by one reading of it (agent_sandbox/launch/file.py), as the answer's records name it:
-# ASK, a review has something to ask; the ROLE and FROM where, both empty where only the file could say it and may not,
-# and UNNAMED, why; UNAPPROVED, that it is not in force; GATE, why no launch starts a sandbox; VERB, what a line says that needs no file; NONE, why nothing runs as the role;
-# TEXT, the file's in force, and SHA, its digest, or `-`. GATE is closed until an answer opens it. Of what runs: COPY, the keeper's file is the one to go by; END, the line ends here with that status; SAY, why.
-_as_lf_names=" ask role from gate verb unnamed unapproved none text sha copy end say "
-_lf_ask="" _lf_role="" _lf_from="" _lf_gate="asb has not read what .agent-sandbox says, so nothing starts" _lf_verb="" _lf_unnamed="" _lf_unapproved="" _lf_none="" _lf_text="" _lf_sha=- _lf_copy="" _lf_end="" _lf_say=""
-_lf_place=""             # where the steps of the file in force are, as _as_df_places has it; empty: none is
+# The project's file in force, by the line's one reading of it (_as_line): its TEXT, and SHA, its digest, or `-`; and UNAPPROVED, that it is not in force, where there is one.
+_lf_text="" _lf_sha=- _lf_unapproved=""
 declare -gA _lf_files=() # each purpose file and addendum of the file in force: its text, as it was judged, by its path
 
 # _as_dotfile_text FILE -- FILE's text into the caller's _dt, a NUL dropped; 1 when it cannot
@@ -693,30 +693,12 @@ _as_dotfile_find() {
   return 1
 }
 
-# _as_lf_take ANSWER FROM -- the records of the array ANSWER from FROM to its end, into the _lf_* that they name, and _lf_files. 1, and none is
-# taken: one names another, or none closes the answer, which was cut short.
-_as_lf_take() {
-  local -n _lf_got="$1"
-  local i n=${#_lf_got[@]}
-  for ((i = $2; i + 5 < n; i += 3)); do
-    [[ "${_lf_got[i]}" == purpose && "${_lf_got[i + 1]}" == /* ]] || [[ "${_lf_got[i]}" == file && "$_as_lf_names" == *" ${_lf_got[i + 1]} "* ]] || return 1
-  done
-  ((i + 3 == n)) && [[ "${_lf_got[i]}" == closed ]] || return 1
-  for ((i = $2; i + 3 < n; i += 3)); do
-    if [[ "${_lf_got[i]}" == purpose ]]; then
-      _lf_files["${_lf_got[i + 1]}"]="${_lf_got[i + 2]}"
-    else
-      printf -v "_lf_${_lf_got[i + 1]}" '%s' "${_lf_got[i + 2]}"
-    fi
-  done
-}
-
 # _as_dotfile_ask OWN FILE [OWN FILE...] -- ask what each FILE says that the line's own question (_as_line) did
 # not answer, in one start of asb's Python, and keep the answers. OWN: the profile's directory for a profile's own
 # file, which may not be there (its versions table is read with it), else empty; `text`, FILE is a project
 # file's text itself. A project's FILE that is not there, and one that has been asked about as
 # it is now, is not asked. The empty text is asked about beside them: what holds where no file
-# is read. The caller's _df_asked, if any: whose agents to bring (dotfile/asked.py). Python that fails, or whose
+# is read. Python that fails, or whose
 # answer is not whole, is said, and 1: with no answer there is no policy, and never an empty one.
 _as_dotfile_ask() {
   local _dt f i start=0 n=0 was="$_as_df_cur" base=${#_as_df_steps[@]}
@@ -738,7 +720,7 @@ _as_dotfile_ask() {
     f="${f%/profile.sh}" && f="${f##*/}"
     [[ ! -r "${profile_dir:-}/$f/profile.sh" || "$f" == agent ]] || names+=("$f") # agent is reserved (#355)
   done
-  mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" | _as_package dotfile "$HOME" ${_df_asked[@]+"${_df_asked[@]}"} -- ${names[@]+"${names[@]}"})
+  mapfile -d '' -t got < <(printf '%s\0' "${ask[@]}" | _as_package dotfile "$HOME" -- ${names[@]+"${names[@]}"})
   wait "$!" || got=()
   for ((i = 0; i + 2 < ${#got[@]} && n < ${#keys[@]}; i += 3)); do
     [[ "${got[i + 1]}" == end ]] || continue
@@ -746,7 +728,7 @@ _as_dotfile_ask() {
     n=$((n + 1)) start=$((i + 3))
   done
   _as_df_steps+=(${got[@]+"${got[@]}"})
-  ((n == ${#keys[@]})) && _as_lf_take got "$start" && return 0
+  ((n == ${#keys[@]})) && [[ "${got[start]-}" == closed ]] && return 0
   _as_msg "asb's Python could not say what .agent-sandbox says (above: why). Nothing is run on a policy that was not read."
   return 1
 }
@@ -767,21 +749,6 @@ _as_dotfile_why() {
   return 1
 }
 
-# _as_held VERB LOOKS -- what runs of the project under the loaded profile, for _lf_role, or the one role that runs where that is not known: into _lf_copy, or
-# _lf_end and _lf_say, and then the role. VERB, what a line that looks at or stops what runs would do, and LOOKS, 1 where it looks alone; both empty for a launch. 1, said: no answer.
-# shellcheck disable=SC2034,SC2154 # by name; the engine's, by dynamic scope
-_as_held() {
-  local state slug
-  local -a got=()
-  _lf_copy="" _lf_end="" _lf_say=""
-  state="$(_as_state_dir)"
-  slug="$(_as_path_slug "$_proj")"
-  mapfile -d '' -t got < <(_as_package held "$state" "$profile" "$slug" "$_lf_role" "$1" "$2" "$_lf_unnamed")
-  wait "$!" && _as_lf_take got 0 && return 0
-  _as_msg "asb's Python could not say what runs of this project (above: why)."
-  return 1
-}
-
 # _as_dotfile_play WHEN [ROLE] -- play the steps of the file parsed last into the caller's
 # _df_* variables: `-`, those of the parse; `:`, those of the lines kept aside for the roles
 # whose glob matches ROLE (`--all`: every role's). A step names its variable, and only a
@@ -793,7 +760,7 @@ _as_dotfile_play() {
     when="${_as_df_steps[i]}" what="${_as_df_steps[i + 1]}"
     case "$when" in
       -) [[ "$1" == - ]] || continue ;;
-      %*) continue ;; # _as_role_agent's and _as_level_none's
+      %*) continue ;; # a role's agent, and the levels: the line's answer has them
       @*) [[ "$1" == - && "${when#@}" == "${profile:-}" ]] || continue ;;
       :*)
         # shellcheck disable=SC2053 # the glob is the pattern
@@ -996,19 +963,6 @@ _as_dotfile_link_note() {
 # The profile contract, the agents, the accounts, effort, the context levels. Python:
 # Stage 4; the profile's hooks in Stage 5a.
 
-# _as_list_profiles DIR -- the profiles installed in DIR, the engine's $profile_dir, by code point, or
-# `(none)`; as core/profiles.py has them.
-# transitional: 5a
-_as_list_profiles() (
-  LC_ALL=C
-  names=()
-  for f in "$1"/*/profile.sh; do
-    f="${f%/profile.sh}"
-    ! _as_names_profile "$f" || names+=("${f##*/}")
-  done
-  printf '%s' "${names[*]:-(none)}"
-)
-
 # _as_perm_rule_ok RULE -- is RULE a permission rule an .agent-sandbox [permissions]
 # line may give: a tool name, alone (`Read`) or with a specifier in parentheses
 # (`Bash(git push:*)`, `Write(.asb/coord/gate/**)`), as the agent's own settings take
@@ -1069,25 +1023,6 @@ _as_hide_spec() {
   done
 }
 
-# _as_agent_example -- the agent word a refusal's example names: the default profile, else AGENT.
-# transitional: 5a
-_as_agent_example() {
-  local _default_name="" _default_why=""
-  _as_default_profile "" 2>/dev/null || :
-  printf '%s' "${_default_name:-AGENT}"
-}
-
-# _as_names_profile WORD -- does WORD, or its basename, name an installed profile? As
-# the profile resolution reads a command word, and as core/profiles.py has it; `agent` is a
-# section's name (#355). Uses the engine's $profile_dir.
-# transitional: 5a
-# shellcheck disable=SC2154
-_as_names_profile() {
-  local b
-  b="$(basename -- "$1")"
-  [[ "$b" == [a-z]* && "$b" != *[!a-z0-9_-]* && "$b" != agent && -r "$profile_dir/$b/profile.sh" ]]
-}
-
 # _as_session_args PRESET [AGENT ARGS...] -- the profile's always-on arguments (#6): calls
 # profile_session_args, when the profile has it, with the agent's argv and `_preset` set
 # to PRESET (the sandbox's: native, isolated, inherit or shared), for every launch and
@@ -1101,128 +1036,79 @@ _as_session_args() {
   declare -F profile_session_args >/dev/null || return 0
   profile_session_args "$@"
 }
-# _as_default_profile LEAD -- set _default_name to the profile that a verb with no agent acts on, or empty, and
-# _default_why to why there is none and how to name one after LEAD, the command line so far
-# (core/runnable.py). Any answer but a profile's name, or none with its reason, is none, and 1.
+
+# ----- a profile's own dot-file (#181): what it says is the Python package's (core/contract.py, which has each key;
+# docs/profiles.md). It comes with the line's answer, and is played into the profile contract -----
 # transitional: 5a
-# shellcheck disable=SC2154
-_as_default_profile() {
-  local -a got=()
-  _default_name="" _default_why=""
-  mapfile -d '' -t got < <(_as_package default "$profile_dir" "$engine" "$1" </dev/null)
-  wait "$!" && ((${#got[@]} == 2)) || return 1
-  if [[ -n "${got[0]}" ]]; then
-    [[ "${got[0]}" != */* ]] && _as_names_profile "${got[0]}" || return 1
-  elif [[ -z "${got[1]}" ]]; then
-    return 1
-  fi
-  _default_name="${got[0]}" _default_why="${got[1]}"
-}
-
-# _as_context_levels_resolve ROLE [PLACE] -- the levels of ROLE (#456): sets _context_plan and
-# _context_rescue (as written, `-` for none, the default with no line) and _context_plan_from,
-# _context_rescue_from (`dotfile:[agent:<glob>]`, `dotfile:[agent]`, or `default`), by
-# _as_role_agent.
-_as_context_levels_resolve() {
-  local -A _ra=()
-  _as_role_agent "$@" || return 1
-  _context_plan="${_ra[context_plan]-}" _context_plan_from="${_ra[context_plan_from]-}"
-  _context_rescue="${_ra[context_rescue]-}" _context_rescue_from="${_ra[context_rescue_from]-}"
-}
-
-# _as_context_where FROM -- where a level came from, for a message.
-_as_context_where() {
-  case "$1" in
-    default) printf 'the default' ;;
-    *) printf '.agent-sandbox %s' "${1#dotfile:}" ;;
-  esac
-}
-
-# ----- a profile's own dot-file (#181), and its versions table (#6): what they say is the
-# Python package's (core/contract.py, which has each key; docs/profiles.md). It comes with the
-# first answer (_as_line), and is played into the profile contract -----
-# transitional: 5a
-# The contract's variables, one by one: what a step may name. Never the agent's binary
+# The contract's variables, one by one: what an answer may name. Never the agent's binary
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
-_as_contract_names=" profile_command profile_verbs profile_verbs_observe profile_daemon_argv profile_status_argv
-  profile_serve_new profile_serve_resume profile_clear profile_resume profile_account_paths profile_login
-  profile_login_set profile_login_renew profile_account_expiry profile_install profile_hide profile_visible
-  profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse _profile_allow_hosts
-  profile_channels profile_channel_sources profile_channel_filters profile_channel_vendor profile_channel_start
-  profile_channel_links profile_channel_presets profile_channel_templates profile_channel_reach
-  profile_channel_env profile_channel_create profile_channel_login
-  profile_self_contained profile_project_env_set profile_by_name_only profile_dotfile_keys "
+_as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume profile_account_paths
+  profile_login_renew profile_hide profile_visible profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse
+  _profile_allow_hosts profile_channels profile_channel_sources profile_channel_filters profile_channel_vendor profile_channel_start
+  profile_channel_links profile_channel_presets profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create
+  profile_channel_login profile_self_contained profile_project_env_set profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
-# _as_profile_dotfile FILE -- a profile's own dot-file into the caller's contract. Lists add to
-# what the script declared, but the login's words, its expiry and the install, which replace it;
-# a project's file adds to them in turn. It ships with the engine and is read at every launch,
-# not reviewed: what is wrong with it is said every time. 1, said, for a file that is refused:
-# what stood before the refusal is set. Nothing for one that is not there.
-_as_profile_dotfile() {
-  [[ ! -f "$1" ]] || _as_contract_play - "${1%/*}"
+# end transitional
+
+# _as_contract_play -- what the profile's own file says, as the line's answer has it (_contract: a name, `=` before a scalar's,
+# and a value, in turn), into the contract that its script was sourced for: a list there adds to the script's own, and a
+# project's file adds to both. The base is held here against the paths that are protected, connect's rule, as the read-write
+# bind that it becomes: never /, $HOME or a parent of it. 1, said, and it is not set; it is the last.
+_as_contract_play() {
+  local i what v _prot_what _prot_path _prot_how
+  for ((i = 0; i < ${#_contract[@]}; i += 2)); do
+    what="${_contract[i]}" v="${_contract[i + 1]}"
+    if [[ "$what" == base ]]; then
+      if [[ "$v" == / || "$v" == "$HOME" || "$HOME" == "$v"/* ]] || _as_path_protected "$v" read-write; then
+        _as_msg "profile '$profile': $profile_home/agent-sandbox: refusing [agent] base '$v'${profile_base_from:+ (from $profile_base_from)} (/, \$HOME, a parent of it, or a protected path)"
+        return 1
+      fi
+      profile_base="$v"
+    elif [[ "$what" == =* ]]; then
+      printf -v "${what:1}" %s "$v"
+    else
+      local -n _cp_list="$what"
+      _cp_list+=("$v")
+      unset -n _cp_list
+    fi
+  done
 }
 
-# _as_contract_play WHEN DIR -- play the steps of the profile in DIR (dotfile/contract_steps.py
-# has their form): `-`, its file's; `v`, its table's. The base is held here against the paths
-# that are protected, connect's rule, before it or anything after it is set. Checked as a
-# read-write bind is, since that is what it becomes: never /, $HOME or a parent of it.
-_as_contract_play() {
-  local _dt="" i end what v x cur _slug_out _slug_this="" _prot_what _prot_path _prot_how was="$_as_df_cur"
-  [[ ! -e "$2/agent-sandbox" ]] || _as_dotfile_text "$2/agent-sandbox" || return 1
-  _as_dotfile_find "$2:$_dt" || { _as_dotfile_ask "$2" "$2/agent-sandbox" && _as_dotfile_find "$2:$_dt"; } || return 1
-  cur="$_as_df_cur" _as_df_cur="$was"
-  end=$((${cur% *} + ${cur#* }))
-  for ((i = ${cur% *}; i < end; i += 3)); do
-    [[ "${_as_df_steps[i]}" == "$1" ]] || continue
-    what="${_as_df_steps[i + 1]}" v="${_as_df_steps[i + 2]}"
-    case "$what" in
-      ,)
-        _as_msg "$v"
-        continue
-        ;;
-      !)
-        _as_msg_warning "$v"
-        continue
-        ;;
-      refused)
-        _as_msg "$v"
-        return 1
-        ;;
-      base)
-        if [[ "$v" == / || "$v" == "$HOME" || "$HOME" == "$v"/* ]] || _as_path_protected "$v" read-write; then
-          _as_msg "profile '${2##*/}': $2/agent-sandbox: refusing [agent] base '$v'${profile_base_from:+ (from $profile_base_from)} (/, \$HOME, a parent of it, or a protected path)"
-          return 1
-        fi
-        profile_base="$v"
-        continue
-        ;;
-    esac
-    [[ "$what" =~ ^[=+0~\&$][a-z_]+$ && "$_as_contract_names" == *" ${what:1} "* ]] || {
-      _as_msg "internal: asb's Python named '$what', which is no variable of a profile's contract"
-      return 1
-    }
-    case "$what" in
-      =*) printf -v "${what:1}" '%s' "$v" && continue ;;
-      '~'*) # field by field, so that a refusal quotes the one it is of
-        x=""
-        while [[ "$v" == *$'\t'* ]]; do
-          _as_slug_expand "${v%%$'\t'*}" || return 1
-          x+="$_slug_out"$'\t' v="${v#*$'\t'}"
-        done
-        _as_slug_expand "$v" || return 1
-        v="$x$_slug_out"
-        ;;
-      '&'*) _as_slug_expand "${v%%$'\t'*}" && v="$_slug_out"$'\t'"${v#*$'\t'}" || return 1 ;;
-      '$'*) _as_slug_expand "${v#*=}" && v="${v%%=*}=$_slug_out" || return 1 ;;
-    esac
-    local -n _cp_list="${what:1}"
-    if [[ "$what" == 0* ]]; then _cp_list=(); else _cp_list+=("$v"); fi
-    unset -n _cp_list
-  done
-  return 0
+# _as_account_start -- where a sandbox starts on the launch's account (#355), or --check says what one would do: say its directory, or why it can
+# be none's, and 1. Nothing for the base.
+_as_account_start() {
+  [[ -n "$_acct_name" ]] || return 0
+  [[ -z "$_acct_wrong" ]] || {
+    _as_msg "$_acct_wrong"
+    return 1
+  }
+  _as_info "account: $_acct_name ($_acct_from), $_acct_dir as the agent's state directory"
 }
-# end transitional
+
+# _as_levels_apply -- hand a session's effort level and auto-compact value to its profile, once; the answer has neither for a line that starts no session of the
+# agent's. profile_effort_args fills the caller's profile_effort_argv with the words its agent takes the level in, which go before the agent's own arguments, so
+# that an option typed among them comes later (claude: the last --effort wins, measured on 2.1.311). profile_auto_compact_args records the value,
+# which travels with the briefing (claude: a key of the launch's --settings file), so it is kept in _auto_compact_given, for a path that gives no
+# briefing to say so (_as_auto_compact_unapplied). Only the sourced script tells that a profile has no such hook: then the answer's
+# sentence is said, and the launch goes on.
+_as_levels_apply() {
+  if [[ -n "$_effort" && "$_effort" != - ]]; then
+    if declare -F profile_effort_args >/dev/null; then
+      profile_effort_args "$_effort" || return 1
+    else
+      _as_msg "$_effort_lacks"
+    fi
+  fi
+  [[ -n "$_auto_compact" && "$_auto_compact" != - ]] || return 0
+  if ! declare -F profile_auto_compact_args >/dev/null; then
+    _as_msg "$_auto_compact_lacks"
+    return 0
+  fi
+  _as_info "auto-compact: $_auto_compact ($_auto_compact_from)"
+  profile_auto_compact_args "$_auto_compact" || return 1
+  _auto_compact_given="$_auto_compact" _auto_compact_given_from="$_auto_compact_from"
+}
 
 # _as_slug_expand STRING -- set $_slug_out to STRING with `{slug}` expanded (#176): this
 # project's directory in the agent's own per-project scheme, as the profile's
@@ -1294,11 +1180,16 @@ _as_slug_expand() {
 # passed over in silence. What the engine sets itself before it, the default, is no such thing.
 _as_profile_declares() {
   local v was key _pd_set="" _pd_write="" _pd_value
-  for v in command self_contained project_env_set by_name_only dotfile_keys; do
+  for v in command self_contained project_env_set by_name_only dotfile_keys verbs verbs_observe clear resume login install account_expiry; do
     key="${v//_/-}" was=0 _pd_value=yes
     case "$v" in
       command) was="$1" _pd_value="${profile_command-$1}" ;;
       dotfile_keys) key=project-keys _pd_value="${profile_dotfile_keys[*]-}" was="" ;;
+      verbs | verbs_observe | clear | resume | login | install | account_expiry)
+        local -n _pd_words="profile_$v"
+        _pd_value="${_pd_words[*]-}" was=""
+        unset -n _pd_words
+        ;;
       *) v="profile_$v" && [[ "${!v:-0}" != 0 ]] || _pd_value=0 ;;
     esac
     [[ "$_pd_value" != "$was" ]] || continue
@@ -1314,290 +1205,15 @@ _as_agent_sect() {
   if [[ "$1" == "*" ]]; then printf '[agent]'; else printf '[agent:%s]' "$1"; fi
 }
 
-# ----- a role's agent (#355): which one, on which account, at which levels, and where each was
-# said, are the Python package's to say (core/agent.py). They come with the answer for the file
-# they are of; the functions below hand them to the bash that remains -----
-# transitional: 5a
-# What there is to say of one, word by word: what a step may name (core/agent.py's RoleAgent), each
-# with where it was said (_from), and why the line's forms give none (_bad).
-_as_ra_names=" role command command_from command_bad account account_from account_bad accounts accounts_from effort effort_from auto_compact auto_compact_from context_plan context_plan_from context_rescue context_rescue_from "
-
-# _as_role_agent ROLE [PLACE] -- ROLE's agent, by the line and by the file whose answer is at
-# PLACE (_lf_place, or _as_df_cur after a parse; empty: by no file), into the caller's
-# _ra, an associative array. A ROLE that no answer for that file's text has is asked for now. 1: there is no answer.
-_as_role_agent() {
-  local text="" i
-  for ((i = 0; i < ${#_as_df_places[@]}; i++)); do
-    [[ -z "${2:-}" || "${_as_df_places[i]}" != "$2" ]] || text="${_as_df_texts[i]#:}"
-  done
-  _as_role_play "$1" "$text" && return 0
-  local -a _df_asked=("role=$1" ${_agent_flag[@]+"${_agent_flag[@]/#/agent=}"} ${_account_flag[@]+"${_account_flag[@]/#/account=}"})
-  _as_dotfile_ask text "$text" && _as_role_play "$1" "$text"
-}
-
-# _as_role_play ROLE TEXT -- _as_role_agent's: ROLE's steps in the answers for TEXT; 1: none has it.
-# shellcheck disable=SC2034 # the caller's
-_as_role_play() {
-  local i j end what
-  for ((j = 0; j < ${#_as_df_places[@]}; j++)); do
-    [[ "${_as_df_texts[j]}" == ":$2" ]] || continue
-    _ra=()
-    i="${_as_df_places[j]% *}" end=$((${_as_df_places[j]% *} + ${_as_df_places[j]#* }))
-    for (( ; i < end; i += 3)); do
-      [[ "${_as_df_steps[i]}" == "%$1" ]] || continue
-      what="${_as_df_steps[i + 1]}"
-      [[ "$what" =~ ^=[a-z_]+$ && "$_as_ra_names" == *" ${what:1} "* ]] || {
-        _as_msg "internal: asb's Python named '$what', which is nothing of a role's agent"
-        return 1
-      }
-      _ra[${what:1}]="${_as_df_steps[i + 2]}"
-    done
-    # (its last step, `role`, says that the answer has it)
-    [[ -z "${_ra[role]+x}" || "${_ra[role]}" != "$1" ]] || return 0
-  done
-  return 1
-}
-
-# _as_level_none KEY VALUE [PLACE] -- is VALUE, a level KEY = VALUE in the file whose answer is
-# at PLACE, one that KEY does not take (core/agent.py's takes)? What it takes, into _ln_takes.
-_as_level_none() {
-  local i end place="${3:-}"
-  _ln_takes=""
-  [[ -n "$place" ]] || return 1
-  end=$((${place% *} + ${place#* }))
-  for ((i = ${place% *}; i < end; i += 3)); do
-    [[ "${_as_df_steps[i]}" == "%%" && "${_as_df_steps[i + 1]}" == "$1" && "${_as_df_steps[i + 2]%$'\t'*}" == "$2" ]] || continue
-    _ln_takes="${_as_df_steps[i + 2]##*$'\t'}"
-    return 0
-  done
-  return 1
-}
-# end transitional
-
-# _as_agent_resolve ROLE [PLACE] -- the agent of ROLE: sets _agent_cmd (its words: AGENT, then
-# the fixed arguments) and _agent_cmd_from (`line`, `dotfile:[agent:<glob>]` or
-# `dotfile:[agent]`), both empty when nothing names one. A line's form replaces the file's whole
-# command, fixed arguments included. 2, said, when the line's forms disagree or name no role of
-# the launch; and with no answer, but for the verbs that look at what runs or stop it, which go
-# on as if none named one.
-_as_agent_resolve() {
-  local -A _ra=()
-  _agent_cmd=() _agent_cmd_from=""
-  _as_role_agent "$@" || return "$((${_do_shutdown:-0} || ${_do_status:-0} ? 0 : 2))"
-  if [[ -n "${_ra[command_bad]-}" ]]; then
-    _as_msg "${_ra[command_bad]-}"
-    return 2
-  fi
-  read -r -a _agent_cmd <<<"${_ra[command]-}"
-  _agent_cmd_from="${_ra[command_from]-}"
-}
-
-# _as_account_resolve ROLE [PLACE] -- the account of ROLE (#355): sets _acct_name (NAME, empty
-# for the base) and _acct_from (`line`, `dotfile:[agent:<glob>]` or `dotfile:[agent]`; empty when
-# nothing names one). `-` names the base wherever it is said (D12), so a line's `--account -`
-# overrides a file's account, and an [agent:r] account = - the one [agent] gives. Fails as
-# _as_agent_resolve does.
-_as_account_resolve() {
-  local -A _ra=()
-  _acct_name="" _acct_from=""
-  _as_role_agent "$@" || return "$((${_do_shutdown:-0} || ${_do_status:-0} ? 0 : 2))"
-  if [[ -n "${_ra[account_bad]-}" ]]; then
-    _as_msg "${_ra[account_bad]-}"
-    return 2
-  fi
-  local acct="${_ra[account]-}"
-  _acct_name="${acct#-}" _acct_from="${_ra[account_from]-}"
-}
-
-# _as_effort_resolve ROLE [PLACE] -- the effort level of ROLE: sets _effort (the level as
-# written, `-` for none named, empty for no line) and _effort_from (`dotfile:[agent:<glob>]` or
-# `dotfile:[agent]`). No line form: the agent's own option, typed after the command, is the
-# agent's. The levels are Claude Code's --effort levels (its --help, measured on 2.1.311), the
-# engine's own words for them (core/policy.py); the agent's profile gives one to its agent.
-_as_effort_resolve() {
-  local -A _ra=()
-  _as_role_agent "$@" || return 1
-  _effort="${_ra[effort]-}" _effort_from="${_ra[effort_from]-}"
-}
-
-# _as_effort_apply ROLE [PLACE] -- the effort level of ROLE, for a launch that runs the
-# agent as a session (the caller decides which): resolved from the approved file's [agent]
-# lines (_as_effort_resolve). None, or `-`: nothing. One that is not a level refuses the
-# launch (rc 2): the review would not have approved it, an older engine's may have. A
-# level is handed, once, to the profile's profile_effort_args, which fills the caller's
-# profile_effort_argv with the words its agent takes it in; the engine puts those, as
-# they are, before the agent's own arguments, so an option the user types among them
-# comes later (claude: the last --effort wins, measured on 2.1.311). A profile without the
-# hook: the level is said not to be applied, and the launch goes on.
-_as_effort_apply() {
-  local _effort="" _effort_from="" _ea_role="$1" _ln_takes
-  _as_effort_resolve "$@" || return 1
-  [[ -n "$_effort" && "$_effort" != - ]] || return 0
-  if _as_level_none effort "$_effort" "${2:-}"; then
-    _as_msg "role '$_ea_role': .agent-sandbox ${_effort_from#dotfile:} effort = $_effort is not an effort level ($_ln_takes); refusing the launch"
-    return 2
-  fi
-  if ! declare -F profile_effort_args >/dev/null; then
-    _as_msg "role '$_ea_role': its effort level $_effort (.agent-sandbox ${_effort_from#dotfile:}) is not applied: profile '$profile' has no way to give its agent one (profile_effort_args)"
-    return 0
-  fi
-  profile_effort_args "$_effort" || return 1
-}
-
-# _as_auto_compact_resolve ROLE [PLACE] -- whether ROLE's agent compacts its conversation on its
-# own (#438): sets _auto_compact (`on`, it may; `off`, never, claude: not at its context limit,
-# nor idle; `idle-off`, not while idle, only at the limit; `-`, its agent's own default; empty
-# for none) and _auto_compact_from (`dotfile:[agent:<glob>]`, `dotfile:[agent]`, or `role`). With
-# no line, `off` for every role but `default` (`role`, the default for a role): a role mostly
-# waits on its inbox, and a compaction there replaces what it was told with a summary nobody
-# chose. The default role, a plain session, has its agent's own.
-_as_auto_compact_resolve() {
-  local -A _ra=()
-  _as_role_agent "$@" || return 1
-  _auto_compact="${_ra[auto_compact]-}" _auto_compact_from="${_ra[auto_compact_from]-}"
-}
-
-# _as_auto_compact_where FROM -- where an auto-compact value came from, for a message: the
-# dot-file line's section, or the default for a role.
-_as_auto_compact_where() {
-  case "$1" in
-    role) printf 'the default for a role' ;;
-    *) printf '.agent-sandbox %s' "${1#dotfile:}" ;;
-  esac
-}
-
-# _as_auto_compact_apply ROLE [PLACE] -- the auto-compact value of ROLE, for the launches
-# that take its effort level (_as_effort_apply; the caller decides which): resolved by
-# _as_auto_compact_resolve. None, or `-`: nothing. One that is not a value refuses the
-# launch (rc 2), as an effort level does. A value is said (the start line, with where it
-# came from) and handed, once, to the profile's profile_auto_compact_args, which records it:
-# it travels with the briefing (claude: a key in the launch's --settings file, which
-# profile_briefing_args writes; Claude Code has no option for it). The value handed is kept
-# in the caller's _auto_compact_given (and _auto_compact_given_from), so that a path that
-# gives no briefing says, once, that it is not applied (_as_auto_compact_unapplied). A
-# profile without the hook: said not to be applied, and the launch goes on.
-_as_auto_compact_apply() {
-  local _auto_compact="" _auto_compact_from="" _aa_role="$1" _ln_takes
-  _as_auto_compact_resolve "$@" || return 1
-  [[ -n "$_auto_compact" && "$_auto_compact" != - ]] || return 0
-  if _as_level_none auto-compact "$_auto_compact" "${2:-}"; then
-    _as_msg "role '$_aa_role': .agent-sandbox ${_auto_compact_from#dotfile:} auto-compact = $_auto_compact is not a value ($_ln_takes); refusing the launch"
-    return 2
-  fi
-  if ! declare -F profile_auto_compact_args >/dev/null; then
-    _as_msg "role '$_aa_role': its auto-compact value $_auto_compact ($(_as_auto_compact_where "$_auto_compact_from")) is not applied: profile '$profile' has no way to give its agent one (profile_auto_compact_args)"
-    return 0
-  fi
-  _as_info "auto-compact: $_auto_compact ($(_as_auto_compact_where "$_auto_compact_from"))"
-  profile_auto_compact_args "$_auto_compact" || return 1
-  _auto_compact_given="$_auto_compact" _auto_compact_given_from="$_auto_compact_from"
-}
-
 # _as_auto_compact_unapplied ROLE WHY -- for a launch path that gives its agent no
 # briefing: the auto-compact value handed to the profile (_auto_compact_given,
-# _as_auto_compact_apply) is said not to be applied, and WHY. Nothing when none was
+# _as_levels_apply) is said not to be applied, and WHY. Nothing when none was
 # handed. Each path that gives no briefing calls it once, on its way to running the agent
 # (a launch's briefing block, a join's, --preset none's, an asb inside a sandbox), and no
 # invocation takes two of them: so it is said once.
 _as_auto_compact_unapplied() {
   [[ -n "${_auto_compact_given:-}" ]] || return 0
-  _as_msg "role '$1': its auto-compact value $_auto_compact_given ($(_as_auto_compact_where "$_auto_compact_given_from")) is not applied: profile '$profile' gives it in the briefing's settings (profile_briefing_args), and $2"
-}
-
-# _as_account_where FROM -- where an account was named, for a message: `--account`, the
-# dot-file line's section, or a restart marker (#482).
-# transitional: 5a
-_as_account_where() {
-  case "$1" in
-    line) printf -- '--account' ;;
-    dotfile:*) printf '.agent-sandbox %s account' "${1#dotfile:}" ;;
-    marker) printf 'a restart marker' ;;
-    *) printf 'nowhere' ;;
-  esac
-}
-
-# _as_account_dir PROFILE NAME FROM -- the account NAME's directory for PROFILE (#355), into _acct_dir: the package's to say
-# (core/accounts.py), and to refuse. FROM: where the account was named (_as_account_where). Any answer but a directory is none, and 1.
-# transitional: 5a
-# shellcheck disable=SC2154
-_as_account_dir() {
-  local whence
-  local -a got=()
-  _acct_dir="" whence="$(_as_account_where "$3")"
-  mapfile -d '' -t got < <(_as_package account "$profile_dir" "$invoked" "$1" "$2" "$whence" </dev/null)
-  wait "$!" && ((${#got[@]} == 1)) && [[ "${got[0]}" == /* && -d "${got[0]}" ]] || return 1
-  _acct_dir="${got[0]}"
-}
-
-# _as_login_expiry FILE KEYPATH... -- for each pair, one line: when the login FILE ends, by the
-# JSON key path KEYPATH in it ([agent] account-expiry, #355), as agent_sandbox/profile/login.py
-# has it: `STATE DATE DAYS`, STATE `valid`, `due` (within 7 days: D13) or `expired`; empty when it
-# is not known. THE FILE IS THE LOGIN: of all it holds, only that date ever leaves Python.
-# transitional: 5a
-_as_login_expiry() {
-  (($#)) || return 0
-  # the first answer's (_as_line), when it has every one
-  local i j
-  local -a got=()
-  for ((i = 1; i < $#; i += 2)); do
-    for ((j = 0; j < ${#_as_df_logins[@]}; j += 2)); do
-      [[ "${_as_df_logins[j]}" == "${!i}"$'\t'"${*:i+1:1}" ]] || continue
-      got+=("${_as_df_logins[j + 1]}")
-      break
-    done
-  done
-  if ((${#got[@]} * 2 == $#)); then
-    printf '%s\n' "${got[@]}"
-    return 0
-  fi
-  _as_package login-expiry "$@"
-}
-
-# _as_login_due LINE -- a line of _as_login_expiry's: sets _due to its state, _due_date to its day
-# (YYYY-MM-DD, local time) and _due_days to the days left, rounded up. _due is empty for an
-# empty LINE: the expiry is unknown, and nothing is said of it.
-# transitional: 5a
-_as_login_due() {
-  _due="" _due_date="" _due_days=0
-  [[ -z "$1" ]] || read -r _due _due_date _due_days <<<"$1"
-}
-
-# _as_account_check -- the launch's account (_acct_name, _acct_from: _as_account_resolve),
-# checked where it is to be bound (#355): refused under `native` (D11), which binds the
-# base natively, and by _as_account_dir; on success sets _acct_dir and says it. Nothing
-# for the base. Uses the engine's profile and profile_account_paths by dynamic scope.
-# transitional: 5a
-# shellcheck disable=SC2154,SC2031
-_as_account_check() {
-  [[ -n "${_acct_name:-}" ]] || return 0
-  if _as_preset_is_native; then
-    _as_msg "the account '$_acct_name' ($(_as_account_where "$_acct_from")): preset native binds the agent's own base, natively, so no account's directory can be its state directory; run it on the base with --account -, or under another preset"
-    return 1
-  fi
-  _as_account_dir "$profile" "$_acct_name" "$_acct_from" || return 1
-  _as_info "account: $_acct_name ($(_as_account_where "$_acct_from")), $_acct_dir as the agent's state directory"
-  return 0
-}
-
-# _as_resolve_bin WORD [ROLE] [HOW] -- set profile_bin to the agent that WORD names under the engine's $profile, and
-# profile_bin_dir to its version's directory where asb installed it: the package's to say (core/which.py), and
-# to refuse. ROLE: WORD is that role's agent, resolved rather than typed (#355), so a missing one is named where a
-# role's agent is named, not by --profile. HOW, for a launch whose agent asb installs and has not: `later`, 4, with
-# nothing said; `offer`, the install is offered first. Any answer but a binary is none, and 1.
-# transitional: 5a
-# shellcheck disable=SC2154
-_as_resolve_bin() {
-  local whose="${2:-}" rc=0 tools
-  local -a got=()
-  profile_bin="" profile_bin_dir=""
-  # no role named: the forms for every role, which apply to the launch's one
-  [[ "$whose" != default || "${_role_flag_set:-0}" != 0 || "${_roles_set:-0}" != 0 ]] || whose="*"
-  tools="$(_as_tools_slot)"
-  mapfile -d '' -t got < <(_as_package which "$profile_dir" "$invoked" "$engine" "$tools" "$profile" "$1" "$whose" "${3:-}")
-  wait "$!" || rc=$?
-  [[ "$rc" != 4 || "${3:-}" != later ]] || return 4
-  ((rc == 0 && ${#got[@]} == 2)) && [[ -f "${got[0]}" && -x "${got[0]}" ]] || return 1
-  profile_bin="${got[0]}" profile_bin_dir="${got[1]}"
+  _as_msg "role '$1': its auto-compact value $_auto_compact_given ($_auto_compact_given_from) is not applied: profile '$profile' gives it in the briefing's settings (profile_briefing_args), and $2"
 }
 
 # _as_nested_bin WORD -- inside a sandbox, where asb's Python is not: set profile_bin to the agent that WORD names, as
@@ -1675,7 +1291,7 @@ _as_trust_settled() {
 # _as_review HOW PROJECT [WORD] -- the review of the project's .agent-sandbox (trust/review.py): HOW,
 # `trust`; `launch`, which goes on to refuse after a no; or `check`, which asks nothing. It
 # reads the answer from stdin, a line and no more, and says all else on stderr. WORD, `links`:
-# the links' questions follow on that stdin. 0; 3, for what a review gives as 1; any other: it broke.
+# the links' questions follow on that stdin. _review_profile: whose base its notes are of, where one is named, else each profile's. 0; 3, for what a review gives as 1; any other: it broke.
 # transitional: 5a
 # shellcheck disable=SC2154 # the engine's locals, by dynamic scope
 _as_review() {
@@ -1683,7 +1299,7 @@ _as_review() {
   ((! ${_review_all:-0})) || words+=(all)
   ((! ${_review_yes:-0})) || words+=(yes)
   ! _as_inside_sandbox || words+=(inside)
-  _as_package review "$1" "$2" "$profile_dir" "${invoked:-asb}" "${profile:-}" ${words[@]+"${words[@]}"}
+  _as_package review "$1" "$2" "$profile_dir" "${invoked:-asb}" "${_review_profile:-}" ${words[@]+"${words[@]}"}
 }
 
 # _as_trust_review PROJECT [launch] -- --trust, and a launch's review (#143): the file's part,
@@ -1770,7 +1386,7 @@ _as_check_plan() {
       printf '  roles in this file: %s; see another with: %s --check --role NAME\n' \
         "$(printf '%s\n' "${_df_role_globs[@]}" | sort -u | paste -sd' ' | sed 's/ /, /g')" "$invoked"
     fi
-    # The role's agent (#355): the one that wins, and where it was named (_as_agent_resolve),
+    # The role's agent (#355): the one that wins, and where it was named,
     # then the [agent] lines that match this role, in file order, as written.
     if [[ -n "${_agent_cmd[*]-}" ]]; then
       case "${_agent_cmd_from:-}" in
@@ -1779,30 +1395,28 @@ _as_check_plan() {
       esac
     fi
     # Its account (#355): the one in force and where it was named, else the base.
-    # A directory _as_account_check refused is said so (--check reports, a launch refuses).
+    # A directory that cannot be one's (_acct_wrong) is said so (--check reports, a launch refuses).
     if [[ -n "${_acct_name:-}" && -n "${_acct_dir:-}" ]]; then
       (printf "  account: %s -- %s; its directory %s is the state directory; the base's other entries bound one by one, never its login\n" "$_acct_name" \
-        "$(_as_account_where "$_acct_from")" "$(_as_tilde "$_acct_dir")")
+        "$_acct_from" "$(_as_tilde "$_acct_dir")")
     elif [[ -n "${_acct_name:-}" ]]; then
       (printf '  account: %s -- %s; its directory %s is NOT USABLE (above), so a launch refuses: log it in with %s --agent %s --account %s --login\n' \
-        "$_acct_name" "$(_as_account_where "$_acct_from")" "$(_as_tilde "$(_as_state_dir)/$profile/accounts/$_acct_name")" \
+        "$_acct_name" "$_acct_from" "$(_as_tilde "$(_as_state_dir)/$profile/accounts/$_acct_name")" \
         "$invoked" "$profile" "$_acct_name")
     elif [[ -n "${_acct_from:-}" ]]; then
-      printf '  account: the base (-, %s)\n' "$(_as_account_where "$_acct_from")"
+      printf '  account: the base (-, %s)\n' "$_acct_from"
     fi
     # Its effort level: the one in force and where it was named, and whether the profile
     # gives it (profile_effort_args, not called here: --check runs no agent), or that it
     # does not (a launch says so, and goes on); `-`, none.
-    local _effort="" _effort_from="" _ln_takes
-    _as_effort_resolve "${_role:-default}" "${_df_place:-}" || :
     if [[ "$_effort" == - ]]; then
-      printf "  effort: none, the agent's own (-, .agent-sandbox %s)\n" "${_effort_from#dotfile:}"
-    elif [[ -n "$_effort" ]] && _as_level_none effort "$_effort" "${_df_place:-}"; then
-      printf '  effort: %s -- .agent-sandbox %s; NOT AN EFFORT LEVEL (%s), so a launch refuses\n' "$_effort" "${_effort_from#dotfile:}" "$_ln_takes"
+      printf "  effort: none, the agent's own (-, %s)\n" "$_effort_from"
+    elif [[ -n "$_effort" ]] && [[ -n "$_effort_bad" ]]; then
+      printf '  effort: %s -- %s; NOT AN EFFORT LEVEL (%s), so a launch refuses\n' "$_effort" "$_effort_from" "$_effort_bad"
     elif [[ -n "$_effort" ]] && declare -F profile_effort_args >/dev/null; then
-      printf "  effort: %s -- .agent-sandbox %s; given by profile %s (profile_effort_args) before the agent's arguments\n" "$_effort" "${_effort_from#dotfile:}" "$profile"
+      printf "  effort: %s -- %s; given by profile %s (profile_effort_args) before the agent's arguments\n" "$_effort" "$_effort_from" "$profile"
     elif [[ -n "$_effort" ]]; then
-      printf "  effort: %s -- .agent-sandbox %s; NOT APPLIED: profile %s has no way to give its agent one (profile_effort_args)\n" "$_effort" "${_effort_from#dotfile:}" "$profile"
+      printf "  effort: %s -- %s; NOT APPLIED: profile %s has no way to give its agent one (profile_effort_args)\n" "$_effort" "$_effort_from" "$profile"
     fi
     local _ag_e _ag_g
     for _ag_e in ${_df_agent[@]+"${_df_agent[@]}"}; do
@@ -1814,13 +1428,11 @@ _as_check_plan() {
     # Its auto-compact value (#438), as its effort level is, the default for a role included,
     # after the lines: the profile records it for the briefing's settings, so with the
     # briefing off it is not applied either (a launch says so).
-    local _auto_compact="" _auto_compact_from="" _acw
-    _as_auto_compact_resolve "${_role:-default}" "${_df_place:-}" || :
-    _acw="$(_as_auto_compact_where "$_auto_compact_from")"
+    local _acw="$_auto_compact_from"
     if [[ "$_auto_compact" == - ]]; then
       printf "  auto-compact: none, the agent's own (-, %s)\n" "$_acw"
-    elif [[ -n "$_auto_compact" ]] && _as_level_none auto-compact "$_auto_compact" "${_df_place:-}"; then
-      printf '  auto-compact: %s -- %s; NOT A VALUE (%s), so a launch refuses\n' "$_auto_compact" "$_acw" "$_ln_takes"
+    elif [[ -n "$_auto_compact" ]] && [[ -n "$_auto_compact_bad" ]]; then
+      printf '  auto-compact: %s -- %s; NOT A VALUE (%s), so a launch refuses\n' "$_auto_compact" "$_acw" "$_auto_compact_bad"
     elif [[ -n "$_auto_compact" ]] && ! declare -F profile_auto_compact_args >/dev/null; then
       printf "  auto-compact: %s -- %s; NOT APPLIED: profile %s has no way to give its agent one (profile_auto_compact_args)\n" "$_auto_compact" "$_acw" "$profile"
     elif [[ -n "$_auto_compact" && "${_knob_briefing:-on}" =~ ^(off|0)$ ]]; then
@@ -1904,24 +1516,23 @@ _as_check_plan() {
     fi
     # The context file (#456): where, the role's levels, and whether it is written.
     if [[ -n "$_context_as" ]]; then
-      local _context_plan_from="" _context_rescue_from="" _cx_lv
-      _as_context_levels_resolve "${_role:-default}" "${_df_place:-}" || :
+      local _cx_lv
       if [[ "$_context_plan" == - ]]; then
         _cx_lv="plan never"
-      elif _as_level_none context-plan "$_context_plan" "${_df_place:-}"; then
+      elif [[ -n "$_context_plan_bad" ]]; then
         _cx_lv="plan $_context_plan, NOT A VALUE (a percent, 1% to 100%), so a launch refuses"
       else
-        _cx_lv="plan at $_context_plan of the stop"
+        _cx_lv="plan at ${_context_plan%\%}% of the stop"
       fi
-      _cx_lv+=" ($(_as_context_where "$_context_plan_from")), "
+      _cx_lv+=" ($_context_plan_from), "
       if [[ "$_context_rescue" == - ]]; then
         _cx_lv+="rescue never"
-      elif _as_level_none context-rescue "$_context_rescue" "${_df_place:-}"; then
+      elif [[ -n "$_context_rescue_bad" ]]; then
         _cx_lv+="rescue $_context_rescue, NOT A VALUE (tokens, a number), so a launch refuses"
       else
         _cx_lv+="rescue at $_context_rescue tokens left"
       fi
-      _cx_lv+=" ($(_as_context_where "$_context_rescue_from"))"
+      _cx_lv+=" ($_context_rescue_from)"
       if [[ -z "$_context_path" ]]; then
         printf '  context file: none -- %s\n' "$_context_why"
       elif [[ "${_knob_briefing:-on}" =~ ^(off|0)$ ]]; then
@@ -5480,7 +5091,7 @@ _as_host_path_of() {
 # (_as_base_entry_binds), all but the channels' (each bound below, the read-write ones
 # from the base itself, since nothing outer covers them), the hide list's (the tmpfs
 # below) and the profile's account-paths -- THE BASE'S LOGIN IS NEVER IN AN ACCOUNT
-# ROLE. _as_account_dir checked the directory where it was resolved; an account named
+# ROLE. The directory was checked where the account was resolved (_acct_dir); an account named
 # with no directory resolved refuses rather than fall back to the base. Fails when an
 # entry cannot be put over the account's (_as_base_entry_binds).
 # shellcheck disable=SC2154,SC2031
@@ -6628,27 +6239,16 @@ _as_purpose_record() {
 # expiry or past it (D13), when it is due and what the user renews it with. Names only:
 # no path, nothing of the login itself. For the base, what renews it is the profile's
 # [agent] login-renew; without one the sentence ends at the date. Uses the engine's
-# profile, profile_base, profile_account_expiry, profile_login_renew, _acct_name and
-# _acct_dir.
+# profile, profile_login_renew, _acct_name, _login_state and _login_day.
 # shellcheck disable=SC2154
 _as_briefing_agent() {
-  local n="${_acct_name:-}" dir ms="" s _due="" _due_date="" _due_days=0
-  if [[ -n "$n" ]]; then
-    s="You run as $profile on the account '$n'."
-    dir="${_acct_dir:-$(_as_state_dir)/$profile/accounts/$n}"
-  else
-    s="You run as $profile on the user's own login."
-    dir="${profile_base:-}"
-  fi
-  if ((${#profile_account_expiry[@]} == 2)) && [[ -n "$dir" ]]; then
-    ms="$(_as_login_expiry "$dir/${profile_account_expiry[0]}" "${profile_account_expiry[1]}")" || ms=""
-  fi
-  _as_login_due "$ms"
-  case "$_due" in
-    due) s+=" Its login is due on $_due_date" ;;
-    expired) s+=" Its login expired on $_due_date" ;;
+  local n="${_acct_name:-}" s="You run as $profile on the user's own login."
+  [[ -z "$n" ]] || s="You run as $profile on the account '$n'."
+  case "$_login_state" in
+    due) s+=" Its login is due on $_login_day" ;;
+    expired) s+=" Its login expired on $_login_day" ;;
   esac
-  if [[ "$_due" == due || "$_due" == expired ]]; then
+  if [[ "$_login_state" == due || "$_login_state" == expired ]]; then
     if [[ -n "$n" ]]; then
       s+="; the user renews it with asb --agent $profile --account $n --login"
     elif [[ -n "${profile_login_renew:-}" ]]; then
@@ -7236,20 +6836,19 @@ _as_context_mode() {
 # _as_context_resolve ROLE -- for a launch of ROLE: set _context_as (the `context` line's
 # path, as resolved), _context_path (the file, absolute, where the role may write it;
 # empty when it may not or there is none), _context_why (why not, for a message), and
-# the levels (_as_context_levels_resolve). Status 2 for a level that is not a value: a
+# the plan's level without its `%`. The levels are the answer's (_context_plan, _context_rescue). Status 2 for one that is not a value: a
 # launch refuses it, as the review does.
 _as_context_resolve() {
-  local _context_plan_from="" _context_rescue_from="" dir mode _ln_takes
-  _context_path="" _context_why="" _context_plan="" _context_rescue=""
+  local dir mode
+  _context_path="" _context_why=""
   _as_briefing_context_resolve "$1"
   [[ -n "$_context_as" ]] || return 0
-  _as_context_levels_resolve "$1" "${_df_place:-}" || return 2
-  if _as_level_none context-plan "$_context_plan" "${_df_place:-}"; then
-    _as_msg "role '$1': $(_as_context_where "$_context_plan_from") context-plan = $_context_plan is not a value (a percent of the stop, 1% to 100%, or -); refusing the launch"
+  if [[ -n "$_context_plan_bad" ]]; then
+    _as_msg "role '$1': $_context_plan_from context-plan = $_context_plan is not a value (a percent of the stop, 1% to 100%, or -); refusing the launch"
     return 2
   fi
-  if _as_level_none context-rescue "$_context_rescue" "${_df_place:-}"; then
-    _as_msg "role '$1': $(_as_context_where "$_context_rescue_from") context-rescue = $_context_rescue is not a value (tokens left before the stop, a number, or -); refusing the launch"
+  if [[ -n "$_context_rescue_bad" ]]; then
+    _as_msg "role '$1': $_context_rescue_from context-rescue = $_context_rescue is not a value (tokens left before the stop, a number, or -); refusing the launch"
     return 2
   fi
   _context_plan="${_context_plan%\%}"
@@ -7365,12 +6964,13 @@ _as_role_delete() {
 }
 
 # _as_role_status -- what --shutdown would end (#123, #126): the package's (agent_sandbox/roles/status.py), told what is to be said of the
-# proxy's CA, and its port. Then the background daemon's sessions, which only a join can ask for: what it says is
+# proxy's CA, and its port. Then the background daemon's sessions, which only a join can ask for, by the program that the keeper has on record: it is the
+# one that is inside, whatever has become of it on the host. What it says is
 # a sandbox's, and printed as the package prints that.
 # transitional: 5a
 # shellcheck disable=SC2154
 _as_role_status() {
-  local sb pp _ca_note=""
+  local sb pp agent _ca_note=""
   sb="$(_as_sandbox_dir)"
   ! _as_keeper_live "$sb" || _as_ca_check "$sb" "/proc/$_keeper_target/mountinfo"
   pp="$(_as_proxy_port 2>/dev/null)" || pp="(AGENT_SANDBOX_PROXY_PORT is not a port)"
@@ -7379,9 +6979,14 @@ _as_role_status() {
   if ! _as_keeper_daemon "$sb/keeper"; then
     printf '  no background daemon\n'
   elif ((${#profile_status_argv[@]})); then
+    agent="$(awk -F'\t' '$1 == "agent" { print $2; exit }' "$sb/keeper/policy" 2>/dev/null)" || agent=""
+    [[ -n "$agent" ]] || {
+      printf '  background sessions: not listed, as the keeper has no agent on record\n'
+      return 0
+    }
     printf '  background sessions:\n'
     _as_keeper_lock "$sb" && _as_keeper_live "$sb" || return 0
-    { _as_keeper_join "$sb" "$profile_bin" "${profile_status_argv[@]}" 2>&1 || :; } | _as_package printed || return 1
+    { _as_keeper_join "$sb" "$agent" "${profile_status_argv[@]}" 2>&1 || :; } | _as_package printed || return 1
   fi
 }
 
@@ -7550,10 +7155,6 @@ _as_role_summarize() {
     return 1
   fi
   # The role's agent's fixed arguments (#355, `[agent] command`) are the only ones it takes.
-  if (($# > ${_agent_fixed_n:-0})); then
-    _as_msg "--summarize takes no agent arguments: $invoked --role $role --summarize ${_cmd_word:-$profile}"
-    return 2
-  fi
   if ((! ${#profile_serve_new[@]})); then
     _as_msg "--summarize: profile '$profile' says nothing of how to run one turn of a session ([agent] serve-new)"
     return 1
@@ -7886,7 +7487,7 @@ _as_serve() {
   # user's own words (#355): --agent kept, and CMD only when they typed one, so the
   # launch it starts resolves the role's agent itself and records where it was named.
   local -a holdw=()
-  ((${_cmd_typed:-1})) && holdw=("${cmdw[@]}")
+  ((_cmd_typed)) && holdw=("${cmdw[@]}")
   ("$engine" "${_serve_given[@]}" --serve ${holdw[@]+"${holdw[@]}"}) </dev/null &
   hpid=$!
   # _sv_live -- go on? Not after a signal, once the holder has gone (the launch ended:
@@ -9799,31 +9400,37 @@ _as_login_scratch() {
 # Here is what a launch, --login and --status read of it, until each is Python's.
 
 # _as_install_now WORD ROLE [none] -- the agent of a launch that was found not installed
-# (_as_resolve_bin's `later`), now that nothing else refuses the launch but its account, which is
-# said first (_as_account_check, 2). The install is offered, unless a keeper of the role is
+# (_install_pending), now that nothing else refuses the launch but its account, which is
+# said first (_as_account_start, 2). The install is offered, unless a keeper of the role is
 # live (a join, which installs nothing; never checked under `none`, which has no keeper).
+# ROLE, whose agent it is, for the refusal (_install_whose). 1, said: there is none.
 # transitional: 5a
 # shellcheck disable=SC2154
 _as_install_now() {
   local out how=offer
-  if ! out="$( (_as_account_check) 2>&1)"; then
+  local -a got=()
+  if ! out="$( (_as_account_start) 2>&1)"; then
     printf '%s\n' "$out" >&2
     return 2
   fi
   [[ "${3:-}" == none ]] || ! _as_keeper_live "$(_as_sandbox_dir)" || how=""
-  _as_resolve_bin "$1" "$2" "$how"
+  mapfile -d '' -t got < <(_as_package which "$profile_dir" "$invoked" "$engine" "$(_as_tools_slot)" "$profile" "$1" "$2" "$how")
+  wait "$!" && ((${#got[@]} == 3)) && [[ -f "${got[0]}" && -x "${got[0]}" ]] || return 1
+  profile_bin="${got[0]}" profile_bin_dir="${got[1]}" _agent_version="${got[1]##*/}"
+  _versions_said+=("${got[2]}")
 }
 
-# _as_version_said PROFILE VERSION -- set _vs_line to how VERSION of PROFILE's agent, an asb install (#6, D8), is
-# named, and _vs_why to why a launch says it whatever the verbosity: `not the pin`, `untested`, or
-# empty (core/which.py); `no answer`, where there is none, which is said too.
+# _as_version_said VERSION -- how VERSION of the agent, an asb install (#6, D8), is named, into _vs_line, and into _vs_why why a launch says it whatever the
+# verbosity: `not the pin`, `untested`, or empty (core/which.py). One that the answer has not, a role's that began meanwhile, is its number alone.
 # transitional: 5a
-# shellcheck disable=SC2154
 _as_version_said() {
-  local -a got=()
-  mapfile -d '' -t got < <(_as_package version "$profile_dir" "$1" "$2" </dev/null)
-  wait "$!" && ((${#got[@]} == 2)) || got=("$1 $2 (whether it is tested with asb, and the pin, could not be told)" "no answer")
-  _vs_line="${got[0]}" _vs_why="${got[1]}"
+  local x
+  _vs_line="$profile $1" _vs_why=""
+  for x in ${_versions_said[@]+"${_versions_said[@]}"}; do
+    [[ "${x%%$'\t'*}" == "$1" ]] || continue
+    x="${x#*$'\t'}"
+    _vs_why="${x%%$'\t'*}" _vs_line="${x#*$'\t'}"
+  done
 }
 
 # ===== MODULE net =======================================================================
@@ -11498,10 +11105,10 @@ _as_keeper_policy() {
   # the base. In `set` when the line named one (`--account -` included), so a join asking
   # for another account than the running role's is refused: its state directory is the
   # keeper's, fixed when it started.
-  if ((all)) || [[ "${_acct_from:-}" == line ]]; then
+  if ((all)) || [[ "${_acct_from:-}" == --account ]]; then
     v=-
     [[ -n "${_acct_name:-}" ]] && v="$profile/$_acct_name"
-    _kp account "$v" "$(_as_account_where "${_acct_from:-}")"
+    _kp account "$v" "${_acct_from:-nowhere}"
   fi
   if ((all)) || [[ -n "$_overlay_flag" || -n "${AGENT_SANDBOX_OVERLAY:-}" ]]; then
     _kp overlay "$_overlay_mode" "$([[ -n "$_overlay_flag" ]] && echo --overlay || echo AGENT_SANDBOX_OVERLAY)"
@@ -11557,7 +11164,7 @@ _as_keeper_policy() {
   fi
   # THE AGENT ITSELF: the keeper binds the binary it launched with, so a join that runs
   # another one would find nothing at that path inside (measured: "No such file", exit
-  # 127). Every join names one -- CMD resolved, or the profile's command (_as_resolve_bin) -- so it
+  # 127). Every join names one -- CMD resolved, or the profile's command (profile_bin) -- so it
   # is always compared, but for --exec, which runs a command of its own. After an update
   # moves `claude` to a new binary, an idle keeper is replaced and a busy one refuses,
   # which is the rule for every other part of a running role's policy.
@@ -12796,10 +12403,34 @@ agent_sandbox() (
     return
   fi
 
-  # ---- the line's values (_as_line_names), as the answer sets them ----
-  local profile="" _profile_given=0 _role_flag_set=0 _roles_set=0 _reset_connection="" _line_own="" _line_ended=""
+  # ---- what the line's answer sets (_as_line_names, _as_line_play): first the answer itself ----
+  local _line_own="" _line_ended="" _line_review="" _line_open="" _review_profile=""
+  # who runs (agent_sandbox/launch/names.py): the profile and the role; what kind of join the line is; the agent's words, those that stand round the typed ones, and
+  # how a command to type names it
+  local profile="" _role=default _lf_from="" _df_from_keeper=0 _cmd_typed=0 _do_verb=0 _verb_observe=0 _cmd_word="" _self_cmd="" _agent_cmd_from=""
+  local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=()
+  # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
+  # base's inside path, or why it can be none's; when its login ends
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends=""
+  local -a _versions_said=()
+  # the levels, each with where it was said, what its key takes where it is none of it, and the sentence for a profile that has no hook for it
+  local _effort="" _effort_from="" _effort_bad="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_bad="" _auto_compact_lacks=""
+  local _context_plan="" _context_plan_from="" _context_plan_bad="" _context_rescue="" _context_rescue_from="" _context_rescue_bad=""
+  # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one: _df_honoured, there is one
+  local -a _contract=()
+  local _df_honoured=""
+  local -a _df_allow=() _df_deny=() _df_share=() _df_forward=() _df_env_set=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=() _df_connect=() _df_role_lines=()
+  local -a _df_net_host_port=() _df_net_agent_port=() _df_preset_by=() _df_role_globs=()
+  local -a _df_gpu_devices=() # [gpu] devices (#335): one `glob<TAB>entries` per line, in the order applied
+  local -a _df_remote=()      # [remote:ALIAS] (#344): `ALIAS<TAB>` per header, `ALIAS<TAB>line` per line
+  local -a _df_profile_kv=()  # [<profile>] section pairs, handed to the profile
+  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=()
+  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode="" _df_share_set=0 _df_overlay_mode="" _df_preset="" _df_role=""
+  local _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base="" _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode=""
+  # and what the line itself says
+  local _roles_set=0 _reset_connection=""
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _connect_flag=() _summ_flags=() _serve_flags=() _serve_given=()
-  local _do_exec=0 _do_trust=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_resume=0 _do_verbose=0 _review_all=0 _review_yes=0
+  local _do_exec=0 _do_trust=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0 _review_all=0 _review_yes=0
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
@@ -12839,97 +12470,33 @@ agent_sandbox() (
   # The join-scoped paths the launch declares (#147): `kind<TAB>name<TAB>path`.
   local -a _join_scoped=()
   local _join_stage_bound=0
-  local _role=default _overlay_mode=auto _preset=inherit
-  local -a _agent_cmd=()
-  local _agent_cmd_from="" _agent_fixed_n=0
-  # --account (#355): the line's forms, as given; the role's account once resolved
-  # (_as_account_resolve: its name, empty for the base, and where it was named) and its
-  # directory, checked (_as_account_dir), which is bound at the base's inside path.
-  local _acct_name="" _acct_from="" _acct_dir=""
-  # ---- the line: what it says, and by the project's file what it goes by, in one answer (agent_sandbox/entry.py) ----
+  local _overlay_mode=auto _preset=inherit
+  # ---- the line: what it says, who runs, and by the project's file what it goes by, in one answer (agent_sandbox/entry.py) ----
   if _as_inside_sandbox; then
     _as_inside "$@"
     return
   fi
   # asb's Python environment (#504), before anything is read or done, so a refusal changes nothing
   _as_py_check || return 1
-  _as_line first "$@" || return 1
+  local _line_how=first
+  ((! ${_check_nested:-0})) || _line_how=one
+  _as_line "$_line_how" "$@" || return 1
+  # THE REVIEW IS PART OF THE LAUNCH (#143): a project's file that is new, changed since it was approved, or gone though one was approved is asked about first, where
+  # someone is at a terminal to answer. Yes records the approval; whatever came of it, the same line is judged anew, by the file as it then is.
+  if [[ -n "$_line_review" ]]; then
+    _as_trust_review "$(pwd -P)" launch || :
+    _as_line again "$@" || return 1
+  fi
   [[ -z "$_line_ended" ]] || return "$_line_ended"
-  # Past asb's own words stands CMD, or --exec's command (#151). _cmd_typed: it was on the line, not the role's agent resolved below (#355).
+  # THE GATE: nothing below is reached past an answer that was not played to its end, which alone sets _line_open.
+  [[ -n "$_line_open" ]] || {
+    _as_msg "asb has not read this line, nor what .agent-sandbox says, so nothing starts"
+    return 1
+  }
+  # Past asb's own words stand the agent's, or --exec's command. The arguments that the file gives the agent go before the typed ones, and the words that resume a session after.
   shift "$_line_own"
-  local _cmd_word="" _cmd_typed=0
-  if ((! _do_exec && $#)); then
-    _cmd_word="$1" _cmd_typed=1
-    shift
-  fi
-  # ---- the role's agent (#355): --agent, [agent:<glob>] command, [agent] command ----
-  # With no CMD on the line, a launch runs the role's agent: CMD becomes its first word
-  # and its fixed arguments go in front of the agent's own, so everything below -- the
-  # profile, the binary, --serve, --summarize, --resume -- reads it as if it were typed.
-  # A role verb or --check with no CMD acts on that agent's profile (else the default
-  # one, as before). The dot-file names it only once approved (_lf_place), and
-  # a launch at a terminal asks about it first, as it would below. --roles resolves each of its roles' agents itself
-  # (_as_roles_open), and each pane again, as this launch.
-  _agent_cmd_from=""
-  [[ -n "$_cmd_word" ]] && _agent_cmd=("$_cmd_word") _agent_cmd_from=line
-  local _trust_asked=0
-  local _ag_mode=""
-  if [[ -z "$_cmd_word" ]] && (($# == 0)) && ((! _do_exec && ! _roles_set && ! _do_trust)) \
-    && [[ -z "$_setup_remote" ]] && ((! _profile_given || ${#_agent_flag[@]} || ${_check_nested:-0})); then
-    _ag_mode=launch
-    if ((_do_status || _do_shutdown || _do_delete || _do_check)) || [[ -n "$_reset_connection" ]]; then
-      _ag_mode=verb
-    fi
-  fi
-  if [[ -n "$_ag_mode" ]]; then
-    local _ag_proj _ag_file _ag_role
-    _ag_proj="$(pwd -P)"
-    _ag_file="$_ag_proj/.agent-sandbox"
-    if [[ "$_ag_mode" == launch && -n "$_lf_ask" ]] && _as_has_terminal; then
-      _trust_asked=1
-      _as_trust_review "$_ag_proj" launch || : # what came of it the file says, asked again
-      _as_line again "${_as_argv[@]}" && [[ -z "$_line_ended" ]] || return 1
-    fi
-    _ag_role="${_lf_role:-default}"
-    _as_agent_resolve "$_ag_role" "$_lf_place" || return 2
-    if ((${#_agent_cmd[@]} == 0)); then
-      # --summarize with none falls back to the default profile, as it did.
-      if [[ "$_ag_mode" == launch ]] && ((! _do_summarize)); then
-        _as_msg "no agent for role '$_ag_role'. Name it on the line, $invoked --agent AGENT, or a command: $invoked [ENGINE FLAGS] CMD [AGENT ARGS] (e.g. $invoked claude); or in .agent-sandbox, [agent:$_ag_role] command = AGENT, or for every role: $invoked --apply '[agent]' 'command = $(_as_agent_example)'"
-        if [[ -f "$_ag_file" && -z "$_lf_place" ]]; then
-          # A running launch of the role under an approved copy (any profile's: the
-          # profile is what is unknown here) is what a join would have joined.
-          local _ag_k _ag_live=0 _ag_sd _ag_sl
-          _ag_sd="$(_as_state_dir)" || :
-          _ag_sl="$(_as_path_slug "$_ag_proj")" || :
-          for _ag_k in "$_ag_sd"/*/"$_ag_sl/$_ag_role"; do
-            [[ -f "$_ag_k/keeper/dotfile.copy" ]] && (_as_keeper_live "$_ag_k") && _ag_live=1
-          done
-          if ((_ag_live)); then
-            _as_msg "role $_ag_role is running; .agent-sandbox changed since you approved it: re-approve with $invoked --trust, or type the command"
-          else
-            _as_msg ".agent-sandbox is not approved, so it was not read: $invoked --trust"
-          fi
-        fi
-        _as_msg "profiles available in $profile_dir: $(_as_list_profiles "$profile_dir")"
-        return 2
-      fi
-    elif [[ "$_ag_mode" == launch ]]; then
-      _cmd_word="${_agent_cmd[0]}"
-      _agent_fixed_n=$((${#_agent_cmd[@]} - 1))
-      set -- "${_agent_cmd[@]:1}"
-    elif [[ -z "$profile" ]]; then
-      # A role verb or --check: the agent's profile. One the dot-file names that is not
-      # installed here leaves the default (the file may serve another host); the line's
-      # is refused, as a command naming no profile is.
-      if _as_names_profile "${_agent_cmd[0]}"; then
-        profile="$(basename -- "${_agent_cmd[0]}")"
-      elif [[ "$_agent_cmd_from" == line ]]; then
-        _as_msg "--agent '${_agent_cmd[0]}' names no profile. Profiles available in $profile_dir: $(_as_list_profiles "$profile_dir")"
-        return 2
-      fi
-    fi
-  fi
+  ((! _cmd_typed)) || shift
+  set -- ${_args_before[@]+"${_args_before[@]}"} "$@" ${_args_after[@]+"${_args_after[@]}"}
   local _hostre="$_as_hostre" _h
   # A footer pointing at --engine-help is appended after the agent's own --help.
   local _help_footer=""
@@ -12973,86 +12540,22 @@ agent_sandbox() (
       _as_trust_check "$(pwd -P)" || _crc=$?
       ((_crc)) && return "$_crc"
     fi
-    if [[ -z "$profile" && -z "$_cmd_word" ]]; then
-      local -a _avail=()
-      mapfile -d '' -t _avail < <(_as_package to-check "$profile_dir" "$invoked" "$engine" </dev/null)
-      wait "$!" && [[ -n "${_avail[*]-}" ]] || return 1 # neither a profile nor why there is none: no answer
-      [[ -z "${_avail[0]}" ]] || _as_msg "${_avail[0]}"
-      _avail=("${_avail[@]:1}")
-      if ((${#_avail[@]} == 0)); then
-        _as_check_remotes "$(pwd -P)/.agent-sandbox"
-        return 0
-      fi
-      if ((${#_avail[@]} > 1)); then
-        local _cp _cprc _check_rc=0 _check_nested=1
-        for _cp in "${_avail[@]}"; do
-          printf '\n=== profile %s ===\n' "$_cp" >&2
-          _cprc=0
-          agent_sandbox --profile "$_cp" ${_as_argv[@]+"${_as_argv[@]}"} || _cprc=$?
-          ((_check_rc)) || _check_rc=$_cprc
-        done
-        _as_check_remotes "$(pwd -P)/.agent-sandbox"
-        return "$_check_rc"
-      fi
-      profile="${_avail[0]}"
+    if [[ -z "$profile" ]]; then
+      [[ -z "$_check_said" ]] || _as_msg "$_check_said"
+      [[ -z "$_check_ends" ]] || return "$_check_ends"
+      local _cp _cprc _check_rc=0 _check_nested=1
+      for _cp in ${_check_profiles[@]+"${_check_profiles[@]}"}; do
+        printf '\n=== profile %s ===\n' "$_cp" >&2
+        _cprc=0
+        agent_sandbox --profile "$_cp" ${_as_argv[@]+"${_as_argv[@]}"} || _cprc=$?
+        ((_check_rc)) || _check_rc=$_cprc
+      done
+      _as_check_remotes "$(pwd -P)/.agent-sandbox"
+      return "$_check_rc"
     fi
     _check_plan=1
   fi
-  # The role verbs act on a profile's stores and start no agent (--summarize starts a
-  # turn of its own): with no command, the default profile (_as_default_profile) -- the only
-  # one asb can run (an agent it installs, or a command on PATH), else the one set with
-  # --set-default-agent; a profile chosen by --profile alone ([agent] by-name-only, sshd)
-  # not counted.
-  local _verb="" _default_name="" _default_why=""
-  ((_do_status)) && _verb=--status
-  ((_do_shutdown)) && _verb=--shutdown
-  ((_do_delete)) && _verb=--delete
-  ((_do_summarize)) && _verb=--summarize
-  [[ -n "$_reset_connection" ]] && _verb="--reset $_reset_connection"
-  if [[ -n "$_verb" && -z "$profile" && -z "$_cmd_word" ]]; then
-    _as_default_profile "$invoked $_verb" || return 1
-    profile="$_default_name"
-  fi
-
-  # ---- profile ----
-  # --profile wins; otherwise CMD's basename names it (`claude`, `/usr/bin/claude`).
-  # A basename that names no profile -- a versioned binary, say -- needs --profile.
-  if [[ -z "$profile" && -n "$_cmd_word" ]]; then
-    profile="$(basename -- "$_cmd_word")"
-    if [[ ! "$profile" =~ ^[a-z][a-z0-9_-]*$ || ! -r "$profile_dir/$profile/profile.sh" ]]; then
-      _as_msg "'$_cmd_word' names no profile. Say which one runs it: $invoked --profile NAME $_cmd_word"
-      _as_msg "profiles available in $profile_dir: $(_as_list_profiles "$profile_dir")"
-      return 2
-    fi
-  fi
-  if [[ -z "$profile" ]]; then
-    if ((_do_exec)); then
-      _as_msg "--exec needs the profile whose sandbox it runs in: $invoked --profile NAME --exec $1"
-    elif [[ -n "$_verb" ]]; then
-      _as_msg "$_verb acts on one profile's stores, and $_default_why"
-    else
-      _as_msg "no command. Name the agent to run: $invoked [ENGINE FLAGS] CMD [AGENT ARGS], e.g. $invoked claude"
-    fi
-    _as_msg "profiles available in $profile_dir: $(_as_list_profiles "$profile_dir")"
-    return 2
-  fi
-  [[ "$profile" =~ ^[a-z][a-z0-9_-]*$ ]] || {
-    _as_msg "bad profile name '$profile'"
-    return 2
-  }
-  # Reserved (#355): a project's [agent] section chooses a role's agent, so a profile
-  # named `agent` would have it read as that profile's section.
-  [[ "$profile" != agent ]] || {
-    _as_msg "the profile name 'agent' is reserved: a project's [agent] section names a role's agent, and would be read as this profile's section. Rename $profile_dir/agent"
-    return 2
-  }
-  local profile_file="$profile_dir/$profile/profile.sh"
-  local profile_home="$profile_dir/$profile" # {profile}: the profile's own directory (#191)
-  [[ -r "$profile_file" ]] \
-    || {
-      _as_msg "no profile '$profile' ($profile_file not found). Available: $(_as_list_profiles "$profile_dir")"
-      return 2
-    }
+  local profile_file="$profile_dir/$profile/profile.sh" profile_home="$profile_dir/$profile" # {profile}: the profile's own directory (#191)
 
   # Contract defaults; the profile overrides what it needs. The contract is
   # documented in profiles/claude/profile.sh.
@@ -13061,24 +12564,26 @@ agent_sandbox() (
   # shellcheck disable=SC2034
   local AGENT_SANDBOX_ENGINE="$engine" AGENT_SANDBOX_PROFILE="$profile" AGENT_SANDBOX_PROFILE_DIR="$profile_dir"
   # shellcheck disable=SC2034
-  local profile_command="$profile" profile_allowlist_seed="" profile_bin="" profile_bin_dir="" profile_version=""
+  local profile_command="$profile" profile_allowlist_seed="" profile_version=""
   local -a profile_config_binds=() profile_env_pass=() profile_env_set=() profile_env_refuse=()
   # Read-only binds (#335), SRC<TAB>DEST as profile_config_binds; a self-contained profile
   # (a proxy of its own per launch, its sessions under the role's store); a project's
   # [env] NAME = VALUE honoured; a profile never chosen but by --profile. See profiles.md.
   # Its own dot-file's to say, as the keys a project's [NAME] section may have.
   local -a profile_ro_binds=() profile_dotfile_keys=()
-  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
-  local profile_self_contained=0 profile_project_env_set=0 profile_by_name_only=0
+  local profile_self_contained=0 profile_project_env_set=0
+  # What the profile's own dot-file alone says, and asb's Python alone reads: here so that a script that sets one is told where to write it (_as_profile_declares).
+  # shellcheck disable=SC2034 # by name, there
+  local profile_by_name_only=0 profile_clear=""
+  # shellcheck disable=SC2034 # by name, there
+  local -a profile_verbs=() profile_verbs_observe=() profile_resume=() profile_login=() profile_install=() profile_account_expiry=()
   # The role's store on the host, never bound (#335): set before profile_prepare.
   local profile_role_dir=""
-  # Background service (#123): the verbs that join the role's launch and never start
-  # one (the observing ones answer "not running" when there is none), and the argv
-  # tokens that mark the daemon, which holds the role's keeper while it runs.
-  local -a profile_verbs=() profile_verbs_observe=() profile_daemon_argv=()
+  # Background service (#123): the argv tokens that mark the daemon, which holds the role's keeper while it runs.
+  local -a profile_daemon_argv=()
   # From the profile's dot-file (#181): what its [agent] hide blanks, and the hosts its
   # [allow] opens for every launch (the session allowlist, beside --allow's).
-  # shellcheck disable=SC2034 # by name, by the contract's steps (_as_contract_play)
+  # shellcheck disable=SC2034 # by name (_as_contract_play)
   local -a profile_hide=() profile_visible=() _profile_allow_hosts=() profile_channel_start=() profile_channel_templates=()
   local -a profile_channel_reach=()  # [channel:<name>] reach: "CHANNEL<TAB>HOW<TAB>NOTE" (--check)
   local -a profile_channel_env=()    # [channel:<name>] env: "CHANNEL<TAB>NAME" (#88)
@@ -13093,37 +12598,21 @@ agent_sandbox() (
   # One turn of --serve (#277): the agent's arguments for a session's first turn and for
   # every later one, `{id}` the session's id; the prompt goes last. None: no --serve.
   local -a profile_serve_new=() profile_serve_resume=()
-  # What `asb --roles` types into a role's pane, then Enter, on a reset marker (#329).
-  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
-  local profile_clear=""
-  # What --resume appends to the agent's arguments (#355; claude: --continue).
-  local -a profile_resume=()
   # The words that give the agent a role's effort level (claude: --effort LEVEL), filled
-  # by the profile's profile_effort_args (_as_effort_apply), once, for a launch of a role
+  # by the profile's profile_effort_args (_as_levels_apply), once, for a launch of a role
   # with a level; the engine puts them, as they are, before the agent's own arguments on
   # every path that runs the agent as a session. Declared here, beside the profile's
   # other words, since the level is applied once, ahead of the paths that use it.
   local -a profile_effort_argv=()
   # A role's auto-compact value as handed to the profile's profile_auto_compact_args
-  # (_as_auto_compact_apply), and where it came from: it travels with the briefing, so a
+  # (_as_levels_apply), and where it came from: it travels with the briefing, so a
   # path that gives none says it is not applied (_as_auto_compact_unapplied). Empty: none
   # handed.
   local _auto_compact_given="" _auto_compact_given_from=""
   # Its agent's files that are an account's, under its base (#355): none, no accounts.
   local -a profile_account_paths=()
-  # What starts its agent's login, for --login (#355); read here only so that the
-  # profile's dot-file sets these and nothing global.
-  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
-  local -a profile_login=()
-  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
-  local profile_login_set=0
-  # Where its agent's login says when it expires, FILE KEYPATH (#355): none, nothing said.
-  local -a profile_account_expiry=()
   # What renews the base's login, said when it is due (#355; claude: /login): none, not said.
   local profile_login_renew=""
-  # How asb installs its agent, KIND [PATH] (#6): none, not one asb installs.
-  # shellcheck disable=SC2034 # a contract's step sets it; what reads it is the package
-  local -a profile_install=()
   # The profile's channel map: `channel<TAB>kind:path...` (profile contract 3).
   local -a profile_channels=()
   local -a profile_isolate_spec=()
@@ -13143,117 +12632,33 @@ agent_sandbox() (
   # cleanup trap would only ever know about the last one, leaving the first
   # behind with its staged files.
   local _session_dir=""
+  # What the answer said stands, whatever the script sets of it: the script is sourced for its hooks, and for what bash alone reads of the contract.
+  local _line_said
+  # shellcheck disable=SC2086 # the names, split
+  _line_said="$(declare -p $_as_line_names $_as_file_names)"
   # shellcheck source=profiles/claude/profile.sh
   source "$profile_file"
+  eval "$_line_said"
   _as_profile_declares "$profile" "$profile_home" || ((_do_shutdown || _do_status)) || return 1
   # The profile's own dot-file, beside its script (#181): what the profile states as
   # data rather than code.
-  _as_profile_dotfile "$profile_dir/$profile/agent-sandbox" || ((_do_shutdown || _do_status)) || return 1
-  if ((_do_resume && ! ${#profile_resume[@]})); then
-    _as_msg "--resume: profile '$profile' says nothing of how to resume a session ([agent] resume)"
-    return 2
-  fi
-  # {slug} in the channel table (#176), before anything reads it: --reset included.
-  local _ci _slug_out
-  for _ci in "${!profile_channels[@]}"; do
-    _as_slug_expand "${profile_channels[_ci]}" || return 1
-    profile_channels[_ci]="$_slug_out"
-  done
-  # The agent is CMD, or -- for a verb, --exec, or `asb --profile NAME` alone -- the
-  # profile's command: asb's install of it for a profile with an install recipe, else
-  # looked up on PATH (_as_resolve_bin).
-  local _rb_role=""
-  ((_cmd_typed)) || [[ -z "$_agent_cmd_from" ]] || _rb_role="${_ag_role:-}"
-  # A launch -- not --exec, a verb, --status, --shutdown, --delete, --reset, --serve,
-  # --summarize, --check, or an engine turn -- whose agent asb installs and has not, at a
-  # terminal on the host, goes on: it is offered the
-  # install once the launch's own preconditions hold (_as_install_now, at --preset none's
-  # start and before the keeper), so a yes never downloads for a launch refused anyway
-  # (#6, D9). Everything else is refused here with the line that installs it.
-  local _install_pending=0 _ov
-  if ((! _check_plan && ! _do_exec && ! _do_status && ! _do_shutdown && ! _do_delete && ! _do_serve && ! _do_summarize)) \
-    && [[ -z "$_reset_connection" && -z "${AGENT_SANDBOX_SERVE_TURN:-}" ]]; then
-    _install_pending=1
-    for _ov in ${profile_verbs[@]+"${profile_verbs[@]}"}; do
-      [[ "${1:-}" != "$_ov" ]] || _install_pending=0
-    done
-    { _as_has_terminal && ! _as_maybe_inside; } || _install_pending=0
-  fi
-  if ((! _check_plan)); then
-    local _rb_rc=0
-    _as_resolve_bin "${_cmd_word:-$profile_command}" "$_rb_role" "$( ((! _install_pending)) || echo later)" || _rb_rc=$?
-    ((_rb_rc == 0 || _rb_rc == 4)) || return 1
-    _install_pending=$((_rb_rc == 4))
-  fi
-  # The version of the agent asb installed that this launch runs (#6, D8): its version
-  # directory's name; empty for a path, or for a profile asb does not install for.
-  local _agent_version=""
-  [[ -z "${profile_bin_dir:-}" ]] || _agent_version="${profile_bin_dir##*/}"
-  # ---- --resume (#355): the profile's resume words, after the agent's own ----
-  # Here, past --roles (whose panes each take --resume themselves) and before anything
-  # reads the agent's arguments: --preset none, the verbs, the briefing and its first
-  # turn, whose text (profile_start_args) comes after these words.
-  if ((_do_resume)); then
-    local _rv
-    for _rv in ${profile_verbs[@]+"${profile_verbs[@]}"}; do
-      if [[ "${1:-}" == "$_rv" ]]; then
-        _as_msg "--resume resumes the agent's last session at a launch; it is not combined with the verb '$1'"
-        return 2
-      fi
-    done
-    set -- "$@" "${profile_resume[@]}"
-  fi
+  _as_contract_play || ((_do_shutdown || _do_status)) || return 1
 
   # ---- --preset none: no sandbox at all, before any project machinery ----
   # The flag is its only form (see the preset block), and with no sandbox there is no
   # policy to apply, so neither the project's .agent-sandbox nor a running role can
   # stand in its way.
   if [[ "$_preset_flag" == none ]]; then
-    # An account (#355, D11) is a state directory bound in a sandbox; with none there is
-    # nothing to bind it in, and running on the base instead would be another login than
-    # the one named. Refused, from the line or from an approved file, the role named as
-    # a launch names it; `--account -` runs it on the base, as asked.
-    _as_account_resolve "${_lf_role:-default}" "$_lf_place" || return 2
-    if [[ -n "$_acct_name" ]]; then
-      _as_msg "the account '$_acct_name' ($(_as_account_where "$_acct_from")): --preset none runs the agent with no sandbox, so no account's directory can be its state directory; run it on the base with --account -, or in a sandbox"
-      return 2
-    fi
     ((_ssh_want || ${#_allow_hosts[@]} > 0)) && _as_msg "--ssh*/--allow do nothing under --preset none: there is no sandbox to open"
     if ((_do_exec)); then
       _as_msg "preset none: running '$1' with no sandbox"
       exec -- "$@"
     fi
-    # The role's effort level and auto-compact value, as a sandboxed launch takes them (see
-    # the role block below); not for a profile's verb.
-    local _na_verb=0 _na_v
-    for _na_v in ${profile_verbs[@]+"${profile_verbs[@]}"}; do
-      [[ "${1:-}" != "$_na_v" ]] || _na_verb=1
-    done
-    if ((! _na_verb && ! _do_serve && ! _do_summarize && ! _do_status && ! _do_shutdown && ! _do_delete && ! _check_plan)) \
-      && [[ -z "$_reset_connection" ]]; then
-      _as_effort_apply "${_lf_role:-default}" "$_lf_place" || return $?
-      _as_auto_compact_apply "${_lf_role:-default}" "$_lf_place" || return $?
-      _as_auto_compact_unapplied "${_lf_role:-default}" "--preset none gives its agent no briefing"
-    fi
-    ((! _install_pending)) || _as_install_now "${_cmd_word:-$profile_command}" "$_rb_role" none || return $?
+    _as_levels_apply || return $?
+    _as_auto_compact_unapplied "$_role" "--preset none gives its agent no briefing"
+    ((! _install_pending)) || _as_install_now "${_cmd_word:-$profile_command}" "$_install_whose" none || return $?
     _as_msg "preset none: running $profile_command with no sandbox"
     exec "$profile_bin" ${profile_effort_argv[@]+"${profile_effort_argv[@]}"} "$@"
-  fi
-
-  # ---- management verbs: they join the role's launch, and never start one ----
-  # Verbs that observe or manage the agent's background service (claude agents,
-  # logs, attach, stop, rm, daemon). The daemon runs inside its role's launch (#123),
-  # so a verb is a join like any other -- but a verb with no running launch starts
-  # none: there is no daemon to ask. See the keeper's join point. Not under --exec,
-  # where the words are a program to run inside the sandbox.
-  local _do_verb=0 _verb_observe=0 _pv
-  if ((! _do_exec)) && [[ -n "${1:-}" ]]; then
-    for _pv in ${profile_verbs[@]+"${profile_verbs[@]}"}; do
-      [[ "$1" == "$_pv" ]] && _do_verb=1
-    done
-    for _pv in ${profile_verbs_observe[@]+"${profile_verbs_observe[@]}"}; do
-      [[ "$1" == "$_pv" ]] && _verb_observe=1
-    done
   fi
 
   # ---- knobs (AGENT_SANDBOX_*) ----
@@ -13294,92 +12699,18 @@ agent_sandbox() (
   _proj="$(_as_project_dir)"
 
   # ---- per-project config (.agent-sandbox), trust-gated ----
-  local -a _df_allow=() _df_share=() _df_forward=() _df_env_set=()
-  local -a _df_net_host_port=() _df_net_agent_port=()
-  local _df_net_git="" _df_net_retrieve_only="" _df_net_hosts="" _df_net_mode=""
-  local _df_share_set=0 _memory_mode _dotfile="$_proj/.agent-sandbox"
-  local _df_conda_name="" _df_conda_prefix="" _df_conda_write="" _df_conda_pkgs="" _df_conda_base=""
-  local -a _df_deny=() _df_role_lines=()
-  local -a _df_gpu_devices=() # [gpu] devices (#335): one `glob<TAB>entries` per line, in the order applied
-  local -a _df_remote=()      # [remote:ALIAS] (#344): `ALIAS<TAB>` per header, `ALIAS<TAB>line` per line
-  local _df_gpu_mode="" _df_seccomp_mode="" _df_briefing_mode=""
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=()
-  local -a _df_connect=()
-  local _df_overlay_mode="" _df_preset="" _df_role=""
-  local -a _df_preset_by=() _df_role_globs=()
-  local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
+  local _memory_mode _dotfile="$_proj/.agent-sandbox"
   local -a _ssh_df=() _ssh_flag_hosts=(${_ssh_hosts[@]+"${_ssh_hosts[@]}"})
   # [permissions] for this role: _perm_df as `glob<TAB>rule`, for --check; the rules
   # alone, once each, in _permission_rules, which the profile reads (profile.sh's
   # contract) and hands to the agent.
   local -a _perm_df=() _permission_rules=()
-  # THE REVIEW IS PART OF THE LAUNCH (#143). A dot-file that is new, changed since it
-  # was approved, or gone though one was approved is shown -- the difference, when the
-  # approved content was kept -- and asked about, when someone is at a terminal to
-  # answer. Yes records the approval and the launch goes on under it. No leaves
-  # nothing recorded: a launch then refuses below, as it does with no terminal, and a
-  # join still joins under its keeper's policy, which is what it would get anyway.
-  # Before the role is read from the file, so an approval here counts from here on.
-  # Not for the verbs, which never need a policy to stop what runs, and not inside a
-  # sandbox, where there is no gate (_as_standing).
-  # A launch whose agent the file names has asked already (#355: see the role's agent).
-  if ((! _trust_asked && ! (_do_verb || _do_shutdown || _do_status))) && [[ -n "$_lf_ask" ]] && _as_has_terminal; then
-    _as_trust_review "$_proj" launch || : # what came of it the file says, asked again
-    _as_line again "${_as_argv[@]}" && [[ -z "$_line_ended" ]] || return 1
-  fi
-  # A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE. A running role's policy is the one
-  # its keeper started with, so what a join parses is the copy the keeper kept of the text
-  # its launch went by -- and an edit to the live file that is not yet approved does not
-  # refuse the join. The live file still says which role is meant, where the line and
-  # the environment do not, and whether it has changed. Only a keeper with something joined is gone by this
-  # way: an idle one is replaced when the policy differs, and a replacement is a
-  # launch, which follows the live file's rules (see the keeper section).
-  # A MANAGEMENT VERB OR --shutdown NEEDS THE FILE ONLY TO FIND THE ROLE, and an
-  # unapproved edit must not stop you stopping sessions: it goes by any live keeper's copy, and where
-  # the file cannot say the role, the one role of this project that is running is meant.
-  local _do_manage=0
-  # --delete and --reset change what is stored, so they want the file approved, whatever words follow them.
-  { ((_do_shutdown || _do_status)) || { ((_do_verb && ! _do_delete)) && [[ -z "$_reset_connection" ]]; }; } && _do_manage=1
-  ((_do_status)) && _verb_observe=1
-  if ((! _check_plan)) && { ((_do_manage)) || [[ -n "$_lf_from" ]]; }; then
-    local _hverb=""
-    ((! _do_manage)) || _hverb="${1:-shut down}"
-    _as_held "$_hverb" "${_verb_observe:-0}" || return 1
-    if [[ -n "$_lf_end" ]]; then
-      _as_msg "$_lf_say"
-      return "$_lf_end"
-    fi
-  fi
-  local _df_from_keeper=0 _df_src=""
-  local _df_place="" # where the answer for the file this launch honours is (_as_role_agent)
-  _as_df_cur=""
-  if [[ -n "$_lf_copy" ]]; then
-    _df_from_keeper=1 _lf_none=""                                      # it runs as that role
-    _df_src="$(_role="$_lf_role" _as_sandbox_dir)/keeper/dotfile.copy" # not there: its launch had no file
-    # Quietly: what the file's own text gets wrong, and what it means, the review
-    # said when it was approved (trust/notes.py); a launch does not repeat it.
-    # With no answer there is no policy, so nothing is launched under none; a verb that
-    # stops or looks at what runs goes on, as with a file it cannot read.
-    [[ ! -f "$_df_src" ]] || _as_dotfile_parse "$_df_src" 2>/dev/null || ((_do_manage)) || {
-      _as_dotfile_why "$_df_src" || :
-      return 1
-    }
-    _df_place="$_as_df_cur"
-  elif ((_do_manage)) && [[ -n "$_lf_verb" ]]; then
-    _as_msg "$_lf_verb"
-  elif [[ -n "$_lf_gate" ]]; then
-    # Refused, and never the defaults in the place of what was approved, nor for a new file (#143), which
-    # whoever wrote it would then have, with a note that is easily missed.
-    _as_msg "$_lf_gate"
-    return 1
-  elif [[ -n "$_lf_place" ]]; then
-    _df_place="$_lf_place" _as_df_cur="$_lf_place"
-    _as_dotfile_play - 2>/dev/null || return 1
-  fi
-  if [[ -n "$_df_place" ]]; then
-    # The role's own [allow], [deny], [env], [conda] and [net] lines (#221), over the
-    # file's. A name that no section matches is refused below, before anything here is used.
-    _as_dotfile_apply_role "$_lf_role" 2>/dev/null
+  # A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE, where something is joined into that keeper: a running role's policy is the one that it started with, so
+  # an edit that is not yet approved does not refuse the join. An idle keeper is replaced when the policy differs, by a launch, which follows the live file's
+  # rules (see the keeper section). Which of the two the lines are of, the answer has settled.
+  if [[ -n "$_df_honoured" ]]; then
+    # The role's own [allow], [deny], [env], [conda] and [net] lines (#221) are among them, over the
+    # file's: a key overrides, a list adds.
     local _dh _dj _pk _pdup
     for _dh in "${_df_allow[@]}"; do
       [[ -z "$_dh" ]] && continue
@@ -13641,30 +12972,12 @@ agent_sandbox() (
   # ---- the role: which instance of this project this launch is ----
   # A named, persistent instance of the project: the sandbox key's second half, so its name is a path segment and part
   # of `sandbox:<project>@<role>`. Which it is, and why a name is none: agent_sandbox/launch/file.py.
-  [[ -z "$_lf_none" ]] || {
-    _as_msg "$_lf_none"
-    return 1
-  }
-  _role="$_lf_role"
   [[ "$_role" == default ]] || _as_info "role: $_role ($_lf_from)"
 
-  # ---- the role's effort level (_as_effort_apply) and auto-compact value ----
-  # For the launches that run the agent as a session -- a command typed on the line too,
-  # whose own options are not looked into, a join, and the agent an `asb` inside a
-  # sandbox runs -- under every preset (--preset none applies it above): not --exec, a
-  # verb, a role verb, a review, nor --serve's and --summarize's own invocations, whose
-  # turns are launches of their own and take it there. Its words go before the agent's
-  # own arguments (profile_effort_argv's slot in _run_argv), where a subcommand still
-  # takes them and a typed `--` keeps what follows it. The [agent] lines are those of
-  # the live file in force (_lf_place), as the agent's were, for a join too.
-  if ((! _do_exec && ! _do_verb && ! _do_serve && ! _do_summarize && ! _do_status && ! _do_shutdown && ! _do_delete && ! _check_plan)) \
-    && [[ -z "$_reset_connection" ]]; then
-    _as_effort_apply "$_role" "$_lf_place" || return $?
-    # Its auto-compact value (#438) likewise, for the same launches, the default for a role
-    # included: handed to the profile here, written by its briefing (profile_briefing_args,
-    # below, a join's own too), and said not applied where no briefing is given.
-    _as_auto_compact_apply "$_role" "$_lf_place" || return $?
-  fi
+  # ---- the role's effort level and auto-compact value (_as_levels_apply) ----
+  # For the launches that run the agent as a session, a command typed on the line too, whose own options are not looked into, and a join, under every
+  # preset (--preset none applies them above). They are those of the live file, where it is in force, for a join too.
+  ((_check_plan)) || _as_levels_apply || return $?
   # A SELF-CONTAINED PROFILE'S SESSIONS LIVE IN THE ROLE'S STORE (#335), not under
   # $XDG_RUNTIME_DIR: logind removes /run/user/UID and all it holds at the account's last
   # logout (pam_systemd(8)), and such a launch outlives its owner's login. The store is
@@ -13720,16 +13033,6 @@ agent_sandbox() (
   if _as_preset_is_native; then
     _as_msg "preset native: state isolation is OFF -- every channel read-write, the config file whole, memory unscoped, and the per-session scratch not applied. This exists so that a difference from \`--preset none\` is a bug in agent-sandbox; it is not a way to run day to day. The network mode, the syscall filter, the profile's environment pins and the CWD bind still apply."
   fi
-  # ---- the account (#355): the role's state directory, when one is named ----
-  # The line's --account forms, then [agent:<glob>] account, then [agent] account, from
-  # the file this launch parsed (the keeper's copy for a join); none, or `-`: the base,
-  # as before. --exec counts: its sandbox is the role's. Resolved here, for the policy a
-  # join is checked on (_as_keeper_policy); its directory is checked (_as_account_check)
-  # only where it is bound -- at a cold start, after the keeper's join decision -- and
-  # reported by --check, so a join, a verb or --shutdown on a running role is not stopped
-  # by the live file naming an account whose directory is missing, and a join says the
-  # running role's account, not the file's.
-  _as_account_resolve "$_role" "$_df_place" || return 2
   # The tools env (install.sh's; _as_tools_slot): after whatever conda put first (decided
   # above), before the system directories. Under every preset, `native` included: which
   # executables are on PATH is not state isolation, so it is the one PATH difference
@@ -13807,7 +13110,7 @@ agent_sandbox() (
   # Asked for by a line that starts a session in a sandbox, and by --check, which says what that would do. Any other briefs nobody, and asks nothing of the file.
   local _purpose_file="" _purpose_as="" _pf
   local -a _purpose_addenda=() _purpose_addenda_as=()
-  ((_do_manage || _df_from_keeper || _do_delete)) || [[ -n "$_reset_connection" ]] || _as_briefing_resolve "$_proj" "$_role"
+  ((_do_status || _do_shutdown || _do_verb || _df_from_keeper || _do_delete)) || [[ -n "$_reset_connection" ]] || _as_briefing_resolve "$_proj" "$_role"
   if [[ -n "$_purpose_file" ]]; then
     if [[ -z "${_lf_files["$_purpose_file"]+x}" ]]; then
       _as_msg "role '$_role' is briefed from '$_purpose_as' ([briefing]), which does not exist. Refusing rather than running the role without its purpose: create it, or drop the role's [briefing] section, then $invoked --trust."
@@ -13830,7 +13133,7 @@ agent_sandbox() (
   # The context file (#456) and the role's levels, handed to the profile by dynamic scope
   # (profile_briefing_args, profile_check_notes, profile_serve_result): _context_path is
   # empty when the role has none, or may not write it (_context_why, said below).
-  local _context_as="" _context_path="" _context_why="" _context_plan="" _context_rescue=""
+  local _context_as="" _context_path="" _context_why=""
   if ((_check_plan)); then
     _as_context_resolve "${_role:-default}" 2>/dev/null || :
   else
@@ -13875,7 +13178,7 @@ agent_sandbox() (
     # The account's directory (#355), checked as a cold start checks it, and reported:
     # the plan is printed with it, and --check exits 1, as for a file a launch refuses.
     local _chk_acct=0
-    _as_account_check || _chk_acct=1
+    _as_account_start || _chk_acct=1
     _as_check_plan || return $?
     # once, by the caller, when it checks several profiles
     ((${_check_nested:-0})) || _as_check_remotes "$_dotfile"
@@ -14007,8 +13310,7 @@ agent_sandbox() (
   # The install a launch at a terminal is offered (#6, D9), now that its own
   # preconditions hold: the dot-file reviewed and applied, the account resolved.
   if ((_install_pending)); then
-    _as_install_now "${_cmd_word:-$profile_command}" "$_rb_role" || return $?
-    [[ -z "${profile_bin_dir:-}" ]] || _agent_version="${profile_bin_dir##*/}"
+    _as_install_now "${_cmd_word:-$profile_command}" "$_install_whose" || return $?
   fi
   local _keeper_sb="" _keeper_target="" _keeper_spid="" _join_brief="" _keeper_dotfile_changed=0 _ca_record="" _ca_note=""
   local _acct_was="" _acct_switched=0
@@ -14117,7 +13419,7 @@ agent_sandbox() (
       local _kver _vs_line="" _vs_why=""
       _kver="$(awk -F'\t' '$1 == "version" { print $2; exit }' "$_keeper_sb/keeper/policy" 2>/dev/null)" || _kver=""
       if [[ "$_kver" =~ ^[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.]+)?$ ]] && ((! _do_exec && ! _do_verb)); then
-        _as_version_said "$profile" "$_kver"
+        _as_version_said "$_kver"
         if [[ -z "$_vs_why" ]]; then
           _as_info "agent: $_vs_line, the running role's"
         else
@@ -14165,14 +13467,14 @@ agent_sandbox() (
       _as_keeper_unlock
       return 1
     }
-    _as_account_check || {
+    _as_account_start || {
       _as_keeper_unlock
       return 2
     }
     # The agent's version (#6, D8): said with --verbose when it is the pin, always when not.
     if [[ -n "$_agent_version" ]] && ((! _do_exec)); then
       local _vs_line="" _vs_why=""
-      _as_version_said "$profile" "$_agent_version"
+      _as_version_said "$_agent_version"
       case "$_vs_why" in
         "") _as_info "agent: $_vs_line" ;;
         "not the pin") _as_msg "agent: $_vs_line ($invoked --install $profile moves to the pin)" ;;
@@ -14455,7 +13757,7 @@ agent_sandbox() (
   # control path, is there; outside `native` the directories above it are empty mount
   # points on the blank $HOME. Under every preset, `native` included: $HOME is bound
   # read-write there, and the version must not be writable from inside under any. The
-  # path is resolved (_as_resolve_bin), so no symlink is bound over. Outside `native`,
+  # path is resolved (core/which.py), so no symlink is bound over. Outside `native`,
   # `current` naming it, so an `asb` run inside resolves the same binary (#197), as the
   # tools env's slot has (below); under `native` the real one is there.
   if [[ -n "$profile_bin_dir" ]]; then

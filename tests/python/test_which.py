@@ -44,11 +44,16 @@ class Place(Host):
         (self.root / "current").symlink_to(to)
 
     def ask(self, word, profile="plain", whose="", how=""):
-        """(status, the answer's fields, what was said)."""
+        """(status, the answer's binary and directory, what was said). The third field, how that version is said, is held to version_said here, for every case."""
         status = launch.which([str(self.profiles), "asb", self.engine, "", profile, word, whose, how], {**self.environ, "PATH": self.path})
         out, err = self.capfd.readouterr()
         assert not out or out.endswith("\0")
-        return status, [self.neutral(x) for x in out.split("\0")[:-1]], self.neutral(err)
+        fields = out.split("\0")[:-1]
+        if fields:
+            v = os.path.basename(fields[1])
+            said, why = which.version_said(profiles.contract_of(str(self.profiles), profile, self.environ), v) if v else ("", "")
+            assert fields.pop() == "%s\t%s\t%s" % (v, why, said)
+        return status, [self.neutral(x) for x in fields], self.neutral(err)
 
     def nested(self, word):
         """The same of _as_nested_bin, with the status, the binary and what was said."""

@@ -7,6 +7,7 @@ has the refusal's status. Neither is ABSENT, nor is a Python that failed."""
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Mapping
 
@@ -19,7 +20,7 @@ ABSENT = 4  # asb installs the agent and has not: a launch goes on, and offers i
 
 def which(argv: list[str], environ: Mapping[str, str]) -> int:
     """`which PROFILES INVOKED ENGINE TOOLS PROFILE WORD WHOSE HOW`: the binary that WORD names (core.which.binary), and its version's
-    directory, or empty. HOW, where it is not installed: `later`, ABSENT, and nothing said; `offer`, the
+    directory, or empty, and how that version is said, as launch/names.py has it. HOW, where it is not installed: `later`, ABSENT, and nothing said; `offer`, the
     install is offered at this terminal, and then it is there or refused; empty, refused."""
     directory, invoked, engine, tools, name, word, whose, how = argv
     c = profiles.contract_of(directory, name, environ)
@@ -37,7 +38,9 @@ def which(argv: list[str], environ: Mapping[str, str]) -> int:
         for m in e.messages:
             core.msg(m)
         return e.status
-    return _answer(agent.path, agent.directory)
+    v = os.path.basename(agent.directory)
+    said, why = version_said(c, v) if v else ("", "")
+    return _answer(agent.path, agent.directory, "%s\t%s\t%s" % (v, why, said))
 
 
 def version(argv: list[str], environ: Mapping[str, str]) -> int:
