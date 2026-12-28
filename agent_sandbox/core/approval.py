@@ -263,13 +263,13 @@ def approved(project: str, home: str) -> bool:
     return standing(project, home) is Standing.APPROVED
 
 
-def review_written(engine: Engine, project: str, home: str, profile: str = "", whole: bool = False) -> int:
+def review_written(engine: Engine, project: str, home: str, profile: str = "", whole: bool = False, yes: str = "") -> int:
     """--trust's review of PROJECT's file, which a verb has just written: its status, 0 or 1. PROFILE, the one
-    that the line chose; WHOLE, --all's. However it ends, a Ctrl-C and one that broke among the ways, it is
+    that the line chose; WHOLE, --all's; YES, the digest of the one content that --yes answers for, `-` for none, or "" with no --yes. However it ends, a Ctrl-C and one that broke among the ways, it is
     said where the file is there and not approved. The engine runs it, as the links' questions
     follow the file's in bash until Stage 5a."""
     try:
-        return int(engine.ask("review", project, profile, "all" if whole else "")[0] != 0)
+        return int(engine.ask("review", project, profile, "all" if whole else "", yes)[0] != 0)
     except KeyboardInterrupt:
         say("\n")  # the question's line has no end
         raise

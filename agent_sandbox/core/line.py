@@ -209,7 +209,7 @@ VERBS = {
     "--summarize": Verb("--summarize [AGENT]", reads=1),
     "--check": Verb("--check [AGENT]", reads=1),
     "--trust": Verb("--trust [--yes] [--all]"),
-    "--apply": Verb("--apply '[SECTION]' LINE...", _apply),
+    "--apply": Verb("[--yes] [--all] --apply '[SECTION]' LINE...", _apply),
     "--init": Verb("--init MODEL [ROLE=N ...] [--env NAME | --shared-env NAME | --no-env] [--env-dir DIR] [--conda-base host|sandbox]", _init),
     "--list": Verb("--list [WORD]", _list),
     "--list-all": Verb("--list-all [WORD]", _list),
@@ -225,7 +225,7 @@ _LISTS = ("--list", "--list-all")
 _OF_A_ROLE = (LAUNCH, "--roles", "--login", "--status", "--shutdown", "--delete", "--reset", "--check", "--summarize", "--serve")
 _GOES_WITH = {  # a flag that goes with some verbs alone: which, and what is said beside another
     "--all": (("--trust", "--check", "--apply"), "--all shows the whole review of the .agent-sandbox; it goes with --trust, --check or --apply (before --apply's words), not on its own or with another verb: {invoked} --trust --all"),
-    "--yes": (("--trust",), "--yes answers yes to the review's question about the .agent-sandbox; it goes with --trust, not on its own or with another verb: {invoked} --trust --yes"),
+    "--yes": (("--trust", "--apply"), "--yes answers yes to the review's question about the .agent-sandbox, and beside --apply for the lines that it adds alone; it goes with --trust or --apply (before --apply's words), not on its own or with another verb: {invoked} --trust --yes"),
     "--resume": ((LAUNCH, "--roles"), "--resume resumes the agent's last session at a launch; it is not combined with {verb}"),
     "--agent": (_OF_A_ROLE, "--agent names a role's agent for a launch, a role verb or --check; it is not combined with {verb}"),
     "--account": ((*_OF_A_ROLE, "--exec"), "--account names a role's account for a launch, a role verb or --check; it is not combined with {verb}"),
@@ -308,6 +308,8 @@ def _parsed(words: Words, host: Host) -> Line:
                 if name in _LISTS:  # the last of the two counts
                     verbs, own = [v for v in verbs if v not in _LISTS], ()
                 verbs.append(name)
+                while name == "--apply" and words[n + 1:n + 2] in (("--all",), ("--yes",)):  # before its words, on either side of it
+                    given[words[n + 1]], n = (), n + 1
                 used, its = VERBS[name].own(words[n + 1:], host)
                 own, n = its or own, n + 1 + used
             elif words[n].startswith("-"):

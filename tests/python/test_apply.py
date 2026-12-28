@@ -109,6 +109,7 @@ SECTIONS = ("[sandbox] [connect] [allow] [deny] [env] [conda] [net] [gpu] [ssh] 
     (("[deny:!(x)]", "x"), "[deny:!(x)]: the role glob '!(x)' uses an extended pattern (@( ), !( ), +( ), ?( ) or *( )), which asb does not support"),
     (("[allow]", "b.org", "  # c"), "an empty line; give each line as it would appear in the file"),
     (("[allow]", "b.org", " @ owner = m"), "'@ owner = m' is a directive, which speaks about a section"),
+    *((("[allow]", "b.org", x), "'%s' is no line of the file; it stands before the section: asb --apply %s '[SECTION]' LINE..." % (x.strip(), x.strip())) for x in ("--yes", "--all", " --yes ")),
 ])
 def test_what_is_refused_and_nothing_is_written(ask, words, why):
     raw = b"[allow]\na.org"

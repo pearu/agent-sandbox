@@ -103,8 +103,9 @@ HERE = {
     "--list word": ["list", "PROFILES", "asb", "-scratch", "-proj", "word"],
     "--list-all word": ["list", "PROFILES", "asb", "-scratch", "", "word"],
     "--account=x --agent claude --login": ["login", "/app/agent-sandbox", "asb", "PROFILES", "/tools", "/bin/asb", "/scratch", "-scratch", "C.UTF-8", "--agent=claude", "--account=x"],
-    "--apply [allow] a.example -x": ["apply", "/app/agent-sandbox", "asb", "", "", "PROFILES", "-proj", "PROJECT", "[allow]", "a.example", "-x"],
-    "--all --profile claude --apply [allow] a": ["apply", "/app/agent-sandbox", "asb", "claude", "all", "PROFILES", "-proj", "PROJECT", "[allow]", "a"],
+    "--apply [allow] a.example -x": ["apply", "/app/agent-sandbox", "asb", "", "", "", "PROFILES", "-proj", "PROJECT", "[allow]", "a.example", "-x"],
+    "--all --profile claude --apply [allow] a": ["apply", "/app/agent-sandbox", "asb", "claude", "all", "", "PROFILES", "-proj", "PROJECT", "[allow]", "a"],
+    "--apply --yes [allow] a --yes": ["apply", "/app/agent-sandbox", "asb", "", "", "yes", "PROFILES", "-proj", "PROJECT", "[allow]", "a", "--yes"],
 }
 
 

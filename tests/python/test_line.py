@@ -232,7 +232,7 @@ def test_x3_what_a_verb_does_not_read_is_refused(verb):
 
 def test_x4_the_flags_that_go_with_some_verbs_alone():
     role = {"", "--roles", "--login", "--status", "--shutdown", "--delete", "--reset", "--summarize", "--check", "--serve"}
-    goes = {"--all": {"--trust", "--check", "--apply"}, "--yes": {"--trust"}, "--resume": {"", "--roles"}, "--agent": role, "--account": role | {"--exec"}}
+    goes = {"--all": {"--trust", "--check", "--apply"}, "--yes": {"--trust", "--apply"}, "--resume": {"", "--roles"}, "--agent": role, "--account": role | {"--exec"}}
     for flag, (verb, words) in itertools.product(goes, {"": "", **{v: w for v, (w, _) in READS.items()}}.items()):
         given = [flag, *(["claude"] if flag in TAKES else [])] if flag != "--account" else [flag, "x"]
         x = said([*given, *words.replace(" claude", "" if flag == "--agent" and verb not in ("--install",) and "--profile" not in words else " claude").split()], host())
@@ -241,6 +241,14 @@ def test_x4_the_flags_that_go_with_some_verbs_alone():
         else:
             assert isinstance(x, str) and (flag + " " in x and ("goes with" in x or "not combined with " + verb in x) or verb in ALONE and "nothing else on the line" in x), (flag, verb, x)
     assert refused("--roles a --serve --resume") == "--resume resumes the agent's last session at a launch; it is not combined with --serve"
+
+
+@pytest.mark.parametrize("flags", [["--yes"], ["--all"], ["--yes", "--all"], ["--all", "--yes"]])
+def test_x4_the_two_flags_of_apply_stand_before_its_words_on_either_side_of_it(flags):
+    for n in range(len(flags) + 1):
+        x = read([*flags[:n], "--apply", *flags[n:], "[allow]", "a.example", "--yes", "--all"])
+        assert x.verb == "--apply" and x.words == ("[allow]", "a.example", "--yes", "--all") and [x.has(f) for f in ("--yes", "--all")] == [f in flags for f in ("--yes", "--all")] and x.own == len(flags) + 5
+    assert refused(" ".join(["--apply", *flags])) == refused("--apply") == refused("--apply --verbose [allow] a")
 
 
 def test_x4_no_sandbox_goes_with_a_launch_exec_and_the_panes_of_roles_alone():
@@ -529,6 +537,7 @@ NEW = {
     *("%s and %s are two verbs, and a line does one: run them on their own" % x for x in itertools.permutations(READS, 2)), *("%s is given once" % v for v in READS),
     *("%s; it is not combined with %s" % (GOES[f], v) for f in GOES for v in ("--version", "--list-all", "--exec")), *("%s; it is not combined with %s" % (GOES["--resume"], v) for v in ("--serve", "--setup-remote")),
     *(NO_SANDBOX + v for v in READS),
+    "--yes answers yes to the review's question about the .agent-sandbox, and beside --apply for the lines that it adds alone; it goes with --trust or --apply (before --apply's words), not on its own or with another verb: asb --trust --yes",
 }
 
 
@@ -552,6 +561,7 @@ RULED = {  # why a line, W, is judged otherwise than main judged it, by what is 
     "the environment is judged for every line": lambda w, x, no: "AGENT_SANDBOX_VERBOSE" in no or "AGENT_SANDBOX_PROFILE_DIR" in no,
     "--resume goes with a launch and --roles alone": lambda w, x, no: no.startswith("--resume resumes") and "--setup-remote" in w,
     "--preset none goes with a launch, --exec and --roles alone": lambda w, x, no: no.startswith(NO_SANDBOX),
+    "--yes goes with --apply too": lambda w, x, no: not no and x.verb == "--apply" and x.has("--yes"),
     "after --exec nothing is asb's": lambda w, x, no: not no and x.verb == "--exec" and x.command[0] in ("-h", "--help"),
 }
 

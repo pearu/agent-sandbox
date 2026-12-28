@@ -140,24 +140,34 @@ def _by_option(question: str) -> bool:
 
 # --- the verbs' part ---
 
-def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: bool = False, yes: bool = False, links: bool = False) -> int:
+def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: bool = False, yes: bool = False, links: bool = False, only: str | None = None) -> int:
     """--trust's review, and --apply's: 0, answered; 1, there is nothing to review, it cannot be
     approved, or an answer could not be recorded. LAUNCHING: a launch's, which asks at a terminal, says less of
     a no, as it goes on to refuse, and offers nothing to git. YES: --yes answers this one question, and nothing
     is offered to git. LINKS: the links' questions follow, on the same input: with no terminal its first line
-    is the file's, asked or not."""
-    asked = []
+    is the file's, asked or not. ONLY: --yes's of an --apply, which is for the content of that digest; any other is asked about,
+    and with no terminal it is refused."""
+    asked, option = [], yes or only is not None
 
-    def ask(question: str) -> bool:
+    def ask(question: str, digest: str = "") -> bool:
         asked.append(question)
-        return _by_option(question) if yes else confirmed(question)
-    status = _reviewed(f, environ, whole, launching, ask, offer=not (launching or yes))
-    if links and not (yes or asked or os.isatty(0)):
+        if only is not None and digest != only:
+            core.msg("--yes is for the lines of this --apply alone, and more than these waits for your approval here.")
+            if not os.isatty(0):
+                raise Refused(1, "not approved: there is no terminal here to ask at. Review it with: %s --trust" % f.invoked)
+            return confirmed(question)
+        return _by_option(question) if option else confirmed(question)
+    try:
+        status = _reviewed(f, environ, whole, launching, ask, offer=not (launching or option))
+    except Refused as e:
+        core.msg(e.messages[0])
+        status = 1
+    if links and not (option or asked or os.isatty(0)):
         read_line()
     return status
 
 
-def _reviewed(f: Facts, environ: Mapping[str, str], whole: bool, launching: bool, ask: Callable[[str], bool], offer: bool) -> int:
+def _reviewed(f: Facts, environ: Mapping[str, str], whole: bool, launching: bool, ask: Callable[..., bool], offer: bool) -> int:
     record = Record(f.project, f.home)
     if not os.path.isfile(os.path.join(f.project, DOTFILE)):
         if record.exists:
@@ -184,7 +194,7 @@ def _reviewed(f: Facts, environ: Mapping[str, str], whole: bool, launching: bool
     text, owned = without_owner(now.text)
     if owned:
         core.msg("approving removes its @owner lines (%d): --init's marks of the model that wrote a section, which mean nothing to a launch." % owned)
-    if not ask("approve this .agent-sandbox for %s?" % f.project):
+    if not ask("approve this .agent-sandbox for %s?" % f.project, now.digest):
         core.msg("left as it was: this exact content stays approved." if stands else no)
         return 0
     bare = dataclasses.replace(now, text=text)
