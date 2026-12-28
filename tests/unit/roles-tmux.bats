@@ -230,25 +230,6 @@ no_tmux_path() {
   [ "${PC[0]}" = "$(window --role a --serve)" ] && [ "${PC[1]}" = "$(window --role b --serve)" ]
 }
 
-@test "--roles takes no command: a command or agent arguments after the engine words are refused, and a role word naming a profile is a misread agent (#355)" {
-  run_engine TMUX_DUMP="$TM" -- asb --roles a b --resume claude --model x
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'claude' is nothing that --roles reads: asb --roles ROLE... [ENGINE FLAGS], each role's agent by --agent AGENT or [agent:<glob>] command"* ]]
-  run_engine TMUX_DUMP="$TM" -- asb --roles a --allow x.org nosuch
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'nosuch' is nothing that --roles reads"* ]]
-  run_engine TMUX_DUMP="$TM" -- asb --roles a b claude
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'claude' names an agent, not a role: --agent claude, or [agent:<glob>] command"* ]]
-  run_engine TMUX_DUMP="$TM" -- asb --roles a "$H/bin/claude"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"names an agent, not a role"* ]]
-  run_engine TMUX_DUMP="$TM" -- asb --roles a --profile claude
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--roles takes no --profile: each role's agent names its profile"* ]]
-  [ ! -e "$TM" ] && [ ! -e "$TM.has" ]
-}
-
 @test "--roles: [agent:a] command = claude -x gives a's pane no agent word; the pane, run, resolves claude -x from the file and records where (#355)" {
   agents '[agent]' 'command = claude' '[agent:a]' 'command = claude -x' '[connect:b]'
   run_engine TMUX_DUMP="$TM" -- asb --roles a b

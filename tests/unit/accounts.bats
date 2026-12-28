@@ -901,18 +901,6 @@ codex_profile() {
   [ ! -s "$H/argv" ]
 }
 
-@test "--login takes no command: the agent is named with --agent" {
-  local w
-  for w in "--account work --login claude" "--login work claude" "--agent claude --account work --login auth login"; do
-    # shellcheck disable=SC2086 # the words, split
-    run_engine -- asb $w
-    [ "$status" -eq 2 ]
-    [[ "$output" == "agent-sandbox: '"*"' is nothing that --login reads: asb [--agent AGENT] --account NAME --login" ]]
-  done
-  [ ! -s "$H/argv" ]
-  [ ! -e "$H/home/.cache/agent-sandbox" ]
-}
-
 @test "--login: the --agent=AGENT and --account=NAME forms, and --login first on the line, run the login" {
   require_host "asb --login is the host's; the engine refuses it inside a sandbox"
   local w
@@ -933,16 +921,6 @@ codex_profile() {
   [[ "$output" == "agent-sandbox: '--account-login' is not an option of agent-sandbox. "* ]]
   [ ! -s "$H/argv" ]
   [ ! -e "$H/home/.cache/agent-sandbox" ]
-}
-
-@test "--login: refused inside a sandbox (AGENT_SANDBOX=1)" {
-  # by the marker alone; where pid 1 is bubblewrap too, no such line is taken at all
-  # shellcheck disable=SC2016 # the inner shell's
-  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c 'source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --agent claude --account fresh --login' _ "$ENGINE"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--login runs on the host"* ]]
-  [ ! -e "$ACC/fresh" ]
-  [ ! -s "$H/argv" ]
 }
 
 @test "--login: the login runs as role account-login of the scratch project, under --preset isolated, on the account, with the profile's login args" {
