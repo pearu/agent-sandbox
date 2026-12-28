@@ -14,6 +14,7 @@ import re
 import pytest
 
 from agent_sandbox.core import Refused, line
+from agent_sandbox.core.external import conda
 from agent_sandbox.launch import reach
 from agent_sandbox.launch.reach import DEVICES, Ports, Word
 from reach_harness import KINDS, ROLES, Place
@@ -230,6 +231,13 @@ def test_i3_the_hosts_base_is_off_the_path_under_asbs_own_and_stays_under_the_ho
     assert place.reach("[conda]\nname = nosuch\n", environ=env).conda.path == env["PATH"]  # its condabin is there already
     env = place.environ("root")
     assert place.reach("", "--check", environ=env).conda.path == env["PATH"]  # nothing names an environment: it is looked for, and no more
+
+
+@pytest.mark.parametrize("kind, words, first", [("root", "name = x", "%H/cb/envs/x/bin"), *((kind, "base = sandbox\nname = nosuch", "%H/.local/share/agent-sandbox/micromamba/bin") for kind in ("root", "none"))])
+def test_i3_the_systems_bin_stays_where_no_environment_is_active_or_there_is_no_base(place, monkeypatch, kind, words, first):
+    """`/bin` by its name: no prefix, and `/bin` after it, are that too. The host's programs are not asked for a base, as one may be there."""
+    monkeypatch.setattr(conda, "base", lambda program, environ: "")
+    assert place.reach("[conda]\n%s\n" % words, environ=place.environ(kind) | {"PATH": "/usr/bin:/bin"}).conda.path == place.filled(first) + ":/usr/bin:/bin"
 
 
 def test_i3_the_path_is_as_it_was_where_conda_changes_nothing(place):
