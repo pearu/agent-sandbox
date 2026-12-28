@@ -1780,6 +1780,15 @@ check_role() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"is in .asb/coord/planner-1/, which this role has own, not read-write; no context file is written"* ]]
   run ! grep -qF AGENT_SANDBOX_CONTEXT "$OUT/settings.json"
+  # the file itself, given read-only by a line of its own, in a directory that the role writes
+  mkdir -p "$PROJ/.asb/coord/planner-1"
+  : >"$PROJ/.asb/coord/planner-1/context"
+  ctx_project '[connect:planner-*]' '.asb/coord/planner-1/context = read-only'
+  rm -rf "$OUT"
+  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"role 'planner-1': [briefing] context '.asb/coord/planner-1/context', which this role has read-only, not read-write; no context file is written"* ]]
+  run ! grep -qF AGENT_SANDBOX_CONTEXT "$OUT/settings.json"
   # a path out of the project
   printf '%s\n' '[briefing:planner-*]' 'context = ../ctx' >"$PROJ/.agent-sandbox"
   approve
@@ -1832,10 +1841,13 @@ check_role() {
   [[ "$output" == *"[agent:planner-*] context-plan = -: the roles planner-* never reach the context level plan, whatever a weaker line or the default says"* ]]
   check_role planner-1
   [[ "$output" == *"levels: plan never (.agent-sandbox [agent:planner-*]), rescue never (.agent-sandbox [agent:planner-*])"* ]]
-  # with no context file the levels are not looked at
+  # with no context file too, as the review says of the file; a line that starts no session goes on
   printf '%s\n' '[agent:planner-*]' 'context-plan = 60' >"$PROJ/.agent-sandbox"
   trust
   run_engine -- asb --role planner-1 claude --version
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"context-plan = 60 is not a value"* ]]
+  run_engine -- asb --role planner-1 --status claude
   [ "$status" -eq 0 ]
 }
 

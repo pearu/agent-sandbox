@@ -326,7 +326,7 @@ def _account(x: Line, who: Who, policy: Policy | None, h: Host) -> Account:
 def _levels(x: Line, role: str, policy: Policy | None) -> Levels:
     """Those of a session of ROLE's. Refused: one that its key does not take, but by --check, which says it."""
     levels = agent.levels_of(role, policy)
-    for key, level, what in (("effort", levels.effort, "an effort level"), ("auto-compact", levels.auto_compact, "a value")):
+    for key, level, what in (("effort", levels.effort, "an effort level"), ("auto-compact", levels.auto_compact, "a value"), ("context-plan", levels.context_plan, "a value"), ("context-rescue", levels.context_rescue, "a value")):
         if level.takes and x.verb != "--check":
             raise Refused(2, "role '%s': .agent-sandbox %s %s = %s is not %s (%s); refusing the launch" % (role, level.where, key, level.value, what, level.takes))
     return levels

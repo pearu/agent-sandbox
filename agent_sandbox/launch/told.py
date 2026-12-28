@@ -24,7 +24,7 @@ NO_PATH, MISSING = "is not a path in the project", "is not there"
 
 
 class Start(NamedTuple):
-    """The first turn's file as WRITTEN, and its TEXT; or WHY a launch is refused for it: NO_PATH, MISSING, or what it says of the file."""
+    """The first turn's file as WRITTEN, and its TEXT; or WHY a launch is refused for it: NO_PATH, MISSING, or what it says of the file. With neither, it is not read: it goes with the briefing, which is off."""
 
     written: str
     text: str = ""
@@ -56,7 +56,7 @@ def told(view: View | None, of: Of, each: Mapping[str, Given], briefing: bool, t
     start, context, asking = (said("briefing", key).replace("{role}", of.role) for key in ("start", "context", "asking"))
     inbox = said("serve", "watch")
     return Told(
-        first_turn(of.project, start) if start and starts and not turn else None,
+        None if not start or not starts or turn else first_turn(of.project, start) if briefing else Start(start),
         kept("context", context, of, each, ".level") if turn != "summarize" else Kept(),  # whose session is not the role's
         kept("asking", asking, of, each),
         inbox if project_path(inbox) and not turn else "",  # there, the loop is what watches
@@ -102,7 +102,7 @@ def refusal(s: Start, role: str, invoked: str) -> Refused:
 
 
 def kept(key: str, written: str, of: Of, each: Mapping[str, Given], beside: str = "") -> Kept:
-    """The file of KEY in [briefing], and the one that is made BESIDE it, by the end of its name. Each is written by a rename: so what counts is where its directory leads, and not a link of its own name."""
+    """The file of KEY in [briefing], and the one that is made BESIDE it, by the end of its name. Each is written by a rename: so what counts is where its directory leads, and not a link of its own name; and one that a line gives by itself is none, as it is bound by itself."""
     if not written:
         return Kept()
     what = "[briefing] %s '%s'" % (key, written)
@@ -115,9 +115,9 @@ def kept(key: str, written: str, of: Of, each: Mapping[str, Given], beside: str 
     for end in dict.fromkeys(("", beside)):
         for file in dict.fromkeys((path + end, real + end)):
             place, g = _place(file, each)
-            if g.mode == "read-write" and not g.source:
+            if g.mode == "read-write" and not g.source and place != file:
                 continue
-            has = "which this role has %s, not read-write" % g.mode if not g.source else "which shows this role '%s', not the project's own" % source_of(g, of.guard.home)
+            has = "which has a line of its own, and nothing is renamed over such a file" if g.mode == "read-write" and not g.source else "which this role has %s, not read-write" % g.mode if not g.source else "which shows this role '%s', not the project's own" % source_of(g, of.guard.home)
             return Kept(written, why="%s%s, %s" % (what, " is in %s/" % os.path.relpath(os.path.dirname(file), project) if place != file else ": '%s%s'" % (written, end) if end else "", has))
     return Kept(written, path)
 

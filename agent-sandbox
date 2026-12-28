@@ -57,17 +57,17 @@ _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
-  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles _idle_lines _check_policy _check_rows _check_unread _check_unclassified
+  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified
   _lf_text _lf_sha _lf_unapproved _review_profile _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
   _purpose_file _purpose_as _purpose_addenda _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
-  _knob_forward _permission_rules _perm_said _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
+  _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
 _as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _connect_key _connect_isdir "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
-_as_file_names=" _df_agent _df_briefing_asking _df_briefing_context _df_briefing_start _df_env_set _df_profile_kv _df_role_globs _df_serve _df_share "
+_as_file_names=" _df_agent _df_env_set _df_profile_kv _df_role_globs _df_serve _df_share "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line HOW WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -1198,84 +1198,7 @@ _as_check_row() {
 # seen there. Nothing is created, bound or started; a `sandbox:` source is resolved from
 # that role's record, as at a launch. --verbose adds the store paths.
 _as_check_plan() {
-  {
-    printf '%s' "$_check_policy" # agent_sandbox/launch/check.py, as the three below
-    if [[ -n "${_start_as:-}" ]]; then
-      if ! _as_serve_path_ok "$_start_as"; then
-        printf '  first turn: refused -- [briefing] start %s is not a path in the project\n' "$_start_as"
-      else
-        printf '  first turn at every start: the text of %s%s\n' "$_start_as" \
-          "$([[ -f "$_proj/$_start_as" ]] || printf ' -- MISSING: a launch refuses')"
-      fi
-    fi
-    # The context file (#456): where, the role's levels, and whether it is written.
-    if [[ -n "$_context_as" ]]; then
-      local _cx_lv
-      if [[ "$_context_plan" == - ]]; then
-        _cx_lv="plan never"
-      elif [[ -n "$_context_plan_bad" ]]; then
-        _cx_lv="plan $_context_plan, NOT A VALUE (a percent, 1% to 100%), so a launch refuses"
-      else
-        _cx_lv="plan at ${_context_plan%\%}% of the stop"
-      fi
-      _cx_lv+=" ($_context_plan_from), "
-      if [[ "$_context_rescue" == - ]]; then
-        _cx_lv+="rescue never"
-      elif [[ -n "$_context_rescue_bad" ]]; then
-        _cx_lv+="rescue $_context_rescue, NOT A VALUE (tokens, a number), so a launch refuses"
-      else
-        _cx_lv+="rescue at $_context_rescue tokens left"
-      fi
-      _cx_lv+=" ($_context_rescue_from)"
-      if [[ -z "$_context_path" ]]; then
-        printf '  context file: none -- %s\n' "$_context_why"
-      elif [[ "${_knob_briefing:-on}" =~ ^(off|0)$ ]]; then
-        printf "  context file: %s -- NOT WRITTEN: its agent's profile writes it from the briefing's hooks, and the briefing is off\n" "$_context_as"
-      else
-        printf '  context file: %s (and %s.level); levels: %s\n' "$_context_as" "$_context_as" "$_cx_lv"
-      fi
-    fi
-    # The asking file (#485): where, and whether it is written.
-    if [[ -n "$_asking_as" ]]; then
-      if [[ -z "$_asking_path" ]]; then
-        printf '  asking file: none -- %s\n' "$_asking_why"
-      elif [[ "${_knob_briefing:-on}" =~ ^(off|0)$ ]]; then
-        printf "  asking file: %s -- NOT WRITTEN: its agent's profile writes it from the briefing's hooks, and the briefing is off\n" "$_asking_as"
-      else
-        printf '  asking file: %s, there from when the role asks the user something in its pane to its next hook event after the answer\n' "$_asking_as"
-      fi
-    fi
-    if ((${#_perm_said[@]})); then
-      local _pl
-      printf -v _pl '%s, ' "${_perm_said[@]}"
-      _pl="${_pl%, }"
-      case "${_knob_briefing:-on}" in
-        off | 0) printf '  permission rules: NOT passed -- they travel with the briefing, which is off: %s\n' "$_pl" ;;
-        *) printf '  permission rules the agent gets without asking: %s\n' "$_pl" ;;
-      esac
-    fi
-    # [serve] (#277): what `--serve` would wait on and say for this role.
-    local _serve_watch="" _serve_prompt=""
-    _as_serve_resolve "${_role:-default}"
-    if [[ -n "$_serve_watch$_serve_prompt" ]]; then
-      if [[ -z "$_serve_prompt" ]] && _as_serve_path_ok "$_serve_watch"; then
-        printf '  --serve: watch only -- the watcher on %s is enforced, the role is not served\n' "$_serve_watch"
-      elif [[ -n "$_serve_watch" && -n "$_serve_prompt" ]] && _as_serve_path_ok "$_serve_watch" && _as_serve_path_ok "$_serve_prompt"; then
-        printf '  --serve: a turn of its session per change to %s, told the text of %s%s\n' "$_serve_watch" "$_serve_prompt" \
-          "$([[ -f "$_proj/$_serve_prompt" ]] || printf ' -- MISSING: --serve refuses')"
-      else
-        printf '  --serve: refused -- [serve] needs watch and prompt, paths in the project (watch = %s, prompt = %s)\n' "${_serve_watch:-none}" "${_serve_prompt:-none}"
-      fi
-    fi
-    # The profile's own lines for this role (profile_check_notes), indented as these are.
-    if declare -F profile_check_notes >/dev/null; then
-      local _pn
-      while IFS= read -r _pn; do
-        [[ -n "$_pn" ]] && printf '  %s\n' "$_pn"
-      done < <(profile_check_notes)
-    fi
-    printf '%s' "$_check_rows"
-  } >&2
+  printf '%s' "$_check_policy" >&2 # agent_sandbox/launch/check.py, as the next and the last but one
   printf '%s' "$_check_unread" >&2
   _as_check_noeffect
   _as_check_reach
@@ -5704,165 +5627,6 @@ _as_purpose_text() {
   done
 }
 
-# ----- the first turn (`[briefing] start = PATH`) -------------------------------
-# A session relaunched with `--continue` sits at its prompt until something gives it a
-# turn, so a role whose purpose file says "at start, arm your watcher" arms nothing: no
-# turn runs. `start = PATH` in `[briefing]` or `[briefing:<glob>]` names a file in the
-# project (relative to it, no `..`; `{role}` is the role's name) whose text the launch
-# hands the agent as its first turn, at every interactive start -- the profile knows how
-# (profile_start_args; claude: the positional prompt after its own arguments, which a
-# prompt of the user's own, typed first, wins over). Not for --serve (its turns have
-# their own prompt), --exec, a verb, a review, or with the briefing off. Read on the
-# host at launch, as --serve reads its prompt (_as_serve_text); a missing file refuses
-# the launch. Like a serve prompt it is not part of the approval: the review says it is
-# there, and which file.
-
-# _as_briefing_start_resolve ROLE -- set _start_as to the start file for ROLE, as written
-# with `{role}` substituted, or empty: the latest `start` line whose section matches.
-_as_briefing_start_resolve() {
-  local e g
-  _start_as=""
-  for e in ${_df_briefing_start[@]+"${_df_briefing_start[@]}"}; do
-    g="${e%%$'\t'*}"
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "$g" == "*" || "$1" == $g ]] && _start_as="${e#*$'\t'}"
-  done
-  _start_as="${_start_as//\{role\}/$1}"
-  return 0
-}
-
-# ----- the context file (`[briefing] context = PATH`, #456) -------------------------
-# How full a role's context is, where the Supervisor reads it: `context = PATH` in
-# `[briefing]` or `[briefing:<glob>]` names a file in the project (relative to it, no
-# `..`; `{role}` is the role's name), which the role's agent's profile keeps current --
-# the claude profile from its status line and its Stop hook, and after each turn of
-# --serve from the turn's result (profile_serve_result) -- with PATH.level beside it,
-# the level alone. The engine only names it: the path, inside (the project's own), is
-# handed to the profile as _context_path, by dynamic scope, with the role's levels
-# (`[agent] context-plan` and `context-rescue`: _context_plan, _context_rescue). It must
-# be in a directory the role writes through to the project (read-write); else the
-# launch says so and no file is named. No line, no file. Information, as `start` is: the
-# review says it, and a file the agent may write widens nothing it could not already.
-
-# _as_briefing_context_resolve ROLE -- set _context_as to the context file for ROLE, as
-# written with `{role}` substituted, or empty: the latest `context` line whose section
-# matches.
-_as_briefing_context_resolve() {
-  local e g
-  _context_as=""
-  for e in ${_df_briefing_context[@]+"${_df_briefing_context[@]}"}; do
-    g="${e%%$'\t'*}"
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "$g" == "*" || "$1" == $g ]] && _context_as="${e#*$'\t'}"
-  done
-  _context_as="${_context_as//\{role\}/$1}"
-  return 0
-}
-
-# _as_context_mode PATH -- print the mode the sandbox has PATH (absolute) in: that of the
-# innermost path declaration at or above it, else the project's own; read-write
-# everywhere under native.
-_as_context_mode() {
-  local p best="" mode
-  if _as_preset_is_native; then
-    printf 'read-write'
-    return 0
-  fi
-  mode="${_connect_project_mode:-read-write}"
-  for p in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-    [[ "$1" == "$p" || "$1" == "$p"/* ]] || continue
-    if [[ -z "$best" || "$p" == "$best"/* ]]; then
-      best="$p" mode="${_connect_mode[$p]:-$mode}"
-    fi
-  done
-  printf '%s' "$mode"
-}
-
-# _as_context_resolve ROLE -- for a launch of ROLE: set _context_as (the `context` line's
-# path, as resolved), _context_path (the file, absolute, where the role may write it;
-# empty when it may not or there is none), _context_why (why not, for a message), and
-# the plan's level without its `%`. The levels are the answer's (_context_plan, _context_rescue). Status 2 for one that is not a value: a
-# launch refuses it, as the review does.
-_as_context_resolve() {
-  local dir mode
-  _context_path="" _context_why=""
-  _as_briefing_context_resolve "$1"
-  [[ -n "$_context_as" ]] || return 0
-  if [[ -n "$_context_plan_bad" ]]; then
-    _as_msg "role '$1': $_context_plan_from context-plan = $_context_plan is not a value (a percent of the stop, 1% to 100%, or -); refusing the launch"
-    return 2
-  fi
-  if [[ -n "$_context_rescue_bad" ]]; then
-    _as_msg "role '$1': $_context_rescue_from context-rescue = $_context_rescue is not a value (tokens left before the stop, a number, or -); refusing the launch"
-    return 2
-  fi
-  _context_plan="${_context_plan%\%}"
-  if ! _as_serve_path_ok "$_context_as"; then
-    _context_why="[briefing] context '$_context_as' is not a path in the project (relative to it, no '..')"
-    return 0
-  fi
-  dir="$(realpath -m -s -- "$_proj/$_context_as")"
-  dir="${dir%/*}"
-  mode="$(_as_context_mode "$dir")"
-  if [[ "$mode" != read-write ]]; then
-    _context_why="[briefing] context '$_context_as' is in ${dir#"$_proj"/}/, which this role has $mode, not read-write"
-    return 0
-  fi
-  _context_path="$(realpath -m -s -- "$_proj/$_context_as")"
-  return 0
-}
-
-# ----- the asking file (`[briefing] asking = PATH`, #485) ---------------------------
-# Whether a role has asked the user something in its pane, where the Supervisor reads
-# it: `asking = PATH` in `[briefing]` or `[briefing:<glob>]` names a file in the project
-# (relative to it, no `..`; `{role}` is the role's name), which the role's agent's
-# profile keeps there from when the role asks to its next hook event after the answer
-# -- the claude profile from its state hooks, at a terminal: a served turn has no pane
-# to ask in. After an approval that is the approved tool's end: no hook runs at the
-# answer itself (#485). The engine only names it,
-# as it names the context file: the path, inside (the project's own), is handed to the
-# profile as _asking_path, by dynamic scope. It must be in a directory the role writes
-# through to the project (read-write); else the launch says so and no file is named. No
-# line, no file. Information: the review says it, and it widens nothing.
-
-# _as_briefing_asking_resolve ROLE -- set _asking_as to the asking file for ROLE, as
-# written with `{role}` substituted, or empty: the latest `asking` line whose section
-# matches.
-_as_briefing_asking_resolve() {
-  local e g
-  _asking_as=""
-  for e in ${_df_briefing_asking[@]+"${_df_briefing_asking[@]}"}; do
-    g="${e%%$'\t'*}"
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "$g" == "*" || "$1" == $g ]] && _asking_as="${e#*$'\t'}"
-  done
-  _asking_as="${_asking_as//\{role\}/$1}"
-  return 0
-}
-
-# _as_asking_resolve ROLE -- for a launch of ROLE: set _asking_as (the `asking` line's
-# path, as resolved), _asking_path (the file, absolute, where the role may write it;
-# empty when it may not or there is none) and _asking_why (why not, for a message).
-_as_asking_resolve() {
-  local dir mode
-  _asking_path="" _asking_why=""
-  _as_briefing_asking_resolve "$1"
-  [[ -n "$_asking_as" ]] || return 0
-  if ! _as_serve_path_ok "$_asking_as"; then
-    _asking_why="[briefing] asking '$_asking_as' is not a path in the project (relative to it, no '..')"
-    return 0
-  fi
-  dir="$(realpath -m -s -- "$_proj/$_asking_as")"
-  dir="${dir%/*}"
-  mode="$(_as_context_mode "$dir")"
-  if [[ "$mode" != read-write ]]; then
-    _asking_why="[briefing] asking '$_asking_as' is in ${dir#"$_proj"/}/, which this role has $mode, not read-write"
-    return 0
-  fi
-  _asking_path="$(realpath -m -s -- "$_proj/$_asking_as")"
-  return 0
-}
-
 # ===== MODULE init ======================================================================
 # --init and the models. Python: Stage 3a.
 
@@ -6201,18 +5965,6 @@ _as_serve_resolve() {
       prompt) _serve_prompt="$v" ;;
     esac
   done
-  return 0
-}
-
-# _as_watch_resolve ROLE -- set _watch_path to ROLE's [serve] watch, when it is a path
-# in the project (_as_serve_path_ok): the inbox a launch of ROLE at a terminal keeps a
-# watcher on, which the profile may enforce (the claude profile's Stop hook). Empty
-# without one.
-_as_watch_resolve() {
-  local _serve_watch _serve_prompt
-  _watch_path=""
-  _as_serve_resolve "$1"
-  if _as_serve_path_ok "$_serve_watch"; then _watch_path="$_serve_watch"; fi
   return 0
 }
 
@@ -11013,16 +10765,17 @@ agent_sandbox() (
   local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
-  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_rows="" _check_unread="" _check_unclassified=""
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_unclassified=""
   local -a _versions_said=()
-  # the levels, each with the sentence for a profile that has no hook for it; the context's two with where each was said, and what its key takes where it is none of it
+  # the levels, each with the sentence for a profile that has no hook for it
   local _effort="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_lacks=""
-  local _context_plan="" _context_plan_from="" _context_plan_bad="" _context_rescue="" _context_rescue_from="" _context_rescue_bad=""
+  # what the role is started and watched with (agent_sandbox/launch/told.py), which the profile's hooks read (docs/profiles.md): the context file, "" where it has none or may not write it, with its
+  # levels; the asking file; the inbox; the summary line, inside, which a join clears where its keeper binds none; and the text of the first turn
+  local _context_path="" _context_plan="" _context_rescue="" _asking_path="" _watch_path="" _summary_line="" _start_text=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
   local -a _df_share=() _df_env_set=() _df_serve=() _df_agent=() _df_role_globs=()
   local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
-  local -a _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=()
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _summ_flags=() _serve_flags=() _serve_given=()
@@ -11033,7 +10786,7 @@ agent_sandbox() (
   local _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_mode_src="" _conda_base="" _conda_root="" _conda_mm="" _inner_path=""
   # the GPUs' nodes on this host; and what a launch says of a node that is not there, and of a port at an address
   local -a _gpu_nodes=() _gpu_lacks=() _ports_said=()
-  local -a _permission_rules=() _perm_said=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
+  local -a _permission_rules=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
   # What each channel, by its name, and each path, by its place, is given (agent_sandbox/launch/given.py): its mode, its scope, and where that was said.
@@ -11301,46 +11054,6 @@ agent_sandbox() (
     _inner_path="$(_as_path_tools "$_tools_slot/bin")"
     _as_info "tools env $_tools_slot on PATH before the system directories: $(cd -- "$_tools_slot/bin" && printf '%s ' * | sed 's/ $//')"
   fi
-  # The first turn (`[briefing] start`): which file, for --check; read at the launch.
-  local _start_as="" _start_text=""
-  _as_briefing_start_resolve "${_role:-default}"
-  # The context file (#456) and the role's levels, handed to the profile by dynamic scope
-  # (profile_briefing_args, profile_check_notes, profile_serve_result): _context_path is
-  # empty when the role has none, or may not write it (_context_why, said below).
-  local _context_as="" _context_path="" _context_why=""
-  if ((_check_plan)); then
-    _as_context_resolve "${_role:-default}" 2>/dev/null || :
-  else
-    _as_context_resolve "${_role:-default}" || return $?
-  fi
-  # A --summarize turn is a session of its own, not the role's (#456): no context file, or
-  # its Stop hook would put that session's numbers, a level of ok among them, in the role's.
-  [[ "${AGENT_SANDBOX_SERVE_TURN:-}" != summarize ]] || _context_path=""
-  # Said once, by the launch of a session (or --serve's loop), not by each of its turns.
-  if [[ -n "$_context_why" && -z "${AGENT_SANDBOX_SERVE_TURN:-}" ]] \
-    && ((! _check_plan && ! _do_exec && ! _do_verb && ! _do_status && ! _do_shutdown && ! _do_delete && ! _do_summarize && ! _do_trust)); then
-    _as_msg "role '${_role:-default}': $_context_why; no context file is written"
-  fi
-  # The asking file (#485), handed to the profile by dynamic scope as _asking_path
-  # (profile_briefing_args, profile_check_notes): empty when the role has none, or may not
-  # write it (_asking_why, said once, as the context file's is). The profile writes it
-  # only at a terminal.
-  local _asking_as="" _asking_path="" _asking_why=""
-  _as_asking_resolve "${_role:-default}"
-  if [[ -n "$_asking_why" && -z "${AGENT_SANDBOX_SERVE_TURN:-}" ]] \
-    && ((! _check_plan && ! _do_exec && ! _do_verb && ! _do_status && ! _do_shutdown && ! _do_delete && ! _do_summarize && ! _do_trust)); then
-    _as_msg "role '${_role:-default}': $_asking_why; no asking file is written"
-  fi
-  # The role's inbox ([serve] watch), handed to the profile by dynamic scope as
-  # _watch_path (profile_briefing_args, profile_check_notes). Not on a turn of --serve:
-  # there the loop is what watches.
-  local _watch_path=""
-  [[ -n "${AGENT_SANDBOX_SERVE_TURN:-}" ]] || _as_watch_resolve "${_role:-default}"
-  # The session's summary line (#314), handed to the profile the same way as _watch_path
-  # (profile_briefing_args, profile_check_notes): where it is inside, when the briefing
-  # binds it. A join clears it below when the keeper it joins has no such bind.
-  local _summary_line=""
-  case "${_knob_briefing:-on}" in on | 1) _summary_line="$(_as_summary_inside)/line" ;; esac
   # ---- --check: what the file means, then exit, before anything is started ----
   if ((_check_plan)); then
     # The account's directory (#355), checked as a cold start checks it, and reported:
@@ -11417,24 +11130,6 @@ agent_sandbox() (
   # do. `--trust` never routes.
   if ((! _do_trust)) && declare -F profile_route >/dev/null; then
     profile_route "$@" || return $?
-  fi
-
-  # ---- the first turn: `[briefing] start` (see _as_briefing_start_resolve) ----
-  # Read here, on the host, for a session the agent starts: not under --exec (the
-  # holder of --serve is one), a verb, a turn of --serve (AGENT_SANDBOX_SERVE_TURN, set
-  # by the loop for each), or with the briefing off. What the agent runs with it is the
-  # profile's to say (profile_start_args), and it may decline: a print run, a subcommand.
-  if [[ -n "$_start_as" ]] && ((! _do_exec && ! _do_verb && ! _do_trust)) && [[ -z "${AGENT_SANDBOX_SERVE_TURN:-}" ]] \
-    && [[ "${_knob_briefing:-on}" == on || "${_knob_briefing:-on}" == 1 ]]; then
-    if ! _as_serve_path_ok "$_start_as"; then
-      _as_msg "role '${_role:-default}': [briefing] start '$_start_as' is not a path in the project (relative to it, no '..'). Refusing: fix the line, then $invoked --trust."
-      return 1
-    fi
-    if [[ ! -f "$_proj/$_start_as" ]]; then
-      _as_msg "role '${_role:-default}' starts with the text of '$_start_as' ([briefing] start), which does not exist. Refusing rather than starting the role without its first turn: create it, or drop the line, then $invoked --trust."
-      return 1
-    fi
-    _start_text="$(_as_serve_text "$_proj" "$_proj/$_start_as" "[briefing] start: the file")" || return 1
   fi
 
   # What the briefing says of other projects: hidden unless the profile's `projects`

@@ -24,10 +24,7 @@
 #
 # FUNCTION	FILE	TESTS	USE	KIND	MODULE	STAGE	ROUTE	NOTE
 _as_base_bind	tests/unit/accounts.bats	3	call	binds and pins	connect	5a	drive asb	
-_as_briefing_asking_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
-_as_briefing_context_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_briefing_pins	tests/unit/briefing.bats	1	call	binds and pins	briefing	5a	drive asb	
-_as_briefing_start_resolve	tests/helpers/dotfile-dump.sh	0	call	pure logic	briefing	5a	Python at once	the engine's reader dumped, for tests/python/test_policy.py; the file goes with that reader (Stage 4a)
 _as_bwrap_check	tests/unit/installer.bats	1	call	leaf	launch	5a	leaf, until the last stage	asks bwrap its version: execute side
 _as_bwrap_nargs	tests/unit/ro-pins.bats	1	call	binds and pins	launch	5a	drive asb	reads _as_bwrap_table; its one caller is _as_ro_pins
 _as_bwrap_options	tests/unit/init-mounts.bats	3	call,define,text	binds and pins	launch	5a	drive asb	replaced by init-mounts.bats (define, declare -f) to see each option the launch passes: also in mechanism-pins

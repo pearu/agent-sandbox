@@ -1,7 +1,7 @@
 """WHAT `--check` SAYS, of the lines that the package makes and the engine prints at their place (#504, Stage 5a): the policy, what a launch of the role would go by, and a row for each channel and path of
 it; then two sections, of what is on the host and has a name that asb did not choose.
 
-EACH IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py). A NAME IS SHOWN, NEVER SENT:
+EACH IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py, told.py). A NAME IS SHOWN, NEVER SENT:
 whoever may write in the agent's state directory or in a conda environment chooses the names there, so of a character in one that does not print, a tab and a line break among them, its bytes are shown."""
 
 from __future__ import annotations
@@ -11,16 +11,17 @@ import os
 from collections.abc import Iterable, Iterator, Mapping
 from typing import NamedTuple
 
-from ..core import conda, tilde
+from ..core import agent, conda, tilde
 from ..core.agent import BASE, LINE, Level
 from ..core.connect import PROJECT, Of, Outside, filled, reading
 from ..core.external.profile import Facts
 from ..core.policy import Header, Policy
 from ..core.terminal import shown
 from ..core.text import awk_fields, quote, realpath_s
-from ..core.values import published, under
+from ..core.values import project_path, published, under
 from .given import Channels, Given, source_of
 from .reach import Reach
+from .told import MISSING, NO_PATH, Told, first_turn
 from .who import Who
 
 
@@ -75,23 +76,24 @@ TOOLS = (("gh", "cafe.github.com", "GH_TELEMETRY=false"),)  # those that asb shi
 
 
 class Seen(NamedTuple):
-    """What the policy is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, and the FACTS that the profile's script alone has; what names stand beside, OF; and the name asb was INVOKED by."""
+    """What the policy is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, what the role is TOLD, and the FACTS that the profile's script alone has; what names stand beside, OF; and the name asb was INVOKED by."""
 
     who: Who
     reach: Reach
     given: Channels
+    told: Told
     facts: Facts
     of: Of
     invoked: str
 
 
 def policy(s: Seen) -> str:
-    """The head, and a line for each thing that holds."""
+    """The head; a line for each thing that holds; and the rows."""
     head = "Policy: profile %s, role %s (%s), preset %s" % (s.who.contract.name, s.of.role, s.who.where.removeprefix(".agent-sandbox "), s.given.preset.value)
-    return _section(head, [*_who(s), *_reach(s), *_briefed(s)])
+    return _section(head, [*_who(s), *_reach(s), *_briefed(s), *_told(s), *s.facts.notes, *_rows(s)])
 
 
-def rows(s: Seen) -> str:
+def _rows(s: Seen) -> Iterator[str]:
     """Each channel, in the profile's order; the project; each path, in the order in which it was first said."""
     each = s.given.each
 
@@ -100,7 +102,7 @@ def rows(s: Seen) -> str:
 
     table = [("channel or path", "mode", "source", "set by"), *(row(k, g, "native") for k, g in each.items() if "/" not in k and k != PROJECT), row(PROJECT, each[PROJECT], "the working tree"),
              *(row(k, g, "the same path") for k, g in each.items() if "/" in k)]
-    return "".join("  %s\n" % shown("%-28s %-15s %-24s %s" % r) for r in table)
+    return ("%-28s %-15s %-24s %s" % r for r in table)
 
 
 def _who(s: Seen) -> Iterator[str]:
@@ -178,3 +180,36 @@ def _briefed(s: Seen) -> Iterator[str]:
     if b := s.given.briefed:
         yield "briefed from: %s" % b.written
         yield from ("then this project's addendum: %s (it extends the purpose file, and wins where they differ)" % written for _, written in b.addenda)
+
+
+def _told(s: Seen) -> Iterator[str]:
+    """What the role is started and watched with, and its permission rules."""
+    t, off = s.told, s.reach.briefing.value == "off"
+    if f := t.start:
+        yield ("first turn at every start: the text of " + f.written if f.text
+               else "first turn: none -- the text of %s goes with the briefing, which is off" % f.written if not f.why
+               else "first turn at every start: the text of %s -- MISSING: a launch refuses" % f.written if f.why == MISSING
+               else "first turn: refused -- " + ("[briefing] start %s %s" % (f.written, NO_PATH) if f.why == NO_PATH else f.why))
+    for what, k, there in (("context", t.context, _levels(s)), ("asking", t.asking, ", there from when the role asks the user something in its pane to its next hook event after the answer")):
+        if k.written:
+            yield "%s file: %s" % (what, "none -- " + k.why if k.why else k.written + (" -- NOT WRITTEN: its agent's profile writes it from the briefing's hooks, and the briefing is off" if off else there))
+    if s.reach.rules:
+        rules = ", ".join("%s (%s)" % r for r in s.reach.rules)
+        yield "permission rules: NOT passed -- they travel with the briefing, which is off: " + rules if off else "permission rules the agent gets without asking: " + rules
+    view = s.who.policy.for_role(s.of.role) if s.who.policy else None
+    watch, prompt = (e.value if (e := view.one("serve", key)) else "" for key in ("watch", "prompt")) if view else ("", "")
+    if project_path(watch) and not prompt:
+        yield "--serve: watch only -- the watcher on %s is enforced, the role is not served" % watch
+    elif project_path(watch) and project_path(prompt):
+        why = first_turn(s.of.project, prompt).why
+        yield "--serve: a turn of its session per change to %s, told the text of %s%s" % (watch, prompt, " -- MISSING: --serve refuses" if why == MISSING else " -- --serve refuses: " + why if why else "")
+    elif watch or prompt:
+        yield "--serve: refused -- [serve] needs watch and prompt, paths in the project (watch = %s, prompt = %s)" % (watch or "none", prompt or "none")
+
+
+def _levels(s: Seen) -> str:
+    """The context file's, by what the file in force says."""
+    x = agent.levels_of(s.of.role, s.who.policy)
+    plan = "never" if x.context_plan.value == BASE else "at %s of the stop" % x.context_plan.value
+    rescue = "never" if x.context_rescue.value == BASE else "at %s tokens left" % x.context_rescue.value
+    return " (and %s.level); levels: plan %s (%s), rescue %s (%s)" % (s.told.context.written, plan, x.context_plan.whence, rescue, x.context_rescue.whence)

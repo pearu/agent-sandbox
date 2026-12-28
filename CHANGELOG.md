@@ -1365,6 +1365,11 @@ names are gone; there are no aliases for removed names before 1.0.
 - **`--check` shows each entry of the agent's state directory under "Unclassified" on a line of its own (T113),** and a character in its name that does not print as `cat -v` shows it.
   Its `--apply` line for a source tree of the active conda environment is given where `--init` would declare that source; another is named without one.
 - **`--check` shows a name in its table with what prints (T113):** a path, an account, a word of the project's file, the host's conda. A character that does not print is shown as `cat -v` shows it.
+- **A role's context file and its asking file are named where the role can write the file itself (T113),** and `PATH.level`: a file that a line of `[connect]` gives the role `read-only`, or that it is
+  briefed from, is none, and so is one in a directory that a link takes out of the project. The launch and `--check` say why.
+- **The text of a role's first turn is the whole of one regular file in the project, or the launch is refused (T113):** one of over 64 KiB is never sent in part, and a file that is a directory or cannot be read is named as that.
+  `--check` says of the file what a launch would do.
+- **A `context-plan` or `context-rescue` that is no value refuses every session of the role's (T113),** with a context file or without one, as `effort` does and as the review says; `--status` and `--shutdown` are not refused for it.
 - **An `[overlay] mode` that is neither `auto` nor `off` is no line (T112):** the review says so, as of the other modes, and what stood before it holds.
 - `--check`'s lines with no effect take a key as a launch does (T112): `~/d` and `~/d/` are one.
 - **asb looks for `conda`, and `asb --roles` for `tmux`, in the entries of `PATH` that are absolute (T111).** A profile's resolver, which `--install` and the offer of an install start, has those entries as its `PATH`.

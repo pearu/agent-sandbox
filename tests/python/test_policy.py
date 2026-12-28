@@ -120,7 +120,8 @@ WAS_READ = {("env", "set"): (ADD, "_df_env_set_by", "{glob}\t{value}"), ("env", 
             ("ssh", LIST): (ADD, "_df_ssh", "{glob}\t{value}"), ("permissions", LIST): (ADD, "_df_perm", "{glob}\t{value}"), ("gpu", "devices"): (ADD, "_df_gpu_devices", "{glob}\t{value}"),
             **{("net", k + "-port"): (ADD, "_df_net_%s_port" % k, "{value}") for k in ("host", "agent")}, **{("net", k): (SET, "_df_net_" + k.replace("-", "_"), "{value}") for k in ("mode", "retrieve-only", "hosts", "git")},
             **{("conda", k): (SET, "_df_conda_" + k, "{value}") for k in ("name", "prefix", "write", "pkgs", "base")}, **{(n, "mode"): (SET, "_df_%s_mode" % n, "{value}") for n in ("gpu", "seccomp", "briefing", "overlay")},
-            ("sandbox", "preset"): (ADD, "_df_preset_by", "{glob}\t{value}"), ("connect", LIST): (ADD, "_df_connect", "{glob}\t{value}"), ("briefing", "file"): (ADD, "_df_briefing_files", "{glob}\t{value}")}
+            ("sandbox", "preset"): (ADD, "_df_preset_by", "{glob}\t{value}"), ("connect", LIST): (ADD, "_df_connect", "{glob}\t{value}"), ("briefing", "file"): (ADD, "_df_briefing_files", "{glob}\t{value}"),
+            **{("briefing", k): (ADD, "_df_briefing_" + k, "{glob}\t{value}") for k in ("start", "context", "asking")}}
 HEADERS = {"share-memory": lambda glob: (SET, "_df_share_set", "1"), "briefing": lambda glob: (ADD, "_df_briefing_globs", glob)}  # the same, of a section's header alone
 NO_ROW = WAS_READ.keys() - {("env", "set")}  # which bash has too, without its role
 NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}

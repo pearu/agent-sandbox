@@ -297,10 +297,15 @@ review asks too, so the two say the same of it; what no sandbox is given is `cor
 the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the links, the binds, the profile's base and the working directory, each until its Task.
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
-**What `--check` says of the policy** (`launch/check.py`, Stage 5a, T113): who runs, what the sandbox may reach and what the role is briefed from, a line for each thing that holds, and a row for each
-channel and path, once. No sentence is worked out there: each says a value that a launch goes by, so the two cannot differ. What the profile's script alone knows, which hooks it has and its agent's own
-telemetry, is asked of it by one start of bash, for `--check` alone (`core/external/profile.py`'s `facts`). The engine prints the lines, and between them its own of the first turn, of the files that a role keeps,
-of its rules and its inbox, until they are the package's. The GPUs' nodes on this host, and the sentence for a port that is published at an address, are the package's too (`launch/reach.py`), and the
+**What a role is started and watched with** (`launch/told.py`, Stage 5a, T113): the text of its first turn, the context and the asking file, its inbox, and where its summary line is, for a line of asb, by the file in
+force for the role. One line of a key holds, and a path in the project is `core/values.py`'s `project_path`, for the review too. A file that the role keeps is named by what `launch/given.py` gives the file's own place and that of
+the one beside it. The first turn's text is all of one file, read by one opening of it, for a line that starts a session of the agent's and for `--check`, and by no other. A level of the context file's that is no value refuses a
+session where the other two levels do (`launch/who.py`). bash hands the answer's names on to the profile's hooks (docs/profiles.md), and `--serve` keeps a rule of its own for its prompt and its paths until Stage 6, each held to the package's by a test.
+`tests/python/test_told.py` holds it by clause and over the forms of a path by what is given each place, and `test_entry.py` by the kind of line.
+
+**What `--check` says of the policy** (`launch/check.py`, Stage 5a, T113): who runs, what the sandbox may reach, and what the role is briefed from, started and watched with, a line for each thing that holds, and a row for each
+channel and path, once. No sentence is worked out there: each says a value that a launch goes by, so the two cannot differ. What the profile's script alone knows, which hooks it has, its agent's own
+telemetry and its notes of the role, is asked of it by one start of bash, for `--check` alone (`core/external/profile.py`'s `facts`). The GPUs' nodes on this host, and the sentence for a port that is published at an address, are the package's too (`launch/reach.py`), and the
 launch binds and says what it is handed.
 
 **What `--check` says of names that asb did not choose** (`launch/check.py`, Stage 5a, T113): the source trees that the active conda environment imports from and the role cannot read, and what is

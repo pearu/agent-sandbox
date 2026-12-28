@@ -30,22 +30,23 @@ def said(env: Mapping[str, str], directory: str, function: str, *args: str) -> s
     return p.stdout.decode(ENC, ERRS).rstrip("\n")
 
 
-_FACTS = r'''_as_msg() { :; }; source "$1" >/dev/null
-for _f in profile_effort_args profile_auto_compact_args; do declare -F "$_f"; done; printf '\0'; declare -F profile_telemetry_hosts >/dev/null && profile_telemetry_hosts; :'''
+_FACTS = r'''_as_msg() { :; }; source "$1" >/dev/null; shift; for _f; do printf -v "${_f%%=*}" %s "${_f#*=}"; done
+for _f in profile_effort_args profile_auto_compact_args; do declare -F "$_f"; done; printf '\0'; declare -F profile_telemetry_hosts >/dev/null && profile_telemetry_hosts; printf '\0'; declare -F profile_check_notes >/dev/null && profile_check_notes; :'''
 
 
 class Facts(NamedTuple):
-    """Which of the hooks that a level goes to the script has, by their names, the TAKES; and the hosts that the agent reaches on its own, its TELEMETRY."""
+    """Which of the hooks that a level goes to the script has, by their names, the TAKES; and the hosts that the agent reaches on its own, its TELEMETRY; and the profile's NOTES of the role."""
 
     takes: tuple[str, ...] = ()
     telemetry: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
 
-def facts(env: Mapping[str, str], directory: str) -> Facts:
-    """Of the profile in DIRECTORY, for --check, which runs nothing of its agent's."""
-    p = _run(["bash", "-c", _FACTS, "_", directory + "/profile.sh"], env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    takes, _, telemetry = p.stdout.decode(ENC, ERRS).partition("\0")
-    return Facts(tuple(takes.split()), tuple(telemetry.split()))
+def facts(env: Mapping[str, str], directory: str, names: Mapping[str, str]) -> Facts:
+    """Of the profile in DIRECTORY, for --check, which runs nothing of its agent's. The notes are made from NAMES, the variables that docs/profiles.md has for their hook."""
+    p = _run(["bash", "-c", _FACTS, "_", directory + "/profile.sh", *("%s=%s" % x for x in names.items())], env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    takes, telemetry, notes = [*p.stdout.decode(ENC, ERRS).split("\0", 2), "", ""][:3]
+    return Facts(tuple(takes.split()), tuple(telemetry.split()), tuple(x for x in notes.split("\n") if x))
 
 
 def is_bash(env: Mapping[str, str], directory: str) -> bool:
