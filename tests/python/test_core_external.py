@@ -2,13 +2,14 @@
 T65 commit 4). Each function, by a fake tool on PATH that records its argv: the command
 line is the engine's, the output and status what the caller is given."""
 
+import os
 import subprocess
 import sys
 
 import pytest
 
 from agent_sandbox import core
-from agent_sandbox.core.external import conda, git, process
+from agent_sandbox.core.external import conda, git, process, profile
 
 FAKE = r"""#!/bin/sh
 # record the argv, NUL-separated, one call per line; act on FAKE_<step> settings
@@ -153,3 +154,26 @@ def test_the_engines_query_runs_through_the_one_runner(monkeypatch):
     monkeypatch.setattr(process, "run", run)
     assert core.Engine("/e", "asb", {"X": "1"}).ask("q", "w") == (3, ["a", "b"])
     assert seen == [(["/e", "__query", "asb", "q", "w"], "1")]
+
+
+@pytest.mark.parametrize("path", [":%s:/usr/bin:/bin", ".:%s:/usr/bin:/bin", "b:%s:/usr/bin:/bin:", "%s:/usr/bin:/bin", "", ":", "b"])
+def test_what_is_a_profiles_has_the_absolute_entries_of_path(tmp_path, monkeypatch, path):
+    """Its script asked for a word, the check of that script, its resolver; and the programs that they start."""
+    cwd, tools, prof, log = tmp_path / "cwd", tmp_path / "tools", tmp_path / "prof", tmp_path / "log"
+    for d in (cwd, cwd / "b", tools, prof):
+        d.mkdir(parents=True, exist_ok=True)
+    for d in (cwd, cwd / "b", tools):
+        (d / "curl").write_text("#!/bin/sh\necho %s\n" % d.name)
+        (d / "bash").write_text('#!/bin/sh\necho %s >>%s\nexec /bin/bash "$@"\n' % (d.name, log))
+        for name in ("curl", "bash"):
+            (d / name).chmod(0o755)
+    (prof / "profile.sh").write_text('word() { echo "$PATH"; curl 2>/dev/null; }\n')
+    (prof / "resolve.sh").write_text('echo "$PATH"; curl 2>/dev/null\n')
+    (prof / "resolve.sh").chmod(0o755)
+    monkeypatch.chdir(cwd)
+    absolute = "%s" in path
+    env = {"HOME": str(tmp_path), "PATH": path % tools if absolute else path}
+    said = [profile.said(env, str(prof), "word"), profile.resolved(env, str(prof), "1", "p", "")[1].rstrip("\n")]
+    assert profile.is_bash(env, str(prof))
+    assert said == (["%s:/usr/bin:/bin\ntools" % tools] * 2 if absolute else [os.defpath] * 2)  # the system's curl says nothing on stdout
+    assert set(log.read_text().split() if log.exists() else ()) == ({"tools"} if absolute else set())

@@ -1,11 +1,15 @@
 """The profile's own programs. Its resolver, which says where a version of its agent is. And what only its
 script knows, asked of it by itself (until Stage 5a): the agent's name for a project (profile_slug),
-and what the review says of the profile's section (profile_trust_notes)."""
+and what the review says of the profile's section (profile_trust_notes).
+
+Each is started with a PATH of the user's absolute entries, where process.py looks for a program: so its own programs are looked for there too."""
 
 from __future__ import annotations
 
+import os
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from .. import ENC, ERRS
 from . import process
@@ -13,17 +17,23 @@ from . import process
 _ASK = '_as_msg() { :; }; source "$1" >/dev/null && shift && declare -F "$1" >/dev/null && "$@"'
 
 
+def _run(argv: Sequence[str], env: Mapping[str, str], **kw: Any) -> subprocess.CompletedProcess[bytes]:
+    """process.run's, of what is a profile's. Where no entry is absolute it is the system's own PATH: an empty one would be the directory that asb is started in."""
+    path = ":".join(d for d in env.get("PATH", "").split(":") if os.path.isabs(d))
+    return process.run(argv, {**env, "PATH": path or os.defpath}, **kw)
+
+
 def said(env: Mapping[str, str], directory: str, function: str, *args: str) -> str:
     """What FUNCTION of the profile in DIRECTORY prints for ARGS; "" where its script has none."""
-    p = process.run(["bash", "-c", _ASK, "_", directory + "/profile.sh", function, *args], env,
-                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p = _run(["bash", "-c", _ASK, "_", directory + "/profile.sh", function, *args], env,
+             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     return p.stdout.decode(ENC, ERRS).rstrip("\n")
 
 
 def is_bash(env: Mapping[str, str], directory: str) -> bool:
     """Can bash read the script of the profile in DIRECTORY to its end? It runs nothing of it, a `shopt -s extglob` neither:
     so the script is read with extended globs too, where it is none without."""
-    return any(process.run(["bash", *more, "-n", directory + "/profile.sh"], env, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    return any(_run(["bash", *more, "-n", directory + "/profile.sh"], env, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
                for more in ([], ["-O", "extglob"]))
 
 
@@ -31,6 +41,6 @@ def resolved(env: Mapping[str, str], directory: str, version: str, platform: str
     """The exit status of the resolver of the profile in DIRECTORY, and what it printed, of VERSION for
     PLATFORM; from BASE in place of the vendor's source, where one is given. Its messages are said. Bash
     starts it, and so one with no `#!` line runs too."""
-    p = process.run(["bash", "-c", 'exec "$@"', "_", directory + "/resolve.sh", version, platform, *([base] if base else [])],
-                    env, stdout=subprocess.PIPE)
+    p = _run(["bash", "-c", 'exec "$@"', "_", directory + "/resolve.sh", version, platform, *([base] if base else [])],
+             env, stdout=subprocess.PIPE)
     return process.status(p), p.stdout.decode(ENC, ERRS)
