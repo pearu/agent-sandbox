@@ -58,7 +58,7 @@ _as_has_terminal	core	4
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
 _as_ro_pins_norm	core	11	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	50	the engine's answers to the package's queries (D1 of Stage 3a): review (transitional: 5a), keeper-live
+_as_query	core	50	the engine's answers to the package's queries (D1 of Stage 3a): keeper-live
 (after _as_query)	dotfile	12	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)

@@ -1,5 +1,4 @@
-"""--apply whole (agent_sandbox/dotfile/apply.py, #504 Stage 4c): the lines added, the review, which the real
-engine runs, and what follows it. Each test names the sentence of the spec's S11 that it holds."""
+"""--apply whole (agent_sandbox/dotfile/apply.py, #504 Stage 4c): the lines added, the review, and what follows it. Each test names the sentence of the spec's S11 that it holds."""
 
 import os
 import pathlib
@@ -10,8 +9,10 @@ import sys
 
 import pytest
 
+from agent_sandbox import trust
 from agent_sandbox.core import approval
 from agent_sandbox.core.approval import Content, Record, Standing
+from agent_sandbox.dotfile import apply
 from conftest import ROOT
 from path_slug import path_slug
 
@@ -101,22 +102,14 @@ def not_recorded(a):
     trust.write_text("")  # in the way of the store
 
 
-def broken(a):
-    """A Python that ends at the review, as one that is killed does: only the engine starts it."""
-    stub = a.top / "python"
-    stub.write_text('#!/bin/sh\nfor x; do [ "$x" = review ] && kill -9 $$; done\nexec %s -I "$@"\n' % sys.executable)
-    stub.chmod(0o755)
-    a.env["AGENT_SANDBOX_TEST_PYTHON"] = str(stub)
-
-
 @pytest.mark.parametrize("say, before, at_the_question, status, says", [
     ("n\n", None, None, 0, "not approved; launches from here refuse until it is."),
     ("", None, None, 0, "not approved; launches from here refuse until it is."),
     ("y\n", lambda a: a.file.write_text("[allow]\na\x1b[2J\n"), None, 1, "contains control characters"),  # S3
     ("y\n", lambda a: a.role.chmod(0), None, 1, "could not be read: Permission denied"),
     ("y\n", None, edited, 1, "changed after its review began"),  # S6
-    ("y\n", not_recorded, None, 1, "the approval could not be written to REC: not approved."),  # S8
-    ("y\n", broken, None, 1, "")], ids=["no", "no answer", "a control character", "not to be read", "moved", "not recorded", "broken"])
+    ("y\n", not_recorded, None, 1, "the approval could not be written to REC: not approved.")],  # S8
+    ids=["no", "no answer", "a control character", "not to be read", "moved", "not recorded"])
 def test_however_the_review_ends_a_change_that_is_not_approved_is_said_to_stay(ask, say, before, at_the_question, status, says):
     ask.file.write_text("[allow]\na.org\n[briefing:a]\n")
     ask.role.write_text("A.\n")
@@ -125,6 +118,14 @@ def test_however_the_review_ends_a_change_that_is_not_approved_is_said_to_stay(a
     st, said = ask(say, "[deny]", "x.org", at_the_question=at_the_question and (lambda p: at_the_question(ask)))
     assert (st, said.count(STAYS), said.endswith(STAYS)) == (status, 1, True) and says in said
     assert "next launch" not in said and ask.standing is Standing.NEW and ask.file.read_text().endswith("\n[deny]\nx.org\n")
+
+
+def test_a_review_that_breaks_says_that_the_change_stays_too(ask, monkeypatch, capfd):
+    ask.file.write_text("[deny]\nx.org\n")
+    monkeypatch.setattr(trust.Trust, "asked", lambda *a, **k: 1 // 0)
+    with pytest.raises(ZeroDivisionError):
+        trust.written(str(ask.proj), os.path.join(ROOT, "profiles"), "asb", ask.env)
+    assert capfd.readouterr().err == STAYS
 
 
 def test_a_ctrl_c_at_the_question_says_that_the_change_stays_and_ends_by_the_signal(ask):
@@ -274,15 +275,17 @@ def test_a_pipe_does_not_answer_beside_yes(ask, person):
     assert ask.standing is (Standing.APPROVED if person else Standing.CHANGED)
 
 
-@pytest.mark.parametrize("turn", ["printf 'Edited.\\n' >%(role)s", "printf 'Of nobody.\\n' >%(other)s", "printf '[allow]\\nevil.org\\n' >>%(file)s"], ids=["a purpose file", "an addendum that appears", "the file"])
-def test_what_changes_between_the_write_and_the_review_is_not_approved(ask, turn):
+@pytest.mark.parametrize("turn", [edited, lambda a: a.role.with_name("a.addendum.md").write_text("Of nobody.\n"), lambda a: a.file.write_text(a.file.read_text() + "[allow]\nevil.org\n")], ids=["a purpose file", "an addendum that appears", "the file"])
+def test_what_changes_between_the_write_and_the_review_is_not_approved(ask, capfd, turn):
     """The review reads what it shows, and --yes is for that or for nothing: no look before the write decides."""
     state(ask, "approved")
     kept = store(ask)
-    stub = ask.top / "python"
-    stub.write_text('#!/bin/bash\nfor x; do [ "$x" = review ] && { %s; }; done\nexec %s -I "$@"\n' % (turn % {"role": ask.role, "other": ask.role.with_name("a.addendum.md"), "file": ask.file}, sys.executable))
-    stub.chmod(0o755)
-    st, said = ask("", "[deny]", "x.org", yes="yes", AGENT_SANDBOX_TEST_PYTHON=str(stub))
+
+    def review(*of, **how):
+        turn(ask)
+        return trust.written(*of, **how)
+    st = apply.main(["apply", ENGINE, "asb", "", "", "yes", os.path.join(ROOT, "profiles"), "-proj", str(ask.proj), "[deny]", "x.org"], ask.env, review)
+    said = capfd.readouterr().err
     assert (st, said.count(MORE), said.count(NOBODY)) == (1, 1, 1) and said.endswith(STAYS), said
     assert store(ask) == kept and ask.standing is Standing.CHANGED
 

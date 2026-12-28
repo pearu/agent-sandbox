@@ -107,8 +107,7 @@ KINDS = {
     "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, []),
     "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 1, 1, 1,
                                   []),
-    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 1, 1,
-                                 ["review"]),
+    "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 2, 1, []),  # and the review's own
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
         1, 1, 1, []),
@@ -117,7 +116,6 @@ KINDS = {
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
 # _as_query; a new query is added here with its rule)
 QUERIES = {
-    "review": "the package's own review, asked for by a verb that wrote the file (trust, Stage 5a)",
     "keeper-live": "_as_keeper_live (keeper, stays bash)",
 }
 

@@ -581,10 +581,8 @@ _as_ro_pins_norm() {
 # stage that moves the module, so that each rule has one implementation at every moment.
 # Only the names here are answered, each by a call of the function that owns the rule and
 # nothing more: the fields of the answer on stdout, each ended by a NUL; the function's
-# own messages on stderr, as when bash called it; its status. stdin is the caller's, so a
-# question the function asks (the review) is asked on the user's terminal. Each arm is
-# marked with the stage that removes it. Refused inside a sandbox, whatever the name: what
-# asks runs on the host (asb's Python is not inside one).
+# own messages on stderr, as when bash called it; its status. Refused inside a sandbox,
+# whatever the name: what asks runs on the host (asb's Python is not inside one).
 _as_query() {
   local q="${1:-}"
   shift || :
@@ -593,13 +591,6 @@ _as_query() {
     return 2
   fi
   case "$q" in
-    # transitional: 5a
-    review)
-      # PROJECT PROFILE WHOLE YES -- --trust's review, of the file that --init or --apply wrote. PROFILE, the
-      # one the line chose, or empty; WHOLE, `all` for --all; YES, for --yes, the digest of the one content that it answers for, or `-`
-      _as_package review "$1" "$profile_dir" "${invoked:-asb}" "${2:-}" ${3:+"$3"} ${4:+"yes=$4"}
-      ;;
-    # end transitional
     keeper-live)
       # SANDBOXDIR... -- _as_keeper_live: each one whose keeper runs. The keeper stays
       # bash, and so does this query.

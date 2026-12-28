@@ -177,9 +177,7 @@ class Engine:
     """The call back into the engine (D1, #504): a question a bash module still owns,
     asked of the engine by its internal verb, `ENGINE __query INVOKED NAME ARG...`. The
     engine answers with fields on stdout, each ended by a NUL, and says its module's own
-    messages on stderr, as when bash called the function; the status is the function's.
-    stdin is inherited, so a question that asks the user (the review) asks on this
-    terminal."""
+    messages on stderr, as when bash called the function; the status is the function's."""
 
     def __init__(self, path: str, invoked: str, env: Mapping[str, str]) -> None:
         self.path, self.invoked, self.env = path, invoked, env

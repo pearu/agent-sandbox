@@ -129,10 +129,23 @@ def _no_slug(_: str) -> str:
 
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`review PROJECT PROFILES INVOKED CHOSEN WORD...`, --trust's: CHOSEN, the profile that the line chose, or empty; among the WORDs, `all`, the whole review, and `yes`, --yes, or `yes=DIGEST`, for that content alone."""
+    """`review PROJECT PROFILES INVOKED CHOSEN WORD...`, --trust's: CHOSEN, the profile that the line chose, or empty; among the WORDs, `all`, the whole review, and `yes`, --yes."""
     project, directory, invoked, chosen, *words = argv
-    only = next((w.removeprefix("yes=") for w in words if w.startswith("yes=")), None)
-    return Trust.of(project, directory, invoked, chosen, environ).asked("all" in words, yes="yes" in words, only=only)[0]
+    return Trust.of(project, directory, invoked, chosen, environ).asked("all" in words, yes="yes" in words)[0]
+
+
+def written(project: str, profiles: str, invoked: str, environ: Mapping[str, str], chosen: str = "", whole: bool = False, only: str | None = None) -> int:
+    """--trust's review of PROJECT's file, which a verb has just written (core.approval.Review), by the profiles in the directory PROFILES: its status, 0 or 1. CHOSEN, the one that the line chose; WHOLE, --all's; ONLY, --yes's: the
+    digest of the one content that it answers for, `-` for none, None with no --yes. However it ends, a Ctrl-C and one that breaks among the ways, it is said where the file is there and not approved."""
+    home = environ["HOME"]
+    try:
+        return Trust.of(project, profiles, invoked, chosen, environ).asked(whole, only=only)[0]
+    except KeyboardInterrupt:
+        core.say("\n")  # the question's line has no end
+        raise
+    finally:
+        if standing(project, home) in (Standing.NEW, Standing.CHANGED):
+            core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % invoked)
 
 
 def gate(argv: list[str], environ: Mapping[str, str]) -> int:

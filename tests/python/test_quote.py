@@ -76,7 +76,7 @@ def test_an_apply_lines_command_name_is_quoted(tmp_path, capfd):
     argv = handover(shlex.split("github --no-env"))
     argv[argv.index("--invoked") + 1] = "/opt/my asb/asb"
     hs.capfd.readouterr()
-    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), clock=clock)
+    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), review=None, clock=clock)
     out, err = hs.capfd.readouterr()
     hs.stop()
     assert st == 0, out + err
@@ -98,7 +98,7 @@ def _supervisor_bound_in(hs, tmp_path, other, invoked=None):
     if invoked is not None:
         argv[argv.index("--invoked") + 1] = invoked
     hs.capfd.readouterr()
-    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), clock=clock)
+    st = init.main(argv, environ=hs.environ, cwd=str(hs.proj), review=None, clock=clock)
     out, err = hs.capfd.readouterr()
     hs.stop()
     return st, out + err

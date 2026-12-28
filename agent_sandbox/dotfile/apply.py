@@ -27,7 +27,7 @@ from ..core.text import and_list, fnmatch
 _HEADER = re.compile(r"\[([a-z][a-z0-9_-]*)(?::([^\[\]]+))?\]")
 
 
-def main(argv: list[str], environ: Mapping[str, str]) -> int:
+def main(argv: list[str], environ: Mapping[str, str], review: approval.Review) -> int:
     """`apply ENGINE INVOKED PROFILE WHOLE YES PROFILES SLUG PROJECT HEADER LINE...`: the lines added, then the review. PROFILE,
     the one that the line chose, or empty; WHOLE, `all` or empty; YES, `yes`, --yes's, or empty; PROFILES, the profiles' directory; SLUG, the project's name in the
     state directory, by the engine, which makes the stores. The review's
@@ -41,23 +41,18 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
             return 0
         engine, invoked, profile, whole, yes, profiles, slug, project, head, *lines = words
         added = add(project, head, lines, names(profiles), environ)
-        return _reviewed(Engine(engine, invoked, environ), slug, project, head, lines, added, profile, bool(whole), bool(yes), environ)
+        home = environ["HOME"]
+        if added is None and approval.approved(project, home):
+            core.msg("this exact content is already approved.")
+            return 0
+        status = review(project, profiles, invoked, environ, profile, bool(whole), _covered(lines, added, project, home) if yes else None)
+        if approval.approved(project, home):
+            _follows(Engine(engine, invoked, environ), slug, head, environ)
+        return status
     except Refused as e:
         for m in e.messages:
             core.msg(m)
         return e.status
-
-
-def _reviewed(engine: Engine, slug: str, project: str, head: str, lines: Sequence[str], added: Edit | None, profile: str, whole: bool, yes: bool, environ: Mapping[str, str]) -> int:
-    """The review of the file as it is now, and what follows it; its status. YES, --yes's, is for one content (_covered)."""
-    home = environ["HOME"]
-    if added is None and approval.approved(project, home):
-        core.msg("this exact content is already approved.")
-        return 0
-    status = approval.review_written(engine, project, home, profile, whole, _covered(lines, added, project, home) if yes else "")
-    if approval.approved(project, home):
-        _follows(engine, slug, head, environ)
-    return status
 
 
 def _covered(lines: Sequence[str], added: Edit | None, project: str, home: str) -> str:

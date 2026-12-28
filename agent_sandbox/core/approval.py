@@ -22,8 +22,9 @@ import os
 import re
 import shutil
 from collections.abc import Mapping
+from typing import Protocol
 
-from . import Engine, Refused, msg, policy, read_text, say, sha256_text
+from . import Refused, policy, read_text, sha256_text
 from .files import globbed, name_glob, no_controls, put, read_regular
 from .policy import Policy
 from .text import realpath_s
@@ -263,16 +264,7 @@ def approved(project: str, home: str) -> bool:
     return standing(project, home) is Standing.APPROVED
 
 
-def review_written(engine: Engine, project: str, home: str, profile: str = "", whole: bool = False, yes: str = "") -> int:
-    """--trust's review of PROJECT's file, which a verb has just written: its status, 0 or 1. PROFILE, the one
-    that the line chose; WHOLE, --all's; YES, the digest of the one content that --yes answers for, `-` for none, or "" with no --yes. However it ends, a Ctrl-C and one that broke among the ways, it is
-    said where the file is there and not approved. The engine runs it, as the links' questions
-    follow the file's in bash until Stage 5a."""
-    try:
-        return int(engine.ask("review", project, profile, "all" if whole else "", yes)[0] != 0)
-    except KeyboardInterrupt:
-        say("\n")  # the question's line has no end
-        raise
-    finally:
-        if standing(project, home) in (Standing.NEW, Standing.CHANGED):
-            msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % engine.invoked)
+class Review(Protocol):
+    """The review of PROJECT's file that a verb runs once it has written it: agent_sandbox/trust's (`written`), which __main__.py hands to the verb, as no feature imports another. Its status, 0 or 1."""
+
+    def __call__(self, project: str, profiles: str, invoked: str, environ: Mapping[str, str], chosen: str = "", whole: bool = False, only: str | None = None) -> int: ...

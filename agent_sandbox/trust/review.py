@@ -57,7 +57,7 @@ def shown(f: Facts, now: Content, said: list[Note], was: Content | None, approve
     unkept = was is None and approved
     if was is None:
         yield INFO, ("the approved content was not kept (an earlier engine approved it, or its copy could not be written), so there is nothing to compare with" if unkept else
-                     "inside a sandbox, where no approval is recorded, so there is nothing to compare with" if f.inside else "nothing approved to compare with") + ": the whole review"
+                     "nothing approved to compare with") + ": the whole review"
     dotfile = os.path.join(f.project, DOTFILE)
     before, after = ({} if c is None else {dotfile: c.text, **dict(sorted(c.purpose.items()))} for c in (was, now))
     kept = []
@@ -225,8 +225,6 @@ def check(f: Facts, environ: Mapping[str, str], whole: bool = False) -> int:
         return 1
     if record.holds(now):
         core.msg("check: approved and unchanged since; a launch uses it")
-    elif f.inside:
-        core.msg("check: inside a sandbox there is no gate: a launch here uses it without asking")
     elif record.exists:
         core.msg("check: CHANGED since it was approved; a launch asks again (%s --trust)" % f.invoked)
     else:

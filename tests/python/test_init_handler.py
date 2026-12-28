@@ -82,7 +82,7 @@ def test_a_files_name_not_utf8_is_shown_by_its_bytes(tmp_path, monkeypatch, capf
         assert h.init("roles --no-env")[0] == 0
         monkeypatch.setattr(checks, "running", raising(PermissionError(13, "Permission denied", b"/x/\xff")))
         capfdbinary.readouterr()
-        assert init.main(handover(["roles"]), environ=h.environ, cwd=str(h.proj), clock=clock) == 1
+        assert init.main(handover(["roles"]), environ=h.environ, cwd=str(h.proj), review=None, clock=clock) == 1
         assert capfdbinary.readouterr().err.endswith(b"agent-sandbox: --init: /x/M-^?: Permission denied; " + NOTHING.encode())
     finally:
         h.stop()
@@ -108,7 +108,7 @@ def test_the_handlers_line_on_a_closed_pipe_is_dropped_and_the_status_is_still_1
         "h = Harness(pathlib.Path(%r), None)\n"
         "def boom(*a, **k): raise PermissionError(13, 'Permission denied', '/x')\n"
         "checks.running = boom\n"
-        "sys.exit(init.main(handover(['roles', '--no-env']), environ=h.environ, cwd=str(h.proj), clock=clock))\n"
+        "sys.exit(init.main(handover(['roles', '--no-env']), environ=h.environ, cwd=str(h.proj), review=None, clock=clock))\n"
     ) % (ROOT, os.path.join(ROOT, "tests", "python"), str(tmp_path))
     r, w = os.pipe()
     os.close(r)
