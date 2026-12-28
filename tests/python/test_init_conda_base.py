@@ -9,6 +9,7 @@ import pytest
 from agent_sandbox.core import Refused
 from agent_sandbox.core.document import Document
 from agent_sandbox.init import envs
+from system_path import SYSTEM
 
 ROLES = "[conda:implementer-*]\nprefix = {envpath}\n[conda:reviewer-*]\nprefix = {envpath}\n"
 
@@ -17,7 +18,7 @@ ROLES = "[conda:implementer-*]\nprefix = {envpath}\n[conda:reviewer-*]\nprefix =
 def base(tmp_path):
     """base(TEXT): what envs.conda_base answers for the roles implementer-1 and reviewer-1, on a host with conda."""
     (tmp_path / "cb").mkdir()
-    env = {"HOME": str(tmp_path), "MAMBA_ROOT_PREFIX": str(tmp_path / "cb"), "PATH": "/usr/bin:/bin"}
+    env = {"HOME": str(tmp_path), "MAMBA_ROOT_PREFIX": str(tmp_path / "cb"), "PATH": SYSTEM}
 
     def of(text, name="dev", heads=("conda:implementer-*]", "conda:reviewer-*]"), shared=False, file_prefix=""):
         tpl = types.SimpleNamespace(heads=["[" + h for h in heads], roles=["implementer", "reviewer"], given=set(),

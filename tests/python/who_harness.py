@@ -7,6 +7,7 @@ import pathlib
 from agent_sandbox.core import Refused, line, profiles
 from agent_sandbox.launch import file, who
 from conftest import ROOT
+from system_path import SYSTEM
 
 # what each profile's own file says, and the programs that are on PATH: no recipe, no account and nothing to resume; a command that is not the profile's name; one that is nowhere; a file that is refused
 PROFILES = {
@@ -99,7 +100,7 @@ class Place:
 
     def who(self, words, terminal=False, reviewed=False, turn=False, one_of=False, **environ):
         """What who_runs says of a line of WORDS; Refused is raised, by the reader too."""
-        environ = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.bin, **environ}
+        environ = {"HOME": str(self.home), "PATH": "%s:%s" % (self.bin, SYSTEM), **environ}
         x = line.read(self.words(words), line.Host("asb", environ, lambda w: profiles.named(str(self.profiles), w) is not None, lambda f: True))
         live = file.read(str(self.project), str(self.home), file.Line(x.last("--role") if x.has("--role") else None, environ.get("AGENT_SANDBOX_ROLE", ""), "asb", x.verb != "--check"), profiles.names(str(self.profiles)))
         return who.who_runs(x, live, who.Host(str(self.profiles), os.path.join(ROOT, "agent-sandbox"), "asb", str(self.state), self.slug, environ, terminal, terminal and not turn, one_of), reviewed)
