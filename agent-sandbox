@@ -57,7 +57,7 @@ _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_from _effort_bad _effort_lacks _auto_compact _auto_compact_from _auto_compact_bad _auto_compact_lacks
-  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles _idle_lines
+  _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles _idle_lines _check_unread _check_unclassified
   _lf_text _lf_sha _lf_unapproved _review_profile _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
   _purpose_file _purpose_as _purpose_addenda _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
@@ -1417,40 +1417,12 @@ _as_check_plan() {
       printf '  %-28s %-15s %-24s %s\n' "${_connect_key[$path]}" "$mode" "$source" "${_connect_where[$path]}"
     done
   } >&2
-  _as_check_editable
+  printf '%s' "$_check_unread" >&2 # agent_sandbox/launch/check.py
   _as_check_noeffect
   _as_check_reach
   _as_check_actas
-  _as_check_unclassified
+  printf '%s' "$_check_unclassified" >&2 # as above
   _as_check_binds
-}
-
-# _as_check_editable -- `--check`'s warning for the active conda env (#268): each source
-# of its editable installs (_as_env_editable_sources) that this role cannot read -- not
-# the project, not the env, not under a declared path that shows the user's files -- is
-# named with the --apply line that declares it read-only. Without it, the env's imports
-# of that package fail inside the sandbox.
-_as_check_editable() {
-  [[ -n "${CONDA_PREFIX:-}" && -d "$CONDA_PREFIX/conda-meta" ]] || return 0
-  local s path ok sect="[connect]" n=0
-  [[ -n "${_role:-}" && "$_role" != default ]] && ((${#_df_role_globs[@]})) && sect="[connect:$_role]"
-  while IFS= read -r s; do
-    [[ -n "$s" ]] || continue
-    ok=0
-    [[ "$s" == "$_proj" || "$s" == "$_proj"/* ]] && ok=1
-    for path in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-      ((ok)) && break
-      [[ "${_connect_mode[$path]}" == own ]] && continue
-      [[ -n "${_connect_src[$path]:-}" ]] && continue # shows another path's files here
-      path="${path%/}"
-      [[ "$s" == "$path" || "$s" == "$path"/* ]] && ok=1
-    done
-    ((ok)) && continue
-    ((n++)) || printf '\nThe conda env %s imports from source trees this role cannot read (editable installs):\n' "$(_as_tilde "$CONDA_PREFIX")" >&2
-    (printf "  %s -- its imports fail inside; to declare it: %s --apply '%s' '%s/ = read-only'\n" \
-      "$(_as_tilde "$s")" "$invoked" "$sect" "$(_as_tilde "$s")" >&2)
-  done < <(_as_env_editable_sources "$CONDA_PREFIX")
-  return 0
 }
 
 # _as_check_actas -- `--check`'s "Can act as you at" (#226): per outside service this
@@ -1542,58 +1514,6 @@ _as_check_actas() {
     for n in ${other[@]+"${other[@]}"}; do
       printf '  %-20s %s\n' "$n" "forwarded from your shell when set: acts wherever its service is reachable"
     done
-  } >&2
-  return 0
-}
-
-# _as_check_unclassified -- what is in the agent's base and the profile has no word for
-# (#82): no channel path, `hide` line (the profile's or this project's), `visible` line
-# or `account-paths` entry (#355) covers it. Such a path is the native one, read-write, and every project's -- the
-# default for an unknown path is exposed, and what the agent adds is unknown until
-# someone looks. Listed as loudly as UNMEASURED, so it is decided rather than missed.
-# An entry a channel covers only part of is named with what it covers.
-_as_check_unclassified() {
-  [[ -n "${profile_base:-}" && -d "$profile_base" ]] || return 0
-  local e name line entry cpath h kv covered part
-  local -a rows=() known=()
-  # shellcheck disable=SC2031 # the launch's own profile_channels
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    IFS=$'\t' read -r -a _f <<<"$line"
-    for entry in "${_f[@]:1}"; do known+=("${entry#*:}"); done
-  done
-  # shellcheck disable=SC2031 # the launch's own profile_account_paths
-  for h in ${profile_hide[@]+"${profile_hide[@]}"} ${profile_visible[@]+"${profile_visible[@]}"} \
-    ${profile_account_paths[@]+"${profile_account_paths[@]}"}; do
-    known+=("$profile_base/${h%/}")
-  done
-  for kv in ${_df_profile_kv[@]+"${_df_profile_kv[@]}"}; do
-    [[ "${kv%%=*}" == hide ]] || continue
-    # shellcheck disable=SC2086 # a space-separated list
-    for h in ${kv#*=}; do known+=("$profile_base/${h%/}"); done
-  done
-  for e in "$profile_base"/* "$profile_base"/.[!.]* "$profile_base"/..?*; do
-    [[ -e "$e" || -L "$e" ]] || continue
-    name="${e##*/}"
-    covered=0 part=""
-    for cpath in ${known[@]+"${known[@]}"}; do
-      if [[ "$cpath" == "$e" ]]; then
-        covered=1
-        break
-      fi
-      [[ "$cpath" == "$e"/* ]] && part="${part:+$part, }${cpath#"$e"/}"
-    done
-    ((covered)) && continue
-    if [[ -n "$part" ]]; then
-      rows+=("$name/ -- only $part is classified")
-    else
-      [[ -d "$e" && ! -L "$e" ]] && name="$name/"
-      rows+=("$name")
-    fi
-  done
-  ((${#rows[@]})) || return 0
-  {
-    printf '\nUnclassified in %s  (no channel, hide or visible line: the native path, read-write, and every project'"'"'s)\n' "$(_as_tilde "$profile_base")"
-    printf '  %s\n' "${rows[@]}"
   } >&2
   return 0
 }
@@ -9084,37 +9004,6 @@ _as_agent_port_say() { # $1 = token from _as_agent_port_norm
   esac
 }
 
-# _as_env_editable_sources PREFIX -- the source trees the conda env at PREFIX imports
-# from through an editable install (#268), one absolute path per line, sorted: a wheel's
-# direct_url.json marked editable (pip install -e), an .egg-link (setup.py develop), and a
-# .pth line naming a directory. Those outside the env and the project must be readable in
-# a role that activates the env, or its imports fail there. Read on the host.
-_as_env_editable_sources() {
-  local sp f l u
-  for sp in "$1"/lib/python*/site-packages; do
-    [[ -d "$sp" ]] || continue
-    for f in "$sp"/*.dist-info/direct_url.json; do
-      [[ -f "$f" ]] || continue
-      grep -q '"editable"[[:space:]]*:[[:space:]]*true' "$f" || continue
-      u="$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"file:\/\/\([^"]*\)".*/\1/p' "$f" | head -1)"
-      [[ -n "$u" ]] && printf '%b\n' "${u//%/\\x}"
-    done
-    for f in "$sp"/*.egg-link; do
-      [[ -f "$f" ]] && head -n 1 -- "$f"
-    done
-    for f in "$sp"/*.pth; do
-      [[ -f "$f" ]] || continue
-      while IFS= read -r l || [[ -n "$l" ]]; do
-        [[ "$l" == /* ]] && printf '%s\n' "$l"
-      done <"$f"
-    done
-  done | while IFS= read -r l; do
-    l="${l%/}"
-    [[ -n "$l" && -d "$l" && "$l" != "$1" && "$l" != "$1"/* ]] && realpath -s -- "$l"
-  done | sort -u
-  return 0
-}
-
 _as_conda_root() { printf '%s/conda' "$(_as_conda_home)"; }
 # _as_gpu_nodes SPEC [SAY] -- the device nodes SPEC's entries expand to on this host, one
 # per line, in its order. With SAY, an entry that names no node here is said (a listed
@@ -11301,7 +11190,7 @@ agent_sandbox() (
   local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
-  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends=""
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_unread="" _check_unclassified=""
   local -a _versions_said=()
   # the levels, each with where it was said, what its key takes where it is none of it, and the sentence for a profile that has no hook for it
   local _effort="" _effort_from="" _effort_bad="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_bad="" _auto_compact_lacks=""

@@ -1358,6 +1358,8 @@ names are gone; there are no aliases for removed names before 1.0.
   is no mode, source or scope, a path that is protected. It says the same of a `[sandbox] preset` that a file may not name. None of it stops an approval. Of a line that is refused it says nothing else.
 - **`--init --shared-env` declares a source tree of the environment's editable installs where the line for it reads back as that path, `read-only`, and nothing else (T113).** One whose path cannot be written
   so, with an `=` or a `#` in it, say, is named, and not declared. A character in a source's name that does not print is shown as `cat -v` shows it.
+- **`--check` shows each entry of the agent's state directory under "Unclassified" on a line of its own (T113),** and a character in its name that does not print as `cat -v` shows it.
+  Its `--apply` line for a source tree of the active conda environment is given where `--init` would declare that source; another is named without one.
 - **An `[overlay] mode` that is neither `auto` nor `off` is no line (T112):** the review says so, as of the other modes, and what stood before it holds.
 - `--check`'s lines with no effect take a key as a launch does (T112): `~/d` and `~/d/` are one.
 - **asb looks for `conda`, and `asb --roles` for `tmux`, in the entries of `PATH` that are absolute (T111).** A profile's resolver, which `--install` and the offer of an install start, has those entries as its `PATH`.

@@ -244,6 +244,27 @@ bases() {
   [[ "$output" == *"$H/src/vision -- its imports fail"* ]]
 }
 
+@test "a source whose path cannot be written as a line of [connect]: --shared-env does not declare it and says so, and --check gives no --apply line; each shows its name with what prints" {
+  shared_env torch-dev
+  local ep="$H/conda/envs/torch-dev" odd line
+  odd="$H/src/$(printf 'a\033[2K = read-write #x')"
+  mkdir -p "$odd"
+  printf '%s\n' "$odd" >"$ep/lib/python3.12/site-packages/odd.pth"
+  init MAMBA_ROOT_PREFIX="$H/conda" -- github --shared-env torch-dev
+  [ "$status" -eq 0 ]
+  [[ "$output" != *$'\033'* ]]
+  [[ "$output" == *"it imports from $H/src/a^[[2K = read-write #x too (an editable install), whose path cannot be written as a line of [connect]: not declared"* ]]
+  run ! grep -qF "$H/src/a" "$PROJ/.agent-sandbox"
+  [ "$(dot_view "$PROJ/.agent-sandbox" | grep -c "^$H/src/torch/ = read-only")" -eq 1 ]
+  rm "$PROJ/.agent-sandbox"
+  engine_cmd
+  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" CONDA_PREFIX="$4" "${@:5}" --profile claude --check 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$ep" "${ENGINE_CMD[@]}"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *$'\033'* ]]
+  line="$(grep -F "$H/src/a" <<<"$output")"
+  [ "$line" = "  $H/src/a^[[2K = read-write #x -- its imports fail inside; its path cannot be written as a line of [connect]" ]
+}
+
 # ---- environments under agent-sandbox's conda root: a directory per project ----------
 @test "under agent-sandbox's conda root, the roles model's every role passes --check, and its setup role and a role with no line of the environment launch" {
   sandbox_base

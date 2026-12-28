@@ -27,7 +27,7 @@ from .core.protected import Guard
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import given, names, reach, who
+from .launch import check, given, names, reach, who
 
 ANSWER = 3  # the descriptor that the answer goes to
 
@@ -191,6 +191,9 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                         core.msg(text)
                 out += [*names.of_reach(r), *names.of_given(given_)]
             out += _who(w, x, live, h)
+            if x.verb == "--check" and r and given_:
+                of = _of(w, h)
+                out += names.of_looks(check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
     return [v for record in (*out, *names.of_file(live), ("closed", "", "")) for v in record]
 
 

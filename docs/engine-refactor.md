@@ -297,6 +297,12 @@ review asks too, so the two say the same of it; what no sandbox is given is `cor
 the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the links, the binds, the profile's base and the working directory, each until its Task.
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
+**What `--check` says of names that asb did not choose** (`launch/check.py`, Stage 5a, T113): the source trees that the active conda environment imports from and the role cannot read, and what is
+in the agent's state directory and the profile has no word for. Each section is a text that the package makes and the engine prints at its place. A name in it is shown by `core/terminal.py`'s `shown`: of
+a character that does not print, its bytes. The source trees have one reader, `core/conda.py`'s `sources`, for `--init` too; and a line is written for one, in `--init`'s file and
+in the `--apply` command alike, where it reads back as that path, a directory, `read-only`, and nothing else (`core/connect.py`'s `reading`).
+`tests/python/test_check.py`, `test_connect.py` and `test_init_envlines.py` hold it by clause and over a table of odd names (`odd_names.py`).
+
 **What a launch goes by** (`launch/file.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
 the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
