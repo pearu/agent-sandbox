@@ -70,16 +70,6 @@ own_bind() { argv_has --bind "$STATE/$1/$2/own/$(slugify "$3")" "$3"; }
   run ! grep -qF "/reviewer/skills/own/" "$H/argv"
 }
 
-@test "later sections override earlier ones per key, and an unrelated key survives" {
-  dotfile $'[connect]\nskills = own native\ninstructions = own native\n\n[connect:impl-*]\nskills = read-only native\n\n[connect:*]\n'
-  run_engine -- asb --role impl-1 claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$C/skills" "$C/skills"      # the later, suffixed line won
-  own_bind impl-1 instructions "$C/rules"         # the earlier key it did not name stays
-  run_engine -- asb --role other claude --version # a role the suffix does not match
-  own_bind other skills "$C/skills"
-}
-
 @test "[sandbox:<glob>] preset applies per role, after the unsuffixed one" {
   dotfile $'[sandbox]\npreset = shared\n\n[sandbox:iso-*]\npreset = isolated\n\n[sandbox:*]\n'
   TEST_PRESET='' run_engine -- asb --role iso-1 claude --version

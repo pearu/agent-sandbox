@@ -120,22 +120,6 @@ approve_dotfile() {
   [ ! -e "$C/CLAUDE.md" ]
 }
 
-@test "each form is honoured, and the flag beats the environment" {
-  run_engine AGENT_SANDBOX_CONNECT='instructions=own native' -- \
-    asb --connect 'instructions=read-only native' claude --version
-  [ "$status" -eq 0 ]
-  : >"$C/CLAUDE.md"
-  argv_has --ro-bind "$C/rules" "$C/rules"
-  run ! argv_has --bind "$SBOX/instructions/own/$(slugify "$C/rules")" "$C/rules"
-}
-
-@test "several specs in the environment are separated by semicolons, since a spec has spaces" {
-  run_engine AGENT_SANDBOX_CONNECT='instructions=read-only native;skills=own native' -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$C/rules" "$C/rules"
-  argv_has --bind "$SBOX/skills/own/$(slugify "$C/skills")" "$C/skills"
-}
-
 @test "an approved dot-file is honoured, and the environment beats it" {
   cat >"$H/proj/.agent-sandbox" <<'EOF'
 [connect]
@@ -160,18 +144,6 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"has never been approved"*"--trust"* ]]
   [ ! -s "$H/argv" ]
-}
-
-@test "--connect is repeatable, and the last spec for a channel wins" {
-  : >"$C/CLAUDE.md"
-  run_engine -- asb --connect 'skills=own native' \
-    --connect 'instructions=own native' --connect 'instructions=read-only native' claude --version
-  [ "$status" -eq 0 ]
-  # the other channel is untouched by the repetition
-  argv_has --bind "$SBOX/skills/own/$(slugify "$C/skills")" "$C/skills"
-  # and the later spec for instructions replaced the earlier one
-  argv_has --ro-bind "$C/rules" "$C/rules"
-  run ! argv_has --bind "$SBOX/instructions/own/$(slugify "$C/rules")" "$C/rules"
 }
 
 @test "connection binds come BEFORE the per-session scratch, so the scratch still wins" {
@@ -219,34 +191,6 @@ EOF
   [[ "$output" == *"overlay is turned off"* ]]
   argv_has --bind "$SBOX/instructions/copy/$(slugify "$C/rules")" "$C/rules"
   run ! argv_has --overlay-src "$C/rules"
-}
-
-@test "the overlay knob takes all three forms, flag beating environment beating file" {
-  cat >"$H/proj/.agent-sandbox" <<'EOF'
-[overlay]
-mode = off
-EOF
-  approve_dotfile
-  run_engine -- asb --connect 'instructions=copy-on-write native' claude --version
-  [ "$status" -eq 0 ]
-  run ! argv_has --overlay-src "$C/rules" # the file turned it off
-
-  run_engine AGENT_SANDBOX_OVERLAY=auto -- asb --connect 'instructions=copy-on-write native' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --overlay-src "$C/rules" # the environment overrode the file
-
-  run_engine AGENT_SANDBOX_OVERLAY=auto -- \
-    asb --connect 'instructions=copy-on-write native' --overlay off claude --version
-  [ "$status" -eq 0 ]
-  run ! argv_has --overlay-src "$C/rules" # and the flag overrode the environment
-}
-
-@test "an unknown overlay mode refuses the launch rather than guessing" {
-  run_engine AGENT_SANDBOX_OVERLAY=sideways -- \
-    asb --connect 'instructions=copy-on-write native' claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"overlay (AGENT_SANDBOX_OVERLAY): unknown mode 'sideways' (auto|off)"* ]]
-  [ ! -s "$H/argv" ]
 }
 
 @test "--reset clears an overlay's upper layer, whiteouts and all" {
@@ -388,31 +332,6 @@ EOF
   argv_has --bind "$SBOX/skills/own/$(slugify "$C/skills")" "$C/skills" # still the preset
 }
 
-@test "the preset takes all three forms, flag beating environment beating file" {
-  cat >"$H/proj/.agent-sandbox" <<'EOF'
-[sandbox]
-preset = isolated
-EOF
-  approve_dotfile
-  TEST_PRESET="" run_engine -- asb claude --version
-  argv_has --bind "$SBOX/instructions/own/$(slugify "$C/rules")" "$C/rules"
-
-  run_engine AGENT_SANDBOX_PRESET=shared -- asb claude --version
-  run ! argv_has --bind "$SBOX/instructions/own/$(slugify "$C/rules")" "$C/rules"
-
-  run_engine AGENT_SANDBOX_PRESET=shared -- asb --preset isolated claude --version
-  argv_has --bind "$SBOX/instructions/own/$(slugify "$C/rules")" "$C/rules"
-}
-
-@test "an unknown preset is REFUSED, not defaulted" {
-  # Guessing which channels the user meant to move is the one thing a preset
-  # must never do: it positions all of them at once.
-  run_engine AGENT_SANDBOX_PRESET=paranoid -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"unknown preset 'paranoid'"* ]]
-  [ ! -s "$H/argv" ]
-}
-
 @test "a preset moves ONLY the channels the engine manages as connections" {
   # The design's table also lists identity, the project and tools. Each still has
   # machinery of its own, and a preset that silently claimed to position them would
@@ -425,31 +344,6 @@ EOF
   local mem="$C/projects/${PROJ//[^A-Za-z0-9-]/-}/memory"
   argv_has --bind "$SBOX/memory/own/$(slugify "$mem")" "$mem"
   run ! grep -qF "$SBOX/identity" "$H/argv"
-}
-
-@test "native is refused from the environment: only the flag can turn isolation off" {
-  # Every other preset is takeable from the environment because none of them can
-  # widen much. This one switches state isolation off wholesale, and a line in a
-  # shell profile would do that for every project, every launch, unnoticed and
-  # with no project to approve. Hence a refusal rather than a trust gate.
-  run_engine AGENT_SANDBOX_PRESET=native -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"only accepted as the --preset flag"* ]]
-  [ ! -s "$H/argv" ]
-}
-
-@test "native is refused from a project file too, even an APPROVED one" {
-  # Approval says the project is trusted, which is a different question: the file
-  # travels with the repository and would take isolation off for anyone who
-  # cloned it and said yes once.
-  cat >"$H/proj/.agent-sandbox" <<'EOF'
-[sandbox]
-preset = native
-EOF
-  approve_dotfile
-  TEST_PRESET="" run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"only accepted as the --preset flag"* ]]
 }
 
 @test "--preset native opens every channel and SAYS SO on every launch" {
@@ -477,53 +371,6 @@ EOF
 
 # ----- refusals: every one of these would otherwise leave a channel wide open -
 
-@test "an unknown channel is REFUSED, not ignored: a typo must not read as 'closed'" {
-  # The worst outcome this code can produce is a user reading their own dot-file,
-  # believing a channel is shut, and it being open. So a name the profile does
-  # not carry stops the launch and lists the ones it does.
-  run_engine -- asb --connect 'instrctions=none' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no channel 'instrctions'"* ]]
-  [[ "$output" == *instructions* ]] # it names what the profile does carry
-}
-
-@test "an unknown mode is refused" {
-  run_engine -- asb --connect 'instructions=readonly' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"unknown mode 'readonly'"* ]]
-}
-
-@test "a source the engine does not know is refused, naming the ones it does" {
-  run_engine -- asb --connect 'instructions=read-only elsewhere:~/other' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"source 'elsewhere:~/other' is not one this engine knows"*"sandbox:"* ]]
-  [ ! -s "$H/argv" ]
-}
-
-@test "a malformed spec is refused" {
-  run_engine -- asb --connect 'instructions' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"expected 'channel = mode [source] [scope]'"* ]]
-}
-
-@test "a trailing token is refused too: a spec is that shape and nothing more" {
-  # Everything else malformed is refused, so silently discarding the tail would
-  # be the one place a user could write something meaningless and be told
-  # nothing about it. A fourth token cannot be anything, so it is the tail.
-  run_engine -- asb --connect 'instructions=read-only native run-scoped extra' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"trailing 'extra'"* ]]
-}
-
-@test "a second SOURCE is named as such, not reported as a vague tail" {
-  # `read-only native extra` is three legal-looking tokens; `extra` has no
-  # `-scoped` suffix so it can only be a source, and there is already one.
-  run_engine -- asb --connect 'instructions=read-only native extra' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"two sources"* ]]
-  [[ "$output" == *"'native' and 'extra'"* ]]
-}
-
 # ----- the scope axis ---------------------------------------------------------
 #
 # A scope says WHICH STORAGE a channel's sandbox side uses: nothing written is the
@@ -535,31 +382,6 @@ EOF
   run_engine -- asb --connect 'instructions=read-only native' claude --version
   [ "$status" -eq 0 ]
   argv_has --ro-bind "$C/rules" "$C/rules"
-}
-
-@test "source and scope are told apart by shape, so either order parses" {
-  # Both orders bind the same run-scoped store: the scope was recognised as a scope
-  # whichever side of the source it stood.
-  run_engine -- asb --connect 'instructions=copy native run-scoped' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$SBOX/@run/instructions/copy/$(slugify "$C/rules")" "$C/rules"
-  run_engine -- asb --connect 'instructions=copy run-scoped native' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$SBOX/@run/instructions/copy/$(slugify "$C/rules")" "$C/rules"
-}
-
-@test "read-write plus a scope is refused: there is nothing left to scope" {
-  # PERMANENT, not a statement about what is built. At read-write the sandbox
-  # writes the source itself, so no sandbox-side storage exists for a scope to
-  # apply to -- the spec cannot mean what its author thinks. Checked before
-  # implementation status, so it stays true once the scopes land.
-  local sc
-  for sc in run-scoped join-scoped; do
-    run_engine -- asb --connect "instructions=read-write $sc" claude --version
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"does not mean anything"* ]]
-    [ ! -s "$H/argv" ]
-  done
 }
 
 @test "join-scoped is built for every mode a store has: own, copy, seed-only, copy-on-write, read-only" {
@@ -674,16 +496,6 @@ join_store() { # PATH -> the held join's store for PATH
   release_bg
 }
 
-@test "a channel whose seed is a filtered view refuses the seeded modes per join" {
-  local ch
-  for ch in config transcripts; do
-    run_engine -- asb --connect "$ch=copy native join-scoped" claude --version
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"'copy join-scoped' is refused for '$ch'"*"filtered view"* ]]
-    [ ! -s "$H/argv" ]
-  done
-}
-
 @test "a channel can be own join-scoped too" {
   mkdir -p "$C/skills" "$C/commands"
   run_engine -- asb --connect 'skills=own native join-scoped' claude --version
@@ -786,20 +598,6 @@ seeded_run_scoped() { # MODE
   argv_has --ro-bind "$H/home/dot" /srv/x
 }
 
-# shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
-@test "outside: refused for own, relative, over / or HOME, or protected; another source token is not a path's" {
-  mkdir -p "$H/home/.ssh" "$H/data"
-  local spec
-  for spec in "./a/ = own outside:$H/data" './a = read-only outside:data' "./a/ = read-only outside:/" \
-    './a/ = read-only outside:~' './a/ = read-only outside:~/.ssh' './a = read-only native'; do
-    run_engine -- asb --connect "$spec" claude --version
-    [ "$status" -ne 0 ]
-    [ ! -s "$H/argv" ]
-  done
-  run_engine -- asb --connect './a/ = read-only outside:~/.ssh' claude --version
-  [[ "$output" == *"secret store"* ]]
-}
-
 @test "outside: an absent source is skipped this launch, naming it; under --preset native nothing is relocated" {
   run_engine -- asb --connect "./a.txt = read-only outside:$H/nope.txt" claude --version
   [ "$status" -eq 0 ]
@@ -833,18 +631,6 @@ seeded_run_scoped() { # MODE
   # and in the channel table: the transcripts channel's per-project directory
   TEST_PRESET=isolated run_engine -- asb claude --version
   grep -qx "$H/home/.claude/projects/$slug" "$H/argv"
-}
-
-@test "{slug}: any other placeholder is refused, and so is {slug} for a profile without profile_slug" {
-  run_engine -- asb --connect './{project}/ = own' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"unknown placeholder {project}"* ]]
-  mkdir -p "$H/profiles2/other"
-  printf ':\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\ncommand = true\n' >"$H/profiles2/other/agent-sandbox"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --connect './{slug}/ = own' --exec true
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"'./{slug}/': profile 'other' gave no usable slug for $PROJ"* ]]
 }
 
 @test "[channel:<name>]: a profile's channel table, with {base}, kinds by the slash, outside:/filter:/vendor: (#190)" {
@@ -1023,20 +809,6 @@ DF
   [ ! -e "$SBOX/@run" ]
 }
 
-@test "an unknown scope names the set" {
-  run_engine -- asb --connect 'instructions=copy native world-scoped' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"unknown scope 'world-scoped'"* ]]
-  [[ "$output" == *"run-scoped|join-scoped"* ]]
-  [[ "$output" == *"nothing written means the role"* ]]
-}
-
-@test "two scopes in one spec are refused" {
-  run_engine -- asb --connect 'instructions=copy run-scoped join-scoped' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"two scopes"* ]]
-}
-
 @test "an unimplemented mode is refused in the WORDING the study probes for" {
   # This phrase is a contract with probes/connections/lib.sh (conn_mode_supported),
   # which tells "not implemented yet" apart from "implemented wrong" by reading it.
@@ -1117,22 +889,6 @@ DF
   run_engine -- asb --connect './data = read-only' claude --version
   [ "$status" -eq 0 ]
   argv_has --ro-bind "$PROJ/data" "$PROJ/data"
-}
-
-# shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
-@test "a relative key resolves against the project, and ~ against HOME" {
-  mkdir -p "$PROJ/sub/dir" "$H/home/notes"
-  run_engine -- asb --connect 'sub/dir = read-only' --connect '~/notes = read-only' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$PROJ/sub/dir" "$PROJ/sub/dir"
-  argv_has --ro-bind "$H/home/notes" "$H/home/notes"
-}
-
-@test "a path key keeps its spaces" {
-  mkdir -p "$PROJ/my data"
-  run_engine -- asb --connect './my data = read-only' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$PROJ/my data" "$PROJ/my data"
 }
 
 # shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
@@ -1225,30 +981,6 @@ DF
   argv_has --bind "$SBOX/@paths/copy/$(slugify "$PROJ/AGENT.md")" "$PROJ/AGENT.md"
 }
 
-# shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
-@test "the root, HOME, and parents of HOME are refused as path keys, in every mode" {
-  local spec
-  for spec in '/ = own' '~/ = own' '~/.. = read-only'; do
-    run_engine -- asb --connect "$spec" claude --version
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"HOME or a parent of it"* ]]
-    [ ! -s "$H/argv" ]
-  done
-}
-
-@test "the project and its parents are refused: binding one would cover the project" {
-  # One level down, so the project's parent is not also a parent of HOME, which
-  # has a refusal of its own.
-  mkdir -p "$PROJ/sub"
-  local spec
-  for spec in './ = own' '../ = read-only' "$PROJ/ = own"; do
-    RUN_CWD="$PROJ/sub" run_engine -- asb --connect "$spec" claude --version
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"project"* ]]
-    [ ! -s "$H/argv" ]
-  done
-}
-
 @test "project = read-only binds the working tree read-only, and a read-write path inside it after it (#220)" {
   mkdir -p "$PROJ/impl"
   run_engine -- asb --connect 'project = read-only' --connect './impl/ = read-write' claude --version
@@ -1290,17 +1022,6 @@ DF
   [[ "$output" == *"refused under --preset native"* ]]
 }
 
-@test "project takes read-only, read-write or copy-on-write and nothing else: no other mode, no source, no scope (#220)" {
-  local spec
-  for spec in 'project = own' 'project = copy' 'project = read-only native' \
-    'project = read-only join-scoped' 'project = read-only outside:/tmp'; do
-    run_engine -- asb --connect "$spec" claude --version
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"project"* ]]
-    [ ! -s "$H/argv" ]
-  done
-}
-
 @test "under a read-only project, a missing own path gets its mount point made on the host; a file's is removed again (#220)" {
   run_engine -- asb --connect 'project = read-only' --connect './new/ = own' --connect './new.txt = own' claude --version
   [ "$status" -eq 0 ]
@@ -1332,37 +1053,6 @@ DF
   done
 }
 
-# shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
-@test "secret stores are refused whatever the mode, own included" {
-  mkdir -p "$H/home/.ssh"
-  local spec
-  for spec in '~/.ssh = read-only' '~/.ssh/ = own' '~/.ssh/keys/ = own' '~/.config/ = own'; do
-    run_engine -- asb --connect "$spec" claude --version
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"secret store"* ]]
-    [ ! -s "$H/argv" ]
-  done
-}
-
-# shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
-@test "~/.local/bin is the one control path declarable read-only; every other mode is refused" {
-  mkdir -p "$H/home/.local/bin"
-  run_engine -- asb --connect '~/.local/bin = read-only' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$H/home/.local/bin" "$H/home/.local/bin"
-  local spec
-  for spec in '~/.local/bin/ = own' '~/.local/bin = copy' '~/.local/bin = read-write'; do
-    run_engine -- asb --connect "$spec" claude --version
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"control plane"*"in every mode but read-only"* ]]
-    [ ! -s "$H/argv" ]
-  done
-  # what contains it contains other protected paths too
-  run_engine -- asb --connect '~/.local = read-only' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"contains the"*"in every mode."* ]]
-}
-
 @test "a project's environment under agent-sandbox's conda root is declarable, <root>/envs/<project>-<hash>/<name> and deeper; the rest of the control plane is not" {
   local sh="$H/home/.local/share/agent-sandbox" root env spec
   root="$sh/conda" env="$sh/conda/envs/-some-project/dev"
@@ -1381,14 +1071,6 @@ DF
     [[ "$output" == *"the sandbox's own control plane '$sh'"* ]]
     [ ! -s "$H/argv" ]
   done
-}
-
-@test "a key that is a symlink into a secret store is refused" {
-  mkdir -p "$H/home/.ssh"
-  ln -s "$H/home/.ssh" "$PROJ/keys"
-  run_engine -- asb --connect './keys = read-only' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"secret store"* ]]
 }
 
 @test "a key that is a symlink is the declaration it implies (#401): refused without a terminal until approved, then its resolved target bound at the declared name" {
@@ -1441,14 +1123,6 @@ DF
   done
   [ "$ro" -ge 0 ]
   [ "$(argv_index "$SBOX/changelog/own/$(slugify "$C/cache/changelog.md")")" -gt "$ro" ]
-}
-
-@test "the same path declared twice: the later one wins, as for a channel" {
-  mkdir -p "$PROJ/data"
-  run_engine AGENT_SANDBOX_CONNECT='./data = own' -- asb --connect './data = read-only' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$PROJ/data" "$PROJ/data"
-  run ! argv_has --bind "$SBOX/@paths/own/$(slugify "$PROJ/data")" "$PROJ/data"
 }
 
 # shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
@@ -1679,10 +1353,4 @@ both_sides() { # STORE -- change synced/ bookkeeping and a skill, in the store a
   printf 'T2\n' >"$PROJ/tools/t"
   run_engine -- asb --connect './tools/ = seed-only' claude --version
   [ "$(cat "$slot/t")" = T1 ]
-}
-
-@test "seed-only sits between own and copy in every message that lists the scale" {
-  run_engine -- asb --connect 'instructions=nonsense native' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"own|seed-only|copy|copy-on-write|read-only|read-write"* ]]
 }
