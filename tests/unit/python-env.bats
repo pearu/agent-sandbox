@@ -146,6 +146,7 @@ refused_cleanly() {
 
 @test "inside a sandbox there is no check: an asb there runs what it names" {
   rm -rf "$PE"
+  cd "$H/proj" # no .agent-sandbox, which asb would say that it does not read
   # shellcheck disable=SC2016 # the inner bash's
   local inside='source "$1"; _as_pid1_bwrap() { return 0; }; agent_sandbox --exec echo ran-inside'
   run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c "$inside" _ "$ENGINE"
