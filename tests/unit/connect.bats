@@ -1078,7 +1078,8 @@ DF
   run_engine -- asb --connect "$d/link = read-only" claude --version
   [ "$status" -ne 0 ]
   [[ "$output" == *"it stands for '$d/link = read-only outside:$d/realdir'"* ]]
-  run_engine -- asb --trust <<<y
+  # shellcheck disable=SC2016 # the shell's own
+  run bash -c 'cd "$1" && exec "${@:2}"' _ "$PROJ" "$REPO_ROOT/tests/helpers/person.py" 'y\n' env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "$H/bin/asb" --trust
   [ "$status" -eq 0 ]
   run_engine -- asb --connect "$d/link = read-only" claude --version
   [ "$status" -eq 0 ]

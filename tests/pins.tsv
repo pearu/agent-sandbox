@@ -51,10 +51,6 @@ _as_keeper_tie	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stay
 _as_keeper_untie	tests/unit/keeper-tie.bats	8	call	process machinery	keeper	6	stays	
 _as_line	tests/unit/dotfile-cut-lines.bats	0	call	pure logic	cli	5a	Python at once	what the engine has of a file as it plays the line's answer; goes with the _df_* names (Stage 5a)
 _as_line_play	tests/helpers/dotfile-dump.sh	0	call	pure logic	cli	5a	Python at once	the answer's records as bash plays them, dumped for tests/python/test_policy.py; goes with the _df_* names (Stage 5a)
-_as_links_locked	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	ro-pins.bats writes link-record fixtures with it; called at every launch, so not Python at once
-_as_links_pending_update	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	a fixture writer for the tests; as above
-_as_links_rec	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	a fixture path for the tests; as above
-_as_links_record	tests/unit/ro-pins.bats	1	call	leaf	links	last	leaf, until the last stage	a fixture writer for the tests; as above
 _as_ln_acct_base	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	reads _as_ro_pins' _ln_* maps by dynamic scope
 _as_ln_acct_mount	tests/unit/accounts.bats	1	call	binds and pins	links	5a	drive asb	as above
 _as_maybe_inside	tests/helpers/common.bash	0	call	leaf	core	last	leaf, until the last stage	the harness's require_host and inside_sandbox call it: the harness, not a test, depends on it
@@ -90,6 +86,7 @@ _as_session_cleanup	tests/unit/session-signals.bats	13	trace	process machinery	k
 _as_session_exit	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays	
 _as_session_signal	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays	
 _as_session_sweep	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
+_as_sha256_str	tests/unit/ro-pins.bats	64	call	leaf	core	last	leaf, until the last stage	in pins, the names of the record and of the view, which the line's answer hands a launch
 _as_split	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
 _as_ssh_pick_key	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
 _as_ssh_sysconfig_copies	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	

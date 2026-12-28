@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Symbolic links as the declarations they imply (#401), with the REAL bwrap and the claude
 # profile: a link P -> T is `P = MODE outside:T`, approved with the dot-file's review (here
-# `printf y | asb --trust`), asked again when new
+# `asb --trust`, by a person at a terminal: trust_y), asked again when new
 # or changed, never read through before. A stub claude runs ./probe.sh from inside.
 
 # shellcheck disable=SC2016 # the probe scripts and the inner shells expand their own
@@ -40,10 +40,10 @@ asb() {
     bash -c 'cd "$1" && shift && exec env "$@"' _ "$IWORK" "${ENGINE_CMD[@]}" "$@"
 }
 claude_() { asb "$@" "$IHOME/.local/share/claude/versions/9.9.9/claude" probe; }
-# trust_y [ANSWERS] -- asb --trust, ANSWERS (default: yes to every question) one per line
+# trust_y [ANSWERS] -- asb --trust, a person at a terminal typing ANSWERS (default: yes to every question), one per line
 trust_y() {
   run env -i HOME="$IHOME" PATH="/usr/bin:/bin" USER="$(id -un)" AGENT_SANDBOX_PROFILE_DIR="$REPO_ROOT/profiles" \
-    bash -c 'cd "$1" && printf "%s\n" $3 | "$2" --trust 2>&1' _ "$IWORK" "$REPO_ROOT/agent-sandbox" "${1:-y y y y y y y y}"
+    bash -c 'cd "$1" && exec "$3" "$(printf "%s\\n" $4)" "$2" --trust' _ "$IWORK" "$REPO_ROOT/agent-sandbox" "$REPO_ROOT/tests/helpers/person.py" "${1:-y y y y y y y y}"
 }
 rpt() { cat "$IWORK/report" 2>/dev/null; }
 # claude_tty ANSWER ARGS... -- claude_ at a terminal (script(1)), ANSWER typed at the question.
@@ -856,7 +856,7 @@ others() { (cd "$I" && find . -name other | sort); }
   trust_y
   claude_
   claude_ --role r
-  trust_y "y n y" # the dot-file; read-only (role r): no; read-write (default): yes
+  trust_y "n y" # the dot-file stands; read-only (role r): no; read-write (default): yes
   [[ "$output" == *"/x = read-only outside:~/data"*"/x = read-write outside:~/data"* ]]
   claude_
   [ "$status" -eq 0 ]
@@ -930,28 +930,6 @@ others() { (cd "$I" && find . -name other | sort); }
   }
   [ "$(rpt)" = "DATA"$'\n'"write=refused" ]
   [ "$(cat "$IHOME/data/f")" = DATA ]
-}
-
-@test "the --trust review scans each plainly bound directory once per command" {
-  rm "$IHOME/.claude/CLAUDE.md"
-  ln -s "$IHOME/dot" "$IWORK/d"
-  printf 'echo ran\n' >"$IWORK/probe.sh"
-  claude_ --connect 'project = read-write'
-  [ "$status" -eq 0 ]
-  mkdir -p "$I/fbin"
-  printf '%s\n' '#!/bin/bash' "printf '%s\n' \"\$*\" >>'$I/finds'" 'exec /usr/bin/find "$@"' >"$I/fbin/find"
-  chmod +x "$I/fbin/find"
-  rm -f "$I/finds"
-  run env -i HOME="$IHOME" PATH="$I/fbin:/usr/bin:/bin" USER="$(id -un)" AGENT_SANDBOX_PROFILE_DIR="$REPO_ROOT/profiles" \
-    bash -c 'cd "$1" && printf "n\n" | "$2" --trust 2>&1' _ "$IWORK" "$REPO_ROOT/agent-sandbox"
-  [[ "$output" == *"/d = read-write outside:~/dot"* ]]
-  # each directory once (the project, ~/.claude, ...): the review's two readers share one
-  [ -s "$I/finds" ]
-  run bash -c 'grep -- "-type l" "$1" | cut -d" " -f1 | sort | uniq -d' _ "$I/finds"
-  [ -z "$output" ] || {
-    cat "$I/finds" >&3
-    false
-  }
 }
 
 # ---- #409: a linked ~/.claude/cache, on the base and on an account -----------------------

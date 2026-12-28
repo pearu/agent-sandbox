@@ -258,7 +258,7 @@ reader gave, recorded before it went; `tests/python/test_agent.py` holds a role'
 that of every purpose file and addendum that a launch can brief a role from. The record holds its
 digest, which alone decides, and the content, for the next review to compare with. What a project's
 file is against its record is one of five words, its standing: none, new, approved, changed, gone. What is left of the
-bash that asks for that word alone (`_as_standing`: a link's record, `--roles`, `--setup-remote`) asks each time it wants to know, and
+bash that asks for that word alone (`_as_standing`: `--setup-remote`) asks each time it wants to know, and
 keeps no answer. There only `approved`, alone and with status 0, is an approval.
 
 **What a line of asb says** (`core/line.py`, Stage 5a). Two tables, a row for each flag and a row for each verb, and one list of what cannot
@@ -327,9 +327,17 @@ What runs of the project, and so whether the keeper's copy is the one to go by, 
 **The review** (`trust/review.py`, `trust/notes.py`, Stage 4c): the content is read once, shown, and a
 yes approves that or nothing. What is shown is a value, and so are the notes, in the order of the file's
 lines. One process shows, asks and records, for `--trust`, `--check`, `--apply`, a launch and `--roles`
-(`_as_review`), and returns no answer to "is it approved": who needs to know asks for the standing. The
-links' questions (#401) come after it, from the bash, until Stage 5a. It took the place of 1,440 lines
+(`trust.Trust`; for all but `--apply` where the line is read, `entry.py`), and returns no answer to "is it approved": who needs to know asks for the standing. The
+links' questions come after it, in the same process. It took the place of 1,440 lines
 of the engine, with its temporary copies, its signal handlers and its results in globals.
+
+**The links that lead out** (`core/links.py`, `trust/links.py`, Stage 5a; #401, #409). A symbolic link P that leads to T
+stands for the declaration `P = MODE outside:T`, and is approved by itself. It is a value: P, each link on its way with its text, T, whether
+that is a directory, and the mode. It is read from the host each time, and is approved where the record has the line of
+what was read; nothing is read back from the record into a link, so an approval outlives no change of one. What waits is
+found from the views that launches leave, one for each profile and role, by the review and by a launch's gate alike. The
+gate is asked where the binds' pass met a link on the way of a declared path (`_as_links_gate`, until the binds are the
+package's), and a join asks for its source the same way (`_as_src_guard`, until Stage 6). The answer hands bash the two files' names.
 
 **The agent, its installs and its logins** (Stage 3c). Which file is the agent that a word names is
 `core/which.py`'s to say, for a launch, a role verb, `--roles` and `--login` alike: a path, the version that asb
@@ -361,7 +369,7 @@ given, a secret store, asb's own files, the agent's state and login, is `core/pr
 place, which the document finds; the lines put into the text as it was read, never the
 document's own layout, so every other byte stays; the write; and what is said of them. Then,
 since Stage 4c, the review and what follows it: the engine runs the review when it is asked
-(`review`, a query until Stage 5a, for the links' questions), and the standing afterwards, not
+(`review`, a query until the last PR of the links), and the standing afterwards, not
 the review's status, says whether the change was approved. `--init` asks for its review the
 same way (`core.approval.review_written`). `--setup-remote DEST` takes the lines alone
 (`add`), and asks for the review and the standing itself, until Stage 3b.

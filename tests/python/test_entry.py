@@ -2,6 +2,7 @@
 has for the others, and of which role it is, by the names that the engine has for it (launch/names.py); and what the engine takes for no answer. What a line says: test_line.py, whose lines are
 used here; who runs: test_who.py. The engine's side of it, by the real asb: tests/unit/line.bats."""
 
+import contextlib
 import functools
 import os
 import re
@@ -13,9 +14,10 @@ import time
 import pytest
 from test_line import LINES, READS, SPELT, VALUES, VERBS_OF_A_ROLE
 
-from agent_sandbox import cli, entry
-from agent_sandbox.core import line, profiles
+from agent_sandbox import cli, core, entry, trust
+from agent_sandbox.core import approval, line, profiles
 from agent_sandbox.core.external import profile
+from agent_sandbox.core.links import Link, Record
 from agent_sandbox.core.logins import Login
 from conftest import ROOT
 from system_path import SYSTEM
@@ -33,12 +35,12 @@ class Run:
         (tmp / "models/roles").mkdir(parents=True)
         (tmp / "models/roles/agent-sandbox").touch()
 
-    def __call__(self, words, marked="", how="first", terminal=False, **environ):
+    def __call__(self, words, marked="", one="", terminal=False, **environ):
         ran = []
         with open(self.tmp / "answer", "wb") as fh:
             self.monkeypatch.setattr(entry, "ANSWER", os.dup(fh.fileno()))
         self.monkeypatch.setattr(os, "isatty", lambda fd: terminal)
-        facts = entry.Asb("/app/agent-sandbox", "/bin/asb", "asb", str(self.profiles), "/tools", self.slug, "/scratch", "-scratch", "C.UTF-8", str(self.tmp / "models"), marked, how)
+        facts = entry.Asb("/app/agent-sandbox", "/bin/asb", "asb", str(self.profiles), "/tools", self.slug, "/scratch", "-scratch", "C.UTF-8", str(self.tmp / "models"), marked, one)
         status = entry.main([*facts, "--", *(words.split() if isinstance(words, str) else words)], {"HOME": str(self.home), "PATH": SYSTEM, **environ}, lambda argv: ran.append(argv) or OURS)
         fields = [re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], f[1:]) for f in (self.tmp / "answer").read_text(encoding="utf-8", errors="surrogateescape").split("\n")[:-1]]
         return status, fields, ran[0] if ran else None
@@ -188,16 +190,53 @@ def test_what_runs_on_the_host_only_is_refused_where_one_sign_says_that_this_is_
 
 # ---- the project's file ----
 
-def test_the_review_comes_first_where_it_is_due_and_someone_is_there_to_be_asked_and_nothing_else_is_in_the_answer(asb):
-    asb.dotfile.write_text("[deny]\nx.example\n")
-    for words, named in (("claude", ""), ("--role a --agent claude", ""), ("--profile claude", "claude"), ("--delete claude", ""), ("--profile claude --exec true", "claude"),
-                         ("--profile nosuch --agent claude", ""), ("--profile Foo/x --agent claude", "")):  # which the line is refused for, after it
-        assert asb(words, terminal=True) == (0, ["review", named], None)
-        assert asb(words, terminal=True, how="again")[1][:1] != ["review"] and asb(words)[1][:1] != ["review"]
-    assert asb("claude", terminal=True, marked="1")[1] == ["review", ""]  # which withholds the offer of an install alone
-    for words in ("--status claude", "claude agents", "--check claude", "--trust", "--roles a"):
-        assert asb(words, terminal=True)[1][:1] != ["review"]
-    assert asb("claude", terminal=True, how="again")[:2] == (1, ["ended"])  # it was not approved
+def test_the_review_comes_first_where_it_is_due_and_the_line_goes_by_the_file_as_it_then_is(asb, monkeypatch, capfd):
+    asked = []
+    monkeypatch.setattr(trust.Trust, "asked", lambda self, **how: asked.append((self.facts.chosen, how)) or answer(self))
+    declined = [Link("/p/l", (), "/t", "dir", "copy")]
+
+    def answer(self):
+        if yes:
+            approval.Record(self.facts.project, self.facts.home).approve(approval.now(self.facts.project, self.facts.home).content)
+        return 0, declined
+    for yes, words, named in ((False, "claude", ""), (True, "claude", ""), (False, "--role a --agent claude", ""), (True, "--profile claude", "claude"), (False, "--delete claude", ""), (False, "--profile claude --exec true", "claude")):
+        asb.dotfile.write_text("[deny]\nx.example\n[connect:*]\n")
+        with contextlib.suppress(FileNotFoundError):
+            approval.Record(str(asb.dotfile.parent), str(asb.home)).forget()
+        asked.clear()
+        status, fields, _ = asb(words, terminal=True)
+        assert asked == [(named, {"launching": True})]
+        if yes:
+            assert status == 0 and told(fields)["_deny_hosts"] == ["x.example"] and told(fields)["_links_declined"] == [declined[0].line]
+        elif words != "--delete claude":
+            assert (status, fields) == (1, ["ended"]) and "has never been approved" in capfd.readouterr().err
+    yes = False
+    asb.dotfile.write_text("[deny]\ny.example\n")
+    asked.clear()
+    assert asb("claude", terminal=True, marked="1")[1] == ["ended"] and len(asked) == 1  # which withholds the offer of an install alone
+    asked.clear()
+    for words in ("--status claude", "claude agents", "--check claude"):
+        asb(words, terminal=True)
+    assert asb("claude")[1] == ["ended"] and asked == []
+
+
+def test_check_reviews_the_file_before_its_answer_and_once_for_several_profiles(asb, monkeypatch):
+    seen = []
+    monkeypatch.setattr(trust.Trust, "checked", lambda self, whole: seen.append((self.facts.chosen, whole)) or refused)
+    for refused, words, want in ((0, "--check claude", ("", False)), (0, "--check --all --agent claude", ("claude", True)), (1, "--check claude", ("", False))):
+        seen.clear()
+        status, fields, _ = asb(words)
+        assert seen == [want] and (status, fields[:1]) == (refused, ["ended"] if refused else ["set"])
+    seen.clear()
+    assert asb("--check --profile claude", one="one")[0] == 0 and seen == []
+
+
+def test_roles_asks_before_it_is_answered(asb, monkeypatch, capfd):
+    def opens(self):
+        raise core.Refused(1, "no")
+    assert asb("--roles a")[1][-3:] == ["closed", "", ""]
+    monkeypatch.setattr(trust.Trust, "opens", opens)
+    assert asb("--roles a") == (1, ["ended"], None) and capfd.readouterr().err == "agent-sandbox: no\n"
 
 
 def test_a_file_that_gives_no_policy_stops_every_line_that_reads_it_but_one_that_stops_or_looks_at_what_runs(asb, capfd):
@@ -215,8 +254,8 @@ def test_a_file_that_gives_no_policy_stops_every_line_that_reads_it_but_one_that
 # ---- the answer ----
 
 # what the engine reads of the line itself (cli/__init__.py); each other name is who runs, or the file's
-OF_THE_LINE = set("""_do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose _roles_set _roles _roles_flags _reset_connection _ssh_unrestricted
-_ssh_key _ssh_timeout _preset_flag _overlay_flag _review_all _review_yes _review_profile _agent_flag _account_flag _summ_flags _serve_flags _serve_given
+OF_THE_LINE = set("""_do_exec _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose _roles_set _roles _roles_flags _reset_connection _ssh_unrestricted
+_ssh_key _ssh_timeout _preset_flag _overlay_flag _agent_flag _account_flag _summ_flags _serve_flags _serve_given
 _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split())
 
 
@@ -238,17 +277,16 @@ def of_the_line(x):
 def test_what_the_engine_is_told_of_a_line(asb):
     x = told(asb("--profile sshd --role a --ssh hosta --ssh=hostb --allow a.example --host-port 5432 --agent-port 8000 --connect skills=own --overlay off --preset isolated --ssh-timeout 30m --resume --verbose --profile claude claude -p")[1])
     assert of_the_line(x) == {
-        "_review_profile": "claude",
         "_overlay_flag": "off", "_preset_flag": "isolated", "_ssh_timeout": "30m", "_do_verbose": "1", "_as_quiet": "0", "_line_own": "25"}
     assert told(asb("claude --role b")[1])["_line_own"] == "0" and all(told(asb("claude", AGENT_SANDBOX_VERBOSE=v)[1])["_as_quiet"] == "0" for v in ("on", "1"))
     assert "_as_quiet" not in told(asb("claude", AGENT_SANDBOX_VERBOSE="off")[1])
-    verbs = {v: "_do_" + v[2:] for v in ("--exec", "--trust", "--check", "--status", "--shutdown", "--delete", "--serve", "--summarize")} | {"--reset": "_reset_connection", "--roles": "_roles_set", "--setup-remote": "_setup_remote"}
+    verbs = {v: "_do_" + v[2:] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--serve", "--summarize")} | {"--reset": "_reset_connection", "--roles": "_roles_set", "--setup-remote": "_setup_remote"}
     for verb, name in verbs.items():
         x = told(asb(READS[verb][0])[1])
         assert name in x and not (set(verbs.values()) - {name}) & x.keys(), verb
 
 
-@pytest.mark.parametrize("verb", ["", "--exec", "--serve", "--status", "--shutdown", "--delete", "--reset", "--summarize", "--check", "--trust", "--roles", "--setup-remote"])
+@pytest.mark.parametrize("verb", ["", "--exec", "--serve", "--status", "--shutdown", "--delete", "--reset", "--summarize", "--check", "--roles", "--setup-remote"])
 def test_every_flag_of_a_line_is_in_what_the_engine_is_told(asb, verb):
     """None is lost between the line and the engine: with it the answer is another than without. A flag added later is under this from its first day. What a sandbox may reach is of no use
     to a line that has none to start or to join."""
@@ -258,9 +296,9 @@ def test_every_flag_of_a_line_is_in_what_the_engine_is_told(asb, verb):
     for flag in line.FLAGS:
         words = [flag, *([VALUES.get(flag, "x")] if line.FLAGS[flag].value else [])]
         status, fields, _ = asb([*words, *bare.split()])
-        if fields == ["ended"] or flag == "--role" and verb in ("--trust", "--setup-remote") or flag == "--profile" and verb == "--exec":
+        if fields == ["ended"] or flag == "--role" and verb == "--setup-remote" or flag == "--profile" and verb != "--roles" and verb != "--serve" or flag == "--all":
             continue  # it does not go with the verb, or the verb is of no role, or has it already
-        if flag in ("--allow", "--ssh", "--host-port", "--agent-port", "--connect") and verb in ("--status", "--shutdown", "--delete", "--reset", "--trust", "--setup-remote"):
+        if flag in ("--allow", "--ssh", "--host-port", "--agent-port", "--connect") and verb in ("--status", "--shutdown", "--delete", "--reset", "--setup-remote"):
             assert told(fields) == {**told(without), "_line_own": told(fields)["_line_own"]}, flag
             continue
         a, b = ({k: v for k, v in told(f).items() if k != "_line_own"} for f in (fields, without))
@@ -357,7 +395,9 @@ def test_a_reach_that_is_refused_ends_the_line_and_check_shows_the_file_first(re
     assert run("--role a plain", AGENT_SANDBOX_NET="x")[:2] == (2, ["ended"]) and capfd.readouterr().err == "agent-sandbox: %s\n" % said
     status, fields, _ = run("--role a --check plain", AGENT_SANDBOX_NET="x")
     x = told(fields)
-    assert (status, x["_check_said"], x["_check_ends"]) == (0, said, "2") and "profile" not in x and capfd.readouterr().err == ""
+    assert (status, x["_check_said"], x["_check_ends"]) == (0, said, "2") and "profile" not in x
+    err = capfd.readouterr().err
+    assert said not in err and err.endswith("agent-sandbox: check: approved and unchanged since; a launch uses it\n")  # the file's review, and what refuses the line after it
 
 
 # ---- who runs, and what the files say of it, by the engine's names ----
@@ -372,11 +412,11 @@ def test_what_the_engine_is_told_of_a_launch_by_a_role_of_the_files(place, at):
     assert (x["_cmd_word"], x["_self_cmd"], x["_agent_cmd_from"], x["_args_after"], "_args_before" in x, "_cmd_typed" in x) == (str(place.bin / "fakebin"), "--profile fake", "line", ["--continue"], False, False)
     place.file("[connect:*]\n[agent:a]\ncommand = fake --all  two\n" + LEVELS.replace("command = fake\n", ""))
     x = told(at("--role a")[1])
-    version = place.state / "fake/install/2.1.300"
+    version, record = place.state / "fake/install/2.1.300", Record(str(place.project), str(place.home))
     assert {k: v for k, v in x.items() if k not in OF_THE_LINE | OF_THE_REACH | OF_WHAT_IS_GIVEN | OF_WHAT_IT_IS_TOLD and not k.startswith(("own ", "_df_", "_lf_text", "_lf_sha", "_effort", "_auto"))} == {
         "profile": "fake", "_role": "a", "_lf_from": "--role", "_cmd_word": "fake", "_self_cmd": "fake", "_agent_cmd": ["fake", "--all", "two"], "_agent_cmd_from": "dotfile:[agent:a]", "_args_before": ["--all", "two"],
         "profile_bin": str(version / "fakebin"), "profile_bin_dir": str(version), "_agent_version": "2.1.300", "_versions_said": ["2.1.300\tuntested\tfake 2.1.300 (untested with asb)"],
-        "_acct_name": "x", "_acct_from": ".agent-sandbox [agent] account", "_acct_dir": str(place.state / "fake/accounts/x"), "_acct_wrong": "", "_lf_unapproved": ""}
+        "_acct_name": "x", "_acct_from": ".agent-sandbox [agent] account", "_acct_dir": str(place.state / "fake/accounts/x"), "_acct_wrong": "", "_lf_unapproved": "", "_links_record": record.path, "_links_view": record.view("fake", "a")}
     assert [x[k] for k in ("_effort", "_auto_compact", "_auto_compact_from", "_context_plan", "_context_rescue")] == [
         "high", "off", ".agent-sandbox [agent]", "50", "9"]
     assert x["_effort_lacks"] == "role 'a': its effort level high (.agent-sandbox [agent]) is not applied: profile 'fake' has no way to give its agent one (profile_effort_args)"
@@ -476,6 +516,7 @@ def test_a_sentence_of_the_answer_is_shown(asb):
 
 def test_a_line_that_the_launch_does_not_take_ends_it_and_a_line_that_looks_at_what_runs_goes_on(asb, capfd):
     for line_ in ("--connect skills=bad", "--connect ~/.ssh/=read-only"):
+        capfd.readouterr()
         assert asb("--role a %s claude" % line_)[:2] == (1, ["ended"]) and capfd.readouterr().err.startswith("agent-sandbox: connect (--connect): ")
         x = told(asb("--role a --check %s claude" % line_)[1])
         assert x["_check_said"].startswith("connect (--connect): ") and x["_check_ends"] == "1" and "_connect_mode" not in x
@@ -572,7 +613,7 @@ def test_the_faults_of_the_profiles_own_file_are_said_each_time(place, at, capfd
     f.write_text("[agent]\ncommand = plain\nnosuch = 1\ninstall = zip x\n")
     for words in ("plain", "--status plain", "--shutdown plain", "--check plain", "--profile plain --exec true", "--preset none plain"):
         assert at(words)[0] == 0
-        err = capfd.readouterr().err.splitlines()
+        err = [r for r in capfd.readouterr().err.splitlines() if not r.startswith("agent-sandbox: check: no .agent-sandbox in ")]
         assert len(err) == 2 and "key 'nosuch' is not one the engine reads" in err[0] and "install takes 'file'" in err[1], words
 
 
@@ -602,15 +643,19 @@ def test_what_check_goes_through(tmp_path, monkeypatch):
     run = Run(tmp_path, monkeypatch, place.project, place.home, place.profiles, place.slug)
     at = lambda words, **kw: told(run(words, PATH="%s:%s" % (place.bin, SYSTEM), **kw)[1])  # noqa: E731
     x = at("--check")
-    assert x["_check_profiles"] == ["other", "plain"] and x["_check_said"].startswith("--check: skipped ") and "profile" not in x and "_review_profile" not in x and not x.get("_check_ends")
+    assert x["_check_profiles"] == ["other", "plain"] and x["_check_said"].startswith("--check: skipped ") and "profile" not in x and not x.get("_check_ends")
     place.file("[agent]\ncommand = bad\n")
     x = at("--check")
     assert x["_check_ends"] == "1" and "is not yes" in x["_check_said"] and "profile" not in x and "_check_profiles" not in x  # the engine shows the file first
     place.file("[agent]\ncommand = other -x\n")
     of = lambda x: (x["profile"], x.get("_agent_cmd"))  # noqa: E731
-    assert of(at("--profile plain --check", how="one")) == ("plain", ["other", "-x"]) and of(at("--profile plain --check")) == ("plain", None)  # its own call says the role's agent beside each
+    assert of(at("--profile plain --check", one="one")) == ("plain", ["other", "-x"]) and of(at("--profile plain --check")) == ("plain", None)  # its own call says the role's agent beside each
     place.file("[agent]\ncommand = plain\n")
-    assert [at(w).get("_review_profile") for w in ("--check", "--check --agent other", "--check other", "--profile other --check other")] == ["plain", "other", None, "other"]
+    by = []
+    monkeypatch.setattr(trust.Trust, "checked", lambda self, whole: by.append(self.facts.chosen) or 0)
+    for w in ("--check", "--check --agent other", "--check other", "--profile other --check other"):
+        at(w)
+    assert by == ["plain", "other", "", "other"]  # the notes are of the role's agent, where that is named
 
 
 def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_is_said(asb, tmp_path, monkeypatch):
@@ -621,7 +666,7 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
         hooks = fh.read()
     table, maps = (set(re.search(r'(?s)\n%s="(.*?)"' % n, text)[1].split()) for n in ("_as_line_names", "_as_line_maps"))
     lines = ["--profile claude --role a --agent claude --account - --ssh h --ssh-key /dev/null --ssh-timeout 1 --allow a --host-port none --agent-port none --preset isolated --overlay off --connect skills=own --resume --verbose", "--ssh-unrestricted claude",
-             "--allow a --ssh h --host-port 5432 --agent-port 0.0.0.0:8000 --verbose claude", "--trust --all --yes", "--verbose --roles a", "--setup-remote h --port 1", "--setup-remote h --status", "--role a --serve claude", "--role a --summarize", *(READS[v][0] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--reset"))]
+             "--allow a --ssh h --host-port 5432 --agent-port 0.0.0.0:8000 --verbose claude", "--verbose --roles a", "--setup-remote h --port 1", "--setup-remote h --status", "--role a --serve claude", "--role a --summarize", *(READS[v][0] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--reset"))]
     said = set().union(*(told(asb(w)[1]) for w in lines))
     monkeypatch.setattr(entry.logins, "of", lambda *a: Login("due", "2026-01-31", 3))
     for d, installed in (("in", True), ("out", False)):
@@ -641,6 +686,9 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
     said |= told(run("--role a-1 --check claude")[1]).keys()
     place.file(None)
     said |= told(run("--role a-1 --reset ~/d/ claude")[1]).keys()
+    place.file("[connect:*]\n", state="new")  # a launch that is asked about it, and about a link, first
+    monkeypatch.setattr(trust.Trust, "asked", lambda self, **how: place.file("[connect:*]\n") and (0, [Link("/p", (), "/t", "dir", "copy")]))
+    said |= told(run("--role a --preset isolated claude", terminal=True)[1]).keys()
     said = {k for k in said if not k.startswith(("own ", "env ")) and not (k.startswith("_df_") and k not in table)}
     assert said == table | maps and maps == MAPS and not maps & table
     for name in table | maps:
@@ -701,7 +749,7 @@ def test_the_role_of_the_answer_by_its_spelling_and_its_place(asb, monkeypatch):
 def test_every_byte_of_a_field_arrives_by_bash_and_so_does_an_empty_one(tmp_path):
     fields = [bytes(b for b in range(1, 256)).decode("utf-8", "surrogateescape"), "", "ends\n\n", "a\\nb \\c \\0101 %s *", "", "\u00e9\u4e2d"]
     (tmp_path / "a").write_text(cli.encoded(fields), encoding="utf-8", errors="surrogateescape")
-    script = 'ans="$(cat "$1")"; how=again; got=(); i=0; source "$2"; _as_line_play; printf "%s\\0" "${got[@]}"'
+    script = 'ans="$(cat "$1")"; got=(); i=0; source "$2"; _as_line_play; printf "%s\\0" "${got[@]}"'
     for lc in ("C", "C.UTF-8"):
         out = subprocess.run(["bash", "-c", script, "_", str(tmp_path / "a"), os.path.join(ROOT, "agent-sandbox")], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={"PATH": os.environ["PATH"], "HOME": "/", "LC_ALL": lc}).stdout
         assert out.decode("utf-8", "surrogateescape").split("\0")[:-1] == fields
@@ -709,7 +757,7 @@ def test_every_byte_of_a_field_arrives_by_bash_and_so_does_an_empty_one(tmp_path
 
 def test_the_question_itself_by_the_real_program(tmp_path):
     env = {"HOME": str(tmp_path), "PATH": SYSTEM}
-    run = [sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), "line", os.path.join(ROOT, "agent-sandbox"), "/bin/asb", "asb", os.path.join(ROOT, "profiles"), "", "-p", "/s", "-s", "", "/nowhere", "", "first", "--"]
+    run = [sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), "line", os.path.join(ROOT, "agent-sandbox"), "/bin/asb", "asb", os.path.join(ROOT, "profiles"), "", "-p", "/s", "-s", "", "/nowhere", "", "", "--"]
     r = subprocess.run(["bash", "-c", '"$@" 3>&1 1>&2', "_", *run, "--version"], env=env, capture_output=True, text=True, cwd=tmp_path)
     assert (r.returncode, r.stdout) == (0, ".ended\n") and r.stderr.startswith("agent-sandbox ")
     r = subprocess.run(["bash", "-c", '"$@" 3>&1 1>&2', "_", *run, "--role", "a", "--status", "claude"], env=env, capture_output=True, text=True, cwd=tmp_path)
@@ -722,7 +770,7 @@ def test_a_ctrl_c_while_the_question_is_asked_ends_it_and_nothing_is_said(tmp_pa
     os.mkfifo(held)  # the question waits here
     (tmp_path / "profiles/p/profile.sh").touch()
     p = subprocess.Popen(["bash", "-c", 'exec "$@" 3>/dev/null', "_", sys.executable, "-I", "-S", os.path.join(ROOT, "agent_sandbox/__main__.py"), "line", "/app/agent-sandbox", "/bin/asb", "asb", str(tmp_path / "profiles"), "",
-                          "-p", "/s", "-s", "", "/nowhere", "", "first", "--", "p"], env={"HOME": str(tmp_path), "PATH": SYSTEM}, cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          "-p", "/s", "-s", "", "/nowhere", "", "", "--", "p"], env={"HOME": str(tmp_path), "PATH": SYSTEM}, cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))  # not ignored, as it is under a shell's `&`
     end = None
     while end is None and p.poll() is None:

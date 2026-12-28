@@ -50,15 +50,15 @@ _as_engine_help_footer() {
 # ---- the line: the one question that every line of asb begins with (agent_sandbox/entry.py). transitional: 5a ----
 # What an answer may set, beside the file's lines (_as_file_names) and the contract's names (_as_contract_names): what a later phase reads of the line, then who runs,
 # the file in force, and what the sandbox may reach (agent_sandbox/launch/names.py). A name that is not here is no answer.
-_as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose
+_as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose
   _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted _ssh_key _ssh_timeout _ssh_want
-  _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _review_all _review_yes _agent_flag _account_flag
+  _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _agent_flag _account_flag
   _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
   _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified
-  _lf_text _lf_sha _lf_unapproved _review_profile _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
+  _lf_text _lf_sha _lf_unapproved _links_record _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
   _purpose_text _purpose_as _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
   _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
@@ -70,20 +70,19 @@ _as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connec
 _as_file_names=" _df_agent _df_env_set _df_profile_kv _df_role_globs _df_serve _df_share "
 _as_file_names="${_as_file_names//$'\n'/}"
 
-# _as_line HOW WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
-# variables. HOW, `first`; `again`, after the review; `one`, --check's own call for one profile of several. A line that Python has done
-# itself, or refused, ends there: _line_ended is its status, else empty. One whose file is to be reviewed first has _line_review, and
-# _review_profile, the profile that it names, and nothing else is set; `again` that is told so is refused. The answer is on fd 3, so that such a verb has
+# _as_line ONE WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
+# variables. ONE, `one`: --check's own call for one profile of several, else empty. A line that Python has done
+# itself, or refused, ends there: _line_ended is its status, else empty. The answer is on fd 3, so that such a verb, and the review of the project's file, has
 # the terminal and the user's stdout; and it is taken by a command substitution, in which a Ctrl-C reaches the verb
 # under every bash (in a process substitution 5.3 has it ignored). A verb that a Ctrl-C ends as it means to, tidied up,
 # gives its own status; one that dies by it takes asb with it. 1, said: no answer, or one that is not whole.
 # shellcheck disable=SC2034,SC2154 # by name; the engine's, by dynamic scope
 _as_line() {
-  local how="$1" ans rc=0 i
+  local one="$1" ans rc=0 i
   local started tools project scratch scratch_project lc_all models marked="" # what the package is told
   local -a got=()
   shift
-  _line_ended="" _line_review=""
+  _line_ended=""
   started="$(_as_one "$(cd -- "$(dirname -- "$0")" && pwd -P)/$(basename -- "$0")")"
   tools="$(_as_tools_slot)"
   project="$(_as_path_slug "$(pwd -P)")"
@@ -96,7 +95,7 @@ _as_line() {
   trap ':' INT
   # the words of entry.Asb, then the line's; and behind the answer the status, which a shell that the signal ended does not say
   { ans="$(
-    _as_package line "$engine" "$started" "$invoked" "$profile_dir" "$tools" "$project" "$scratch" "$scratch_project" "$lc_all" "$models" "$marked" "$how" \
+    _as_package line "$engine" "$started" "$invoked" "$profile_dir" "$tools" "$project" "$scratch" "$scratch_project" "$lc_all" "$models" "$marked" "$one" \
       -- "$@" 3>&1 1>&4 || rc=$?
     printf '=%03d' "$rc"
   )" || rc=$?; } 4>&1
@@ -108,13 +107,6 @@ _as_line() {
   fi
   if [[ "$ans" == .ended$'\n' ]]; then
     _line_ended=$rc
-    return 0
-  elif [[ "$ans" =~ ^\.review$'\n'\.([a-z0-9_-]*)$'\n'$ ]] && ((rc == 0)); then
-    [[ "$how" != again ]] || {
-      _as_msg "asb's Python wants the review of .agent-sandbox a second time, though it was asked for. Nothing is run."
-      return 1
-    }
-    _line_review=1 _review_profile="${BASH_REMATCH[1]}"
     return 0
   fi
   ((rc)) || _as_line_play || rc=1
@@ -603,15 +595,9 @@ _as_query() {
   case "$q" in
     # transitional: 5a
     review)
-      # PROJECT PROFILE WHOLE YES -- _as_trust_review, of the file that --init or --apply wrote. PROFILE, the
+      # PROJECT PROFILE WHOLE YES -- --trust's review, of the file that --init or --apply wrote. PROFILE, the
       # one the line chose, or empty; WHOLE, `all` for --all; YES, for --yes, the digest of the one content that it answers for, or `-`
-      local profile="${2:-}" _review_all=0 _review_yes=0 _review_of="${4:-}"
-      [[ "${3:-}" != all ]] || _review_all=1
-      [[ -z "$_review_of" ]] || _review_yes=1
-      local _line_ended="" invoked="${invoked:-asb}"
-      cd -- "$1" && _as_line again ${profile:+--profile "$profile"} --trust || return
-      [[ -z "$_line_ended" ]] || return "$_line_ended"
-      _as_trust_review "$1"
+      _as_package review "$1" "$profile_dir" "${invoked:-asb}" "${2:-}" ${3:+"$3"} ${4:+"yes=$4"}
       ;;
     # end transitional
     keeper-live)
@@ -1094,69 +1080,6 @@ _as_standing() {
 # transitional: 5a
 _as_dotfile_trusted() { [[ "$(_as_standing "$1")" == approved ]]; }
 
-# _as_trust_settled PROJECT -- is there nothing to ask of its .agent-sandbox: it is approved as it
-# is, or there is none and none was approved?
-# transitional: 5a
-_as_trust_settled() {
-  case "$(_as_standing "$1")" in
-    approved | none) ;;
-    *) return 1 ;;
-  esac
-}
-
-# _as_review HOW PROJECT [WORD] -- the review of the project's .agent-sandbox (trust/review.py): HOW,
-# `trust`; `launch`, which goes on to refuse after a no; or `check`, which asks nothing. It
-# reads the answer from stdin, a line and no more, and says all else on stderr. WORD, `links`:
-# the links' questions follow on that stdin. _review_profile: whose base its notes are of, where one is named, else each profile's. 0; 3, for what a review gives as 1; any other: it broke.
-# transitional: 5a
-# shellcheck disable=SC2154 # the engine's locals, by dynamic scope
-_as_review() {
-  local -a words=("${@:3}")
-  ((! ${_review_all:-0})) || words+=(all)
-  ((! ${_review_yes:-0})) || words+=("yes${_review_of:+=$_review_of}")
-  ! _as_inside_sandbox || words+=(inside)
-  _as_package review "$1" "$2" "$profile_dir" "${invoked:-asb}" "${_review_profile:-}" ${words[@]+"${words[@]}"}
-}
-
-# _as_trust_review PROJECT [launch] -- --trust, and a launch's review (#143): the file's part,
-# whole, then the implied declarations (#401), what a launch found and could not ask about and
-# what the scan of the plainly bound directories finds, each asked on its own (_as_links_ask): a
-# no to one changes nothing else. 1: there was nothing to review, or an answer could not be
-# recorded, which is said. Whether the file is approved now, the gate says (_as_standing).
-# --yes answers for the file alone: a link that waits is named.
-# transitional: 5a
-_as_trust_review() {
-  local rc=0
-  _as_links_found "$1"
-  if ((! ${#_lf_lines[@]})) || [[ "$(_as_standing "$1")" != none ]]; then
-    _as_review "${2:-trust}" "$1" ${_lf_lines[@]+links} || rc=$?
-    ((rc == 0 || rc == 3)) || return 1 # it broke: the file's answer may be unread, and no link may have it
-    ((! rc)) || rc=1
-  fi
-  if ((${_review_yes:-0})); then
-    ((! ${#_lf_lines[@]})) || _as_links_show "${_lf_lines[@]}" >&2
-    ((! ${#_lf_lines[@]})) || _as_msg "${#_lf_lines[@]} implied declaration(s) not approved: --yes answers for .agent-sandbox alone; $invoked --trust asks about each"
-    return "$rc"
-  fi
-  _as_links_ask "$1" ${_lf_lines[@]+"${_lf_lines[@]}"} || rc=1
-  return "$rc"
-}
-
-# _as_trust_check PROJECT -- `--check`: the review --trust shows, asking nothing and recording
-# nothing, for a project's author, a CI job or a pre-commit hook; then what it would ask of the
-# links (#401). 1 when a launch would refuse the file whatever the answer, or it is gone.
-# transitional: 5a
-_as_trust_check() {
-  local rc=0
-  _as_review check "$1" || rc=1
-  _as_links_found "$1"
-  if ((${#_lf_lines[@]})); then
-    _as_links_show "${_lf_lines[@]}" >&2
-    _as_msg "check: ${#_lf_lines[@]} implied declaration(s) new or changed since approved: $invoked --trust asks about each"
-  fi
-  return "$rc"
-}
-
 # _as_check_name PATH -- PATH as `--check` prints it: `./` inside the project, `{slug}` for
 # this project's slug (the dot-file's own words), `~` for $HOME.
 _as_check_name() {
@@ -1557,33 +1480,6 @@ _as_check_binds() {
 # The #401 link rules, and the record of the links approved. Python: the record in Stage
 # 4, the rules in Stage 5a.
 
-# _as_src_strict KEY SRC -- for _as_src_guard outside a launch (a join): SRC may go
-# through symbolic links only as an approved implied declaration has them (#401) -- the
-# chain the keeper's launch went through, every link reading as recorded. A link new or
-# changed since cannot be asked about here, so it is refused, naming what approves it.
-_as_src_strict() {
-  local out chain t rec
-  out="$(_as_links_chain "$2")" || return 1
-  chain="${out%%$'\n'*}" t="${out#*$'\n'}"
-  [[ -n "$chain" ]] || return 0
-  rec="$(_as_links_rec "${_proj:-${cwd:-$PWD}}")"
-  if [[ -f "$rec" ]] && cut -f2,3 -- "$rec" | grep -qFx -- "$chain"$'\t'"$t"; then
-    return 0
-  fi
-  # a link to what the role already sees, read-only or read-write, is ordinary content
-  # (#401): the keeper's view, as its launch recorded it (_as_keeper_start)
-  if [[ -n "${kd:-}" && -f "$kd/links.view" ]]; then
-    local d kind s mode
-    local -a vd=() vk=() vs=()
-    while IFS=$'\t' read -r d kind s mode; do
-      [[ "$kind" == connect ]] || vd+=("$d") vk+=("$kind") vs+=("$s")
-    done <"$kd/links.view"
-    _as_links_view_shows "$t" && return 0
-  fi
-  _as_msg "connect: $1: its source is reached through a symbolic link (${chain// ; /, }) to $t, new or changed since the launch this joins, and a join cannot ask. Refusing; review it with: ${invoked:-agent-sandbox} --trust, then launch again"
-  return 1
-}
-
 # _as_links_chain PATH -- two lines: the chain of PATH (every symbolic link met while
 # resolving it, `LINK -> TEXT` joined by ` ; `; empty when none), then the resolved path.
 # Fails at 40 links. (_as_links_resolve, printed.)
@@ -1594,8 +1490,7 @@ _as_links_chain() {
 }
 
 # _as_links_resolve PATH CHAIN T -- CHAIN := the chain of PATH, T := the resolved path,
-# without a subshell. A link's text comes from the caller's _lk_text (LINK -> TEXT, the
-# scan's `find -printf %l`, with _lk_on set) when it has it, else from one readlink. Fails at 40 links.
+# without a subshell. Fails at 40 links.
 _as_links_resolve() {
   local -n _rv_chain="$2" _rv_t="$3"
   local _rv_cur=/ _rv_c _rv_x _rv_n=0 _rv_l
@@ -1621,11 +1516,7 @@ _as_links_resolve() {
     fi
     _rv_n=$((_rv_n + 1))
     ((_rv_n <= 40)) || return 1
-    if [[ -n "${_lk_on:-}" && -n "${_lk_text[$_rv_l]+x}" ]]; then
-      _rv_x="${_lk_text[$_rv_l]}"
-    else
-      _rv_x="$(readlink -- "$_rv_l")"
-    fi
+    _rv_x="$(readlink -- "$_rv_l")"
     _rv_chain+="${_rv_chain:+ ; }$_rv_l -> $_rv_x"
     [[ "$_rv_x" == /* ]] && _rv_cur=/
     _as_ro_pins_comps "$_rv_x" _rv_more
@@ -1667,453 +1558,31 @@ _as_links_none_on() {
 # <trust>/<sha256(project)>.links, one line per approved implied declaration: P, the
 # chain (every link met while resolving it, as `LINK -> TEXT`, joined by ` ; `), the
 # resolved target, its kind (dir, file), the mode, TAB separated: what is approved is
-# the line the question showed. <rec>.pending.<sha256(profile/role)> holds what that
-# role's launches found and could not ask about, the same five fields, for `asb --trust`
-# to ask (one file per role: a launch prunes only its own); and <rec>.view.*, per role,
-# the directories a launch bound plainly from the host, which --trust scans (the scan
-# is never run at an ordinary launch). All under the trust store, which no role sees.
-_as_links_rec() { (printf '%s/trust/%s.links' "$(_as_config_dir)" "$(_as_sha256_str "$1")"); }
+# the line the question showed. <rec>.view.*, per role, has what a launch's view was: the
+# paths it declared, whose links the review follows anew, and the directories it bound plainly
+# from the host, which --trust scans (the scan is never run at an ordinary launch). Both under the trust
+# store, which no role sees. The record, the finding and the questions are the package's (agent_sandbox/core/links.py, agent_sandbox/trust).
 
-# _as_links_approved PROJECT LINE -- is LINE (five fields, the mode last) in PROJECT's
-# record?
-_as_links_approved() {
-  local rec
-  rec="$(_as_links_rec "$1")"
-  [[ -f "$rec" ]] && grep -qFx -- "$2" "$rec"
-}
-
-# _as_links_covered PROJECT LINE -- AN APPROVED PARENT COVERS ITS CHILD (#409): is LINE
-# (five fields) within a link of PROJECT's record that still holds -- LINE's chain begins
-# with that link's whole chain, LINE's path and target lie inside that link's path and
-# its target directory, and its mode grants LINE's (read-write grants every mode,
-# read-only all but read-write)? The user approved following that link to its target
-# with that mode, so a path through it asks nothing more: not at a launch (_as_ln_met),
-# not at a review (_as_links_found, _as_links_ask). _lc_by := that link's path.
-_lc_by=""
-_as_links_covered() {
-  local rec l
-  local -a _lc_c=() _lc_p=()
-  _lc_by=""
-  rec="$(_as_links_rec "$1")"
-  [[ -f "$rec" ]] || return 1
-  IFS=$'\t' read -r -a _lc_c <<<"$2"
-  ((${#_lc_c[@]} == 5)) || return 1
-  while IFS= read -r l; do
-    IFS=$'\t' read -r -a _lc_p <<<"$l"
-    ((${#_lc_p[@]} == 5)) && [[ "${_lc_p[3]}" == dir ]] || continue
-    [[ "${_lc_c[0]}" == "${_lc_p[0]}"/* && "${_lc_c[2]}" == "${_lc_p[2]}"/* ]] || continue
-    [[ "${_lc_c[1]}" == "${_lc_p[1]}" || "${_lc_c[1]}" == "${_lc_p[1]} ; "* ]] || continue
-    case "${_lc_p[4]}" in
-      read-write) ;;
-      read-only) [[ "${_lc_c[4]}" != read-write ]] || continue ;;
-      *) continue ;;
-    esac
-    _as_links_line_ok "$l" || continue
-    _lc_by="${_lc_p[0]}"
-    return 0
-  done <"$rec"
-  return 1
-}
-
-# _as_links_locked FILE CMD... -- run CMD holding an flock on FILE.lock: the record and
-# the pending files are read, changed and renamed over by launches that may run at once
-# (`--roles` panes), and none may lose another's lines.
-_as_links_locked() {
-  local f="$1"
-  shift
-  mkdir -p -- "${f%/*}" 2>/dev/null || return 1
-  if command -v flock >/dev/null 2>&1; then
-    {
-      flock -w 10 9 || _as_msg "links: could not lock $f.lock in 10 s; going on unlocked"
-      "$@"
-    } 9>"$f.lock"
-  else
-    "$@"
-  fi
-}
-
-# _as_links_record PROJECT LINE... -- add the lines (five fields) to PROJECT's record.
-# When that fails, _lr_fail := the path that could not be written (the store, the
-# record's lock, the record), and nothing is shown: the caller says it (#487).
-_lr_fail=""
-_as_links_record() {
-  local rec
-  rec="$(_as_links_rec "$1")"
-  shift
-  _lr_fail="${rec%/*}"
-  mkdir -p -- "$_lr_fail" 2>/dev/null || return 1
-  _lr_fail="$rec.lock"
-  { : >>"$rec.lock"; } 2>/dev/null || return 1
-  _lr_fail="$rec"
-  _as_links_locked "$rec" _as_links_record_in "$rec" "$@"
-}
-_as_links_record_in() {
-  local rec="$1" l tmp="$1.$BASHPID.tmp"
-  shift
-  {
-    [[ ! -f "$rec" ]] || cat -- "$rec"
-    for l in "$@"; do
-      IFS=$'\t' read -r -a _lr_f <<<"$l"
-      printf '%s\t%s\t%s\t%s\t%s\n' "${_lr_f[0]}" "${_lr_f[1]}" "${_lr_f[2]}" "${_lr_f[3]}" "${_lr_f[4]}"
-    done
-  } | sort -u 2>/dev/null >"$tmp" && mv -fT -- "$tmp" "$rec" 2>/dev/null && return 0
-  rm -f -- "$tmp" 2>/dev/null
-  return 1
-}
-
-# _as_links_line_ok LINE -- does LINE's chain still hold: every link of it reads as
-# recorded, and its target is still of its kind? (A pending line is shown at --trust
-# only while it does, so what is approved is what is there.)
-_as_links_line_ok() {
-  local -a f=()
-  IFS=$'\t' read -r -a f <<<"$1"
-  ((${#f[@]} == 5)) || return 1
-  local rest="${f[1]}" e l t
-  while [[ -n "$rest" ]]; do
-    e="${rest%% ; *}"
-    [[ "$rest" == *" ; "* ]] && rest="${rest#* ; }" || rest=""
-    l="${e%% -> *}" t="${e#* -> }"
-    [[ -L "$l" && "$(readlink -- "$l")" == "$t" ]] || return 1
-  done
-  case "${f[3]}" in
-    dir) [[ -d "${f[2]}" ]] ;;
-    file) [[ -e "${f[2]}" && ! -d "${f[2]}" ]] ;;
-    *) return 1 ;;
-  esac
-}
-
-# _as_links_show LINE... -- the review's list: each implied declaration as the line it
-# stands for, then the links it comes from (through cat -v, as the dot-file is shown).
-_as_links_show() {
-  local l e rest
-  local -a f=()
-  printf '\nimplied by symbolic links (each a declaration you did not write; the mode is what the path had without the link at the launch that found it):\n'
-  for l in "$@"; do
-    IFS=$'\t' read -r -a f <<<"$l"
-    (printf '  %s = %s outside:%s\n' "$(_as_tilde "${f[0]}")" "${f[4]:-MODE}" "$(_as_tilde "${f[2]}")")
-    rest="${f[1]}"
-    while [[ -n "$rest" ]]; do
-      e="${rest%% ; *}"
-      [[ "$rest" == *" ; "* ]] && rest="${rest#* ; }" || rest=""
-      printf '      %s -> %s\n' "$(_as_tilde "${e%% -> *}")" "${e#* -> }"
-    done
-  done | cat -v
-}
-
-# _as_links_pending PROJECT -- the pending lines that still hold, and are not approved.
-_as_links_pending() {
-  local rec l f
-  rec="$(_as_links_rec "$1").pending."
-  for f in "$rec"*; do
-    [[ -f "$f" && "$f" != *.tmp && "$f" != *.lock ]] || continue
-    while IFS= read -r l; do
-      [[ -n "$l" ]] || continue
-      _as_links_line_ok "$l" || continue
-      _as_links_approved "$1" "$l" && continue
-      printf '%s\n' "$l"
-    done <"$f"
-  done | sort -u
-}
-
-# _as_links_view_file PROJECT -- the prefix of PROJECT's view files: one per profile and
-# role a launch ran, written by it (_as_links_view_write), read by the scan.
-_as_links_view_file() { printf '%s.view.' "$(_as_links_rec "$1")"; }
-
-# _as_links_scan_review PROJECT -- THE SCAN (#401), run by the review only (`--trust`,
-# the review a launch runs at a terminal when it asks anyway, `--roles` before its
-# panes), never by an ordinary launch: in every directory a launch of PROJECT bound
-# plainly from the host at its own path (a read-only or read-write declaration or
-# channel, the project), as its view file has it, each symbolic link whose target exists
-# and is outside that launch's view: an implied declaration (five fields), unless
-# approved. One `find -type l` per directory, pruned at every mount inside it (what
-# shows there is another mount's) and at the state directory (the roles' own stores).
-# shellcheck disable=SC2030,SC2031 # vd/vk/vs: per view file, read by _as_links_view_shows
-_as_links_scan_review() {
-  local proj="$1" vf d kind src mode l x chain t tk
-  local sd="${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox"
-  for vf in "$(_as_links_view_file "$proj")"*; do
-    [[ -f "$vf" && "$vf" != *.tmp ]] || continue
-    local -a vd=() vk=() vs=() cp=()
-    local -A vc=()
-    while IFS=$'\t' read -r d kind src mode; do
-      if [[ "$kind" == connect ]]; then
-        vc[$d]=1 cp+=("$d"$'\t'"$src"$'\t'"$mode")
-        continue
-      fi
-      vd+=("$d") vk+=("$kind") vs+=("$src")
-    done <"$vf"
-    # the connect paths: each one's source read as the launch reads it (_as_ln_met's src
-    # side), without a search -- so the review asks about a channel's link once
-    local c
-    for c in ${cp[@]+"${cp[@]}"}; do
-      IFS=$'\t' read -r d src mode <<<"$c"
-      case "$mode" in own | hide | "" | -) continue ;; esac
-      _as_links_scan_one "$proj" "$d" "$src" "$mode"
-    done
-    while IFS=$'\t' read -r d kind src mode; do
-      # (a connect path's line is read above; where it is bound from the host at its own
-      # path, its mount's line is the one scanned: once per directory)
-      [[ "$kind" != connect && ("$mode" == read-only || "$mode" == read-write) ]] || continue
-      local -a prune=(-path "$sd" -o -path "$sd/*") nest=()
-      local x y dshows=0 inn
-      for x in "${vd[@]}"; do
-        [[ "$x" == "$d"/* ]] && prune+=(-o -path "$x") nest+=("$x")
-      done
-      _as_links_view_shows "$d" && dshows=1
-      # every link with its text from one find (no process per link); one that resolves
-      # to what the view shows, the most common by far, is dropped at once
-      local -A _lk_text=()
-      local -a lks=()
-      local _lk_on=1
-      local -a lkf=()
-      # through a file: mapfile reads a pipe a byte at a call (measured: 0.38 s for 2000
-      # links, 0.03 s from a file); under the trust store, which no role sees
-      local lt
-      lt="$(_as_links_rec "$proj").scan.$BASHPID"
-      find "$d" \( "${prune[@]}" \) -prune -o -type l -printf '%p\0%l\0' >"$lt" 2>/dev/null
-      mapfile -d '' lkf <"$lt"
-      rm -f -- "$lt"
-      local i
-      for ((i = 0; i + 1 < ${#lkf[@]}; i += 2)); do
-        _lk_text[${lkf[i]}]="${lkf[i + 1]}" lks+=("${lkf[i]}")
-      done
-      for l in ${lks[@]+"${lks[@]}"}; do
-        [[ -z "${vc[$l]+x}" ]] || continue
-        # (find walks no link, so a name beside the link that is no link is the target)
-        y="${_lk_text[$l]}"
-        if [[ "$y" != */* && "$y" != . && "$y" != .. && -n "$y" && ! -L "${l%/*}/$y" ]]; then
-          chain="$l -> $y" t="${l%/*}/$y"
-        else
-          _as_links_resolve "$l" chain t || continue
-        fi
-        # in d itself, under no mount nested in it: shown as d is
-        if ((dshows)) && [[ "$t" == "$d"/* ]]; then
-          inn=1
-          for y in ${nest[@]+"${nest[@]}"}; do
-            [[ "$t" == "$y" || "$t" == "$y"/* ]] && inn=0 && break
-          done
-          ((! inn)) || continue
-        fi
-        _as_links_view_shows "$t" && continue
-        [[ "$chain$t" != *[$'\t']* ]] || continue
-        if [[ -d "$t" ]]; then tk='dir'; elif [[ -e "$t" ]]; then tk='file'; else continue; fi
-        _as_links_approved "$proj" "$l"$'\t'"$chain"$'\t'"$t"$'\t'"$tk"$'\t'"$mode" && continue
-        _as_links_outside_ok "$l" "$chain" "$t" "$mode" || continue
-        printf '%s\t%s\t%s\t%s\t%s\n' "$l" "$chain" "$t" "$tk" "$mode"
-      done
-    done <"$vf"
-  done | sort -u
-}
-
-# _as_links_scan_one PROJECT KEY SRC MODE -- for the scan, on its vd/vk/vs: the implied
-# declaration of KEY's source SRC, if its links lead to a host object outside that
-# launch's view (a link at or above the home or the project is none), unless approved.
-# shellcheck disable=SC2031
-_as_links_scan_one() {
-  local out chain t tk e rest lk=""
-  local -A _ln_rroot=()
-  out="$(_as_links_chain "$3")" || return 0
-  chain="${out%%$'\n'*}" t="${out#*$'\n'}"
-  rest="$chain"
-  while [[ -n "$rest" ]]; do
-    e="${rest%% ; *}"
-    [[ "$rest" == *" ; "* ]] && rest="${rest#* ; }" || rest=""
-    _as_ln_root "${e%% -> *}" || lk+="${lk:+ ; }$e"
-  done
-  [[ -n "$lk" && "$lk$t" != *[$'\t']* ]] || return 0
-  _as_ln_unroot "$t" t
-  [[ "$t" != "$2" ]] || return 0
-  if [[ -d "$t" ]]; then tk='dir'; elif [[ -e "$t" ]]; then tk='file'; else return 0; fi
-  _as_links_view_shows "$t" && return 0
-  _as_links_approved "$1" "$2"$'\t'"$lk"$'\t'"$t"$'\t'"$tk"$'\t'"$4" && return 0
-  _as_links_outside_ok "$2" "$lk" "$t" "$4" || return 0
-  printf '%s\t%s\t%s\t%s\t%s\n' "$2" "$lk" "$t" "$tk" "$4"
-}
-
-# _as_links_view_shows HOST -- for the scan, on its vd/vk/vs (a view file, in the list's
-# order): is HOST shown at its own path from the host, with any access, by the latest
-# mount at or above it? A link to it is ordinary content (#401): the role has what the
-# target has, read-only or read-write, and gains nothing through the link.
-# shellcheck disable=SC2031
-_as_links_view_shows() {
-  local i j=-1
-  for ((i = 0; i < ${#vd[@]}; i++)); do
-    [[ "$1" == "${vd[i]}" || "$1" == "${vd[i]}"/* || "${vd[i]}" == / ]] && j=$i
-  done
-  ((j >= 0)) && [[ -n "${vs[j]}" && "${vs[j]}" != "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox"/* ]] || return 1
-  [[ "${vs[j]}${1#"${vd[j]%/}"}" == "$1" ]] || return 1
-  case "${vk[j]}" in
-    rw | rwfile | ro) return 0 ;;
-  esac
-  return 1
-}
-
-# _as_links_gate PROJECT -- for a launch, on _ln_pending (five fields per line): every
-# implied declaration not in the record is asked about at a terminal, and refused
-# without one (--serve has none), naming the command that reviews it. The lines go to
-# the role's pending file either way, for that review. Returns 0 when nothing is left
-# unapproved.
+# _as_links_gate PROJECT -- for a launch, once a link was met on the way of a declared path (_ln_met): every such link that its paths need is approved or covered, or the launch is refused. The package
+# says it (agent_sandbox/trust), by the view that this launch has on record by now, and asks at a terminal about each that is not, with all else that waits. It is handed the links that the pass met and that lead
+# out of the view (_ln_pending, five fields a line), which it has to find too, and it gives those that it passed (_links_passed): the pass over the whole list, which comes later in a launch that was asked for its reads, holds what it meets to them.
+# transitional: 5a
+# shellcheck disable=SC2154 # the engine's, by dynamic scope
 _as_links_gate() {
-  local proj="$1" rec l
-  local -a new=() spend=()
+  local l p new="" out
   _as_inside_sandbox && return 0
+  ((_ln_met)) || return 0
+  ((_links_asked)) || new=1
   for l in ${_ln_pending[@]+"${_ln_pending[@]}"}; do
-    _as_links_approved "$proj" "$l" || new+=("$l")
-  done
-  # (an approved scan-found link that changed: pending for the review, blocking nothing)
-  for l in ${_ln_scanpend[@]+"${_ln_scanpend[@]}"}; do
-    _as_links_approved "$proj" "$l" || spend+=("$l")
-  done
-  # this role's pending file: what it found and could not ask about, for the review;
-  # what it no longer finds at its own connect paths with the mode it has there now (a
-  # declaration written since, the link gone or changed) is no longer pending. Another
-  # role's lines, or this role's with another mode (another preset), are not this
-  # launch's to drop.
-  if [[ -n "$proj" ]]; then
-    rec="$(_as_one "$(_as_links_rec "$proj").pending.$(_as_sha256_str "${profile:-}/${_role:-default}")")"
-    _as_links_locked "$rec" _as_links_pending_update "$rec" ${new[@]+"${new[@]}"} -- ${spend[@]+"${spend[@]}"} || true
-  fi
-  ((${#new[@]})) || return 0
-  mapfile -t new < <(printf '%s\n' "${new[@]}" | sort -u)
-  if _as_has_terminal; then
-    # one question per link: what this launch needs, and, asking anyway, the scan's
-    # findings, in one sorted list -- a parent before its children, which its yes covers
-    # (_as_links_covered, #409); a no to a finding blocks nothing (it is simply not
-    # approved). Then a line this launch needs that is neither approved nor covered
-    # refuses it, as does a record that could not be written (said where it failed):
-    # that link is not approved (#487).
-    _as_links_found "$proj"
-    local -a ask=()
-    mapfile -t ask < <(printf '%s\n' "${new[@]}" ${_lf_lines[@]+"${_lf_lines[@]}"} | LC_ALL=C sort -u)
-    if ! _as_links_ask "$proj" "${ask[@]}"; then
-      _as_msg "not approved; refusing to launch."
-      return 1
-    fi
-    for l in "${new[@]}"; do
-      _as_links_approved "$proj" "$l" || _as_links_covered "$proj" "$l" || {
-        _as_msg "not approved; refusing to launch."
-        return 1
-      }
+    for p in ${_links_passed[@]+"${_links_passed[@]}"}; do
+      [[ "$p" != "$l" ]] || continue 2
     done
-    return 0
-  fi
-  local -a f=()
-  for l in "${new[@]}"; do
-    IFS=$'\t' read -r -a f <<<"$l"
-    (_as_msg "connect: $(_as_tilde "${f[0]}") is reached through a symbolic link (${f[1]// ; /, }) to $(_as_tilde "${f[2]}"), which is outside the role's view: it stands for '$(_as_tilde "${f[0]}") = ${f[4]:-MODE} outside:$(_as_tilde "${f[2]}")', new or changed since you approved this project's links.")
+    new=1
   done
-  _as_msg "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: ${invoked:-agent-sandbox} --trust"
-  return 1
-}
-
-# _as_links_pending_update FILE NEW... -- SPEND... -- for _as_links_gate, on its
-# _ln_mode, under the lock: FILE pruned of this launch's connect paths it no longer
-# finds with their mode, then NEW and SPEND added.
-_as_links_pending_update() {
-  local pf="$1" tmp="$1.$BASHPID.tmp" l m
-  shift
-  local -a add=()
-  local -A now=()
-  while (($#)) && [[ "$1" != -- ]]; do
-    now[$1]=1 add+=("$1")
-    shift
-  done
-  (($#)) && shift
-  add+=("$@")
-  [[ -f "$pf" ]] || ((${#add[@]})) || return 0
-  {
-    if [[ -f "$pf" ]]; then
-      while IFS= read -r l; do
-        [[ -n "$l" ]] || continue
-        m="${l##*$'\t'}"
-        if declare -p _ln_mode &>/dev/null && [[ -n "${_ln_mode[${l%%$'\t'*}]+x}" && "${_ln_mode[${l%%$'\t'*}]}" == "$m" && -z "${now[$l]+x}" ]]; then
-          continue
-        fi
-        printf '%s\n' "$l"
-      done <"$pf"
-    fi
-    if ((${#add[@]})); then printf '%s\n' "${add[@]}"; fi
-  } | sort -u >"$tmp" 2>/dev/null || {
-    rm -f -- "$tmp"
-    return 0
-  }
-  mv -f -- "$tmp" "$pf"
-}
-
-# _as_links_found PROJECT -- _lf_lines := what the review asks about of PROJECT's links:
-# what a launch found and could not ask about, and the scan's findings (both: still
-# holding, not approved). Computed once per command and project (the scan reads every
-# plainly bound directory).
-_lf_proj="" _lf_done=0
-declare -ga _lf_lines=()
-_as_links_found() {
-  if ((_lf_done)) && [[ "$_lf_proj" == "$1" ]]; then return 0; fi
-  # (sorted by byte, whatever the user's locale: a parent before its children, which its
-  # approval may cover, _as_links_ask; a UTF-8 locale's collation skips the tab and the
-  # slash, and puts PARENT/child before PARENT<TAB>)
-  local l
-  _lf_lines=()
-  while IFS= read -r l; do
-    [[ -n "$l" ]] || continue
-    _as_links_covered "$1" "$l" || _lf_lines+=("$l")
-  done < <({
-    _as_links_pending "$1"
-    _as_links_scan_review "$1"
-  } | LC_ALL=C sort -u)
-  _lf_proj="$1" _lf_done=1
-}
-
-# _as_links_ask PROJECT LINE... -- ONE QUESTION PER LINK (#401): each implied declaration
-# (none approved: the callers pass what the record lacks) is shown and asked about on its own, with the declaration that makes
-# the question unnecessary (written in the dot-file, it is the user's own and asks
-# nothing). A yes records it; a no leaves it unapproved. Each is asked once per command
-# (_la_asked): one declined earlier counts as declined again, unasked. _la_no := how many
-# of LINE... are declined. Fails only when the record cannot be written, which it says,
-# naming the path (#487): the link is then not approved, and the review asks it again
-# while it is there (_as_links_found finds what is not in the record), as does a launch
-# that needs it. Where the file is approved, the line says that this stands.
-declare -gA _la_asked=()
-_la_no=0
-_as_links_ask() {
-  local proj="$1" l ans
-  local -a f=()
-  shift
-  _la_no=0
-  for l in "$@"; do
-    [[ -n "$l" ]] || continue
-    # within a link approved earlier in this review (a parent before its child): not asked
-    if _as_links_covered "$proj" "$l"; then
-      IFS=$'\t' read -r -a f <<<"$l"
-      (_as_msg "$(_as_tilde "${f[0]}") = ${f[4]} outside:$(_as_tilde "${f[2]}"): within $(_as_tilde "$_lc_by"), approved; not asked.")
-      continue
-    fi
-    if [[ -n "${_la_asked[$proj$'\n'$l]+x}" ]]; then
-      _la_no=$((_la_no + 1))
-      continue
-    fi
-    _la_asked[$proj$'\n'$l]=1
-    IFS=$'\t' read -r -a f <<<"$l"
-    _as_links_show "$l" >&2
-    printf 'to be asked no more, declare it yourself in .agent-sandbox under [connect]: %s = %s outside:%s\n' \
-      "$(_as_tilde "${f[0]}")" "${f[4]}" "$(_as_tilde "${f[2]}")" | cat -v >&2
-    printf 'agent-sandbox: approve this link for %s? [y/N] ' "$proj" >&2
-    read -r ans || true
-    case "$ans" in
-      y | Y | yes | YES)
-        if ! _as_links_record "$proj" "$l"; then
-          if _as_dotfile_trusted "$proj"; then
-            _as_msg "the link's record could not be written to $_lr_fail; the file's approval stands, and the link stays unapproved (asked again at the next review)."
-          else
-            _as_msg "the link's record could not be written to $_lr_fail; the link stays unapproved (asked again at the next review)."
-          fi
-          return 1
-        fi
-        _as_msg "approved."
-        ;;
-      *) _la_no=$((_la_no + 1)) ;;
-    esac
-  done
-  return 0
+  [[ -n "$new" ]] || return 0
+  out="$(_as_package links "$1" "$profile_dir" "${invoked:-asb}" "${profile:-}" "${_role:-default}" ${_ln_pending[@]+"${_ln_pending[@]}"} -- ${_links_declined[@]+"${_links_declined[@]}"})" || return 1
+  mapfile -t _links_passed <<<"$out"
+  _links_asked=1
 }
 
 # _as_ro_pins_layer DIR KEY -- for _as_ro_pins, on its locals: where DIR (KEY's
@@ -2262,7 +1731,7 @@ _as_ln_scan_mode() {
 }
 
 # _as_links_view_write -- for _as_ro_pins, on its locals: this launch's final view, for
-# the scan at the next review (_as_links_scan_review): each mount in the list's order,
+# the scan at the next review (agent_sandbox/trust/links.py): each mount in the list's order,
 # DEST, KIND, host source, and the mode the scan reads it with (or `-`). Under the trust
 # store, by profile and role; not inside a sandbox, where there is no review. WRITTEN
 # BEFORE THE GATE CAN REFUSE (#409), from the list as the links rewrite it
@@ -2279,7 +1748,7 @@ _as_links_view_write() {
   # (never under native: _as_ro_pins returns before it)
   [[ -z "$_rp_only" && -n "${_proj:-${cwd:-}}" ]] && ! _as_inside_sandbox || return 0
   local _vw_f _vw_k _vw_m _vw_t _vw_ap
-  _vw_f="$(_as_one "$(_as_links_view_file "${_proj:-$cwd}")$(_as_sha256_str "${profile:-}/${_role:-default}")")"
+  _vw_f="$_links_view"
   _vw_t="$_vw_f.$BASHPID.tmp" # this launch's own: concurrent launches each rename theirs
   mkdir -p -- "${_vw_f%/*}" 2>/dev/null || return 0
   for ((_vw_k = 0; _vw_k < ${#_on[@]}; _vw_k++)); do
@@ -2307,9 +1776,11 @@ _as_links_view_write() {
   local _vw_s _vw_ds=0
   declare -p _decl_src &>/dev/null && _vw_ds=1
   for _vw_k in "${!_ln_mode[@]}"; do
-    _vw_s="$_vw_k"
+    _vw_s="$_vw_k" _vw_m="${_ln_mode[$_vw_k]}"
     ((! _vw_ds)) || _vw_s="${_decl_src[$_vw_k]:-$_vw_k}"
-    [[ "$_vw_k$_vw_s" != *[$'\t\n']* ]] && printf '%s\tconnect\t%s\t%s\n' "$_vw_k" "$_vw_s" "${_ln_mode[$_vw_k]}"
+    # one that takes another sandbox's store: no mode, so that no link is looked for on its way
+    ! declare -p _ln_store &>/dev/null || [[ -z "${_ln_store[$_vw_k]+x}" ]] || _vw_m=-
+    [[ "$_vw_k$_vw_s" != *[$'\t\n']* ]] && printf '%s\tconnect\t%s\t%s\n' "$_vw_k" "$_vw_s" "$_vw_m"
   done >>"$_vw_t" 2>/dev/null
   mv -f -- "$_vw_t" "$_vw_f"
   return 0
@@ -2322,14 +1793,13 @@ _as_links_view_write() {
 # (_ln_extra; each link of the chain the view does not show made again inside, so the
 # link resolves to it). One that changed -- a link of its chain, a directory on the way
 # replaced by a link, its mode -- and now leads outside the view is left unbound: the
-# link dangles inside, and the line waits for the next review (_ln_scanpend, written to
-# the pending file; the launch goes on, as for a link the scan found and nobody approved).
+# link dangles inside, and the next review finds it (the launch goes on, as for a link the scan found and nobody approved).
 # A link made since the last review is not known here: nothing is bound for it until the
 # next one.
 _as_ln_recorded() {
   local _lr_rec _lr_l _lr_t _lr_m _lr_mode _lr_c _lr_x _lr_d _lr_h _lr_k
   local -a _lr_f=()
-  _lr_rec="$(_as_links_rec "${_proj:-$cwd}")"
+  _lr_rec="$_links_record"
   [[ -f "$_lr_rec" ]] || return 0
   while IFS= read -r _lr_l; do
     IFS=$'\t' read -r -a _lr_f <<<"$_lr_l"
@@ -2369,36 +1839,31 @@ _as_ln_recorded() {
         _as_ln_acct_base _lr_h
         [[ "$_lr_h" == "$_lr_t" ]] || _ln_syms+=("${_lr_x#* -> }"$'\t'"$_lr_t")
       done
-    elif [[ -L "${_lr_f[0]}" && -n "$_lr_x" && "$_lr_c$_lr_t" != *$'\t'* ]]; then
-      _as_ln_inview "$_lr_t" && continue
-      _as_links_outside_ok "${_lr_f[0]}" "$_lr_c" "$_lr_t" "$_lr_mode" 2>/dev/null || continue
-      _ln_scanpend+=("${_lr_f[0]}"$'\t'"$_lr_c"$'\t'"$_lr_t"$'\t'"$_lr_x"$'\t'"$_lr_mode")
     fi
   done <"$_lr_rec"
   return 0
 }
 
 # _as_ln_prepass -- for _as_ro_pins' check mode (_as_connect_bind_all, before a source
-# is read), on its locals, before its gate (#409): where that gate will refuse or ask (a
-# line of _ln_pending not approved), this launch's view on record first, so the review
+# is read), on its locals, before its gate (#409): where a link was met, which that gate asks about, this launch's view on record first, so the review
 # the refusal names, or the gate's own asking at a terminal, scans it and asks every link
 # the launch would meet in one round -- under every preset, a store's read through a link
 # (`copy`, the default and `inherit` presets' changelog) refused here as a bind through
 # one is at the full gate. The view of the binds made so far, which are every bind of the
 # launch's but the engine's own few after them (_as_ln_late_lines): the whole pass on
 # them (the links judged, the list rewritten as the launch will rewrite it, the view
-# written, _as_ln_view_pass), in a subshell, silent, stopping before its gate -- nothing
-# made on the host, nothing said. The launch writes its view again on its final list.
+# written, _as_ln_view_pass), in a subshell, stopping before its gate -- nothing
+# made on the host, and said only what refuses it, which refuses the launch: 1. The launch writes its view again on its final list.
 _as_ln_prepass() {
-  local _pp_l _pp_n=0
-  for _pp_l in ${_ln_pending[@]+"${_ln_pending[@]}"}; do
-    _as_links_approved "${_proj:-$cwd}" "$_pp_l" || _pp_n=1
-  done
-  ((_pp_n)) && ! _as_inside_sandbox || return 0
-  (
+  local _pp_said
+  ((_ln_met && ! _links_asked)) && ! _as_inside_sandbox || return 0
+  _pp_said="$(
     local -a _pp_out=() _pp_pins=()
-    _ln_prepass=1 _as_ro_pins "$_rp_name" _pp_out _pp_pins
-  ) >/dev/null 2>&1 || true
+    _ln_prepass=1 _as_ro_pins "$_rp_name" _pp_out _pp_pins 2>&1
+  )" || {
+    printf '%s\n' "$_pp_said" >&2 # what would refuse this launch a moment later
+    return 1
+  }
 }
 
 # _as_ln_late_lines -- for the prepass's view (_as_ln_prepass): the mounts a launch adds
@@ -2499,6 +1964,7 @@ _as_ln_met() {
     _as_ln_root "$_lm_l" || _lm_keep+=("$_lm_l")
   done
   ((${#_lm_keep[@]})) || return 0
+  _ln_met=1
   _ch_links=("${_lm_keep[@]}")
   # A CHANNEL PATH THROUGH A LINK ONLY WHERE A TEST HOLDS IT (the profile's `links:yes`,
   # per path): any other is refused, inviting a feature request
@@ -2594,9 +2060,6 @@ _as_ln_met() {
   fi
   # what the user could not declare, no link declares: the written outside:'s refusals
   _as_links_outside_ok "$2" "$_lm_chain" "$_lm_t" "$_lm_mode" || return 1
-  # within a link the user approved, with a mode that grants this one: nothing to ask
-  # (#409: an approved parent covers its child)
-  _as_links_covered "${_proj:-${cwd:-}}" "$2"$'\t'"$_lm_chain"$'\t'"$_lm_t"$'\t'"$_lm_kind"$'\t'"$_lm_mode" && return 0
   _ln_pending+=("$2"$'\t'"$_lm_chain"$'\t'"$_lm_t"$'\t'"$_lm_kind"$'\t'"$_lm_mode")
   return 0
 }
@@ -2898,7 +2361,7 @@ _as_connect_seed() {
 #   not touched at all);
 # - anywhere else (a join, a verb): there is no view to check against, and the source
 #   was resolved by the launch, so any symbolic link on its way now was made since:
-#   refused (_as_src_strict).
+#   refused, unless it is approved or leads to what the role sees (agent_sandbox/trust).
 _as_src_guard() {
   local k="$1" src="$2" slot="$3" kind="$4"
   shift 4
@@ -2909,8 +2372,17 @@ _as_src_guard() {
     _reads_kind+=("$kind")
     _reads+=("$#" "$@")
   else
-    # (not under native, which is unchanged: R5)
-    _as_preset_is_native || _as_src_strict "$k" "$src" || return 1
+    # (not under native, which is unchanged: R5) A link on the way, but one that is the home or the project or above them: the package says whether it is approved, or
+    # leads to what the keeper's view shows, and where it leads, which is what is read
+    if ! _as_preset_is_native && _as_links_below_root "$src"; then
+      local -a sg_cmd=("$@")
+      local real i
+      real="$(_as_package source "${_proj:-${cwd:-$PWD}}" "$profile_dir" "${invoked:-asb}" "$k" "$src" "${kd:+$kd/links.view}")" || return 1
+      for i in "${!sg_cmd[@]}"; do
+        [[ "${sg_cmd[i]}" != "$src" ]] || sg_cmd[i]="$real"
+      done
+      set -- "${sg_cmd[@]}"
+    fi
     "$@"
   fi
 }
@@ -3008,7 +2480,7 @@ _as_connect_bind_all() {
   # recorded for the pins only when that bind added a mount there, so _decl_src always
   # describes the LAST mount at a path -- a later declaration at a channel's path, own
   # included, replaces the channel's entry.
-  local _ds_pending _ds_k
+  local _ds_pending _ds_store _ds_k
   rolebase="$(_as_sandbox_dir)"
   if ((${#profile_channels[@]})) && ((${#_connect_mode[@]})); then
     for line in "${profile_channels[@]}"; do
@@ -3059,7 +2531,7 @@ _as_connect_bind_all() {
         break
       fi
     done
-    _ds_pending=""
+    _ds_pending="" _ds_store=""
     case "$what" in
       c)
         mode="${_connect_mode[$ch]:-}"
@@ -3090,6 +2562,7 @@ _as_connect_bind_all() {
         else
           unset '_decl_src[$_ds_k]'
         fi
+        ! declare -p _ln_store &>/dev/null || { [[ -n "$_ds_store" ]] && _ln_store[$_ds_k]=1; } || unset '_ln_store[$_ds_k]'
         # what the path is, for the links met on its way (_as_ln_met): its mode
         case "$what" in
           c)
@@ -3363,7 +2836,7 @@ _as_connect_bind_channel() {
     # copy-on-write is an overlay per join on the source, or a seeded copy (a file)
     # The source each join reads, resolved here, by the launch that checks its links (as
     # a path declaration's is): what exists of it, every link followed; a part still
-    # missing as written. A join then refuses only a link made since (_as_src_strict).
+    # missing as written. A join then refuses only a link made since (_as_src_guard).
     # A copy-on-write lower that is missing stays as written: it is made at the path.
     local _jsrc
     _jsrc="$(realpath -m -- "$src" 2>/dev/null || printf '%s' "$src")"
@@ -3595,7 +3068,7 @@ _as_connect_bind_path() {
     fi
     # Each join seeds from (or reads through) the source: a declared source like any
     # other, resolved link by link and fixed (_as_ro_pins) -- not an own store's.
-    [[ "$mode" == own ]] || _as_sandbox_src_engine "$p" "$s" || _ds_pending="$s"
+    [[ "$mode" == own ]] || { _as_sandbox_src_engine "$p" "$s" && _ds_store=1; } || _ds_pending="$s"
     if [[ "$mode" == copy-on-write ]] && { ((${_connect_isdir[$p]})) || [[ -d "$s" ]]; } \
       && _as_join_scoped_overlay_ok dir; then
       _as_join_scoped_bind dir "$p" "" "$_jseed" || return 1
@@ -3658,7 +3131,7 @@ _as_connect_bind_path() {
   # read-write host mount shows it (declared paths are fixed for the role). Not an own
   # store, nor another sandbox's: no host path of the user's.
   # (_ds_pending: recorded by _as_connect_bind_all once this bind adds a mount here.)
-  [[ "$mode" == own ]] || _as_sandbox_src_engine "$p" "$s" || _ds_pending="$s"
+  [[ "$mode" == own ]] || { _as_sandbox_src_engine "$p" "$s" && _ds_store=1; } || _ds_pending="$s"
   # A relocated FILE whose key is not there yet: bwrap creates the mount point, which
   # lands on the host when the key's directory is bound from it; the cleanup removes
   # it again if it is still empty (as for a channel's relocated file).
@@ -4608,7 +4081,8 @@ _as_ro_pins() {
   _as_preset_is_native && return 0
   # What the links met imply, and where the mounts through them go (_as_ln_met).
   local -A _ln_move=() _ln_drop=() _ln_rroot=() _ln_src=()
-  local -a _ln_syms=() _ln_cover=() _ln_pending=() _ln_scanpend=()
+  local -a _ln_syms=() _ln_cover=() _ln_pending=()
+  local _ln_met=0 # was a link met on the way of a connect path?
   # (the connect paths' modes are the launch's; called without them, no path is one)
   declare -p _ln_mode &>/dev/null || local -A _ln_mode=()
   declare -p _ln_chan &>/dev/null || local -A _ln_chan=()
@@ -4812,7 +4286,7 @@ _as_ro_pins() {
     done
     # nothing is read through a link before it is approved -- and a gate that refuses
     # or asks here leaves this launch's view on record first (_as_ln_prepass, #409)
-    _as_ln_prepass
+    _as_ln_prepass || return 1
     _as_links_gate "${_proj:-$cwd}" || return 1
     return 0
   fi
@@ -5680,24 +5154,8 @@ _as_role_status() {
 # transitional: 5a
 # shellcheck disable=SC2154
 _as_roles_open() {
-  local dir self slug tools lc_all need=0
+  local dir self slug tools lc_all
   dir="$(pwd -P)"
-  _as_trust_settled "$dir" || need=1
-  _as_links_found "$dir"
-  if ((need || ${#_lf_lines[@]})) && ! _as_has_terminal; then
-    _as_msg "--roles: .agent-sandbox needs your review, and there is no terminal here to ask at: run $invoked --trust first"
-    return 1
-  fi
-  if ((need)); then
-    _as_trust_review "$dir" launch || : # what could not be recorded is said; the gate says the rest
-    if ! _as_trust_settled "$dir"; then
-      _as_msg "not approved; --roles opens no panes."
-      return 1
-    fi
-  else
-    # a record not written is said where it failed, and that link is as one declined (#487)
-    _as_links_ask "$dir" ${_lf_lines[@]+"${_lf_lines[@]}"} || true
-  fi
   self="$(_as_one "$(cd -- "$(dirname -- "$0")" && pwd -P)/$(basename -- "$0")")"
   slug="$(_as_path_slug "$dir")"
   tools="$(_as_tools_slot)"
@@ -6767,7 +6225,7 @@ _as_setup_remote() {
   _as_package add "$profile_dir" "$cwd" "[remote:$alias]" "host = $dest" "account = $acct" "port = ${port:-2222}" "scratch = ~/$alias" || rc=$?
   ((rc != 2)) || return 2 # refused, and the file as it was
   if ((rc == 0)); then
-    _as_trust_review "$cwd" || : # the gate says what came of it
+    _as_package review "$cwd" "$profile_dir" "$invoked" "" || : # the gate says what came of it
     if _as_dotfile_trusted "$cwd"; then
       _as_setup_remote_alias "$cwd" "$alias" "$port"
       return $?
@@ -10205,8 +9663,8 @@ _as_keeper_start() {
   # The join-scoped paths, for each join to make its own stores for.
   ((${#_join_scoped[@]})) && printf '%s\n' "${_join_scoped[@]}" >"$kd/join-scoped"
   # The launch's view (_as_links_view_write), for a join to tell a link to what the role
-  # sees already from one that hands it something new (_as_src_strict, #401).
-  (cp -- "$(_as_links_view_file "${_proj:-$cwd}")$(_as_sha256_str "${profile:-}/${_role:-default}")" "$kd/links.view" 2>/dev/null) || :
+  # sees already from one that hands it something new (_as_src_guard, #401).
+  cp -- "$_links_view" "$kd/links.view" 2>/dev/null || :
   # Its single-file binds, for --init to tell what a host write would do to it (#389).
   # None when it cannot be read (an option it does not know, said), and binds.unread to say
   # why: --init then reads the launch's declarations, as for a keeper an older asb started.
@@ -10731,7 +10189,11 @@ agent_sandbox() (
   fi
 
   # ---- what the line's answer sets (_as_line_names, _as_line_play): first the answer itself ----
-  local _line_own="" _line_ended="" _line_review="" _line_open="" _review_profile=""
+  local _line_own="" _line_ended="" _line_open=""
+  # the links (agent_sandbox/trust): the project's record of those approved, and this role's view, by their paths; those declined by the review of this launch, which asks about each once; and
+  # those that the gate passed, once it was asked
+  local _links_record="" _links_view="" _links_asked=0
+  local -a _links_declined=() _links_passed=()
   # who runs (agent_sandbox/launch/names.py): the profile and the role; what kind of join the line is; the agent's words, those that stand round the typed ones, and
   # how a command to type names it
   local profile="" _role=default _lf_from="" _df_from_keeper=0 _cmd_typed=0 _do_verb=0 _verb_observe=0 _cmd_word="" _self_cmd="" _agent_cmd_from=""
@@ -10752,7 +10214,7 @@ agent_sandbox() (
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _summ_flags=() _serve_flags=() _serve_given=()
-  local _do_exec=0 _do_trust=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0 _review_all=0 _review_yes=0
+  local _do_exec=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
   local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_from="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
@@ -10793,6 +10255,8 @@ agent_sandbox() (
   # A connect path's mode by its DEST (hide for a blanked path), for the links met on its
   # way (_as_ln_met): only these paths imply declarations (#401).
   local -A _ln_mode=()
+  # ... those of them that take another sandbox's store, and nothing of the host's (_as_links_view_write)
+  local -A _ln_store=()
   # ... and a channel's name by its DEST, for the channels a link may lead to (_as_ln_met)
   local -A _ln_chan=()
   # The join-scoped paths the launch declares (#147): `kind<TAB>name<TAB>path`.
@@ -10806,15 +10270,7 @@ agent_sandbox() (
   fi
   # asb's Python environment (#504), before anything is read or done, so a refusal changes nothing
   _as_py_check || return 1
-  local _line_how=first
-  ((! ${_check_nested:-0})) || _line_how=one
-  _as_line "$_line_how" "$@" || return 1
-  # THE REVIEW IS PART OF THE LAUNCH (#143): a project's file that is new, changed since it was approved, or gone though one was approved is asked about first, where
-  # someone is at a terminal to answer. Yes records the approval; whatever came of it, the same line is judged anew, by the file as it then is.
-  if [[ -n "$_line_review" ]]; then
-    _as_trust_review "$(pwd -P)" launch || :
-    _as_line again "$@" || return 1
-  fi
+  _as_line "${_check_nested:+one}" "$@" || return 1
   [[ -z "$_line_ended" ]] || return "$_line_ended"
   # THE GATE: nothing below is reached past an answer that was not played to its end, which alone sets _line_open.
   [[ -n "$_line_open" ]] || {
@@ -10844,12 +10300,6 @@ agent_sandbox() (
     _as_setup_remote "$(pwd -P)" "$_setup_remote" "$_setup_remote_port" "$_setup_remote_verb"
     return $?
   fi
-  # ---- --trust: review and approve the current project's .agent-sandbox ----
-  # Profile-independent; never launches the agent.
-  if ((_do_trust)); then
-    _as_trust_review "$(pwd -P)"
-    return $?
-  fi
   # ---- --check: the same review, asking nothing and recording nothing ----
   # Then, with a profile, what the file means: the policy and the mount plan
   # (_as_check_plan), from the launch path itself, which stops before anything is
@@ -10862,11 +10312,6 @@ agent_sandbox() (
   # Exits non-zero when a launch of any checked profile refuses the file.
   local _check_plan=0
   if ((_do_check)); then
-    if ((! ${_check_nested:-0})); then
-      local _crc=0
-      _as_trust_check "$(pwd -P)" || _crc=$?
-      ((_crc)) && return "$_crc"
-    fi
     if [[ -z "$profile" ]]; then
       [[ -z "$_check_said" ]] || _as_msg "$_check_said"
       [[ -z "$_check_ends" ]] || return "$_check_ends"
@@ -11101,7 +10546,7 @@ agent_sandbox() (
   # go on to the role's launch. It reads the engine locals it needs (_df_profile_kv,
   # cwd, engine, profile_bin, profile) by dynamic scope, as the other profile hooks
   # do. `--trust` never routes.
-  if ((! _do_trust)) && declare -F profile_route >/dev/null; then
+  if declare -F profile_route >/dev/null; then
     profile_route "$@" || return $?
   fi
 

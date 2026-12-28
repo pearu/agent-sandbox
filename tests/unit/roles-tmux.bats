@@ -544,7 +544,7 @@ no_tmux_path() {
 @test "--roles: a link asked about here and declined blocks nothing -- the panes open; a yes records it (#401, J)" {
   mkdir -p "$H/ext"
   ln -s "$H/ext" "$PROJ/x"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$PROJ/x" "$PROJ/x -> $H/ext" "$H/ext" dir read-write >"$REC.links.pending.r"
+  printf '%s\trw\t%s\tread-write\n' "$PROJ" "$PROJ" >"$REC.links.view.r"
   run_engine_tty 'n\n' TMUX_DUMP="$TM" -- asb --roles a b
   [ "$status" -eq 0 ]
   [ "$(grep -c 'approve this link for' <<<"$output")" -eq 1 ]
@@ -562,7 +562,7 @@ no_tmux_path() {
   printf '[agent]\ncommand = claude\n[allow]\npypi.org\n' >"$PROJ/.agent-sandbox" # changed since approved: reviewed here
   mkdir -p "$H/ext"
   ln -s "$H/ext" "$PROJ/x"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$PROJ/x" "$PROJ/x -> $H/ext" "$H/ext" dir read-write >"$REC.links.pending.r"
+  printf '%s\trw\t%s\tread-write\n' "$PROJ" "$PROJ" >"$REC.links.view.r"
   mkdir "$REC.links.lock" # the record's lock cannot be opened
   run_engine_tty 'y\ny\n' TMUX_DUMP="$TM" -- asb --roles a b
   [ "$status" -eq 0 ]
@@ -576,7 +576,7 @@ no_tmux_path() {
 @test "--roles: the file approved as it is, and a link's record cannot be written: said with its path, and the panes open (#487)" {
   mkdir -p "$H/ext"
   ln -s "$H/ext" "$PROJ/x"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$PROJ/x" "$PROJ/x -> $H/ext" "$H/ext" dir read-write >"$REC.links.pending.r"
+  printf '%s\trw\t%s\tread-write\n' "$PROJ" "$PROJ" >"$REC.links.view.r"
   mkdir "$REC.links.lock" # the record's lock cannot be opened
   run_engine_tty 'y\n' TMUX_DUMP="$TM" -- asb --roles a b
   [ "$status" -eq 0 ]
@@ -603,12 +603,12 @@ no_tmux_path() {
   [[ "$output" != *"roles-resets"* ]]
 }
 
-@test "--roles without a terminal: a pending link already approved needs no review, the panes open (#401)" {
+@test "--roles without a terminal: a link already approved needs no review, the panes open (#401)" {
   mkdir -p "$H/ext"
   ln -s "$H/ext" "$PROJ/x"
   local l="$PROJ/x"$'\t'"$PROJ/x -> $H/ext"$'\t'"$H/ext"$'\t'dir$'\t'read-write
   mkdir -p "${REC%/*}"
-  printf '%s\n' "$l" >"$REC.links.pending.r"
+  printf '%s\trw\t%s\tread-write\n' "$PROJ" "$PROJ" >"$REC.links.view.r"
   printf '%s\n' "$l" >"$REC.links"
   run_engine TMUX_DUMP="$TM" -- asb --roles a b
   [ "$status" -eq 0 ] || {

@@ -1365,6 +1365,15 @@ names are gone; there are no aliases for removed names before 1.0.
   2.1.321)", and a launch says it with `--verbose` alone; one that it does not list is said to be untested with asb. Only an older one is warned of with `asb --install claude`, as before.
 - **A message of asb's Python is one line, and a character in it that does not print is shown as `cat -v` shows it (T113),** a line break and a tab too: a path, a word of the line, what a program printed. Where the locale is not UTF-8
   that is so of every character that is not ASCII, as in the review.
+- **A symbolic link that waits for approval is asked about by a person at a terminal alone (T114).** Without one, `asb --trust` names the links that wait, whatever is on its input, and approves none; the first line of a pipe is the
+  `.agent-sandbox`'s answer. To have a link with no question, write the declaration that it stands for in the file, as the question says.
+- **A launch names, or asks about, every link that its declared paths need, in one round (T114),** a path declared inside a declared directory that is a link among them, with its own mode: an approved link covers what lies in it where its
+  mode grants that. What a launch of a role could not ask about is asked by the review that comes next; after a launch of the same role under another preset, by that one's.
+- **A link is asked about only where its approval can be recorded as that link (T114):** one whose name has a tab, a line break, ` ; ` or ` -> ` in it is named and stays unapproved, and so is one to what a written `outside:` may not name, by its
+  name or by where it leads. The question shows a name as the file's review does, and proposes a line for `.agent-sandbox` where the file reads that line as that very link.
+- **A session that joins a role copies what a path's source leads to (T114):** where the source of a path that a join copies is a symbolic link to something that the role may see, the session has the file or the directory there, and not a
+  copy of the link.
+- **The review of the links in a project is quicker (T114):** some 0.3 s for some 3 s, among 5,600 links.
 - **`--check` shows each entry of the agent's state directory under "Unclassified" on a line of its own (T113),** and a character in its name that does not print as `cat -v` shows it.
   Its `--apply` line for a source tree of the active conda environment is given where `--init` would declare that source; another is named without one.
 - **`--check` shows a name in its table with what prints (T113):** a path, an account, a word of the project's file, the host's conda. A character that does not print is shown as `cat -v` shows it.

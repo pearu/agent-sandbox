@@ -22,7 +22,7 @@ from ..core import Refused, files, policy, sha256_text, terminal, tilde
 from ..core.approval import DOTFILE, Content, NotKept, Record, Standing, standing, unread
 from ..core.document import Line
 from ..core.external import git
-from ..core.terminal import confirmed, one_line, read_line
+from ..core.terminal import confirmed, one_line
 from .notes import INFO, REFUSED, WARNING, Facts, Note, notes
 
 NEW, GONE, SUMMARY, TEXT = "new", "no longer", "summary", "text"  # beside a note's kinds
@@ -140,17 +140,15 @@ def _by_option(question: str) -> bool:
 
 # --- the verbs' part ---
 
-def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: bool = False, yes: bool = False, links: bool = False, only: str | None = None) -> int:
+def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: bool = False, yes: bool = False, only: str | None = None) -> int:
     """--trust's review, and --apply's: 0, answered; 1, there is nothing to review, it cannot be
     approved, or an answer could not be recorded. LAUNCHING: a launch's, which asks at a terminal, says less of
     a no, as it goes on to refuse, and offers nothing to git. YES: --yes answers this one question, and nothing
-    is offered to git. LINKS: the links' questions follow, on the same input: with no terminal its first line
-    is the file's, asked or not. ONLY: --yes's of an --apply, which is for the content of that digest; any other is asked about,
+    is offered to git. ONLY: --yes's of an --apply, which is for the content of that digest; any other is asked about,
     and with no terminal it is refused."""
-    asked, option = [], yes or only is not None
+    option = yes or only is not None
 
     def ask(question: str, digest: str = "") -> bool:
-        asked.append(question)
         if only is not None and digest != only:
             core.msg("--yes is for the lines of this --apply alone, and more than these waits for your approval here.")
             if not os.isatty(0):
@@ -158,13 +156,10 @@ def trust(f: Facts, environ: Mapping[str, str], whole: bool = False, launching: 
             return confirmed(question)
         return _by_option(question) if option else confirmed(question)
     try:
-        status = _reviewed(f, environ, whole, launching, ask, offer=not (launching or option))
+        return _reviewed(f, environ, whole, launching, ask, offer=not (launching or option))
     except Refused as e:
         core.msg(e.messages[0])
-        status = 1
-    if links and not (option or asked or os.isatty(0)):
-        read_line()
-    return status
+        return 1
 
 
 def _reviewed(f: Facts, environ: Mapping[str, str], whole: bool, launching: bool, ask: Callable[..., bool], offer: bool) -> int:

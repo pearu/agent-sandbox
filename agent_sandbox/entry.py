@@ -5,13 +5,14 @@ usage, the version and every refusal are. For any other line THE ANSWER has what
 reading of it (launch/file.py): who runs (launch/who.py), what its sandbox may reach (launch/reach.py), and what the file and the profile's own say of that role, by the engine's names for it (launch/names.py).
 
 The answer is on fd 3, so that stdin, stdout and stderr stay the user's. Its last record says that it is whole: `ended`, written before a verb is done or a refusal is said, and the
-line ends with this process's status, whatever becomes of it; `review`, with the profile that the line names, or "", and the engine has the project's file reviewed, whose links are its own to ask about (until Stage 5a's links), and asks
-again; or `closed`, and the engine plays what stands before it. With none there is no answer, and nothing is run.
+line ends with this process's status, whatever becomes of it;
+or `closed`, and the engine plays what stands before it. What a line asks of a person first, the review of the project's file and of its links (trust), is asked here. With none there is no answer, and nothing is run.
 
 No feature: it is the package's, as __main__.py is, and calls the features."""
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
 import signal
@@ -22,12 +23,14 @@ from . import cli, core
 from .core import agent, conda, connect, keeper, logins, profiles, state_dir
 from .core.connect import Of
 from .core.external import profile
+from .core.links import Record
 from .core.line import LAUNCH, USAGE, Host, Line, read
 from .core.protected import Guard
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
 from .launch import check, given, names, reach, told, who
+from .trust import Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
 
@@ -37,8 +40,7 @@ type Verb = Callable[[list[str]], int]  # __main__.main, of a verb's own words
 class Asb(NamedTuple):
     """What only the engine can say: its own path; asb as it was STARTED, by an absolute path, and the name it was INVOKED by; the PROFILES' directory; the TOOLS environment in use, or "";
     the PROJECT's name in the state directory, --login's SCRATCH project and its name there; LC_ALL as asb was called with it, where the package may have another; the MODELS' directory; and is this
-    MARKED as a sandbox, by one sign of two, where it runs on the host as far as the other goes? And HOW it asks: `first`; `again`, once the review that the first answer wanted was asked for; `one`, for
-    --check's own call for one profile of several."""
+    MARKED as a sandbox, by one sign of two, where it runs on the host as far as the other goes? And is it --check's own call for ONE profile of several?"""
 
     engine: str
     started: str
@@ -51,7 +53,7 @@ class Asb(NamedTuple):
     lc_all: str
     models: str
     marked: str
-    how: str
+    one: str
 
 
 _ON_THE_HOST = {
@@ -59,7 +61,7 @@ _ON_THE_HOST = {
     "--install": "it downloads the agent there, for every sandbox to run; a role proposes the line, you run it.",
     "--set-default-agent": "agent-sandbox's user config is not inside a sandbox.",
 }
-OF_NO_AGENT = ("--trust", "--roles", "--setup-remote")  # and --roles asks for each of its roles itself
+OF_NO_AGENT = ("--roles", "--setup-remote")  # and --roles asks for each of its roles itself
 _STOPS_OR_LOOKS = ("--status", "--shutdown")  # at what runs: such a line needs no file
 
 
@@ -72,7 +74,7 @@ def main(argv: list[str], environ: Mapping[str, str], verb: Verb) -> int:
         if asb.marked and x.verb in _ON_THE_HOST:
             raise core.Refused(2, "%s runs on the host: %s" % (x.verb, _ON_THE_HOST[x.verb]))
         does = _here(x, asb)
-        if does is None or does[:1] == ["apply"]:
+        if does is None or does[:1] in (["apply"], ["review"]):  # which need a file that gives a policy, if there is one
             live = _live(x, asb, environ)
             if does is None:
                 _say(_answer(x, words[:x.own], live, asb, environ))
@@ -122,6 +124,8 @@ def _here(x: Line, asb: Asb) -> list[str] | None:
         return ["install", asb.profiles, asb.invoked, asb.tools, *x.words[::2]]  # AGENT --from FILE --sha256 SUM
     if x.verb == "--set-default-agent":
         return ["set-default-agent", asb.profiles, asb.invoked, asb.engine, *x.words]
+    if x.verb == "--trust":
+        return ["review", os.getcwd(), asb.profiles, asb.invoked, x.last("--profile"), *(w.removeprefix("--") for w in ("--all", "--yes") if x.has(w))]
     if x.verb in ("--list", "--list-all"):
         return ["list", asb.profiles, asb.invoked, asb.scratch_project, asb.project if x.verb == "--list" else "", *(x.words or ("",))]
     if x.verb == "--login":
@@ -156,14 +160,22 @@ def _live(x: Line, asb: Asb, environ: Mapping[str, str]) -> launch.Live:
 
 
 def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ: Mapping[str, str]) -> list[str]:
-    """What the engine plays: what it reads of X, whose OWN words these are, and, but for a line that no agent runs for, who runs. Or that the review comes first, and then nothing else."""
+    """What the engine plays: what it reads of X, whose OWN words these are, and, but for a line that no agent runs for, who runs. Where the review is due, it is asked for first, and the line judged by the file as it then is."""
     out = list(cli.names(x, own, environ))
+    if x.verb == "--roles":
+        with _unwound():
+            _trust(x, asb, environ).opens()
     if x.verb not in OF_NO_AGENT:
         terminal = os.isatty(0) and os.isatty(2)
-        h = who.Host(asb.profiles, asb.engine, asb.invoked, state_dir(environ), asb.project, environ, terminal, terminal and not asb.marked and not environ.get("AGENT_SANDBOX_SERVE_TURN"), asb.how == "one")
-        w = who.who_runs(x, live, h, reviewed=asb.how == "again")
+        h = who.Host(asb.profiles, asb.engine, asb.invoked, state_dir(environ), asb.project, environ, terminal, terminal and not asb.marked and not environ.get("AGENT_SANDBOX_SERVE_TURN"), asb.one != "")
+        w = who.who_runs(x, live, h)
         if isinstance(w, who.Review):
-            return ["review", x.last("--profile") if x.last("--profile") in profiles.names(asb.profiles) else ""]  # one that is none is refused after it
+            with _unwound():
+                _, declined = _trust(x, asb, environ).asked(launching=True)
+            out += (("add", "_links_declined", y.line) for y in declined)
+            live = _live(x, asb, environ)
+            w = who.who_runs(x, live, h, reviewed=True)
+            assert not isinstance(w, who.Review)
         if isinstance(w, launch.Ends):
             raise core.Refused(w.status, w.text)
         r, given_, told_ = None, None, None
@@ -205,7 +217,32 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 of = _of(w, h)
                 seen = check.Seen(w, r, given_, told_, profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told}), of, asb.invoked)
                 out += names.of_looks(check.policy(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
+    if x.verb == "--check" and not asb.one:
+        named = w.contract.name if isinstance(w, who.Who) and w.named.words and not x.command else ""
+        if status := _trust(x, asb, environ, named).checked(x.has("--all")):
+            raise core.Refused(status)  # which it has said
     return [v for record in (*names.handed((*out, *names.of_file(live))), ("closed", "", "")) for v in record]
+
+
+@contextlib.contextmanager
+def _unwound() -> Iterator[None]:
+    """A Ctrl-C while a person is asked: what is half made is taken away, and the line ends by it, unsaid. Else it ends the question of the line at once (__main__.py)."""
+    if signal.getsignal(signal.SIGINT) is not signal.SIG_DFL:  # ignored, or a test's
+        yield
+        return
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    except KeyboardInterrupt:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        signal.raise_signal(signal.SIGINT)
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+def _trust(x: Line, asb: Asb, environ: Mapping[str, str], named: str = "") -> Trust:
+    """The review for X, by the profile that it chose, or the one of the agent that is NAMED."""
+    return Trust.of(os.getcwd(), asb.profiles, asb.invoked, named or x.last("--profile"), environ)
 
 
 def _of(w: who.Who, h: who.Host) -> Of:
@@ -222,6 +259,8 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
     versions = {os.path.basename(w.binary.directory) if w.binary else "", running.on(True).version if keeper.live(running.path) else ""} - {""}
     login = logins.of(c, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None  # which a briefing says, and no other line starts one
     yield from names.of_who(w, x, login, versions)
+    record = Record(os.getcwd(), home)
+    yield from (("set", "_links_record", record.path), ("set", "_links_view", record.view(c.name, role)))
     if w.policy is not None:
         yield from bridge.played(w.policy, home, role, c.name)
 

@@ -1,20 +1,22 @@
 """The links that lead out of what a project's launches were given (agent_sandbox/core/links.py, trust/links.py; #504, Stage 5a): by clause, by hand; over whole trees made from the tables, held to what is true of each of them; and beside the rule that bash
 keeps for a launch with nothing to ask."""
 
+import contextlib
 import itertools
 import os
-import subprocess
 
 import pytest
 
-from agent_sandbox.core import links as core_links
-from agent_sandbox.core import profiles, sha256_text
+import agent_sandbox.trust as trust
+from agent_sandbox.core import Refused, profiles
 from agent_sandbox.core.connect import Of
 from agent_sandbox.core.links import Link, NotRecorded, Record, Step, followed
 from agent_sandbox.core.protected import Guard
+from agent_sandbox.trust import links as review
+from agent_sandbox.trust import links as links_module
 from agent_sandbox.trust.links import Links
 from conftest import ROOT
-from odd_names import NAMES
+from odd_names import NAMES, prints
 
 
 class Case:
@@ -35,7 +37,7 @@ class Case:
     def view(self, *more, role="a"):
         """MORE, mounts: (at, kind, source, mode)."""
         rows = [(self.home, "other", "", "-"), ("/usr", "ro", "/usr", "-"), (self.project, "rw", self.project, "read-write"), *more, *((p, "connect", s, m) for p, s, m in self.declared)]
-        with open(self.record.path + ".view." + sha256_text("claude/" + role), "w", errors="surrogateescape") as f:
+        with open(self.record.view("claude", role), "w", errors="surrogateescape") as f:
             f.writelines("\t".join(r) + "\n" for r in rows)
 
     @property
@@ -47,10 +49,29 @@ class Case:
     def waiting(self):
         return self.links.waiting()
 
+    def trust(self):
+        return trust.Trust.of(self.project, os.path.join(ROOT, "profiles"), "asb", "", self.environ)
+
 
 @pytest.fixture
 def case(tmp_path):
     return Case(tmp_path)
+
+
+@pytest.fixture
+def person(monkeypatch):
+    """A person at a terminal who gives these ANSWERS, and then none; ASKED, each question's text, as it was shown."""
+    class Person:
+        answers, asked = [], []
+
+        def __call__(self, question):
+            self.asked.append(question)
+            return self.answers.pop(0) if self.answers else False
+    p = Person()
+    p.answers, p.asked = [], []
+    monkeypatch.setattr(review, "confirmed", p)
+    monkeypatch.setattr(trust, "at_a_terminal", lambda: True)
+    return p
 
 
 def link(path, text):
@@ -152,25 +173,42 @@ def test_an_approval_is_of_the_link_as_it_is_read(case, turn, place):
 
 
 GRANTS = {("read-write", m): True for m in ("read-write", "read-only", "copy", "seed-only", "copy-on-write")} | {("read-only", m): m != "read-write" for m in ("read-write", "read-only", "copy", "seed-only", "copy-on-write")} | {("copy", m): False for m in ("read-write", "read-only", "copy")}
-CHILDREN = {"in it": ("p/d", "%O/d", True), "deep in it": ("p/d/in/x", "%O/d/in/x", True), "over a link that stays in it": ("p/s", "%O/d", True), "over a link that leaves it": ("p/q", "%H/more", False), "by its name alone": ("p-d", "%O/d", False)}
+# where it is declared, its source, where that leads, and is it the parent's to grant?
+CHILDREN = {"in it": ("p/d", "p/d", "%O/d", True), "deep in it": ("p/d/in/x", "p/d/in/x", "%O/d/in/x", True), "over a link that stays in it": ("p/s", "p/s", "%O/d", True), "over a link that leaves it": ("p/q", "p/q", "%H/more", False),
+            "over one that leaves it to a name like its own": ("p/r", "p/r", "%O-more", False), "by its name alone": ("p-d", "p-d", "%O/d", False), "over the parent, to another place": ("p-e", "p/d", "%O/d", False), "in it, over another link": ("p/z", "m2/d", "%O/d", False)}
 
 
 @pytest.mark.parametrize("child", CHILDREN)
 @pytest.mark.parametrize("parent, mode", GRANTS)
 def test_a_parent_covers_what_lies_in_it_by_where_both_lead(case, parent, mode, child):
-    at, target, inside = CHILDREN[child]
+    at, source, target, inside = CHILDREN[child]
     os.makedirs(case.home + "/more")
+    os.makedirs(case.out + "-more")
     link(case.out + "/s", "d")
     link(case.out + "/q", "../more")
+    link(case.out + "/r", "../out-more")
+    link(case.project + "/m2", case.out)
     link(case.project + "/p", case.out)
     link(case.project + "/p-d", case.out + "/d")
     path = case.project + "/" + at
-    case.declared = [(case.project + "/p", case.project + "/p", parent), (path, path, mode)]
+    case.declared = [(case.project + "/p", case.project + "/p", parent), (path, case.project + "/" + source, mode)]
     case.view((case.project, "ro", case.project, "-"))
     (p,), (c,) = rest(case, case.project + "/p"), [x for x in rest(case, path) if x.mode == mode]
     assert c.target == target.replace("%O", case.out).replace("%H", case.home)
     case.record.add(p)
     assert (c not in case.waiting().links) == (inside and GRANTS[parent, mode])
+
+
+def test_a_parent_that_was_a_file_covers_nothing_once_it_is_a_directory(case):
+    p = link(case.project + "/p", case.out + "/f")
+    case.declared = [(p, p, "read-write"), (p + "/d", p + "/d", "read-only")]
+    case.view((case.project, "ro", case.project, "-"))
+    for x in case.waiting().links:
+        case.record.add(x)
+    assert case.waiting().links == []
+    os.unlink(case.out + "/f")
+    os.makedirs(case.out + "/f/d")
+    assert [(x.path, x.mode) for x in case.waiting().links] == [(p, "read-write"), (p + "/d", "read-only")]
 
 
 def odd(case, where):
@@ -268,6 +306,27 @@ def test_a_home_that_is_a_link_is_on_no_way_wherever_the_project_is(tmp_path):
     assert (x.path, x.target, x.way) == (path, case.home + "/out/d", (Step(real + "/l", "m"), Step(real + "/m", "out/d")))
 
 
+def test_under_a_home_that_is_a_link_what_a_view_shows_is_known_by_its_real_source(tmp_path):
+    """A launch writes a mount's source by its real path, and its place as the home is written: one of the home is seen there, and one of asb's own state is not."""
+    (tmp_path / "really").mkdir()
+    (tmp_path / "home").symlink_to("really")
+    case = Case(tmp_path)
+    real, path = os.path.realpath(case.home), case.home + "/s"
+    link(path, "out/d")
+    case.declared = [(case.project + "/n", path + "/in", "read-only")]
+    case.view((case.home + "/out", "rw", real + "/out", "-"))
+    assert case.waiting() == ([], [])
+    for at, kind, source in (case.home + "/out", "rw", real + "/another"), (case.home + "/out", "tmpfs", ""), (case.home + "/out", "rw", real + "/.local/state/agent-sandbox/store"):
+        case.view((at, kind, source, "-"))
+        assert [x.target for x in case.waiting().links] == [case.home + "/out/d/in"]
+    d = "/.local/state/agent-sandbox/claude/install/1"
+    os.makedirs(real + d + "/bin")
+    os.symlink(case.home + d + "/bin", case.home + "/agent")
+    case.declared = [(case.project + "/n", case.home + "/agent", "read-only")]
+    case.view((case.home + d, "ro", real + d, "-"))
+    assert case.waiting().links == [] and len(case.waiting().said) == 1
+
+
 def test_a_link_to_what_a_role_has_from_asbs_own_state_is_said(case):
     """As the agent that asb installed, which a launch shows at its own path: no declaration may name it, and a link there gives the role nothing."""
     d = case.links.state + "/claude/install/1"
@@ -319,7 +378,7 @@ def test_a_launch_needs_what_its_own_paths_are_reached_through(case):
     case.view()
     case.declared = [(b, b, "copy")]
     case.view(role="b")
-    assert [[(x.path, x.mode) for x in case.links.needed("claude", r).links] for r in ("a", "b", "c")] == [[(a, "read-only")], [(b, "copy")], []]
+    assert [[(x.path, x.mode) for x in case.links.waiting_in(case.links.launched("claude", r)).links] for r in ("a", "b", "c")] == [[(a, "read-only")], [(b, "copy")], []]
     assert {x.path for x in case.waiting().links} == {case.project + "/found", a, b}
 
 
@@ -394,8 +453,8 @@ def test_every_view_of_the_project_is_read_and_no_other(case):
     for role, path in zip("abcd", paths, strict=True):
         case.declared = [(path, path, "read-only")]
         case.view(role=role)
-    os.rename(case.links.view("claude", "c"), case.links.view("claude", "c") + ".7.tmp")
-    os.rename(case.links.view("claude", "d"), Record("/another", case.home).path + ".view.d")
+    os.rename(case.record.view("claude", "c"), case.record.view("claude", "c") + ".7.tmp")
+    os.rename(case.record.view("claude", "d"), Record("/another", case.home).path + ".view.d")
     os.mkdir(case.record.path + ".view.0")
     os.symlink("none", case.record.path + ".view.1")
     assert [x.path for x in case.waiting().links] == paths[:2]
@@ -403,7 +462,7 @@ def test_every_view_of_the_project_is_read_and_no_other(case):
 
 def test_with_no_approvals_nothing_is_known(tmp_path):
     links = Links(str(tmp_path / "proj"), str(tmp_path), "", "", ())
-    assert links.waiting() == links.needed("claude", "a") == ([], [])
+    assert links.waiting() == links.waiting_in(links.launched("claude", "a")) == ([], [])
 
 
 def test_with_no_profile_what_no_declaration_may_name_is_the_same(case):
@@ -463,34 +522,292 @@ def test_the_first_link_that_is_approved_makes_the_place_of_the_record(tmp_path)
     assert r.lines() == ["/p\t/p -> /t\t/t\tdir\tcopy"]
 
 
-# ---- beside bash's own ----
+# ---- the questions ----
 
-def test_bash_has_the_same_rule_of_what_is_approved_and_covered(case):
-    """Its copy, for a launch with nothing to ask, until the binds are the package's."""
-    P, T = link(case.project + "/l", case.out + "/d"), case.out + "/d"
-    parents = [Link(P, (Step(P, T),), T, k, m) for k, m in (("dir", "read-write"), ("dir", "read-only"), ("dir", "copy"), ("dir", "copy-on-write"), ("file", "read-write"))]
-    children = [Link(p, w, t, "file", m) for p in (P, P + "/x", P + "x") for t in (T, T + "/x", T + "x") for w in ((Step(P, T),), (Step(P, T), Step(T + "/x", "y")), (Step(case.project + "/m", T),), (Step(P, T + "x"),)) for m in ("read-write", "read-only", "copy")] + [Link(P, (Step(P, T),), T, "dir", "copy")]  # whose line another's begins with
-    M = link(case.project + "/m", T)  # and a parent over two links
-    K = link(case.project + "/k", M)
-    parents.append(Link(K, (Step(K, M), Step(M, T)), T, "dir", "read-write"))
-    children += [Link(K + "/x", w, T + "/x", "file", "copy") for w in ((Step(K, M),), (Step(K, M), Step(M, T)), (Step(K, M), Step(M, T + "x")), (Step(K, M), Step(M, T), Step(T + "/x", "y")), (Step(M, T),))]
-    asked, want = [], []
-    for p in parents:
-        for c in children:
-            asked += [p.line, c.line]
-            want.append("%d%d" % (c.line == p.line, c.within(p.line)))
-    # its record's path is of its own finding once, and then given: a process each time
-    script = 'source "$1"; shift; R="$(_as_links_rec "$PWD")"; _as_links_rec() { printf %s "$R"; }; while (($#)); do printf "%s\\n" "$1" >"$R"; a=0 b=0; _as_links_approved "$PWD" "$2" && a=1; _as_links_covered "$PWD" "$2" && b=1; echo "$a$b"; shift 2; done'
-    r = subprocess.run(["bash", "-c", script, "_", os.path.join(ROOT, "agent-sandbox"), *asked], cwd=case.project, env={**os.environ, "HOME": case.home}, capture_output=True, text=True)
-    assert r.stdout.split() == want, r.stderr[-500:]
-    assert core_links._MOST == 40
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("shape", [s for s, (_, n) in SHAPES.items() if n])
+def test_a_yes_records_what_was_shown_and_nothing_else(case, person, capsys, shape, place):
+    path = lay(case, shape, place)
+    (x,) = rest(case, path)
+    others = [y for y in case.waiting().links if y != x]
+    person.answers = [y == x for y in case.waiting().links]
+    assert case.trust().asked()[0] in (0, 1)
+    err, short = capsys.readouterr().err, lambda p: p.replace(case.home, "~")
+    assert case.record.lines() == [x.line]
+    assert "  %s = %s outside:%s\n" % (short(x.path), x.mode, short(x.target)) in err and all("%s -> %s\n" % (short(s.link), s.text) in err for s in x.way)
+    assert rest(case, path) == [] and case.waiting().links == others
 
 
-@pytest.mark.parametrize("name", ["proj", "projé", "a b", "日本\udcff"])
-def test_bash_names_the_same_two_files(tmp_path, name):
-    """The record of a project and a role's view, whatever the project's name, in a locale that has no such letter."""
-    project = str(tmp_path / name)
-    script = 'source "$1"; printf "%s\\n" "$(_as_links_rec "$2")" "$(_as_links_view_file "$2")$(_as_sha256_str claude/a)"'
-    out = subprocess.run(["bash", "-c", script, "_", os.path.join(ROOT, "agent-sandbox"), os.fsencode(project)], env={"HOME": str(tmp_path), "PATH": os.environ["PATH"], "LC_ALL": "C"}, capture_output=True).stdout
-    links = Links(project, str(tmp_path), "", "", ())
-    assert out.decode().splitlines() == [links.record.path, links.view("claude", "a")]
+@pytest.mark.parametrize("how", ["nobody", "yes", "no", "check"])
+def test_only_a_persons_yes_for_that_link_approves_it(case, person, monkeypatch, how):
+    paths = [lay(case, "a directory", p, "l-" + p) for p in PLACES]
+    if how != "no":
+        person.answers = [True] * 9
+    if how == "nobody":
+        monkeypatch.setattr(trust, "at_a_terminal", lambda: False)
+    if how == "check":
+        case.trust().checked(False)
+    else:
+        _, declined = case.trust().asked(yes=how == "yes")
+        assert {x.path for x in declined} >= set(paths if how == "no" else ())
+    assert not os.path.exists(case.record.path) and (person.asked != []) == (how == "no")
+
+
+@pytest.mark.parametrize("where", ["link", "target"])
+def test_the_line_that_is_proposed_is_the_link_that_is_asked_about(case, where):
+    from agent_sandbox.core import policy
+    from agent_sandbox.core.connect import Outside, declared
+    links, n = case.trust().links, 0
+    for path in odd(case, where):
+        x = Link(path, (Step(path, os.readlink(path)),), os.path.realpath(path), "dir", "read-write")
+        if x.recordable and (line := links.written(x)):  # no other is asked about
+            (e,) = policy.read("[connect]\n%s\n" % line).everyone().many("connect")
+            d, n = declared(e.value, links.of[0]), n + 1
+            assert (d.key, d.mode, d.source, d.scope) == (path, "read-write", Outside(x.target), "") and prints(line)  # a person copies what is shown
+    assert len(NAMES) / 4 < n < len(NAMES)
+    plain = link(case.project + "/plain", case.out + "/d")
+    assert links.written(Link(plain, (), case.out + "/d", "dir", "copy")) == "~/proj/plain = copy outside:~/out/d"
+
+
+@pytest.mark.parametrize("where", ["link", "target"])
+def test_nothing_of_a_name_acts_on_a_terminal(case, person, capsys, where):
+    odd(case, where)
+    person.answers = [True] * len(NAMES)
+    assert case.trust().asked()[0] in (0, 1) and len(person.asked) == len(case.record.lines()) > 100 and case.waiting().links == []
+    assert all(prints(x) for x in capsys.readouterr().err.split("\n"))
+
+
+def test_a_directory_is_searched_once_a_view(case, person, monkeypatch, capsys):
+    """By --trust, --check, --roles and a launch's review."""
+    lay(case, "a directory", "scan")
+    searched, scandir = [], review.os.scandir
+    monkeypatch.setattr(review.os, "scandir", lambda d: searched.append(d) or scandir(d))
+    with open(case.project + "/.agent-sandbox", "w") as f:
+        f.write("[allow]\na.example\n")
+    for does in (lambda t: t.asked(), lambda t: t.checked(False), lambda t: t.asked(launching=True), lambda t: pytest.raises(Refused, t.opens)):
+        searched.clear()
+        with contextlib.suppress(OSError):  # the file's own question: there is nothing to read
+            does(case.trust())
+        assert searched.count(case.project) == 1
+
+
+# ---- a launch, and a session that joins ----
+
+def gate(case, *met, declined=(), role="a"):
+    try:
+        return case.trust().gate("claude", role, list(met), list(declined))
+    except Refused as e:
+        return e
+
+
+@pytest.mark.parametrize("parent, child", list(itertools.product(["read-only", "read-write", "copy", "own"], ["read-only", "read-write", "copy"])))
+def test_a_launch_starts_only_where_each_path_was_said_yes_to_or_is_granted_by_its_parent(case, person, parent, child):
+    """./p and ./p/d are declared, and p is a link: whatever the pass met, and whatever a person answers."""
+    p, d = link(case.project + "/p", case.out), case.project + "/p/d"
+    case.declared = [(p, p, parent), (d, d, child)]
+    case.view()
+    lines = {x.path: x.line for x in case.waiting().links}
+    needs = [x for x in (p, d) if x in lines]
+    assert needs == ([d] if parent == "own" else [p, d])
+    for answers in itertools.product([True, False], repeat=2):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(case.record.path)
+        person.answers, person.asked = list(answers), []
+        got = gate(case, lines[needs[0]])
+        yes = {x.split("\t")[0] for x in case.record.lines()}
+        granted = p in yes and (parent == "read-write" or parent == "read-only" and child != "read-write")
+        fine = (p in yes or parent == "own") and (d in yes or granted)
+        assert isinstance(got, list) == fine, (answers, yes)
+        again = gate(case, *([lines[needs[0]]] if fine else []), declined=lines.values())  # and the next launch, or the next gate, is told no other
+        assert isinstance(again, list) == fine and len(person.asked) <= 2
+
+
+def test_a_launch_with_nobody_there_is_refused_for_each_by_name(case, monkeypatch):
+    monkeypatch.setattr(trust, "at_a_terminal", lambda: False)
+    paths = [lay(case, "a directory", x, "l-" + x) for x in PLACES]
+    no = gate(case, case.waiting().links[0].line)
+    assert no.status == 1 and [m.split(" is reached through ")[0] for m in no.messages[:-1]] == ["connect: ~/proj/l-" + x for x in ("copied", "declared")] and "asb --trust" in no.messages[-1] and len(paths) == 3
+    for x in case.waiting().links:
+        case.record.add(x)
+    assert sorted(x.split("\t")[0] for x in gate(case)) == sorted(paths[1:])
+
+
+@pytest.mark.parametrize("text", ["xy", "x ; y", "x -> y"])
+def test_the_pass_has_a_childs_way_from_where_its_parent_leads(case, person, text):
+    """./p is a link and so is what ./p/c names in it: the pass, which has placed p by then, meets c alone. It is the one link, whose way the package has whole; and no line of another path, target or mode is."""
+    p, c = link(case.project + "/p", case.out), case.project + "/p/c"
+    os.mkdir(case.out + "/" + text)
+    os.symlink(text, case.out + "/c")
+    case.declared = [(p, p, "read-write"), (c, c, "read-only")]
+    case.view((case.project, "ro", case.project, "-"))
+    case.record.add(Link(p, (Step(p, case.out),), case.out, "dir", "read-write"))
+    met = Link(c, (Step(case.out + "/c", text),), case.out + "/" + text, "dir", "read-only")
+    assert met.line in gate(case, met.line) and person.asked == []
+    for other in met._replace(path=c + "c"), met._replace(target=case.out + "/d"), met._replace(mode="read-write"), met._replace(way=(Step(case.out + "/c", "z"),)), met._replace(kind="file"):
+        assert "cannot be judged" in gate(case, other.line).messages[0]
+    os.unlink(case.out + "/c")
+    os.symlink("d", case.out + "/c")  # turned since, within what the parent grants
+    assert "cannot be judged" in gate(case, met.line).messages[0] and person.asked == []
+
+
+def test_what_the_pass_met_and_the_package_does_not_find_refuses_the_launch(case, person):
+    """The link was turned in between; or the view could not be written."""
+    path = lay(case, "a directory", "declared")
+    (x,) = [y for y in case.waiting().links if y.path == path]
+    case.record.add(x)
+    assert gate(case, x.line) == [x.line]
+    os.unlink(path)
+    os.symlink(case.out + "/f", path)
+    assert "cannot be judged" in gate(case, x.line).messages[0] and "cannot be judged" in gate(case, x.line, role="nobody").messages[0] and person.asked == []
+
+
+def test_a_no_to_what_a_launch_does_not_need_blocks_nothing(case, person):
+    path, other = lay(case, "a directory", "declared"), lay(case, "a file", "scan", "z")
+    person.answers = [x.path == path for x in case.waiting().links]
+    assert len(gate(case)) == 1 and other not in {x.split("\t")[0] for x in case.record.lines()}
+
+
+def test_a_link_turned_to_what_no_declaration_may_name_refuses_the_launch_and_it_is_said(case, person):
+    """After a yes to the place that it led to; whether the pass met it or not."""
+    path = lay(case, "a directory", "declared")
+    (x,) = [y for y in case.waiting().links if y.path == path]
+    case.record.add(x)
+    os.unlink(path)
+    os.symlink(case.home + "/.ssh", path)
+    for met in [x.line], []:
+        no = gate(case, *met)
+        assert no.status == 1 and len(no.messages) == 1 and no.messages[0].startswith("connect: ~/proj/l is reached through a symbolic link") and "refusing 'outside:~/.ssh'" in no.messages[0] and person.asked == []
+
+
+def test_what_was_declined_in_this_launch_is_not_asked_about_again(case, person):
+    """Where the launch needs it, it is refused with no question, of another link neither; where it does not, the others are asked about."""
+    needed, other, found = lay(case, "a directory", "declared", "a"), lay(case, "a directory", "copied", "b"), lay(case, "a file", "scan", "z")
+    lines = {x.path: x.line for x in case.waiting().links}
+    no = gate(case, lines[needed], declined=[lines[needed]])
+    assert no.messages == ("not approved; refusing to launch.",) and person.asked == []
+    person.answers = [True] * 9
+    assert isinstance(gate(case, lines[needed], declined=[lines[found]]), list)
+    assert {x.split("\t")[0] for x in case.record.lines()} == lines.keys() - {found} >= {needed, other}
+
+
+def test_a_child_that_a_yes_of_this_round_covers_is_said_and_not_asked_about(case, person, capsys):
+    p = link(case.project + "/p", case.out)
+    case.declared = [(p, p, "read-only"), (p + "/d", p + "/d", "read-only")]
+    case.view((case.project, "ro", case.project, "-"))
+    assert [x.path for x in case.waiting().links] == [p, p + "/d"]
+    person.answers = [True, True]
+    assert case.trust().asked() == (0, [])
+    said = capsys.readouterr().err
+    assert len(person.asked) == 1 and "~/proj/p/d = read-only outside:~/out/d: within ~/proj/p, approved; not asked." in said and [x.split("\t")[0] for x in case.record.lines()] == [p]
+
+
+CROOKED = ["%s", "a\n%s\nb", "%s\nb", "a\n%s", "a\t%s", "x ; %s ; y"]
+
+
+@pytest.mark.parametrize("text", CROOKED)
+def test_a_join_goes_through_a_link_only_as_one_value_is_approved_or_to_what_the_keeper_shows(case, text):
+    """TEXT has a line of the record in it, wherever that leads."""
+    good = link(case.project + "/ok", case.out + "/d")
+    case.view()
+    (x,) = case.waiting().links
+    case.record.add(x)
+    name = text % "\t".join(x.line.split("\t")[1:3])
+    os.makedirs(case.home + "/store/" + name)
+    crooked = link(case.home + "/store/l", "./" + name + "/" + "../" * len([x for x in name.split("/") if x]) + "../.ssh")
+    assert os.path.realpath(crooked) == case.home + "/.ssh"
+
+    def source(path, view=""):
+        try:
+            return case.trust().source("/k", path, view)
+        except Refused as e:
+            return e.messages[0].split(" (")[0]
+    refused = "connect: /k: its source is reached through a symbolic link"
+    assert source(good) == case.out + "/d" and source(good + "/in") == source(crooked) == source(crooked + "/id") == refused
+    keeper = case.links.record.view("claude", "a")
+    assert source(link(case.home + "/store/seen", case.project + "/sub"), keeper) == case.project + "/sub" and source(case.home + "/store/seen") == refused
+    assert source(crooked, keeper) == source(link(case.home + "/store/none", "nowhere"), keeper) == source(link(case.home + "/store/loop", "loop"), keeper) == refused
+
+
+@pytest.fixture
+def turning(monkeypatch):
+    """A link that is turned right after its N-th reading, wherever the links are read."""
+    def turn(path, text, n):
+        read = []
+
+        def followed_(p):
+            to = followed(p)
+            if p == path:
+                read.append(p)
+                if len(read) == n:
+                    os.unlink(path)
+                    os.symlink(text, path)
+            return to
+        for m in links_module, trust:
+            monkeypatch.setattr(m, "followed", followed_)
+    return turn
+
+
+@pytest.mark.parametrize("n", range(1, 7))
+@pytest.mark.parametrize("to", ["what the role sees", "what is approved", "what nobody approved"])
+def test_a_link_that_turns_while_a_launch_judges_it_passes_as_no_other(case, person, turning, to, n):
+    """The launch binds what its pass met: that is approved by then, or the launch is refused, whatever the link says at another moment, and whatever is answered of that."""
+    path = link(case.project + "/l", case.out + "/f")
+    case.declared = [(path, path, "read-only")]
+    case.view()
+    if to == "what is approved":
+        case.record.add(case.waiting().links[0])
+    os.unlink(path)
+    os.symlink(case.out + "/d", path)
+    (met,) = case.waiting().links
+    turning(path, case.project + "/sub" if to == "what the role sees" else case.out + "/f", n)
+    person.answers = [False] * 3
+    assert isinstance(gate(case, met.line), Refused) and met.line not in case.record.lines()
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_a_join_reads_the_place_that_was_judged(case, turning, n):
+    path = link(case.home + "/store/l", case.project + "/sub")
+    turning(path, case.home + "/.ssh", n)
+    assert case.trust().source("/k", path, case.links.record.view("claude", "a")) == case.project + "/sub"
+
+
+def test_a_join_reads_no_place_whose_name_ends_as_a_line_does(case):
+    """What the verb gives is a line: its reader would take the name without its end, which is another."""
+    os.mkdir(case.project + "/kept\n")
+    path = link(case.home + "/store/l", case.project + "/kept\n")
+    with pytest.raises(Refused):
+        case.trust().source("/k", path, case.links.record.view("claude", "a"))
+
+
+@pytest.mark.parametrize("place", ["a store of its own", "a store that another link brought", "both plainly"])
+def test_a_place_that_two_have_is_asked_about_and_then_launched(case, person, place):
+    """A link leads where a line declares a store, or where another link has one: its launch put the host's own there, for the link alone. The review finds it as the launch does, and after a yes nothing stops the launch."""
+    d, path = case.out + "/d", link(case.project + "/l", case.out + "/d")
+    store = (d, "rw", case.home + "/.local/state/agent-sandbox/x", "-")
+    if place == "a store of its own":
+        case.declared = [(d, d, "copy"), (path, path, "read-only")]
+        case.view(store, (d, "ro", d, "-"))
+    elif place == "a store that another link brought":
+        other = link(case.home + "/o", d)
+        case.declared = [(other, other, "copy"), (path, path, "read-only")]
+        case.view((case.out, "ro", case.out, "read-only"), store)
+    else:
+        case.declared = [(d, d, "read-only"), (path, path, "read-only")]
+        case.view((d, "ro", d, "-"))
+    met = Link(path, (Step(path, d),), d, "dir", "read-only")
+    assert (met in case.waiting().links) == (place != "both plainly")
+    person.answers = [True] * 3
+    assert met.line in gate(case, met.line)
+    assert met.line in gate(case, met.line) and case.waiting().links == []
+
+
+def test_a_links_own_store_hides_nothing_and_another_ones_does(case):
+    """Each has a copy at the place that it leads to, which the role sees without them."""
+    a, b, there = link(case.project + "/a", "sub"), link(case.project + "/b", "sub"), case.project + "/sub"
+    store = (there, "rw", case.home + "/.local/state/agent-sandbox/x", "-")
+    case.declared = [(a, a, "copy")]
+    case.view(store)
+    assert a not in [x.path for x in case.waiting().links]
+    case.declared.append((b, b, "copy"))
+    case.view(store)
+    assert {a, b} <= {x.path for x in case.waiting().links}

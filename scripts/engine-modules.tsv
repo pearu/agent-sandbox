@@ -22,7 +22,7 @@
 (header)	cli	36	what the file is, and where the reference is
 _as_engine_help_footer	cli	12	the engine-help pointer; state: _help_footer, profile_command, invoked
 (after _as_engine_help_footer)	cli	24	the line's section, and _as_line_names, what an answer may set
-_as_line	cli	53	transitional (5a): the one question of every line (agent_sandbox/entry.py)
+_as_line	cli	45	transitional (5a): the one question of every line (agent_sandbox/entry.py)
 _as_line_play	cli	58	transitional (5a): its answer, played into the variables that later phases read
 _as_inside	cli	19	the line of an asb inside a sandbox
 (after _as_inside)	core	5	the core section's banner
@@ -58,7 +58,7 @@ _as_has_terminal	core	4
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
 _as_ro_pins_norm	core	11	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
-_as_query	core	55	the engine's answers to the package's queries (D1 of Stage 3a): review (transitional: 5a), keeper-live
+_as_query	core	50	the engine's answers to the package's queries (D1 of Stage 3a): review (transitional: 5a), keeper-live
 (after _as_query)	dotfile	12	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
@@ -78,10 +78,6 @@ _as_nested_bin	profile	35	the same inside a sandbox, where asb's Python is not; 
 (after _as_nested_bin)	trust	5	the trust section's banner
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
 _as_dotfile_trusted	trust	5	transitional (5a)
-_as_trust_settled	trust	10	transitional (5a): approved, or none; a launch, --roles, a restart
-_as_review	trust	14	transitional (5a): the package's review (trust/). state: _review_all, _review_yes, profile_dir, profile, invoked
-_as_trust_review	trust	24	transitional (5a): the review, then the links' questions; --trust, a launch, --roles, --apply
-_as_trust_check	trust	15	transitional (5a): the --check entry
 _as_check_name	trust	21	--check's path names; reads cwd and profile_slug
 _as_check_row	trust	10	
 _as_check_plan	trust	16	--check's lines in their order: the package's texts (launch/check.py) and bash's sections
@@ -94,32 +90,12 @@ _as_check_reach/_rank	trust	1
 _as_check_reach/_show	trust	15	
 _as_check_binds	trust	101	mirrors _as_connect_bind_all's bind order (depth sort) for display: hidden coupling to connect
 (after _as_check_binds)	links	5	the links section's banner
-_as_src_strict	links	27	the #401 rule for a join: the links record (_as_links_rec) and the keeper's links.view; called by _as_src_guard and _as_keeper_start
 _as_links_chain	links	9	
-_as_links_resolve	links	42	
+_as_links_resolve	links	37	
 _as_links_below_root	links	12	
 _as_links_none_on	links	11	
-_as_links_rec	links	16	its header is the #401 banner
-_as_links_approved	links	7	
-(after _as_links_approved)	links	9	_as_links_covered's header and _lc_by
-_as_links_covered	links	25	
-_as_links_locked	links	16	
-(after _as_links_locked)	links	5	_as_links_record's header and _lr_fail
-_as_links_record	links	11	
-_as_links_record_in	links	14	
-_as_links_line_ok	links	21	
-_as_links_show	links	18	
-_as_links_pending	links	15	
-_as_links_view_file	links	4	also read by _as_keeper_start (copies the view into the keeper)
-_as_links_scan_review	links	86	
-_as_links_scan_one	links	25	
-_as_links_view_shows	links	18	
-_as_links_gate	links	58	
-_as_links_pending_update	links	33	
-(after _as_links_pending_update)	links	7	_as_links_found's header and _lf_* globals
-_as_links_found	links	16	
-(after _as_links_found)	links	12	_as_links_ask's header and _la_* globals
-_as_links_ask	links	42	
+(after _as_links_none_on)	links	14	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
+_as_links_gate	links	22	
 _as_ro_pins_layer	links	27	named for the pins, but all it does is record a link in the role's overlay layer as covered (_ln_cover); its header says "refuse", the code does not
 _as_ln_root	links	12	
 _as_ln_unroot	links	21	state: _ln_rroot (declared in _as_ro_pins)
@@ -127,13 +103,13 @@ _as_ln_acct_base	links	23	accounts' base links (#409) seen by the link rules; st
 _as_ln_acct_mount	links	9	state: _as_ro_pins' _od/_ms, _acct_dir, profile_base
 _as_ln_inview	links	18	state: _as_ro_pins' _vis/_od/_ms/_mk
 _as_ln_scan_mode	links	35	state: _ln_mode (connect paths' modes), _as_ro_pins' _od/_ms/_mk
-_as_links_view_write	links	54	the view file; state: _as_ro_pins' parsed list (_on/_od/_mk/_ms)
-_as_ln_recorded	links	63	state: _ln_extra, _ln_syms, _ln_scanpend in _as_ro_pins
-_as_ln_prepass	links	23	re-enters _as_ro_pins in a subshell with _ln_prepass=1
+_as_links_view_write	links	57	the view file; state: _as_ro_pins' parsed list (_on/_od/_mk/_ms)
+_as_ln_recorded	links	58	state: _ln_extra, _ln_syms in _as_ro_pins
+_as_ln_prepass	links	22	re-enters _as_ro_pins in a subshell with _ln_prepass=1
 _as_ln_late_lines	links	30	lists the mounts that net (CA bundle, strict /etc/hosts, ssh copies) and the briefing add after the binds; state: _knob_net, _ssh_want
 _as_ln_view_pass	links	10	re-enters _as_ro_pins with _ln_viewonly=1
 _as_ln_insert	links	23	generic bwrap-list insertion (state: _as_ro_pins' _nargs), used only for the links' rewrite
-_as_ln_met	links	137	the #401 rule; state: _as_ro_pins_chain's _ch_links/_ch_cur, _as_ro_pins' _k/_ms/_mk/_on, _ln_* maps
+_as_ln_met	links	135	the #401 rule; state: _as_ro_pins_chain's _ch_links/_ch_cur, _as_ro_pins' _k/_ms/_mk/_on, _ln_* maps
 _as_links_where	links	31	state: profile_channels, profile_channel_sources
 _as_links_unsupported	links	6	
 _as_links_outside_ok	links	6	wraps connect's _as_outside_ok
@@ -148,7 +124,7 @@ _as_channel_hook	connect	11
 _as_channel_start	connect	10	
 _as_connect_view	connect	19	
 _as_connect_seed	connect	26	
-_as_src_guard	connect	29	state: _reads/_reads_chk (the locals of _as_connect_bind_all); outside a launch defers to links' _as_src_strict
+_as_src_guard	connect	38	state: _reads/_reads_chk (the locals of _as_connect_bind_all); outside a launch the package says where a source through a link leads (trust.source)
 _as_make_source_dir	connect	6	
 _as_read_hidden	connect	29	
 _as_read_copy	connect	11	
@@ -182,7 +158,7 @@ _as_ro_pins_chain	connect	81	resolves link by link and pins; hands each link met
 _as_ro_pins_apart	connect	29	
 _as_ro_pins_hardlink	connect	19	
 _as_ro_pins_walk	connect	83	
-_as_ro_pins	connect	456	lines 18779-18851 are links' (the list rewritten for the links met, the gate, the covers made) and 18511-18516 declare the _ln_* state; a candidate for a split
+_as_ro_pins	connect	457	lines 18779-18851 are links' (the list rewritten for the links met, the gate, the covers made) and 18511-18516 declare the _ln_* state; a candidate for a split
 (after _as_ro_pins)	briefing	5	the briefing section's banner
 _as_briefing_inside	briefing	38	its 36-line header is the briefing banner
 _as_summary_inside	briefing	2	the briefing's summary dir; also used by agent_sandbox
@@ -199,7 +175,7 @@ _as_models_dir	init	21	its header comment is the --init banner (#225)
 _as_role_name_ok	roles	6	the role-name rule, as core/stores.py has it (tests/python/test_stores.py); callers launch, remote, roles; until 5a
 _as_role_delete	roles	11	the hand-over of --delete (agent_sandbox/roles/deletion.py); until 5a
 _as_role_status	roles	27	the hand-over of --status (agent_sandbox/roles/status.py), and the join for the daemon's sessions; until 5a
-_as_roles_open	roles	33	the reviews of --roles, and its hand-over to the package (agent_sandbox/roles/opening.py); until 5a. state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag
+_as_roles_open	roles	17	the reviews of --roles, and its hand-over to the package (agent_sandbox/roles/opening.py); until 5a. state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag
 (after _as_roles_open)	serve	4	the serve section's banner
 _as_role_has_conversation	serve	21	only caller _as_role_summarize, despite its header naming --list
 _as_summarize_forget	serve	63	
@@ -342,10 +318,9 @@ _as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start a
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
 agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	32	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
 agent_sandbox:# What each channel, by its name, and each path	connect	37	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
-agent_sandbox:# ---- the line: what it says, who runs	cli	30	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), after the review where one is due, and the agent's arguments put together.
+agent_sandbox:# ---- the line: what it says, who runs	cli	30	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
-agent_sandbox:# ---- --trust: review and approve	trust	6	
 agent_sandbox:# ---- --check: the same review, asking nothing	trust	34	The review, then the recursive agent_sandbox --profile per profile that the answer names (_check_profiles); sets _check_plan.
 agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	90	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# ---- --preset none: no sandbox at all	launch	17	An alternative launch with no sandbox: the levels, the deferred install, exec. Calls profile and install helpers.

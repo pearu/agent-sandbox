@@ -84,13 +84,13 @@ def main(argv: list[str]) -> int:
 
         print(importlib.import_module(_package().__name__ + ".core.approval").standing(argv[1], os.environ["HOME"]).value)
         return 0
-    # `review HOW PROJECT ...`: the review of its .agent-sandbox (_as_review)
-    if argv[:1] == ["review"]:
+    # `review PROJECT ...`, --trust; `links PROJECT ...`, a launch's links (_as_links_gate); `source PROJECT ...`, a join's (_as_src_guard)
+    if argv[:1] in (["review"], ["links"], ["source"]):
         import os
 
-        review: Callable[..., int] = importlib.import_module(_package().__name__ + ".trust").main
+        trust = importlib.import_module(_package().__name__ + ".trust")
         try:
-            return 3 if review(argv[1:], os.environ) else 0  # 1 is Python's own too, of an exception
+            return int({"review": trust.main, "links": trust.gate, "source": trust.source}[argv[0]](argv[1:], os.environ))
         except KeyboardInterrupt:
             _interrupted()
     # `install ...`, --install
