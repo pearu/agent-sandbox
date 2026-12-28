@@ -290,10 +290,16 @@ phases refuse (`_as_install_now`).
 `tests/python/test_who.py` holds it by clause, over lines made of every way to name an agent, a
 profile and an account, and beside a record of what the engine did.
 
+**What each channel and path is given** (`launch/given.py`, Stage 5a, T112): the preset, how copy-on-write is made, and for each channel of the
+profile's, for the project and for each path declared its mode, source and scope, as one value, by one loop over what is said, in one order: the preset, `[share-memory]`,
+the file's `[connect]` for the role, the variable, the line. The same value has which files the role is briefed from. A line of `[connect]` has one reader, `core/connect.py`, which the
+review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that its binds, `--check`'s tables, the briefing and
+the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the links, the binds, the profile's base and the working directory, each until its Task.
+`tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
+
 **What a launch goes by** (`launch/file.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
-the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path; which
-of them are the role's is the briefing's to say). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
+the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
 for by a line that starts a session in a sandbox, and by `--check`, and by no other. After a review the question is asked again.
 What runs of the project, and so whether the keeper's copy is the one to go by, is asked of the state directory in the same answer (`held`), and that copy read (`kept`).
 

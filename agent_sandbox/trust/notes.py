@@ -14,12 +14,13 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 
 from ..core import agent, remote, tilde
-from ..core.connect import Bad, Declared, Lacks, Of, Outside, Store, declared, filled, preset_fault
+from ..core.approval import DOTFILE
+from ..core.connect import OWN_FILE, Bad, Declared, Lacks, Of, Outside, Store, declared, filled, preset_fault, writes
 from ..core.contract import Contract
 from ..core.policy import Entry, Header, Item, Policy, Unread, place
 from ..core.protected import Guard
 from ..core.stores import role_name_ok
-from ..core.text import and_list, awk_fields, fnmatch
+from ..core.text import and_list, awk_fields, fnmatch, realpath_s
 from ..core.values import agent_port, denies, project_path, under
 
 INFO, WARNING, REFUSED = "info", "warning", "refused"
@@ -295,7 +296,10 @@ class _Notes:
         for name, of in self.of.items():
             if self.facts.chosen in ("", name):
                 try:
-                    taken.setdefault(declared(e.value, of._replace(role=e.glob if role_name_ok(e.glob) else "")), []).append(name)
+                    d = declared(e.value, of._replace(role=e.glob if role_name_ok(e.glob) else ""))
+                    if why := writes(realpath_s(of.project, DOTFILE), d.key, d.mode, d.source, of, OWN_FILE):
+                        raise Bad(why)
+                    taken.setdefault(d, []).append(name)
                 except Lacks as x:
                     lacking.setdefault(str(x), []).append(name)
                 except Bad as x:

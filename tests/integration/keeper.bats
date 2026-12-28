@@ -1025,7 +1025,7 @@ PY2
 @test "--summarize (#314): one turn in the stopped role's sandbox writes the summary files; its transcript is deleted, the role's own kept" {
   # The probe as a summarizing agent: its conversation goes where the transcripts channel
   # is inside, and it writes the two summary files where the briefing binds them.
-  printf '%s\n' "profile_channels+=(\"transcripts	dir:\$HOME/.probe/projects/w\")" >>"$IPROFILES/probe/profile.sh"
+  printf '[channel:transcripts]\n~/.probe/projects/w/\n' >>"$IPROFILES/probe/agent-sandbox"
   cat >"$I/probe.sh" <<'PROBE'
 #!/usr/bin/env bash
 id=""

@@ -3,18 +3,9 @@
 # harness puts on PATH (#151). The engine binds it read-only into the sandbox and
 # runs it: a probe that writes a report into $CWD (bound read-write).
 # shellcheck disable=SC2034  # the profile contract: read by the engine
-# A state directory and a channel map, so the connections machinery has
-# something to act on under the real bwrap. The engine owns the modes; a profile
-# only says where its agent keeps things, and this one keeps them here.
+# A state directory; what is in it by channel, so that the connections have something to act on under
+# the real bwrap, its dot-file says (tests/helpers/probe-agent-sandbox).
 profile_config_binds=("$HOME/.probe")
-profile_channels=(
-  "docs	dir:$HOME/.probe/docs	file:$HOME/.probe/NOTES.md"
-  "extra	dir:$HOME/.probe/extra"
-)
-# Their paths may be reached through a symbolic link (#401, the claude profile's
-# `links:yes`), so the link rule's tests can act on them; a channel path without it is
-# refused through one.
-profile_channel_links=("$HOME/.probe/docs" "$HOME/.probe/NOTES.md" "$HOME/.probe/extra")
 
 # A background daemon, for the keeper's hold (tests/integration/keeper.bats): a
 # process with these argv tokens, inside the launch, keeps the role running.

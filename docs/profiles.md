@@ -239,10 +239,10 @@ named after the profile (`[claude]`), and only the keys the profile lists in
 `[channel:<name>]`, which is a profile's. Other sections in a profile's dot-file are not
 read yet: the launch says so.
 
-**Twelve of these keys are the dot-file's alone:** `command`, `self-contained`,
-`project-env-set`, `by-name-only`, `project-keys`, `verbs`, `verbs-observe`, `resume`, `clear`, `login`, `install` and
-`account-expiry`. A `profile.sh` that sets one of their
-variables at its top level is refused at a launch, in a line that names the variable and the key to write.
+**These keys are the dot-file's alone:** `command`, `self-contained`,
+`project-env-set`, `by-name-only`, `project-keys`, `verbs`, `verbs-observe`, `resume`, `clear`, `login`, `install`,
+`account-expiry` and `account-paths`, and every line of a `[channel:<name>]` and a `[preset:<name>]`. A `profile.sh` that sets one of their
+variables at its top level is refused at a launch, in a line that names the variable and where to write it.
 The three that say `yes` take no other value, and `project-keys` only names of keys: anything
 else refuses the profile's dot-file, since what a sandbox gets hangs on them. No project's
 file can set any of them.
@@ -250,7 +250,7 @@ file can set any of them.
 **What asb asks of a profile that it does not run is what its dot-file says:** the review,
 `--roles`, `--login`, `--list`, `--install` and the default agent read it and the versions
 table, not `profile.sh`. So a value that a script sets
-itself, `profile_account_paths` say, reaches a launch and none of these: write the key. The script is
+itself, `profile_hide` say, reaches a launch and none of these: write the key. The script is
 sourced for three things alone: whether it loads, for the default agent; and for the review, what
 `{slug}` is in a channel's path, and what `profile_trust_notes()` says of a project's section.
 

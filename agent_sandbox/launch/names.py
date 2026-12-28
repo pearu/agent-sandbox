@@ -3,7 +3,7 @@ Each goes with the Task that takes its readers.
 
 An act, a name and a value: `set`, a scalar's; `add`, one more element of an array; `own`, the same of the profile's contract, a scalar's with a `=` before its name, which the engine plays once it has
 sourced the profile's script, as a list there adds to the script's own; `env`, one of conda's variables in the engine's environment, or, with no value, that it has none, played then too, so that no
-script moves it; `purpose`, a file's text by its path."""
+script moves it; `purpose`, a file's text by its path; and `key`, a channel's name or a path's place, of which each `of` after it says a value in one of the maps."""
 
 from __future__ import annotations
 
@@ -12,11 +12,13 @@ from collections.abc import Callable, Iterable, Iterator
 
 from ..core import Refused, msg
 from ..core.agent import LINE, ROLE, Level, Levels
+from ..core.connect import PROJECT, Outside, Store
 from ..core.contract import SLUG, Contract
 from ..core.line import LAUNCH, Line
 from ..core.logins import Login
 from ..core.which import version_said
 from .file import Live
+from .given import Channels
 from .reach import Reach
 from .who import OF_THE_ROLE, Check, Who
 
@@ -106,6 +108,34 @@ def of_reach(r: Reach) -> Iterator[Name]:
     # the engine's own environment, which every later phase reads, and --preset native forwards whole: one with no value is unset
     for name, value in {"CONDA_PREFIX": c.env, "CONDA_DEFAULT_ENV": c.name, "CONDA_SHLVL": c.level}.items():
         yield "env", name, value
+
+
+def of_given(c: Channels) -> Iterator[Name]:
+    """What each channel and path is given, and what the role is briefed from."""
+    yield "set", "_preset", c.preset.value
+    yield "set", "_overlay_mode", c.overlay.value
+    for key, g in c.each.items():
+        if key == PROJECT:
+            yield "set", "_connect_project_mode", g.mode
+            yield "set", "_connect_project_where", g.where
+            continue
+        yield "key", key, ""
+        values = {"_connect_mode": g.mode, "_connect_where": g.where, "_connect_scope": g.scope}
+        if isinstance(g.source, Outside):
+            values["_connect_src"] = g.source.path
+        elif isinstance(g.source, Store):
+            values["_connect_sandbox"] = "\t".join(g.source)
+        if "/" in key:
+            yield "add", "_connect_paths", key
+            values |= {"_connect_key": g.written, "_connect_isdir": str(int(g.directory))}
+        yield from (("of", name, v) for name, v in values.items())
+    yield from _each("_login_lacks", c.lacking)
+    yield "set", "_join_not_compared", c.compared  # the seam's: only the keeper's phase knows that a session joins (Stage 6)
+    if c.briefed:
+        yield "set", "_purpose_file", c.briefed.file
+        yield "set", "_purpose_as", c.briefed.written
+        yield from _each("_purpose_addenda", (path for path, _ in c.briefed.addenda))
+        yield from _each("_purpose_addenda_as", (written for _, written in c.briefed.addenda))
 
 
 def _given(**names: bool) -> Iterator[Name]:

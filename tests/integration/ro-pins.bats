@@ -83,9 +83,7 @@ ref_engine() {
 # roles_project -- `asb --init roles --no-env` in the project, approved, with a `gh` channel in the
 # probe profile, as the model connects it.
 roles_project() {
-  sed 's|^  "extra\tdir:$HOME/.probe/extra"$|&\n  "gh\tdir:$HOME/.config/gh"|' \
-    "$REPO_ROOT/tests/helpers/probe-profile.sh" >"$IPROFILES/probe/profile.sh"
-  grep -q '"gh' "$IPROFILES/probe/profile.sh"
+  printf '[channel:gh]\n~/.config/gh/\n' >>"$IPROFILES/probe/agent-sandbox"
   mkdir -p "$IHOME/.config/gh"
   rm -rf "$W/a" "$W/ops.py"
   git -C "$W" init -q
@@ -351,7 +349,8 @@ part_in_place() {
 }
 
 @test "a channel of one path whose relocated source goes through a link to what the role sees launches and reads it" {
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source '~/.probe/extra' '~/alt/extra'
   mkdir -p "$IHOME/alt/realextra"
   printf 'R\n' >"$IHOME/alt/realextra/r"
   ln -s realextra "$IHOME/alt/extra"
@@ -389,7 +388,7 @@ part_in_place() {
 }
 
 @test "a hide nested in the read-write base: its parents pinned, the hidden host content not reachable at the next launch" {
-  printf '[agent]\nbase = ~/.probe\nhide = docs/a/hidden\n' >"$IPROFILES/probe/agent-sandbox"
+  printf '[agent]\nbase = ~/.probe\nhide = docs/a/hidden\n' >>"$IPROFILES/probe/agent-sandbox"
   mkdir -p "$IHOME/.probe/docs/a/hidden"
   printf 'SECRET\n' >"$IHOME/.probe/docs/a/hidden/s.txt"
   run_sandboxed "${BASE[@]}" -- --profile probe --exec bash -c '
@@ -688,7 +687,8 @@ part_in_place() {
 }
 
 @test "R1, a channel whose source the profile relocates: in copy mode the source cannot be moved away and replaced by a link; through a link to a path outside the view it is refused without a terminal (copy, copy-on-write, seed-only, read-only, read-write)" {
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source '~/.probe/extra' '~/alt/extra'
   mkdir -p "$IHOME/alt/extra" "$IHOME/secret"
   printf 'REAL\n' >"$IHOME/alt/extra/r"
   printf 'S\n' >"$IHOME/secret/s"
@@ -718,7 +718,8 @@ part_in_place() {
 }
 
 @test "a channel's relocated source that does not exist: nothing made on the host on the way to it and nothing pinned (copy, own, copy-on-write); the launch that finds it there resolves it again" {
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/deep/er/extra")' >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source '~/.probe/extra' '~/alt/deep/er/extra'
   mkdir -p "$IHOME/alt" "$IHOME/secret"
   local m
   for m in copy own copy-on-write; do
@@ -868,7 +869,8 @@ part_in_place() {
 
 # shellcheck disable=SC2030 # run's status, the test's own
 @test "source guard, the shadows walk: a copy-on-write source through a link the role can replace is refused before it is walked or hashed (channel and declaration)" {
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source '~/.probe/extra' '~/alt/extra'
   mkdir -p "$IHOME/store" "$IHOME/secret"
   printf 'SECRET\n' >"$IHOME/secret/s"
   ln -s ../secret "$IHOME/store/real"
@@ -902,7 +904,7 @@ plant_docs() {
 }
 
 @test "source guard, a source the profile makes when missing: a read-only channel the profile creates, a link the role planted there, is refused and nothing is made through it" {
-  printf '%s\n' 'profile_channel_create=(docs)' >>"$IPROFILES/probe/profile.sh"
+  printf '[channel:docs]\ncreate = yes\n' >>"$IPROFILES/probe/agent-sandbox"
   plant_docs ../made
   run_sandboxed "${BASE[@]}" -- --connect 'docs = read-only' --profile probe --exec true
   [ "$status" -ne 0 ]
@@ -943,7 +945,8 @@ plant_docs() {
 # sbx_native SPEC_KEY SOURCE -- a sandbox: source naming a project with no record, so it
 # resolves to the native path through the profile's relocation of SPEC_KEY to SOURCE
 sbx_native() {
-  printf '%s\n' "profile_channel_sources=(\"\$HOME/.probe/$1\"\$'\\t'\"\$HOME/alt/$2\")" >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source "~/.probe/$1" "~/alt/$2"
   mkdir -p "$IHOME/alt" "$IHOME/secret" "$I/P"
   printf 'TOPSECRET\n' >"$IHOME/secret/g"
 }
@@ -1046,7 +1049,8 @@ layer_link() {
 
 # relo_link TARGET -- the probe's extra channel relocated to ~/alt/extra, a link to TARGET
 relo_link() {
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source '~/.probe/extra' '~/alt/extra'
   mkdir -p "$IHOME/alt" "$IHOME/secret" "$IHOME/plain"
   printf 'SECRET\n' >"$IHOME/secret/s"
   ln -s "$1" "$IHOME/alt/extra"
@@ -1093,7 +1097,8 @@ relo_link() {
 }
 
 @test "an own channel does not read its relocated source: a link there launches, and a directory there is the role's to rename as ~/alt/ = read-write grants" {
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source '~/.probe/extra' '~/alt/extra'
   mkdir -p "$IHOME/alt/realextra"
   ln -s realextra "$IHOME/alt/extra"
   # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
@@ -1111,7 +1116,8 @@ relo_link() {
 }
 
 @test "a copy-on-write channel with a relocated directory source reads that source, as copy does (the profile's relocation and outside:); a write lands in the role's layer, not in the source nor at the path" {
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$IPROFILES/probe/profile.sh"
+  # shellcheck disable=SC2088 # the dot-file's own ~
+  probe_source '~/.probe/extra' '~/alt/extra'
   mkdir -p "$IHOME/alt/extra" "$IHOME/.probe/extra" "$IHOME/alt2/extra"
   printf 'RELOC\n' >"$IHOME/alt/extra/r"
   printf 'PATH\n' >"$IHOME/.probe/extra/p"

@@ -31,6 +31,14 @@ code_env() { # variables the engine, its profiles and its package read from the 
 code_sections() { dotfile_grammar | cut -f1 | sort -u; } # those a .agent-sandbox takes
 code_keys() { dotfile_grammar | awk -F'\t' -v s="$1" '$1 == s && $2 != "" { print $2 }' | sort -u; }
 
+# code_default SECTION -- the mode of [SECTION] where nobody says one, by the reader of what a sandbox may reach
+code_default() {
+  python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1])
+from agent_sandbox.core import line
+from agent_sandbox.launch import reach
+print(getattr(reach.reach(line.read(["x"], line.Host("asb", {}, lambda w: True, lambda f: True, list)), None, {"HOME": "/nosuch", "PATH": ""}, "/nosuch"), sys.argv[2]).value)' "$REPO_ROOT" "$1"
+}
+
 # Every extraction must find a plausible number of items. Without this a regex
 # that stops matching (a reformat, a rename) makes the comparisons run over an
 # empty list and the tests pass while checking nothing.
@@ -160,10 +168,8 @@ profile_dotfile_keys() {
   # to "opt-in / off by default" after #28 flipped it on. This pins all three
   # sources to each other so they cannot part again silently.
 
-  # the code default, from the parameter expansion the engine actually uses
-  local code_default
-  code_default="$(grep -oE '_knob_seccomp:-[a-z]+' "$ENGINE" | head -1 | sed 's/.*:-//')"
-  [ "$code_default" = on ]
+  # the code default, asked of the reader that decides it
+  [ "$(code_default seccomp)" = on ]
 
   # the engine's own --help must state the same default
   grep -qE 'AGENT_SANDBOX_SECCOMP=on\|off .*default: on\)' "$REPO_ROOT/agent_sandbox/cli/usage.txt"
@@ -237,8 +243,8 @@ profile_dotfile_keys() {
   # and require the block that documents it to say the same word.
   local knob want block
   for knob in seccomp briefing; do
-    want="$(grep -oE "_knob_${knob}:-[a-z0-9]+" "$ENGINE" | head -1 | sed 's/.*:-//')"
-    [ -n "$want" ] # the engine still spells this default as a parameter default
+    want="$(code_default "$knob")"
+    [ -n "$want" ]
     block="$(awk "/^# ---- ${knob}[:;,. ]/,/^#\\[${knob}\\]/" "$REPO_ROOT/docs/agent-sandbox.example")"
     [ -n "$block" ] # the block is still findable by its heading
     grep -qiE "default[ :]+.?${want}" <<<"$block" || {
@@ -280,22 +286,17 @@ prose_docs() {
   done
 }
 
-code_modes() { # the modes the engine accepts, from the validation case arm
-  grep -oE '^    own \|[^)]*' "$ENGINE" | head -1 \
-    | tr -d ' ' | tr '|' '\n' | sed '/^$/d' | sort -u
+code_modes() { # the modes that a line of [connect] may have, from the reader's table
+  python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from agent_sandbox.core.contract import MODES; print(*sorted(MODES), sep="\n")' "$REPO_ROOT"
 }
-code_presets() { # the presets the engine accepts, from the resolution case arm
-  {
-    grep -oE '^      isolated \| inherit \| shared\)' "$ENGINE" \
-      | tr -d ' )' | tr '|' '\n'
-    grep -qE '^      native\)' "$ENGINE" && echo native
-  } | sed '/^$/d' | sort -u
+code_presets() { # the presets that a launch takes, from the table of what each gives a channel
+  python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from agent_sandbox.launch.given import LADDER; print(*sorted(LADDER), sep="\n")' "$REPO_ROOT"
 }
 
 @test "every doc that prints the scale prints the scale the engine accepts" {
   local engine_scale doc line
+  code_modes | enough "the modes" 6
   engine_scale="$(code_modes | paste -sd' ')"
-  [ -n "$engine_scale" ]
   while IFS= read -r doc; do
     # any line that spells the scale out with the ordering operator, at any spacing --
     # the first version assumed single spaces and walked straight past a fenced block
@@ -318,6 +319,8 @@ code_presets() { # the presets the engine accepts, from the resolution case arm
 
 @test "no doc calls a mode or preset unimplemented when the engine implements it" {
   local names name doc hit=0
+  code_modes | enough "the modes" 6
+  code_presets | enough "the presets" 4
   names="$(
     code_modes
     code_presets

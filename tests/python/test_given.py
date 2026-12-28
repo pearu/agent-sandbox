@@ -153,7 +153,7 @@ def test_m_a_project_by_a_link_is_the_one_that_it_leads_to(place):
 def test_m_this_project_and_a_line_with_nothing_to_share(place):
     for text in "[share-memory]\n", "[share-memory]\n%J\n", "[share-memory]\n~/l-proj\n.\n", "[share-memory]\n~/../pro*\n":
         r = place.given(text, there=False)
-        assert r.each == place.given().each
+        assert r.each == place.given().each and loud(r) == []
     refused(place, 1, "connect (.agent-sandbox [share-memory]): '~x/p': only '~' and '~/' are expanded", "[share-memory]\n~x/p\n")
 
 
@@ -208,6 +208,68 @@ def test_f_a_word_of_the_users_holds_for_them_but_read_write(place, name, why):
         refused(place, 1, "connect (.agent-sandbox [connect]): '%s = read-write' is refused: %s" % (name, why), file + "read-write\n", "--preset", preset, purpose=ROLES)
 
 
+@pytest.fixture
+def ways(own):
+    """The project's file, and a purpose file, each with other ways to it: a link to it, to what holds it, and a directory outside that holds the purpose file itself."""
+    for p in own.project / ".agent-sandbox", own.home / "kept/a.md":
+        p.parent.mkdir(exist_ok=True)
+        p.write_text("x\n")
+    (own.project / ".asb").mkdir()
+    (own.project / ".asb/roles").symlink_to(own.home / "kept")
+    (own.home / "l-dot").symlink_to(own.project / ".agent-sandbox")
+    (own.home / "l-asb").symlink_to(own.project / ".asb")
+    return own
+
+
+@pytest.mark.parametrize("line, leads", [
+    ("~/l-dot = read-write", "'%H/l-dot' leads to '%J/.agent-sandbox', and "), ("~/x/ = read-write outside:%J", "it shows '%J/.agent-sandbox', and "), ("~/x = read-write outside:%J/.agent-sandbox", "it shows '%J/.agent-sandbox', and "),
+    ("sub/x/ = read-write outside:~/l-proj", "'%H/l-proj' leads to '%J', which holds '%J/.agent-sandbox', and "), ("gh = read-write outside:%J", "it shows '%J/.agent-sandbox', and "), ("~/kept/ = read-write", "it shows '%J/.asb/roles/a.md', and "),
+    ("~/kept/a.md = read-write", "it shows '%J/.asb/roles/a.md', and "), ("~/x/ = read-write outside:~/l-asb/roles", "'%H/l-asb/roles' leads to '%H/kept', which holds '%J/.asb/roles/a.md', and ")])
+def test_f_no_other_way_has_the_sandbox_write_them(ways, line, leads):
+    """In any other mode the same way is given; and under `native`, where the file is the sandbox's to write at its own place."""
+    given = lambda preset, x: ways.given("[briefing:a]\n", "--preset", preset, "--connect", x, purpose=ROLES[:1])  # noqa: E731
+    refused(ways, 1, "connect (--connect): '%s' is refused: %s" % (ways.shown(ways.filled(line)), leads), "[briefing:a]\n", "--connect", line, purpose=ROLES[:1])
+    assert given("inherit", line.replace("read-write", "read-only")) and given("native", line)
+
+
+@pytest.mark.parametrize("to, leads", [("proj", "'%J', which holds '%J/.agent-sandbox', and the sandbox's own policy file"), (".", "'%H/..', which holds '%J/.agent-sandbox', and "), ("home/kept", "'%H/kept', which holds '%J/.asb/roles/a.md', and a role's purpose file"),
+                                       ("proj/.agent-sandbox", "'%J/.agent-sandbox', and ")])
+def test_f_a_channels_own_place_is_such_a_way(ways, to, leads):
+    """By a line or by the preset. In any other mode it is taken, and under `native`."""
+    at = ways.home / ".claude/skills"
+    at.rmdir()
+    at.symlink_to(ways.home.parent / to)
+    leads = leads.replace("%H/..", str(ways.home.parent))
+    given = lambda *words: ways.given("[briefing:a]\n", *words, purpose=ROLES[:1])  # noqa: E731
+    for words, where in (("--connect", "skills = read-write"), "--connect"), (("--preset", "shared"), "preset shared"):
+        refused(ways, 1, "connect (%s): 'skills = read-write' is refused: '%%H/.claude/skills' leads to %s" % (where, leads), "[briefing:a]\n", *words, purpose=ROLES[:1])
+    assert given("--preset", "native").each["skills"].mode == "read-write"
+    for mode in MODES[:-1]:
+        assert given("--preset", "shared", "--connect", "skills = " + mode).each["skills"].mode == mode
+
+
+def test_f_a_channel_that_the_profile_has_elsewhere_is_such_a_way_by_that_place(ways):
+    (ways.home / ".claude.json").unlink()
+    (ways.home / ".claude.json").symlink_to(ways.project / ".agent-sandbox")
+    refused(ways, 1, "connect (--connect): 'config = read-write' is refused: '%H/.claude.json' leads to '%J/.agent-sandbox', and ", "", "--connect", "config = read-write")
+    assert ways.given("", "--connect", "config = copy").each["config"].mode == "copy"
+
+
+def test_f_a_channel_that_leads_into_the_project_below_them_is_taken(ways):
+    at = ways.home / ".claude/skills"
+    at.rmdir()
+    (ways.project / "skills").mkdir()
+    at.symlink_to(ways.project / "skills")
+    assert ways.given("[briefing:a]\n", "--preset", "shared", purpose=ROLES[:1]).each["skills"].mode == "read-write"
+
+
+@pytest.mark.parametrize("line", ["./.asb/ = read-write", "./.asb/roles/ = read-write", "project = read-write", "~/o/ = read-write", "sub/ = read-write"])
+def test_f_what_holds_them_at_its_own_place_may_be_written(ways, line):
+    """There each of them is `read-only` in it."""
+    r = ways.given("[briefing:a]\n", "--connect", line, purpose=ROLES[:1])
+    assert [r.each[ways.filled(f)].mode for f in ("%J/.agent-sandbox", ROLES[0])] == ["read-only"] * 2
+
+
 def test_f_a_purpose_file_in_a_protected_place_is_not_bound(place):
     refused(place, 1, "connect (built in, #222): refusing '%H/.ssh/id' ('%H/.ssh/id' is inside the secret store", "[briefing:a]\nfile = ~/.ssh/id\n", purpose=["%H/.ssh/id"])
 
@@ -234,6 +296,26 @@ def test_f_a_line_that_starts_no_session_is_briefed_from_nothing(place):
     view = policy.read("[briefing:a]\n").for_role("a")
     r = given.given(line.read(["claude"], line.Host("asb", {}, lambda w: True, lambda f: True, list)), view, given.Host(place.of(), {}))
     assert r.briefed is None
+
+
+def test_f_the_review_says_it_of_the_projects_file(ways):
+    of = ways.of()
+    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, ways.contracts, lambda directory, function, *args: slug(*args), chosen="claude")
+    says = lambda x: [(n.kind, n.stops, ways.shown(n.text)) for n in notes(policy.read("[connect]\n%s\n" % x), facts)]  # noqa: E731
+    why = "the sandbox's own policy file is never the agent's to write (#143). Any other mode keeps its writes inside; 'copy' gives it a copy of its own (profile claude); a launch refuses the line."
+    assert says("./.agent-sandbox = read-write") == [(REFUSED, False, "connect: './.agent-sandbox = read-write': " + why)]
+    assert says("~/l-dot = read-write") == [(REFUSED, False, "connect: '~/l-dot = read-write': '%H/l-dot' leads to '%J/.agent-sandbox', and " + why)] and REFUSED not in {k for k, _, _ in says("~/l-dot = read-only")}
+
+
+# ---- until Stage 6: what a join is not compared in ----
+
+def test_what_a_join_is_not_compared_in(place):
+    said = lambda *args, **kw: place.shown(place.given(*args, **kw).compared)  # noqa: E731
+    assert said("[connect]\nproject = read-only\ngh = read-only outside:~/o\n", "--connect", "skills = own") == said() == ""
+    assert said(None, "--connect", "project = read-only") == "this session has what the role 'a' was started with: 'project = read-only' (--connect) is not compared with it"
+    assert said(None, "--connect", "~/x/ = copy outside:~/o", "--connect", "project = read-only", CONNECT="gh = read-only outside:~/o; ~/y = read-only") == (
+        "this session has what the role 'a' was started with: 'gh = read-only outside:~/o' (AGENT_SANDBOX_CONNECT), 'project = read-only' (--connect) and '~/x/ = copy outside:~/o' (--connect) are not compared with it")
+    assert said(None, "--connect", "gh = own", CONNECT="gh = read-only outside:~/o") == ""
 
 
 # ---- G, a login; V, what is said ----
@@ -351,10 +433,30 @@ def test_a_line_that_is_not_understood_is_a_refusal_and_never_a_wider_mode(place
         if isinstance(r, Refused):
             why = r.messages[0]
             refusals[why.partition(" (")[0]] += 1
-            assert a_bad_line or why.startswith("preset (") or "= read-write' is refused: " in why
+            assert a_bad_line or why.startswith("preset (") or "= read-write" in why and "' is refused: the sandbox's own" in why or "' is refused: a role's purpose file" in why or "' is refused: it shows" in why or "' leads to '" in why
         else:
             assert r.preset.value != "native" or preset == "native" and "--preset" in words
     assert set(refusals) == {"connect", "preset"} and min(refusals.values()) > 20
+
+
+def test_no_part_of_a_value_is_passed_over(place):
+    """The variable's, and that of --connect: a line break is a blank, so what stands behind one is read, or the whole is refused."""
+    rng, words, both = random.Random(47), ["skills = own", "agents = read-only", "~/d/ = copy", "project = read-only", "gh = own run-scoped"], collections.Counter()
+    for _ in range(400):
+        some = rng.sample(words, rng.randrange(1, 5))
+        seps = [rng.choice([";", " ;\n", "\n", "\n;\n", ";\r\n"]) for _ in some]
+        value = rng.choice(["", "\n", " \n;"]) + "".join(x + s for x, s in zip(some, seps, strict=True))
+        whole = all(";" in s for s in seps[:-1])
+        both[whole] += 1
+        if not whole:
+            refused(place, 1, "connect (AGENT_SANDBOX_CONNECT): ", CONNECT=value)
+            continue
+        got = {g.written: " ".join(filter(None, (g.mode, g.scope))) for g in place.given(CONNECT=value).each.values() if g.where == "AGENT_SANDBOX_CONNECT"}
+        assert got == dict(x.split(" = ") for x in some)
+    assert min(both.values()) > 50
+    for text in "skills = own\nagents = own", "skills = own\n--", "project = read-only\nx":
+        refused(place, 1, "connect (--connect): ", None, "--connect", text)
+    assert place.given(None, "--connect", "\nskills\n=\nown\n").each["skills"].mode == "own"
 
 
 def test_another_roles_lines_change_nothing(place, inputs):
@@ -389,6 +491,30 @@ def test_nothing_protected_is_given_and_no_policy_or_store_is_written(place, tak
             assert p in r.each or r.preset.value == "native"
             seen["policy"] += 1
     assert min(seen.values()) > 100
+
+
+def test_the_roles_own_policy_is_never_written_by_whatever_name(ways):
+    """What is taken gives no such file `read-write`, at whatever place: by a path, by a source, or by the place of a channel, one of which is a link to the project here."""
+    (ways.home / ".claude/skills").rmdir()
+    (ways.home / ".claude/skills").symlink_to(ways.project)
+    rng, files, seen = random.Random(50), [os.path.realpath(ways.filled(f)) for f in ("%J/.agent-sandbox", ROLES[0])], collections.Counter()
+    channels = {c.name: [p.path.replace("{slug}", slug(str(ways.project))) for p in c.paths] for c in ways.contracts["claude"].channels}
+    for _ in range(1500):
+        lines = ["%s = %s" % (rng.choice(["skills", "gh", "~/l-dot", "~/x/", "~/kept/", "./.asb/", "./.agent-sandbox", "~/kept/a.md"]), rng.choice(["read-write", "read-write", "read-only", "copy"]) + rng.choice(["", "", " outside:%J", " outside:~/l-asb", " outside:~/o"])) for _ in range(rng.randrange(3))]
+        preset = rng.choice(["shared", "inherit"])
+        try:
+            r = ways.given("[briefing:a]\n", "--preset", preset, *(w for x in lines for w in ("--connect", x)), purpose=ROLES[:1])
+        except Refused:
+            seen["refused"] += 1
+            continue
+        seen["taken"] += 1
+        for key, g in r.each.items():
+            if g.mode == "read-write" and key != "project":
+                for at in channels.get(key, [key]):
+                    shows = os.path.realpath(g.source.path if g.source else at)
+                    for f, own in zip(files, (str(ways.project / ".agent-sandbox"), ways.filled(ROLES[0])), strict=True):
+                        assert not (f + "/").startswith(shows + "/") or at + f[len(shows):] == own
+    assert min(seen.values()) > 200
 
 
 def test_the_review_says_of_a_line_what_the_launch_does(place, inputs):
@@ -477,3 +603,12 @@ def test_m_a_projects_memory_is_judged_by_where_it_leads(own, share, to, says):
     with pytest.raises(Refused) as e:
         own.given("[share-memory]\n%s\n" % share)
     assert e.value.status == 1 and e.value.messages[-1].startswith("connect (.agent-sandbox [share-memory]): refusing '{base}/projects/{slug:") and says in e.value.messages[-1]
+
+
+def test_f_a_file_that_is_not_there_is_none_that_a_channel_shows(own):
+    """So a project that a channel's directory leads to is taken; its own path is refused still, there or not."""
+    (own.home / ".claude/skills").rmdir()
+    (own.home / ".claude/skills").symlink_to(own.project)
+    assert own.given("", "--preset", "shared", there=False).each["skills"].mode == "read-write"
+    refused(own, 1, "connect (preset shared): 'skills = read-write' is refused: ", "", "--preset", "shared", there=True)
+    refused(own, 1, "connect (--connect): './.agent-sandbox = read-write' is refused: ", "", "--connect", "./.agent-sandbox = read-write", there=False)

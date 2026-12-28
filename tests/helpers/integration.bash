@@ -24,8 +24,7 @@ make_integration() {
   # to be. Cheap, and it means every integration test can ask for a connection.
   mkdir -p "$IHOME" "$IWORK" "$IPROFILES" "$IHOME/.probe/docs" "$IHOME/.probe/extra"
   mkdir -p "$IPROFILES/probe" && cp "$REPO_ROOT/tests/helpers/probe-profile.sh" "$IPROFILES/probe/profile.sh"
-  # its own dot-file: the verbs of that daemon, which the script cannot say
-  printf '[agent]\nverbs = agents stop\nverbs-observe = agents\n' >"$IPROFILES/probe/agent-sandbox"
+  cp "$REPO_ROOT/tests/helpers/probe-agent-sandbox" "$IPROFILES/probe/agent-sandbox"
   # asb's Python environment, as install.sh leaves it, pointing at the development Python
   python_env_in "$IHOME"
   cat >"$I/probe.sh"
@@ -35,6 +34,13 @@ make_integration() {
   mkdir -p "$I/bin"
   ln -sfn "$I/probe.sh" "$I/bin/probe"
   export I IHOME IWORK IPROFILES
+}
+
+# probe_source PATH SOURCE -- the probe's channel path PATH, as its dot-file has it, follows SOURCE outside.
+probe_source() {
+  local f="$IPROFILES/probe/agent-sandbox"
+  sed -i "s|^$1/\? = |&outside:$2 |" "$f"
+  grep -q "^$1/\? = outside:$2 " "$f"
 }
 
 # claude_slug PATH -- PATH's directory under ~/.claude/projects/, from the claude

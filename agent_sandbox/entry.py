@@ -12,7 +12,6 @@ No feature: it is the package's, as __main__.py is, and calls the features."""
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import os
 import signal
@@ -20,7 +19,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, conda, keeper, logins, profiles, state_dir
+from .core import agent, conda, connect, keeper, logins, profiles, state_dir
 from .core.connect import Of
 from .core.external import profile
 from .core.line import LAUNCH, USAGE, Host, Line, read
@@ -167,10 +166,13 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             return ["review", x.last("--profile") if x.last("--profile") in profiles.names(asb.profiles) else ""]  # one that is none is refused after it
         if isinstance(w, launch.Ends):
             raise core.Refused(w.status, w.text)
-        r = None
+        r, given_ = None, None
         if isinstance(w, who.Who) and reach.needed(x):
             try:
-                r = reach.reach(x, None if w.policy is None else w.policy.for_role(w.role or "default"), environ, os.getcwd())
+                view = None if w.policy is None else w.policy.for_role(w.role or "default")
+                r = reach.reach(x, view, environ, os.getcwd())
+                purpose = None if w.keeper or w.verb else live.content.purpose if live.content else {}
+                given_ = given.given(x, view, given.Host(_of(w, h), environ, asb.invoked, live.there, purpose))
             except core.Refused as e:
                 if x.verb != "--check":
                     raise
@@ -182,14 +184,21 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 core.msg("--ssh*/--allow do nothing under --preset none: there is no sandbox to open")
             for text in w.said:
                 core.msg(text)
-            if r is not None:
+            if r and given_:
                 loud = cli.verbose(x, environ)
-                for always, text in r.said:
+                for always, text in (*r.said, *given_.said, *((True, t) for t in given_.lacking)):
                     if always or loud:
                         core.msg(text)
-                out += names.of_reach(r)
+                out += [*names.of_reach(r), *names.of_given(given_)]
             out += _who(w, x, live, h)
     return [v for record in (*out, *names.of_file(live), ("closed", "", "")) for v in record]
+
+
+def _of(w: who.Who, h: who.Host) -> Of:
+    """What a line of [connect] is read beside, for W."""
+    c, home = w.contract, h.environ["HOME"]
+    guard = Guard(home, h.state, conda.placed(h.environ)[0], c.base.path, c.accounts.files)
+    return Of(c, guard, os.getcwd(), w.role or "default", functools.cache(functools.partial(profile.said, h.environ, c.directory, "profile_slug")))
 
 
 def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.Name]:
@@ -200,17 +209,19 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
     login = logins.of(c, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None  # which a briefing says, and no other line starts one
     yield from names.of_who(w, x, login, versions)
     yield from names.of_context(agent.levels_of(role, w.policy))
-    yield "set", "_conda_own", conda.own(conda.placed(h.environ)[0], os.getcwd())  # for a refusal of [connect]'s that names it (Stage 5a, the channels)
     if w.policy is not None:
         yield from bridge.played(w.policy, home, role, c.name)
 
-    def slug(path: str) -> str:
-        there = os.getcwd() if not path else os.path.realpath(home + path[1:] if path[:1] == "~" else path)
-        return profile.said(h.environ, c.directory, "profile_slug", there)
-
+    of = _of(w, h)
+    if x.verb == "--reset" and "/" in (key := x.last("--reset")):
+        try:
+            yield "set", "_reset_path", connect.placed(key, "own", of)
+        except connect.Bad as e:
+            raise core.Refused(1, "connect (--reset): %s" % e) from e
     if x.verb == "--check" and w.policy is not None:
-        of = Of(c, Guard(home, h.state, conda.placed(h.environ)[0], c.base.path, c.accounts.files), os.getcwd(), role, functools.cache(slug))
-        with contextlib.suppress(core.Refused):  # a preset that is none is the engine's to refuse
-            preset = given.preset(x, w.policy.for_role(role), h.environ).value
-            yield from (("add", "_idle_lines", text) for text in given.idle(w.policy, of, preset))
+        yield from (("add", "_idle_lines", text) for text in given.idle(w.policy, of, given.preset(x, w.policy.for_role(role), h.environ).value))
+
+    def slug(path: str) -> str:
+        return of.slug(os.path.realpath(home + path[1:] if path[:1] == "~" else path) if path else of.project)
+
     yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)

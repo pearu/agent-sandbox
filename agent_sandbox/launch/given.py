@@ -3,10 +3,10 @@
 ONE ORDER, `_said`: the preset gives every channel of the profile's its mode; then what is said of a channel, of the project or of a path, one after the other: [share-memory]; the file's lines of [connect]
 for the role; AGENT_SANDBOX_CONNECT; --connect. The last word for a key holds, and takes the whole of the earlier one's place. A line that is not understood refuses the launch: it is never passed over.
 
-THE ROLE'S OWN POLICY, the project's .agent-sandbox and the files that the role is briefed from, is `read-only` where nobody has said anything of it, and never `read-write`.
+THE ROLE'S OWN POLICY, the project's .agent-sandbox and the files that the role is briefed from, is `read-only` where nobody has said anything of it, and never `read-write`, by whatever way what is
+given leads to it, a channel's own place too.
 
-It is for a line that may start or join a sandbox, and for --check (reach.needed). It has no caller yet but --check, for the lines of [connect] that change nothing: the engine still finds the rest. What a
-sandbox is built from these is the engine's later phases' (Stage 5a, the build)."""
+It is for a line that may start or join a sandbox, and for --check (reach.needed). What a sandbox is built from these is the engine's later phases' (Stage 5a, the build)."""
 
 from __future__ import annotations
 
@@ -20,12 +20,12 @@ from typing import NamedTuple
 
 from ..core import Refused, stores, tilde
 from ..core.approval import DOTFILE, ROLES_FILE
-from ..core.connect import PROJECT, Bad, Declared, Of, Outside, Store, at_home, declared, filled, judged, of_another, place, preset_fault
+from ..core.connect import OWN_FILE, OWN_PURPOSE, PROJECT, Bad, Declared, Of, Outside, Store, at_home, declared, filled, judged, of_another, place, preset_fault, writes
 from ..core.contract import Channel, Path
 from ..core.files import globbed
 from ..core.line import Line
 from ..core.policy import SECTIONS, Entry, Header, Policy, View
-from ..core.text import BLANKS, realpath_s
+from ..core.text import BLANKS, and_list, realpath_s
 from .reach import Word
 
 LADDER = {"isolated": "own", "inherit": "copy-on-write", "shared": "read-write", "native": "read-write"}  # each preset's mode, for a channel of which the profile says no other
@@ -65,7 +65,8 @@ class Host(NamedTuple):
 @dataclasses.dataclass(frozen=True, slots=True)
 class Channels:
     """The PRESET, and how copy-on-write is made, the OVERLAY; what EACH channel, by its name, the PROJECT, and each path, by its place, is given; what the role is BRIEFED from; and what is SAID, each
-    sentence, and is it said without --verbose? The LACKING: the profile's sentence for each login that a channel's source has not."""
+    sentence, and is it said without --verbose? The LACKING: the profile's sentence for each login that a channel's source has not. And, for a session that joins the role, that a part of what the line says
+    is not COMPARED with what runs, "" for none (until Stage 6)."""
 
     preset: Word
     overlay: Word
@@ -73,6 +74,7 @@ class Channels:
     briefed: Briefed | None
     said: tuple[tuple[bool, str], ...]
     lacking: tuple[str, ...]
+    compared: str
 
 
 def given(x: Line, view: View | None, h: Host) -> Channels:
@@ -88,7 +90,7 @@ def given(x: Line, view: View | None, h: Host) -> Channels:
     b = briefed(view, h.of, h.purpose, h.invoked) if view and h.purpose is not None else None
     r.own_policy(each, b, at.value == "native")
     r.differs(each, at.value)
-    return Channels(at, over, each, b, tuple(r.said), tuple(_lacking(each, h.of)) if at.value != "native" else ())
+    return Channels(at, over, each, b, tuple(r.said), tuple(_lacking(each, h.of)) if at.value != "native" else (), _not_compared(each, h.of))
 
 
 # ---- one word of a few ----
@@ -200,16 +202,16 @@ class _Reader:
         return name
 
     def own_policy(self, each: dict[str, Given], b: Briefed | None, native: bool) -> None:
-        """The files of the role's own policy, in EACH. Under NATIVE nothing is said for them. Refused: one is `read-write`."""
-        files = [(realpath_s(self.of.project, DOTFILE), "./" + DOTFILE, "built in, #143", self.h.there,
-                  "the sandbox's own policy file is never the agent's to write (#143). Any other mode keeps its writes inside; 'copy' gives it a copy of its own.")]
-        files += [(f, f, "built in, #222", True, "a role's purpose file and its addenda are part of its approved policy (#222, #353). Any other mode keeps its writes inside.")
-                  for f in ((b.file, *(path for path, _ in b.addenda)) if b else ())]
-        for path, written, where, there, why in files:
-            g = each.get(path)
-            if g and g.mode == "read-write":
-                raise Refused(1, "connect (%s): '%s = read-write' is refused: %s" % (g.where, g.written, why))
-            if not g and there and not native:
+        """The files of the role's own policy, in EACH. Under NATIVE nothing is said for them. Refused: one is `read-write`; or, but under NATIVE, what is given `read-write`, by a line or by the preset,
+        shows one at another place than its own, where it is `read-only`."""
+        files = [(realpath_s(self.of.project, DOTFILE), "./" + DOTFILE, "built in, #143", OWN_FILE)]
+        files += [(f, f, "built in, #222", OWN_PURPOSE) for f in ((b.file, *(path for path, _ in b.addenda)) if b else ())]
+        for path, written, where, never in files:
+            there = self.h.there or "#143" not in where
+            for key, g in each.items():
+                if (key == path or there and not native) and (why := writes(path, key, g.mode, g.source, self.of, never)):
+                    raise Refused(1, "connect (%s): '%s = %s' is refused: %s." % (g.where, g.written, " ".join(filter(None, (g.mode, _source(g, self.home)))), why))
+            if path not in each and there and not native:
                 try:
                     each[judged(path, written, "read-only", self.of)] = Given("read-only", where=where, written=written)
                 except Bad as e:
@@ -220,8 +222,19 @@ class _Reader:
         self.say("connect: preset %s (%s, for a channel of which the profile says no other)" % (preset, LADDER[preset]), always=False)
         for g in each.values():
             if g.where and not g.where.startswith(("preset ", "built in")):
-                source = g.source.written if isinstance(g.source, Store) else "outside:" + tilde(g.source.path, self.home) if g.source else ""
-                self.say("connect: %s = %s (%s)" % (g.written, " ".join(filter(None, (g.mode, source, g.scope))), g.where), always=False)
+                self.say("connect: %s = %s (%s)" % (g.written, " ".join(filter(None, (g.mode, _source(g, self.home), g.scope))), g.where), always=False)
+
+
+def _source(g: Given, home: str) -> str:
+    """G's, as a line has it."""
+    return g.source.written if isinstance(g.source, Store) else "outside:" + tilde(g.source.path, home) if g.source else ""
+
+
+def _not_compared(each: Mapping[str, Given], of: Of) -> str:
+    """The keeper has no record of the project's mode, nor of a source that is `outside:`."""
+    own = ["'%s = %s' (%s)" % (g.written, " ".join(filter(None, (g.mode, _source(g, of.guard.home)))), g.where)
+           for key, g in each.items() if g.where in ("--connect", "AGENT_SANDBOX_CONNECT") and (key == PROJECT or isinstance(g.source, Outside))]
+    return own and "this session has what the role '%s' was started with: %s %s not compared with it" % (of.role, and_list(own), "are" if own[1:] else "is") or ""
 
 
 def _store(of: Of, project: str, role: str) -> stores.Store:

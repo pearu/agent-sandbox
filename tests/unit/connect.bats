@@ -241,12 +241,12 @@ EOF
   run ! argv_has --overlay-src "$C/rules" # and the flag overrode the environment
 }
 
-@test "an unknown overlay mode keeps auto rather than guessing" {
+@test "an unknown overlay mode refuses the launch rather than guessing" {
   run_engine AGENT_SANDBOX_OVERLAY=sideways -- \
     asb --connect 'instructions=copy-on-write native' claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"unknown mode 'sideways'"* ]]
-  argv_has --overlay-src "$C/rules"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"overlay (AGENT_SANDBOX_OVERLAY): unknown mode 'sideways' (auto|off)"* ]]
+  [ ! -s "$H/argv" ]
 }
 
 @test "--reset clears an overlay's upper layer, whiteouts and all" {
@@ -844,7 +844,7 @@ seeded_run_scoped() { # MODE
   printf '[agent]\ncommand = true\n' >"$H/profiles2/other/agent-sandbox"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --profile other --connect './{slug}/ = own' --exec true
   [ "$status" -ne 0 ]
-  [[ "$output" == *"needs a profile that defines profile_slug"* ]]
+  [[ "$output" == *"'./{slug}/': profile 'other' gave no usable slug for $PROJ"* ]]
 }
 
 @test "[channel:<name>]: a profile's channel table, with {base}, kinds by the slash, outside:/filter:/vendor: (#190)" {
@@ -910,6 +910,47 @@ DF
   [ "$status" -eq 0 ]
   [ ! -s "$H/argv" ]
   release_bg
+}
+
+@test "a join says that the project's mode and an outside: source of its line are not compared with what runs (T112)" {
+  printf '[connect]\nproject = read-only\n~/d/ = read-only outside:~/o\n' >"$PROJ/.agent-sandbox"
+  approve_dotfile
+  # a cold start has what its line says, and says nothing of it
+  engine_bg -- asb --connect 'gh = read-only' --connect 'project = copy-on-write' claude --version
+  run ! grep -q "not compared" "$H/bg.out"
+  # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
+  run_engine AGENT_SANDBOX_CONNECT='gh = read-only outside:~/o' -- asb --connect 'project = read-only' claude --version
+  [ "$status" -eq 0 ]
+  [ ! -s "$H/argv" ]
+  [[ "$output" == *"agent-sandbox: this session has what the role 'default' was started with: 'gh = read-only outside:~/o' (AGENT_SANDBOX_CONNECT) and 'project = read-only' (--connect) are not compared with it"* ]] || {
+    echo "$output" >&2
+    false
+  }
+  run_engine -- asb claude --version
+  [[ "$output" != *"not compared"* ]]
+  release_bg
+}
+
+@test "read-write is refused for what leads to the project's .agent-sandbox: a link, an outside: source, a channel's own place; before anything is bound (T112)" {
+  printf '[net]\nmode = none\n' >"$PROJ/.agent-sandbox"
+  approve_dotfile
+  local spec
+  ln -s "$PROJ/.agent-sandbox" "$H/home/l-dot"
+  rm -rf "$C/skills"
+  ln -s "$PROJ" "$C/skills"
+  # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
+  for spec in '~/l-dot = read-write' "~/x/ = read-write outside:$PROJ" 'skills = read-write'; do
+    TEST_PRESET=inherit run_engine -- asb --connect "$spec" claude --version
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"$PROJ/.agent-sandbox', and the sandbox's own policy file is never the agent's to write"* ]]
+    [ ! -s "$H/argv" ]
+  done
+  TEST_PRESET=shared run_engine -- asb claude --version # by the preset alone
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"connect (preset shared): 'skills = read-write' is refused: '$C/skills' leads to '$PROJ', which holds '$PROJ/.agent-sandbox'"* ]]
+  [ ! -s "$H/argv" ]
+  TEST_PRESET=shared run_engine -- asb --connect 'skills = own' claude --version
+  [ "$status" -eq 0 ]
 }
 
 @test "the config store is valid JSON even with no config file to seed from, in every preset and base (#190)" {

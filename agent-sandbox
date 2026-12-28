@@ -52,17 +52,20 @@ _as_engine_help_footer() {
 # the file in force, and what the sandbox may reach (agent_sandbox/launch/names.py). A name that is not here is no answer.
 _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose
   _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted _ssh_key _ssh_timeout _ssh_want
-  _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _connect_flag _review_all _review_yes _agent_flag _account_flag
+  _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _review_all _review_yes _agent_flag _account_flag
   _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_from _effort_bad _effort_lacks _auto_compact _auto_compact_from _auto_compact_bad _auto_compact_lacks
   _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles _idle_lines
-  _lf_text _lf_sha _lf_unapproved _review_profile _conda_own
+  _lf_text _lf_sha _lf_unapproved _review_profile _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
+  _purpose_file _purpose_as _purpose_addenda _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
   _knob_forward _permission_rules _perm_said _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
+# The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
+_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _connect_key _connect_isdir "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
 _as_file_names=" _df_agent _df_briefing_asking _df_briefing_context _df_briefing_files _df_briefing_globs _df_briefing_start _df_connect _df_env_set _df_overlay_mode
   _df_preset_by _df_profile_kv _df_role_globs _df_serve _df_share _df_share_set "
@@ -123,10 +126,11 @@ _as_line() {
 
 # _as_line_play -- play the answer ANS of _as_line's into the caller's variables, the profile's contract into _contract, for later (_as_contract_play), and the
 # purpose files' texts into _lf_files; _line_open says that it was whole. 1, and nothing is set: its end is missing, or _line_own, which
-# every answer has, or it names what is not in the table.
+# every answer has, or it names what is not in the tables, or a channel has no mode.
 # shellcheck disable=SC2034,SC2154 # by name; the caller's
 _as_line_play() {
-  local IFS=$'\n' n own=""
+  local IFS=$'\n' n own="" key="" given="" modes=" "
+  local -a channels=()
   local -
   set -f
   # shellcheck disable=SC2206 # a field a line, each with its mark, so that none is empty
@@ -139,20 +143,38 @@ _as_line_play() {
       set | add)
         [[ "$_as_line_names$_as_file_names" == *" ${got[i + 1]} "* ]] || return 1
         [[ "${got[i + 1]}" != _line_own ]] || own=1
+        [[ "${got[i + 1]}" != _preset ]] || given=1
         ;;
-      own) [[ "${got[i + 1]}" == base || "$_as_contract_names" == *" ${got[i + 1]#=} "* ]] || return 1 ;;
+      own)
+        [[ "${got[i + 1]}" == base || "$_as_contract_names" == *" ${got[i + 1]#=} "* ]] || return 1
+        [[ "${got[i + 1]}" != profile_channels ]] || channels+=("${got[i + 2]%%$'\t'*}")
+        ;;
       purpose) [[ "${got[i + 1]}" == /* ]] || return 1 ;;
+      key) key="${got[i + 1]}" ;;
+      of)
+        [[ -n "$key" && "$_as_line_maps" == *" ${got[i + 1]} "* ]] || return 1
+        [[ "${got[i + 1]}" != _connect_mode || -z "${got[i + 2]}" ]] || modes+="$key "
+        ;;
       env) [[ "${got[i + 1]}" == CONDA_@(PREFIX|DEFAULT_ENV|SHLVL) ]] || return 1 ;;
       *) return 1 ;;
     esac
   done
   ((i + 3 == n)) && [[ -n "$own" && "${got[i]}" == closed ]] || return 1
+  for key in ${given:+${channels[@]+"${channels[@]}"}}; do # where what is given is said, it is said of each channel
+    [[ "$modes" == *" $key "* ]] || return 1
+  done
   for ((i = 0; i + 3 < n; i += 3)); do
     case "${got[i]}" in
       set) printf -v "${got[i + 1]}" '%s' "${got[i + 2]}" ;;
       own) _contract+=("${got[i + 1]}" "${got[i + 2]}") ;;
       purpose) _lf_files["${got[i + 1]}"]="${got[i + 2]}" ;;
       env) _line_env+=("${got[i + 1]}" "${got[i + 2]}") ;;
+      key) key="${got[i + 1]}" ;;
+      of)
+        local -n _line_map="${got[i + 1]}"
+        _line_map["$key"]="${got[i + 2]}"
+        unset -n _line_map
+        ;;
       add)
         local -n _line_list="${got[i + 1]}"
         _line_list+=("${got[i + 2]}")
@@ -975,12 +997,21 @@ _as_slug_expand() {
 # passed over in silence. What the engine sets itself before it, the default, is no such thing.
 _as_profile_declares() {
   local v was key _pd_set="" _pd_write="" _pd_value
-  for v in command self_contained project_env_set by_name_only dotfile_keys verbs verbs_observe clear resume login install account_expiry; do
+  for v in channels channel_sources channel_filters channel_start channel_vendor channel_links channel_reach channel_create channel_env channel_login channel_presets; do
+    local -n _pd_words="profile_$v"
+    [[ -z "${_pd_words[*]-}" ]] || _pd_set+="${_pd_set:+, }profile_$v"
+    unset -n _pd_words
+  done
+  if [[ -n "$_pd_set" ]]; then
+    _as_msg "profile '$1': $2/profile.sh sets $_pd_set, which its own dot-file says now: write each channel in a [channel:NAME] section of $2/agent-sandbox, its modes under a preset in [preset:PRESET], and take them out of the script (docs/profiles.md, The profile's dot-file)"
+    return 1
+  fi
+  for v in command self_contained project_env_set by_name_only dotfile_keys verbs verbs_observe clear resume login install account_expiry account_paths; do
     key="${v//_/-}" was=0 _pd_value=yes
     case "$v" in
       command) was="$1" _pd_value="${profile_command-$1}" ;;
       dotfile_keys) key=project-keys _pd_value="${profile_dotfile_keys[*]-}" was="" ;;
-      verbs | verbs_observe | clear | resume | login | install | account_expiry)
+      verbs | verbs_observe | clear | resume | login | install | account_expiry | account_paths)
         local -n _pd_words="profile_$v"
         _pd_value="${_pd_words[*]-}" was=""
         unset -n _pd_words
@@ -3871,7 +3902,11 @@ _as_connect_bind_all() {
     _ds_pending=""
     case "$what" in
       c)
-        mode="${_connect_mode[$ch]:-live}"
+        mode="${_connect_mode[$ch]:-}"
+        [[ -n "$mode" ]] || {
+          _as_msg "connect: nothing says what the channel '$ch' is given, so nothing is launched. This is a bug in agent-sandbox"
+          return 1
+        }
         # A run-scoped channel's stores live apart, under @run, which lasts one run of
         # the role's launch (_as_run_scoped_clear); every mode then does what it always
         # does there -- `own` starts empty, `copy` seeds, `copy-on-write` gets a fresh upper.
@@ -4697,9 +4732,7 @@ _as_connect_reset() {
   _as_holder_legacy_stop "$base"
   # A PATH DECLARATION: any key with a `/`, resolved as the declaration was.
   if [[ "$want" == */* ]]; then
-    local _path_key
-    _as_connect_parse_path "$want" own --reset || return 1
-    path="$_path_key"
+    path="$_reset_path"
     local pb="$base/@paths" s1 sl
     sl="$(_as_iso_slug "$path")" || :
     for s1 in "$pb/own/$sl" "$pb/seed-only/$sl" "$pb/copy/$sl" "$pb/base/$sl.json" \
@@ -6255,7 +6288,7 @@ _as_briefing_write() {
     printf 'and prompt history survive a resume in this role.\n'
     printf '\n## Syscall filter\n\nseccomp is %s.\n' "$sec"
     local _lnotes
-    _lnotes="$(_as_channel_login_notes)"
+    _lnotes="$(IFS=$'\n' && printf '%s' "${_login_lacks[*]}")"
     [[ -n "$_lnotes" ]] && printf '\n## Not set up yet\n\n%s\n' "$_lnotes"
     printf '\n## Your session'"'"'s summary line\n\n'
     printf 'Keep %s/line current: one line saying what this session is\n' "$(_as_summary_inside)"
@@ -6347,7 +6380,7 @@ _as_briefing_write() {
       conda_short=" Conda: the host's \`conda\`."
     fi
   fi
-  _lnshort="$(_as_channel_login_notes | paste -sd' ')"
+  _lnshort="${_login_lacks[*]}"
   short="agent-sandbox: this session is sandboxed and the limits are enforced outside the agent. Egress is ${egress%%.*}. Writable: ${rw_line}${throw}. Other projects: ${mem_short}. seccomp ${sec%%:*}. SSH: ${ssh_line}.${conda_short} A blocked action is deliberate, so do not retry it or route around it; what is open was opened on purpose, so use it. Details: $inside/briefing.md. What you hand the user to run is one line or a file, and a file you name is named by its host path (where your files are on the host: briefing.md). Each command you hand says where it runs -- this session (behind its shell escape, where this agent has one; inside paths) or the host (the user's shell, host paths) -- never one whose paths exist only on the other side. If something is blocked, stop before going on without it -- a mirror or another tool for the same thing counts as going on without it: tell the user what you need, why, and the \`asb --apply\` command to run on the host, and continue without it only when they say so -- you cannot widen this yourself. Keep $(_as_summary_inside)/line current, one line on what this session is about and where it stands, rewritten whenever that changes; a turn does not end while the line is missing or empty; do not mention it to the user."
   [[ -n "$_lnshort" ]] && short+=" Not set up yet -- tell the user: $_lnshort"
 
@@ -11905,20 +11938,17 @@ agent_sandbox() (
   local _df_share_set=0 _df_overlay_mode="" _df_preset=""
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
-  local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _connect_flag=() _summ_flags=() _serve_flags=() _serve_given=()
+  local _conda_own="" # the old reader's of [connect], which nothing asks
+  local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _summ_flags=() _serve_flags=() _serve_given=()
   local _do_exec=0 _do_trust=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0 _review_all=0 _review_yes=0
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
   local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_from="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
-  local _conda_own="" # what holds the project's environments under asb's conda root, in every answer of who runs
   local _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_mode_src="" _conda_base="" _conda_root="" _conda_mm="" _inner_path=""
   local -a _permission_rules=() _perm_said=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
-  # Connections: the resolved channel -> mode map, and where each came from, so
-  # a refusal or a report can name the source the user has to go and edit.
-  # `_role` is the sandbox key's second half; only `default` exists until roles
-  # land, and the directory level is here so that arriving changes no layout.
+  # What each channel, by its name, and each path, by its place, is given (agent_sandbox/launch/given.py): its mode, its scope, and where that was said.
   local -A _connect_mode=() _connect_where=() _connect_scope=()
   # Path declarations, in the order declared: the resolved path, what the user
   # wrote, and whether they wrote a trailing slash.
@@ -11933,7 +11963,10 @@ agent_sandbox() (
   # The working tree (#220): `project = read-only|read-write`, read-write unless a line
   # says otherwise, and where that line was.
   local _connect_project_mode=read-write _connect_project_where=""
-  local _path_key
+  local _reset_path="" # the place of the path that --reset names
+  # what the role is briefed from (#222), and its addenda (#353), each by its place and as it was written; and the profile's sentence for each login that a channel's source lacks
+  local _purpose_file="" _purpose_as="" _join_not_compared="" # the last: for a join, what of the line is not compared with what runs
+  local -a _purpose_addenda=() _purpose_addenda_as=() _login_lacks=()
   # The command line that runs the sandbox: bwrap, or pasta running bwrap. Set by the
   # network mode, run by _as_launch. bwrap's options are not on it: they are in
   # _bwrap_opts, which reach bwrap through a file (see _as_launch).
@@ -12115,7 +12148,7 @@ agent_sandbox() (
   # What the answer said stands, whatever the script sets of it: the script is sourced for its hooks, and for what bash alone reads of the contract.
   local _line_said
   # shellcheck disable=SC2086 # the names, split
-  _line_said="$(declare -p $_as_line_names $_as_file_names _line_env)"
+  _line_said="$(declare -p $_as_line_names $_as_file_names $_as_line_maps _line_env)"
   # shellcheck source=profiles/claude/profile.sh
   source "$profile_file"
   eval "$_line_said"
@@ -12152,35 +12185,6 @@ agent_sandbox() (
   # A [<profile>] key the profile does not read ([agent] project-keys) is warned of at
   # the review (trust/notes.py), and ignored here.
 
-  # ---- connections: resolve every form into one channel -> mode map ----
-  # The order below IS the precedence: an approved dot-file, then the
-  # environment, then the flag, each overwriting the last. One code path validates
-  # all three, so a spec
-  # refused in the file is refused on the command line too.
-  #
-  # The dot-file is only parsed when APPROVED, so `[connect]` grants nothing
-  # from an unapproved file. Stepping UP the scale, toward `live`, is a
-  # widening and the `--trust` review is where it is seen; stepping down only
-  # narrows what this sandbox can reach.
-  # What `copy-on-write` is implemented with: flag, then environment, then approved
-  # dot-file, then `auto`. Same precedence as every other knob.
-  local _ov="" _ov_src=""
-  if [[ -n "$_overlay_flag" ]]; then
-    _ov="$_overlay_flag" _ov_src=--overlay
-  elif [[ -n "${AGENT_SANDBOX_OVERLAY:-}" ]]; then
-    _ov="$AGENT_SANDBOX_OVERLAY" _ov_src=AGENT_SANDBOX_OVERLAY
-  elif [[ -n "$_df_overlay_mode" ]]; then
-    _ov="$_df_overlay_mode" _ov_src=".agent-sandbox [overlay] mode"
-  fi
-  if [[ -n "$_ov" ]]; then
-    case "$_ov" in
-      auto | off) _overlay_mode="$_ov" ;;
-      *)
-        _as_msg "overlay ($_ov_src): unknown mode '$_ov' (auto|off); keeping auto"
-        ;;
-    esac
-  fi
-
   # ---- the role: which instance of this project this launch is ----
   # A named, persistent instance of the project: the sandbox key's second half, so its name is a path segment and part
   # of `sandbox:<project>@<role>`. Which it is, and why a name is none: agent_sandbox/launch/file.py.
@@ -12198,53 +12202,6 @@ agent_sandbox() (
   if ((profile_self_contained)) && [[ -z "${AGENT_SANDBOX_SESSION_BASE:-}" ]]; then
     AGENT_SANDBOX_SESSION_BASE="$(_as_sandbox_dir)/sessions"
   fi
-  local _pb
-  for _pb in ${_df_preset_by[@]+"${_df_preset_by[@]}"}; do
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "$_role" == ${_pb%%$'\t'*} ]] && _df_preset="${_pb#*$'\t'}"
-  done
-
-  # ---- the preset: every channel's position, before any override ----
-  local _ps="" _ps_src=""
-  if [[ -n "$_preset_flag" ]]; then
-    _ps="$_preset_flag" _ps_src=--preset
-  elif [[ -n "${AGENT_SANDBOX_PRESET:-}" ]]; then
-    _ps="$AGENT_SANDBOX_PRESET" _ps_src=AGENT_SANDBOX_PRESET
-  elif [[ -n "$_df_preset" ]]; then
-    _ps="$_df_preset" _ps_src=".agent-sandbox [sandbox] preset"
-  fi
-  if [[ -n "$_ps" ]]; then
-    case "$_ps" in
-      isolated | inherit | shared) _preset="$_ps" ;;
-      native)
-        # THE ONE KNOB WITH A SINGLE FORM. `native` turns state isolation off
-        # wholesale, so a shell profile or a repository's .agent-sandbox must not
-        # be able to reach it: you type it, per launch, or it does not happen.
-        if [[ "$_ps_src" != --preset ]]; then
-          _as_msg "preset ($_ps_src): 'native' turns this sandbox's state isolation off entirely, so it is only accepted as the --preset flag -- not from the environment or a project file, which could set it for every launch without you noticing."
-          return 1
-        fi
-        _preset=native
-        ;;
-      none)
-        # NO SANDBOX AT ALL, and the flag is its only form -- for a stronger reason
-        # than `native`'s: this also drops the network policy and the syscall filter.
-        # A project cannot declare itself unsandboxed; you type it, or alias it.
-        # The flag itself was acted on before any project machinery (see there).
-        _as_msg "preset ($_ps_src): 'none' runs the agent with no sandbox at all -- no network policy, no syscall filter -- so it is only accepted as the --preset flag, not from the environment or a project file."
-        return 1
-        ;;
-      *)
-        _as_msg "preset ($_ps_src): unknown preset '$_ps' (isolated|inherit|shared|native|none); refusing rather than guessing which channels you meant to move"
-        return 1
-        ;;
-    esac
-  fi
-  # Loud, every launch, shown whatever the verbosity: a session running with no
-  # state isolation should not be something you have to remember.
-  if _as_preset_is_native; then
-    _as_msg "preset native: state isolation is OFF -- every channel read-write, the config file whole, memory unscoped, and the per-session scratch not applied. This exists so that a difference from \`--preset none\` is a bug in agent-sandbox; it is not a way to run day to day. The network mode, the syscall filter, the profile's environment pins and the CWD bind still apply."
-  fi
   # The tools env (install.sh's; _as_tools_slot): after whatever conda put first (decided
   # above), before the system directories. Under every preset, `native` included: which
   # executables are on PATH is not state isolation, so it is the one PATH difference
@@ -12256,88 +12213,6 @@ agent_sandbox() (
   if [[ -n "$_tools_slot" && -n "$(find "$_tools_slot/bin" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
     _inner_path="$(_as_path_tools "$_tools_slot/bin")"
     _as_info "tools env $_tools_slot on PATH before the system directories: $(cd -- "$_tools_slot/bin" && printf '%s ' * | sed 's/ $//')"
-  fi
-  # Seed every channel the profile declares from the preset. An explicit
-  # [connect] line, knob or flag then overwrites its own channel and nothing
-  # else, which is what makes "a preset plus overrides" the whole vocabulary.
-  local _pc _pm
-  _pm="$(_as_preset_mode "$_preset")"
-  for _pc in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    _connect_mode["${_pc%%$'\t'*}"]="$(_as_channel_preset_mode "${_pc%%$'\t'*}" "$_preset")"
-    _connect_where["${_pc%%$'\t'*}"]="preset $_preset"
-  done
-
-  local _cs
-  local -a _env_connect=()
-  local _cg
-  _as_share_memory_sugar || return 1
-  for _cs in ${_df_connect[@]+"${_df_connect[@]}"}; do
-    _cg="${_cs%%$'\t'*}"
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "$_role" == $_cg ]] || continue
-    if [[ "$_cg" == "*" ]]; then
-      _as_connect_parse "${_cs#*$'\t'}" ".agent-sandbox [connect]" || return 1
-    else
-      _as_connect_parse "${_cs#*$'\t'}" ".agent-sandbox [connect:$_cg]" || return 1
-    fi
-  done
-  if [[ -n "${AGENT_SANDBOX_CONNECT:-}" ]]; then
-    # Semicolon-separated: a spec contains spaces, so a space cannot separate
-    # them. `read -a` rather than word splitting, which would also glob.
-    IFS=';' read -r -a _env_connect <<<"$AGENT_SANDBOX_CONNECT"
-    for _cs in ${_env_connect[@]+"${_env_connect[@]}"}; do
-      _as_connect_parse "$_cs" AGENT_SANDBOX_CONNECT || return 1
-    done
-  fi
-  for _cs in ${_connect_flag[@]+"${_connect_flag[@]}"}; do
-    _as_connect_parse "$_cs" --connect || return 1
-  done
-  # THE AGENT IS NEVER AN AUTHOR OF ITS OWN POLICY (#143). The dot-file sits in the
-  # project, which is bound read-write, so without this a session could edit what
-  # configures its sandbox; the gate caught that at the next launch, but only as an
-  # edit it could not tell from yours. So it is a path declaration of its own,
-  # `read-only` unless one is written for it. Any mode but `read-write` keeps the
-  # sandbox's writes inside (`copy` gives an inner engine, or a `git pull` run inside,
-  # a copy to change). Not under `native`, whose whole claim is that it differs from
-  # `none` in nothing; a declaration written for it still applies there. And not when
-  # there is no file: a read-only mount point would leave an empty `.agent-sandbox`
-  # in the repository. One the agent creates is new at the next launch, and reviewed.
-  local _dfp
-  _dfp="$(realpath -m -s -- "$_dotfile")"
-  if [[ -n "${_connect_key[$_dfp]:-}" ]]; then
-    if [[ "${_connect_mode[$_dfp]}" == read-write ]]; then
-      _as_msg "connect (${_connect_where[$_dfp]}): '${_connect_key[$_dfp]} = read-write' is refused: the sandbox's own policy file is never the agent's to write (#143). Any other mode keeps its writes inside; 'copy' gives it a copy of its own."
-      return 1
-    fi
-  elif [[ -f "$_dotfile" ]] && ! _as_preset_is_native; then
-    _as_connect_parse "./.agent-sandbox = read-only" "built in, #143" || return 1
-  fi
-  # THE ROLE'S PURPOSE (#222): the file it is briefed from must be there and plain
-  # text -- it was part of what was approved, and it goes into the agent's context --
-  # and is read-only inside, as the dot-file is, unless a declaration says otherwise
-  # (any mode but read-write); under native only a declaration binds it, as for the
-  # dot-file. So the session is not told it is read-only: under native or a declared
-  # copy-on-write it can write it (inside, or on the host).
-  # Its addenda (#353) the same way: approved with it, read with it, bound as it is.
-  # Asked for by a line that starts a session in a sandbox, and by --check, which says what that would do. Any other briefs nobody, and asks nothing of the file.
-  local _purpose_file="" _purpose_as="" _pf
-  local -a _purpose_addenda=() _purpose_addenda_as=()
-  ((_do_status || _do_shutdown || _do_verb || _df_from_keeper || _do_delete)) || [[ -n "$_reset_connection" ]] || _as_briefing_resolve "$_proj" "$_role"
-  if [[ -n "$_purpose_file" ]]; then
-    if [[ -z "${_lf_files["$_purpose_file"]+x}" ]]; then
-      _as_msg "role '$_role' is briefed from '$_purpose_as' ([briefing]), which does not exist. Refusing rather than running the role without its purpose: create it, or drop the role's [briefing] section, then $invoked --trust."
-      return 1
-    fi
-    for _pf in "$_purpose_file" ${_purpose_addenda[@]+"${_purpose_addenda[@]}"}; do
-      if [[ -n "${_connect_key[$_pf]:-}" ]]; then
-        if [[ "${_connect_mode[$_pf]}" == read-write ]]; then
-          _as_msg "connect (${_connect_where[$_pf]}): '${_connect_key[$_pf]} = read-write' is refused: a role's purpose file and its addenda are part of its approved policy (#222, #353). Any other mode keeps its writes inside."
-          return 1
-        fi
-      elif ! _as_preset_is_native; then
-        _as_connect_parse "$_pf = read-only" "built in, #222" || return 1
-      fi
-    done
   fi
   # The first turn (`[briefing] start`): which file, for --check; read at the launch.
   local _start_as="" _start_text=""
@@ -12379,12 +12254,6 @@ agent_sandbox() (
   # binds it. A join clears it below when the keeper it joins has no such bind.
   local _summary_line=""
   case "${_knob_briefing:-on}" in on | 1) _summary_line="$(_as_summary_inside)/line" ;; esac
-  _as_connect_report
-  local _ln
-  while IFS= read -r _ln; do
-    [[ -n "$_ln" ]] && _as_msg "$_ln"
-  done < <(_as_channel_login_notes)
-
   # ---- --check: what the file means, then exit, before anything is started ----
   if ((_check_plan)); then
     # The account's directory (#355), checked as a cold start checks it, and reported:
@@ -12549,6 +12418,7 @@ agent_sandbox() (
         _as_keeper_unlock
         return 2
       }
+      [[ -z "$_join_not_compared" ]] || _as_msg "$_join_not_compared"
       # Named with the --shutdown that applies it now: a relaunch while another session
       # of the role is joined joins it again, under the old policy. The lock is held, so
       # the count is of the others (this join is not on the record yet).

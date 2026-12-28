@@ -788,11 +788,9 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
 @test "R1 through the engine: a channel whose source the profile relocates is a declared source -- fixed where a read-write mount shows it; through a link outside the view, the implied declaration is refused without a terminal, in every mode" {
   make_harness
   mkdir -p "$H/profiles/relo"
-  # (without the probe's `links:yes` for its channel paths: added below)
-  grep -v '^profile_channel_links=' "$REPO_ROOT/tests/helpers/probe-profile.sh" >"$H/profiles/relo/profile.sh"
-  # shellcheck disable=SC2016 # a line of the profile, for its own shell
-  printf '%s\n' 'profile_channel_sources=("$HOME/.probe/extra"$'"'"'\t'"'"'"$HOME/alt/extra")' >>"$H/profiles/relo/profile.sh"
-  printf '[agent]\ncommand = probe\n' >"$H/profiles/relo/agent-sandbox"
+  cp "$REPO_ROOT/tests/helpers/probe-profile.sh" "$H/profiles/relo/profile.sh"
+  # the probe's channel, elsewhere outside, and without its `links:yes`: added below
+  printf '[agent]\ncommand = probe\n[channel:extra]\n~/.probe/extra/ = outside:~/alt/extra\n' >"$H/profiles/relo/agent-sandbox"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$H/bin/probe"
   chmod +x "$H/bin/probe"
   mkdir -p "$H/home/alt/extra" "$H/home/.probe/extra"
@@ -823,8 +821,7 @@ implied() { # MSG names the implied declaration KEY = MODE outside:T, refused wi
     [[ "$output" == *"~/alt/extra (the extra channel's source) is reached through the symbolic link ~/alt/extra -> ../ext, and this location is not supported through a symbolic link"*"github.com/pearu/agent-sandbox/issues"* ]]
   done
   # with `links:yes` it is the implied declaration, refused without a terminal
-  # shellcheck disable=SC2016 # a line of the profile, for its own shell
-  printf '%s\n' 'profile_channel_links=("$HOME/.probe/extra")' >>"$H/profiles/relo/profile.sh"
+  sed -i '/outside:/s/$/ links:yes/' "$H/profiles/relo/agent-sandbox"
   for m in copy read-write; do
     # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
     run_engine AGENT_SANDBOX_NET=none AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --profile relo \
