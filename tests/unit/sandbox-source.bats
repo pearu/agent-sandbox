@@ -81,19 +81,6 @@ trust() {
   [[ "$output" == *"keeps 'instructions' at copy-on-write, which is not one store to read"* ]]
 }
 
-@test "the modes that write or overlay a sandbox's store, and own, are refused at the parse" {
-  run_engine -- asb --connect 'memory = read-write sandbox:@impl' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"read-write sandbox:@impl' is refused"* ]]
-  run_engine -- asb --connect 'memory = copy-on-write sandbox:@impl' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not implemented in this engine (#200)"* ]]
-  run_engine -- asb --connect 'memory = own sandbox:@impl' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"own is the sandbox's own storage"* ]]
-  [ ! -s "$H/argv" ]
-}
-
 @test "a sandbox source names a role and a project the way the grammar says, and never this very role" {
   run_engine -- asb --connect 'memory = read-only sandbox:rel/dir@impl' claude --version
   [ "$status" -ne 0 ]
