@@ -43,7 +43,7 @@ def _interrupted() -> None:
 
 def main(argv: list[str]) -> int:
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"], ["agents"]):
+    if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"], ["agents"], ["conda-base"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -105,6 +105,12 @@ def main(argv: list[str]) -> int:
 
         agents: Callable[..., int] = importlib.import_module(_package().__name__ + ".install.agents").main
         return agents(argv[1:], os.environ)
+    # `conda-base`: that of the host's conda, or nothing, as a launch finds it, for install.sh's question; any status but 0 is no answer
+    if argv == ["conda-base"]:
+        import os
+
+        print(importlib.import_module(_package().__name__ + ".core.conda").host_said(os.environ))
+        return 0
     # `login ...`, --login
     if argv[:1] == ["login"]:
         import os
