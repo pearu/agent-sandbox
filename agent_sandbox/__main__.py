@@ -49,7 +49,7 @@ def _dotfile(argv: list[str]) -> int:
     import os
 
     pkg = _package().__name__
-    core, bridge, launch = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".dotfile.launch"))
+    core, bridge, launch = (importlib.import_module(pkg + x) for x in (".core", ".dotfile.bridge", ".launch.file"))
     home, rest = argv[0], argv[1:]
     cut = rest.index("--")
     asked = bridge.Asked.read(rest[:cut])
@@ -96,7 +96,7 @@ def main(argv: list[str]) -> int:
         return _dotfile(argv[1:])
     # `held ...`: what runs of the project, for the engine's gate
     if argv[:1] == ["held"]:
-        what_runs: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".dotfile.launch").main
+        what_runs: Callable[[list[str]], int] = importlib.import_module(_package().__name__ + ".launch.file").main
         return what_runs(argv[1:])
     # `apply ...`, --apply; `add ...`, its lines alone, for --setup-remote
     if argv[:1] in (["apply"], ["add"]):

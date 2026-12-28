@@ -67,6 +67,11 @@ class Live:
         return self.read.standing not in (Standing.APPROVED, Standing.NONE)
 
     @property
+    def there(self) -> bool:
+        """Has the project a file, in force or not?"""
+        return self.read.standing not in (Standing.NONE, Standing.GONE)
+
+    @property
     def refusal(self) -> str:
         """Why no launch starts a sandbox; "" where one may."""
         ask = "launch from a terminal to be asked, or review it with: %s --trust" % self.line.invoked

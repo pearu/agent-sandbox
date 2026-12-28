@@ -287,7 +287,15 @@ gate is closed until an answer opens it. The engine takes it by a command substi
 bash. An `asb` inside a sandbox asks nothing: it runs a command as it is (`_as_inside`), and refuses any other line.
 `tests/python/test_entry.py` holds the answers to the clauses, and `tests/unit/line.bats` the engine to them, for each kind of line.
 
-**What a launch goes by** (`dotfile/launch.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
+**Who runs** (`launch/who.py`, Stage 5a, T110; no caller yet): the role's agent and its arguments, its
+profile, binary, account and levels, or why the line is refused, as one function of the line, what
+`launch/file.py` has of the project's file, and the host. It is in the order in which a user meets
+it: what the line alone says, the review, the role's agent, what runs, the gate, the levels and the
+account. A kind of line that needs no binary, account or level asks for none.
+`tests/python/test_who.py` holds it by clause, over lines made of every way to name an agent, a
+profile and an account, and beside a record of what the engine did.
+
+**What a launch goes by** (`launch/file.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
 the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path; which
 of them are the role's is the briefing's to say). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked

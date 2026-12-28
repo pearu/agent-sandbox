@@ -662,7 +662,7 @@ _as_df_texts=() _as_df_places=() _as_df_steps=() _as_df_cur=""
 # The logins that came with an answer (_as_login_expiry): FILE<TAB>KEYPATH and Python's word of
 # it, in turn.
 _as_df_logins=()
-# What this launch goes by of the project's file, by one reading of it (agent_sandbox/dotfile/launch.py), as the answer's records name it:
+# What this launch goes by of the project's file, by one reading of it (agent_sandbox/launch/file.py), as the answer's records name it:
 # ASK, a review has something to ask; the ROLE and FROM where, both empty where only the file could say it and may not,
 # and UNNAMED, why; UNAPPROVED, that it is not in force; GATE, why no launch starts a sandbox; VERB, what a line says that needs no file; NONE, why nothing runs as the role;
 # TEXT, the file's in force, and SHA, its digest, or `-`. GATE is closed until an answer opens it. Of what runs: COPY, the keeper's file is the one to go by; END, the line ends here with that status; SAY, why.
@@ -13640,7 +13640,7 @@ agent_sandbox() (
 
   # ---- the role: which instance of this project this launch is ----
   # A named, persistent instance of the project: the sandbox key's second half, so its name is a path segment and part
-  # of `sandbox:<project>@<role>`. Which it is, and why a name is none: agent_sandbox/dotfile/launch.py.
+  # of `sandbox:<project>@<role>`. Which it is, and why a name is none: agent_sandbox/launch/file.py.
   [[ -z "$_lf_none" ]] || {
     _as_msg "$_lf_none"
     return 1
