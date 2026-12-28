@@ -29,11 +29,7 @@ OWN = "[conda:implementer-1]\nprefix = .asb/impl/1/.env\n"
 MARK = "# ---- written by asb --init roles ----\n"
 
 
-class _Engine:
-    """No conda: the engine knows no name (conda-names)."""
-
-    def ask(self, *a, **k):
-        return 1, []
+NO_CONDA = {"HOME": "/h", "PATH": ""}  # an environment whose host has none, so that no name is one of conda's
 
 
 def _tpl(model):
@@ -41,7 +37,7 @@ def _tpl(model):
 
 
 def _from_file(text, model="roles"):
-    return envs._from_file(_Engine(), PROJ, model, str(PROJ), _tpl(model), Document.parse(text))
+    return envs._from_file(NO_CONDA, PROJ, model, str(PROJ), _tpl(model), Document.parse(text))
 
 
 def _instances(text):
@@ -96,7 +92,7 @@ def test_an_unsuffixed_conda_section_is_no_models_in_its_region_or_not():
 
 def test_no_env_record_is_no_prefix_and_no_file_is_none():
     assert _from_file(envs.NO_ENV_RECORD) == []
-    assert envs._from_file(_Engine(), PROJ, "roles", str(PROJ), _tpl("roles"), Document.new()) == []
+    assert envs._from_file(NO_CONDA, PROJ, "roles", str(PROJ), _tpl("roles"), Document.new()) == []
 
 
 def test_the_refusals_and_their_lines_stand():

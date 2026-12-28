@@ -278,7 +278,7 @@ def test_a_conda_clone_that_fails_is_a_change_that_stays(hs, tmp_path, monkeypat
     assert hs.init("roles --env dev", env)[0] == 0
     import shutil
     shutil.rmtree(hs.p(".asb/impl/1/.env"))
-    monkeypatch.setattr(writes.conda, "clone", raising(OSError(28, "No space left on device", "/e")))
+    monkeypatch.setattr(writes.external, "clone", raising(OSError(28, "No space left on device", "/e")))
     st, out = hs.init("roles --env dev", env)
     assert st == 1
     assert out.endswith("agent-sandbox: --init: /e: No space left on device; " + PARTWAY)

@@ -15,6 +15,7 @@ from collections.abc import Mapping
 
 from . import Refused, msg, state_dir, tilde
 from .contract import VERSION, Contract
+from .external import process
 
 EVERY_ROLE = "*"  # WHOSE a word is, where no role is named: the launch's one
 
@@ -76,12 +77,10 @@ def on_path(word: str, path: str, engine: str) -> tuple[str, str]:
     """The first executable file WORD in PATH's directories, resolved, or ""; and the last one that was
     passed over, as it is asb itself, or ""."""
     passed = ""
-    for d in path.split(":"):
-        f = os.path.join(d, word)
-        if os.path.isabs(d) and _executable(f):
-            if not _is_asb(os.path.realpath(f), engine):
-                return os.path.realpath(f), passed
-            passed = f
+    for f in process.places(word, path):
+        if not _is_asb(os.path.realpath(f), engine):
+            return os.path.realpath(f), passed
+        passed = f
     return "", passed
 
 

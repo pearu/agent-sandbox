@@ -16,6 +16,7 @@ import builtins
 import collections
 import os
 import pathlib
+import re
 import shutil
 
 import pytest
@@ -91,34 +92,31 @@ KINDS = {
     # 466); the base lines are edits of that document (T83(c): the engine's `apply` query
     # gone, and its re-read with it)
     "first, no env": (["roles --no-env"], 0, 0, 1, []),
-    "first, the default": (["roles"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, env": (["roles --env dev"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 0, 1, ["conda", "prefix", "editable", "prefix"]),
-    "first, github, env": (["github --env dev"], 0, 0, 1, ["conda", "prefix", "editable"]),
+    "first, the default": (["roles"], 0, 0, 1, ["editable"]),
+    "first, env": (["roles --env dev"], 0, 0, 1, ["editable"]),
+    "first, env, --conda-base": (["roles --env dev --conda-base host"], 0, 0, 1, ["editable"]),
+    "first, github, env": (["github --env dev"], 0, 0, 1, ["editable"]),
     "first, market": (["market"], 0, 0, 1, []),
     "re-run, no env, nothing new": (["roles --no-env", "roles"], 1, 1, 0, []),
-    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["conda", "prefix", "editable"]),
-    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["conda-names", "conda", "prefix", "editable"]),
-    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["conda", "prefix", "editable", "prefix"]),
+    "re-run, env, nothing new": (["roles --env dev", "roles --env dev"], 1, 1, 0, ["editable"]),
+    "re-run, env from the file": (["roles --env dev", "roles"], 1, 1, 0, ["editable"]),
+    "re-run, completion": (["roles --no-env", "roles --env dev"], 1, 1, 1, ["editable"]),
     "re-run, completion, --conda-base": (["roles --no-env", "roles --env dev --conda-base host"], 1, 1, 1,
-                                         ["conda", "prefix", "editable", "prefix"]),
+                                         ["editable"]),
     "re-run, a count adds": (["roles --no-env", "roles implementer=2"], 1, 1, 1, []),
     "re-run, a count removes": (["roles implementer=2 --no-env", "roles implementer=1"], 1, 1, 1, []),
     "re-run, --env-dir renames": (["roles --env dev", "!rm .asb/impl/1/.env", "roles --env dev --env-dir _env"], 1, 1, 1,
-                                  ["conda", "prefix", "editable", "prefix"]),
+                                  ["editable"]),
     "re-run, base lines added": (["roles --env @PATH", "roles --env dev"], 1, 1, 1,
-                                 ["conda", "prefix", "editable", "review"]),
+                                 ["editable", "review"]),
     "re-run, rename, completion, drop and append": (
         ["roles implementer=2 --no-env", "roles --env dev --env-dir _env implementer=1 planner=2"],
-        1, 1, 1, ["conda", "prefix", "editable", "prefix"]),
+        1, 1, 1, ["editable"]),
 }
 
 # each query the package asks, and the rule it calls, which a bash module owns (the engine's
 # _as_query; a new query is added here with its rule)
 QUERIES = {
-    "conda": "_as_conda_mode, _as_conda_root, _as_micromamba_bin, _as_sandbox_env_prefix (net, Stage 5a)",
-    "conda-names": "_as_conda_base, _as_sandbox_env_prefix (net, Stage 5a)",
-    "prefix": "_as_conda_prefix_ok (net, Stage 5a)",
     "editable": "_as_env_editable_sources (net, Stage 5a)",
     "review": "_as_trust_review (trust, Stage 5a)",
     "keeper-live": "_as_keeper_live (keeper, stays bash)",
@@ -218,6 +216,21 @@ def test_the_dot_files_reads_writes_and_queries_per_run_stay_at_their_ceilings(t
     assert not over, "%s: queries over the ceiling: %s" % (kind, dict(over))
 
 
+# ---- a program is started in one place --------------------------------------------------
+
+STARTS = re.compile(r"(subprocess\.(run|Popen|call|check_call|check_output)|os\.(exec|spawn|posix_spawn|system|popen)\w*|pty\.spawn|shutil\.which)$")
+
+
+def test_one_place_starts_a_program_and_says_where_it_is():
+    """core/external/process.py's run, which looks for one named by a word in the absolute entries of PATH. asb itself, by its own path, may take this process's place."""
+    found = []
+    for p in sorted(pathlib.Path(PKG).rglob("*.py")):
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and STARTS.match(ast.unparse(n.func)):
+                found.append((str(p.relative_to(PKG)), ast.unparse(n.func), ast.unparse(n.args[0])))
+    assert found == [("core/external/process.py", "subprocess.run", "argv"), ("roles/opening.py", "os.execve", "self.asb")]
+
+
 # ---- the notions of "a header line" ---------------------------------------------------
 #
 # A candidate is, in core/ and init/ (docstrings not read): a string constant with `\[` in
@@ -307,6 +320,8 @@ def test_the_notions_of_a_dot_file_header_line_stay_at_their_ceiling():
 
 SENTINELS = {
     ("agent_sandbox/core/conda.py", "active"): "no environment is active in the shell, or it is not there",
+    ("agent_sandbox/core/conda.py", "whole"): "none: '' for a path that is not the root, the home or what holds it (T111)",
+    ("agent_sandbox/core/conda.py", "_found"): "none: '' for no base, and for none passed over (T111)",
     ("agent_sandbox/core/conda.py", "_installed"): "install.sh kept no answer that can be read",
     ("agent_sandbox/core/external/conda.py", "base"): "the program is not there, fails, or says none",
     ("agent_sandbox/core/document.py", "key"): "none: no key (a line with no `=`, or not an item)",

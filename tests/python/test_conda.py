@@ -44,6 +44,82 @@ def test_an_active_environment_that_holds_others_is_the_base(place):
     assert conda.host(env) == str(place.home / "cb2") and conda.host(env | {"CONDA_PREFIX": str(place.home / "loose")}) == ""
 
 
+def test_the_hosts_conda_is_the_one_that_conda_exe_names_by_an_absolute_path_or_else_paths(place, monkeypatch):
+    """Whichever directory asb is in: no other path names one, for the base or for a clone."""
+    monkeypatch.chdir(place.home / "cb/bin")  # where one is, whose base is cb
+    exe = str(place.home / "cb/bin/conda")
+    assert (conda.program({"CONDA_EXE": exe}), conda.host(place.environ() | {"CONDA_EXE": exe})) == (exe, str(place.home / "cb"))
+    for other in ("./conda", "conda", "../bin/conda", "", exe + "-gone"):
+        assert (conda.program({"CONDA_EXE": other}), conda.host(place.environ() | {"CONDA_EXE": other})) == ("conda", ""), other
+
+
+SIGNS = {  # each names the base %B by itself
+    "MAMBA_ROOT_PREFIX": "%B", "CONDA_ROOT_PREFIX": "%B", "CONDA_PYTHON_EXE": "%B/bin/python", "CONDA_PREFIX": "%B/envs/x", "the active one": "%B", "CONDA_EXE": "%B/bin/conda", "PATH": "%B/bin"}
+
+
+@pytest.mark.parametrize("sign", SIGNS)
+@pytest.mark.parametrize("where", ["home", "above", "a link to it", "another name of the home"])
+def test_a_base_is_never_the_home_or_what_holds_it(tmp_path, sign, where):
+    """By whichever sign: the next one is asked, and a base in the home is one."""
+    top = tmp_path / "top"
+    home, inside = top / "home", top / "home/cb"
+    link = tmp_path / "link"
+    for d in (top, home, inside):
+        for f in ("python", "conda"):
+            (d / "bin").mkdir(parents=True, exist_ok=True)
+            (d / "bin" / f).write_text('#!/bin/sh\necho "${0%/bin/*}"\n')
+            (d / "bin" / f).chmod(0o755)
+        (d / "envs/x").mkdir(parents=True, exist_ok=True)
+    link.symlink_to(home)
+
+    def by(base, **more):
+        name = "CONDA_PREFIX" if sign == "the active one" else sign
+        return conda.host({"HOME": str(link if where == "another name of the home" else home), "PATH": "", name: SIGNS[sign].replace("%B", str(base))} | more)
+    bad = {"home": home, "above": top, "a link to it": link, "another name of the home": home}[where]
+    assert by(bad) == ""
+    assert by(inside) == str(inside)
+    if sign != "PATH":  # the last of them
+        (tmp_path / "p").mkdir()
+        (tmp_path / "p/conda").write_text("#!/bin/sh\necho %s\n" % inside)
+        (tmp_path / "p/conda").chmod(0o755)
+        assert by(bad, PATH=str(tmp_path / "p")) == str(inside)
+
+
+def test_a_base_that_is_passed_over_is_said_where_the_hosts_is_asked_for(place):
+    """And the host is not said to have no conda; but not where asb's own was asked for, nor where a base is found before it."""
+    home = str(place.home)
+    env = place.environ() | {"MAMBA_ROOT_PREFIX": home}
+    said = "conda's %s is the home directory, so it is not bound: the sandbox would have all that is in it. asb goes on without it" % home
+    for file in "", "host":
+        got = conda.whose(env, file)
+        assert (got.own, got.host, got.base, got.over, got.said) == (False, "", "", home, (said,)) and got.why == (file and "[conda] base" or "default: this host has conda")
+    assert conda.whose(env, "sandbox")[-2:] == ((), "") and conda.whose(env | {"MAMBA_ROOT_PREFIX": str(place.home / "cb"), "CONDA_ROOT_PREFIX": home})[-2:] == ((), "")
+    after = conda.whose(env | {"CONDA_ROOT_PREFIX": str(place.home / "cb")})
+    assert (after.host, after.said) == (str(place.home / "cb"), (said,))
+
+
+def test_the_home_that_holds_an_environment_in_envs_is_named_by_nothing(place, tmp_path):
+    """Nor the root, nor what holds the home, so nothing is said of it; the next sign is asked, and where there is none, the host has a conda with no base."""
+    (place.home / "envs/x").mkdir(parents=True)
+    (tmp_path / "envs/x").mkdir(parents=True)
+    for prefix in (str(place.home / "envs/x"), str(tmp_path / "envs/x")):
+        env = place.environ() | {"CONDA_PREFIX": prefix}
+        for file in "", "host":
+            got = conda.whose(env, file)
+            assert (got.own, got.host, got.over, got.said) == (False, "", "", ())
+        after = conda.whose(place.environ("on-path") | {"CONDA_PREFIX": prefix})
+        assert (after.host, after.over, after.said) == (str(place.home / "cb"), "", ())
+        assert conda.whose(env | {"MAMBA_ROOT_PREFIX": str(place.home)}).over == str(place.home)  # which is named
+
+
+def test_the_home_is_no_active_environment(place):
+    assert [conda.active(place.environ() | {"CONDA_PREFIX": p}) for p in (str(place.home), "/", str(place.home.parent), str(place.home / "cb"))] == ["", "", "", str(place.home / "cb")]
+
+
+def test_the_root_is_no_base(place):
+    assert [conda.host(place.environ() | {k: v}) for k, v in (("MAMBA_ROOT_PREFIX", "/"), ("CONDA_PREFIX", "/envs/x"), ("CONDA_PREFIX", "//envs/x"))] == [""] * 3
+
+
 def test_an_environment_in_an_environments_directory_is_of_the_nearest(place):
     assert conda.host(place.environ() | {"CONDA_PREFIX": "/x/envs/y/envs/z"}) == "/x/envs/y"
 
@@ -74,6 +150,12 @@ def test_a_word_that_is_none(place):
     place.installed.write_text("no thing\n")
     got = conda.whose(place.environ("root"))
     assert (got.own, got.why) == (False, "default: this host has conda") and got.said == ("~/.config/agent-sandbox/conda: conda base 'no thing' is neither host nor sandbox; ignoring it",)
+
+
+@pytest.mark.parametrize("given, by, file", [("host", "", ""), ("", "host", ""), ("", "", "host")])
+def test_the_installers_answer_is_not_asked_where_another_word_counts(place, given, by, file):
+    place.installed.write_text("no thing\n")
+    assert conda.whose(place.environ("root", CONDA_BASE=by), file, (given, given and "--conda-base")).said == ()
 
 
 def test_an_environment_by_its_name(place):

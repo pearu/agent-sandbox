@@ -71,8 +71,16 @@ def test_a_resolved_stage_carries_its_given_one_whole(hs, monkeypatch):
     assert st == 0, said
     g, e = got["given"], got["env"]
     assert e.given is g and g.name == "dev" and g.base == "host" and g.base_said == "--conda-base host"
-    assert dict(g.query_env) == {"AGENT_SANDBOX_CONDA_BASE": "host"} and e.recorded_base == "host"
+    assert g.word == ("host", "--conda-base") and e.recorded_base == "host"
     assert e.prefix == str(hs.h / "conda/envs/dev") and isinstance(e.editable, tuple)
+
+
+def test_a_variable_that_names_no_base_is_refused_beside_a_base_of_the_lines_too(hs):
+    before = sorted(hs.p(".").iterdir())
+    for words, said in (("roles --env dev", "agent-sandbox: AGENT_SANDBOX_CONDA_BASE='hots' is none of host, sandbox\n"), ("roles --env dev --conda-base host", "--conda-base host and AGENT_SANDBOX_CONDA_BASE=hots name two conda bases")):
+        st, got = hs.init(words, dict(_conda(hs), AGENT_SANDBOX_CONDA_BASE="hots"))
+        assert st == 2 and said in got and sorted(hs.p(".").iterdir()) == before
+    assert hs.init("roles --no-env", dict(_conda(hs), AGENT_SANDBOX_CONDA_BASE="hots"))[0] == 0  # which asks for none
 
 
 def test_the_conda_base_the_variable_gives_is_the_given_ones(hs, monkeypatch):
@@ -87,7 +95,7 @@ def test_the_conda_base_the_variable_gives_is_the_given_ones(hs, monkeypatch):
     st, said = hs.init("roles --env dev", dict(_conda(hs), AGENT_SANDBOX_CONDA_BASE="host"))
     assert st == 0, said
     g = got["env"].given
-    assert (g.base, g.base_said, dict(g.query_env)) == ("host", "AGENT_SANDBOX_CONDA_BASE=host", {})
+    assert (g.base, g.base_said, g.word) == ("host", "AGENT_SANDBOX_CONDA_BASE=host", ("", ""))
     assert "(from AGENT_SANDBOX_CONDA_BASE)" in said
 
 

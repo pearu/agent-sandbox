@@ -223,7 +223,7 @@ class Run:
     def _env_given(self) -> None:
         """The environment as the flags and the file give it, before conda is asked; with
         --no-env, the one the file holds, which the run removes (T78)."""
-        self.unenv = noenv.held(self.engine, self.proj, self.model, self.here, self.tpl_path, self.doc) if self.h.no_env else None
+        self.unenv = noenv.held(self.engine, self.environ, self.proj, self.model, self.here, self.tpl_path, self.doc) if self.h.no_env else None
         self.given = envs.given(self)
 
     def _template(self) -> None:
@@ -252,7 +252,7 @@ class Run:
             self.render = Renderer(name, self.home, None, None, "", [], self.dirs)
             return
         icb_base, call = ("", []) if self.dftext is None else envs.conda_base(self, g, self.doc, self.dftext)
-        c = envs.conda(self.engine, self.proj, g, icb_base)
+        c = envs.conda_of(self, g, icb_base)
         recorded = envs.record_base(self.tpl.text, name_of(self.model, self.here), self.invoked, g, c, call, self.doc)
         self.env = e = envs.resolve(self, g, c, recorded)
         self.render = Renderer(name, self.home, g.name, e.prefix, recorded, list(e.editable), self.dirs)
