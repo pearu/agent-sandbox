@@ -300,8 +300,13 @@ def test_a_ctrl_c_while_it_is_asked_ends_it_with_nothing_said(p):
 
 @pytest.mark.parametrize("table, version, said", [
     ("1.0\n1.1 pinned\n", "1.1", ("fake 1.1", "")),
-    ("1.0\n1.1 pinned\n", "1.0", ("fake, running 1.0, pinned 1.1", "not the pin")),
-    ("1.0\n1.1 pinned\n", "9.9", ("fake, running 9.9 (untested with asb), pinned 1.1", "not the pin")),
+    ("1.0\n1.1 pinned\n", "1.0", ("fake, running 1.0, pinned 1.1", "older")),
+    ("1.0\n1.1 pinned\n", "0.9", ("fake, running 0.9 (untested with asb), pinned 1.1", "older")),
+    ("1.9 pinned\n1.10\n", "1.10", ("fake 1.10, tested with asb (the pin is 1.9)", "")),  # by the numbers, not by the letters
+    ("1.9\n1.10 pinned\n", "1.9", ("fake, running 1.9, pinned 1.10", "older")),
+    ("1.0\n1.1 pinned\n", "9.9", ("fake 9.9 (untested with asb; the pin is 1.1)", "untested")),
+    ("1.1 pinned\n1.1-rc.1\n", "1.1-rc.1", ("fake 1.1-rc.1, tested with asb (the pin is 1.1)", "")),
+    ("1.1 pinned\n", "1.1+x", ("fake 1.1+x (untested with asb; the pin is 1.1)", "untested")),
     ("1.0\n1.1\n", "1.0", ("fake 1.0", "")),
     ("1.0\n1.1\n", "9.9", ("fake 9.9 (untested with asb)", "untested")),
     ("1.0 pinned\n1.1 pinned\n", "1.0", ("fake 1.0", "")),

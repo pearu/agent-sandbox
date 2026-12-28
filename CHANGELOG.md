@@ -1358,6 +1358,8 @@ names are gone; there are no aliases for removed names before 1.0.
   is no mode, source or scope, a path that is protected. It says the same of a `[sandbox] preset` that a file may not name. None of it stops an approval. Of a line that is refused it says nothing else.
 - **`--init --shared-env` declares a source tree of the environment's editable installs where the line for it reads back as that path, `read-only`, and nothing else (T113).** One whose path cannot be written
   so, with an `=` or a `#` in it, say, is named, and not declared. A character in a source's name that does not print is shown as `cat -v` shows it.
+- **A version of an agent that is newer than the profile's pin is not told to go back to it (T113).** One that the profile's `versions` table lists is `ok` in `install.sh`'s report, "claude 2.1.358, tested with asb (the pin is
+  2.1.321)", and a launch says it with `--verbose` alone; one that it does not list is said to be untested with asb. Only an older one is warned of with `asb --install claude`, as before.
 - **A message of asb's Python is one line, and a character in it that does not print is shown as `cat -v` shows it (T113),** a line break and a tab too: a path, a word of the line, what a program printed. Where the locale is not UTF-8
   that is so of every character that is not ASCII, as in the review.
 - **`--check` shows each entry of the agent's state directory under "Unclassified" on a line of its own (T113),** and a character in its name that does not print as `cat -v` shows it.

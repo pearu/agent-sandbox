@@ -93,7 +93,10 @@ def test_a_command_that_is_a_path(h):
 
 
 @pytest.mark.parametrize("versions, current, kind, said", [
-    ("2.0.0\n1.0.0 pinned\n", "1.0.0", "ok", "p 1.0.0, the pin"), ("2.0.0\n1.0.0 pinned\n", "2.0.0", "warn", "p 2.0.0, pinned 1.0.0: asb --install p moves to the pin"),
+    ("2.0.0\n1.0.0 pinned\n", "1.0.0", "ok", "p 1.0.0, the pin"), ("2.0.0\n1.0.0 pinned\n", "2.0.0", "ok", "p 2.0.0, tested with asb (the pin is 1.0.0)"),
+    ("2.0.0 pinned\n1.0.0\n", "1.0.0", "warn", "p 1.0.0, pinned 2.0.0: asb --install p moves to the pin"), ("2.0.0 pinned\n", "1.0.0", "warn", "p 1.0.0, pinned 2.0.0: asb --install p moves to the pin"),
+    ("2.0.0 pinned\n", "10.0.0", "warn", "p 10.0.0 (untested with asb; the pin is 2.0.0): once the live tests pass with it, it goes into profiles/p/versions (tests/live/README.md)"),
+    ("2.0.0\n", "3.0.0", "warn", "p 3.0.0 (untested with asb): once the live tests pass with it, it goes into profiles/p/versions (tests/live/README.md)"),
     ("1.0.0\n", "1.0.0", "ok", "p 1.0.0"), ("latest pinned\n1.0.0\n", "1.0.0", "ok", "p 1.0.0"), ("1.0.0 pinned\n2.0.0 pinned\n", "1.0.0", "ok", "p 1.0.0"), (None, "1.0.0", "ok", "p 1.0.0")])
 def test_the_version_that_asb_installed_against_the_pin(h, versions, current, kind, said):
     h.profile(agent="install = file\n", versions=versions)

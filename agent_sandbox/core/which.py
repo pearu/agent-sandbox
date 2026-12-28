@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
 from collections.abc import Mapping
 
 from . import Refused, msg, state_dir, tilde
@@ -132,13 +133,20 @@ def runs(directory: str, where: str) -> bool:
     return f.startswith(os.path.realpath(directory) + "/") and _executable(f)
 
 
-UNTESTED, NOT_THE_PIN = "untested", "not the pin"
+UNTESTED, OLDER = "untested", "older"
 
 
 def version_said(c: Contract, version: str) -> tuple[str, str]:
-    """How VERSION of C's agent is said, and why it is said always: it is NOT_THE_PIN, or UNTESTED with
-    asb, as the profile's table lacks it; "", where it is neither."""
-    untested = "" if version in c.versions.known else " (untested with asb)"
-    if c.versions.pin and version != c.versions.pin:
-        return "%s, running %s%s, pinned %s" % (c.name, version, untested, c.versions.pin), NOT_THE_PIN
-    return "%s %s%s" % (c.name, version, untested), UNTESTED if untested else ""
+    """How VERSION of C's agent is said, and why it is said always: it is OLDER than the pin, which asb installs; or UNTESTED with asb, as the profile's table lacks it. "", where it is neither: the pin, and one
+    that the table has and that is not older, with which nothing is wrong."""
+    pin, untested = c.versions.pin, version not in c.versions.known
+    if pin and _numbers(version) < _numbers(pin):
+        return "%s, running %s%s, pinned %s" % (c.name, version, " (untested with asb)" if untested else "", pin), OLDER
+    if untested:
+        return "%s %s (untested with asb%s)" % (c.name, version, "; the pin is " + pin if pin else ""), UNTESTED
+    return "%s %s%s" % (c.name, version, ", tested with asb (the pin is %s)" % pin if pin and version != pin else ""), ""
+
+
+def _numbers(version: str) -> list[int]:
+    """Those of VERSION, as the table's form has them, without what follows a `-` or a `+`."""
+    return [int(n) for n in re.split("[-+]", version)[0].split(".")]

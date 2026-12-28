@@ -2,5 +2,9 @@
 # live (#6), one per line; `pinned` marks the one asb installs. Exact versions only. A
 # version goes in when the live tests pass with it (docs/profiles.md, "The install
 # recipe"); no checksum here: resolve.sh reads it from the vendor's signed manifest.
+# To add one, from a checkout: `asb --install claude@VERSION`; then the live tests, none of the
+# agent's skipped, `AGENT_SANDBOX_LIVE=1 AGENT_SANDBOX_LIVE_AGENTS=claude tests/run.sh live`; then its line here.
+# Moving `pinned` changes what asb installs and offers, and every host on an older version is told to move
+# to it. The live tests are print turns: look at a session at a terminal, its dialogs and status line, first.
 2.1.321 pinned
 2.1.358

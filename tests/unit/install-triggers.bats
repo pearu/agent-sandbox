@@ -6,7 +6,7 @@
 #   - a launch at a terminal with nothing installed asks once, y/N, naming the size and
 #     host the resolver gives; y installs and launches, anything else refuses with the
 #     line that installs it; with no terminal it refuses at once, never asking
-#   - the version on the launch line, `running V, pinned W` when it is not the pin; in
+#   - the version on the launch line, `running V, pinned W` when it is older than the pin; in
 #     the role's store (--status, --list) and the keeper's policy (a join, the busy
 #     refusal after a switch)
 # The claude profile is a copy whose resolver is the fake one of tests/unit/install.bats,
@@ -24,7 +24,7 @@ setup() {
   SRC="$H/src"
   mkdir -p "$P" "$SRC"
   cp -a "$REPO_ROOT/profiles/claude" "$P/claude"
-  printf '2.1.300\n2.1.321 pinned\n' >"$P/claude/versions"
+  printf '2.1.300\n2.1.321 pinned\n2.1.358\n' >"$P/claude/versions"
   cat >"$P/claude/resolve.sh" <<'EOF'
 #!/usr/bin/env bash
 v="$1" base="${3:?no BASE}"
@@ -39,6 +39,7 @@ EOF
   rm -rf "$I"
   release 2.1.321
   release 2.1.300
+  release 2.1.358
   release 9.9.9
   KNOBS=(AGENT_SANDBOX_PROFILE_DIR="$P" AGENT_SANDBOX_INSTALL_BASE="$SRC")
   REFUSAL="agent-sandbox: claude is not installed for agent-sandbox: install it, asb --install claude"
@@ -325,7 +326,7 @@ PY
 
 # ---- the version: launch line, record, --status, --list, join ----
 
-@test "the launch line names the version: the pin with --verbose only; running V, pinned W always; untested for one not in the table" {
+@test "the launch line names the version: the pin and a newer one of the table with --verbose only; running V, pinned W for an older one, and one that is untested, always" {
   asb_install claude
   run_engine "${KNOBS[@]}" -- asb claude --version
   [ "$status" -eq 0 ]
@@ -340,7 +341,14 @@ PY
   asb_install claude@9.9.9
   run_engine "${KNOBS[@]}" AGENT_SANDBOX_VERBOSE= -- asb claude --version
   [ "$status" -eq 0 ]
-  [[ "$output" == *"agent-sandbox: agent: claude, running 9.9.9 (untested with asb), pinned 2.1.321 (asb --install claude moves to the pin)"* ]]
+  [[ "$output" == *"agent-sandbox: agent: claude 9.9.9 (untested with asb; the pin is 2.1.321)"$'\n'* ]]
+  # newer than the pin, and in the table: nothing is wrong with it
+  asb_install claude@2.1.358
+  run_engine "${KNOBS[@]}" AGENT_SANDBOX_VERBOSE= -- asb claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"agent: claude"* ]]
+  run_engine "${KNOBS[@]}" -- asb claude --version
+  [[ "$output" == *"agent-sandbox: agent: claude 2.1.358, tested with asb (the pin is 2.1.321)"$'\n'* ]]
   # an agent named by its path has no version said
   run_engine "${KNOBS[@]}" -- asb --profile claude "$H/stub-agent" --version
   [ "$status" -eq 0 ]
