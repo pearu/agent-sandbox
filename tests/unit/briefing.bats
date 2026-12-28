@@ -166,6 +166,21 @@ trust() {
   [[ "$output" == *"AGENT_SANDBOX_BRIEFING=on is used, and not [briefing] mode = off of .agent-sandbox"* ]]
 }
 
+@test "the syscall filter is on in the briefing and in its summary where the launch has it, asked for or not, and off where it has none" {
+  local SC="$H/seccomp" v
+  says() { # says WORD VAR=VALUE... -- the briefing and the start line of a launch with these
+    rm -rf "$H/copied"
+    run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" BWRAP_COPY="$OUT" "${@:2}" -- asb claude --version
+    [ "$status" -eq 0 ]
+    grep -q "^seccomp is $1" "$OUT/briefing.md" && grep -rqF "seccomp $1. SSH" "$OUT"
+  }
+  says off # none is installed
+  mkdir -p "$SC" && printf 'not-a-real-bpf' >"$SC/$(uname -m).bpf"
+  says on
+  says on AGENT_SANDBOX_SECCOMP=on
+  says off AGENT_SANDBOX_SECCOMP=off
+}
+
 @test "an unknown briefing value is refused before bwrap runs" {
   run_engine AGENT_SANDBOX_BRIEFING=verbose -- asb claude --version
   [ "$status" -eq 2 ]
