@@ -73,6 +73,7 @@ type Check = Callable[[str, str], tuple[str, tuple[str, ...]]]
 class Key:
     take: Take
     check: Check | None = None
+    words: tuple[str, ...] = ()  # those that it takes, where they are a few
     judge: Check | None = None  # the same, but of a project's file alone: what a profile's own says is its contract's to judge (core/contract.py)
     clears: tuple[str, ...] = ()  # the section's keys whose earlier lines hold no more
     none: str | None = None  # the value that says "none", as if no line gave the key
@@ -176,10 +177,15 @@ def _unsuffixed(name: str, key: str, what: str) -> Check:
     return check
 
 
+def spelled(v: str) -> str:
+    """The word that V stands for: `1` and `0` are `on` and `off`."""
+    return {"1": "on", "0": "off"}.get(v, v)
+
+
 def _word(key: str, words: str) -> Check:
-    """KEY takes one of WORDS; `1` and `0` are `on` and `off`. With no value it is the default, as if it had no line at all."""
+    """KEY takes one of WORDS. With no value it is the default, as if it had no line at all."""
     def judge(v: str, where: str) -> tuple[str, tuple[str, ...]]:
-        if v and {"1": "on", "0": "off"}.get(v, v) not in words.split("|"):
+        if v and spelled(v) not in words.split("|"):
             raise _Unknown("%s %s '%s' unknown (%s); ignoring" % (where, key, v, words))
         return v, ()
     return judge
@@ -205,7 +211,7 @@ _LINES = {LIST: _MANY}
 
 
 def _one_of(key: str, words: str, check: Check | None = None) -> Key:
-    return Key(Take.ONE, check, _word(key, words))
+    return Key(Take.ONE, check, tuple(words.split("|")), _word(key, words))
 
 
 def _list_of(good: Callable[[str], object], says: str) -> dict[str, Key]:
