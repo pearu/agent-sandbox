@@ -112,30 +112,32 @@ def bash_reads(tmp_path, files, views=PLAYED, loc="C", home=HOME):
 
 
 # (section, key) -> the variable that bash had for it, and its packing, where no bash reads it any more: what is Python's to judge now, the review's or the launch's. The record has them all
-SET, ADD = bridge.Do.SET, bridge.Do.ADD
+SET, ADD = "set", "add"  # a scalar's value; one more element of an array
 WAS_READ = {("env", "set"): (ADD, "_df_env_set_by", "{glob}\t{value}"), ("env", "refuse"): (ADD, "_df_env_refuse", "{value}"),
             ("channel", LIST): (ADD, "_df_channel_lines", "{glob}\t{value}"), ("preset", LIST): (ADD, "_df_preset_lines", "{glob}\t{value}"),
             ("sandbox", "role"): (SET, "_df_role", "{value}"), ("remote", LIST): (ADD, "_df_remote", "{glob}\t{value}"),
             ("allow", LIST): (ADD, "_df_allow", "{value}"), ("deny", LIST): (ADD, "_df_deny", "{value}"), ("env", "forward"): (ADD, "_df_forward", "{value}"),
             ("ssh", LIST): (ADD, "_df_ssh", "{glob}\t{value}"), ("permissions", LIST): (ADD, "_df_perm", "{glob}\t{value}"), ("gpu", "devices"): (ADD, "_df_gpu_devices", "{glob}\t{value}"),
             **{("net", k + "-port"): (ADD, "_df_net_%s_port" % k, "{value}") for k in ("host", "agent")}, **{("net", k): (SET, "_df_net_" + k.replace("-", "_"), "{value}") for k in ("mode", "retrieve-only", "hosts", "git")},
-            **{("conda", k): (SET, "_df_conda_" + k, "{value}") for k in ("name", "prefix", "write", "pkgs", "base")}, **{(n, "mode"): (SET, "_df_%s_mode" % n, "{value}") for n in ("gpu", "seccomp", "briefing")}}
+            **{("conda", k): (SET, "_df_conda_" + k, "{value}") for k in ("name", "prefix", "write", "pkgs", "base")}, **{(n, "mode"): (SET, "_df_%s_mode" % n, "{value}") for n in ("gpu", "seccomp", "briefing", "overlay")},
+            ("sandbox", "preset"): (ADD, "_df_preset_by", "{glob}\t{value}"), ("connect", LIST): (ADD, "_df_connect", "{glob}\t{value}"), ("briefing", "file"): (ADD, "_df_briefing_files", "{glob}\t{value}")}
+HEADERS = {"share-memory": lambda glob: (SET, "_df_share_set", "1"), "briefing": lambda glob: (ADD, "_df_briefing_globs", glob)}  # the same, of a section's header alone
 NO_ROW = WAS_READ.keys() - {("env", "set")}  # which bash has too, without its role
-NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
+NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
 
 
 def played(steps):
     """The bash variables that STEPS leave, an unset or empty one not there."""
     out = collections.defaultdict(list)
     for do, name, value in steps:
-        if do is bridge.Do.ADD:
+        if do == ADD:
             out[name].append(value)
         else:
             out[name] = [value]
     return {k: v for k, v in out.items() if v != [""] or k not in SCALARS}
 
 
-SCALARS = {name for row in bridge.NAMES.values() for do, name, _ in row if do is not ADD} | {name for do, name, _ in WAS_READ.values() if do is SET}
+SCALARS = {name for do, name, _ in WAS_READ.values() if do == SET} | {"_df_share_set"}
 
 
 @functools.cache  # the same in every locale
@@ -147,19 +149,21 @@ def python_reads(text, view_name, launching=PROFILES):
     launch = view_name[:1] == "="
     p = policy.read_own(text) if own else policy.read(text, launching if launch else PROFILES)
     v = p.for_role(view_name[1:]) if launch else p.everyone()
-    steps = [bridge.Step(bridge.Do.SET, "_df_share_set", "0")]
+    steps = [(SET, "_df_share_set", "0")]
     for x in v.lines:
         if isinstance(x, Header):
-            steps += bridge.of_header(x)
+            steps += [(ADD, *step) for step in bridge.of_header(x)]
+            if x.says and x.name in HEADERS:
+                steps.append(HEADERS[x.name](x.glob))
             if x.name == "remote" and x.says:
                 steps.append((ADD, "_df_remote", x.glob + "\t"))
         elif x.section in p.profiles:
             if x.section == ("agent" if own else "claude" if launch else ""):
-                steps.append(bridge.Step(bridge.Do.ADD, "_df_profile_kv", "%s=%s" % (x.key, x.value)))
-            steps += [(bridge.Do.ADD, "_df_profile_pairs", "%s\t%s" % (x.section, x.key)),
-                      (bridge.Do.ADD, "_df_profile_vals", "%s\t%s=%s" % (x.section, x.key, x.value))]
+                steps.append((ADD, "_df_profile_kv", "%s=%s" % (x.key, x.value)))
+            steps += [(ADD, "_df_profile_pairs", "%s\t%s" % (x.section, x.key)),
+                      (ADD, "_df_profile_vals", "%s\t%s=%s" % (x.section, x.key, x.value))]
         else:
-            steps += bridge.of_entry(x, HOME)
+            steps += [(ADD, *step) for step in bridge.of_entry(x, HOME)]
             if (x.section, x.key) in WAS_READ:
                 steps += [(SET, WAS_READ[x.section, k][1], "") for k in SECTIONS[x.section].keys[x.key].clears]
                 do, name, form = WAS_READ[x.section, x.key]
@@ -198,11 +202,11 @@ def as_bash_has_it(got, view_name):
         return out | ({"the file's role globs": got["_df_role_globs"]} if "_df_role_globs" in got else {})
     out["the profile's"] = got.get("_df_profile_kv", [])
     for (n, k), row in bridge.NAMES.items():
-        do, var, form = row[0] if row else WAS_READ[n, k]
+        do, var, form = (ADD, *row[0]) if row else WAS_READ[n, k]
         values = got.get(var, [])
         if SECTIONS[n].keys[k].take is Take.MANY:
             out["many:%s.%s" % (n, k)] = [x if form == "{value}" else x.partition("\t")[2] for x in values]
-        elif do is bridge.Do.SET:
+        elif do == SET:
             out["one:%s.%s" % (n, k)] = values
     out["many:remote."] = [x for x in out["many:remote."] if x]  # its headers are `NAME<TAB>`
     out["hosts asked"] = got.get("_df_hosts_seen", [])
@@ -555,17 +559,15 @@ def test_an_account_s_name():
 
 def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     assert set(bridge.NAMES) == {(n, k) for n, g in SECTIONS.items() for k in g.keys}
-    assert set(bridge.HEADERS) == {n for n, g in SECTIONS.items() if g.bare}
-    rows = [*bridge.NAMES.values(), *bridge.HEADERS.values()]
-    names = {name for row in rows for _, name, _ in row} | {"_df_role_globs", "_df_profile_kv"}
+    names = {name for row in bridge.NAMES.values() for name, _ in row} | {"_df_role_globs", "_df_profile_kv"}
     assert {key for key, row in bridge.NAMES.items() if not row} == NO_ROW
     with open(ENGINE, encoding="utf-8") as fh:
         text = fh.read()
     declared = set(re.findall(r"\b(_df_\w+)=", text))
     assert set(re.search(r'(?s)\n_as_file_names="(.*?)"', text)[1].split()) == names  # what an answer may set of the file: these, and no other
-    # the preset a launch picks after the parse; and what is said of the file, not in it
+    # what is said of the file, not in it
     of_the_file = {"_df_from_keeper", "_df_rn", "_df_standing"}
-    assert declared - names - of_the_file == {"_df_preset"} and names <= declared
+    assert declared - names - of_the_file == set() and names <= declared
 
 
 def test_no_code_of_the_bridge_names_a_section_or_a_key():

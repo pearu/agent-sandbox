@@ -197,8 +197,6 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
             yield "own", "profile_channel_reach", "\t".join((ch.name, *ch.reach))
         yield from each("profile_channel_env", ("%s\t%s" % (ch.name, v) for v in ch.variables))
         yield from each("profile_channel_create", (ch.name,) if ch.create else ())
-        yield from each("profile_channel_login", ("\t".join((ch.name, *x)) for x in ch.logins))
-        yield from each("profile_channel_presets", ("%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)),) if ch.modes else ())
         for p in ch.paths:
             path = filled(p.path)
             yield "own", "profile_channel_templates", "%s\t%s" % (path, p.written)

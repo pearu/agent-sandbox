@@ -809,20 +809,14 @@ DF
   [ ! -e "$SBOX/@run" ]
 }
 
-@test "an unimplemented mode is refused in the WORDING the study probes for" {
-  # This phrase is a contract with probes/connections/lib.sh (conn_mode_supported),
-  # which tells "not implemented yet" apart from "implemented wrong" by reading it.
-  # Reword it and an unimplemented mode starts looking like a broken one.
-  # Every mode on the scale is implemented now, so nothing triggers this any
-  # more and it cannot be asserted through a launch. The wording stays, and is
-  # pinned here, because the study's probe still reads it: the next mode added
-  # before it works needs this exact phrase, or its cells are reported as broken
-  # rather than as not built yet.
-  grep -q "connect: mode '\$mode' is not implemented" "$ENGINE"
-  for mode in own copy copy-on-write read-only read-write; do
-    run_engine -- asb --connect "instructions=$mode" claude --version
-    [ "$status" -eq 0 ]
-  done
+@test "the study's probe tells a mode that asb does not know from one that fails, by asb's own words" {
+  # probes/connections/lib.sh (conn_mode_supported): cells of a mode that is not there yet are recorded as
+  # such, and those of one that is there and broken run and fail.
+  local phrase mode=nosuch
+  phrase="$(grep -oE "unknown mode '[$]mode' for 'instructions'" "$REPO_ROOT/probes/connections/lib.sh")"
+  run_engine -- asb --connect "instructions=$mode native" claude --version
+  [ "$status" -ne 0 ]
+  [[ -n "$phrase" && "$output" == *"${phrase/\$mode/$mode}"* ]]
 }
 
 @test "copy seeds from the source and binds the sandbox's own copy, not the source" {

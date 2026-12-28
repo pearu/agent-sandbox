@@ -5,7 +5,6 @@ below asks for a section or a key (tests/python/test_policy.py)."""
 
 from __future__ import annotations
 
-import enum
 from collections.abc import Iterator
 from typing import NamedTuple
 
@@ -14,15 +13,9 @@ from ..core.policy import LIST, Entry, Header, Policy
 from ..core.text import fnmatch
 
 
-class Do(enum.Enum):
-    """What a step does to its variable."""
-
-    SET = "="  # a scalar's value
-    ADD = "+"  # one more element of an array
-
-
 class Step(NamedTuple):
-    do: Do
+    """One more element, a VALUE, of an array, the VARIABLE."""
+
     variable: str
     value: str
 
@@ -31,23 +24,15 @@ class Step(NamedTuple):
 _PLAIN, _BY_GLOB, _BY_KEY = "{value}", "{glob}\t{value}", "{glob}\t{key}\t{value}"
 
 
-def _scalar(name: str) -> tuple[tuple[Do, str, str], ...]:
-    return ((Do.SET, name, _PLAIN),)
-
-
-def _array(name: str, form: str = _PLAIN) -> tuple[tuple[Do, str, str], ...]:
-    return ((Do.ADD, name, form),)
-
-
 # (section, key) -> its variables; none, where no bash reads it any more
-NAMES: dict[tuple[str, str], tuple[tuple[Do, str, str], ...]] = {
-    ("sandbox", "preset"): _array("_df_preset_by", _BY_GLOB),
+NAMES: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
+    ("sandbox", "preset"): (),
     ("sandbox", "role"): (),
-    ("connect", LIST): _array("_df_connect", _BY_GLOB),
+    ("connect", LIST): (),
     ("allow", LIST): (),
     ("deny", LIST): (),
     ("env", "forward"): (),
-    ("env", "set"): _array("_df_env_set"),
+    ("env", "set"): (("_df_env_set", _PLAIN),),
     ("env", "refuse"): (),
     ("conda", "name"): (),
     ("conda", "prefix"): (),
@@ -65,48 +50,38 @@ NAMES: dict[tuple[str, str], tuple[tuple[Do, str, str], ...]] = {
     ("ssh", LIST): (),
     ("permissions", LIST): (),
     ("briefing", "mode"): (),
-    ("briefing", "file"): _array("_df_briefing_files", _BY_GLOB),
-    ("briefing", "start"): _array("_df_briefing_start", _BY_GLOB),
-    ("briefing", "context"): _array("_df_briefing_context", _BY_GLOB),
-    ("briefing", "asking"): _array("_df_briefing_asking", _BY_GLOB),
-    ("serve", "watch"): _array("_df_serve", _BY_KEY),
-    ("serve", "prompt"): _array("_df_serve", _BY_KEY),
-    ("agent", "command"): _array("_df_agent", _BY_KEY),
-    ("agent", "account"): _array("_df_agent", _BY_KEY),
-    ("agent", "accounts"): _array("_df_agent", _BY_KEY),
-    ("agent", "effort"): _array("_df_agent", _BY_KEY),
-    ("agent", "auto-compact"): _array("_df_agent", _BY_KEY),
-    ("agent", "context-plan"): _array("_df_agent", _BY_KEY),
-    ("agent", "context-rescue"): _array("_df_agent", _BY_KEY),
-    ("share-memory", LIST): _array("_df_share"),
+    ("briefing", "file"): (),
+    ("briefing", "start"): (("_df_briefing_start", _BY_GLOB),),
+    ("briefing", "context"): (("_df_briefing_context", _BY_GLOB),),
+    ("briefing", "asking"): (("_df_briefing_asking", _BY_GLOB),),
+    ("serve", "watch"): (("_df_serve", _BY_KEY),),
+    ("serve", "prompt"): (("_df_serve", _BY_KEY),),
+    ("agent", "command"): (("_df_agent", _BY_KEY),),
+    ("agent", "account"): (("_df_agent", _BY_KEY),),
+    ("agent", "accounts"): (("_df_agent", _BY_KEY),),
+    ("agent", "effort"): (("_df_agent", _BY_KEY),),
+    ("agent", "auto-compact"): (("_df_agent", _BY_KEY),),
+    ("agent", "context-plan"): (("_df_agent", _BY_KEY),),
+    ("agent", "context-rescue"): (("_df_agent", _BY_KEY),),
+    ("share-memory", LIST): (("_df_share", _PLAIN),),
     ("seccomp", "mode"): (),
-    ("overlay", "mode"): _scalar("_df_overlay_mode"),
+    ("overlay", "mode"): (),
     ("remote", LIST): (),
     ("channel", LIST): (),
     ("preset", LIST): (),
-}
-
-# A section -> what its header alone gives, where it says something (Header.says).
-HEADERS: dict[str, tuple[tuple[Do, str, str], ...]] = {
-    "remote": (),
-    "share-memory": ((Do.SET, "_df_share_set", "1"),),
-    "briefing": _array("_df_briefing_globs", "{glob}"),
 }
 
 
 def of_header(x: Header) -> Iterator[Step]:
     """What a header that is taken gives bash."""
     if x.names_roles:
-        yield Step(Do.ADD, "_df_role_globs", x.glob)
-    if x.says:
-        for do, name, form in HEADERS[x.name]:
-            yield Step(do, name, form.format(glob=x.glob))
+        yield Step("_df_role_globs", x.glob)
 
 
 def of_entry(e: Entry, home: str) -> Iterator[Step]:
     """What a line of an engine's section gives bash, HOME the home."""
-    for do, name, form in NAMES[e.section, e.key]:
-        yield Step(do, name, form.format(glob=e.glob, key=e.key, value=policy.resolved(e, home)))
+    for name, form in NAMES[e.section, e.key]:
+        yield Step(name, form.format(glob=e.glob, key=e.key, value=policy.resolved(e, home)))
 
 
 def steps(p: Policy, home: str) -> Iterator[tuple[str, Step]]:
@@ -118,15 +93,15 @@ def steps(p: Policy, home: str) -> Iterator[tuple[str, Step]]:
         if isinstance(x, Header):
             yield from ((when, step) for step in of_header(x))
         elif isinstance(x, Entry) and x.section in p.profiles:
-            yield "@" + x.section, Step(Do.ADD, "_df_profile_kv", "%s=%s" % (x.key, x.value))
+            yield "@" + x.section, Step("_df_profile_kv", "%s=%s" % (x.key, x.value))
         elif isinstance(x, Entry):
             yield from ((when, step) for step in of_entry(x, home))
 
 
 def played(p: Policy, home: str, role: str, profile: str) -> Iterator[tuple[str, str, str]]:
-    """What P says for ROLE under PROFILE, each step by its act, `set` or `add`, its variable and its value: the lines of a section for some roles after every other."""
+    """What P says for ROLE under PROFILE, each step as `add`, its variable and its value: the lines of a section for some roles after every other."""
     said = list(steps(p, home))
     of_all = [step for when, step in said if when in ("-", "@" + profile)]
     of_some = [step for when, step in said if when[:1] == ":" and fnmatch(role, when[1:])]
-    for do, name, value in (*of_all, *of_some):
-        yield do.name.lower(), name, value
+    for name, value in (*of_all, *of_some):
+        yield "add", name, value

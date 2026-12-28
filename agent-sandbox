@@ -67,8 +67,7 @@ _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
 _as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _connect_key _connect_isdir "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
-_as_file_names=" _df_agent _df_briefing_asking _df_briefing_context _df_briefing_files _df_briefing_globs _df_briefing_start _df_connect _df_env_set _df_overlay_mode
-  _df_preset_by _df_profile_kv _df_role_globs _df_serve _df_share _df_share_set "
+_as_file_names=" _df_agent _df_briefing_asking _df_briefing_context _df_briefing_start _df_env_set _df_profile_kv _df_role_globs _df_serve _df_share "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line HOW WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -862,8 +861,8 @@ _as_session_args() {
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume profile_account_paths
   profile_login_renew profile_hide profile_visible profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse
   _profile_allow_hosts profile_channels profile_channel_sources profile_channel_filters profile_channel_vendor profile_channel_start
-  profile_channel_links profile_channel_presets profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create
-  profile_channel_login profile_self_contained profile_project_env_set profile_dotfile_keys "
+  profile_channel_links profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create
+  profile_self_contained profile_project_env_set profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
 # end transitional
@@ -2987,27 +2986,6 @@ _as_links_outside_ok() {
 #   read-only  the source's files, live, and no writing
 #   read-write one read-write bind, both ways, no delay
 
-# ----- presets: one position for every channel at once -----------------------
-# `isolated` is the two mandatory connections and nothing else; `inherit` is
-# the fidelity principle stated as connections -- a sandbox that behaves like
-# a native install whose configuration is the user's, read live, with its own
-# writes kept to itself; `shared` is the engine before 0.2.
-#
-# A PRESET ONLY MOVES THE CHANNELS THE ENGINE MANAGES AS CONNECTIONS, which is
-# the plain-path ones the profile declares. identity, project, tools and memory
-# appear in the design's table too, but each still has machinery of its own (the
-# credential bind, the working tree, memory scoping) and keeps its own controls
-# until it is folded in. A preset that silently claimed to set them would be the more dangerous kind
-# of wrong: the user would believe a channel was positioned and it would not be.
-_as_preset_mode() {
-  case "$1" in
-    isolated) printf own ;;
-    inherit) printf copy-on-write ;;
-    shared | native) printf read-write ;;
-    *) printf read-write ;;
-  esac
-}
-
 # ----- `native`: parity with no sandbox at all, for testing ------------------
 # `shared` is the widest position that is USEFUL. Native Claude Code shares a
 # good deal more that nobody chose to share -- the config file whole, the daemon
@@ -3036,357 +3014,6 @@ _as_preset_mode() {
 # happen. That is a stronger gate than the trust review and a simpler one to
 # reason about.
 _as_preset_is_native() { [[ "${_preset:-}" == native ]]; }
-
-# _as_connect_parse SPEC WHERE -- record one `channel = mode [source] [scope]`.
-#
-# Refuses rather than warns, on every kind of bad input. A typo in a channel
-# name that left it quietly at `read-write` would be the worst outcome this can
-# produce: the user reads their dot-file, believes a channel is closed, and it
-# is wide open. Unknown mode, unknown source and unimplemented mode are refused
-# for the same reason.
-_as_connect_parse() {
-  local spec="$1" where="$2" ch rest mode src
-  spec="${spec#"${spec%%[![:space:]]*}"}"
-  spec="${spec%"${spec##*[![:space:]]}"}"
-  [[ -z "$spec" ]] && return 0
-  [[ "$spec" == *=* ]] || {
-    _as_msg "connect ($where): expected 'channel = mode [source] [scope]', got '$spec'"
-    return 1
-  }
-  ch="${spec%%=*}"
-  # A key containing `/` is a PATH declaration, and a path may contain spaces, so
-  # only its ends are trimmed. A channel name has none to lose.
-  if [[ "$ch" == */* ]]; then
-    ch="${ch#"${ch%%[![:space:]]*}"}"
-    ch="${ch%"${ch##*[![:space:]]}"}"
-  else
-    ch="${ch//[[:space:]]/}"
-  fi
-  rest="${spec#*=}"
-  # After the mode come up to two optional tokens, in either order: a SOURCE and a
-  # SCOPE. They are told apart lexically -- every scope name ends in `-scoped`, no
-  # source does -- so neither needs a fixed position and neither needs a prefix.
-  local t2 t3 extra scope="" _sbx_spec=""
-  read -r mode t2 t3 extra <<<"$rest"
-  [[ -z "$extra" ]] || {
-    _as_msg "connect ($where): trailing '$extra' in '$spec'; a spec is 'channel = mode [source] [scope]' and nothing more"
-    return 1
-  }
-  local tok
-  src=""
-  for tok in "$t2" "$t3"; do
-    [[ -z "$tok" ]] && continue
-    case "$tok" in
-      *-scoped)
-        [[ -z "$scope" ]] || {
-          _as_msg "connect ($where): two scopes in '$spec' ('$scope' and '$tok'); a spec carries one"
-          return 1
-        }
-        scope="$tok"
-        ;;
-      *)
-        [[ -z "$src" ]] || {
-          _as_msg "connect ($where): two sources in '$spec' ('$src' and '$tok'); a spec carries one"
-          return 1
-        }
-        src="$tok"
-        ;;
-    esac
-  done
-  local src_given="$src"
-  src="${src:-native}"
-  # No scope written means the role's own storage, which needs no name (#125).
-
-  # THE WORKING TREE (#220): `project` is the directory the session opened, bound at
-  # itself. Read-write by default, since it is what the agent is there to change;
-  # read-only for a role that must not change it, with a read-write declaration inside
-  # for the part it may (bound later, by depth); copy-on-write for a role that works on
-  # the tree as it is -- built -- without changing it for anyone else: an overlay at the
-  # project's own path, the role's writes in its layer (a PR reviewer's checkout and
-  # incremental build). No other mode: `own` or `copy` of a whole project is not a
-  # working tree. No source, no scope: it is always the tree itself.
-  if [[ "$ch" == project ]]; then
-    case "$mode" in
-      read-only | read-write | copy-on-write) ;;
-      *)
-        _as_msg "connect ($where): 'project = $mode' is refused: the project is 'read-write' (the default), 'read-only' or 'copy-on-write'. For a writable part of a read-only project, declare it: './sub/ = read-write'."
-        return 1
-        ;;
-    esac
-    [[ -z "$src_given" && -z "$scope" ]] || {
-      _as_msg "connect ($where): 'project' takes a mode and nothing else, got '$spec': it is always the directory the session opened."
-      return 1
-    }
-    _connect_project_mode="$mode" _connect_project_where="$where"
-    return 0
-  fi
-
-  local known=0 line
-  [[ "$ch" == */* ]] && known=1 # a path; checked by _as_connect_parse_path below
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    [[ "${line%%$'\t'*}" == "$ch" ]] && {
-      known=1
-      break
-    }
-  done
-  ((known)) || {
-    _as_msg "connect ($where): profile '$profile' has no channel '$ch'. It carries: $(_as_connect_channels)"
-    return 1
-  }
-  case "$mode" in
-    own | seed-only | copy | copy-on-write | read-only | read-write) ;;
-    _never_)
-      # THE WORDING BELOW IS A CONTRACT, not just a message. The connections
-      # study probes each mode by asking for it and reading the refusal, so that
-      # a mode the engine does not implement records `not-implemented` while a
-      # mode it implements WRONGLY still runs its cells and fails. Rewording
-      # this makes an unimplemented mode look broken instead -- the safe
-      # direction, but not one to take by accident. See
-      # probes/connections/lib.sh, conn_mode_supported.
-      _as_msg "connect: mode '$mode' is not implemented in this engine ($where asked for '$ch'). Refusing rather than serving a different mode under that name."
-      return 1
-      ;;
-    *)
-      _as_msg "connect ($where): unknown mode '$mode' for '$ch' (own|seed-only|copy|copy-on-write|read-only|read-write)"
-      return 1
-      ;;
-  esac
-  local outside="" sbx=""
-  if [[ "$src_given" == sandbox:* ]]; then
-    # ANOTHER SANDBOX'S STORE (#200): what the role ROLE of PROJECT has at the same path
-    # -- for a channel, at each of its paths; for a declaration, at its key. Resolved at
-    # bind time from that role's record of its last launch (_as_sandbox_store).
-    _as_sandbox_spec "${src_given#sandbox:}" "$where" "$ch" "$mode" "$scope" || return 1
-    sbx="$_sbx_spec"
-  elif [[ "$ch" == */* ]]; then
-    # The source of a path is the same path outside, unless `outside:<path>` names
-    # another (#174): what the sandbox sees at the key follows that path instead.
-    # `native` names the agent's own install, which a path is not part of.
-    case "$src_given" in
-      "") ;;
-      outside:?*) outside="${src_given#outside:}" ;;
-      *)
-        _as_msg "connect ($where): '$ch' is a path; its source is the same path outside, another written 'outside:<path>', or a sandbox's store, 'sandbox:[PROJECT]@ROLE'. '$src_given' is none of these."
-        return 1
-        ;;
-    esac
-  elif [[ "$src_given" == outside:?* ]]; then
-    # ANOTHER SOURCE FOR A CHANNEL: `gh = read-only outside:~/.gh-read` -- the channel's
-    # one path shows that path instead of yours. Checked as a declaration's outside is;
-    # for a channel of one path only, since one source cannot stand for several.
-    local _cp _cn=0 _osrc
-    for _cp in ${profile_channels[@]+"${profile_channels[@]}"}; do
-      [[ "${_cp%%$'\t'*}" == "$ch" ]] && _cn=$(($(awk -F'\t' '{print NF-1}' <<<"$_cp")))
-    done
-    if ((_cn != 1)); then
-      _as_msg "connect ($where): '$ch' has $_cn paths; an outside source names one, so it is for a channel of one path."
-      return 1
-    fi
-    [[ "$mode" != own ]] || {
-      _as_msg "connect ($where): '$ch = own $src_given' -- own takes nothing from outside; drop the source, or pick a mode that reads it."
-      return 1
-    }
-    _osrc="${src_given#outside:}"
-    case "$_osrc" in
-      \~ | \~/*) _osrc="$HOME${_osrc#\~}" ;;
-      /*) ;;
-      *)
-        _as_msg "connect ($where): '$src_given' is relative; an outside source is absolute or under '~'."
-        return 1
-        ;;
-    esac
-    _osrc="$(realpath -m -s -- "$_osrc")"
-    local _oc _prot_what _prot_path _prot_how
-    for _oc in "$_osrc" "$(readlink -f -- "$_osrc" 2>/dev/null || printf '%s' "$_osrc")"; do
-      if [[ "$_oc" == / || "$_oc" == "$HOME" || "$HOME" == "$_oc"/* ]] || _as_path_protected "$_oc" "$mode"; then
-        _as_msg "connect ($where): refusing '$src_given' for '$ch' ('$_oc' is /, \$HOME, a parent of it, or a protected path)."
-        return 1
-      fi
-    done
-    # The agent's state directory and its login (#355), in every mode, account or not.
-    local _bwhy
-    # shellcheck disable=SC2031 # the launch's own profile_account_paths
-    if _bwhy="$(_as_base_refused "$_osrc" "${profile_base:-}" ${profile_account_paths[@]+"${profile_account_paths[@]}"})"; then
-      _as_msg "connect ($where): refusing '$src_given' for '$ch': $_bwhy."
-      return 1
-    fi
-    outside="$_osrc"
-  else
-    [[ "$src" == native ]] || {
-      _as_msg "connect ($where): source '$src' is not one this engine knows: 'native', 'outside:<path>' (a channel of one path), or a sandbox's store, 'sandbox:[PROJECT][@ROLE]'"
-      return 1
-    }
-  fi
-  # ---- the scope: which storage this channel's sandbox side uses ----
-  #
-  # THE READ-WRITE RULE IS PERMANENT, not a statement about what is built yet. At
-  # `read-write` the sandbox writes the source itself, so there is no sandbox-side
-  # storage left for a scope to apply to; asking for one means the spec does not mean
-  # what its author thinks. Checked before implementation status, because it is a fact
-  # about meaning rather than about this release.
-  if [[ "$mode" == read-write && -n "$scope" ]]; then
-    _as_msg "connect ($where): '$ch = read-write $scope' does not mean anything -- at read-write the sandbox writes the source itself, so there is no sandbox-side storage for a scope to apply to. Drop the scope, or pick a mode that keeps the sandbox's writes its own."
-    return 1
-  fi
-  # A store belongs to the role, so a scope can only name a SHORTER lifetime: one
-  # run of the role's launch, or one process in it (#125). The three names the
-  # first draft of this axis had are refused with what to write instead, because
-  # each now means something that is not a scope.
-  case "$scope" in
-    "") ;;         # the role: across runs, until reset or deleted
-    run-scoped) ;; # one run of the role's launch (#105): see _as_run_scoped_clear
-    join-scoped)
-      # One join (#147): a store per joined command, in a mount namespace of the join's
-      # own. `own` is what it is for; `read-only` writes nothing, so it is the plain
-      # bind. `copy` and `seed-only` are one thing per join (#153): a store that is new
-      # at every join has nothing earlier to refresh or to conflict with, so both are
-      # seeded from the source when the join starts. `copy-on-write` is an overlay per
-      # join (#153): the source read live, this join's writes in an upper layer of its
-      # own, gone with the join. Not for a channel whose seed is filtered or relocated
-      # (the config file, the prompt history): that view is made per launch, and a
-      # per-join copy of it is not something anyone has asked for.
-      case "$mode" in
-        own | read-only) ;;
-        copy | seed-only | copy-on-write)
-          if [[ "$ch" != */* ]] && ! _as_channel_seed_plain "$ch"; then
-            _as_msg "connect ($where): '$mode join-scoped' is refused for '$ch': its seed is a filtered view of your file, made per launch, not a plain copy. Use '$mode' for the role, or 'own join-scoped'."
-            return 1
-          fi
-          ;;
-      esac
-      ;;
-    *)
-      _as_msg "connect ($where): unknown scope '$scope' for '$ch' (run-scoped|join-scoped; nothing written means the role)."
-      return 1
-      ;;
-  esac
-  if [[ "$ch" == */* ]]; then
-    _as_connect_parse_path "$ch" "$mode" "$where" "$outside" || return 1
-    ch="$_path_key"
-  fi
-  _connect_mode["$ch"]="$mode"
-  _connect_where["$ch"]="$where"
-  _connect_scope["$ch"]="$scope"
-  if [[ -n "$sbx" ]]; then _connect_sandbox["$ch"]="$sbx"; else unset '_connect_sandbox[$ch]'; fi
-  if [[ -n "$outside" && "$ch" != */* ]]; then _connect_src["$ch"]="$outside"; elif [[ "$ch" != */* ]]; then unset '_connect_src[$ch]'; fi
-  return 0
-}
-
-# _as_sandbox_spec SPEC WHERE KEY MODE SCOPE -- check a `sandbox:` source (#200) and set
-# $_sbx_spec to "PROJECT<TAB>ROLE<TAB>sandbox:SPEC". SPEC is `[PROJECT][@ROLE]`: an empty
-# PROJECT is this one (`sandbox:@impl`, the #55 case), else it is absolute or under `~`
-# -- never relative: there is no project outside to be relative to, as for `outside:`.
-# ROLE defaults to `default`, and follows the role-name rule, which keeps `@` free for
-# this. The mode is one that READS the store: `read-only`, `seed-only`, `copy`.
-# `read-write` is refused for good -- two writers in one role's store is what the
-# keeper exists to prevent -- and `copy-on-write` for now: P's upper layer as our lower
-# while P's own overlay is mounted is the case overlayfs leaves undefined.
-_as_sandbox_spec() {
-  local spec="$1" where="$2" key="$3" mode="$4" scope="$5" proj role
-  proj="${spec%%@*}" role="default"
-  [[ "$spec" == *@* ]] && role="${spec#*@}"
-  if [[ ! "$role" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || ((${#role} > 200)); then
-    _as_msg "connect ($where): 'sandbox:$spec': '$role' is not a role name -- a letter or digit, then letters, digits, '.', '_' or '-'"
-    return 1
-  fi
-  case "$proj" in
-    "") proj="$(_as_project_dir)" ;;
-    \~ | \~/*) proj="$HOME${proj#\~}" ;;
-    /*) ;;
-    *)
-      _as_msg "connect ($where): 'sandbox:$spec': the project is absolute or under '~', or empty for this one ('sandbox:@$role'); never relative"
-      return 1
-      ;;
-  esac
-  proj="$(readlink -f -- "$proj" 2>/dev/null || realpath -m -s -- "$proj")"
-  case "$mode" in
-    read-only | seed-only | copy) ;;
-    read-write)
-      _as_msg "connect ($where): '$key = read-write sandbox:$spec' is refused: the store is that role's own, and two writers in one store is what a role's single launch exists to prevent. 'read-only' reads it; 'copy' or 'seed-only' gives this sandbox its own copy."
-      return 1
-      ;;
-    copy-on-write)
-      _as_msg "connect ($where): '$key = copy-on-write sandbox:$spec' is not implemented in this engine (#200): that role's store may be an overlay itself, mounted while it runs. 'copy' gives this sandbox its own copy."
-      return 1
-      ;;
-    own)
-      _as_msg "connect ($where): '$key = own sandbox:$spec' -- own is the sandbox's own storage and takes nothing from a source; drop the source, or pick a mode that reads it."
-      return 1
-      ;;
-  esac
-  [[ "$scope" == join-scoped ]] && {
-    _as_msg "connect ($where): 'sandbox:$spec' with join-scoped is not implemented; a sandbox source is for the role, or run-scoped"
-    return 1
-  }
-  if [[ "$proj" == "$(_as_project_dir)" && "$role" == "${_role:-default}" ]]; then
-    _as_msg "connect ($where): 'sandbox:$spec' names this very role; its store is already what it has"
-    return 1
-  fi
-  _sbx_spec="$proj"$'\t'"$role"$'\t'"sandbox:$spec"
-}
-
-# _as_share_memory_sugar -- a project's [share-memory] as the connections it means
-# (#196), parsed before its [connect], which overrides them. `all` is `projects =
-# read-write`. A path P is the `memory` channel's path as the profile writes it, with
-# {slug:P} for {slug}, declared read-only from P's default role, `sandbox:P` (#200): what
-# P's sandboxed sessions wrote, or P's native memory if it never ran sandboxed. A
-# pattern (`~/git/acme/*`) is sugar only, expanded here, at launch, to the matching
-# directories whose memory resolves to something. A share
-# naming this project is dropped: its memory is already there, at its own rung, and a
-# read-only bind over it would silently break the session's own writes.
-_as_share_memory_sugar() {
-  ((_df_share_set)) || return 0
-  local where=".agent-sandbox [share-memory]" line tpl="" p m own n slug
-  local -a _q=()
-  if ((${#_df_share[@]} == 1)) && [[ "${_df_share[0]}" == all ]]; then
-    if [[ " $(_as_connect_channels | tr -d ,) " == *" projects "* ]]; then
-      _as_connect_parse "projects = read-write" "$where" || return 1
-    else
-      _as_msg "share-memory: profile '$profile' has no 'projects' channel; 'all' is ignored"
-    fi
-    return 0
-  fi
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    [[ "$line" == memory$'\t'* ]] || continue
-    line="${line#*$'\t'}"
-    line="${line%%$'\t'*}"
-    tpl="$(_as_channel_hook profile_channel_templates "${line#*:}" || true)"
-  done
-  [[ "$tpl" == *"{slug}"* ]] || {
-    ((${#_df_share[@]})) && _as_msg "share-memory: profile '$profile' has no per-project 'memory' channel; the shares are ignored"
-    return 0
-  }
-  own="$(profile_slug "$(_as_project_dir)")"
-  for p in ${_df_share[@]+"${_df_share[@]}"}; do
-    [[ -z "$p" ]] && continue
-    _q=()
-    if [[ "$p" == *[*?[]* ]]; then
-      # Globbed at the path level, not the slug level, so `~/git/x/*` matches neither a
-      # sibling `~/git/x-notes` (whose slug shares the prefix) nor anything deeper.
-      n=0
-      while IFS= read -r m; do
-        [[ -d "$m" ]] || continue
-        m="$(readlink -f -- "$m")"
-        _as_slug_expand "${tpl//\{slug\}/\{slug:$m\}}" || return 1
-        # Its memory as the share would read it: the role's store, or the native one.
-        local _sbx_src=""
-        _as_sandbox_store "$m"$'\t'default$'\t'"sandbox:$m" "$_slug_out" 2>/dev/null || continue
-        [[ -n "$_sbx_src" && -d "$_sbx_src" ]] || continue
-        n=1
-        _q+=("$m")
-      done < <(compgen -G "$p" || true)
-      ((n)) || _as_msg "share-memory: pattern '$p' matched no project with memory"
-    else
-      _q=("$p")
-    fi
-    for m in ${_q[@]+"${_q[@]}"}; do
-      slug="$(profile_slug "$(readlink -f -- "$m" 2>/dev/null || printf '%s' "$m")")"
-      [[ "$slug" == "$own" ]] && continue
-      _as_connect_parse "${tpl//\{slug\}/\{slug:$m\}}/ = read-only sandbox:$m" "$where" || return 1
-    done
-  done
-  return 0
-}
 
 # _as_base_refused PATH BASE [ACCOUNT-PATH...] -- is PATH, as given or resolved, the
 # agent's state directory BASE (as given or resolved), a parent of it, or one of the
@@ -3421,117 +3048,11 @@ _as_base_refused() {
   return 1
 }
 
-# _as_connect_parse_path KEY MODE WHERE -- validate a path declaration and record
-# it. Sets $_path_key to the path it resolves to, which is what the connection
-# maps are keyed by: a channel name never contains `/` and a resolved path always
-# does, so the two cannot collide.
-#
-# THE KEY IS ALWAYS A PATH INSIDE THE SANDBOX. A relative one is relative to the
-# project, whichever of the three forms it came from; `~` is $HOME. With no source,
-# the source is the same path outside -- so `/data = read-only` shows the outside
-# /data read-only, and `~/notes/ = own` is sandbox-only storage at ~/notes.
-#
-# EVERY MODE IS CHECKED ALIKE, `own` included, although `own` exposes nothing: one
-# rule is easier to state and to trust than one per mode, and loosening it later
-# breaks nobody while tightening it would. The rule: not /, $HOME or a parent of it;
-# nothing that is, is inside or contains a secret store or the control plane (but
-# ~/.local/bin read-only, see _as_path_protected); and not
-# the project or a parent of it. Declarations are bound after the project, so one of those would cover it:
-# `~/git/ = own` hides the project, `~/git = read-only` makes it read-only.
-#
-# Both the key and what it resolves to are checked, since the key is where the
-# bind lands and the resolved path is what it shows.
-_as_connect_parse_path() {
-  local key="$1" mode="$2" where="$3" outside="${4:-}" p dir=0 real proj
-  local _prot_what _prot_path _prot_how
-  [[ "$key" == */ ]] && dir=1
-  local _slug_out
-  _as_slug_expand "$key" || return 1
-  p="$_slug_out"
-  case "$p" in
-    \~ | \~/*) p="$HOME${p#\~}" ;;
-    \~*)
-      _as_msg "connect ($where): '$key': only '~' and '~/' are expanded, not another user's home"
-      return 1
-      ;;
-    /*) ;;
-    *) p="$(_as_project_dir)/$p" ;;
-  esac
-  # Lexically, without resolving symlinks: the key is a place in the sandbox's
-  # tree, and ./a/../b means b whatever a is.
-  p="$(realpath -m -s -- "$p")"
-  real="$(readlink -f -- "$p" 2>/dev/null || printf '%s' "$p")"
-  proj="$(_as_project_dir)"
-  local c
-  for c in "$p" "$real"; do
-    if [[ "$c" == / || "$c" == "$HOME" || "$HOME" == "$c"/* ]]; then
-      _as_msg "connect ($where): refusing '$key' (it would cover all of '$c': / , \$HOME or a parent of it)."
-      return 1
-    fi
-    if [[ "$c" == "$proj" || "$proj" == "$c"/* ]]; then
-      _as_msg "connect ($where): refusing '$key' ('$c' is the project or a parent of it, and a declaration over it would cover the project). Declare a directory inside it instead, or the project's own mode: 'project = read-only'."
-      return 1
-    fi
-    if _as_path_protected "$c" "$mode" decl; then
-      local every="in every mode"
-      [[ "$_prot_path" == "$HOME"/.local/bin && "$_prot_how" != contains ]] && every="in every mode but read-only"
-      # an environment of the conda root's old layout (<root>/envs/NAME): where it is now
-      local _croot _old=""
-      _croot="$(_as_conda_root)"
-      if [[ "$c" == "$_croot"/envs/?* && "$c" != "$_croot"/envs/*/* ]]; then
-        _old=" -- that is where agent-sandbox once kept a conda environment; this project's ${c##*/} is now $_conda_own/${c##*/}: change the lines naming the old path to it (the prefix too), build or move the environment there, and approve the file again (asb --trust)"
-      fi
-      _as_msg "connect ($where): refusing '$key' ('$c' $_prot_how $_prot_what '$_prot_path'), $every$_old."
-      return 1
-    fi
-  done
-  # The agent's state directory and its login (#355), in every mode, account or not.
-  local _bwhy
-  # shellcheck disable=SC2031 # the launch's own profile_account_paths
-  if _bwhy="$(_as_base_refused "$p" "${profile_base:-}" ${profile_account_paths[@]+"${profile_account_paths[@]}"})"; then
-    _as_msg "connect ($where): refusing '$key': $_bwhy."
-    return 1
-  fi
-  # Declarations may nest: they are bound by depth, outer first (#196), so the deeper
-  # one governs its subtree whichever was written first. The same path again is an
-  # override, as for a channel.
-  # AN OUTSIDE SOURCE (#174) is checked as the key is, for what it shows: not /, $HOME
-  # or a parent of it, nothing protected, lexically and resolved. It is absolute or
-  # under `~`: outside the sandbox there is no project for it to be relative to. `own`
-  # takes nothing from outside, so a source there means something other than written.
-  local src=""
-  if [[ -n "$outside" ]]; then
-    [[ "$mode" != own ]] || {
-      _as_msg "connect ($where): '$key = own outside:$outside' -- own is the sandbox's own storage and takes nothing from outside; drop the source, or pick a mode that reads it."
-      return 1
-    }
-    _as_slug_expand "$outside" || return 1
-    outside="$_slug_out"
-    case "$outside" in
-      \~ | \~/*) src="$HOME${outside#\~}" ;;
-      /*) src="$outside" ;;
-      *)
-        _as_msg "connect ($where): 'outside:$outside' is relative; an outside source is absolute or under '~' (there is no project outside to be relative to)."
-        return 1
-        ;;
-    esac
-    src="$(realpath -m -s -- "$src")"
-    _as_outside_ok "$src" "$mode" "connect ($where): refusing 'outside:$outside'" || return 1
-  fi
-  [[ -n "${_connect_key[$p]:-}" ]] || _connect_paths+=("$p")
-  _connect_key["$p"]="$key"
-  _connect_isdir["$p"]="$dir"
-  _connect_src["$p"]="$src"
-  _path_key="$p"
-  return 0
-}
-
 # _as_outside_ok SRC MODE PREFIX -- may SRC (absolute) be an outside source in MODE? Not
 # /, $HOME or a parent of it, nothing protected, lexically and resolved, not the agent's
 # state directory or its login. On no, says why after PREFIX. The one check of an
-# `outside:` source -- a written one (_as_connect_parse_path) and the one a symbolic
-# link implies (_as_ln_met, the scan): a link may not hand over what the user could not
-# declare (#401).
+# `outside:` source that a symbolic link implies (_as_ln_met, the scan): a link may not hand
+# over what the user could not declare (#401). Of a written one: agent_sandbox/core/protected.py.
 _as_outside_ok() {
   local src="$1" mode="$2" c _bwhy _prot_what _prot_path _prot_how
   for c in "$src" "$(readlink -f -- "$src" 2>/dev/null || printf '%s' "$src")"; do
@@ -3579,8 +3100,6 @@ _as_connect_channels() {
 #   profile_channel_vendor   "CHANNEL<TAB>PREFIX..." paths in the channel the agent itself
 #                                                 rewrites on both sides (a server sync):
 #                                                 no conflict warning names them
-#   profile_channel_presets  "CHANNEL<TAB>PRESET=MODE ..."  this channel's rung under a
-#                                                   preset, where it is not the preset's
 #
 # A path with a SOURCE of its own is a RELOCATION, and under `native` -- parity with no
 # sandbox -- nothing is relocated, so such a path is not bound at all there.
@@ -3595,28 +3114,6 @@ _as_channel_source() { # DEST -> the path outside it follows
   done
   printf '%s' "$1"
 }
-# _as_channel_login_notes -- for each connected channel whose profile names a `login`
-# file that its source lacks, the profile's sentence saying what to do; one per line.
-# Not under native, and not for a channel at `own` (it carries nothing of yours).
-_as_channel_login_notes() {
-  local e ch file note path src mode
-  _as_preset_is_native && return 0
-  for e in ${profile_channel_login[@]+"${profile_channel_login[@]}"}; do
-    IFS=$'\t' read -r ch file note <<<"$e"
-    mode="${_connect_mode[$ch]:-own}"
-    [[ "$mode" == own ]] && continue
-    path=""
-    local line
-    for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-      [[ "${line%%$'\t'*}" == "$ch" ]] || continue
-      path="${line#*$'\t'}" path="${path%%$'\t'*}" path="${path#*:}"
-    done
-    [[ -n "$path" ]] || continue
-    src="${_connect_src[$ch]:-$(_as_channel_source "$path")}"
-    [[ -e "$src/$file" ]] || printf '%s: %s\n' "$ch" "$note"
-  done
-  return 0
-}
 # _as_channel_vendor_file CHANNEL FILE -- is FILE (relative to the channel's source)
 # under a path the profile says the agent itself writes, on both sides, as a matter of
 # course (profile_channel_vendor)? Its "your copy has changed" is the agent's own sync,
@@ -3630,23 +3127,6 @@ _as_channel_vendor_file() {
   return 1
 }
 
-# _as_channel_seed_plain CHANNEL -- is every path of CHANNEL seeded as a plain copy of
-# the same path outside, with no filter and no relocated source?
-_as_channel_seed_plain() {
-  local line entry path
-  _as_channel_hook profile_channel_filters "$1" >/dev/null && return 1
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    [[ "${line%%$'\t'*}" == "$1" ]] || continue
-    local -a _f=()
-    IFS=$'\t' read -r -a _f <<<"$line"
-    for entry in "${_f[@]:1}"; do
-      path="${entry#*:}"
-      _as_channel_hook profile_channel_filters "$path" >/dev/null && return 1
-      [[ "$(_as_channel_source "$path")" == "$path" ]] || return 1
-    done
-  done
-  return 0
-}
 _as_channel_hook() { # ARRAY-NAME CHANNEL -> the channel's value in that hook, if any
   local -n _hook="$1"
   local line
@@ -3667,19 +3147,6 @@ _as_channel_start() {
     return
   fi
   : >"$2"
-}
-# _as_channel_preset_mode CHANNEL PRESET -- the channel's rung under PRESET.
-_as_channel_preset_mode() {
-  local spec tok
-  if spec="$(_as_channel_hook profile_channel_presets "$1")"; then
-    for tok in $spec; do
-      [[ "${tok%%=*}" == "$2" ]] && {
-        printf '%s' "${tok#*=}"
-        return 0
-      }
-    done
-  fi
-  _as_preset_mode "$2"
 }
 # _as_connect_view CHANNEL SOURCE DEST -- set $_connect_from to the path the seeding modes
 # read for SOURCE: SOURCE itself, or the profile's filtered view of it, written into
@@ -4808,30 +4275,6 @@ _as_connect_reset() {
     _as_msg "connect: profile '$profile' has no channel '$want', and it is not a path (a path has a '/'). It carries: $(_as_connect_channels)"
     return 1
   }
-  return 0
-}
-
-# _as_connect_report -- one line per channel that is not at its default, so a
-# session can see what it was given. Routine state, like "using network mode
-# from .agent-sandbox", so it is shown only with --verbose; the REFUSALS above never are,
-# and neither will the conflict warnings `copy` and `copy-on-write` bring.
-_as_connect_report() {
-  ((${#_connect_mode[@]})) || return 0
-  local ch
-  _as_info "connect: preset $_preset ($(_as_preset_mode "$_preset") for every channel this profile declares)"
-  [[ -n "${_connect_project_where:-}" ]] && _as_info "connect: project = $_connect_project_mode ($_connect_project_where)"
-  # Then only what differs from it. Listing all six every launch is how a report
-  # becomes something nobody reads.
-  for ch in "${!_connect_mode[@]}"; do
-    [[ "${_connect_where[$ch]}" == "preset "* || "${_connect_where[$ch]}" == "built in"* ]] && continue
-    local src="native"
-    [[ -n "${_connect_sandbox[$ch]:-}" ]] && src="${_connect_sandbox[$ch]##*$'\t'}"
-    if [[ "$ch" == */* ]]; then
-      _as_info "connect: ${_connect_key[$ch]} = ${_connect_mode[$ch]}${_connect_sandbox[$ch]:+ $src} (${_connect_where[$ch]})"
-    else
-      _as_info "connect: $ch = ${_connect_mode[$ch]} $src (${_connect_where[$ch]})"
-    fi
-  done
   return 0
 }
 
@@ -6475,67 +5918,6 @@ _as_git_ssh_host() {
 # another mode, and under native only a declaration binds it. It is part of the
 # approval: the trust record covers every purpose file the dot-file can name, so an
 # edit to one re-opens the review as an edit to the dot-file does.
-
-# _as_briefing_abs PROJECT PATH -- PATH as the engine reads it.
-_as_briefing_abs() {
-  case "$2" in
-    \~ | \~/*) printf '%s' "$HOME${2#\~}" ;;
-    /*) printf '%s' "$2" ;;
-    *) printf '%s/%s' "$1" "$2" ;;
-  esac
-}
-
-# _as_briefing_resolve PROJECT ROLE -- set _purpose_file (absolute) and _purpose_as
-# (as written, `{role}` substituted) for ROLE, or leave both empty when the role is
-# not briefed. The latest matching `file` line wins, the unsuffixed one first. And the
-# project's addenda the role reads (#353), in order, into _purpose_addenda (absolute)
-# and _purpose_addenda_as (as written): beside the purpose file, the role's
-# <NAME>.addendum.md, NAME from a matching [briefing:NAME-*] or [briefing:NAME], then
-# the instance's <ROLE>.addendum.md; each only when it was there as the file was judged (_lf_files).
-_as_briefing_resolve() {
-  local proj="$1" role="$2" g e pat="" briefed=0 base=""
-  _purpose_file="" _purpose_as=""
-  _purpose_addenda=() _purpose_addenda_as=()
-  for g in ${_df_briefing_globs[@]+"${_df_briefing_globs[@]}"}; do
-    # shellcheck disable=SC2053 # the glob is the pattern
-    [[ "$role" == $g ]] && briefed=1 && base="$(_as_briefing_role_of "$g" "$base")"
-  done
-  for e in ${_df_briefing_files[@]+"${_df_briefing_files[@]}"}; do
-    g="${e%%$'\t'*}"
-    # shellcheck disable=SC2053 # the glob is the pattern
-    if [[ "$g" == "*" || "$role" == $g ]]; then
-      pat="${e#*$'\t'}" briefed=1
-      base="$(_as_briefing_role_of "$g" "$base")"
-    fi
-  done
-  ((briefed)) || return 0
-  pat="${pat:-.asb/roles/{role\}.md}"
-  _purpose_as="${pat//\{role\}/$role}"
-  _purpose_file="$(realpath -m -s -- "$(_as_briefing_abs "$proj" "$_purpose_as")")"
-  local dir dir_as n
-  local -a names=()
-  [[ -n "$base" && "$base" != "$role" ]] && names+=("$base")
-  names+=("$role")
-  dir="$(dirname -- "$_purpose_file")" || :
-  dir_as="$(dirname -- "$_purpose_as")"
-  for n in "${names[@]}"; do
-    [[ -n "${_lf_files["$dir/$n.addendum.md"]+x}" ]] || continue
-    _purpose_addenda+=("$dir/$n.addendum.md")
-    if [[ "$dir_as" == . ]]; then _purpose_addenda_as+=("$n.addendum.md"); else _purpose_addenda_as+=("$dir_as/$n.addendum.md"); fi
-  done
-}
-
-# _as_briefing_role_of GLOB CURRENT -- the role a [briefing:GLOB] names, for its
-# addendum (#353): NAME for NAME-* or a plain NAME, else CURRENT.
-_as_briefing_role_of() {
-  if [[ "$1" =~ ^([A-Za-z0-9][A-Za-z0-9._-]*)-\*$ ]]; then
-    printf '%s' "${BASH_REMATCH[1]}"
-  elif [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-    printf '%s' "$1"
-  else
-    printf '%s' "$2"
-  fi
-}
 
 # _as_purpose_text -- the role's purpose as every reader gets it (#353): the purpose
 # file, then each addendum after a line that says where it is from and that it wins.
@@ -11932,13 +11314,11 @@ agent_sandbox() (
   local _context_plan="" _context_plan_from="" _context_plan_bad="" _context_rescue="" _context_rescue_from="" _context_rescue_bad=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
-  local -a _df_share=() _df_env_set=() _df_serve=() _df_agent=() _df_connect=() _df_preset_by=() _df_role_globs=()
+  local -a _df_share=() _df_env_set=() _df_serve=() _df_agent=() _df_role_globs=()
   local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
-  local -a _df_briefing_globs=() _df_briefing_files=() _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=()
-  local _df_share_set=0 _df_overlay_mode="" _df_preset=""
+  local -a _df_briefing_start=() _df_briefing_context=() _df_briefing_asking=()
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
-  local _conda_own="" # the old reader's of [connect], which nothing asks
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _summ_flags=() _serve_flags=() _serve_given=()
   local _do_exec=0 _do_trust=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0 _review_all=0 _review_yes=0
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
@@ -12102,7 +11482,6 @@ agent_sandbox() (
   local -a profile_channel_env=()    # [channel:<name>] env: "CHANNEL<TAB>NAME" (#88)
   local -a profile_channel_create=() # [channel:<name>] create = yes: its missing source is made
   local -a profile_channel_links=()  # [channel:<name>] PATH = links:yes: reached through a link (#401)
-  local -a profile_channel_login=()  # [channel:<name>] login: "CHANNEL<TAB>FILE<TAB>NOTE"
   local profile_base=""              # [agent] base: the agent's state directory (#175)
   local profile_base_env=""          # [agent] base-env: the variable the agent reads it from
   local profile_base_from=""         # the variable that moved it, when one did (#190)

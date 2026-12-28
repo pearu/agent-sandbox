@@ -62,7 +62,7 @@ CONN_CHANNEL_DIR="rules"      # instructions, directory shape
 # and its own probe has to live by that.
 #
 # So: ask for the mode and run `true`. Accepted -> the mode is implemented, run the
-# cells. Refused with the engine's not-implemented wording -> record the expectation.
+# cells. Refused as a mode that it does not know -> record the expectation.
 # Refused for ANY OTHER reason -> treat it as implemented and let the cells run, so a
 # broken engine fails loudly instead of skipping quietly.
 conn_mode_supported() {
@@ -76,10 +76,10 @@ conn_mode_supported() {
       asb --profile claude --exec true 2>&1
   )" || rc=$?
   CONN_PROBED_MODE="$mode"
-  # The phrase is the engine's; agent-sandbox says so beside it. Matched with the
+  # The phrase is asb's (agent_sandbox/core/connect.py); tests/unit/connect.bats holds it. Matched with the
   # mode name in it, so a refusal about some OTHER mode cannot be mistaken for this
   # one's.
-  if ((rc != 0)) && grep -qF "connect: mode '$mode' is not implemented" <<<"$out"; then
+  if ((rc != 0)) && grep -qF "unknown mode '$mode' for 'instructions'" <<<"$out"; then
     CONN_PROBED_RC=1
     leak_say "engine does NOT implement \`$mode\` yet: its cells record the expectation"
   else

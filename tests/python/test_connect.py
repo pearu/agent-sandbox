@@ -1,12 +1,9 @@
 """One line of [connect] (agent_sandbox/core/connect.py, #504, Stage 5a), by the clauses of its spec: L, the line; P, a path; S, another role's store. By hand; over every key by every mode, source and
-scope, held to what is true of any of them; and beside the reader that the engine still has, asked the same lines."""
+scope, held to what is true of any of them. What the engine's own reader made of lines like these is in the record of test_given.py."""
 
-import functools
 import itertools
 import os
-import random
 import re
-import subprocess
 
 import pytest
 
@@ -14,8 +11,6 @@ from agent_sandbox.core import conda, connect, contract
 from agent_sandbox.core.connect import Bad, Declared, Lacks, Of, Outside, Store, declared
 from agent_sandbox.core.contract import MODES
 from agent_sandbox.core.protected import Guard
-from agent_sandbox.launch import names
-from conftest import ROOT
 
 PROFILE = """[agent]
 base = ~/.agent
@@ -219,44 +214,3 @@ def test_no_line_gives_what_is_protected_or_writes_anothers_store(place, every):
         if d and isinstance(d.source, Store):
             assert d.mode in ("read-only", "copy", "seed-only") and (d.source.project, d.source.role) != (str(place.project), "a"), line
         assert not d or d.mode not in ("own", "read-write") or not (d.source if d.mode == "own" else d.scope), line
-
-
-ASK = '''cd "$2"; source "$1"; set +e; source "$3"; cwd="$2" _role=a
-while IFS= read -r -d "" x; do
-  declare -A _connect_mode=() _connect_where=() _connect_scope=() _connect_key=() _connect_isdir=() _connect_src=() _connect_sandbox=(); declare -a _connect_paths=(); _connect_project_mode="" _connect_project_where=""
-  said="$(_as_connect_parse "$x" LINE 2>&1)"; rc=$?; ((rc)) || _as_connect_parse "$x" LINE; printf '%s\\0%s\\0%s\\0' "$rc" "$said" "$_connect_project_mode"
-  k="${!_connect_mode[*]}"; [[ -z "$k" ]] || printf '%s\\1%s\\1%s\\1%s\\1%s' "$k" "${_connect_mode[$k]}" "${_connect_scope[$k]}" "${_connect_sandbox[$k]-}" "${_connect_src[$k]-}"; printf '\\0'
-done'''
-
-
-def test_the_engines_own_reader_takes_the_same_lines_and_says_the_same(place, every, tmp_path):
-    """Until the launch asks this one. Of a channel's `outside:` the engine has a sentence of its own, and fills in no name."""
-    q = lambda s: "'%s'" % s.replace("'", "'\\''")  # noqa: E731
-    slug = functools.cache(place.of.slug)
-    own = ["profile=prof profile_home=/prof _conda_own=%s" % q(conda.own(str(place.root), str(place.project))), "profile_slug() { local s=\"${1//[^A-Za-z0-9]/-}\"; printf %s \"$s\"; }"]
-    own += ["profile_base=%s" % q(v) if n == "base" else n[1:] + "=" + q(v) if n[0] == "=" else "%s+=(%s)" % (n, q(v)) for _, n, v in names.of_contract(place.contract, lambda path: slug(path or str(place.project)))]
-    (tmp_path / "contract").write_text("\n".join(own) + "\n")
-    some = random.Random(112).sample(LINES, 1600)
-    parts = [some[i::16] for i in range(16)]
-    asked = [subprocess.Popen(["bash", "-c", ASK, "_", os.path.join(ROOT, "agent-sandbox"), str(place.project), str(tmp_path / "contract")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                              env={"HOME": str(place.home), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}) for _ in parts]
-    n = 0
-    for part, p in zip(parts, asked, strict=True):
-        got = iter(p.communicate("".join(place.filled(x) + "\0" for x in part))[0].split("\0"))
-        for line in part:
-            rc, said, project, maps = next(got), next(got), next(got), next(got)
-            d = every[line]
-            channels = "/" not in line.partition("=")[0] and "outside:" in line
-            if channels and ("{" in line or rc != "0"):
-                assert "{" in line or d is None, line
-                continue
-            n += 1
-            assert (d is not None) == (rc == "0"), line
-            if d is None:
-                assert said.removeprefix("agent-sandbox: connect (LINE): ").replace(str(place.root), "%R").replace(str(place.home), "%H").replace(str(place.project), "%P") == place.why(line), line
-            elif d.key == connect.PROJECT:
-                assert project == d.mode and maps == ""
-            else:
-                s = d.source
-                assert maps.split("\x01") == [d.key, d.mode, d.scope, "%s\t%s\t%s" % s if isinstance(s, Store) else "", s.path if isinstance(s, Outside) else ""], line
-    assert n > 1200
