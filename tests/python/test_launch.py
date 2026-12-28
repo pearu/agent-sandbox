@@ -1,4 +1,4 @@
-"""What a launch goes by of the project's .agent-sandbox, and for which role (agent_sandbox/dotfile/launch.py, core/approval.now, #504, Stage 5a).
+"""What a launch goes by of the project's .agent-sandbox, and for which role (agent_sandbox/launch/file.py, core/approval.now, #504, Stage 5a).
 
 By the statements that it is written from: O, one reading, of which all that is said and handed on is a function; F, which file is honoured; R, the
 role; G, what each standing lets a launch do; N, an answer that is not whole is none. How the engine goes by the answers:
@@ -16,8 +16,8 @@ from test_stores import started
 
 from agent_sandbox.core import approval, sha256_text
 from agent_sandbox.core.approval import Content, Standing
-from agent_sandbox.dotfile import launch
-from agent_sandbox.dotfile.launch import Ends, Held, Line, held
+from agent_sandbox.launch import file as launch
+from agent_sandbox.launch.file import Ends, Held, Line, held
 from conftest import ROOT
 
 FILE = "[sandbox]\nrole = a\n[briefing:a]\n[connect:*]\n[deny]\nx.example\n"
@@ -320,7 +320,7 @@ def test_an_answer_ends_with_the_record_that_closes_it(p, host):
 def test_a_failure_anywhere_under_the_first_question_ends_the_process_with_no_answer(p, tmp_path):
     tree = tmp_path / "tree"
     subprocess.run(["cp", "-r", os.path.join(ROOT, "agent_sandbox"), str(tree)], check=True)
-    f = tree / "dotfile/launch.py"
+    f = tree / "launch/file.py"
     old = "    now = approval.now(project, home, line.gate)\n"
     assert f.read_text().count(old) == 1
     f.write_text(f.read_text().replace(old, '    raise ValueError("put in by the test")\n'))

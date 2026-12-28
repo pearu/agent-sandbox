@@ -2,7 +2,7 @@
 
 The line is judged (core/line.py) before anything is read or asked. Then one of two things. A VERB THAT NEEDS NOTHING OF THE ENGINE'S IS DONE HERE, in this process, as the
 usage, the version and every refusal are. For any other line THE ANSWER has what the engine's later phases read of the line, and what it goes by of the project's file, by one
-reading of it (dotfile/launch.py).
+reading of it (launch/file.py).
 
 The answer is on fd 3, so that stdin, stdout and stderr stay the user's. Its last record says that it is whole: `ended`, written before a verb is done or a refusal is said, and the
 line ends with this process's status, whatever becomes of it; or `closed`, and the engine plays what stands before it. With neither there is no answer, and nothing is run.
@@ -21,8 +21,9 @@ from . import cli, core
 from .core import agent, policy, profiles, state_dir
 from .core.contract import Contract
 from .core.line import LAUNCH, USAGE, Host, Line, read
-from .dotfile import bridge, launch
+from .dotfile import bridge
 from .dotfile.asked import Asked
+from .launch import file as launch
 from .profile import login
 
 ANSWER = 3  # the descriptor that the answer goes to

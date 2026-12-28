@@ -64,10 +64,10 @@ _as_dotfile_kv	dotfile	10
 (after _as_dotfile_kv)	dotfile	22	transitional (5a): the bridge's banner and the answers it keeps, _as_df_*
 _as_dotfile_text	dotfile	11	transitional (5a): a dot-file's text with no process; writes its caller's _dt
 _as_dotfile_find	dotfile	11	transitional (5a): the answer kept for a text; sets _as_df_cur
-_as_lf_take	dotfile	18	transitional (5a): an answer's records into the _lf_* of the table _as_lf_names, and the purpose files' texts into _lf_files (dotfile/launch.py)
+_as_lf_take	dotfile	18	transitional (5a): an answer's records into the _lf_* of the table _as_lf_names, and the purpose files' texts into _lf_files (launch/file.py)
 _as_dotfile_ask	dotfile	40	transitional (5a): one start of agent_sandbox/dotfile/bridge.py for many files; keeps _as_df_*
 _as_dotfile_why	dotfile	16	transitional (5a): why a file gives no policy, said
-_as_held	dotfile	15	transitional (5a): the launch's second question, what runs (dotfile/launch.py)
+_as_held	dotfile	15	transitional (5a): the launch's second question, what runs (launch/file.py)
 _as_dotfile_play	dotfile	40	transitional (5a): plays the steps into the callers' _df_* variables
 _as_dotfile_parse	dotfile	14	transitional (5a): the answer for a file, played
 _as_dotfile_apply_role	dotfile	6	transitional (5a): state: _as_df_cur, the file parsed last

@@ -91,7 +91,7 @@ def _since(s: Store) -> str:
 def main(argv: Sequence[str], environ: Mapping[str, str]) -> int:
     """`status PROFILES INVOKED PROJECT SLUG PROFILE ROLE NOTE PORT DIGEST UNAPPROVED`: SLUG, the project's, by the engine that made the stores; NOTE, what is to be said of the proxy's CA in the sandbox, or ""; PORT, the
     proxy's, that a launch now would use; DIGEST, of the project's file that is in force, `-` for none, and
-    UNAPPROVED, that it is not, by the engine's first question (dotfile/launch.py); both "" where that had no answer."""
+    UNAPPROVED, that it is not, by the engine's first question (launch/file.py); both "" where that had no answer."""
     directory, invoked, project, slug, name, role, note, port, digest, unapproved = argv
     home, state = environ["HOME"], core.state_dir(environ)
     c = profiles.contract_of(directory, name, environ)
