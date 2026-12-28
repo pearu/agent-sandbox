@@ -2,7 +2,7 @@
 engine has of it.
 
 THE READER is held to bash's: contract_answers.json has every variable of the contract that the engine still
-has, each message and the status, as the last engine that read such files itself left them, of files by hand
+has, and two that it has no more (as_it_was), each message and the status, as the last engine that read such files itself left them, of files by hand
 and generated ones, in the C locale. It started with what a profile's script could have set. A file whose
 reading has changed on purpose since is not there: one that is refused, of which more is read (T110), its base
 too, and one with a channel in several places, whose lines stand together. What holds of every file, whatever
@@ -114,6 +114,13 @@ def played(c):
     return {k: v for k, v in out.items() if v and (v != [""] or k not in SCALARS)}
 
 
+def as_it_was(c):
+    """The same, with the two that no bash reads any more, a channel's logins and its modes under a preset, which the record has."""
+    more = {"profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
+            "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes]}
+    return played(c) | {k: v for k, v in more.items() if v}
+
+
 def the_contract(directory, text, table, moved):
     return contract.read(os.path.basename(directory), directory, text, table or "", HOME, {} if moved is None else {"T103_BASE": moved})
 
@@ -166,7 +173,7 @@ def test_the_contract_is_what_bash_made_of_the_file():
     assert len(was) > 140 and set(was) < set(files)
     for name in was:
         text, table, moved = files[name]
-        got = played(the_contract("/dir/" + name, text, table, moved))
+        got = as_it_was(the_contract("/dir/" + name, text, table, moved))
         got = {k: [x.replace("/dir/" + name, "DIR") for x in v] for k, v in sorted(got.items())}
         if isinstance(was[name], str):  # a generated file's: a digest
             got = hashlib.sha256(json.dumps(got).encode()).hexdigest()[:16]
@@ -452,11 +459,7 @@ def test_a_projects_name_is_asked_for_once_and_that_of_another_by_its_path():
 
 # ---- what bash keeps too ------------------------------------------------------------------------
 
-def test_the_hosts_pattern_and_the_modes_are_the_engines(tmp_path):
+def test_the_hosts_pattern_is_the_engines(tmp_path):
     words = ["a", "a.b", ".a.b", "a-b.c", "-a", "a-", "a..b", ".", "a_b", "A9.x", "a.b.", "*", "a b"]
     got = bash_says(tmp_path, "values", [words], "C")["host"]
     assert {w: [str(int(HOST.fullmatch(w) is not None))] for w in words} == got
-    # connect's, which holds a declaration's mode against its own list
-    with open(ENGINE, encoding=ENC, errors=ERRS) as fh:
-        lists = re.findall(r"^ +(own \| seed-only[a-z| -]+)\) ;;$", fh.read(), re.M)
-    assert lists and {tuple(x.split(" | ")) for x in lists} == {contract.MODES}
