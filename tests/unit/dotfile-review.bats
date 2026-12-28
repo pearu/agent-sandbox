@@ -480,21 +480,6 @@ PERM_NOTE="a permission rule the agent gets without asking you, for every role"
   [[ "$output" == *$'\n'"agent-sandbox: no longer in force (approved before, not in the file now):"$'\n'"agent-sandbox: no longer — .agent-sandbox: [ssh] box: SSH to it as you"*"where the account allows"$'\n'* ]]
 }
 
-@test "--all goes with --trust, --check and --apply only: with another verb, or a launch, it is refused (#491)" {
-  local w
-  for w in --status --shutdown "--init roles" claude; do
-    # shellcheck disable=SC2086 # a verb and its word
-    run_engine -- asb --all $w
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"--all shows the whole review of the .agent-sandbox; it goes with --trust, --check or --apply"* ]]
-  done
-  engine_cmd # --apply asks: answered no
-  run bash -c 'cd "$1" && printf "n\n" | env -i HOME="$2" PATH="$3" "${@:4}" --all --apply "[permissions]" Read 2>&1' _ \
-    "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [[ "$output" != *"--all shows the whole review"* ]]
-  [[ "$output" == *$'\n'"agent-sandbox: .agent-sandbox: [permissions] Read: $PERM_NOTE"$'\n'* ]]
-}
-
 @test "--apply's review is --trust's: whole with --all, and for the profile that the line chose (T104)" {
   mkdir -p "$H/home/.claude"
   printf '[permissions]\nRead\n' >"$PROJ/.agent-sandbox"

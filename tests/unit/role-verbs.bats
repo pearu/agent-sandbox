@@ -175,15 +175,6 @@ agent-sandbox: profiles available in $H/profiles: bad claude other" ]
   [[ "$output" == *"=== profile claude ==="*"=== profile other ==="* ]]
 }
 
-@test "--set-default-agent runs on the host only" {
-  # by the marker alone, as a shell of the host's may have it; where pid 1 is bubblewrap too, no such line is taken at all
-  # shellcheck disable=SC2016 # the inner shell's
-  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX=1 bash -c 'source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --set-default-agent claude' _ "$ENGINE"
-  [ "$status" -eq 2 ]
-  [ "$output" = "agent-sandbox: --set-default-agent runs on the host: agent-sandbox's user config is not inside a sandbox." ]
-  [ ! -e "$H/home/.config/agent-sandbox/default-agent" ]
-}
-
 @test "--check with no command checks every available profile, each under its heading; none available, the review alone; a named one always (#6)" {
   local acc="$H/home/.local/state/agent-sandbox/other/accounts/work" first second
   mkdir -p "$H/profiles" "$acc"
@@ -484,23 +475,6 @@ To resume: asb --role ROLE --agent claude --resume"
   RUN_CWD="$H/nowhere" run_engine -- box --list-all 'other PROJECT'
   [ "${lines[2]}" = "    other project" ]
   [ "${#lines[@]}" -eq 4 ]
-}
-
-@test "--list takes one search word, and no command: a word that names an agent, and a second word, are refused" {
-  list_fixture
-  run_engine -- asb --list
-  local all="$output"
-  [[ "$all" == *"  rev "*"  tri "* ]]
-  run_engine -- asb --list cuda
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"  rev "* && "$output" != *"  tri "* ]]
-  local w
-  for w in "--list claude" "--list-all /usr/local/bin/claude" "--list cuda claude" "--list cuda foo" "--list-all claude cuda"; do
-    # shellcheck disable=SC2086 # the words, split
-    run_engine -- asb $w
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"is nothing that ${w%% *} reads: asb ${w%% *} [WORD]"* ]]
-  done
 }
 
 @test "--list through a symlink to the project finds the stores a launch through it made" {

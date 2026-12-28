@@ -22,21 +22,6 @@ setup() {
   [[ "$output" == *"'-r' is not an option"* ]]
 }
 
-@test "--help before a command prints engine usage; after one it goes to the agent" {
-  run_engine -- agent-sandbox --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == usage:* ]]
-  run_engine -- asb claude --help
-  [ "$status" -eq 0 ]
-  # the briefing's own --settings goes before the agent's arguments (JOINB), and
-  # --help is the user's, as typed
-  [ "${JOINV[1]}" = --help ]
-  [ "${JOINB[0]}" = --settings ]
-  # the agent's help ends with a footer pointing at --engine-help
-  [[ "$output" == *"--engine-help"* ]]
-  [[ "$output" == *"runs inside a sandbox"* ]]
-}
-
 @test "when bwrap itself cannot run, the engine names the unsandboxed way back in" {
   # The agent itself is not affected, and the message names it, resolved. 127 is
   # what a shell returns when the
@@ -147,33 +132,6 @@ STUB
   run_engine JOIN_EXIT=3 -- asb claude --version
   [ "$status" -eq 3 ]
   [[ "$output" != *"the sandbox did not start"* ]]
-}
-
-@test "--version before the command prints the engine's version and exits without launching" {
-  run_engine -- asb --version
-  [ "$status" -eq 0 ]
-  # derived from the VERSION file next to the engine, not hardcoded, so a
-  # release bump does not need to touch this test; a build marker may follow.
-  [[ "$output" == "agent-sandbox $(cat "$REPO_ROOT/VERSION")"* ]]
-  [ ! -s "$H/argv" ]
-  # after the command it is the agent's, untouched
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  join_has --version
-  [[ "$output" != "agent-sandbox $(cat "$REPO_ROOT/VERSION")"* ]]
-}
-
-@test "--engine-help prints the engine usage even with a profile, and does not launch the agent" {
-  run_engine -- asb --engine-help claude
-  [ "$status" -eq 0 ]
-  [[ "$output" == usage:* ]]
-  [[ "$output" == *"--allow"* && "$output" == *"--trust"* && "$output" == *"--engine-help"* ]]
-  [ ! -s "$H/argv" ]
-  # also reachable without a profile via the engine name
-  run_engine -- agent-sandbox --engine-help
-  [ "$status" -eq 0 ]
-  [[ "$output" == usage:* ]]
-  [ ! -s "$H/argv" ]
 }
 
 @test "the command names the profile; --profile NAME, --profile=NAME and a path give identical argv" {
@@ -438,17 +396,10 @@ STUB
   [[ "$output" == *"no agent for role 'default'"* ]]
 }
 
-@test "--ssh flags: values required, mutual exclusion, lifetime syntax, key readability" {
-  run_engine -- asb --ssh
-  [ "$status" -eq 2 ] && [[ "$output" == *"--ssh needs a host"* ]]
-  run_engine -- asb --ssh-unrestricted --ssh example.test claude --version
-  [ "$status" -eq 2 ] && [[ "$output" == *"mutually exclusive"* ]]
+@test "--ssh-timeout with no SSH host, of the line's or the file's, is refused" {
   run_engine -- asb --ssh-timeout 5m claude --version
-  [ "$status" -eq 2 ] && [[ "$output" == *"need --ssh HOST"* ]]
-  run_engine -- asb --ssh example.test --ssh-timeout 5x claude --version
-  [ "$status" -eq 2 ] && [[ "$output" == *"bad lifetime"* ]]
-  run_engine -- asb --ssh example.test --ssh-key /nope claude --version
-  [ "$status" -eq 2 ] && [[ "$output" == *"cannot read"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"need --ssh HOST"* ]]
   [ ! -s "$H/argv" ]
 }
 

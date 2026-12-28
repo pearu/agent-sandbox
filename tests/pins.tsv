@@ -92,9 +92,6 @@ _as_path_protected	tests/helpers/contract-dump.sh	0	define	leaf	core	last	leaf, 
 _as_path_protected	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
 _as_path_slug	tests/helpers/integration.bash	0	call	leaf	core	last	leaf, until the last stage	tests compute the state directory's slug with it (state_slug)
 _as_path_tools	tests/unit/tools.bats	1	call	leaf	install	3c	leaf, until the last stage	edits the launch's _inner_path by dynamic scope; on the launch path, so not Python at once (one python3 more per launch)
-_as_pid1_bwrap	tests/unit/accounts.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define): "inside a sandbox" faked, and its absence, for the start's check of asb's Python environment (#504)
-_as_pid1_bwrap	tests/unit/install.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define): "inside a sandbox" faked, and its absence, for the start's check of asb's Python environment (#504)
-_as_pid1_bwrap	tests/unit/role-verbs.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define): "inside a sandbox" faked, and its absence, for the start's check of asb's Python environment (#504)
 _as_pid1_bwrap	tests/unit/python-env.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define): "inside a sandbox" faked, and its absence, for the start's check of asb's Python environment (#504)
 _as_pid1_bwrap	tests/unit/ro-pins.bats	1	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
 _as_placeholder_register	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
@@ -133,10 +130,7 @@ _as_ssh_sysconfig_copies	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, unti
 _as_state_dir	tests/unit/placeholders.bats	6	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
 _as_summarize_forget	tests/unit/role-verbs.bats	1	call	process machinery	serve	6	stays	runs an inline python3 block: Stage 1 moves that block to asb's environment, not the function
 _as_system_ca_bundle	tests/unit/helpers.bats	4	call	leaf	net	last	leaf, until the last stage	
-agent_sandbox	tests/unit/accounts.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
-agent_sandbox	tests/unit/install.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/line.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
-agent_sandbox	tests/unit/role-verbs.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/dotfile.bats	3	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash
 agent_sandbox	tests/unit/flags.bats	1	call	entry	launch	5a	stays	sourced mode: bash -c "source '$ENGINE'; agent_sandbox ..." runs the launch as a shell function would
 agent_sandbox	tests/unit/init-mounts.bats	1	call	entry	launch	5a	stays	the entry point: these tests source the engine to replace _as_inside_sandbox (or a helper) and call it as asb would be run; they drive the launch, through bash

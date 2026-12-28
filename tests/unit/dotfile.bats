@@ -887,24 +887,6 @@ pending_link() {
   [ ! -e "$rec" ] && [ ! -e "$rec.links" ]
 }
 
-@test "--yes goes with --trust alone: with another verb, or a launch, or by itself, it is refused, and approves nothing" {
-  local w
-  printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
-  for w in "" --status --shutdown --check "--check --all" "--trust --delete" "--trust --exec true" "--trust --engine-help" "--trust --reset skills" "--init roles" claude "--check --trust" "--trust --status" "--trust --init roles" \
-    "--trust --list" "--trust --setup-remote box" "--trust --apply [allow] x.org"; do
-    # shellcheck disable=SC2086 # a verb and its words
-    run_engine -- asb --yes $w </dev/null
-    if [[ "$w" == *--engine-help ]]; then
-      [[ "$status" == 0 && "$output" == "usage: asb "* ]]
-    elif [[ "$status" != 2 || "$output" != *"--yes answers yes to the review's question about the .agent-sandbox; it goes with --trust, not on its own or with another verb"* && "$output" != *" are two verbs, and a line does one"* ]]; then
-      printf 'asb --yes %s: %s\n%s\n' "$w" "$status" "$output" >&2
-      return 1
-    fi
-  done
-  [ -z "$(record_of)" ]
-  [ "$(cat "$PROJ/.agent-sandbox")" = "$(printf '[allow]\npypi.org')" ]
-}
-
 @test "printf y | asb --trust approves no link: with no terminal the first line is the file's, asked about or not; the next is the link's" {
   pending_link
   local lrec

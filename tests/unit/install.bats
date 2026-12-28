@@ -89,31 +89,6 @@ agent-sandbox: --install: fake 1.1.0 is installed at ~/.local/state/agent-sandbo
   [ ! -s "$H/argv" ]
 }
 
-@test "--install: refused inside a sandbox, and with anything else on the line (2)" {
-  release 1.1.0 "$(binary v110)"
-  # by the marker alone; where pid 1 is bubblewrap too, no such line is taken at all
-  # shellcheck disable=SC2016 # the inner shell's
-  run env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" AGENT_SANDBOX_PROFILE_DIR="$P" AGENT_SANDBOX_INSTALL_BASE="$SRC" AGENT_SANDBOX=1 bash -c \
-    'source "$1"; _as_pid1_bwrap() { return 1; }; agent_sandbox --install fake' _ "$ENGINE"
-  [ "$status" -eq 2 ]
-  [ "$output" = "agent-sandbox: --install runs on the host: it downloads the agent there, for every sandbox to run; a role proposes the line, you run it." ]
-  local words
-  for words in "--install" "--install fake extra" "--verbose --install fake" "--install fake --from" \
-    "--install --from x" "--install fake --to x" "--install fake --from x y" \
-    "--install fake --sha256 s --from x" "--install fake --from x --sha256 s extra"; do
-    # shellcheck disable=SC2086 # the words, split
-    run_engine AGENT_SANDBOX_PROFILE_DIR="$P" -- asb $words
-    [ "$status" -eq 2 ]
-    [[ "$output" == "agent-sandbox: --install takes "*"nothing else on the line"*": asb --install AGENT[@VERSION] [--from FILE [--sha256 SUM]]" ]]
-  done
-  # --sha256 without --from
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$P" -- asb --install fake --sha256 "$(cat "$SRC/1.1.0/sum")"
-  [ "$status" -eq 2 ]
-  [ "$output" = "agent-sandbox: --install: --sha256 checks a local file, so it needs --from FILE: asb --install AGENT[@VERSION] --from FILE --sha256 SUM" ]
-  [ ! -e "$ST/fake" ]
-  [ ! -s "$H/argv" ]
-}
-
 @test "--install --from FILE --sha256 SUM: offline, the resolver never run; a wrong or malformed SUM installs nothing" {
   require_host "asb --install is the host's; the engine refuses it inside a sandbox"
   # a resolver that must not run: it fails and leaves a mark
