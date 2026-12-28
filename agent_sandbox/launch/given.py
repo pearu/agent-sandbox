@@ -44,11 +44,13 @@ class Given(NamedTuple):
 
 
 class Briefed(NamedTuple):
-    """The FILE that a role is briefed from, as WRITTEN too, and its project's ADDENDA, each its path and the same as written, in the order in which they are read."""
+    """The FILE that a role is briefed from, as WRITTEN too, and its project's ADDENDA, each its path and the same as written, in the order in which they are read. The TEXT is the role's purpose as every
+    reader gets it (#353): the file's, then each addendum's after a line that says where it is from, and that it wins."""
 
     file: str
     written: str
     addenda: tuple[tuple[str, str], ...] = ()
+    text: str = ""
 
 
 class Host(NamedTuple):
@@ -266,7 +268,9 @@ def briefed(view: View, of: Of, purpose: Mapping[str, str], invoked: str) -> Bri
                          "then %s --trust." % (of.role, written, invoked))
     names = [m[1] for g in globs if (m := _NAME.fullmatch(g))][-1:]  # the last that is a name, and then the role's own
     beside = [tuple(os.path.join(os.path.dirname(f), n + ".addendum.md") for f in (file, written)) for n in dict.fromkeys([*names, of.role])]
-    return Briefed(file, written, tuple((path, as_written) for path, as_written in beside if path in purpose))
+    addenda = tuple((path, as_written) for path, as_written in beside if path in purpose)
+    text = "".join("\nagent-sandbox: this project's addendum, from %s; it extends the text above and overrides it where they differ:\n\n%s" % (as_written, purpose[path]) for path, as_written in addenda)
+    return Briefed(file, written, addenda, purpose[file] + text)
 
 
 # ---- the lines that change nothing ----

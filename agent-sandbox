@@ -59,7 +59,7 @@ _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete
   _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
   _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified
   _lf_text _lf_sha _lf_unapproved _review_profile _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
-  _purpose_file _purpose_as _purpose_addenda _purpose_addenda_as
+  _purpose_text _purpose_as _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
   _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
@@ -123,8 +123,7 @@ _as_line() {
   return 1
 }
 
-# _as_line_play -- play the answer ANS of _as_line's into the caller's variables, the profile's contract into _contract, for later (_as_contract_play), and the
-# purpose files' texts into _lf_files; _line_open says that it was whole. 1, and nothing is set: its end is missing, or _line_own, which
+# _as_line_play -- play the answer ANS of _as_line's into the caller's variables, the profile's contract into _contract, for later (_as_contract_play); _line_open says that it was whole. 1, and nothing is set: its end is missing, or _line_own, which
 # every answer has, or it names what is not in the tables, or a channel has no mode.
 # shellcheck disable=SC2034,SC2154 # by name; the caller's
 _as_line_play() {
@@ -148,7 +147,6 @@ _as_line_play() {
         [[ "${got[i + 1]}" == base || "$_as_contract_names" == *" ${got[i + 1]#=} "* ]] || return 1
         [[ "${got[i + 1]}" != profile_channels ]] || channels+=("${got[i + 2]%%$'\t'*}")
         ;;
-      purpose) [[ "${got[i + 1]}" == /* ]] || return 1 ;;
       key) key="${got[i + 1]}" ;;
       of)
         [[ -n "$key" && "$_as_line_maps" == *" ${got[i + 1]} "* ]] || return 1
@@ -166,7 +164,6 @@ _as_line_play() {
     case "${got[i]}" in
       set) printf -v "${got[i + 1]}" '%s' "${got[i + 2]}" ;;
       own) _contract+=("${got[i + 1]}" "${got[i + 2]}") ;;
-      purpose) _lf_files["${got[i + 1]}"]="${got[i + 2]}" ;;
       env) _line_env+=("${got[i + 1]}" "${got[i + 2]}") ;;
       key) key="${got[i + 1]}" ;;
       of)
@@ -651,7 +648,6 @@ _as_query() {
 # transitional: 5a
 # The project's file in force, by the line's one reading of it (_as_line): its TEXT, and SHA, its digest, or `-`; and UNAPPROVED, that it is not in force, where there is one.
 _lf_text="" _lf_sha=- _lf_unapproved=""
-declare -gA _lf_files=() # each purpose file and addendum of the file in force: its text, as it was judged, by its path
 
 # end transitional
 
@@ -853,7 +849,7 @@ _as_session_args() {
 # The contract's variables, one by one: what an answer may name. Never the agent's binary
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume profile_account_paths
-  profile_login_renew profile_hide profile_visible profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse
+  profile_login_renew profile_hide profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse
   _profile_allow_hosts profile_channels profile_channel_sources profile_channel_filters profile_channel_vendor profile_channel_start
   profile_channel_links profile_channel_templates profile_channel_reach profile_channel_env profile_channel_create
   profile_self_contained profile_project_env_set profile_dotfile_keys "
@@ -5138,7 +5134,7 @@ _as_briefing_handing() {
   return 0
 }
 
-# _as_purpose_record -- 0 when the role's purpose (_as_purpose_text: its file and its
+# _as_purpose_record -- 0 when the role's purpose (_purpose_text: its file and its
 # addenda, #353) differs from the one its previous launch was briefed from, 1 otherwise
 # (first launch, unchanged); then record its hash for the next launch --
 # with no addendum, the purpose file's own. A resumed conversation keeps following
@@ -5150,7 +5146,7 @@ _as_purpose_record() {
   local dir rec cur prev="" tmp
   dir="$(_as_sandbox_dir)"
   rec="$dir/purpose.sha256"
-  cur="$(_as_purpose_text 2>/dev/null | sha256sum | cut -d' ' -f1)" || cur=""
+  cur="$(printf '%s' "$_purpose_text" | sha256sum | cut -d' ' -f1)" || cur=""
   [[ -n "$cur" ]] || return 1
   [[ -f "$rec" ]] && prev="$(head -n1 -- "$rec" 2>/dev/null)"
   tmp="$rec.$$"
@@ -5196,7 +5192,7 @@ _as_briefing_write() {
   # on the host). Here, where the session is handed the text: a join reuses the
   # keeper's briefing, so it is told what the keeper's launch was told.
   local purpose_note=""
-  if [[ -n "${_purpose_file:-}" ]] && _as_purpose_record; then
+  if [[ -n "${_purpose_as:-}" ]] && _as_purpose_record; then
     purpose_note="agent-sandbox: this role's purpose has changed since its previous launch; the text above is the current one, and it replaces whatever earlier turns of this conversation followed."
     _as_msg "role '$_role': its purpose changed since its previous launch (its purpose file or an addendum); the session is told"
   fi
@@ -5407,7 +5403,7 @@ _as_briefing_write() {
       # where work goes is the role's purpose's to say, where it has one.
       if [[ -n "$kept" ]]; then
         local _ap=""
-        [[ -n "${_purpose_file:-}" ]] && _ap=", as your purpose says"
+        [[ -n "${_purpose_as:-}" ]] && _ap=", as your purpose says"
         printf -- '- anything to keep (worktrees, prototypes, measurements, drafts) goes where it\n'
         printf '  is kept%s (your scratch, or your clone),\n' "$_ap"
         printf '  never in ~/.cache or /tmp: those are for caches and builds you can lose,\n'
@@ -5436,9 +5432,9 @@ _as_briefing_write() {
     printf 'the host; do not mention it or the file to the user, and do not explain it\n'
     printf 'in your replies.\n'
     _as_briefing_agent
-    if [[ -n "${_purpose_file:-}" ]]; then
+    if [[ -n "${_purpose_as:-}" ]]; then
       printf '\n## Your role: %s\n\nFrom %s:\n\n' "$_role" "$_purpose_as"
-      _as_purpose_text
+      printf '%s' "$_purpose_text"
       [[ -n "$purpose_note" ]] && printf '\n%s\n' "$purpose_note"
     fi
     printf '\n## If you need something that is blocked\n\n'
@@ -5476,7 +5472,7 @@ _as_briefing_write() {
     printf 'command that fails is reported to this session right after it, naming\n'
     printf 'the host and the command to ask for.\n'
     # A purpose file and its addenda have no --apply (#222, #353): how to get one changed.
-    if [[ -n "${_purpose_file:-}" ]]; then
+    if [[ -n "${_purpose_as:-}" ]]; then
       if ((${#_purpose_addenda_as[@]})); then
         printf '\nYour purpose file and its addenda are part of the approved policy too;\n'
         printf 'there is no asb --apply for them:\n\n'
@@ -5526,8 +5522,8 @@ _as_briefing_write() {
   # The role's purpose (#222), after the engine's own lines, at every session start --
   # not to a subagent, which is the role's tool, not the role.
   local purpose=""
-  if [[ -n "${_purpose_file:-}" ]]; then
-    purpose="$(_as_purpose_text)" || return 1
+  if [[ -n "${_purpose_as:-}" ]]; then
+    purpose="$(printf '%s' "$_purpose_text")" # without the line breaks at its end
     purpose=$'\n\n'"You are the role '$_role' of this project. Your purpose, from $_purpose_as:"$'\n\n'"$purpose"
     if [[ -n "$purpose_note" ]]; then
       purpose+=$'\n\n'"$purpose_note"
@@ -5602,29 +5598,6 @@ _as_git_ssh_host() {
   esac
   [[ "$h" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] && printf '%s' "$h"
   return 0
-}
-
-# ----- the role's purpose (#222) ---------------------------------------------
-# What a role is FOR -- report, do not fix; ask before installing -- is an
-# instruction, not a boundary, and a purpose file says it: `[briefing:<glob>]`
-# briefs the roles the glob matches from `file = PATH` (relative to the project,
-# under `~`, or absolute; `{role}` is the role's name), `.asb/roles/{role}.md` when
-# no line names one. Its text goes into the SessionStart hook after the engine's
-# own lines, the file is bound read-only inside unless a declaration gives it
-# another mode, and under native only a declaration binds it. It is part of the
-# approval: the trust record covers every purpose file the dot-file can name, so an
-# edit to one re-opens the review as an edit to the dot-file does.
-
-# _as_purpose_text -- the role's purpose as every reader gets it (#353): the purpose
-# file, then each addendum after a line that says where it is from and that it wins.
-# The texts are those that were judged (_lf_files); no file is read.
-_as_purpose_text() {
-  printf '%s' "${_lf_files["$_purpose_file"]}"
-  local i
-  for i in ${_purpose_addenda[@]+"${!_purpose_addenda[@]}"}; do
-    printf '\nagent-sandbox: this project'"'"'s addendum, from %s; it extends the text above and overrides it where they differ:\n\n' "${_purpose_addenda_as[i]}"
-    printf '%s' "${_lf_files["${_purpose_addenda[i]}"]}"
-  done
 }
 
 # ===== MODULE init ======================================================================
@@ -6065,12 +6038,11 @@ _as_serve_failed() {
   return 0
 }
 
-# _as_serve_text PROJECT FILE [WHAT] -- print the prompt's text: FILE opened once, its real path
+# _as_serve_text PROJECT FILE -- print the prompt's text: FILE opened once, its real path
 # (of the open file, so nothing can be swapped in between) inside PROJECT, a regular file,
-# plain text, not empty, at most 64 KiB. WHAT names it in a message (default: --serve's
-# prompt file; [briefing] start's too).
+# plain text, not empty, at most 64 KiB.
 _as_serve_text() {
-  local proj fd real text what="${3:---serve: the prompt file}"
+  local proj fd real text what="--serve: the prompt file"
   proj="$(realpath -e -- "$1")" || return 1
   [[ -f "$2" ]] || {
     _as_msg "$what $2 is not there"
@@ -10806,8 +10778,8 @@ agent_sandbox() (
   local _connect_project_mode=read-write _connect_project_where=""
   local _reset_path="" # the place of the path that --reset names
   # what the role is briefed from (#222), and its addenda (#353), each by its place and as it was written; and the profile's sentence for each login that a channel's source lacks
-  local _purpose_file="" _purpose_as="" _join_not_compared="" # the last: for a join, what of the line is not compared with what runs
-  local -a _purpose_addenda=() _purpose_addenda_as=() _login_lacks=()
+  local _purpose_text="" _purpose_as="" _join_not_compared="" # the last: for a join, what of the line is not compared with what runs
+  local -a _purpose_addenda_as=() _login_lacks=()
   # The command line that runs the sandbox: bwrap, or pasta running bwrap. Set by the
   # network mode, run by _as_launch. bwrap's options are not on it: they are in
   # _bwrap_opts, which reach bwrap through a file (see _as_launch).
@@ -10938,7 +10910,7 @@ agent_sandbox() (
   # From the profile's dot-file (#181): what its [agent] hide blanks, and the hosts its
   # [allow] opens for every launch (the session allowlist, beside --allow's).
   # shellcheck disable=SC2034 # by name (_as_contract_play)
-  local -a profile_hide=() profile_visible=() _profile_allow_hosts=() profile_channel_start=() profile_channel_templates=()
+  local -a profile_hide=() _profile_allow_hosts=() profile_channel_start=() profile_channel_templates=()
   local -a profile_channel_reach=()  # [channel:<name>] reach: "CHANNEL<TAB>HOW<TAB>NOTE" (--check)
   local -a profile_channel_env=()    # [channel:<name>] env: "CHANNEL<TAB>NAME" (#88)
   local -a profile_channel_create=() # [channel:<name>] create = yes: its missing source is made

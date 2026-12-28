@@ -23,7 +23,7 @@
 _as_engine_help_footer	cli	12	the engine-help pointer; state: _help_footer, profile_command, invoked
 (after _as_engine_help_footer)	cli	24	the line's section, and _as_line_names, what an answer may set
 _as_line	cli	53	transitional (5a): the one question of every line (agent_sandbox/entry.py)
-_as_line_play	cli	61	transitional (5a): its answer, played into the variables that later phases read
+_as_line_play	cli	58	transitional (5a): its answer, played into the variables that later phases read
 _as_inside	cli	19	the line of an asb inside a sandbox
 (after _as_inside)	core	5	the core section's banner
 _as_msg	core	4	
@@ -59,7 +59,7 @@ _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
 _as_ro_pins_norm	core	11	pure path normaliser, used by connect (_as_ro_pins, _as_connect_bind_all, _as_read_hidden, _as_src_guard) and links (_as_ln_met, _as_ln_insert, _as_links_where, _as_links_view_write)
 _as_query	core	55	the engine's answers to the package's queries (D1 of Stage 3a): review (transitional: 5a), keeper-live
-(after _as_query)	dotfile	13	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
+(after _as_query)	dotfile	12	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	15	
@@ -193,9 +193,7 @@ _as_briefing_agent	briefing	25	briefing section; state: _acct_name, _login_state
 _as_briefing_write	briefing	359	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
 _as_briefing_pins	briefing	42	
 _as_git_ssh_host	briefing	14	ssh-flavoured (net), but its only caller is _as_briefing_write
-(after _as_git_ssh_host)	briefing	12	the purpose banner
-_as_purpose_text	briefing	11	
-(after _as_purpose_text)	init	4	the init section's banner
+(after _as_git_ssh_host)	init	4	the init section's banner
 _as_models_dir	init	21	its header comment is the --init banner (#225)
 (after _as_models_dir)	roles	4	the roles section's banner
 _as_role_name_ok	roles	6	the role-name rule, as core/stores.py has it (tests/python/test_stores.py); callers launch, remote, roles; until 5a
@@ -215,7 +213,7 @@ _as_serve_put	serve	17
 _as_serve_reset	serve	23	state: .asb/coord/to/ROLE.reset markers
 _as_serve_context	serve	14	
 _as_serve_failed	serve	13	
-_as_serve_text	serve	35	serve's prompt; the package's is launch/told.py's first_turn
+_as_serve_text	serve	34	serve's prompt; the package's is launch/told.py's first_turn
 _as_serve_check	serve	47	
 _as_serve	serve	157	
 _as_serve/_sv_live	serve	15	
