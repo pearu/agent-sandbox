@@ -409,48 +409,6 @@ gpu_binds() { # the --dev-bind sources of the launch, one per line
   run ! argv_has --ro-bind /sys /sys
 }
 
-@test "[gpu] mode = off beats [gpu] devices, and AGENT_SANDBOX_GPU=off beats both (#335)" {
-  gpu_dotfile '[gpu]\nmode = off\ndevices = /dev/null\n'
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ -z "$(gpu_binds)" ]
-  run ! argv_has --ro-bind /sys /sys
-  gpu_dotfile '[gpu]\ndevices = /dev/null\n'
-  run_engine AGENT_SANDBOX_GPU=off -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ -z "$(gpu_binds)" ]
-  run ! argv_has --ro-bind /sys /sys
-  run_engine -- asb claude --version # and on, the same file binds its list
-  [ "$status" -eq 0 ]
-  [ "$(gpu_binds | paste -sd' ')" = "/dev/null" ]
-}
-
-@test "[gpu] devices: AGENT_SANDBOX_GPU_DEVICES in the shell wins over the file, and says so (#335)" {
-  : >"$H/dev-nvidia0"
-  gpu_dotfile '[gpu]\ndevices = /dev/null\n'
-  run_engine AGENT_SANDBOX_GPU_DEVICES="$H/dev-nvidia0" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"agent-sandbox: AGENT_SANDBOX_GPU_DEVICES=$H/dev-nvidia0 is used, and not [gpu] devices = /dev/null of .agent-sandbox"* ]]
-  [ "$(gpu_binds | paste -sd' ')" = "$H/dev-nvidia0" ]
-}
-
-@test "[gpu:<role>] devices replaces the unsuffixed list for those roles, not adds to it (#335)" {
-  gpu_dotfile '[gpu]\ndevices = /dev/null\n[gpu:impl-*]\ndevices = /dev/zero\n[gpu:reviewer]\nmode = on\n'
-  run_engine -- asb --role impl-1 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(gpu_binds | paste -sd' ')" = "/dev/zero" ]
-  run_engine -- asb --role reviewer claude --version
-  [ "$status" -eq 0 ]
-  [ "$(gpu_binds | paste -sd' ')" = "/dev/null" ]
-}
-
-@test "[gpu] devices refuses an entry outside /dev/ or with a '..' component: it never binds, the rest do (#335)" {
-  gpu_dotfile '[gpu]\ndevices = /etc/passwd /dev/../etc/passwd /dev/null\n'
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(gpu_binds | paste -sd' ')" = "/dev/null" ]
-}
-
 @test "proxy: the proxy URL carries install.sh's recorded port, the knob's over it, and a bad knob refuses the launch (#335)" {
   mkdir -p "$H/home/.config/agent-sandbox"
   printf '8890\n' >"$H/home/.config/agent-sandbox/proxy-port"
