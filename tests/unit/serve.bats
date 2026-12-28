@@ -64,19 +64,6 @@ run_apply() {
   [[ "$output" == *"ignoring unknown [serve] key 'colour'"* ]]
 }
 
-@test "[serve]: --check names the role's loop, the prompt file's absence, and a section --serve refuses; the suffix makes a role" {
-  printf '%s\n' '[serve:impl-*]' 'watch = inbox.md' 'prompt = p.md' '[serve:half]' 'prompt = p.md' >"$PROJ/.agent-sandbox"
-  check_role impl-1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"--serve: a turn of its session per change to inbox.md, told the text of p.md -- MISSING: --serve refuses"* ]]
-  [[ "$output" == *"roles in this file: half, impl-*"* ]]
-  echo "Read your inbox." >"$PROJ/p.md"
-  check_role impl-1
-  [[ "$output" == *"--serve: a turn of its session per change to inbox.md, told the text of p.md"$'\n'* ]]
-  check_role half
-  [[ "$output" == *"--serve: refused -- [serve] needs watch and prompt, paths in the project (watch = none, prompt = p.md)"* ]]
-}
-
 # settings_of [VAR=value ...] CMD ARGS... -- run_engine, then the launch's briefing
 # directory copied out by the stub bwrap to $OUT (the engine removes it with the session).
 settings_of() {

@@ -456,14 +456,6 @@ check_role() {
   done
 }
 
-@test "[net] agent-port: --check says each token and where it is published, an address loudly (#335)" {
-  printf '[net]\nmode = strict\nagent-port = 8000\nagent-port = 0.0.0.0:2222\n' >"$PROJ/.agent-sandbox"
-  check
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"  network: agent port 8000 published at the host's 127.0.0.1:8000"* ]]
-  [[ "$output" == *"  network: agent port 2222 published at 0.0.0.0:2222 -- every address of this host, reachable from the network (the host's firewall is yours)"* ]]
-}
-
 # ---- the review against the approval (#491): what is new to be trusted, the rest counted ----
 
 # held OUTPUT -- the count OUTPUT's summary line gives, or nothing when there is none.

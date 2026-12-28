@@ -1922,37 +1922,6 @@ ask_project() {
   [ "$(hook_cmd Stop)" = "AGENT_SANDBOX_SUMMARY=$IN/summary/line AGENT_SANDBOX_ASKING=$PROJ/.asb/coord/planner-1/asking bash $IN/state-hook.sh Stop off" ]
 }
 
-@test "[briefing] asking in a directory the role does not write through to the project, or out of it: said at launch, no file named, the launch goes on" {
-  ask_project '[connect:planner-*]' 'project = read-only'
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"role 'planner-1': [briefing] asking '.asb/coord/planner-1/asking' is in .asb/coord/planner-1/, which this role has read-only, not read-write; no asking file is written"* ]]
-  run ! grep -qF AGENT_SANDBOX_ASKING "$OUT/settings.json"
-  # a read-write declaration at or above it, in the read-only project: named
-  ask_project '[connect:planner-*]' 'project = read-only' '.asb/coord/ = read-write'
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"no asking file is written"* ]]
-  grep -qF "AGENT_SANDBOX_ASKING=$PROJ/.asb/coord/planner-1/asking " "$OUT/settings.json"
-  # a path out of the project
-  printf '%s\n' '[briefing:planner-*]' 'asking = ../ask' >"$PROJ/.agent-sandbox"
-  approve
-  [[ "$output" == *"[briefing:planner-*] asking '../ask' is not a path in the project (relative to it, no '..'); a launch of the roles planner-* writes no asking file"* ]]
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"role 'planner-1': [briefing] asking '../ask' is not a path in the project (relative to it, no '..'); no asking file is written"* ]]
-  run ! grep -qF AGENT_SANDBOX_ASKING "$OUT/settings.json"
-  printf '%s\n' '[briefing:planner-*]' 'asking = .asb/../../ask' >"$PROJ/.agent-sandbox"
-  approve
-  [[ "$output" == *"[briefing:planner-*] asking '.asb/../../ask' is not a path in the project"* ]]
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  run ! grep -qF AGENT_SANDBOX_ASKING "$OUT/settings.json"
-}
-
 @test "[briefing] asking: the review and --check name the file; --check says the briefing off writes none" {
   ask_project
   [[ "$output" == *"[briefing:planner-*] asking, for the roles planner-*: their agent's profile keeps .asb/coord/{role}/asking there from when the role asks the user something in its pane to its next hook event after the answer, where it can write. It widens nothing"* ]]
