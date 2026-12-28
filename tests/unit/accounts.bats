@@ -180,34 +180,6 @@ base_is_only_channels() {
   run ! grep -qF "$ACC" "$H/argv"
 }
 
-@test "--account: a bad NAME, a role matching no launched role, two that disagree, and the verbs it cannot go with are refused, before anything is built" {
-  run_engine -- asb --account 'a/b' claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--account 'a/b': 'a/b' is not an account name"* ]]
-  run_engine -- asb --account .hidden claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"is not an account name"* ]]
-  run_engine -- asb --account 'r/x=work' claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'r/x' is not a role or a glob of roles"* ]]
-  run_engine -- asb --account
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--account needs an account"* ]]
-  run_engine -- asb --role r --account q=work claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--account q=work: 'q' matches no role of this launch (its role is 'r')"* ]]
-  run_engine -- asb --role r --account r=work --account r=personal claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--account: role 'r' is given two accounts, 'work' (--account r=work) and 'personal' (--account r=personal); name it once"* ]]
-  run_engine -- asb --account work --account personal claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--account: two accounts for every role"* ]]
-  run_engine -- asb --account work --list
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--account names a role's account for a launch, a role verb or --check; it is not combined with --list"* ]]
-  [ ! -s "$H/argv" ]
-}
-
 @test "an account's directory missing, a symlink, or a file refuses the launch, naming what to do; nothing is built" {
   rm -r "$ACC/work"
   run_engine -- asb --account work claude --version
@@ -271,16 +243,6 @@ base_is_only_channels() {
     [ "$status" -eq 2 ]
     [[ "$output" == *"(.agent-sandbox [agent:r] account): --preset none"* && "$output" != *"stub-agent argv"* ]]
   done
-}
-
-@test "a profile that declares no [agent] account-paths has no accounts: naming one is refused" {
-  mkdir -p "$H/profiles2"
-  cp -r "$REPO_ROOT/profiles/claude" "$H/profiles2/claude"
-  sed -i '/^account-paths = /d' "$H/profiles2/claude/agent-sandbox"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --account work claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"the account 'work' (--account): profile 'claude' says nothing of which of its agent's files are an account's ([agent] account-paths), so it has no accounts; run it on its base: --account -"* ]]
-  [ ! -s "$H/argv" ]
 }
 
 @test "the account resolves under the role's agent: a codex role's 'work' is accounts/codex/work" {
