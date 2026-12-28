@@ -6,7 +6,7 @@ usage: asb [ENGINE FLAGS] CMD [AGENT ARGS...]        (asb = agent-sandbox)
 
 Runs an AI coding agent inside a bubblewrap sandbox: `asb claude`. CMD is the
 agent, a name looked up on PATH or a path; everything after it is the agent's.
-The profile (profiles/<NAME>.sh next to this script, or
+The profile (profiles/<NAME>/ next to asb's engine, or in
 $AGENT_SANDBOX_PROFILE_DIR) is CMD's basename unless --profile names it:
 `asb --profile claude /path/to/2.1.284`. `claude` alone is Claude Code itself,
 not sandboxed.
