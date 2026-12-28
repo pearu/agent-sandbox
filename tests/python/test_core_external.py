@@ -2,7 +2,7 @@
 T65 commit 4). Each function, by a fake tool on PATH that records its argv: the command
 line is the engine's, the output and status what the caller is given."""
 
-import os
+import subprocess
 import sys
 
 import pytest
@@ -87,25 +87,52 @@ def test_config_set_sets_the_key_in_the_repository_at_path(fake):
     assert calls() == [["git", "-C", "/p/t", "config", "user.email", "a@b"]]
 
 
-def test_conda_clone_under_the_sandbox_base_is_micromambas_under_its_root(fake, tmp_path, capfd):
+def test_conda_clone_under_a_root_is_the_roots(fake, tmp_path, capfd):
     env, calls = fake("micromamba", FAKE_OUT_create="the tool's progress\n")  # on stdout: it goes nowhere
-    assert conda.clone("/src", "/p/.env", env, (str(tmp_path / "root"), str(tmp_path / "bin"))) is True
+    assert conda.clone(str(tmp_path / "bin/micromamba"), "/src", "/p/.env", env, str(tmp_path / "root")) is True
     assert calls() == [["micromamba", "create", "-q", "-y", "-r", str(tmp_path / "root"), "--clone", "/src", "-p", "/p/.env"]]
     said = capfd.readouterr()
     assert said.out == "" and said.err == "the tool's own message\n"  # its output nowhere, its errors said
-    assert conda.tool((1, 2)) == "micromamba"
 
 
-@pytest.mark.parametrize("by_exe", [True, False])
-def test_conda_clone_else_is_conda_exe_or_conda_on_path(fake, tmp_path, by_exe, capfd):
+def test_conda_clone_that_fails(fake, capfd):
     env, calls = fake("conda", FAKE_RC_create="1", FAKE_OUT_create="the tool's progress\n")
-    if by_exe:
-        os.rename(tmp_path / "bin" / "conda", tmp_path / "myconda")
-        env["CONDA_EXE"] = str(tmp_path / "myconda")
-    assert conda.clone("dev", "/p/.env", env) is False
-    assert calls() == [["myconda" if by_exe else "conda", "create", "-q", "-y", "--clone", "dev", "-p", "/p/.env"]]
-    assert conda.tool(None) == "conda"
+    assert conda.clone("conda", "dev", "/p/.env", env) is False
+    assert calls() == [["conda", "create", "-q", "-y", "--clone", "dev", "-p", "/p/.env"]]
     assert capfd.readouterr().out == ""  # its output nowhere, as the engine's >/dev/null
+
+
+def test_condas_base_is_what_it_says_where_it_ends_well(fake, tmp_path):
+    env, calls = fake("conda", FAKE_OUT_info="/b\n")
+    assert conda.base("conda", env) == "/b" and calls() == [["conda", "info", "--base"]]
+    assert conda.base("conda", env | {"FAKE_RC_info": "1"}) == conda.base("mamba", env) == conda.base(str(tmp_path / "none"), env) == ""
+
+
+def test_a_program_named_by_a_word_is_an_absolute_entrys_of_path(tmp_path, monkeypatch):
+    """Whichever directory asb is in; its first word stays as it was given. One by a path is that one."""
+    for d in ("here", "one", "two", "three/p"):
+        (tmp_path / d).mkdir(parents=True)
+    for d in ("here", "two", "three"):
+        (tmp_path / d / "p" if d != "three" else tmp_path / "here/q").write_text("#!/bin/sh\necho %s $1\n" % d)
+    for f in ("here/p", "here/q", "two/p"):
+        (tmp_path / f).chmod(0o755)
+    (tmp_path / "one/p").write_text("no program\n")
+    monkeypatch.chdir(tmp_path / "here")
+
+    def path(*ds):
+        return {"PATH": ":".join(d if d in ("", ".", "../here") else str(tmp_path / d) for d in ds)}
+
+    def said(word, env):
+        return process.run([word, "x"], env, stdout=subprocess.PIPE).stdout.decode()
+    for ds in (("two",), ("", "two"), (".", "../here", "one", "three", "two", "here")):
+        assert said("p", path(*ds)) == "two x\n"
+    for env in (path("", ".", "../here", "one", "three"), path()):
+        with pytest.raises(FileNotFoundError) as e:
+            process.run(["p"], env)
+        assert (e.value.filename, e.value.strerror) == ("p", "No such file or directory")
+    assert said("./q", path("")) == "three x\n"
+    assert process.run(["sh", "-c", "head -c 3 /proc/$$/cmdline"], {"PATH": "/usr/bin:/bin"}, stdout=subprocess.PIPE).stdout == b"sh\0"
+    assert process.run(["sh", "-c", "exit 3"], {}).returncode == 3  # with no PATH, the system's
 
 
 def test_run_says_what_was_said_before_the_programs_own_output(capfd):

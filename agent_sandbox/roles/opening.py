@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import signal
 import sys
 from collections.abc import Mapping, Sequence
 
 from .. import core
-from ..core import Engine, Refused, accounts, agent, approval, keeper, profiles
+from ..core import Engine, Refused, accounts, agent, approval, conda, keeper, profiles
 from ..core.agent import LINE, Named
+from ..core.external import process
 from ..core.external.tmux import Tmux
 from ..core.policy import Policy
 from ..core.runnable import runnable
@@ -106,11 +106,13 @@ class Opening:
             return re.sub("^~", lambda _: self.home, prefix.value)
         if not name:
             return ""
-        status, f = self.engine.ask("conda", base.value if base else "", name.value, self.project)
-        if status or len(f) != 6:
-            raise Refused(1, "--roles: which environment the setup role makes could not be told; " + NOTHING)
-        mode, _, host, *_, own = f
-        return own if mode == "sandbox" else host and "%s/envs/%s" % (host, name.value)
+        try:
+            c = conda.whose(self.env, base.value if base else "")
+        except Refused as e:
+            raise Refused(e.status, *e.messages, "--roles: which environment the setup role makes could not be told; " + NOTHING) from e
+        for text in c.said:
+            core.msg(text)
+        return c.env(name.value, self.project)
 
     def _pane(self, role: str, p: Policy | None) -> Pane:
         """That of ROLE, as its launch will have it. Refused: why that could not start."""
@@ -147,7 +149,7 @@ class Opening:
 
     def _tmux(self) -> Tmux:
         """The session that is to be opened, named after the project's directory. Refused: it is open already, or there is no tmux."""
-        path = shutil.which("tmux", path=self.env.get("PATH", "")) or (shutil.which("tmux", path=self.tools + "/bin") if self.tools else None)
+        path = next(process.places("tmux", "%s:%s" % (self.env.get("PATH", ""), self.tools and self.tools + "/bin")), "")
         if not path:
             raise Refused(1, NO_TMUX)
         t = Tmux(path, re.sub("[.:]", "_", os.path.basename(self.project)), self.env)  # which tmux refuses in a name

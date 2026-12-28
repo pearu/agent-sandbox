@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from agent_sandbox.core.conda import own_env
 from agent_sandbox.roles import opening, watcher
 from conftest import ROOT
 from roles_harness import PLAIN, Host
@@ -223,28 +224,30 @@ def test_the_roles_that_are_named_need_no_setup(x):
     assert x("gate", forms=["--agent=setup=plain"])[0] == 2
 
 
-@pytest.mark.parametrize("answer, path", [
-    (["sandbox", "", "/host", "/root", "", "ROOT/mine/dev"], "mine/dev"), (["host", "", "ROOT/host", "", "", "ROOT/mine/dev"], "host/envs/dev"), (["host", "", "", "", "", "ROOT/x"], None)])
-def test_an_environment_by_its_name_is_where_the_engine_says(x, answer, path):
-    root = str(x.h.tmp / "conda")
-    x.h.file(OWN + "[conda:setup]\nname = dev\nbase = sandbox\n")
-    x.answers(bwrap=[0, []], conda=[0, [f.replace("ROOT", root) for f in answer]])
+@pytest.mark.parametrize("base, shell, path", [
+    ("sandbox", {}, None), ("host", {"MAMBA_ROOT_PREFIX": "cb"}, "cb/envs/dev"), ("sandbox", {"MAMBA_ROOT_PREFIX": "cb"}, None), ("host", {"CONDA_PREFIX": "loose"}, "")])
+def test_an_environment_by_its_name_is_where_its_conda_has_it(x, base, shell, path):
+    """asb's own, or the host's; and none where that one has no base: then the setup is as one that has run."""
+    x.h.file(OWN + "[conda:setup]\nname = dev\nbase = %s\n" % base)
+    for variable, d in shell.items():
+        (x.h.home / d).mkdir()
+        x.h.env[variable] = str(x.h.home / d)
+    at = own_env(str(x.h.home / ".local/share/agent-sandbox/conda"), "dev", str(x.h.project)) if path is None else str(x.h.home / path)
     status, said, again = setup(x)
-    assert x.asked[0][0] == ["__query", "asb", "conda", "sandbox", "dev", str(x.h.project)]
-    if path is None:
+    if path == "":
         assert status == 0 and again is None
         return
-    assert status == 5 and "T/conda/%s yet" % path in said
-    os.makedirs("%s/%s/conda-meta" % (root, path))
+    assert status == 5 and "has not built the environment at %s yet" % at.replace(str(x.h.home), "~") in said
+    os.makedirs(at + "/conda-meta")
     (x.h.home / "again").unlink()
     assert setup(x)[::2] == (0, None)
 
 
-@pytest.mark.parametrize("answer", [[1, ["sandbox", "", "", "", "", "/x"]], [0, ["sandbox"]], [0, []]])
-def test_an_answer_that_is_none_opens_nothing(x, answer):
+def test_a_base_that_is_none_opens_nothing(x):
     x.h.file(OWN + "[conda:setup]\nname = dev\n")
-    x.answers(bwrap=[0, []], conda=answer)
-    x.refused(1, "--roles: which environment the setup role makes could not be told; nothing was opened", roles=())
+    x.h.env["AGENT_SANDBOX_CONDA_BASE"] = "hots"
+    assert setup(x)[::2] == (2, None)
+    x.refused(2, "AGENT_SANDBOX_CONDA_BASE='hots' is none of host, sandbox", "--roles: which environment the setup role makes could not be told; nothing was opened", roles=())
 
 
 def test_a_setup_role_with_no_environment_of_its_own(x):

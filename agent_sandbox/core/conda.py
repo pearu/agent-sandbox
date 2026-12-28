@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import NamedTuple
 
 from . import Refused, read_text, sha256_text, tilde
 from .external import conda
 from .policy import SECTIONS
+from .values import under
 
 VARIABLE = "AGENT_SANDBOX_CONDA_BASE"
 HOST, OWN = "host", "sandbox"  # the words for them
@@ -22,7 +23,7 @@ LONGEST = 255  # bytes: the placeholder that conda's packages are built with for
 
 
 class Conda(NamedTuple):
-    """asb's OWN or the host's; WHY, what said so; the HOST's base, or "" where it has none; asb's ROOT, and the directory of its micromamba, the TOOL; and what is SAID on the way."""
+    """asb's OWN or the host's; WHY, what said so; the HOST's base, or "" where it has none; asb's ROOT, and the directory of its micromamba, the TOOL; what is SAID on the way; and the host's base that was passed OVER, "" for none, where it was asked for."""
 
     own: bool
     why: str
@@ -30,6 +31,7 @@ class Conda(NamedTuple):
     root: str
     tool: str
     said: tuple[str, ...] = ()
+    over: str = ""
 
     @property
     def base(self) -> str:
@@ -55,24 +57,54 @@ def placed(environ: Mapping[str, str]) -> tuple[str, str]:
 def active(environ: Mapping[str, str]) -> str:
     """The environment that is active in the shell, and is there; or ""."""
     prefix = environ.get("CONDA_PREFIX", "")
-    return prefix if os.path.isdir(prefix) else ""
+    return prefix if os.path.isdir(prefix) and not whole(prefix, environ["HOME"]) else ""
+
+
+def whole(path: str, home: str) -> str:
+    """What PATH leads to, where that is the root, the HOME or what holds it; else "". What conda has is bound whole, so such a one is neither a base nor an environment."""
+    there, home = os.path.realpath(path), os.path.realpath(home)
+    return "" if not under(home, there) else "the root" if there == "/" else "the home directory" if there == home else "a directory that holds the home"
+
+
+def passed_over(path: str, home: str) -> str:
+    """That PATH, an environment or a base, is one that is WHOLE."""
+    return "conda's %s is %s, so it is not bound: the sandbox would have all that is in it. asb goes on without it" % (path, whole(path, home))
 
 
 def host(environ: Mapping[str, str]) -> str:
-    """The base of the host's conda, by the first sign that holds: a variable that names it, the active environment's place, and what conda itself says, or mamba; "": none."""
-    for variable in ("MAMBA_ROOT_PREFIX", "CONDA_ROOT_PREFIX"):
-        if os.path.isdir(environ.get(variable, "")):
-            return environ[variable]
+    """The base of the host's conda, by the first sign that holds: a variable that names it, the active environment's place, and what conda itself says, or mamba; "": none. One that is
+    WHOLE is none, and the next sign is asked."""
+    return _found(environ)[0]
+
+
+def _found(environ: Mapping[str, str]) -> tuple[str, str]:
+    """The base, and the first that something named and that is passed over before it, each "" for none."""
+    over = ""
+    for b in filter(None, _signs(environ)):
+        if not whole(b, environ["HOME"]):
+            return b, over
+        over = over or b
+    return "", over
+
+
+def _signs(environ: Mapping[str, str]) -> Iterator[str]:
+    yield from (environ[v] for v in ("MAMBA_ROOT_PREFIX", "CONDA_ROOT_PREFIX") if os.path.isdir(environ.get(v, "")))
     python, shell = environ.get("CONDA_PYTHON_EXE", ""), environ.get("CONDA_PREFIX", "")
     if _runs(python):
-        return os.path.dirname(os.path.dirname(python))
+        yield os.path.dirname(os.path.dirname(python))
     above, envs, name = shell.rpartition("/envs/")
     if envs and name:
-        return above
-    if active(environ) and os.path.isdir(shell + "/envs"):
-        return shell
+        if not whole(above, environ["HOME"]):  # else nothing named it: the environment is in a directory `envs` there
+            yield above
+    elif active(environ) and os.path.isdir(shell + "/envs"):
+        yield shell
+    yield from (b for p in dict.fromkeys((program(environ), "conda", "mamba")) if os.path.isdir(b := conda.base(p, environ)))
+
+
+def program(environ: Mapping[str, str]) -> str:
+    """The host's conda: the one that CONDA_EXE names, or a word for PATH."""
     named = environ.get("CONDA_EXE", "")
-    return next((b for program in (*([named] if _runs(named) else []), "conda", "mamba") if os.path.isdir(b := conda.base(program, environ))), "")
+    return named if _runs(named) else "conda"
 
 
 def _runs(path: str) -> bool:
@@ -90,19 +122,24 @@ def asked(environ: Mapping[str, str]) -> str:
 def whose(environ: Mapping[str, str], file: str = "", given: tuple[str, str] = ("", "")) -> Conda:
     """The conda that applies, by the word that is GIVEN for the line and where, the variable, that of the project's FILE and install.sh's. Refused: the variable has a word that is none."""
     by, words = asked(environ), SECTIONS["conda"].keys["base"].words
-    kept, there = tilde(environ["HOME"] + "/.config/agent-sandbox/conda", environ["HOME"]), host(environ)
+    kept, (there, over) = tilde(environ["HOME"] + "/.config/agent-sandbox/conda", environ["HOME"]), _found(environ)
     installed, said = _installed(environ["HOME"]), []
     if installed and installed not in words:
-        said.append("%s: conda base '%s' is neither host nor sandbox; ignoring it" % (kept, installed))
+        if not (given[0] or by or file):  # else it is not asked
+            said.append("%s: conda base '%s' is neither host nor sandbox; ignoring it" % (kept, installed))
         installed = ""
     word, why = next(((w, where) for w, where in (given, (by, VARIABLE), (file, "[conda] base"), (installed, kept)) if w), ("", ""))
-    has = bool(there or active(environ) or any(_runs(environ.get(v, "")) for v in ("CONDA_EXE", "MAMBA_EXE")))
+    if word == OWN:
+        over = ""
+    elif over:
+        said.append(passed_over(over, environ["HOME"]))
+    has = bool(there or over or os.path.isdir(environ.get("CONDA_PREFIX", "")) or any(_runs(environ.get(v, "")) for v in ("CONDA_EXE", "MAMBA_EXE")))
     if not word:
         word, why = (HOST, "default: this host has conda") if has else (OWN, "default: no conda on this host")
     elif word == HOST and not has:
         said.append("%s says host, but this host has no conda (MAMBA_ROOT_PREFIX, CONDA_ROOT_PREFIX, an active env, CONDA_EXE, conda on PATH): agent-sandbox's micromamba is used" % why)
         word, why = OWN, why + ", but no conda on this host"
-    return Conda(word == OWN, why, there, *placed(environ), tuple(said))
+    return Conda(word == OWN, why, there, *placed(environ), tuple(said), over)
 
 
 def _installed(home: str) -> str:

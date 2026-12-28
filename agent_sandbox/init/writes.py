@@ -22,9 +22,9 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from .. import core
-from ..core import Refused, approval, files, syntax, text as T
+from ..core import Refused, approval, conda, files, syntax, text as T
 from ..core.document import Document, Kind, Line, Section
-from ..core.external import conda, git
+from ..core.external import conda as external, git
 from . import envs, legacy, noenv, rerun
 from .record import PATH as RECORD, name_of
 from .render import EnvDirs
@@ -129,7 +129,7 @@ def write(run: Run, clock: Clock = time.gmtime) -> Left:
             w.makedirs(e.prefix)
             a = "created empty"
         core.msg("--init: environment %s is not built yet (%s at %s%s): %s --role %s claude builds it" % (
-            e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.mode == "sandbox" else "", run.invoked, run.tpl.setup))
+            e.given.name, a, e.prefix, ", under agent-sandbox's conda root" if e.conda.own else "", run.invoked, run.tpl.setup))
     _base(run, left, c)
     return left
 
@@ -516,23 +516,19 @@ def _clone(run: Run, inst: str, words: str, left: Left) -> None:
         return
     if os.path.islink(in_project(proj, prefix)):
         return
-    if run.engine.ask("prefix", str(in_project(proj, prefix)), "--init: %s's environment" % inst)[0] != 0:
-        raise Refused(1)
+    conda.fits(str(in_project(proj, prefix)), "--init: %s's environment" % inst)
     core.msg("cloning conda env '%s' into %s (for %s)" % (env, prefix, inst))
-    sandbox: tuple[str, str] | None
-    if e.conda.mode == "sandbox":
+    if e.conda.own:
         # by its prefix: a name is this project's under the root
-        src, sandbox = e.prefix or env, (e.conda.croot, e.conda.mmbin)
-        if not e.prefix and "/" not in env:
-            src = e.conda.sbprefix
-        why = " (conda base = sandbox, %s)" % e.conda.mode_src
+        src = e.prefix or (env if "/" in env else e.conda.env(env, str(proj)))
+        program, root, why = e.conda.tool + "/micromamba", e.conda.root, " (conda base = sandbox, %s)" % e.conda.why
     else:
         # by the file's prefix when the run took it from there: its name may be read under
         # the sandbox base, and conda resolves a name under its own (#427)
-        src, sandbox, why = e.given.file_prefix or env, None, ""
+        src, program, root, why = e.given.file_prefix or env, conda.program(run.environ), "", ""
     w.changed = True  # a clone that fails may leave part of it
-    if not conda.clone(src, str(in_project(proj, prefix)), run.environ, sandbox):
-        raise Refused(1, "--init: '%s create --clone %s -p %s' failed%s" % (conda.tool(sandbox), src, prefix, why))
+    if not external.clone(program, src, str(in_project(proj, prefix)), run.environ, root):
+        raise Refused(1, "--init: '%s create --clone %s -p %s' failed%s" % ("micromamba" if root else "conda", src, prefix, why))
 
 
 def _clone_tree(w: Writer, proj: pathlib.Path, inst: str, words: str, environ: Mapping[str, str]) -> None:
@@ -656,7 +652,7 @@ def _base(run: Run, left: Left, c: Composed) -> None:
     if e is None or not e.recorded_base:
         return
     rec = e.recorded_base
-    src, suf = ("the default, --env %s --conda-base sandbox" % e.given.name, "") if e.given.default else _base_source(e.conda.mode_src, run.h.cbase_set)
+    src, suf = ("the default, --env %s --conda-base sandbox" % e.given.name, "") if e.given.default else _base_source(e.conda.why)
     core.msg("--init: the environment's conda base is %s (from %s%s), recorded beside its prefix as 'base = %s': every launch takes it" % (rec, src, suf, rec))
     for x in c.based:
         core.msg(x)
@@ -666,20 +662,17 @@ def _base(run: Run, left: Left, c: Composed) -> None:
             raise Refused(st)
 
 
-def _base_source(mode_src: str, cbase_set: bool) -> tuple[str, str]:
-    """(WHAT, SUFFIX): what set the conda base, as the engine names it in MODE_SRC, said for
+def _base_source(why: str) -> tuple[str, str]:
+    """(WHAT, SUFFIX): what set the conda base, as core/conda.py names it in WHY, said for
     a reader; and its `, but no conda on this host` apart."""
-    src, suf = mode_src, ""
+    src, suf = why, ""
     if src.endswith(", but no conda on this host"):
         suf, src = ", but no conda on this host", src.removesuffix(", but no conda on this host")
-    if src == "AGENT_SANDBOX_CONDA_BASE":
-        if cbase_set:
-            src = "--conda-base"
-    elif src == "[conda] base":
+    if src == "[conda] base":
         src = ".agent-sandbox's [conda] base"
     elif src.startswith("default:"):
         src = "the default, " + src[len("default: "):]
-    else:
+    elif src not in ("--conda-base", conda.VARIABLE):
         src += ", install.sh's answer"
     return src, suf
 
