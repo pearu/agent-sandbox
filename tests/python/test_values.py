@@ -15,40 +15,22 @@ PORTS = ["2222", "02222", "1024", "1023", "65535", "65536", "0", "99999", "09999
 RULES = ["Bash", "Bash(git push:*)", "Bash()", "Bash(a) (b)", "Bash(a)b", "1x", "_x", "a b", "mcp__x-1", "Web-Fetch(é)", "é", "Bash(", "(x)", "A((("]
 IN_PROJECT = ["a", "a/b", ".", ".x", "a..b", "a/..b", "/a", "~", "~/a", "~a", "a~", "..", "../a", "a/..", "a/../b", "./a", "x y", ""]
 DENIED = ["api.anthropic.com", "API.Anthropic.com", ".anthropic.com", "anthropic.com", "x.anthropic.com", ".api.anthropic.com", "xanthropic.com", ".com", "com", "pi.anthropic.com", "anthropic.co", ".statsig.com"]
-PLACES = ["~/.claude", "~/.claude/", "~/", "~/.claude/x", "~/.claudex", "~/.claude/.credentials.json", "~/.claude/.credentials.json/x", "~/.claude/.credentials.jsonx", "~/link", "~/link/.credentials.json", "~/link/x", "~/x/../.claude", "/usr", "~/.claude/skills/"]
-
 
 OWN = "api.anthropic.com", ".anthropic.com", "statsig.com", "anthropic.co"
-LOGIN = ".credentials.json"
 
 
 @pytest.fixture(scope="module")
-def home(tmp_path_factory):
-    """One with the agent's directory, and a link to it."""
-    d = tmp_path_factory.mktemp("home")
-    (d / ".claude").mkdir()
-    (d / "link").symlink_to(".claude")
-    return d
-
-
-@pytest.fixture(scope="module")
-def engine(home):
+def engine(tmp_path_factory):
     """engine(FUNCTION, WORD...): (does the engine's rule take the WORDs, what it prints). The engine is
     sourced once, and one bash answers for all."""
     calls = [("_as_ssh_spec_ok", v) for v in HOSTS] + [("_as_agent_port_norm", "x", v) for v in PORTS]
     calls += [("_as_serve_path_ok", v) for v in IN_PROJECT] + [("_as_deny_takes", v, h) for v in DENIED for h in OWN]
-    calls += [("_as_base_refused", at(p, home), str(home / ".claude"), LOGIN) for p in PLACES]
     script = 'source "$1"; while mapfile -d "" -t -n 1 n && ((${#n[@]})); do mapfile -d "" -t -n "${n[0]}" w; o="$("${w[@]}" 2>/dev/null)"; printf "%s\\0%s\\0" "$?" "$o"; done'
     asked = "".join("%d\0%s" % (len(c), "".join(w + "\0" for w in c)) for c in calls)
     got = subprocess.run(["bash", "-c", script, "_", os.path.join(ROOT, "agent-sandbox")], input=asked, capture_output=True, text=True, encoding="utf-8",
-                         env={"HOME": str(home), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True).stdout.split("\0")[:-1]
+                         env={"HOME": str(tmp_path_factory.mktemp("home")), "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True).stdout.split("\0")[:-1]
     answers = {c: (rc == "0", out) for c, rc, out in zip(calls, got[::2], got[1::2], strict=True)}
     return lambda *c: answers[c]
-
-
-def at(p, home):
-    """The place P of HOME, by its name."""
-    return os.path.normpath(str(home) + p[1:] if p[0] == "~" else p)
 
 
 @pytest.mark.parametrize("v", HOSTS)
@@ -83,18 +65,6 @@ def test_a_path_in_the_project(engine, v):
 @pytest.mark.parametrize("v", DENIED)
 def test_a_host_that_would_take_a_profiles_own(engine, v):
     assert [values.denies(v, h) for h in OWN] == [engine("_as_deny_takes", v, h)[0] for h in OWN]
-
-
-@pytest.mark.parametrize("v", PLACES)
-def test_a_path_that_is_the_agents_own(engine, home, v):
-    asked = at(v, home), str(home / ".claude")
-    refused, why = engine("_as_base_refused", *asked, LOGIN)
-    assert values.not_connected(*asked, (LOGIN,)) == (why if refused else "")
-
-
-def test_a_login_in_a_directory_of_the_agents():
-    for p, login in ("/b/d", "d"), ("/b/d/x", "d"), ("/b/dx", ""), ("/b", ""):
-        assert ("is the agent's login ('d' in" in values.not_connected(p, "/b", ("d/",))) == bool(login)
 
 
 def test_no_port_is_none_of_them():

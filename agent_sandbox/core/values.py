@@ -3,9 +3,7 @@ remains has these too, until Stage 5a: tests/python/test_values.py holds it to t
 
 from __future__ import annotations
 
-import os
 import re
-from collections.abc import Iterable
 
 HOST = re.compile(r"\.?([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?")  # a hostname, or .domain
 VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a variable's name
@@ -78,18 +76,3 @@ def denies(d: str, h: str) -> bool:
 def under(p: str, d: str) -> bool:
     """Is the path P the directory D, or in it?"""
     return p == d or p.startswith(d.rstrip("/") + "/")
-
-
-def not_connected(p: str, base: str, logins: Iterable[str]) -> str:
-    """Why the path P is none of [connect]'s, by an agent's state directory, BASE, and the LOGINS in it;
-    "" where it may be one. Each path is taken by its name and by where it leads."""
-    logins = [x.rstrip("/") for x in logins]
-    for c in (p, os.path.realpath(p)):
-        for b in (base, os.path.realpath(base)):
-            if under(b, c):
-                return ("'%s' %s the agent's state directory '%s': what a role sees of it is the profile's channels and hide list, "
-                        "and its login is the account's (--account); not a [connect] path" % (c, "is" if c == b else "contains", b))
-            for x in logins:
-                if under(c, b + "/" + x):
-                    return "'%s' is the agent's login ('%s' in its state directory): the account's, never a [connect] path" % (c, x)
-    return ""

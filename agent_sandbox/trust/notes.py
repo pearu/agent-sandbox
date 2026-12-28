@@ -15,8 +15,9 @@ from ..core import agent, remote, tilde
 from ..core.contract import Contract
 from ..core.document import squash
 from ..core.policy import Entry, Header, Item, Policy, Unread, place
+from ..core.protected import agents_own
 from ..core.text import BLANKS, awk_fields, fnmatch, realpath_s
-from ..core.values import agent_port, denies, not_connected, project_path, under
+from ..core.values import agent_port, denies, project_path, under
 
 INFO, WARNING, REFUSED = "info", "warning", "refused"
 
@@ -286,7 +287,7 @@ class _Notes:
         path = realpath_s(project, _at_home(key, home)) if "/" in key else ""
         for name, c in self.facts.contracts.items():
             for x in (path, follows):
-                if x and c.base.path and self.facts.chosen in ("", name) and (why := not_connected(x, c.base.path, c.accounts.files)):
+                if x and c.base.path and self.facts.chosen in ("", name) and (why := agents_own(x, c.base.path, c.accounts.files)):
                     yield Note(REFUSED, "connect: '%s': %s (profile %s); a launch refuses the line." % (e.value, why, name))
         if not path:
             key = squash(key)  # a channel's name, as a launch takes it

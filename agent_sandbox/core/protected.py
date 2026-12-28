@@ -1,0 +1,86 @@
+"""What no sandbox is given, whoever asks for it (#504, Stage 5a): a secret store of the user's, asb's own control plane, and the agent's own state and login.
+
+A blocklist cannot be complete: what is bound and is not listed here is the user's to judge. bash has these rules too, for its callers that stay, each until its Task: the profile's base and
+the working directory (Stage 5a, the build), a link's implied source (the links), the binds. tests/python/test_protected.py holds it to them."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterable
+from typing import NamedTuple
+
+from .values import under
+
+# keys, tokens and credentials of services that the sandbox is meant to keep the agent away from: to read one is as bad as to write it. Each under the home.
+SECRET = (".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config/gcloud", ".config/sops", ".config/gh", ".local/share/keyrings", ".netrc", ".git-credentials", ".npmrc", ".pypirc")
+COMMANDS = ".local/bin"
+# asb's own machinery on the host, with its state directory: the approvals and the allowlist, the proxy's CA key, the proxy and its addon, the launcher, the units that run at login
+CONTROL = (".config/agent-sandbox", ".mitmproxy", ".local/share/agent-sandbox", COMMANDS, ".config/systemd")
+STORE, PLANE = "the secret store", "the sandbox's own control plane"
+
+
+class Place(NamedTuple):
+    """WHAT is protected, and where, PATH; and HOW the one that was asked for lies to it: it `is` it, `is inside` it, or `contains` it."""
+
+    what: str
+    path: str
+    how: str
+
+    def __str__(self) -> str:
+        return "%s %s '%s'" % (self.how, self.what, self.path)
+
+
+class Guard(NamedTuple):
+    """The user's HOME; asb's STATE directory, and its conda ROOT; the agent's state directory, its BASE, "" for none, and the files of it that are an account's, the LOGINS."""
+
+    home: str
+    state: str
+    root: str
+    base: str = ""
+    logins: tuple[str, ...] = ()
+
+    def protected(self, path: str, mode: str = "", declared: bool = False) -> Place | None:
+        """The place that PATH, as it stands, would give away in MODE, "" for the working directory. Two are none. `~/.local/bin`, and what is in it, `read-only`: its harm is a write, and so it puts
+        the user's commands on the PATH. And, for a path that is DECLARED, an environment of a project's under asb's conda root, ROOT/envs/PROJECT/NAME (core/conda.py), and what is in it."""
+        commands = os.path.join(self.home, COMMANDS)
+        control = [*(os.path.join(self.home, x) for x in CONTROL), self.state]
+        if declared and self._environment(path):
+            control = []
+        for what, places in ((STORE, [os.path.join(self.home, x) for x in SECRET]), (PLANE, control)):
+            for p in places:
+                how = "is" if path == p else "is inside" if under(path, p) else "contains" if under(p, path) else ""
+                if how and not (mode == "read-only" and p == commands):  # what holds it holds a store too
+                    return Place(what, p, how)
+        return None
+
+    def _environment(self, path: str) -> bool:
+        envs = self.root + "/envs/"
+        return path.startswith(envs) and len(path[len(envs):].split("/")) > 1
+
+    def whole(self, path: str) -> bool:
+        """Is PATH the root, the home, or above it?"""
+        return under(self.home, path)
+
+    def source(self, path: str, mode: str) -> str:
+        """Why PATH may be no declaration's source in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
+        for c in (path, os.path.realpath(path)):
+            if self.whole(c):
+                return " (it would show all of '%s': / , $HOME or a parent of it)." % c
+            if place := self.protected(c, mode, declared=True):
+                return " ('%s' %s)." % (c, place)
+        why = agents_own(path, self.base, self.logins)
+        return why and ": %s." % why
+
+
+def agents_own(path: str, base: str, logins: Iterable[str]) -> str:
+    """Why PATH is none of [connect]'s, by an agent's state directory, BASE, "" for none, and the LOGINS in it; "" where it may be one. Each path is taken by its name and by where it leads."""
+    logins = [x.rstrip("/") for x in logins]
+    for c in (path, os.path.realpath(path)) if base else ():
+        for b in (base, os.path.realpath(base)):
+            if under(b, c):
+                return ("'%s' %s the agent's state directory '%s': what a role sees of it is the profile's channels and hide list, "
+                        "and its login is the account's (--account); not a [connect] path" % (c, "is" if c == b else "contains", b))
+            for x in logins:
+                if under(c, b + "/" + x):
+                    return "'%s' is the agent's login ('%s' in its state directory): the account's, never a [connect] path" % (c, x)
+    return ""
