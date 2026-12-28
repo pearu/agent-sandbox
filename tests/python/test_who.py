@@ -129,27 +129,27 @@ def test_p4_a_verb_for_a_role_whose_agent_names_no_profile_here_is_refused(tmp_p
 def test_check_is_of_each_that_asb_can_run_where_no_agent_is_named(tmp_path):
     p = Place(tmp_path / "1")
     got = p.who("--check")
-    assert got == Check(("fake", "other", "plain"), "--check: skipped bad, whose file is refused: " + str(p.profiles) + "/bad/agent-sandbox: [agent] self-contained = 'no' is not yes")
+    assert got == Check(("fake", "other", "plain"), ("--check: skipped bad, whose file is refused: " + str(p.profiles) + "/bad/agent-sandbox: [agent] self-contained = 'no' is not yes",))
     assert p.file("[agent]\ncommand = nosuch\n").who("--check") == got and p.who("--check plain").contract.name == "plain"  # the file may be another host's
     assert p.who("--check --profile plain", one_of=True).named == Named(("nosuch",), "[agent]") and p.who("--check --profile plain").named == Named()
     one = Place(tmp_path / "2", says={n: PROFILES[n] for n in ("plain", "away", "bad")}).who("--check")
     assert one.contract.name == "plain" and one.said[0].startswith("--check: skipped bad, whose file is refused")
     none = Place(tmp_path / "3", says={n: PROFILES[n] for n in ("away", "named")}).who("--check")
-    assert none == Check((), "--check: no policy or mount plan shown: skipped away, whose command is not on PATH; check one anyway: asb --check AGENT or --profile NAME")
+    assert none == Check((), ("--check: no policy or mount plan shown: skipped away, whose command is not on PATH; check one anyway: asb --check AGENT or --profile NAME",))
     p = Place(tmp_path / "5", says={n: PROFILES[n] for n in ("away", "bad")})
     (p.profiles / "bad/agent-sandbox").write_text("[agent]\ninstall = file\n")
     (p.profiles / "bad/profile.sh").write_text("if then\n")
-    assert p.who("--check").said == "--check: no policy or mount plan shown: skipped away, whose command is not on PATH; bad, whose profile.sh is not bash; check one anyway: asb --check AGENT or --profile NAME"
-    assert Place(tmp_path / "4", says={"named": PROFILES["named"]}).who("--check").said.endswith("no profile installed is picked by its command; check one: asb --check --profile NAME")
+    assert p.who("--check").said == ("--check: no policy or mount plan shown: skipped away, whose command is not on PATH; bad, whose profile.sh is not bash; check one anyway: asb --check AGENT or --profile NAME",)
+    assert Place(tmp_path / "4", says={"named": PROFILES["named"]}).who("--check").said[0].endswith("no profile installed is picked by its command; check one: asb --check --profile NAME")
 
 
 def test_check_shows_a_file_that_is_why_a_launch_would_be_refused_and_says_so_after_it(p):
     p.file("[connect:a]\n[agent:a]\ncommand = bad\n[connect:b]\n")
     for how in (" plain", " --agent plain", " --profile plain"):  # with none named, the call for each profile says it
         w = p.who("--check" + how)
-        assert (w.profiles, w.ends) == ((), 1) and w.said.startswith("role (default): role 'default' matches no role section of .agent-sandbox (it has: a b)")
+        assert (w.profiles, w.ends) == ((), 1) and w.said[0].startswith("role (default): role 'default' matches no role section of .agent-sandbox (it has: a b)")
     w = p.who("--role a --check")
-    assert (w.profiles, w.ends) == ((), 1) and "[agent] self-contained = 'no' is not yes" in w.said
+    assert (w.profiles, w.ends) == ((), 1) and "[agent] self-contained = 'no' is not yes" in w.said[0]
     for words, status in (("--role a --check --agent nosuch", 2), ("--role a --check bad", 1), ("--role a --check --account b=x plain", 2)):  # the line is wrong, whatever the file says
         assert p.outcome(words)[0] == status and not isinstance(p.outcome(words), Check)
 
@@ -518,7 +518,7 @@ def test_beside_the_engines_record_nothing_else_changed(tmp_path):
                 q.runs(role, profile, joined=r[1:] != "~")
         q = places[key].file(text, state)
         w = q.outcome(words, turn="AGENT_SANDBOX_SERVE_TURN" in environ)
-        now = w[1] if isinstance(w, tuple) and not isinstance(w, (Ends, Check)) else w.text if isinstance(w, Ends) else w.said if isinstance(w, Check) and w.ends else ""
+        now = w[1] if isinstance(w, tuple) and not isinstance(w, (Ends, Check)) else w.text if isinstance(w, Ends) else "\n".join(w.said) if isinstance(w, Check) and w.ends else ""
         if isinstance(w, who.Who):
             effort = w.levels.effort.value.removeprefix("-") if w.levels else ""
             typed = q.words(words)[len(words) - words[::-1].index("--exec"):] if "--exec" in words else []

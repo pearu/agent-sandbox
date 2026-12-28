@@ -152,21 +152,21 @@ def test_init_with_a_stream_closed_or_read_only_keeps_its_status_and_writes_what
     assert bool(_files(proj)) == (status == 0)
 
 
-# a path's bytes, said as read: through the entry point, its streams set by core.streams
+# a path's bytes, shown: through the entry point, its streams set by core.streams
 # (in process, by the conftest's hook: test_core's msg test)
-def test_a_path_byte_not_utf8_is_said_as_the_byte_through_the_entry_point(tmp_path):
+def test_a_path_byte_not_utf8_is_shown_through_the_entry_point(tmp_path):
     proj, env = _project(tmp_path, "p")
     with open(tmp_path / "err", "wb") as err:
         st = subprocess.run([sys.executable, "-I", os.fsencode(MAIN), b"init", *map(os.fsencode, handover(["x\udcffy"]))],
                             cwd=proj, env=env, stdout=subprocess.DEVNULL, stderr=err).returncode
     assert st == 1
-    assert b"agent-sandbox: --init: no model 'x\xffy' (" in (tmp_path / "err").read_bytes()
+    assert b"agent-sandbox: --init: no model 'xM-^?y' (" in (tmp_path / "err").read_bytes()
 
 
-def test_say_writes_a_path_byte_not_utf8_as_the_byte(capfdbinary):
+def test_say_shows_a_byte_not_utf8(capfdbinary):
     from agent_sandbox import core
     core.say("a \udcfe b\n")
-    assert capfdbinary.readouterr().err == b"a \xfe b\n"
+    assert capfdbinary.readouterr().err == b"a M-~ b\n"
 
 
 # the order: what was said, then a child's output (process.run's two flushes, and say's
@@ -206,9 +206,8 @@ def test_what_was_said_comes_before_what_a_child_then_writes(tmp_path, how, fd, 
     assert (tmp_path / str(fd)).read_bytes() == want
 
 
-def test_a_message_not_ascii_is_said_in_utf8_where_the_callers_locale_is_not(tmp_path):
-    # "warning — ...", its dash said as utf-8 on a caller's ascii streams: print writes
-    # in the stream's encoding, which core.streams sets (_write encoded utf-8 itself)
+def test_a_message_not_ascii_is_shown_by_its_bytes_where_the_callers_locale_is_not_utf8(tmp_path):
+    # a terminal there takes the dash of "warning — ..." byte by byte
     proj, env = _project(tmp_path, "p")
     (proj / ".agent-sandbox").write_text("stray.example\n")
     with open(tmp_path / "err", "wb") as err:
@@ -216,4 +215,4 @@ def test_a_message_not_ascii_is_said_in_utf8_where_the_callers_locale_is_not(tmp
                             cwd=proj, env=dict(env, LC_ALL="C"), stdout=subprocess.DEVNULL, stderr=err).returncode
     said = (tmp_path / "err").read_bytes()
     assert st == 0, said
-    assert "agent-sandbox: warning — .agent-sandbox, line 1: ".encode() in said
+    assert b"agent-sandbox: warning M-bM-^@M-^T .agent-sandbox, line 1: " in said

@@ -30,6 +30,7 @@ import string
 from collections.abc import Callable, Iterable, Sequence
 
 from . import ENC, ERRS
+from .terminal import shown
 
 SPACE = " \t\n\v\f\r"  # [[:space:]] in the C locale
 
@@ -192,5 +193,5 @@ def quote(word: str) -> str:
 
 
 def indented(lines: Iterable[str]) -> str:
-    """LINES as a refusal's body: each on its own line, indented."""
-    return "".join("    %s\n" % x for x in lines)
+    """LINES as a block that a message introduces, each on a line of its own, indented, and shown: it may have what a file or a directory of the host's has."""
+    return "".join("    %s\n" % shown(x) for x in lines)

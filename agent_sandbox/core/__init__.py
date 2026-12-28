@@ -92,16 +92,17 @@ def tidied() -> Iterator[None]:
 
 
 def say(text: str) -> None:
-    """TEXT to stderr as it is: the lines --init prints beside its messages. Flushed: a
-    child the caller starts next writes after it, as in the engine. A path's bytes are
-    said as read (core.streams set stderr's surrogateescape)."""
-    print(text, end="", file=sys.stderr, flush=True)
+    """TEXT, a block of lines, to stderr, so that nothing in it acts on a terminal; its line breaks and tabs are its own. Flushed: a child the caller starts next writes after it, as in the engine."""
+    from .terminal import visible
+
+    print(visible(text), end="", file=sys.stderr, flush=True)
 
 
-def msg(text: str) -> None:
-    """`agent-sandbox: TEXT` on stderr, as the engine's _as_msg prints it outside the
-    review's capture."""
-    print("agent-sandbox: %s" % text, file=sys.stderr, flush=True)
+def msg(text: str, own: bool = False) -> None:
+    """`agent-sandbox: TEXT` on stderr: one line, and what does not print in it is shown, whoever gave it. OWN: TEXT has been shown, and what does not print in it is asb's, a colour: the review's line."""
+    from .terminal import shown
+
+    print("agent-sandbox: %s" % (text if own else shown(text)), file=sys.stderr, flush=True)
 
 
 def read_text(path: StrPath) -> str:

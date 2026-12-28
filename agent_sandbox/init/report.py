@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from .. import core
 from ..core import approval, text as T
 from ..core.document import Document, Kind, Line
-from ..core.terminal import visible
 from . import legacy
 
 if TYPE_CHECKING:
@@ -66,7 +65,7 @@ def missing(run: Run, doc: Document) -> int:
         core.say("\n")
         core.msg("--init: %d line%s model '%s' has now that your .agent-sandbox lacks -- --init does not write into an existing file; add %s with:" % (
             n, "" if n == 1 else "s", run.model, "it" if n == 1 else "them"))
-        core.say(visible(applies))
+        core.say(applies)
     return n
 
 

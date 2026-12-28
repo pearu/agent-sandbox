@@ -408,6 +408,22 @@ check_role() {
   [[ "$u" != *"synced-at"* ]]
 }
 
+@test "a refusal that names where a link leads is one line, with what prints: --check, and a launch" {
+  local to words
+  to="$H/home/.ssh/$(printf 'k\033[2K\nagent-sandbox: approved')"
+  mkdir -p "$H/home/.ssh"
+  ln -s "$to" "$PROJ/sub"
+  printf '[connect]\n./sub/ = read-only\n' >"$PROJ/.agent-sandbox"
+  approve
+  for words in "--profile claude --check" "claude"; do
+    # shellcheck disable=SC2086 # the words of a line
+    RUN_CWD="$PROJ" run_engine LC_ALL=C.UTF-8 -- asb $words </dev/null
+    [ "$status" -eq 1 ]
+    [[ "$output" != *$'\033'* && "$output" != *$'\n'"agent-sandbox: approved' "* ]]
+    [[ "$output" == *"$H/home/.ssh/k^[[2K^Jagent-sandbox: approved"* ]]
+  done
+}
+
 @test "--check shows the name of an entry of the agent's base with what prints, on a line of its own" {
   local c="$H/home/.claude" u
   mkdir -p "$c"

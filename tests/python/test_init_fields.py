@@ -100,5 +100,5 @@ def test_an_environment_path_with_a_no_break_space_is_named_as_given_at_a_rerun(
     st, out = hs.init("%s" % m, env)
     assert st == 0, out
     assert ("agent-sandbox: --init: the environment from .agent-sandbox's model 'model' lines: --env ../conda/envs/%s (%s)\n"
-            % (name, hs.h / "conda/envs" / name)) in out
+            % ((shown := "d%sev" % {"\xa0": "M-BM- ", "\u3000": "M-cM-^@M-^@"}[name[1]]), hs.h / "conda/envs" / shown)) in out
     assert hs.p(".asb/roles/supervisor.md").read_bytes() == sup

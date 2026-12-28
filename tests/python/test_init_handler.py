@@ -76,14 +76,14 @@ def test_the_handlers_line_names_what_the_error_names(hs, monkeypatch, exc, said
     assert out.endswith("agent-sandbox: --init: %s; %s" % (said, NOTHING))
 
 
-def test_a_files_name_not_utf8_is_said_as_its_bytes(tmp_path, monkeypatch, capfdbinary):
+def test_a_files_name_not_utf8_is_shown_by_its_bytes(tmp_path, monkeypatch, capfdbinary):
     h = Harness(tmp_path, capfdbinary)  # its init's output is bytes here
     try:
         assert h.init("roles --no-env")[0] == 0
         monkeypatch.setattr(checks, "running", raising(PermissionError(13, "Permission denied", b"/x/\xff")))
         capfdbinary.readouterr()
         assert init.main(handover(["roles"]), environ=h.environ, cwd=str(h.proj), clock=clock) == 1
-        assert capfdbinary.readouterr().err.endswith(b"agent-sandbox: --init: /x/\xff: Permission denied; " + NOTHING.encode())
+        assert capfdbinary.readouterr().err.endswith(b"agent-sandbox: --init: /x/M-^?: Permission denied; " + NOTHING.encode())
     finally:
         h.stop()
 

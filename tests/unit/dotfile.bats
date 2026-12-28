@@ -1085,7 +1085,7 @@ trust_signalled() {
   printf '[allow]\npypi.org\n' >"$PROJ/.agent-sandbox"
   run_apply 'y\n' '[allow:gh-setup]' x.org
   [ "$status" -eq 0 ]
-  [[ "$output" == *"warning — [allow:gh-setup] is this file's first role section"*"[connect:*]"* ]]
+  [[ "$output" == *"warning "*" [allow:gh-setup] is this file's first role section"*"[connect:*]"* ]]
   [[ "$output" == *"approved."* && "$output" == *"the roles matching 'gh-setup'"* ]]
   run_apply 'y\n' '[allow:gh-*]' y.org # a second role section is not the first
   [ "$status" -eq 0 ]

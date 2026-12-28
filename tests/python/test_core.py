@@ -37,9 +37,9 @@ def bash(script, *args, env=None):
                           env=env or {"PATH": "/usr/bin:/bin"}).stdout.decode("utf-8", "surrogateescape")
 
 
-def test_msg_is_the_engines_line_on_stderr_the_bytes_as_read(err):
-    core.msg("a path \udcff\udcfe here")
-    assert err().encode("utf-8", "surrogateescape") == b"agent-sandbox: a path \xff\xfe here\n"
+def test_msg_is_the_engines_line_on_stderr(err):
+    core.msg("a path, here — it's \"é\"")
+    assert err() == "agent-sandbox: a path, here — it's \"é\"\n"
 
 
 def test_tilde():

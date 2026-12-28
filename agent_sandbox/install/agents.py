@@ -14,6 +14,7 @@ from collections.abc import Iterator, Mapping
 from ..core import ENC, ERRS, profiles
 from ..core.contract import Contract
 from ..core.runnable import Runnable, broken, default_file, runnable
+from ..core.terminal import shown
 from ..core.which import NotInstalled, installed, on_path, there
 
 type Record = tuple[str, str]
@@ -83,6 +84,6 @@ def report(directory: str, engine: str, environ: Mapping[str, str]) -> Iterator[
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
     directory, engine = argv
-    out = [*report(directory, engine, environ), ("end", "")]  # whole, or none of it
+    out = [(kind, shown(text) if kind in ("ok", "warn", "info") else text) for kind, text in report(directory, engine, environ)] + [("end", "")]  # whole, or none of it
     sys.stdout.buffer.write("".join(kind + "\0" + text + "\0" for kind, text in out).encode(ENC, ERRS))
     return 0
