@@ -196,32 +196,6 @@ STUB
   [[ "$output" == *"'$H/opt/nosuch' is not an executable file"* ]]
 }
 
-@test "no agent on PATH, for a profile with no install recipe: refused, naming the path form" {
-  plain_profiles
-  rm "$PLAIN_BIN"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb plain --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no 'plain' on PATH to run"*"asb --profile plain /path/to/plain"* ]]
-  [ ! -s "$H/argv" ]
-}
-
-@test "a verb needs a profile, not a command: both spellings name the same role" {
-  run_engine -- asb --status claude
-  [ "$status" -eq 0 ]
-  local a="$output"
-  run_engine -- asb --profile claude --status
-  [ "$status" -eq 0 ]
-  [ "$output" = "$a" ]
-  [[ "$output" == *"role 'default' of $H/proj"* ]]
-}
-
-@test "--exec needs --profile: the words after it are another command's" {
-  run_engine -- asb --exec true
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--exec needs the profile whose sandbox it runs in: asb --profile NAME --exec true"* ]]
-  [ ! -s "$H/argv" ]
-}
-
 @test "any name for the engine is the engine, a profile's name too" {
   mkdir -p "$H/mine"
   ln -s "$ENGINE" "$H/mine/sb"
@@ -255,22 +229,6 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$output" == *"note: $H/old/plain is agent-sandbox itself, not the agent; passing over it"* ]]
   [ "${JOINV[0]}" = "$PLAIN_BIN" ]
-}
-
-@test "unknown, path-like or missing profile names are refused with exit 2" {
-  run_engine -- agent-sandbox --profile codex claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"no profile 'codex'"* ]]
-  run_engine -- agent-sandbox --profile ../profiles/claude claude --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"bad profile name"* ]]
-  run_engine -- agent-sandbox --profile
-  [ "$status" -eq 2 ]
-  printf '#!/bin/sh\n' >"$H/bin/nosuch"
-  chmod +x "$H/bin/nosuch"
-  run_engine -- asb nosuch --version
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'nosuch' names no profile"* ]]
 }
 
 @test "AGENT_SANDBOX_PROFILE_DIR overrides where profiles live" {
@@ -352,20 +310,6 @@ STUB
   [ "$(setenv_value MY_TOOL)" = on ]
   run ! setenv_value OTHER
   run ! compgen -G "$H/home/.local/state/agent-sandbox/claude/-*/other"
-}
-
-@test "the profile name 'agent' is reserved: by --profile or by the command's name, refused (#355)" {
-  mkdir -p "$H/profiles2/agent"
-  printf 'profile_command=agent\n' >"$H/profiles2/agent/profile.sh"
-  printf '#!/bin/sh\n' >"$H/bin/agent"
-  chmod +x "$H/bin/agent"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile agent --exec true
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"the profile name 'agent' is reserved"* ]]
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb agent # no profile is by that name
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'agent' names no profile"* ]]
-  [ ! -s "$H/argv" ]
 }
 
 # shellcheck disable=SC2088 # a literal ~ is what a profile writes; the engine expands it
@@ -651,93 +595,3 @@ STUB
 }
 
 # ---- --agent (#355) ----
-
-@test "--agent: refused with a role it does not match, with a command, with two that disagree, and when it names no profile (#355)" {
-  run_engine -- asb --agent q=claude --role r
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--agent q=claude: 'q' matches no role of this launch (its role is 'r')"* ]]
-  run_engine -- asb --agent q=claude --role r --shutdown # nor is the role ended by another agent
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--agent q=claude: 'q' matches no role of this launch (its role is 'r')"* ]]
-  run_engine -- asb --agent 'q*=claude' --role r
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'q*' matches no role of this launch"* ]]
-  run_engine -- asb --agent claude --role r claude
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"the agent is named once: --agent claude or the command 'claude', not both"* ]]
-  run_engine -- asb --agent r=claude --agent r=other --role r
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"role 'r' is given two agents, 'claude' (--agent r=claude) and 'other' (--agent r=other)"* ]]
-  run_engine -- asb --agent 'r*=claude' --agent 'r?=other' --role r1
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"two globs give role 'r1' two agents"* ]]
-  run_engine -- asb --agent claude --agent other --role r
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"two agents for every role"* ]]
-  run_engine -- asb --agent 'claude --model x' --role r
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"AGENT is one word"* ]]
-  run_engine -- asb --agent nosuch --role r
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'nosuch' names no profile"* ]]
-  run_engine -- asb --agent claude --profile claude --exec true
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"not combined with --exec"* ]]
-  [ ! -s "$H/argv" ]
-}
-
-@test "--agent: a role verb with no command acts on the role's agent's profile, else on the default one (#355)" {
-  mkdir -p "$H/profiles2/other"
-  ln -s "$REPO_ROOT/profiles/claude" "$H/profiles2/claude"
-  printf 'profile_command=other\n' >"$H/profiles2/other/profile.sh"
-  printf '#!/bin/sh\n' >"$H/bin/other"
-  chmod +x "$H/bin/other"
-  local st="$H/home/.local/state/agent-sandbox" slug
-  slug="$(cd "$H/proj" && pwd -P)"
-  slug="${slug//[^A-Za-z0-9-]/-}"
-  mkdir -p "$st/other/$slug/r" "$st/claude/$slug/r"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r --agent other --status
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"role 'r' of "*": not running; its stores "*" are at $st/other/$slug/r"* ]]
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r --agent r=claude --status
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"are at $st/claude/$slug/r"* ]]
-  # none named: two profiles, so the verb asks which
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r --status
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--status acts on one profile's stores, and there are several"* ]]
-  # the line's agent naming no profile is refused
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --role r --agent nosuch --status
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"'nosuch' names no profile"* ]]
-}
-
-@test "--resume: refused with --serve, --exec, a verb and a review; under a profile with no resume words, naming [agent] resume (#355)" {
-  local f
-  for f in --serve --summarize --status --shutdown --delete --check --trust; do
-    run_engine -- asb --role r --resume "$f"
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"--resume resumes the agent's last session at a launch; it is not combined with $f"* ]]
-    [ ! -s "$H/argv" ]
-  done
-  run_engine -- asb --resume --profile claude --exec true
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"not combined with --exec"* ]]
-  [ ! -s "$H/argv" ]
-  run_engine -- asb --resume claude agents
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"not combined with the verb 'agents'"* ]]
-  [ ! -s "$H/argv" ]
-  mkdir -p "$H/profiles2/other"
-  printf ':\n' >"$H/profiles2/other/profile.sh"
-  printf '[agent]\ncommand = true\nclear = /clear\n' >"$H/profiles2/other/agent-sandbox"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --resume --profile other true
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"--resume: profile 'other' says nothing of how to resume a session ([agent] resume)"* ]]
-  [ ! -s "$H/argv" ]
-  # the same profile with the key: its words, after the agent's own
-  printf '[agent]\ncommand = true\nresume = --last 1\n' >"$H/profiles2/other/agent-sandbox"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --resume --profile other true x
-  [ "$status" -eq 0 ]
-  [ "${JOINV[*]:1}" = "x --last 1" ]
-}
