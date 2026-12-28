@@ -6206,7 +6206,7 @@ _as_briefing_write() {
     || throw="; throwaway, gone at exit: ~/.cache and /tmp -- under ~, besides these, only ~/.cache is writable: point a tool that writes under ~ there with its variable"
 
   local sec="off"
-  case "${_knob_seccomp:-}" in on | 1) sec="on: syscalls outside an allowlist fail with EPERM" ;; esac
+  [[ -z "${_seccomp_bpf:-}" ]] || sec="on: syscalls outside an allowlist fail with EPERM" # as the launch found it, and not as it was asked for
 
   local ports=""
   if [[ "$net" == strict ]]; then

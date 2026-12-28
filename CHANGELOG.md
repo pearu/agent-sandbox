@@ -1341,6 +1341,7 @@ names are gone; there are no aliases for removed names before 1.0.
   - A host, a permission rule and a port count once, however many lines name them, and a join by `--host-port 05432` is one by 5432.
   - One sentence says which word is used, for every key alike: `using [net] mode = strict from .agent-sandbox`, with `--verbose`, and `AGENT_SANDBOX_NET=open is used, and not [net] mode = strict of .agent-sandbox`, where the two differ.
 - **asb looks for `conda`, and `asb --roles` for `tmux`, in the entries of `PATH` that are absolute (T111).**
+- **The briefing says that the syscall filter is on where the launch has it (T111).** It said that it was off where nothing asked for it, which is the default, and it is on.
 - `--status` and `--shutdown` of a role whose profile's own file is refused go by every other line of that file, wherever it stands,
   and so do the notes of a review and of `--check` (T110).
 - **Inside a sandbox asb takes `asb CMD ARGS...` and `asb --exec CMD ARGS...`,** and refuses any other line
