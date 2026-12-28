@@ -43,7 +43,7 @@ For such a change:
    can still do.
 3. **Never weaken a default silently.** Read-only is the default for
    everything the agent did not explicitly get; new capabilities are opt-in
-   flags or knobs, documented in the engine header and the docs.
+   flags or knobs, documented in the usage and the docs.
 4. **Verify claims empirically, in this repo's own tooling.** Do not assume a
    tool honours an environment variable or that a proxy option is safe: test it
    against a local mitmdump, a nested bwrap, or a stub. Several facts below were
