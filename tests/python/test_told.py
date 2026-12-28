@@ -129,6 +129,8 @@ def test_k1_it_is_kept_where_the_role_writes_it_through(p, key):
     (p.project / "l-file").symlink_to(p.home / "f")
     for written, path in (("c", "c"), ("in/c", "in/c"), ("./in//c", "in/c"), ("no/such", "no/such"), ("l-in/c", "l-in/c"), ("l-file", "l-file"), ("it's $x", "it's $x")):  # a link of its own name is replaced
         assert getattr(p.told("[briefing]\n%s = %s\n" % (key, written)), key) == Kept(written, "%s/%s" % (p.project, path))
+    for lines in ("project = read-only\n./in/ = read-write\n", "./in/ = read-write\nproject = copy-on-write\n"):  # by the innermost line, whatever the project is
+        assert getattr(p.told("[briefing]\n%s = in/no/c\n[connect]\n%s" % (key, lines)), key) == Kept("in/no/c", "%s/in/no/c" % p.project)
 
 
 @pytest.mark.parametrize("key", ["context", "asking"])
