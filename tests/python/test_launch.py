@@ -56,8 +56,8 @@ def names(x):
 
 
 def purposes(x):
-    """The purpose files of the same: each one's text, by its path."""
-    return {path: text for act, path, text in of_file(x) if act == "purpose"}
+    """The purpose files of the content in force: each one's text, by its path."""
+    return dict(x.content.purpose) if x.content else {}
 
 
 STANDINGS = ["none", "new", "approved", "changed", "gone"]

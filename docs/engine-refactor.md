@@ -320,7 +320,7 @@ a list in one is `core/text.py`'s `indented`, which shows each line. The review'
 
 **What a launch goes by** (`launch/file.py`, Stage 5a). A launch reads the project's file, and each purpose file that it
 names, once. Whether they are approved, the role, the policy, what is said, what the keeper has on record, the copy that a join goes by and
-the text that a role is briefed from are of that one reading, which bash hands on as text (`_lf_files`, each purpose file's by its path). `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
+the text that a role is briefed from, its purpose file's and each addendum's as one (`launch/given.py`'s `briefed`), are of that one reading, which bash hands on as text. `--status` is given the digest, and that the file is not approved, in place of a reading of its own. A role's purpose is asked
 for by a line that starts a session in a sandbox, and by `--check`, and by no other. After a review the question is asked again.
 What runs of the project, and so whether the keeper's copy is the one to go by, is asked of the state directory in the same answer (`held`), and that copy read (`kept`).
 

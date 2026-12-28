@@ -2,7 +2,7 @@
 engine has of it.
 
 THE READER is held to bash's: contract_answers.json has every variable of the contract that the engine still
-has, and two that it has no more (as_it_was), each message and the status, as the last engine that read such files itself left them, of files by hand
+has, and three that it has no more (as_it_was), each message and the status, as the last engine that read such files itself left them, of files by hand
 and generated ones, in the C locale. It started with what a profile's script could have set. A file whose
 reading has changed on purpose since is not there: one that is refused, of which more is read (T110), its base
 too, and one with a channel in several places, whose lines stand together. What holds of every file, whatever
@@ -115,8 +115,8 @@ def played(c):
 
 
 def as_it_was(c):
-    """The same, with the two that no bash reads any more, a channel's logins and its modes under a preset, which the record has."""
-    more = {"profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
+    """The same, with the three that no bash reads any more, a channel's logins, its modes under a preset, and what is left native on purpose, which the record has."""
+    more = {"profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
             "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes]}
     return played(c) | {k: v for k, v in more.items() if v}
 

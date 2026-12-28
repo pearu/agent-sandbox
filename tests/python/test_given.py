@@ -274,6 +274,16 @@ def test_f_a_purpose_file_in_a_protected_place_is_not_bound(place):
     refused(place, 1, "connect (built in, #222): refusing '%H/.ssh/id' ('%H/.ssh/id' is inside the secret store", "[briefing:a]\nfile = ~/.ssh/id\n", purpose=["%H/.ssh/id"])
 
 
+def test_f_the_purpose_is_one_text(place):
+    """The file's, then each addendum's behind its line, every one as it is, whatever its end."""
+    texts = {place.filled("%J/" + f): x for f, x in (("r/a-1.md", "Do.\r\n\n"), ("r/a.addendum.md", "no end"), ("r/a-1.addendum.md", ""), ("r/b.md", "another role's"))}
+    b = lambda **kw: given.briefed(policy.read("[briefing:a-*]\nfile = ./r/{role}.md\n").for_role("a-1"), place.of("a-1"), {**texts, **kw}, "asb").text  # noqa: E731
+    line = "\nagent-sandbox: this project's addendum, from ./r/%s.addendum.md; it extends the text above and overrides it where they differ:\n\n"
+    assert b() == "Do.\r\n\n" + line % "a" + "no end" + line % "a-1"
+    del texts[place.filled("%J/r/a.addendum.md")], texts[place.filled("%J/r/a-1.addendum.md")]
+    assert b() == "Do.\r\n\n"
+
+
 @pytest.mark.parametrize("file, role, want", [
     ("", "a", None), ("[briefing]\nmode = on\n", "a", None), ("[briefing:b]\n", "a", None),
     ("[briefing:a]\n", "a", (".asb/roles/a.md", ["a"])), ("[briefing:a-*]\n", "a-1", (".asb/roles/a-1.md", ["a", "a-1"])), ("[briefing:a?1]\n", "a-1", (".asb/roles/a-1.md", ["a-1"])),
@@ -286,7 +296,7 @@ def test_f_what_a_role_is_briefed_from(place, file, role, want):
     beside = [os.path.join(os.path.dirname(want[0]), n + ".addendum.md") for n in want[1]] if want else []
     purpose = [at(x) for x in ([want[0], *beside] if want else [])]
     r = place.given(file, role=role, purpose=purpose)
-    assert r.briefed == (Briefed(purpose[0], want[0], tuple((at(x), x) for x in beside)) if want else None)
+    assert (r.briefed and r.briefed._replace(text="")) == (Briefed(purpose[0], want[0], tuple((at(x), x) for x in beside)) if want else None)
     if want:
         assert place.given(file, role=role, purpose=purpose[:1]).briefed.addenda == ()
         refused(place, 1, "role '%s' is briefed from '%s' ([briefing]), which does not exist." % (role, want[0]), file, role=role)

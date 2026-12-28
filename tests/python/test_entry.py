@@ -70,11 +70,11 @@ def at(place, tmp_path, monkeypatch):
 
 
 def told(fields):
-    """What the engine is told: name -> value, or values; the contract's as `own NAME`, conda's variables as `env NAME`, a purpose file's text by its path; and a map's, by the key that stands before."""
+    """What the engine is told: name -> value, or values; the contract's as `own NAME`, conda's variables as `env NAME`; and a map's, by the key that stands before."""
     out, key = {}, ""
     assert fields[-3:] == ["closed", "", ""], fields
     for how, name, value in zip(fields[:-3:3], fields[1:-3:3], fields[2:-3:3], strict=True):
-        assert how in ("set", "add", "own", "env", "purpose", "key", "of")
+        assert how in ("set", "add", "own", "env", "key", "of")
         if how == "key":
             key = name
         elif how == "of":
@@ -227,7 +227,7 @@ _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()
 
 MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_connect_key", "_connect_isdir"}
 OF_WHAT_IT_IS_TOLD = {"_context_path", "_context_plan", "_context_rescue", "_asking_path", "_watch_path", "_summary_line", "_start_text"}  # names.of_told
-OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_connect_project_mode", "_connect_project_where", "_login_lacks", "_join_not_compared", "_purpose_file", "_purpose_as", "_purpose_addenda", "_purpose_addenda_as"}
+OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_connect_project_mode", "_connect_project_where", "_login_lacks", "_join_not_compared", "_purpose_text", "_purpose_as", "_purpose_addenda_as"}
 
 
 def of_the_line(x):
@@ -392,7 +392,7 @@ def test_what_the_engine_is_told_of_what_is_given(asb, capfd):
     assert of(paths[0]) == {"_connect_mode": "copy", "_connect_where": "--connect", "_connect_scope": "run-scoped", "_connect_src": str(home / "o"), "_connect_key": "~/d/", "_connect_isdir": "1"}
     assert of("gh") == {"_connect_mode": "read-only", "_connect_where": "--connect", "_connect_scope": "", "_connect_sandbox": "%s\tb\tsandbox:@b" % project}
     assert of("skills") == {"_connect_mode": "read-write", "_connect_where": "preset shared", "_connect_scope": ""} and of(paths[1])["_connect_isdir"] == "0"
-    assert x["_login_lacks"] == ["gh: gh is not logged in: run `gh auth login` on the host; a running role sees it at once"] and "_purpose_file" not in x
+    assert x["_login_lacks"] == ["gh: gh is not logged in: run `gh auth login` on the host; a running role sees it at once"] and "_purpose_text" not in x
     said = capfd.readouterr().err
     assert "agent-sandbox: connect: ~/e = own (--connect)\n" in said and "agent-sandbox: %s\n" % x["_login_lacks"][0] in said
 
@@ -557,13 +557,13 @@ def test_a_keepers_file_that_gives_no_policy_stops_what_would_join_and_not_what_
             assert [k for k in x if k.startswith("_df_")] == ["_df_from_keeper"] and x["_df_from_keeper"] == "1"
 
 
-def test_every_purpose_file_of_the_file_in_force_comes_with_its_text(asb):
+def test_the_roles_purpose_comes_as_one_text_and_no_other_roles(asb):
     asb.dotfile.write_text("[briefing:a]\n[briefing:b]\n")
     (asb.dotfile.parent / ".asb/roles").mkdir(parents=True)
     for role in "ab":
         (asb.dotfile.parent / ".asb/roles" / (role + ".md")).write_text(role.upper() + ".\n")
-    fields = asb("--role a --check claude")[1]
-    assert {k: v for k, v in told(fields).items() if k[:1] == "/"} == {str(asb.dotfile.parent / ".asb/roles" / (r + ".md")): r.upper() + ".\n" for r in "ab"}
+    x = told(asb("--role a --check claude")[1])
+    assert (x["_purpose_text"], x["_purpose_as"]) == ("A.\n", ".asb/roles/a.md") and not [k for k, v in x.items() if "B." in v]
 
 
 def test_the_faults_of_the_profiles_own_file_are_said_each_time(place, at, capfd):
@@ -640,7 +640,7 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
     said |= told(run("--role a-1 --check claude")[1]).keys()
     place.file(None)
     said |= told(run("--role a-1 --reset ~/d/ claude")[1]).keys()
-    said = {k for k in said if not k.startswith(("own ", "env ", "/")) and not (k.startswith("_df_") and k not in table)}
+    said = {k for k in said if not k.startswith(("own ", "env ")) and not (k.startswith("_df_") and k not in table)}
     assert said == table | maps and maps == MAPS and not maps & table
     for name in table | maps:
         assert len(re.findall(r"[^\w-]%s\b" % name, re.sub(r'(?s)\n_as_line_(names|maps)=".*?"', "", text))) > 1 or name in OF_WHAT_IT_IS_TOLD and re.search(r"\$\{%s:" % name, hooks), name

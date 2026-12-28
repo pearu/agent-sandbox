@@ -3,7 +3,7 @@ Each goes with the Task that takes its readers.
 
 An act, a name and a value: `set`, a scalar's; `add`, one more element of an array; `own`, the same of the profile's contract, a scalar's with a `=` before its name, which the engine plays once it has
 sourced the profile's script, as a list there adds to the script's own; `env`, one of conda's variables in the engine's environment, or, with no value, that it has none, played then too, so that no
-script moves it; `purpose`, a file's text by its path; and `key`, a channel's name or a path's place, of which each `of` after it says a value in one of the maps."""
+script moves it; and `key`, a channel's name or a path's place, of which each `of` after it says a value in one of the maps."""
 
 from __future__ import annotations
 
@@ -110,11 +110,10 @@ def of_looks(policy: str, unread: str, unclassified: str) -> Iterator[Name]:
 
 
 def of_file(x: Live) -> Iterator[Name]:
-    """The project's file in force, for the keeper's record and a join; and every purpose file of it, as it was judged: which of them a role is briefed from is the briefing's to say."""
+    """The project's file in force, for the keeper's record and a join."""
     yield "set", "_lf_text", "" if x.content is None else x.content.text
     yield "set", "_lf_sha", x.digest
     yield "set", "_lf_unapproved", x.not_in_force
-    yield from (("purpose", path, text) for path, text in (x.content.purpose.items() if x.content else ()))
 
 
 def of_reach(r: Reach) -> Iterator[Name]:
@@ -162,9 +161,8 @@ def of_given(c: Channels) -> Iterator[Name]:
     yield from _each("_login_lacks", c.lacking)
     yield "set", "_join_not_compared", c.compared  # the seam's: only the keeper's phase knows that a session joins (Stage 6)
     if c.briefed:
-        yield "set", "_purpose_file", c.briefed.file
+        yield "set", "_purpose_text", c.briefed.text
         yield "set", "_purpose_as", c.briefed.written
-        yield from _each("_purpose_addenda", (path for path, _ in c.briefed.addenda))
         yield from _each("_purpose_addenda_as", (written for _, written in c.briefed.addenda))
 
 
@@ -208,7 +206,7 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
         if value:
             yield "own", "=" + name, value
     for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later, "profile_account_paths": c.accounts.files, "profile_hide": c.hide,
-                         "profile_visible": c.visible, "profile_dotfile_keys": c.project_keys, "profile_env_pass": c.env.passed, "profile_env_refuse": c.env.refused, "_profile_allow_hosts": c.allow}.items():
+                         "profile_dotfile_keys": c.project_keys, "profile_env_pass": c.env.passed, "profile_env_refuse": c.env.refused, "_profile_allow_hosts": c.allow}.items():
         yield from each(name, values)
     yield from each("profile_env_set", ("%s=%s" % (n, filled(v)) for n, v in c.env.set))
     for ch in c.channels:
