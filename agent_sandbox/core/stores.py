@@ -8,9 +8,10 @@ import os
 import re
 from collections.abc import Iterable, Iterator
 
-from . import ENC, ERRS, files
+from . import ENC, ERRS, files, sha256_text
 from .contract import VERSION
 from .policy import account_name_ok
+from .values import under
 
 _ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 
@@ -18,6 +19,12 @@ _ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 def role_name_ok(name: str) -> bool:
     """Is NAME a role's, in every locale: a letter or a digit of ASCII, then those, `.`, `_` and `-`, 200 characters at most?"""
     return _ROLE.fullmatch(name) is not None
+
+
+def slug(project: str) -> str:
+    """The name in the state directory of the PROJECT at a path: a long one is cut, and has a part of its digest."""
+    plain = re.sub("[^A-Za-z0-9-]", "-", project)
+    return plain if len(plain) <= 200 else "%s-%s" % (plain[:200], sha256_text(project)[:16])
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -56,6 +63,14 @@ class Store:
         """Where the agent of its last launch was named, `line` or `dotfile:[SECTION]`, and the agent with its fixed arguments."""
         where, command = [*self._lines("agent"), ""][:2]
         return (where, command) if where and command else None
+
+    def has(self, path: str, native: str) -> str:
+        """Where that is which the role's last launch had at PATH; "": it had nothing there, or no one place, as an overlay. A role that was never launched has the user's own, at NATIVE."""
+        if not os.path.isfile(self.path + "/record.tsv"):
+            return native
+        rows = [x.split("\t") for x in self._lines("record.tsv")]  # CHANNEL, MODE, PATH and where it is
+        at, place = max(((r[2], r[3]) for r in rows if len(r) == 4 and r[2] and under(path, r[2])), key=lambda x: len(x[0]), default=("", ""))
+        return "" if place in ("", "-") else place + path[len(at):]
 
     def on(self, running: bool) -> On:
         """The policy of its keeper says it while one is RUNNING, and else the records of its last launch."""

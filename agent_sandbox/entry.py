@@ -12,6 +12,7 @@ No feature: it is the package's, as __main__.py is, and calls the features."""
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
 import signal
@@ -207,7 +208,9 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
         there = os.getcwd() if not path else os.path.realpath(home + path[1:] if path[:1] == "~" else path)
         return profile.said(h.environ, c.directory, "profile_slug", there)
 
-    if x.verb == "--check" and w.policy is not None and (preset := given.preset(x, w.policy.for_role(role), h.environ)) in given.LADDER:  # another is refused, by the engine
+    if x.verb == "--check" and w.policy is not None:
         of = Of(c, Guard(home, h.state, conda.placed(h.environ)[0], c.base.path, c.accounts.files), os.getcwd(), role, functools.cache(slug))
-        yield from (("add", "_idle_lines", text) for text in given.idle(w.policy, of, preset))
+        with contextlib.suppress(core.Refused):  # a preset that is none is the engine's to refuse
+            preset = given.preset(x, w.policy.for_role(role), h.environ).value
+            yield from (("add", "_idle_lines", text) for text in given.idle(w.policy, of, preset))
     yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)

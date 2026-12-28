@@ -86,6 +86,11 @@ def at_home(x: str, home: str) -> str:
     return home + x[1:] if x == "~" or x.startswith("~/") else x
 
 
+def of_another(x: str) -> bool:
+    """Is X under another user's home, as a shell reads it?"""
+    return x.startswith("~") and x != "~" and not x.startswith("~/")
+
+
 def filled(text: str, of: Of) -> str:
     """TEXT with {profile}, {base}, {slug} and {slug:PATH} filled in. Bad: it names another, or a project by no path; Lacks: the profile has none."""
     out, base = text.replace("{profile}", of.contract.directory), of.contract.base.path
@@ -160,9 +165,13 @@ def _project(text: str, mode: str, more: str) -> Declared:
 def _path(key: str, mode: str, of: Of) -> str:
     """The place of KEY, judged by its name and by where it leads: a declaration is bound after the project, and over the home."""
     path = filled(key, of)
-    if path.startswith("~") and at_home(path, of.guard.home) == path:
+    if of_another(path):
         raise Bad("'%s': only '~' and '~/' are expanded, not another user's home" % key)
-    path = place(path, of.project, of.guard.home)
+    return judged(place(path, of.project, of.guard.home), key, mode, of)
+
+
+def judged(path: str, key: str, mode: str, of: Of) -> str:
+    """PATH, an absolute one, which was written as KEY. Bad: it may be no declaration's in MODE."""
     for c in (path, os.path.realpath(path)):
         if of.guard.whole(c):
             raise Bad("refusing '%s' (it would cover all of '%s': / , $HOME or a parent of it)." % (key, c))
