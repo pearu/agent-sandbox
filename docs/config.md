@@ -1066,7 +1066,7 @@ asb --trust --yes        # shows the review and approves the file without asking
 
 `--yes` answers the question about the file, to approve it or to forget one that is gone, and nothing
 else: a symbolic link that waits (below) is named and stays unapproved, and what cannot be approved
-is refused as ever. It goes with `--trust` alone. Without it and without a terminal, the first line of
+is refused as ever. It goes with `--trust`, and with `--apply` for less (below). Without it and without a terminal, the first line of
 stdin is the file's answer, also where the file is approved already and nothing is asked about it.
 `asb --trust` also offers to add `.agent-sandbox` to the repository's
 `.git/info/exclude`, since its contents (your other project paths, your hosts)
@@ -1091,7 +1091,16 @@ ends are mixed shows, in its review, the lines whose end changed as changed.
 What follows is `--trust`'s review on the edited file -- the diff from what you
 approved, the question, the record. However it ends, a Ctrl-C and a file that cannot be
 approved among the ways, an edit that is not approved stays in the file for you to look at,
-and asb says so. A section the format does not have is refused; the lines
+and asb says so. **`asb --apply --yes '[SECTION]' LINE...`** answers yes to that review for the
+lines that it adds, and for nothing else: where the file and its purpose files are what you
+approved with these lines added, or there was no file and these lines are all of it, they are
+approved without a question. Where anything else waits -- another line, a purpose file that changed,
+one that the lines bring in, a LINE that has what does not print, a line break too, or that
+begins another section -- the review says that there is more and asks; without a terminal it
+approves nothing and ends with 1. A link that waits is named and stays unapproved. After the
+section every word is a line for the file, so `--yes` stands before it, as `--all` does, on either
+side of `--apply`; either of them alone as a LINE is refused (exit 2), with nothing written.
+A section the format does not have is refused; the lines
 are not checked beyond that, since the review shows them with the parser's own warnings.
 The file's first role-suffixed section is warned of ([Roles](#roles)), not refused. It
 runs on the host only: inside a sandbox it is refused, as `--init` is. A `.agent-sandbox`

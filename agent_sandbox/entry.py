@@ -127,7 +127,7 @@ def _here(x: Line, asb: Asb) -> list[str] | None:
     if x.verb == "--login":
         return ["login", asb.engine, asb.invoked, asb.profiles, asb.tools, asb.started, asb.scratch, asb.scratch_project, asb.lc_all, *("%s=%s" % (f, v) for f in ("--agent", "--account") for v in x.each(f))]
     if x.verb == "--apply":
-        return ["apply", asb.engine, asb.invoked, x.last("--profile"), "all" if x.has("--all") else "", asb.profiles, asb.project, os.getcwd(), *x.words]
+        return ["apply", asb.engine, asb.invoked, x.last("--profile"), "all" if x.has("--all") else "", "yes" if x.has("--yes") else "", asb.profiles, asb.project, os.getcwd(), *x.words]
     if x.verb == "--init":
         return _init(x.words, asb)
     return None

@@ -226,6 +226,9 @@ names are gone; there are no aliases for removed names before 1.0.
   else is: a symbolic link that waits is named and stays unapproved, git's exclude file is left as it
   is, and what cannot be approved is refused as ever. A launch with no terminal names it where a new
   file waits for your approval.
+- **`asb --apply --yes '[SECTION]' LINE...` approves the lines that it adds without asking (T115),** and nothing else: the review is shown, and its question answered yes where the file and its
+  purpose files are what you approved with these lines added, or these lines are all there is. Where anything else waits it says so and asks, and without a terminal it approves nothing and ends with 1.
+  `--yes` and `--all` stand before the section, on either side of `--apply`.
 - **Claude Code 2.1.358 is in the claude profile's versions table: tested live, not the
   pin (T91).** `asb --install claude@2.1.358` installs it without calling it untested,
   and a launch says `agent: claude, running 2.1.358, pinned 2.1.321`, with no `(untested

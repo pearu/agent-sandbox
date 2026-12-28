@@ -105,7 +105,11 @@ Engine flags (before CMD):
                         refuse the file (for an author, CI or a pre-commit hook)
   --yes                 with --trust: answer yes to its question about the
                         file, to approve it or to forget one that is gone,
-                        and to nothing else; reads no answer
+                        and to nothing else; reads no answer. With --apply
+                        (before its lines): yes to those lines alone, added
+                        to what you approved; where anything else waits, in
+                        the file or in a purpose file, the review asks.
+                        After the section it is refused, and --all too
   --all                 with --trust, --check or --apply (before it): the whole
                         review; without it, against an approval, the review
                         shows what is new or gone since, and counts the rest

@@ -1073,6 +1073,33 @@ trust_signalled() {
   [[ "$output" != *"approve this link"* && "$output" == *"agent-sandbox: approved."$'\n'"agent-sandbox: the change applies at the next launch of every role." ]]
 }
 
+@test "--apply --yes, on either side of the verb, approves what was approved with its lines, and no link that waits; past that it approves nothing with no terminal, and ends 1 (T115)" {
+  pending_link
+  printf '[allow]\npypi.org\n[briefing:r]\nfile = r.md\n' >"$PROJ/.agent-sandbox"
+  echo "Read." >"$PROJ/r.md"
+  run_trust 'y\nn\n'
+  [ "$status" -eq 0 ]
+  local rec
+  rec="$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
+  run_engine -- asb --apply --yes '[allow]' a.example </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"+a.example"*"approve this .agent-sandbox for $PROJ? [y/N] yes (--yes)"*"approved."*"x = read-write outside:"*"1 implied declaration(s) not approved"*"the change applies at the next launch of every role." ]]
+  run_engine -- asb --yes --apply '[allow]' b.example </dev/null
+  [ "$status" -eq 0 ]
+  cmp -s "$rec.approved" "$PROJ/.agent-sandbox"
+  [ ! -e "$rec.links" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 0 ] && [[ "$output" == *"session allowlist: pypi.org a.example b.example"* ]]
+  # a purpose file that another role changed waits in the same approval
+  echo "Something else." >"$PROJ/r.md"
+  local before
+  before="$(trust_sums)"
+  run_engine -- asb --apply --yes '[allow]' c.example <<<y
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"+Something else."*"--yes is for the lines of this --apply alone, and more than these waits for your approval here."*"not approved: there is no terminal here to ask at. Review it with: asb --trust"*"the change stays in .agent-sandbox, unapproved"* ]]
+  [ "$(trust_sums)" = "$before" ]
+}
+
 @test "--apply on a link whose record cannot be written: 1, and the file's approval and what follows it stand (T104)" {
   pending_link
   mkdir "$CFG/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links.lock"

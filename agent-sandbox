@@ -603,10 +603,11 @@ _as_query() {
   case "$q" in
     # transitional: 5a
     review)
-      # PROJECT PROFILE WHOLE -- _as_trust_review, of the file that --init or --apply wrote. PROFILE, the
-      # one the line chose, or empty; WHOLE, `all` for --all
-      local profile="${2:-}" _review_all=0
+      # PROJECT PROFILE WHOLE YES -- _as_trust_review, of the file that --init or --apply wrote. PROFILE, the
+      # one the line chose, or empty; WHOLE, `all` for --all; YES, for --yes, the digest of the one content that it answers for, or `-`
+      local profile="${2:-}" _review_all=0 _review_yes=0 _review_of="${4:-}"
       [[ "${3:-}" != all ]] || _review_all=1
+      [[ -z "$_review_of" ]] || _review_yes=1
       local _line_ended="" invoked="${invoked:-asb}"
       cd -- "$1" && _as_line again ${profile:+--profile "$profile"} --trust || return
       [[ -z "$_line_ended" ]] || return "$_line_ended"
@@ -1112,7 +1113,7 @@ _as_trust_settled() {
 _as_review() {
   local -a words=("${@:3}")
   ((! ${_review_all:-0})) || words+=(all)
-  ((! ${_review_yes:-0})) || words+=(yes)
+  ((! ${_review_yes:-0})) || words+=("yes${_review_of:+=$_review_of}")
   ! _as_inside_sandbox || words+=(inside)
   _as_package review "$1" "$2" "$profile_dir" "${invoked:-asb}" "${_review_profile:-}" ${words[@]+"${words[@]}"}
 }

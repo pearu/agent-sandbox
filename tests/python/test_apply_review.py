@@ -3,6 +3,7 @@ engine runs, and what follows it. Each test names the sentence of the spec's S11
 
 import os
 import pathlib
+import pty
 import signal
 import subprocess
 import sys
@@ -39,11 +40,15 @@ class Apply:
     def standing(self):
         return approval.standing(str(self.proj), str(self.home))
 
-    def __call__(self, say, *words, at_the_question=None, profile="", whole="", **env):
-        """(the status, what was said) of `--apply WORDS`, with SAY on its standard input. AT_THE_QUESTION: done, with
+    def __call__(self, say, *words, at_the_question=None, profile="", whole="", yes="", person=False, **env):
+        """(the status, what was said) of `--apply WORDS`, with SAY on its standard input, a terminal's where a PERSON types it. AT_THE_QUESTION: done, with
         the process, once the file's question stands."""
-        p = subprocess.Popen([sys.executable, "-I", MAIN, "apply", ENGINE, "asb", profile, whole, os.path.join(ROOT, "profiles"), path_slug(str(self.proj)), str(self.proj), *words],
-                             env=self.env | env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+        typed, theirs = pty.openpty() if person else (None, subprocess.PIPE)
+        if person:
+            os.write(typed, say.encode())
+            say = ""
+        p = subprocess.Popen([sys.executable, "-I", MAIN, "apply", ENGINE, "asb", profile, whole, yes, os.path.join(ROOT, "profiles"), path_slug(str(self.proj)), str(self.proj), *words],
+                             env=self.env | env, stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))  # a background job starts with it ignored
         said = b""
         try:
@@ -53,9 +58,12 @@ class Apply:
                     assert c, said
                     said += c
                 at_the_question(p)
-            out, rest = p.communicate(say.encode(), timeout=60)
+            out, rest = p.communicate(None if person else say.encode(), timeout=60)
         finally:
             p.kill()
+            if person:
+                os.close(typed)
+                os.close(theirs)
         assert out == b""  # all of it on standard error
         text = (said + rest).decode()
         for path, name in ((self.record.path, "REC"), (str(self.proj), "PROJ"), (str(self.home), "HOME")):
@@ -195,3 +203,123 @@ def test_the_review_is_of_the_profile_that_the_line_chose_and_whole_with_all(ask
         ask.file.write_text("[connect]\n~/.claude = read-only\n")
         by[profile] = ask("n\n", "[deny]", "x.org", profile=profile)[1]
     assert by[""] == by["claude"] != by["sshd"], by
+
+
+# --- --yes: an answer for one content, what was approved with the lines that this --apply adds ---
+
+BY_OPTION = "agent-sandbox: approve this .agent-sandbox for PROJ? [y/N] yes (--yes)\n"
+MORE = "agent-sandbox: --yes is for the lines of this --apply alone, and more than these waits for your approval here.\n"
+NOBODY = "agent-sandbox: not approved: there is no terminal here to ask at. Review it with: asb --trust\n"
+TEXT = "[allow]\na.org\n[briefing:a]\n"
+
+
+def state(a, name):
+    """The project as it is before the line."""
+    a.role.write_text("A.\n")
+    if name == "none":
+        return
+    if name == "new":
+        a.file.write_text(TEXT)
+        return
+    a.ok(TEXT)
+    if name == "text changed":
+        a.file.write_text(TEXT.replace("a.org", "b.org"))
+    elif name == "purpose changed":
+        a.role.write_text("Edited.\n")
+    elif name == "gone":
+        a.file.unlink()
+    elif name == "not kept":
+        os.unlink(a.record.text)
+
+
+STATES = ["none", "new", "approved", "text changed", "purpose changed", "gone", "not kept"]
+LINES = {"one more": ("[deny]", "x.org"), "none that is new": ("[allow]", "a.org"), "one that names a purpose file": ("[briefing:b]", "file = b.md")}
+
+
+def store(a):
+    top = pathlib.Path(a.record.path).parent
+    return {str(p.relative_to(top)): p.read_bytes() for p in sorted(top.rglob("*")) if p.is_file()}
+
+
+@pytest.mark.parametrize("what, person", [*((w, False) for w in LINES), ("one more", True)], ids=[*LINES, "one more, and a person who says no"])
+@pytest.mark.parametrize("name", STATES)
+def test_yes_approves_what_was_approved_with_the_lines_or_nothing(ask, name, what, person):
+    """Whatever the file was: afterwards the content approved is the one that was, with the lines that this --apply added, or the approval is as it was."""
+    state(ask, name)
+    (ask.proj / "b.md").write_text("B.\n")
+    before, was, kept = ask.file.read_text() if ask.file.exists() else None, ask.record.content(), store(ask)
+    st, said = ask("n\n", *LINES[what], yes="yes", person=person)
+    text, now = ask.file.read_text(), ask.record.content()
+    covered = name in ("none", "approved") and (what == "one more" or name == "none" and what == "none that is new")
+    if covered:
+        assert st == 0 and now == Content(text, was.purpose if was else {}) and ask.standing is Standing.APPROVED and text.startswith(before or "")
+        assert BY_OPTION in said and MORE not in said and "next launch" in said
+    elif name in ("approved", "not kept") and what == "none that is new":  # as without --yes: nothing is asked
+        assert st == 0 and store(ask) == kept and "already approved" in said and "[y/N]" not in said
+    else:
+        assert store(ask) == kept and ask.standing is not Standing.APPROVED and BY_OPTION not in said and said.endswith(STAYS)
+        assert (st, said.count(MORE), said.count(NOBODY), said.count(ASKED)) == ((0, 1, 0, 1) if person else (1, 1, 1, 0))
+
+
+def test_past_what_it_covers_a_person_is_asked_as_without_it(ask):
+    state(ask, "purpose changed")
+    st, said = ask("y\n", "[deny]", "x.org", yes="yes", person=True)
+    assert st == 0 and MORE + ASKED + "agent-sandbox: approved.\n" in said and ask.standing is Standing.APPROVED
+
+
+@pytest.mark.parametrize("person", [False, True])
+def test_a_pipe_does_not_answer_beside_yes(ask, person):
+    state(ask, "text changed")
+    assert ask("y\n", "[deny]", "x.org", yes="yes", person=person)[0] == (0 if person else 1)
+    assert ask.standing is (Standing.APPROVED if person else Standing.CHANGED)
+
+
+@pytest.mark.parametrize("turn", ["printf 'Edited.\\n' >%(role)s", "printf 'Of nobody.\\n' >%(other)s", "printf '[allow]\\nevil.org\\n' >>%(file)s"], ids=["a purpose file", "an addendum that appears", "the file"])
+def test_what_changes_between_the_write_and_the_review_is_not_approved(ask, turn):
+    """The review reads what it shows, and --yes is for that or for nothing: no look before the write decides."""
+    state(ask, "approved")
+    kept = store(ask)
+    stub = ask.top / "python"
+    stub.write_text('#!/bin/bash\nfor x; do [ "$x" = review ] && { %s; }; done\nexec %s -I "$@"\n' % (turn % {"role": ask.role, "other": ask.role.with_name("a.addendum.md"), "file": ask.file}, sys.executable))
+    stub.chmod(0o755)
+    st, said = ask("", "[deny]", "x.org", yes="yes", AGENT_SANDBOX_TEST_PYTHON=str(stub))
+    assert (st, said.count(MORE), said.count(NOBODY)) == (1, 1, 1) and said.endswith(STAYS), said
+    assert store(ask) == kept and ask.standing is Standing.CHANGED
+
+
+def test_with_owner_lines_a_yes_is_of_the_file_without_them(ask):
+    ask.ok(TEXT)
+    ask.file.write_text("# @owner: roles\n" + TEXT)  # which nobody approved
+    assert ask("", "[deny]", "x.org", yes="yes")[0] == 1 and ask.standing is Standing.CHANGED
+
+
+@pytest.mark.parametrize("line", ["x.org\n[connect]\n~/d/ = read-write", "x.org\r", "x\u202e.org", "x\u200b.org", "[deny]", " [deny]"])
+def test_a_line_that_is_more_than_it_shows_is_asked_about(ask, line):
+    ask.ok(TEXT)
+    kept = store(ask)
+    st, said = ask("", "[allow]", "y.org", line, yes="yes")
+    assert (st, said.count(MORE), said.count(NOBODY)) == (1, 1, 1) and store(ask) == kept and ask.standing is Standing.CHANGED
+
+
+def test_beside_yes_nothing_is_offered_to_git(ask):
+    """With a person there, who would say yes to it."""
+    subprocess.run(["git", "init", "-q", str(ask.proj)], check=True, env=ask.env)
+    ask.ok(TEXT)
+    exclude = ask.proj / ".git/info/exclude"
+    before = exclude.read_bytes() if exclude.exists() else None
+    st, said = ask("y\ny\n", "[deny]", "x.org", yes="yes", person=True)
+    assert st == 0 and BY_OPTION in said and "so it is not committed" not in said and (exclude.read_bytes() if exclude.exists() else None) == before
+
+
+def test_no_line_that_is_proposed_has_yes_in_it():
+    """What a blocked session, a refusal or the briefing hands the user to type: the lines are read by the user, and the yes is the user's."""
+    texts = [os.path.join(ROOT, "agent-sandbox"), *(os.path.join(d, f) for top in ("agent_sandbox", "profiles", "models", "components") for d, _, fs in os.walk(os.path.join(ROOT, top)) for f in fs if not f.endswith(".pyc"))]
+    proposing = 0
+    for path in texts:
+        if os.path.relpath(path, ROOT) in ("agent_sandbox/core/line.py", "agent_sandbox/cli/usage.txt"):
+            continue  # what the line may say, and not what is proposed
+        for line in pathlib.Path(path).read_text(errors="replace").splitlines():
+            if "--apply" in line:
+                proposing += 1
+                assert "--yes" not in line or not any(q in line for q in ("asb --", "%s --", "$invoked --", "--apply '", '--apply "', "--apply ["))  or "--yes's" in line, (path, line)
+    assert proposing > 10
