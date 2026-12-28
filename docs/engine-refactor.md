@@ -297,6 +297,12 @@ review asks too, so the two say the same of it; what no sandbox is given is `cor
 the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the links, the binds, the profile's base and the working directory, each until its Task.
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
+**What `--check` says of the policy** (`launch/check.py`, Stage 5a, T113): who runs, what the sandbox may reach and what the role is briefed from, a line for each thing that holds, and a row for each
+channel and path, once. No sentence is worked out there: each says a value that a launch goes by, so the two cannot differ. What the profile's script alone knows, which hooks it has and its agent's own
+telemetry, is asked of it by one start of bash, for `--check` alone (`core/external/profile.py`'s `facts`). The engine prints the lines, and between them its own of the first turn, of the files that a role keeps,
+of its rules and its inbox, until they are the package's. The GPUs' nodes on this host, and the sentence for a port that is published at an address, are the package's too (`launch/reach.py`), and the
+launch binds and says what it is handed.
+
 **What `--check` says of names that asb did not choose** (`launch/check.py`, Stage 5a, T113): the source trees that the active conda environment imports from and the role cannot read, and what is
 in the agent's state directory and the profile has no word for. Each section is a text that the package makes and the engine prints at its place. A name in it is shown by `core/terminal.py`'s `shown`: of
 a character that does not print, its bytes. The source trees have one reader, `core/conda.py`'s `sources`, for `--init` too; and a line is written for one, in `--init`'s file and

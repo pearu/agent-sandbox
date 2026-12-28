@@ -8,6 +8,7 @@ sandbox is built from these is the engine's later phases' (Stage 5a, the build).
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import os
 import re
@@ -16,9 +17,10 @@ from typing import NamedTuple
 
 from ..core import Refused, conda, values
 from ..core.conda import Conda
+from ..core.files import globbed
 from ..core.line import Line
 from ..core.policy import SECTIONS, Entry, View, resolved, spelled
-from ..core.text import realpath_s
+from ..core.text import awk_fields, realpath_s
 
 DEVICES = "/dev/nvidia* /dev/kfd /dev/dri"  # the GPUs' nodes where nobody names them: NVIDIA's, AMD's ROCm, the render nodes
 _NEEDS_NONE = ("--status", "--shutdown", "--delete", "--reset")
@@ -58,6 +60,8 @@ class Reach:
     gpu: Word
     briefing: Word
     devices: Word  # which nodes are the GPUs', as globs
+    nodes: tuple[str, ...]  # those of them that are on this host; none where the GPUs are off
+    absent: tuple[str, ...]  # each glob that has none, of a list that somebody named
     write: Word  # may the active environment of conda's be written: `1` alone is yes
     pkgs: Word  # conda's package cache; "": asb's
     retrieve_only: bool
@@ -100,7 +104,8 @@ def reach(x: Line, view: View | None, environ: Mapping[str, str], project: str) 
     inside = r.conda()
     ssh, unrestricted = r.ssh()
     host_ports, agent_ports = r.ports("--host-port", "AGENT_SANDBOX_HOST_PORTS", "host-port"), r.ports("--agent-port", "AGENT_SANDBOX_AGENT_PORTS", "agent-port")
-    return Reach(net, seccomp, gpu, briefing, devices, write, pkgs, r.flag("retrieve-only") == "on", r.flag("hosts") == "public", {"allow": ""}.get(git := r.flag("git"), git),
+    nodes = {g: _nodes(g) for g in awk_fields(devices.value)} if gpu.value == "on" else {}
+    return Reach(net, seccomp, gpu, briefing, devices, tuple(n for each in nodes.values() for n in each), tuple(g for g, each in nodes.items() if not each and devices.where), write, pkgs, r.flag("retrieve-only") == "on", r.flag("hosts") == "public", {"allow": ""}.get(git := r.flag("git"), git),
                  _once([*x.each("--allow"), *(e.value for e in r.many("allow"))]), _once(e.value for e in r.many("deny")),
                  tuple(Word(v, next(_at(e) for e in r.many("permissions") if e.value == v)) for v in _once(e.value for e in r.many("permissions"))), forward, _split(own)[0], ssh, unrestricted, inside, host_ports, agent_ports, tuple(r.said))
 
@@ -254,6 +259,13 @@ class _Reader:
             return False
         self.say("using conda env '%s' from .agent-sandbox" % written, always=False)
         return True
+
+
+def _nodes(glob: str) -> list[str]:
+    """What GLOB, an absolute path of globs, matches on this host."""
+    with contextlib.suppress(OSError):
+        return [n for n in globbed(glob.split("/")[1:]) if os.path.exists(n)] if glob[:1] == "/" else []
+    return []
 
 
 def _runs(c: Conda) -> str:

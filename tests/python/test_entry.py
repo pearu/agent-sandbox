@@ -220,8 +220,8 @@ _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split
 
 
 # what the sandbox may reach (names.of_reach)
-OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing _knob_forward
-_permission_rules _perm_said _ssh_hosts _ssh_want _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _host_none _agent_none
+OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing _knob_forward
+_permission_rules _perm_said _ssh_hosts _ssh_want _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _ports_said _host_none _agent_none
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
@@ -325,12 +325,13 @@ def reached(place, at, tmp_path):
 
 def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
     run, base = reached
-    x = told(run("--role a --allow a.example --ssh hosta --host-port 05432 --agent-port 8000 plain", AGENT_SANDBOX_FORWARD="BAR:BAZ", AGENT_SANDBOX_NET="strict", CONDA_PREFIX="/gone", CONDA_SHLVL="2")[1])
+    x = told(run("--role a --allow a.example --ssh hosta --host-port 05432 --agent-port 8000 --agent-port 0.0.0.0:2222 plain", AGENT_SANDBOX_FORWARD="BAR:BAZ", AGENT_SANDBOX_NET="strict", CONDA_PREFIX="/gone", CONDA_SHLVL="2")[1])
     want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_from": "[seccomp] mode",
             "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
             "_perm_said": ["Read ([permissions])", "Bash ([permissions:a])"], "_ssh_hosts": ["hosta", "hostb"], "_ssh_want": "1", "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
             "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_mode_src": "[conda] base", "_conda_base": base, "_inner_path": "%s/envs/x/bin:%s:%s" % (base, place.bin, SYSTEM),
-            "_host_ports": ["5432", "5555"], "_agent_ports": ["8000"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000"], "_keeper_join_forward": ["BAR", "BAZ"],
+            "_gpu_lacks": ["gpu: /dev/a is not on this host; not passed in"], "_ports_said": ["strict: agent port 2222 published at 0.0.0.0:2222 -- every address of this host, reachable from the network (the host's firewall is yours)"],
+            "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
             "env CONDA_PREFIX": base + "/envs/x", "env CONDA_DEFAULT_ENV": "x", "env CONDA_SHLVL": "2"}
     assert {k: x.get(k) for k in want} == want and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
     # what a word of the file's gives way to is said, and what is used with --verbose alone
@@ -374,8 +375,8 @@ def test_what_the_engine_is_told_of_a_launch_by_a_role_of_the_files(place, at):
         "profile": "fake", "_role": "a", "_lf_from": "--role", "_cmd_word": "fake", "_self_cmd": "fake", "_agent_cmd": ["fake", "--all", "two"], "_agent_cmd_from": "dotfile:[agent:a]", "_args_before": ["--all", "two"],
         "profile_bin": str(version / "fakebin"), "profile_bin_dir": str(version), "_agent_version": "2.1.300", "_versions_said": ["2.1.300\tuntested\tfake 2.1.300 (untested with asb)"],
         "_acct_name": "x", "_acct_from": ".agent-sandbox [agent] account", "_acct_dir": str(place.state / "fake/accounts/x"), "_acct_wrong": "", "_lf_unapproved": ""}
-    assert [x[k] for k in ("_effort", "_effort_from", "_effort_bad", "_auto_compact", "_auto_compact_from", "_context_plan", "_context_plan_from", "_context_rescue", "_context_rescue_bad")] == [
-        "high", ".agent-sandbox [agent]", "", "off", ".agent-sandbox [agent]", "50%", ".agent-sandbox [agent]", "9", ""]
+    assert [x[k] for k in ("_effort", "_auto_compact", "_auto_compact_from", "_context_plan", "_context_plan_from", "_context_rescue", "_context_rescue_bad")] == [
+        "high", "off", ".agent-sandbox [agent]", "50%", ".agent-sandbox [agent]", "9", ""]
     assert x["_effort_lacks"] == "role 'a': its effort level high (.agent-sandbox [agent]) is not applied: profile 'fake' has no way to give its agent one (profile_effort_args)"
 
 
@@ -395,10 +396,22 @@ def test_what_the_engine_is_told_of_what_is_given(asb, capfd):
     assert "agent-sandbox: connect: ~/e = own (--connect)\n" in said and "agent-sandbox: %s\n" % x["_login_lacks"][0] in said
 
 
+def test_the_policy_that_check_prints_is_of_what_the_launch_goes_by(asb):
+    """As two texts, and of the profile's script what it alone says."""
+    x = told(asb(["--role", "a", "--check", "--connect", "~/d/ = own", "claude"])[1])
+    policy, rows = x["_check_policy"].splitlines(), x["_check_rows"].splitlines()
+    assert policy[:2] == ["", "Policy: profile claude, role a (--role), preset inherit"] and "  auto-compact: off -- the default for a role; given by profile claude (profile_auto_compact_args) in the briefing's settings" in policy
+    assert len([r for r in policy if r.startswith("  network: the agent's own telemetry is refused and not reported to it (")]) == 1
+    assert rows[-2:] == ["  %-28s %-15s %-24s %s" % r for r in (("project", "read-write", "the working tree", "default"), ("~/d/", "own", "the same path", "--connect"))] and rows[1].split()[2:] == ["native", "preset", "inherit"]
+    assert not {"_check_policy", "_check_rows"} & told(asb("--role a claude")[1]).keys()
+
+
 def test_a_sentence_of_the_answer_is_shown(asb):
     """As it is handed: a name with a character that does not print."""
     asb.dotfile.write_text("[connect:*]\n[connect]\n~/d\u202e/ = own\n~/d\u202e/ = copy\n", encoding="utf-8")
     assert told(asb("--role a --check claude")[1])["_idle_lines"] == ["[connect] ~/dM-bM-^@M-./: set twice; the earlier '~/dM-bM-^@M-./ = own' never applies"]
+    asb.dotfile.unlink()
+    assert told(asb("--role a claude", AGENT_SANDBOX_GPU_DEVICES="/dev/a\x1b")[1])["_gpu_lacks"] == ["gpu: /dev/a^[ is not on this host; not passed in"]
 
 
 def test_a_line_that_the_launch_does_not_take_ends_it_and_a_line_that_looks_at_what_runs_goes_on(asb, capfd):
@@ -422,7 +435,7 @@ def test_the_version_that_runs_is_said_beside_the_one_that_would_be_started(plac
 
 def test_a_level_by_default_says_so(place, at):
     x = told(at("--role a fake")[1])
-    assert [x[k] for k in ("_effort", "_effort_from", "_auto_compact", "_auto_compact_from", "_context_plan", "_context_plan_from")] == ["", "", "off", "the default for a role", "85%", "the default"]
+    assert [x[k] for k in ("_effort", "_auto_compact", "_auto_compact_from", "_context_plan", "_context_plan_from")] == ["", "off", "the default for a role", "85%", "the default"]
     assert "its auto-compact value off (the default for a role) is not applied" in x["_auto_compact_lacks"]
 
 
@@ -546,7 +559,7 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
         text = fh.read()
     table, maps = (set(re.search(r'(?s)\n%s="(.*?)"' % n, text)[1].split()) for n in ("_as_line_names", "_as_line_maps"))
     lines = ["--profile claude --role a --agent claude --account - --ssh h --ssh-key /dev/null --ssh-timeout 1 --allow a --host-port none --agent-port none --preset isolated --overlay off --connect skills=own --resume --verbose", "--ssh-unrestricted claude",
-             "--allow a --ssh h --host-port 5432 --agent-port 8000 --verbose claude", "--trust --all --yes", "--verbose --roles a", "--setup-remote h --port 1", "--setup-remote h --status", "--role a --serve claude", "--role a --summarize", *(READS[v][0] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--reset"))]
+             "--allow a --ssh h --host-port 5432 --agent-port 0.0.0.0:8000 --verbose claude", "--trust --all --yes", "--verbose --roles a", "--setup-remote h --port 1", "--setup-remote h --status", "--role a --serve claude", "--role a --summarize", *(READS[v][0] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--reset"))]
     said = set().union(*(told(asb(w)[1]) for w in lines))
     monkeypatch.setattr(entry.logins, "of", lambda *a: Login("due", "2026-01-31", 3))
     for d, installed in (("in", True), ("out", False)):

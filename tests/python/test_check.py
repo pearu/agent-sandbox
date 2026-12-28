@@ -1,18 +1,29 @@
 """The sections of --check that the package makes (agent_sandbox/launch/check.py, #504, Stage 5a). E: the source trees of the active conda environment that a role cannot read; U: what is in the agent's
-state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of."""
+state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand, and over whole
+inputs what holds of any of them; R: its rows."""
 
+import dataclasses
+import itertools
 import os
 import re
 import shlex
+import subprocess
 
 import pytest
 
-from agent_sandbox.core import contract, policy
-from agent_sandbox.core.connect import Of, declared
+from agent_sandbox.core import agent, contract, policy
+from agent_sandbox.core.agent import LINE, Named
+from agent_sandbox.core.connect import Of, Store, declared
+from agent_sandbox.core.external import profile
+from agent_sandbox.core.external.profile import Facts
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.launch import check
-from agent_sandbox.launch.given import Given, Outside
+from agent_sandbox.launch.given import Briefed, Channels, Given, Outside
+from agent_sandbox.launch.reach import Ports, Word
+from agent_sandbox.launch.who import Account, Who
+from conftest import ROOT
 from odd_names import NAMES, prints
+from reach_harness import Place
 
 PROFILE = """[agent]
 base = ~/.agent
@@ -183,3 +194,184 @@ def test_n_a_line_to_type_gives_the_source_and_nothing_else(host):
         d = declared(line, host.of())
         assert (verb, section, d.mode, d.source, d.scope) == ("--apply", "[connect]", "read-only", None, "") and d.key == name and os.path.relpath(d.key, host.top) in paths
     assert 40 < typed < len(FILES) - 40
+
+
+# ---- P, the policy ----
+
+HOOKS = Facts(("profile_effort_args", "profile_auto_compact_args"), ("a.example", "b.example"))
+CHANNELS = Channels(Word("inherit"), Word("auto"), {"project": Given("read-write", written="project")}, None, (), (), "")
+
+
+@pytest.fixture(scope="module")
+def seen(tmp_path_factory):
+    """What is seen of a role under FILE: each part of WHO, REACH and GIVEN by its name, else what the file says of it."""
+    reached, host = Place(tmp_path_factory.mktemp("reach")), Host(tmp_path_factory.mktemp("host"))
+
+    def one(file=None, *words, role="a", facts=HOOKS, who=None, reach=None, given=None, environ=None):
+        p = None if file is None else policy.read(file, ("prof",))
+        w = Who(host.contract, role="" if role == "default" else role, where="--role", policy=p, levels=agent.levels_of(role, p))
+        r = reached.reach(file, *words, role=role, **(environ or {}))
+        return check.Seen(dataclasses.replace(w, **(who or {})), dataclasses.replace(r, **(reach or {})), dataclasses.replace(CHANNELS, **(given or {})), facts, host.of(role), "asb")
+    one.host, one.reached = host, reached
+    return one
+
+
+def lines(s):
+    """The policy's, without the head, which is one line behind an empty one."""
+    first, head, *rows, last = check.policy(s).split("\n")
+    assert first == last == "" and head.startswith("Policy: profile prof, role ") and all(r.startswith("  ") for r in rows)
+    return [r[2:] for r in rows]
+
+
+def of(s, *starts):
+    """Those that begin with one of STARTS."""
+    return [r for r in lines(s) if r.startswith(starts)]
+
+
+def test_p_the_head(seen):
+    head = lambda s: check.policy(s).split("\n")[1]  # noqa: E731
+    assert head(seen()) == "Policy: profile prof, role a (--role), preset inherit"
+    assert head(seen(role="default", who={"where": ".agent-sandbox [sandbox] role"}, given={"preset": Word("native", "--preset")})) == "Policy: profile prof, role default ([sandbox] role), preset native"
+
+
+def test_p_the_roles_that_the_file_names(seen):
+    """Each once, and none for a file with none."""
+    assert of(seen("[net:b]\nmode = none\n[allow:a-*]\nx.example\n[env:b]\nFOO\n"), "roles") == ["roles in this file: a-*, b; see another with: asb --check --role NAME"]
+    assert of(seen("[net]\nmode = none\n"), "roles") == of(seen(), "roles") == []
+
+
+def test_p_the_agent_and_the_lines_of_it_for_the_role(seen):
+    file = "[agent]\ncommand = prof -x\neffort = low\n[agent:a]\naccount = w\n[agent:b]\naccount = v\n[net:a]\nmode = none\n"
+    s = seen(file, who={"named": Named(("prof", "-x"), "[agent]")})
+    assert of(s, "agent:") == ["agent: prof -x -- .agent-sandbox [agent] wins", "agent: [agent] command = prof -x", "agent: [agent] effort = low", "agent: [agent:a] account = w"]
+    assert of(seen(who={"named": Named(("prof",), LINE)}), "agent:") == ["agent: prof -- named on the line, over any line below"] and of(seen(), "agent:") == []
+
+
+def test_p_the_account(seen):
+    at, state = str(seen.host.home / "acc"), "~/.local/state/agent-sandbox"
+    for a, want in ((Account("w", "--account", at), "account: w -- --account; its directory ~/acc is the state directory; the base's other entries bound one by one, never its login"),
+                    (Account("w", "[agent] account", wrong="why"), "account: w -- [agent] account; its directory %s/prof/accounts/w is NOT USABLE (above), so a launch refuses: log it in with asb --agent prof --account w --login" % state),
+                    (Account("", "--account"), "account: the base (-, --account)")):
+        assert of(seen(who={"account": a}), "account:") == [want]
+    assert of(seen(), "account:") == []
+
+
+@pytest.mark.parametrize("key, name, hook, given", [("effort", "low", "profile_effort_args", "before the agent's arguments"), ("auto-compact", "off", "profile_auto_compact_args", "in the briefing's settings")])
+def test_p_a_level(seen, key, name, hook, given):
+    file = "[agent:a]\n%s = %%s\n" % key
+    at, off = "%s: %s -- .agent-sandbox [agent:a]; " % (key, name), {"briefing": Word("off", "[briefing] mode")}
+    assert of(seen(file % name), key) == [at + "given by profile prof (%s) %s" % (hook, given)]
+    assert of(seen(file % name, facts=Facts()), key) == [at + "NOT APPLIED: profile prof has no way to give its agent one (%s)" % hook] == of(seen(file % name, facts=Facts(), reach=off), key)
+    assert of(seen(file % name, reach=off), key) == [at + ("NOT APPLIED: profile prof gives it in the briefing's settings, and the briefing is off" if key == "auto-compact" else "given by profile prof (%s) %s" % (hook, given))]
+    assert of(seen(file % "-"), key) == ["%s: none, the agent's own (-, .agent-sandbox [agent:a])" % key]
+
+
+def test_p_the_levels_that_no_line_says(seen):
+    assert of(seen(), "effort", "auto-compact") == ["auto-compact: off -- the default for a role; given by profile prof (profile_auto_compact_args) in the briefing's settings"] and of(seen(role="default"), "effort", "auto-compact") == []
+
+
+def test_p_the_gpus(seen):
+    assert of(seen("[gpu]\ndevices = /dev/null /dev/nvidia-none\n"), "gpu") == ["gpu: on -- /dev/null", "gpu devices: /dev/null /dev/nvidia-none -- [gpu] devices"]
+    assert of(seen("[gpu]\ndevices =\n"), "gpu") == ["gpu: on -- none on this host", "gpu devices: none -- [gpu] devices"]
+    assert of(seen("[gpu]\nmode = off\ndevices = /dev/null\n"), "gpu") == ["gpu: off -- no GPU device in the sandbox"] and len(of(seen(), "gpu")) == 1
+
+
+def test_p_conda(seen):
+    home = seen.reached.home
+    of_conda = lambda r: check.Seen(*r[:4], r.of._replace(guard=r.of.guard._replace(home=str(home))), "asb")  # noqa: E731
+    own = of_conda(seen("[conda]\nbase = sandbox\n", "--check"))
+    tool = own.reach.conda.whose.tool
+    root = "conda: agent-sandbox's micromamba, root ~/.local/share/agent-sandbox/conda"
+    assert of(own, "conda") == [root + " (NOT INSTALLED: a launch with conda refuses; run install.sh) -- [conda] base"]
+    os.makedirs(tool)
+    for mode, there in ((0o644, " (NOT INSTALLED: a launch with conda refuses; run install.sh)"), (0o755, "")):
+        with open(tool + "/micromamba", "w") as fh:
+            os.fchmod(fh.fileno(), mode)
+        assert of(own, "conda") == [root + there + " -- [conda] base"]
+    c = own.reach.conda._replace(whose=own.reach.conda.whose._replace(own=False))
+    for base, env, want in ((str(home / "cb"), "/e", "at ~/cb"), ("", "/e", "at /e"), ("", "", "is not bound")):
+        assert of(of_conda(seen("", reach={"conda": c._replace(base=base, env=env)})), "conda") == ["conda: the host's %s (conda) -- [conda] base" % want]
+    assert of(seen(), "conda") == []
+
+
+def test_p_the_network(seen):
+    """What the allowlist refuses is said where it applies: under proxy and strict, and not with every public host."""
+    own, gh = "network: the agent's own telemetry is refused and not reported to it (2 hosts)", "telemetry: gh's usage telemetry is off (GH_TELEMETRY=false, DO_NOT_TRACK=1)"
+    refused, native = " and cafe.github.com is refused; opt in with an [allow] line", "telemetry: gh's cafe.github.com is refused and not reported; under native its usage telemetry is not turned off (GH_TELEMETRY and DO_NOT_TRACK are your shell's)"
+    said = lambda file, **kw: of(seen(file, **kw), "git", "network", "telemetry")  # noqa: E731
+    public = "network: every public host -- the allowlist does not apply; localhost, the LAN and [deny] stay refused"
+    for mode in "proxy", "strict", "open", "none":
+        listed = mode in ("proxy", "strict")
+        assert said("[net]\nmode = %s\n" % mode) == [*([own] if listed else []), gh + refused * listed]
+        assert said("[net]\nmode = %s\n" % mode, given={"preset": Word("native", "--preset")}) == ([own, native] if listed else [])
+        assert said("[net]\nmode = %s\nhosts = public\n" % mode) == [public, gh]
+    assert said("[net]\ngit = refuse\n", facts=Facts()) == ["git transport: refused -- git over HTTPS to any host", gh + refused]
+    assert said("[net]\ngit = fetch\nretrieve-only = on\n", facts=Facts()) == [
+        "git transport: fetch only -- a push over HTTPS is refused", gh + refused,
+        "network: retrieve-only -- GET and HEAD only (a GraphQL query, not a mutation; git's fetch where [net] git allows it, not a push), but to the profile's own hosts"]
+    ports = {"agent_ports": Ports(("8000", "0.0.0.0:2222", "192.0.2.1:4000"))}
+    assert said("[net]\nmode = strict\n", facts=Facts(), reach=ports)[:-1] == ["network: agent port 8000 published at the host's 127.0.0.1:8000", *("network: agent port %s published at %s (the host's firewall is yours)" % x for x in (
+        ("2222", "0.0.0.0:2222 -- every address of this host, reachable from the network"), ("4000", "192.0.2.1:4000 -- that address of this host, reachable from wherever it is")))]
+    assert said("", facts=Facts(), reach=ports) == [gh + refused]
+
+
+def test_p_the_purpose(seen):
+    b = Briefed("/p/a.md", "a.md", (("/p/x.md", "x.md"), ("/p/y.md", "y.md")))
+    assert of(seen(given={"briefed": b}), "briefed", "then") == ["briefed from: a.md", *("then this project's addendum: %s (it extends the purpose file, and wins where they differ)" % n for n in ("x.md", "y.md"))] and of(seen(), "briefed", "then") == []
+
+
+def test_p_no_part_of_it_reaches_the_terminal_as_it_is(seen):
+    """Whoever gave the name: each stands in its place in turn, and the policy has as many lines as with an ordinary one."""
+    def texts(name):
+        whose = seen("[conda]\nbase = sandbox\n", "--check").reach.conda
+        c = whose._replace(whose=whose.whose._replace(own=False), base="/b/" + name)
+        parts = [{"who": {"named": Named(("prof", name), LINE)}}, {"who": {"account": Account(name, "--account", "/a/" + name)}}, {"who": {"account": Account(name, "--account")}}, {"who": {"where": name}}, {"reach": {"conda": c}},
+                 {"reach": {"conda": whose._replace(whose=whose.whose._replace(root="/r/" + name))}}, {"reach": {"nodes": ("/dev/" + name,)}}, {"reach": {"devices": Word("/dev/" + name, "[gpu] devices")}},
+                 {"given": {"briefed": Briefed("", name, (("", name),))}}]
+        yield from (check.policy(seen("", **p)) for p in parts)
+        each = {"one": Given("own", Outside("/o/" + name), where="--connect"), "project": Given("read-write"), "/p/" + name: Given("read-only", Store("/q", "b", "sandbox:%s@b" % name), "", "--connect", "/p/" + name)}
+        yield check.rows(seen("", given={"each": each}))
+    plain = [t.count("\n") for t in texts("plain")]
+    for name in NAMES:
+        got = list(texts(name))
+        assert [t.count("\n") for t in got] == plain and all(prints(t.replace("\n", "")) for t in got), name
+
+
+# ---- R, its rows ----
+
+def test_r_each_key_has_one_row_and_its_place(seen):
+    """Whatever is given: the channels first, the project, and the paths, each in the order of what was handed."""
+    home = str(seen.host.home)
+    sources = (None, "native", "the same path"), (Outside(home + "/o"), "outside:~/o", "outside:~/o"), (Store("/q", "b", "sandbox:@b"), "sandbox:@b", "sandbox:@b")
+    kinds = [(m, s, scope, where) for m in ("own", "copy-on-write", "read-write") for s in sources for scope in ("", "run-scoped") for where in ("--connect", "preset inherit")]
+    for i, order in enumerate(itertools.permutations(("one", "two", "project", "/p/a", home + "/b"))):
+        given = {k: kinds[(i * 5 + j) % len(kinds)] for j, k in enumerate(order)}
+        each = {k: Given(m, None if k == "project" else s[0], scope, where, k.replace(home, "~")) for k, (m, s, scope, where) in given.items()}
+        head, *rows = check.rows(seen("", given={"each": each})).splitlines()
+        assert head.split("  ")[1] == "channel or path" and head.split()[-4:] == ["mode", "source", "set", "by"]
+        keys = [*(k for k in order if k in ("one", "two")), "project", *(k for k in order if "/" in k)]
+        want = [(each[k].written, " ".join(filter(None, (each[k].mode, each[k].scope))), "the working tree" if k == "project" else given[k][1][2 if "/" in k else 1], each[k].where) for k in keys]
+        assert rows == ["  %-28s %-15s %-24s %s" % w for w in want]
+
+
+def test_r_the_project_that_nobody_has_said_anything_of(seen):
+    assert check.rows(seen("")).splitlines()[1:] == ["  %-28s %-15s %-24s %s" % ("project", "read-write", "the working tree", "default")]
+
+
+# ---- what the profile's script alone says ----
+
+def test_the_facts_of_a_script(tmp_path):
+    env = {"PATH": os.environ["PATH"]}
+    script = tmp_path / "profile.sh"
+    script.write_text("echo noise\nprofile_effort_args() { echo never; }\nprofile_telemetry_hosts() { printf '%s\\n' a.example '' .b.example; }\n")
+    assert profile.facts(env, str(tmp_path)) == Facts(("profile_effort_args",), ("a.example", ".b.example"))
+    script.write_text("profile_auto_compact_args() { :; }\n")
+    assert profile.facts(env, str(tmp_path)) == Facts(("profile_auto_compact_args",), ())
+    script.write_text("")
+    assert profile.facts(env, str(tmp_path)) == Facts()
+
+
+def test_the_tools_that_send_of_their_own_are_bashs_too():
+    """transitional: 5a. The briefing and the sandbox's environment read bash's."""
+    p = subprocess.run(["bash", "-c", 'source "$1" && _as_tools_telemetry', "_", os.path.join(ROOT, "agent-sandbox")], capture_output=True, text=True, check=True)
+    assert [tuple(r.split("\t")) for r in p.stdout.splitlines()] == list(check.TOOLS)

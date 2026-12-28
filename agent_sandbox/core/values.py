@@ -35,6 +35,13 @@ def agent_port(v: str) -> str | None:
     return str(int(port)) if at in ("", "127.0.0.1") else "%s:%d" % (at, int(port))
 
 
+def published(port: str) -> str:
+    """Where PORT is, as `agent_port` has it, and for whom."""
+    if ":" not in port:
+        return "the host's 127.0.0.1:" + port
+    return "%s -- %s (the host's firewall is yours)" % (port, "every address of this host, reachable from the network" if port.startswith("0.0.0.0:") else "that address of this host, reachable from wherever it is")
+
+
 def host_port_fault(v: str) -> str:
     """Why V, a port of the host's that is reached, is neither one nor `none`; "" where it is."""
     if v == "none":

@@ -63,6 +63,11 @@ class Level(NamedTuple):
     where: str = ""
     takes: str = ""
 
+    @property
+    def whence(self) -> str:
+        """WHERE, for a sentence."""
+        return {ROLE: "the default for a role", DEFAULT: "the default", "": ""}.get(self.where, ".agent-sandbox " + self.where)
+
 
 class Levels(NamedTuple):
     effort: Level

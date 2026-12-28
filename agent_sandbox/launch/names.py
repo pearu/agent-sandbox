@@ -11,12 +11,13 @@ import os
 from collections.abc import Callable, Iterable, Iterator
 
 from ..core import Refused, msg
-from ..core.agent import LINE, ROLE, Level, Levels
+from ..core.agent import LINE, Level, Levels
 from ..core.connect import PROJECT, Outside, Store
 from ..core.contract import SLUG, Contract
 from ..core.line import LAUNCH, Line
 from ..core.logins import Login
 from ..core.terminal import shown
+from ..core.values import published
 from ..core.which import version_said
 from .file import Live
 from .given import Channels
@@ -26,7 +27,7 @@ from .who import OF_THE_ROLE, Check, Who
 type Name = tuple[str, str, str]
 
 # what the engine says as it is handed: a sentence, or a part of one
-SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_perm_said", "_ssh_said")
+SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_gpu_lacks", "_ports_said", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_perm_said", "_ssh_said")
 
 
 def handed(records: Iterable[Name]) -> Iterator[Name]:
@@ -79,8 +80,9 @@ def of_who(w: Who, x: Line, login: Login | None, versions: Iterable[str]) -> Ite
         yield "set", "_login_state", login.state
         yield "set", "_login_day", login.day
     if w.levels:
-        yield from _level("_effort", w.levels.effort)
-        yield from _level("_auto_compact", w.levels.auto_compact)
+        yield "set", "_effort", w.levels.effort.value
+        yield "set", "_auto_compact", w.levels.auto_compact.value
+        yield "set", "_auto_compact_from", w.levels.auto_compact.whence
         yield "set", "_effort_lacks", _lacks(w, "its effort level", w.levels.effort, "profile_effort_args")
         yield "set", "_auto_compact_lacks", _lacks(w, "its auto-compact value", w.levels.auto_compact, "profile_auto_compact_args")
 
@@ -98,8 +100,10 @@ def of_check(x: Check) -> Iterator[Name]:
     yield from _each("_check_profiles", x.profiles)
 
 
-def of_looks(unread: str, unclassified: str) -> Iterator[Name]:
+def of_looks(policy: str, rows: str, unread: str, unclassified: str) -> Iterator[Name]:
     """The sections of --check that the package makes (launch/check.py)."""
+    yield "set", "_check_policy", policy
+    yield "set", "_check_rows", rows
     yield "set", "_check_unread", unread
     yield "set", "_check_unclassified", unclassified
 
@@ -126,6 +130,8 @@ def of_reach(r: Reach) -> Iterator[Name]:
         yield "set", "_conda_mm", whose.tool
     yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _ssh_want=r.broker, _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
     for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_perm_said": ["%s (%s)" % w for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
+                         "_gpu_nodes": r.nodes, "_gpu_lacks": ["gpu: %s is not on this host; not passed in" % g for g in r.absent],
+                         "_ports_said": ["strict: agent port %s published at %s" % (p.rpartition(":")[2], published(p)) for p in r.agent_ports.each if ":" in p],
                          "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
         yield from _each(name, values)
     # the engine's own environment, which every later phase reads, and --preset native forwards whole: one with no value is unset
@@ -172,17 +178,13 @@ def _each(name: str, values: Iterable[str]) -> Iterator[Name]:
 def _level(name: str, x: Level) -> Iterator[Name]:
     """X, where it was said, and what its key takes, where X is none of it."""
     yield "set", name, x.value
-    yield "set", name + "_from", _at(x)
+    yield "set", name + "_from", x.whence
     yield "set", name + "_bad", x.takes
-
-
-def _at(x: Level) -> str:
-    return ".agent-sandbox " + x.where if x.where[:1] == "[" else "the default for a role" if x.where == ROLE else "the default" if x.where else ""
 
 
 def _lacks(w: Who, what: str, x: Level, hook: str) -> str:
     """The sentence for a profile that has not the HOOK that X goes to. The seam's, as only the profile's script, which the engine sources, can tell (Stage 5a, the hooks)."""
-    return "role '%s': %s %s (%s) is not applied: profile '%s' has no way to give its agent one (%s)" % (w.role or "default", what, x.value, _at(x), w.contract.name, hook)
+    return "role '%s': %s %s (%s) is not applied: profile '%s' has no way to give its agent one (%s)" % (w.role or "default", what, x.value, x.whence, w.contract.name, hook)
 
 
 def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) -> Iterator[Name]:

@@ -84,7 +84,7 @@ _as_trust_review	trust	24	transitional (5a): the review, then the links' questio
 _as_trust_check	trust	15	transitional (5a): the --check entry
 _as_check_name	trust	21	--check's path names; reads cwd and profile_slug
 _as_check_row	trust	10	
-_as_check_plan	trust	234	--check's POLICY table; state: agent_sandbox's locals (_connect_*, _acct_*, _knob_*, _conda_*, _context_*, _role) by dynamic scope; calls profile/serve/net resolvers
+_as_check_plan	trust	93	--check's lines in their order: the package's texts (launch/check.py), and what is still bash's of the policy, from the first turn to the profile's own lines (_start_as, _context_*, _asking_*, _perm_said, _serve_*)
 _as_check_actas	trust	74	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
 _as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
 _as_check_noeffect	trust	37	reads _idle_lines, _df_agent and _connect_*; --check's report
@@ -286,9 +286,7 @@ _as_own_proxy_stop	net	12	called by _as_keeper_supervise
 _as_seccomp_dir	net	2	
 _as_port_ok	net	18	
 _as_agent_port_norm	net	35	
-_as_agent_port_say	net	17	
 _as_conda_root	net	1	
-_as_gpu_nodes	net	19	
 _as_system_ca_bundle	net	12	
 _as_ca_bind	net	41	state: launch's args[], _ca_record (the keeper records it as keeper/ca)
 _as_ca_check	net	46	callers are --status and a join (roles, launch), but the state is the CA bind's keeper/ca record and its message is the CA's
@@ -354,7 +352,7 @@ _as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_l
 _as_bwrap_nargs	launch	27	only caller is _as_ro_pins (connect); state: _as_bwrap_table, the engine's one bwrap option table: should follow _as_bwrap_options wherever it goes
 _as_launch	launch	93	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
-agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	29	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
+agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	31	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
 agent_sandbox:# What each channel, by its name, and each path	connect	37	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	30	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), after the review where one is due, and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
@@ -387,7 +385,7 @@ agent_sandbox:A COLD START: no keeper is live	keeper	37	Account check, the versi
 agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	6	profile_role_dir, profile_prepare.
 agent_sandbox:# ----- git identity hint -----	launch	45	The git identity hint, then the CWD refusals and bind_cwd.
 agent_sandbox:# The ephemeral view of the writable world	launch	92	_world and the base args[] (system view, unshare, uid, caps).
-agent_sandbox:THE HOST'S GPUs (#gpu)	net	28	
+agent_sandbox:THE HOST'S GPUs (#gpu)	net	19	
 agent_sandbox:# The proxy's port (#335), for the modes that use the proxy	net	12	_proxy_port, the own proxy of a self-contained profile.
 agent_sandbox:# State isolation: the profile declares which parts	connect	17	_as_hide_spec, _iso_on, _as_base_bind.
 agent_sandbox:# Always-on bindings: the profile's state paths	connect	49	The profile's config and read-only binds; placeholders (_as_placeholder_files/_maybe).

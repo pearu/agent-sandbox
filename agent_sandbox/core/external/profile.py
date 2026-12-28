@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from .. import ENC, ERRS
 from . import process
@@ -28,6 +28,24 @@ def said(env: Mapping[str, str], directory: str, function: str, *args: str) -> s
     p = _run(["bash", "-c", _ASK, "_", directory + "/profile.sh", function, *args], env,
              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     return p.stdout.decode(ENC, ERRS).rstrip("\n")
+
+
+_FACTS = r'''_as_msg() { :; }; source "$1" >/dev/null
+for _f in profile_effort_args profile_auto_compact_args; do declare -F "$_f"; done; printf '\0'; declare -F profile_telemetry_hosts >/dev/null && profile_telemetry_hosts; :'''
+
+
+class Facts(NamedTuple):
+    """Which of the hooks that a level goes to the script has, by their names, the TAKES; and the hosts that the agent reaches on its own, its TELEMETRY."""
+
+    takes: tuple[str, ...] = ()
+    telemetry: tuple[str, ...] = ()
+
+
+def facts(env: Mapping[str, str], directory: str) -> Facts:
+    """Of the profile in DIRECTORY, for --check, which runs nothing of its agent's."""
+    p = _run(["bash", "-c", _FACTS, "_", directory + "/profile.sh"], env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    takes, _, telemetry = p.stdout.decode(ENC, ERRS).partition("\0")
+    return Facts(tuple(takes.split()), tuple(telemetry.split()))
 
 
 def is_bash(env: Mapping[str, str], directory: str) -> bool:
