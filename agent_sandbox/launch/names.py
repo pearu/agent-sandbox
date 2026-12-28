@@ -1,8 +1,9 @@
-"""Transitional (#504, Stage 5a): who runs, and what the project's file and the profile's say of it, by the names that the engine's later phases have for them. No rule: a name, and its value.
+"""Transitional (#504, Stage 5a): who runs, what the sandbox may reach, and what the project's file and the profile's say of it, by the names that the engine's later phases have for them. No rule: a name, and its value.
 Each goes with the Task that takes its readers.
 
 An act, a name and a value: `set`, a scalar's; `add`, one more element of an array; `own`, the same of the profile's contract, a scalar's with a `=` before its name, which the engine plays once it has
-sourced the profile's script, as a list there adds to the script's own; `purpose`, a file's text by its path."""
+sourced the profile's script, as a list there adds to the script's own; `env`, one of conda's variables in the engine's environment, or, with no value, that it has none, played then too, so that no
+script moves it; `purpose`, a file's text by its path."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from ..core.line import LAUNCH, Line
 from ..core.logins import Login
 from ..core.which import version_said
 from .file import Live
+from .reach import Reach
 from .who import OF_THE_ROLE, Check, Who
 
 type Name = tuple[str, str, str]
@@ -83,6 +85,27 @@ def of_file(x: Live) -> Iterator[Name]:
     yield "set", "_lf_sha", x.digest
     yield "set", "_lf_unapproved", x.not_in_force
     yield from (("purpose", path, text) for path, text in (x.content.purpose.items() if x.content else ()))
+
+
+def of_reach(r: Reach) -> Iterator[Name]:
+    """What the sandbox may reach. The last three lists are the seam's: what the line and the environment name, on which a join is checked (Stage 6)."""
+    c, whose = r.conda, r.conda.whose
+    for name, value in {"_knob_net": r.net.value, "_knob_seccomp": r.seccomp.value, "_seccomp_from": r.seccomp.where, "_knob_gpu": r.gpu.value, "_knob_gpu_devices": r.devices.value, "_gpu_devices_from": r.devices.where,
+                        "_knob_briefing": r.briefing.value, "_knob_forward": " ".join(r.forward), "_knob_conda_write": r.write.value, "_knob_conda_pkgs": r.pkgs.value, "_inner_path": c.path, "_conda_base": c.base,
+                        "_ssh_said": ", ".join("%s (%s)" % (h, ", ".join(by)) for h, by in r.ssh)}.items():
+        yield "set", name, value
+    if whose:
+        yield "set", "_conda_mode", "sandbox" if whose.own else "host"
+        yield "set", "_conda_mode_src", whose.why
+        yield "set", "_conda_root", whose.root
+        yield "set", "_conda_mm", whose.tool
+    yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _ssh_want=r.broker, _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
+    for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_perm_said": ["%s (%s)" % w for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
+                         "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
+        yield from _each(name, values)
+    # the engine's own environment, which every later phase reads, and --preset native forwards whole: one with no value is unset
+    for name, value in {"CONDA_PREFIX": c.env, "CONDA_DEFAULT_ENV": c.name, "CONDA_SHLVL": c.level}.items():
+        yield "env", name, value
 
 
 def _given(**names: bool) -> Iterator[Name]:

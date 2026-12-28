@@ -2,7 +2,7 @@
 
 The line is judged (core/line.py) before anything is read or asked. Then one of two things. A VERB THAT NEEDS NOTHING OF THE ENGINE'S IS DONE HERE, in this process, as the
 usage, the version and every refusal are. For any other line THE ANSWER has what the engine's later phases read of the line, and what it goes by of the project's file, by one
-reading of it (launch/file.py): who runs (launch/who.py), and what the file and the profile's own say of that role, by the engine's names for it (launch/names.py).
+reading of it (launch/file.py): who runs (launch/who.py), what its sandbox may reach (launch/reach.py), and what the file and the profile's own say of that role, by the engine's names for it (launch/names.py).
 
 The answer is on fd 3, so that stdin, stdout and stderr stay the user's. Its last record says that it is whole: `ended`, written before a verb is done or a refusal is said, and the
 line ends with this process's status, whatever becomes of it; `review`, with the profile that the line names, or "", and the engine has the project's file reviewed, whose links are its own to ask about (until Stage 5a's links), and asks
@@ -18,13 +18,13 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, keeper, logins, profiles, state_dir
+from .core import agent, conda, keeper, logins, profiles, state_dir
 from .core.external import profile
 from .core.line import LAUNCH, USAGE, Host, Line, read
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import names, who
+from .launch import names, reach, who
 
 ANSWER = 3  # the descriptor that the answer goes to
 
@@ -163,11 +163,27 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             return ["review", x.last("--profile") if x.last("--profile") in profiles.names(asb.profiles) else ""]  # one that is none is refused after it
         if isinstance(w, launch.Ends):
             raise core.Refused(w.status, w.text)
+        r = None
+        if isinstance(w, who.Who) and reach.needed(x):
+            try:
+                r = reach.reach(x, None if w.policy is None else w.policy.for_role(w.role or "default"), environ, os.getcwd())
+            except core.Refused as e:
+                if x.verb != "--check":
+                    raise
+                w = who.Check((), "\n".join(e.messages), e.status)  # once the file is shown
         if isinstance(w, who.Check):
             out += names.of_check(w)
         else:
+            if x.last("--preset") == "none" and any(x.has(f) for f in ("--ssh", "--ssh-unrestricted", "--allow")):
+                core.msg("--ssh*/--allow do nothing under --preset none: there is no sandbox to open")
             for text in w.said:
                 core.msg(text)
+            if r is not None:
+                loud = cli.verbose(x, environ)
+                for always, text in r.said:
+                    if always or loud:
+                        core.msg(text)
+                out += names.of_reach(r)
             out += _who(w, x, live, h)
     return [v for record in (*out, *names.of_file(live), ("closed", "", "")) for v in record]
 
@@ -180,6 +196,7 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
     login = logins.of(c, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None  # which a briefing says, and no other line starts one
     yield from names.of_who(w, x, login, versions)
     yield from names.of_context(agent.levels_of(role, w.policy))
+    yield "set", "_conda_own", conda.own(conda.placed(h.environ)[0], os.getcwd())  # for a refusal of [connect]'s that names it (Stage 5a, the channels)
     if w.policy is not None:
         yield "set", "_df_honoured", "1"
         yield from bridge.played(w.policy, home, role, c.name)

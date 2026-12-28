@@ -111,7 +111,8 @@ class _Reader:
         self.said: list[tuple[bool, str]] = []
 
     def say(self, text: str, always: bool = True) -> None:
-        self.said.append((always, text))
+        if (always, text) not in self.said:
+            self.said.append((always, text))
 
     def one(self, section: str, key: str) -> Entry | None:
         return self.view.one(section, key) if self.view else None
@@ -176,13 +177,14 @@ class _Reader:
         env = self.environ
         conda.asked(env)  # a word that is none is refused whatever is in play
         shell, path = env.get("CONDA_PREFIX", ""), env.get("PATH", "")
-        given = Inside(None, "", shell, env.get("CONDA_DEFAULT_ENV", ""), env.get("CONDA_SHLVL", ""), path)
+        over = shell != "" and conda.whole(shell, self.home) != ""  # none, and conda is in play as with any other
+        given = Inside(None, "", *(("", "", "") if over else (shell, env.get("CONDA_DEFAULT_ENV", ""), env.get("CONDA_SHLVL", ""))), path)
         name, prefix, base = (e.value if (e := self.one("conda", k)) else "" for k in ("name", "prefix", "base"))
-        play = bool(name or prefix or conda.active(env))
+        play = bool(name or prefix or over or conda.active(env))
         if not play and self.x.verb != "--check":
             return given
         c = conda.whose(env, base)
-        for text in c.said:
+        for text in (*([conda.passed_over(shell, self.home)] if over and not c.own else []), *c.said):
             self.say(text)
         given = given._replace(whose=c, base=c.base)
         dirs = [d for d in path.split(":") if d]
@@ -211,11 +213,13 @@ class _Reader:
         at = c.env(name, self.project)
         if at:
             conda.fits(at, ".agent-sandbox: [conda] name = " + name)
+        if at and self._whole(at):
+            return ""
         if self._is_one(at, name):
             return at
         said = ".agent-sandbox: conda env '%s' " % name
         if not at:
-            self.say(said + "not found: " + _no_base(there))
+            self.say(said + "not found: " + _no_base(c, there))
         elif os.path.isdir(at):
             self.say(said + "is not a conda env yet (no conda-meta/ in %s): %s" % (at, _runs(c)))
         else:
@@ -230,11 +234,20 @@ class _Reader:
         """The same of the file's `prefix`: a path of the project's, under `~`, or absolute."""
         at = realpath_s(self.project, self.home + prefix[1:] if prefix == "~" or prefix.startswith("~/") else prefix)
         conda.fits(at, ".agent-sandbox: [conda] prefix = " + prefix)
+        if self._whole(at):
+            return ""
         if self._is_one(at, prefix):
             return at
         self.say(".agent-sandbox: conda prefix '%s' is not a conda env yet%s" % (
-            prefix, " (no conda-meta/ in %s): %s, so it can be created there" % (at, _runs(c).partition(", so")[0]) if c.base else ": " + _no_base(there)))
+            prefix, " (no conda-meta/ in %s): %s, so it can be created there" % (at, _runs(c).partition(", so")[0]) if c.base else ": " + _no_base(c, there)))
         return ""
+
+    def _whole(self, at: str) -> bool:
+        """Is AT no environment, as it is the root, the home or what holds it? It is said, always."""
+        over = conda.whole(at, self.home) != ""
+        if over:
+            self.say(conda.passed_over(at, self.home))
+        return over
 
     def _is_one(self, at: str, written: str) -> bool:
         if not (at and os.path.isdir(at + "/conda-meta")):
@@ -247,8 +260,8 @@ def _runs(c: Conda) -> str:
     return ("agent-sandbox's conda root %s is bound read-only, so micromamba runs" if c.own else "the conda base %s is bound read-only, so conda runs") % c.base
 
 
-def _no_base(there: bool) -> str:
-    return "no conda base was found on this host" + (", only the active env" if there else "")
+def _no_base(c: Conda, there: bool) -> str:
+    return ("the host's conda base is not bound" if c.over else "no conda base was found on this host") + (", only the active env" if there else "")
 
 
 def _at(e: Entry) -> str:

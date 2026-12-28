@@ -14,7 +14,7 @@ import pytest
 from test_line import LINES, READS, SPELT, VALUES, VERBS_OF_A_ROLE
 
 from agent_sandbox import cli, entry
-from agent_sandbox.core import line, profiles
+from agent_sandbox.core import conda, line, profiles
 from agent_sandbox.core.external import profile
 from agent_sandbox.core.logins import Login
 from conftest import ROOT
@@ -69,15 +69,17 @@ def at(place, tmp_path, monkeypatch):
 
 
 def told(fields):
-    """What the engine is told: name -> value, or values; the contract's as `own NAME`, a purpose file's text by its path."""
+    """What the engine is told: name -> value, or values; the contract's as `own NAME`, conda's variables as `env NAME`, a purpose file's text by its path."""
     out = {}
     assert fields[-3:] == ["closed", "", ""], fields
     for how, name, value in zip(fields[:-3:3], fields[1:-3:3], fields[2:-3:3], strict=True):
-        assert how in ("set", "add", "own", "purpose")
+        assert how in ("set", "add", "own", "env", "purpose")
         if how == "add":
             out.setdefault(name, []).append(value)
         elif how == "own":
             out.setdefault("own " + name, []).append(value)
+        elif how == "env":
+            out["env " + name] = value
         else:
             out[name] = value
     return out
@@ -206,9 +208,15 @@ def test_a_file_that_gives_no_policy_stops_every_line_that_reads_it_but_one_that
 # ---- the answer ----
 
 # what the engine reads of the line itself (cli/__init__.py); each other name is who runs, or the file's
-OF_THE_LINE = set("""_do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted
-_ssh_key _ssh_timeout _ssh_want _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _connect_flag _review_all _review_yes _review_profile _agent_flag _account_flag _summ_flags _serve_flags _serve_given
+OF_THE_LINE = set("""_do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose _roles_set _roles _roles_flags _reset_connection _ssh_unrestricted
+_ssh_key _ssh_timeout _preset_flag _overlay_flag _connect_flag _review_all _review_yes _review_profile _agent_flag _account_flag _summ_flags _serve_flags _serve_given
 _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split())
+
+
+# what the sandbox may reach (names.of_reach)
+OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing _knob_forward
+_permission_rules _perm_said _ssh_hosts _ssh_want _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _host_none _agent_none
+_keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
 def of_the_line(x):
@@ -218,7 +226,7 @@ def of_the_line(x):
 def test_what_the_engine_is_told_of_a_line(asb):
     x = told(asb("--profile sshd --role a --ssh hosta --ssh=hostb --allow a.example --host-port 5432 --agent-port 8000 --connect skills=own --overlay off --preset isolated --ssh-timeout 30m --resume --verbose --profile claude claude -p")[1])
     assert of_the_line(x) == {
-        "_review_profile": "claude", "_ssh_hosts": ["hosta", "hostb"], "_ssh_want": "1", "_allow_hosts": ["a.example"], "_host_ports": ["5432"], "_agent_ports": ["8000"], "_connect_flag": ["skills=own"],
+        "_review_profile": "claude", "_connect_flag": ["skills=own"],
         "_overlay_flag": "off", "_preset_flag": "isolated", "_ssh_timeout": "30m", "_do_verbose": "1", "_as_quiet": "0", "_line_own": "25"}
     assert told(asb("claude --role b")[1])["_line_own"] == "0" and all(told(asb("claude", AGENT_SANDBOX_VERBOSE=v)[1])["_as_quiet"] == "0" for v in ("on", "1"))
     assert "_as_quiet" not in told(asb("claude", AGENT_SANDBOX_VERBOSE="off")[1])
@@ -230,7 +238,8 @@ def test_what_the_engine_is_told_of_a_line(asb):
 
 @pytest.mark.parametrize("verb", ["", "--exec", "--serve", "--status", "--shutdown", "--delete", "--reset", "--summarize", "--check", "--trust", "--roles", "--setup-remote"])
 def test_every_flag_of_a_line_is_in_what_the_engine_is_told(asb, verb):
-    """None is lost between the line and the engine: with it the answer is another than without. A flag added later is under this from its first day."""
+    """None is lost between the line and the engine: with it the answer is another than without. A flag added later is under this from its first day. What a sandbox may reach is of no use
+    to a line that has none to start or to join."""
     n = 0
     bare = {"": "claude", "--exec": "--profile claude --exec true", "--serve": "--role a --serve claude", "--reset": "--reset skills", "--roles": "--roles a", "--setup-remote": "--setup-remote hosta"}.get(verb, verb)
     without = asb(bare)[1]
@@ -239,10 +248,13 @@ def test_every_flag_of_a_line_is_in_what_the_engine_is_told(asb, verb):
         status, fields, _ = asb([*words, *bare.split()])
         if fields == ["ended"] or flag == "--role" and verb in ("--trust", "--setup-remote") or flag == "--profile" and verb == "--exec":
             continue  # it does not go with the verb, or the verb is of no role, or has it already
+        if flag in ("--allow", "--ssh", "--host-port", "--agent-port") and verb in ("--status", "--shutdown", "--delete", "--reset", "--trust", "--setup-remote"):
+            assert told(fields) == {**told(without), "_line_own": told(fields)["_line_own"]}, flag
+            continue
         a, b = ({k: v for k, v in told(f).items() if k != "_line_own"} for f in (fields, without))
         assert a != b, flag
         n += 1
-    assert n >= (3 if verb in ("--setup-remote", "--roles") else 12)
+    assert n >= (3 if verb in ("--setup-remote", "--roles") else 8)
 
 
 def test_the_words_that_asb_starts_itself_with(asb):
@@ -255,6 +267,84 @@ def test_the_words_that_asb_starts_itself_with(asb):
     for words, want in (("hosta", {}), ("hosta --port 0.0.0.0:22", {"_setup_remote_port": "0.0.0.0:22"}), ("hosta --status", {"_setup_remote_verb": "status"})):
         x = told(asb("--setup-remote " + words)[1])
         assert {k: v for k, v in x.items() if k.startswith("_setup")} == {"_setup_remote": "hosta", **want}
+
+
+# ---- what the sandbox may reach ----
+
+REACH = """[connect:*]
+[net]
+mode = none
+retrieve-only = on
+hosts = public
+git = fetch
+host-port = 5555
+[net:a]
+git = refuse
+[allow]
+b.example
+[deny]
+c.example
+[ssh:a]
+hostb
+[permissions]
+Read
+[permissions:a]
+Bash
+[env]
+FOO
+[gpu]
+devices = /dev/a
+[seccomp]
+mode = off
+[conda]
+base = host
+name = x
+write = 1
+pkgs = ~/p
+"""
+
+
+@pytest.fixture
+def reached(place, at, tmp_path):
+    """at(LINE) for a project whose file, REACH, is in force, on a host with conda."""
+    base = tmp_path / "cb"
+    (base / "envs/x/conda-meta").mkdir(parents=True)
+    place.file(REACH)
+    return functools.partial(at, MAMBA_ROOT_PREFIX=str(base)), str(base)
+
+
+def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
+    run, base = reached
+    x = told(run("--role a --allow a.example --ssh hosta --host-port 05432 --agent-port 8000 plain", AGENT_SANDBOX_FORWARD="BAR:BAZ", AGENT_SANDBOX_NET="strict", CONDA_PREFIX="/gone", CONDA_SHLVL="2")[1])
+    want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_from": "[seccomp] mode",
+            "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
+            "_perm_said": ["Read ([permissions])", "Bash ([permissions:a])"], "_ssh_hosts": ["hosta", "hostb"], "_ssh_want": "1", "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
+            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_mode_src": "[conda] base", "_conda_base": base, "_inner_path": "%s/envs/x/bin:%s:/usr/bin:/bin" % (base, place.bin),
+            "_host_ports": ["5432", "5555"], "_agent_ports": ["8000"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000"], "_keeper_join_forward": ["BAR", "BAZ"],
+            "env CONDA_PREFIX": base + "/envs/x", "env CONDA_DEFAULT_ENV": "x", "env CONDA_SHLVL": "2"}
+    assert {k: x.get(k) for k in want} == want and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
+    # what a word of the file's gives way to is said, and what is used with --verbose alone
+    assert capfd.readouterr().err == "agent-sandbox: AGENT_SANDBOX_NET=strict is used, and not [net] mode = none of .agent-sandbox\n"
+    run("--role a --verbose plain")
+    assert "agent-sandbox: using [net] mode = none from .agent-sandbox\n" in capfd.readouterr().err
+
+
+def test_a_line_with_no_sandbox_to_start_or_join_is_told_nothing_of_the_reach(reached, capfd):
+    run, _ = reached
+    for words in ("--status plain", "--shutdown plain", "--delete plain", "--reset skills plain", "--preset none plain"):
+        x = told(run("--role a --ssh-key /dev/null " + words, AGENT_SANDBOX_NET="none of them")[1])
+        assert not {"_knob_net", "_knob_briefing", "_inner_path", "env CONDA_PREFIX"} & x.keys(), words
+    told(run("--role a --allow a.example --preset none plain")[1])
+    assert "agent-sandbox: --ssh*/--allow do nothing under --preset none: there is no sandbox to open\n" in capfd.readouterr().err
+
+
+def test_a_reach_that_is_refused_ends_the_line_and_check_shows_the_file_first(reached, capfd):
+    run, _ = reached
+    said = "AGENT_SANDBOX_NET='x' is none of proxy, strict, open, none"
+    assert run("--role a plain", AGENT_SANDBOX_NET="x")[:2] == (2, ["ended"]) and capfd.readouterr().err == "agent-sandbox: %s\n" % said
+    status, fields, _ = run("--role a --check plain", AGENT_SANDBOX_NET="x")
+    x = told(fields)
+    assert (status, x["_check_said"], x["_check_ends"]) == (0, said, "2") and "profile" not in x and capfd.readouterr().err == ""
 
 
 # ---- who runs, and what the files say of it, by the engine's names ----
@@ -270,7 +360,8 @@ def test_what_the_engine_is_told_of_a_launch_by_a_role_of_the_files(place, at):
     place.file("[connect:*]\n[agent:a]\ncommand = fake --all  two\n" + LEVELS.replace("command = fake\n", ""))
     x = told(at("--role a")[1])
     version = place.state / "fake/install/2.1.300"
-    assert {k: v for k, v in x.items() if k not in OF_THE_LINE and not k.startswith(("own ", "_df_", "_lf_text", "_lf_sha", "_effort", "_auto", "_context"))} == {
+    assert x.pop("_conda_own") == conda.own(str(place.home / ".local/share/agent-sandbox/conda"), str(place.project))
+    assert {k: v for k, v in x.items() if k not in OF_THE_LINE | OF_THE_REACH and not k.startswith(("own ", "_df_", "_lf_text", "_lf_sha", "_effort", "_auto", "_context"))} == {
         "profile": "fake", "_role": "a", "_lf_from": "--role", "_cmd_word": "fake", "_self_cmd": "fake", "_agent_cmd": ["fake", "--all", "two"], "_agent_cmd_from": "dotfile:[agent:a]", "_args_before": ["--all", "two"],
         "profile_bin": str(version / "fakebin"), "profile_bin_dir": str(version), "_agent_version": "2.1.300", "_versions_said": ["2.1.300\tuntested\tfake 2.1.300 (untested with asb)"],
         "_acct_name": "x", "_acct_from": ".agent-sandbox [agent] account", "_acct_dir": str(place.state / "fake/accounts/x"), "_acct_wrong": "", "_lf_unapproved": ""}
@@ -412,16 +503,18 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
         text = fh.read()
     table = set(re.search(r'(?s)\n_as_line_names="(.*?)"', text)[1].split())
     lines = ["--profile claude --role a --agent claude --account - --ssh h --ssh-key /dev/null --ssh-timeout 1 --allow a --host-port none --agent-port none --preset isolated --overlay off --connect a=own --resume --verbose", "--ssh-unrestricted claude",
-             "--trust --all --yes", "--verbose --roles a", "--setup-remote h --port 1", "--setup-remote h --status", "--role a --serve claude", "--role a --summarize", *(READS[v][0] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--reset"))]
+             "--allow a --ssh h --host-port 5432 --agent-port 8000 --verbose claude", "--trust --all --yes", "--verbose --roles a", "--setup-remote h --port 1", "--setup-remote h --status", "--role a --serve claude", "--role a --summarize", *(READS[v][0] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--reset"))]
     said = set().union(*(told(asb(w)[1]) for w in lines))
     monkeypatch.setattr(entry.logins, "of", lambda *a: Login("due", "2026-01-31", 3))
     for d, installed in (("in", True), ("out", False)):
         place = Place(tmp_path / d, installed=installed).runs("r", copy=True).file(LEVELS.replace("command = fake", "command = fake -x") + "[connect:*]\n")
         run = Run(tmp_path / d / "run", monkeypatch, place.project, place.home, place.profiles, place.slug)
         said = said.union(*(told(run(w, terminal=True, PATH="%s:/usr/bin:/bin" % place.bin)[1]) for w in ("", *(("--role r", "--role r fake agents", "--resume") if installed else ("--check --profile fake",)))))
+    for file in (REACH, REACH.replace("[net:a]\ngit = refuse\n", "")):
+        said |= told(run("--role a --check fake", PATH="%s:/usr/bin:/bin" % place.file(file).bin, MAMBA_ROOT_PREFIX=str(tmp_path), AGENT_SANDBOX_FORWARD="BAR")[1]).keys()
     place.file(None)
     said |= told(run("--check", PATH="%s:/usr/bin:/bin" % place.bin)[1]).keys()
-    said = {k for k in said if not k.startswith(("own ", "/")) and not (k.startswith("_df_") and k not in table)}
+    said = {k for k in said if not k.startswith(("own ", "env ", "/")) and not (k.startswith("_df_") and k not in table)}
     assert said == table
     for name in table:
         assert len(re.findall(r"[^\w-]%s\b" % name, re.sub(r'(?s)\n_as_line_names=".*?"', "", text))) > 1, name
@@ -445,7 +538,7 @@ def check_role(asb, words, want, **environ):
         return False
     x = told(fields)
     assert status == 0 and ran is None
-    if {"_roles_set", "_do_trust", "_setup_remote"} & x.keys():  # no role's: --roles has several, the others none
+    if {"_roles_set", "_do_trust", "_setup_remote", "_check_ends"} & x.keys():  # no role's: --roles has several, the others none, and a --check that is refused says why
         return False
     assert (x["_role"], x["_lf_from"]) == want, words
     return True

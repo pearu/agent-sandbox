@@ -33,7 +33,11 @@ _GIVEN = {"--exec": "_do_exec", "--trust": "_do_trust", "--check": "_do_check", 
           "--roles": "_roles_set", "--verbose": "_do_verbose", "--all": "_review_all", "--yes": "_review_yes",
           "--ssh-unrestricted": "_ssh_unrestricted"}  # 1 where the line has it
 _LAST = {"--profile": "_review_profile", "--ssh-key": "_ssh_key", "--ssh-timeout": "_ssh_timeout", "--preset": "_preset_flag", "--overlay": "_overlay_flag", "--reset": "_reset_connection"}
-_EACH = {"--ssh": "_ssh_hosts", "--allow": "_allow_hosts", "--host-port": "_host_ports", "--agent-port": "_agent_ports", "--connect": "_connect_flag", "--agent": "_agent_flag", "--account": "_account_flag"}
+_EACH = {"--connect": "_connect_flag", "--agent": "_agent_flag", "--account": "_account_flag"}
+
+
+def verbose(x: Line, environ: Mapping[str, str]) -> bool:
+    return x.has("--verbose") or environ.get("AGENT_SANDBOX_VERBOSE") in ("on", "1")
 
 
 def names(x: Line, own: Words, environ: Mapping[str, str]) -> Iterator[tuple[str, str, str]]:
@@ -41,9 +45,7 @@ def names(x: Line, own: Words, environ: Mapping[str, str]) -> Iterator[tuple[str
     yield from (("set", name, "1") for given, name in _GIVEN.items() if given in x.verbs or x.has(given))
     yield from (("set", name, x.last(flag)) for flag, name in _LAST.items() if x.has(flag))
     yield from (("add", name, v) for flag, name in _EACH.items() for v in x.each(flag))
-    if x.has("--ssh") or x.has("--ssh-unrestricted"):
-        yield "set", "_ssh_want", "1"
-    if x.has("--verbose") or environ.get("AGENT_SANDBOX_VERBOSE") in ("on", "1"):
+    if verbose(x, environ):
         yield "set", "_as_quiet", "0"
     if x.verb == "--setup-remote":
         dest, *what = x.words

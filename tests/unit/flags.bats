@@ -462,8 +462,8 @@ STUB
 
 @test "unknown network mode is refused" {
   run_engine AGENT_SANDBOX_NET=bogus -- asb claude --version
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown AGENT_SANDBOX_NET"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"AGENT_SANDBOX_NET='bogus' is none of proxy, strict, open, none"* ]]
 }
 
 @test "--exec runs the given command in the sandbox instead of the agent" {

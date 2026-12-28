@@ -148,6 +148,10 @@ def test_a_base_and_a_name_of_condas_that_are_none(place):
         "[conda:a] name '..' is not the name of an environment (one by its path: prefix = PATH); ignoring"]
 
 
+def test_a_base_that_is_none_is_said_though_a_later_line_replaces_it(place):
+    assert place.texts("[conda]\nbase = x\nbase = host\n") == ["[conda] base 'x' unknown (host|sandbox); ignoring"]
+
+
 def test_every_line_of_hosts_is_said(place):
     """The replaced one too; its whole value is the word, as a launch takes it."""
     got = place.notes("[net]\nhosts = public\nhosts = allowlist\n[net:a]\nhosts = public\nhosts = public x\nhosts =\n")

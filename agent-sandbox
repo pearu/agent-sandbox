@@ -48,8 +48,8 @@ _as_engine_help_footer() {
 }
 
 # ---- the line: the one question that every line of asb begins with (agent_sandbox/entry.py). transitional: 5a ----
-# What an answer may set, beside the file's lines (_as_file_names) and the contract's names (_as_contract_names): what a later phase reads of the line, then who runs
-# (agent_sandbox/launch/names.py), then the file in force. A name that is not here is no answer.
+# What an answer may set, beside the file's lines (_as_file_names) and the contract's names (_as_contract_names): what a later phase reads of the line, then who runs,
+# the file in force, and what the sandbox may reach (agent_sandbox/launch/names.py). A name that is not here is no answer.
 _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose
   _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted _ssh_key _ssh_timeout _ssh_want
   _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _connect_flag _review_all _review_yes _agent_flag _account_flag
@@ -58,7 +58,10 @@ _as_line_names=" _do_exec _do_trust _do_check _do_status _do_shutdown _do_delete
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_from _effort_bad _effort_lacks _auto_compact _auto_compact_from _auto_compact_bad _auto_compact_lacks
   _context_plan _context_plan_from _context_plan_bad _context_rescue _context_rescue_from _context_rescue_bad _check_said _check_ends _check_profiles
-  _df_honoured _lf_text _lf_sha _lf_unapproved _review_profile "
+  _df_honoured _lf_text _lf_sha _lf_unapproved _review_profile _conda_own
+  _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
+  _knob_forward _permission_rules _perm_said _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none
+  _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
 _as_file_names=" _df_agent _df_allow _df_briefing_asking _df_briefing_context _df_briefing_files _df_briefing_globs _df_briefing_mode _df_briefing_start
@@ -141,6 +144,7 @@ _as_line_play() {
         ;;
       own) [[ "${got[i + 1]}" == base || "$_as_contract_names" == *" ${got[i + 1]#=} "* ]] || return 1 ;;
       purpose) [[ "${got[i + 1]}" == /* ]] || return 1 ;;
+      env) [[ "${got[i + 1]}" == CONDA_@(PREFIX|DEFAULT_ENV|SHLVL) ]] || return 1 ;;
       *) return 1 ;;
     esac
   done
@@ -150,6 +154,7 @@ _as_line_play() {
       set) printf -v "${got[i + 1]}" '%s' "${got[i + 2]}" ;;
       own) _contract+=("${got[i + 1]}" "${got[i + 2]}") ;;
       purpose) _lf_files["${got[i + 1]}"]="${got[i + 2]}" ;;
+      env) _line_env+=("${got[i + 1]}" "${got[i + 2]}") ;;
       add)
         local -n _line_list="${got[i + 1]}"
         _line_list+=("${got[i + 2]}")
@@ -789,20 +794,6 @@ _as_dotfile_link_note() {
 # The profile contract, the agents, the accounts, effort, the context levels. Python:
 # Stage 4; the profile's hooks in Stage 5a.
 
-# _as_perm_rule_ok RULE -- is RULE a permission rule an .agent-sandbox [permissions]
-# line may give: a tool name, alone (`Read`) or with a specifier in parentheses
-# (`Bash(git push:*)`, `Write(.asb/coord/gate/**)`), as the agent's own settings take
-# it. The engine checks the shape only; the agent reads the rule.
-_as_perm_rule_ok() {
-  local re='^[A-Za-z][A-Za-z0-9_-]*(\(.+\))?$'
-  [[ "$1" =~ $re ]]
-}
-
-# _as_perm_section GLOB -- the section a [permissions] entry came from, as written.
-_as_perm_section() {
-  [[ "$1" == "*" ]] && printf '[permissions]' || printf '[permissions:%s]' "$1"
-}
-
 # ----- state isolation: cross-session leaks in the agent's own state dir -----
 # The `projects` channel hides other projects' transcripts and memory (#196), but an agent's state directory holds far more that is keyed by
 # session rather than by project: verbatim file snapshots, prompt history,
@@ -1270,11 +1261,11 @@ _as_check_plan() {
       off | 0) printf '  gpu: off -- no GPU device in the sandbox\n' ;;
       *)
         local _gl
-        _gl="$(_as_gpu_nodes "$(_as_gpu_spec)" | paste -sd' ')"
+        _gl="$(_as_gpu_nodes "$_knob_gpu_devices" | paste -sd' ')"
         printf '  gpu: on -- %s\n' "${_gl:-none on this host}"
         # A list named for this launch (#335), as written: what the project asks for.
         [[ -z "${_gpu_devices_from:-}" ]] \
-          || printf '  gpu devices: %s -- %s\n' "$(_as_gpu_spec | grep . || echo none)" "$_gpu_devices_from"
+          || printf '  gpu devices: %s -- %s\n' "${_knob_gpu_devices:-none}" "$_gpu_devices_from"
         ;;
     esac
     case "${_conda_mode:-}" in
@@ -1282,22 +1273,19 @@ _as_check_plan() {
         (printf "  conda: agent-sandbox's micromamba, root %s%s -- %s\n" "$(_as_tilde "$_conda_root")" \
           "$([[ -x "$_conda_mm/micromamba" ]] || printf ' (NOT INSTALLED: a launch with conda refuses; run install.sh)')" "$_conda_mode_src")
         ;;
-      host) printf "  conda: the host's at %s (conda) -- %s\n" "$(_as_tilde "${_conda_hbase:-${CONDA_PREFIX:-}}")" "$_conda_mode_src" ;;
+      host) # with neither, what the host has is not bound
+        printf "  conda: the host's %s (conda) -- %s\n" "$(if [[ -n "${_conda_base:-${CONDA_PREFIX:-}}" ]]; then printf 'at %s' "$(_as_tilde "${_conda_base:-$CONDA_PREFIX}")"; else printf 'is not bound'; fi)" "$_conda_mode_src"
+        ;;
     esac
     ((${_git_refuse:-0})) && printf '  git transport: refused -- git over HTTPS to any host\n'
     ((${_git_fetch_only:-0})) && printf '  git transport: fetch only -- a push over HTTPS is refused\n'
     ((${_hosts_public:-0})) && printf '  network: every public host -- the allowlist does not apply; localhost, the LAN and [deny] stay refused\n'
     # The agent ports as a strict launch publishes them (#335): flags, knob and the file.
     if [[ "${_knob_net:-proxy}" == strict ]]; then
-      local -a _ck_ap=() _ck_knob=()
-      local _ck_none=0 _ck_t
-      [[ -n "${AGENT_SANDBOX_AGENT_PORTS:-}" ]] && _as_split _ck_knob $', \t\n' "$AGENT_SANDBOX_AGENT_PORTS"
-      if _as_ports_merge --agent-port _ck_ap _ck_none ${_agent_ports[@]+"${_agent_ports[@]}"} \
-        ${_ck_knob[@]+"${_ck_knob[@]}"} ${_df_net_agent_port[@]+"${_df_net_agent_port[@]}"}; then
-        for _ck_t in ${_ck_ap[@]+"${_ck_ap[@]}"}; do
-          printf '  network: agent port %s published at %s\n' "${_ck_t##*:}" "$(_as_agent_port_say "$_ck_t")"
-        done
-      fi
+      local _ck_t
+      for _ck_t in ${_agent_ports[@]+"${_agent_ports[@]}"}; do
+        printf '  network: agent port %s published at %s\n' "${_ck_t##*:}" "$(_as_agent_port_say "$_ck_t")"
+      done
     fi
     # The agent's own telemetry (#276): refused like any unlisted host, and kept out of the
     # refusal hook's note. Under hosts = public it is not refused, so nothing to say.
@@ -1377,11 +1365,10 @@ _as_check_plan() {
         printf '  asking file: %s, there from when the role asks the user something in its pane to its next hook event after the answer\n' "$_asking_as"
       fi
     fi
-    if ((${#_perm_df[@]})); then
-      local _pe _pl=""
-      for _pe in "${_perm_df[@]}"; do
-        _pl+="${_pl:+, }${_pe#*$'\t'} ($(_as_perm_section "${_pe%%$'\t'*}"))"
-      done
+    if ((${#_perm_said[@]})); then
+      local _pl
+      printf -v _pl '%s, ' "${_perm_said[@]}"
+      _pl="${_pl%, }"
       case "${_knob_briefing:-on}" in
         off | 0) printf '  permission rules: NOT passed -- they travel with the briefing, which is off: %s\n' "$_pl" ;;
         *) printf '  permission rules the agent gets without asking: %s\n' "$_pl" ;;
@@ -1545,7 +1532,7 @@ _as_check_actas() {
     if [[ "$net" == none ]]; then
       v="no -- no network"
     elif ((${#_ssh_hosts[@]})); then
-      v="$(_as_ssh_sources) -- through the broker; plus any host a launch names with --ssh; [net] git and retrieve-only do not reach into them: a push over SSH to a remote on them is possible where the account allows"
+      v="$_ssh_said -- through the broker; plus any host a launch names with --ssh; [net] git and retrieve-only do not reach into them: a push over SSH to a remote on them is possible where the account allows"
     else
       v="only the hosts a launch names with --ssh, through the broker"
     fi
@@ -3517,7 +3504,7 @@ _as_connect_parse_path() {
       local _croot _old=""
       _croot="$(_as_conda_root)"
       if [[ "$c" == "$_croot"/envs/?* && "$c" != "$_croot"/envs/*/* ]]; then
-        _old=" -- that is where agent-sandbox once kept a conda environment; this project's ${c##*/} is now $(_as_sandbox_env_prefix "${c##*/}"): change the lines naming the old path to it (the prefix too), build or move the environment there, and approve the file again (asb --trust)"
+        _old=" -- that is where agent-sandbox once kept a conda environment; this project's ${c##*/} is now $_conda_own/${c##*/}: change the lines naming the old path to it (the prefix too), build or move the environment there, and approve the file again (asb --trust)"
       fi
       _as_msg "connect ($where): refusing '$key' ('$c' $_prot_how $_prot_what '$_prot_path'), $every$_old."
       return 1
@@ -6153,7 +6140,7 @@ _as_briefing_write() {
     egress="$egress RETRIEVE-ONLY: every request but GET and HEAD is refused (a GraphQL query passes, a mutation does not; git's fetch passes where [net] git allows it, a push never does), so this session reads the web and GitHub and publishes nothing over HTTP -- no POST, no push, no comment.$ro_ssh Leave publishing to the user."
   fi
   ((${#_allow_hosts[@]} > 0)) && hosts_line="${_allow_hosts[*]}"
-  ((${#_ssh_hosts[@]} > 0)) && ssh_line="$(_as_ssh_sources)"
+  ((${#_ssh_hosts[@]} > 0)) && ssh_line="$_ssh_said"
   # With no SSH host, the line names how to ask for one (a role may have to push): the
   # [ssh] section for this role, with the host of origin's URL when it is an SSH remote.
   # With hosts, under [net] git refuse or fetch or retrieve-only, it says what they leave
@@ -6279,7 +6266,7 @@ _as_briefing_write() {
     if ((${#_gpu_nodes[@]})); then
       printf -- '- the host'"'"'s GPUs: %s\n' "${_gpu_nodes[*]}"
     elif [[ -n "${_gpu_devices_from:-}" && "${_knob_gpu:-on}" != off && "${_knob_gpu:-on}" != 0 ]]; then
-      printf -- '- no GPU devices (%s names %s, none of it on the host)\n' "$_gpu_devices_from" "$(_as_gpu_spec | grep . || echo none)"
+      printf -- '- no GPU devices (%s names %s, none of it on the host)\n' "$_gpu_devices_from" "${_knob_gpu_devices:-none}"
     else
       printf -- '- no GPU devices (none on the host, or [gpu] mode = off)\n'
     fi
@@ -9229,25 +9216,6 @@ _as_ssh_spec_ok() {
   [[ "$1" =~ ^([A-Za-z0-9._-]+@)?[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$ ]]
 }
 
-# _as_ssh_sources -- this launch's SSH hosts, each with where it came from: the
-# .agent-sandbox section (_ssh_df, `glob<TAB>host`), --ssh, or both. Comma-separated.
-_as_ssh_sources() {
-  local h e out="" src
-  for h in ${_ssh_hosts[@]+"${_ssh_hosts[@]}"}; do
-    src=""
-    for e in ${_ssh_df[@]+"${_ssh_df[@]}"}; do
-      [[ "${e#*$'\t'}" == "$h" ]] || continue
-      [[ "${e%%$'\t'*}" == "*" ]] && src=".agent-sandbox [ssh]" || src=".agent-sandbox [ssh:${e%%$'\t'*}]"
-      break
-    done
-    for e in ${_ssh_flag_hosts[@]+"${_ssh_flag_hosts[@]}"}; do
-      [[ "$e" == "$h" ]] && src="${src:+$src, }--ssh" && break
-    done
-    out+="${out:+, }$h (${src:---ssh})"
-  done
-  printf '%s' "$out"
-}
-
 _as_ssh_setup() {
   # See docs/ssh.md. Runs on the HOST, before the sandbox
   # exists: resolves each --ssh spec through ~/.ssh/config, checks the host
@@ -9763,67 +9731,6 @@ _as_agent_port_say() { # $1 = token from _as_agent_port_norm
   esac
 }
 
-# Union of strict-mode port opt-ins from every source (flags, knob, dot-file)
-# into the array named by $2, deduplicated in the order given. A `none` in any
-# source empties it and sets the flag named by $3: one `none` closes that
-# direction for the session whatever the other sources list. A bad token fails.
-# --agent-port tokens may carry an address (_as_agent_port_norm); one port takes one
-# address, so the same port named with two fails.
-_as_ports_merge() { # $1 = label, $2 = out array name, $3 = out none-flag name, $4.. = tokens
-  local label="$1"
-  local -n _pm_out="$2" _pm_none="$3"
-  shift 3
-  local -a acc=()
-  local t u seen
-  for t in "$@"; do
-    [[ -z "$t" ]] && continue
-    if [[ "$label" == --agent-port ]]; then
-      t="$(_as_agent_port_norm "$label" "$t")" || return 1
-    else
-      _as_port_ok "$label" "$t" || return 1
-    fi
-    if [[ "$t" == none ]]; then
-      _pm_none=1
-      continue
-    fi
-    [[ "$t" == *:* ]] || t=$((10#$t))
-    seen=0
-    for u in "${acc[@]}"; do
-      [[ "$u" == "$t" ]] && seen=1 && continue
-      if [[ "${u##*:}" == "${t##*:}" ]]; then
-        _as_msg "$label: port ${t##*:} is named twice, as $u and $t; one address per port"
-        return 1
-      fi
-    done
-    ((seen)) || acc+=("$t")
-  done
-  if ((_pm_none)); then _pm_out=(); else _pm_out=("${acc[@]}"); fi
-  return 0
-}
-
-# Echo the conda/mamba base prefix (where envs/ and pkgs/ live), or nothing.
-# _as_path_swap_conda OLD_PREFIX NEW_PREFIX: the launching shell's PATH with
-# OLD_PREFIX/bin replaced by NEW_PREFIX/bin, or NEW_PREFIX/bin prepended when the
-# old one is not there (no env active, or a PATH we did not build). What
-# `conda activate` does to PATH, so CONDA_PREFIX and PATH agree inside the sandbox.
-_as_path_swap_conda() {
-  local old="${1%/}/bin" new="${2%/}/bin" out="" p found=0
-  local -a parts=()
-  _as_split parts ':' "$PATH"
-  for p in "${parts[@]}"; do
-    [[ -z "$p" ]] && continue
-    if [[ "$p" == "$old" ]]; then
-      p="$new"
-      found=1
-    elif [[ "$p" == "$new" ]]; then
-      continue # keep exactly one copy, in the swapped position
-    fi
-    out="${out:+$out:}$p"
-  done
-  ((found)) || out="$new${out:+:$out}"
-  printf '%s' "$out"
-}
-
 # Used to resolve a [conda] name = <env> from .agent-sandbox to <base>/envs/<env>.
 # _as_env_editable_sources PREFIX -- the source trees the conda env at PREFIX imports
 # from through an editable install (#268), one absolute path per line, sorted: a wheel's
@@ -9948,48 +9855,6 @@ _as_conda_mode() {
     _conda_mode=sandbox _conda_mode_src="$_conda_mode_src, but no conda on this host"
   fi
   return 0
-}
-
-# _as_path_drop DIR -- the launching shell's PATH (or the inner one being built) without DIR.
-_as_path_drop() {
-  local out="" p
-  local -a parts=()
-  _as_split parts ':' "${_inner_path:-$PATH}"
-  for p in "${parts[@]}"; do
-    [[ -z "$p" || "$p" == "$1" ]] && continue
-    out="${out:+$out:}$p"
-  done
-  printf '%s' "$out"
-}
-
-# _as_conda_base_only BASE -- the dot-file names an env that is not there (yet): with no
-# env active in the launching shell, the launch binds the conda base BASE alone (the
-# conda block), so conda runs inside and the env can be created. <BASE>/condabin goes on
-# the inner PATH when it is not on it, so `conda` resolves from a shell that never ran
-# conda's hook. Sets the launch's _conda_base_only and _inner_path.
-_as_conda_base_only() {
-  [[ -n "${CONDA_PREFIX:-}" && -d "$CONDA_PREFIX" ]] && return 0 # the active env's block binds it
-  _conda_base_only="$1"
-  local p="${_inner_path:-$PATH}"
-  if [[ -d "$1/condabin" && ":$p:" != *":$1/condabin:"* ]]; then
-    _inner_path="$1/condabin${p:+:$p}"
-  fi
-  return 0
-}
-
-# The GPUs' device nodes when nothing names them (AGENT_SANDBOX_GPU_DEVICES, [gpu]
-# devices): NVIDIA's, AMD's ROCm (/dev/kfd) and the render nodes.
-_as_gpu_default='/dev/nvidia* /dev/kfd /dev/dri'
-
-# _as_gpu_spec -- the GPU device list this launch uses, as globs: AGENT_SANDBOX_GPU_DEVICES,
-# else the dot-file's [gpu] devices for the role, else the default. Reads the launch's
-# _gpu_devices_from and _knob_gpu_devices by dynamic scope.
-_as_gpu_spec() {
-  if [[ -n "${_gpu_devices_from:-}" ]]; then
-    printf '%s' "${_knob_gpu_devices:-}"
-  else
-    printf '%s' "$_as_gpu_default"
-  fi
 }
 
 # _as_gpu_nodes SPEC [SAY] -- the device nodes SPEC's entries expand to on this host, one
@@ -10899,7 +10764,7 @@ _as_keeper_policy() {
   # The GPU device list (#335), as written: the keeper's resolved one (knob, dot-file or
   # default); a join's own AGENT_SANDBOX_GPU_DEVICES must name the same.
   if ((all)); then
-    _kp gpu-devices "$(_as_gpu_spec)" "${_gpu_devices_from:-default}"
+    _kp gpu-devices "$_knob_gpu_devices" "${_gpu_devices_from:-default}"
   elif [[ -n "${AGENT_SANDBOX_GPU_DEVICES:-}" ]]; then
     _kp gpu-devices "$AGENT_SANDBOX_GPU_DEVICES" AGENT_SANDBOX_GPU_DEVICES
   fi
@@ -10910,12 +10775,10 @@ _as_keeper_policy() {
   local item
   # The lists. The keeper records the union it launched with (flags, environment
   # and dot-file); a join is checked on what its own flags and environment named.
-  _as_split l $', \t\n' "${AGENT_SANDBOX_FORWARD:-}"
-  ((all)) && l+=(${_df_forward[@]+"${_df_forward[@]}"})
-  for item in ${l[@]+"${l[@]}"}; do [[ -n "$item" ]] && _kp +forward "$item" AGENT_SANDBOX_FORWARD; done
-  l=(${_allow_hosts[@]+"${_allow_hosts[@]}"})
-  ((all)) && l+=(${_df_allow[@]+"${_df_allow[@]}"})
-  for item in ${l[@]+"${l[@]}"}; do [[ -n "$item" ]] && _kp +allow "$item" --allow; done
+  l=(${_keeper_join_forward[@]+"${_keeper_join_forward[@]}"})
+  ((all)) && read -r -a l <<<"$_knob_forward"
+  for item in ${l[@]+"${l[@]}"}; do _kp +forward "$item" AGENT_SANDBOX_FORWARD; done
+  for item in ${_allow_hosts[@]+"${_allow_hosts[@]}"}; do _kp +allow "$item" --allow; done
   for item in ${_ssh_hosts[@]+"${_ssh_hosts[@]}"}; do _kp +ssh "$item" --ssh; done
   if ((all || _ssh_unrestricted)); then _kp ssh-unrestricted "$_ssh_unrestricted" --ssh-unrestricted; fi
   if ((all)) || [[ -n "$_ssh_key" ]]; then _kp ssh-key "$_ssh_key" --ssh-key; fi
@@ -12185,7 +12048,7 @@ agent_sandbox() (
   local _effort="" _effort_from="" _effort_bad="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_bad="" _auto_compact_lacks=""
   local _context_plan="" _context_plan_from="" _context_plan_bad="" _context_rescue="" _context_rescue_from="" _context_rescue_bad=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one: _df_honoured, there is one
-  local -a _contract=()
+  local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
   local _df_honoured=""
   local -a _df_allow=() _df_deny=() _df_share=() _df_forward=() _df_env_set=() _df_ssh=() _df_perm=() _df_serve=() _df_agent=() _df_connect=()
   local -a _df_net_host_port=() _df_net_agent_port=() _df_preset_by=() _df_role_globs=()
@@ -12199,6 +12062,11 @@ agent_sandbox() (
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _connect_flag=() _summ_flags=() _serve_flags=() _serve_given=()
   local _do_exec=0 _do_trust=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0 _review_all=0 _review_yes=0
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
+  # what the sandbox may reach (agent_sandbox/launch/reach.py)
+  local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_from="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
+  local _conda_own="" # what holds the project's environments under asb's conda root, in every answer of who runs
+  local _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_mode_src="" _conda_base="" _conda_root="" _conda_mm="" _inner_path=""
+  local -a _permission_rules=() _perm_said=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
   # Connections: the resolved channel -> mode map, and where each came from, so
@@ -12264,7 +12132,6 @@ agent_sandbox() (
   shift "$_line_own"
   ((! _cmd_typed)) || shift
   set -- ${_args_before[@]+"${_args_before[@]}"} "$@" ${_args_after[@]+"${_args_after[@]}"}
-  local _hostre="$_as_hostre" _h
   # A footer pointing at --engine-help is appended after the agent's own --help.
   local _help_footer=""
   [[ "${1:-}" == -h || "${1:-}" == --help ]] && _help_footer=1
@@ -12402,10 +12269,14 @@ agent_sandbox() (
   # What the answer said stands, whatever the script sets of it: the script is sourced for its hooks, and for what bash alone reads of the contract.
   local _line_said
   # shellcheck disable=SC2086 # the names, split
-  _line_said="$(declare -p $_as_line_names $_as_file_names)"
+  _line_said="$(declare -p $_as_line_names $_as_file_names _line_env)"
   # shellcheck source=profiles/claude/profile.sh
   source "$profile_file"
   eval "$_line_said"
+  local _lx
+  for ((_lx = 0; _lx < ${#_line_env[@]}; _lx += 2)); do # a name, and its value: with none it is unset; it is exported, or not, as it was
+    if [[ -z "${_line_env[_lx + 1]}" ]]; then unset "${_line_env[_lx]}"; else printf -v "${_line_env[_lx]}" %s "${_line_env[_lx + 1]}"; fi
+  done
   _as_profile_declares "$profile" "$profile_home" || ((_do_shutdown || _do_status)) || return 1
   # The profile's own dot-file, beside its script (#181): what the profile states as
   # data rather than code.
@@ -12416,7 +12287,6 @@ agent_sandbox() (
   # policy to apply, so neither the project's .agent-sandbox nor a running role can
   # stand in its way.
   if [[ "$_preset_flag" == none ]]; then
-    ((_ssh_want || ${#_allow_hosts[@]} > 0)) && _as_msg "--ssh*/--allow do nothing under --preset none: there is no sandbox to open"
     if ((_do_exec)); then
       _as_msg "preset none: running '$1' with no sandbox"
       exec -- "$@"
@@ -12428,281 +12298,10 @@ agent_sandbox() (
     exec "$profile_bin" ${profile_effort_argv[@]+"${profile_effort_argv[@]}"} "$@"
   fi
 
-  # ---- knobs (AGENT_SANDBOX_*) ----
-  local _knob_forward="${AGENT_SANDBOX_FORWARD:-}"
-  local _retrieve_only=0  # [net] retrieve-only (#223)
-  local _hosts_public=0   # [net] hosts = public: every public host, no allowlist
-  local _git_refuse=0     # [net] git = refuse (#224)
-  local _git_fetch_only=0 # [net] git = fetch: a push refused
-  local _knob_conda_write="${AGENT_SANDBOX_CONDA_WRITE:-}" _knob_net="${AGENT_SANDBOX_NET:-}"
-  local _knob_seccomp="${AGENT_SANDBOX_SECCOMP:-}"
-  local _knob_gpu="${AGENT_SANDBOX_GPU:-}" # on (the default) | off
-  # Which device nodes are the GPUs' (#335): AGENT_SANDBOX_GPU_DEVICES, else the dot-file's
-  # [gpu] devices, else _as_gpu_default; _gpu_devices_from names the source, empty for the
-  # default (_as_gpu_spec).
-  local _knob_gpu_devices="${AGENT_SANDBOX_GPU_DEVICES:-}" _gpu_devices_from=""
-  [[ -n "$_knob_gpu_devices" ]] && _gpu_devices_from=AGENT_SANDBOX_GPU_DEVICES
-  local _knob_briefing="${AGENT_SANDBOX_BRIEFING:-}"
-  local _knob_conda_pkgs="${AGENT_SANDBOX_CONDA_PKGS:-}"
-  # PATH for INSIDE the sandbox. Empty means "pass the launching shell's PATH";
-  # a selected conda env rewrites it (see the [conda] name block).
-  local _inner_path=""
-  # The conda base alone, for a dot-file env that is not there (yet) when no env is
-  # active: conda itself in the sandbox, so the env can be created (see the conda block).
-  local _conda_base_only=""
-
-  local cwd
+  # The project that this line is for: the directory that it is given in.
+  local cwd _proj _memory_mode _dotfile
   cwd="$(pwd -P)"
-
-  # THE PROJECT THIS LAUNCH SERVES, which is not always $cwd. A foreground session
-  # runs in its project, so the two agree; a WRAPPED BACKGROUND WORKER runs wherever
-  # the daemon happened to be, and its project is the one the launcher recorded. The
-  # dot-file and its trust record must follow the project or a project's own
-  # .agent-sandbox is silently ignored in the workers its sessions spawn -- [net],
-  # [allow], [seccomp], [connect], all of it, including a project that
-  # deliberately TIGHTENS. Same helper, and the same reasoning, as the config-file
-  # copy and the sandbox key, both of which were fixed for this earlier.
-  local _proj
-  _proj="$(_as_project_dir)"
-
-  # ---- per-project config (.agent-sandbox), trust-gated ----
-  local _memory_mode _dotfile="$_proj/.agent-sandbox"
-  local -a _ssh_df=() _ssh_flag_hosts=(${_ssh_hosts[@]+"${_ssh_hosts[@]}"})
-  # [permissions] for this role: _perm_df as `glob<TAB>rule`, for --check; the rules
-  # alone, once each, in _permission_rules, which the profile reads (profile.sh's
-  # contract) and hands to the agent.
-  local -a _perm_df=() _permission_rules=()
-  # A JOIN GOES BY THE KEEPER'S FILE, NOT THE LIVE ONE, where something is joined into that keeper: a running role's policy is the one that it started with, so
-  # an edit that is not yet approved does not refuse the join. An idle keeper is replaced when the policy differs, by a launch, which follows the live file's
-  # rules (see the keeper section). Which of the two the lines are of, the answer has settled.
-  if [[ -n "$_df_honoured" ]]; then
-    # The role's own [allow], [deny], [env], [conda] and [net] lines (#221) are among them, over the
-    # file's: a key overrides, a list adds.
-    local _dh _dj _pk _pdup
-    for _dh in "${_df_allow[@]}"; do
-      [[ -z "$_dh" ]] && continue
-      [[ "$_dh" =~ $_hostre ]] && _allow_hosts+=("$_dh") # a bad one: the review said so
-    done
-    for _dh in ${_df_deny[@]+"${_df_deny[@]}"}; do
-      [[ "$_dh" =~ $_hostre ]] && _deny_hosts+=("$_dh")
-    done
-    for _dh in ${_df_ssh[@]+"${_df_ssh[@]}"}; do
-      _as_ssh_spec_ok "${_dh#*$'\t'}" && _ssh_df+=("$_dh") # a bad one: the review said so
-    done
-    for _dh in ${_df_perm[@]+"${_df_perm[@]}"}; do
-      _dj="${_dh#*$'\t'}"
-      _as_perm_rule_ok "$_dj" || continue # a bad one: the review said so
-      _perm_df+=("$_dh")
-      _pdup=0
-      for _pk in ${_permission_rules[@]+"${_permission_rules[@]}"}; do
-        [[ "$_pk" == "$_dj" ]] && _pdup=1
-      done
-      ((_pdup)) || _permission_rules+=("$_dj")
-    done
-    ((${#_df_forward[@]})) && _knob_forward="${_knob_forward:+$_knob_forward }${_df_forward[*]}"
-    # network mode: an explicit AGENT_SANDBOX_NET in your shell wins over the
-    # file. Note a trusted `mode = open` switches the allowlist off for this
-    # project; the --trust review is where that is decided.
-    if [[ -n "$_df_net_mode" ]]; then
-      case "$_df_net_mode" in
-        proxy | strict | open | none)
-          if [[ -z "$_knob_net" ]]; then
-            _knob_net="$_df_net_mode"
-            # `open` is a widening: the review warned of it when the file was approved
-            _as_info "using network mode '$_df_net_mode' from .agent-sandbox"
-          else
-            _as_msg "AGENT_SANDBOX_NET=$_knob_net overrides the .agent-sandbox network mode '$_df_net_mode'"
-          fi
-          ;;
-        *) ;; # unknown: ignored, as the review said
-      esac
-    fi
-    case "$_df_net_retrieve_only" in
-      on | 1) _retrieve_only=1 ;;
-      off | 0) _retrieve_only=0 ;;
-    esac
-    case "$_df_net_hosts" in
-      public) _hosts_public=1 ;;
-      allowlist) _hosts_public=0 ;;
-    esac
-    case "$_df_net_git" in
-      refuse) _git_refuse=1 _git_fetch_only=0 ;;
-      fetch) _git_refuse=0 _git_fetch_only=1 ;;
-      allow) _git_refuse=0 _git_fetch_only=0 ;;
-    esac
-    # seccomp: an explicit AGENT_SANDBOX_SECCOMP in your shell wins over the
-    # file. A project can only ask for the filter or decline it; it cannot
-    # pick a profile. The filter is on by default, so `mode = off` is a real
-    # widening -- which is what the --trust review is for, and why deleting
-    # an approved file refuses the launch instead of falling back to the
-    # defaults. A value the engine does not act on (unknown, or a malformed
-    # line) leaves the default in place, which means ON: a project file must
-    # not switch the filter off by being wrong.
-    if [[ -n "$_df_seccomp_mode" ]]; then
-      case "$_df_seccomp_mode" in
-        on | 1 | off | 0)
-          if [[ -z "$_knob_seccomp" ]]; then
-            _knob_seccomp="$_df_seccomp_mode"
-            # `off` is a widening: the review warned of it when the file was approved
-            _as_info "using seccomp mode '$_df_seccomp_mode' from .agent-sandbox"
-          else
-            _as_msg "AGENT_SANDBOX_SECCOMP=$_knob_seccomp overrides the .agent-sandbox seccomp mode '$_df_seccomp_mode'"
-          fi
-          ;;
-        *) ;; # unknown: the default (on) stays, as the review said
-      esac
-    fi
-    # gpu: an explicit AGENT_SANDBOX_GPU in your shell wins over the file.
-    if [[ -n "$_df_gpu_mode" && -z "$_knob_gpu" ]]; then
-      case "$_df_gpu_mode" in
-        on | 1 | off | 0) _knob_gpu="$_df_gpu_mode" ;;
-        *) ;; # unknown: the default (on) stays, as the review said
-      esac
-    fi
-    # [gpu] devices (#335): the role's line, the last applied, replaces the default list;
-    # an AGENT_SANDBOX_GPU_DEVICES in your shell wins over it.
-    if ((${#_df_gpu_devices[@]})); then
-      local _gdl="${_df_gpu_devices[${#_df_gpu_devices[@]} - 1]}" _gds="[gpu]"
-      [[ "${_gdl%%$'\t'*}" == "*" ]] || _gds="[gpu:${_gdl%%$'\t'*}]"
-      if [[ -z "$_gpu_devices_from" ]]; then
-        _knob_gpu_devices="${_gdl#*$'\t'}" _gpu_devices_from="$_gds devices"
-      else
-        _as_msg "AGENT_SANDBOX_GPU_DEVICES=$_knob_gpu_devices overrides the .agent-sandbox $_gds devices '${_gdl#*$'\t'}'"
-      fi
-    fi
-    # briefing: an explicit AGENT_SANDBOX_BRIEFING in your shell wins over the
-    # file. Turning it off hides nothing and grants nothing; it only stops the
-    # sandbox describing itself, so an approved `mode = off` is not a widening.
-    if [[ -n "$_df_briefing_mode" ]]; then
-      case "$_df_briefing_mode" in
-        on | 1 | off | 0)
-          if [[ -z "$_knob_briefing" ]]; then
-            _knob_briefing="$_df_briefing_mode"
-            _as_info "using briefing mode '$_df_briefing_mode' from .agent-sandbox"
-          else
-            _as_msg "AGENT_SANDBOX_BRIEFING=$_knob_briefing overrides the .agent-sandbox briefing mode '$_df_briefing_mode'"
-          fi
-          ;;
-        *) ;; # unknown: ignored, as the review said
-      esac
-    fi
-    # conda scalars: an explicit environment knob wins over the file.
-    [[ -z "$_knob_conda_write" && -n "$_df_conda_write" ]] && _knob_conda_write="$_df_conda_write"
-    [[ -z "$_knob_conda_pkgs" && -n "$_df_conda_pkgs" ]] && _knob_conda_pkgs="$_df_conda_pkgs"
-  fi
-
-  # ---- conda: whose conda the sandbox gets, and the dot-file's env ----
-  # `host`: the host's conda passes through -- the active env, or the dot-file's under
-  # the host's base. `sandbox`: agent-sandbox's own micromamba (install.sh), its conda
-  # root read-only and the env named under the root's envs/; the host's conda is not
-  # bound, and an env active in the launching shell, the host's, is left outside.
-  # Decided only when conda is in play (an env named, or one active), and for --check.
-  local _conda_mode="" _conda_mode_src="" _conda_hbase="" _conda_root="" _conda_mm="" _conda_brief=""
-  local _conda_want=0 _conda_from="${CONDA_PREFIX:-}" _cbase _cwhat _cenv=""
-  [[ -n "$_df_conda_name$_df_conda_prefix" ]] && _conda_want=1
-  [[ -n "${CONDA_PREFIX:-}" && -d "$CONDA_PREFIX" ]] && _conda_want=1
-  if ((_conda_want || _check_plan)); then
-    _as_conda_mode "$_df_conda_base"
-  fi
-  if [[ "$_conda_mode" == sandbox ]]; then
-    _conda_root="$(_as_conda_root)" || :
-    _conda_mm="$(_as_micromamba_bin)"
-    _cbase="$_conda_root" _cwhat="agent-sandbox's conda root $_conda_root is bound read-only, so micromamba runs"
-    if [[ -n "${CONDA_PREFIX:-}" && "$CONDA_PREFIX" != "$_conda_root"/* ]]; then
-      _as_info "the active conda env $CONDA_PREFIX is the host's: not bound; conda base = sandbox ($_conda_mode_src)"
-      _inner_path="$(_as_path_drop "$CONDA_PREFIX/bin")"
-      unset CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL
-    fi
-  else
-    _cbase="$_conda_hbase" _cwhat="the conda base $_conda_hbase is bound read-only, so conda runs"
-  fi
-  # conda name: pin the project's env; resolve <base>/envs/<name> (under agent-sandbox's
-  # conda root, the project's own <root>/envs/<project>/<name>) and hand it to the conda
-  # block by setting CONDA_PREFIX for the rest of this launch.
-  if [[ -n "$_df_conda_name" ]]; then
-    if [[ "$_conda_mode" == sandbox ]]; then
-      _cenv="$(_as_sandbox_env_prefix "$_df_conda_name")"
-    elif [[ -n "$_cbase" ]]; then
-      _cenv="$_cbase/envs/$_df_conda_name"
-    fi
-    [[ -z "$_cenv" ]] || _as_conda_prefix_ok "$_cenv" ".agent-sandbox: [conda] name = $_df_conda_name" || return 1
-    if [[ -n "$_cenv" && -d "$_cenv" ]]; then
-      CONDA_PREFIX="$_cenv"
-      CONDA_DEFAULT_ENV="$_df_conda_name"
-      # Setting CONDA_PREFIX alone is not enough: PATH still comes from the
-      # launching shell, so the env's own tools would not be found inside and
-      # CONDA_PREFIX would disagree with PATH. Swap the shell's active env
-      # (an env's bin, or the base's) for this one, as `conda activate` does.
-      if [[ "$_conda_from" != "$CONDA_PREFIX" ]]; then
-        _inner_path="$(_as_path_swap_conda "${_conda_from:-$_cbase}" "$CONDA_PREFIX")"
-      fi
-      _as_info "using conda env '$_df_conda_name' from .agent-sandbox"
-    elif [[ -n "$_cbase" ]]; then
-      _as_conda_base_only "$_cbase"
-      _as_msg ".agent-sandbox: conda env '$_df_conda_name' not found under ${_cenv%/*}: $_cwhat ($_cbase/envs is not writable here)"
-      [[ "$_conda_mode" == sandbox && -d "$_cbase/envs/$_df_conda_name/conda-meta" ]] \
-        && _as_msg ".agent-sandbox: $_cbase/envs/$_df_conda_name is where agent-sandbox once kept it; a project's environments are now in a directory of its own: rebuild it at $_cenv, or move it there (a moved environment's scripts still name the old path)"
-    else # the host's: an active env with no base to find
-      _as_msg ".agent-sandbox: conda env '$_df_conda_name' not found: no conda base was found on this host, only the active env"
-    fi
-  fi
-  # conda prefix (#221): an env by its path -- a clone in a role's tree -- relative
-  # to the project, under `~`, or absolute. Activated as `name` is; bound read-only
-  # unless `write = 1`, like any active env, and a read-write declaration of the
-  # tree around it is bound after it, by depth.
-  if [[ -n "$_df_conda_prefix" ]]; then
-    local _cpre="$_df_conda_prefix"
-    case "$_cpre" in
-      \~ | \~/*) _cpre="$HOME${_cpre#\~}" ;;
-      /*) ;;
-      *) _cpre="$_proj/$_cpre" ;;
-    esac
-    _cpre="$(realpath -m -s -- "$_cpre")"
-    _as_conda_prefix_ok "$_cpre" ".agent-sandbox: [conda] prefix = $_df_conda_prefix" || return 1
-    if [[ -d "$_cpre/conda-meta" ]]; then
-      CONDA_PREFIX="$_cpre"
-      CONDA_DEFAULT_ENV="$_cpre"
-      if [[ "$_conda_from" != "$CONDA_PREFIX" ]]; then
-        _inner_path="$(_as_path_swap_conda "${_conda_from:-$_cbase}" "$CONDA_PREFIX")"
-      fi
-      _as_info "using conda env '$_df_conda_prefix' from .agent-sandbox"
-    elif [[ -n "$_cbase" ]]; then
-      _as_conda_base_only "$_cbase"
-      _as_msg ".agent-sandbox: conda prefix '$_df_conda_prefix' is not a conda env yet (no conda-meta/ in $_cpre): ${_cwhat%%, so*}, so it can be created there"
-    else
-      _as_msg ".agent-sandbox: conda prefix '$_df_conda_prefix' is not a conda env yet: no conda base was found on this host, only the active env"
-    fi
-  fi
-  # micromamba itself, first on the inner PATH (the conda block binds its directory), and
-  # the host's conda off it: none of it is bound.
-  if [[ "$_conda_mode" == sandbox ]] && ((_conda_want)); then
-    local _cd
-    for _cd in "$_conda_mm" ${_conda_hbase:+"$_conda_hbase/condabin" "$_conda_hbase/bin"}; do
-      _inner_path="$(_as_path_drop "$_cd")"
-    done
-    _inner_path="$_conda_mm:$_inner_path"
-  fi
-
-  # THE DOT-FILE'S SSH HOSTS: its [ssh] and [ssh:<glob>] lines for this role, added to
-  # the launch's --ssh, and from here on one list with one path: the broker, the
-  # destination constraint, strict mode's pinholes -- whatever the role's [net] git and
-  # retrieve-only say, which govern HTTPS only (#293). Under --ssh-unrestricted the
-  # hosts are within what the key may reach.
-  if ((${#_ssh_df[@]})); then
-    if ((_ssh_unrestricted)); then
-      _as_msg "--ssh-unrestricted: the key is loaded without a constraint, so the .agent-sandbox [ssh] hosts ($(printf '%s\n' "${_ssh_df[@]#*$'\t'}" | paste -sd' ')) are reachable with the rest"
-    else
-      for _dh in "${_ssh_df[@]}"; do
-        _dj="${_dh#*$'\t'}"
-        [[ " ${_ssh_hosts[*]-} " == *" $_dj "* ]] || _ssh_hosts+=("$_dj")
-      done
-      _ssh_want=1
-    fi
-  fi
-  if ((! _ssh_want)) && [[ -n "$_ssh_key$_ssh_timeout" ]]; then
-    _as_msg "--ssh-key / --ssh-timeout need --ssh HOST, --ssh-unrestricted, or an .agent-sandbox [ssh] host for this role"
-    return 2
-  fi
+  _proj="$cwd" _dotfile="$cwd/.agent-sandbox"
 
   # A [<profile>] key the profile does not read ([agent] project-keys) is warned of at
   # the review (trust/notes.py), and ignored here.
@@ -13041,25 +12640,6 @@ agent_sandbox() (
   _memory_mode=scoped
   [[ "${_connect_mode[projects]:-read-write}" == read-write ]] && _memory_mode=shared
   [[ "$_memory_mode" == shared ]] && _df_share=()
-
-  # ---- strict-mode ports: flags, knobs and the dot-file form a union ----
-  local -a _knob_host_ports=() _knob_agent_ports=()
-  [[ -n "${AGENT_SANDBOX_HOST_PORTS:-}" ]] && _as_split _knob_host_ports $', \t\n' "$AGENT_SANDBOX_HOST_PORTS"
-  [[ -n "${AGENT_SANDBOX_AGENT_PORTS:-}" ]] && _as_split _knob_agent_ports $', \t\n' "$AGENT_SANDBOX_AGENT_PORTS"
-  # What this invocation named itself, before the dot-file's ports join them: a join
-  # is checked on these (see _as_keeper_policy).
-  local -a _keeper_join_host_ports=(${_host_ports[@]+"${_host_ports[@]}"} ${_knob_host_ports[@]+"${_knob_host_ports[@]}"})
-  local -a _keeper_join_agent_ports=()
-  local _kj_t
-  # In their one spelling (_as_agent_port_norm), as the keeper records the merged set:
-  # `+agent-port 0.0.0.0:2222` is the token with its address, so a join naming another
-  # address for that port is refused like any other change.
-  for _h in ${_agent_ports[@]+"${_agent_ports[@]}"} ${_knob_agent_ports[@]+"${_knob_agent_ports[@]}"}; do
-    _kj_t="$(_as_agent_port_norm --agent-port "$_h" 2>/dev/null)" || _kj_t="$_h"
-    _keeper_join_agent_ports+=("$_kj_t")
-  done
-  _as_ports_merge --host-port _host_ports _host_none "${_host_ports[@]}" "${_knob_host_ports[@]}" "${_df_net_host_port[@]}" || return 1
-  _as_ports_merge --agent-port _agent_ports _agent_none "${_agent_ports[@]}" "${_knob_agent_ports[@]}" "${_df_net_agent_port[@]}" || return 1
 
   # ---- the keeper: join this role's running launch, or start it (#121) ----
   # Everything above resolved what this invocation asks for and did nothing to the
@@ -13417,26 +12997,20 @@ agent_sandbox() (
     off | 0) ;;
     on | 1)
       local _gn
-      # Which device nodes are the GPUs', as globs (_as_gpu_spec): AGENT_SANDBOX_GPU_DEVICES,
-      # else the role's [gpu] devices (#335), else NVIDIA's, AMD's ROCm (/dev/kfd) and the
-      # render nodes. A list named for the launch replaces the default; a node it names
-      # that this host lacks is said and skipped. Measured (#335): with only nvidiactl,
+      # Which device nodes are the GPUs', as globs, is agent_sandbox/launch/reach.py's to say. A
+      # node that a list named for the launch has and this host lacks is said and skipped. Measured (#335): with only nvidiactl,
       # nvidia-uvm, nvidia-uvm-tools and one /dev/nvidiaN, nvidia-smi and torch see that
       # card alone, as device 0.
       while IFS= read -r _gn; do
         [[ -n "$_gn" ]] || continue
         args+=(--dev-bind "$_gn" "$_gn")
         _gpu_nodes+=("$_gn")
-      done < <(_as_gpu_nodes "$(_as_gpu_spec)" "${_gpu_devices_from:+say}")
+      done < <(_as_gpu_nodes "$_knob_gpu_devices" "${_gpu_devices_from:+say}")
       # The driver's management library (NVML: nvidia-smi, torch's device queries)
       # reads the devices' PCI records under /sys, which is otherwise not in the
       # sandbox: without it, measured, "GPU access blocked by the operating system".
       # Read-only; it shows the host's hardware, not its files.
       ((${#_gpu_nodes[@]})) && args+=(--ro-bind /sys /sys)
-      ;;
-    *)
-      _as_msg "AGENT_SANDBOX_GPU=$_knob_gpu: expected on or off"
-      return 2
       ;;
   esac
 
@@ -13771,17 +13345,16 @@ agent_sandbox() (
   # the project, `conda install -p`) downloads too, and the cache outlives the
   # launch, where ~/.conda/pkgs, conda's fallback, is the tmpfs below (#219).
   #
-  # With NO env active, a dot-file that names an env which is not there (yet) gets the
-  # base half of this alone (_conda_base_only, set where [conda] is applied): the base
-  # read-only, conda's config, the package cache -- so conda runs, and an empty prefix
-  # the role may write can be created.
+  # Which env, whose base and which PATH: agent_sandbox/launch/reach.py. With NO env active,
+  # a dot-file that names an env which is not there (yet) gets the base half of this alone:
+  # the base read-only, conda's config, the package cache -- so conda runs, and an empty
+  # prefix the role may write can be created.
   #
-  # Under `[conda] base = sandbox` (_conda_mode, decided where [conda] is applied) the
-  # "base" is agent-sandbox's conda root, and micromamba's directory is bound read-only
+  # Under `[conda] base = sandbox` the "base" is agent-sandbox's conda root, and micromamba's directory is bound read-only
   # beside it: no part of the host's conda is in the sandbox, and MAMBA_ROOT_PREFIX names
   # the root. Not installed (install.sh not run since) is a refusal, not a silent no-conda.
-  local _conda_env="" _conda_base="" _conda_write=0 _rc
-  if [[ "$_conda_mode" == sandbox ]] && ((_conda_want)); then
+  local _conda_env="" _conda_write=0 _conda_brief="" _rc
+  if [[ "$_conda_mode" == sandbox ]]; then
     if [[ ! -x "$_conda_mm/micromamba" ]]; then
       _as_msg "conda base = sandbox ($_conda_mode_src), but agent-sandbox's micromamba is not installed ($_conda_mm/micromamba):" \
         "run install.sh, which installs it -- or set [conda] base = host to use the host's conda"
@@ -13792,24 +13365,6 @@ agent_sandbox() (
   if [[ -n "${CONDA_PREFIX:-}" && -d "$CONDA_PREFIX" ]]; then
     _conda_env="$CONDA_PREFIX"
     [[ "${_knob_conda_write:-0}" == "1" ]] && _conda_write=1
-
-    # Find the base conda install (where condabin/, bin/conda, bin/mamba,
-    # and the package cache pkgs/ live). Try several signals, in order.
-    if [[ "$_conda_mode" == sandbox ]]; then
-      _conda_base="$_conda_root"
-    elif [[ -n "${MAMBA_ROOT_PREFIX:-}" && -d "${MAMBA_ROOT_PREFIX}" ]]; then
-      _conda_base="$MAMBA_ROOT_PREFIX"
-    elif [[ -n "${CONDA_ROOT_PREFIX:-}" && -d "${CONDA_ROOT_PREFIX}" ]]; then
-      _conda_base="$CONDA_ROOT_PREFIX"
-    elif [[ -n "${CONDA_PYTHON_EXE:-}" && -x "${CONDA_PYTHON_EXE}" ]]; then
-      _conda_base="$(dirname "$(dirname "$CONDA_PYTHON_EXE")")"
-    elif [[ "$CONDA_PREFIX" == */envs/* ]]; then
-      _conda_base="${CONDA_PREFIX%/envs/*}"
-    fi
-  elif [[ "$_conda_mode" == sandbox ]] && ((_conda_want)); then
-    _conda_base="$_conda_root" # no env (yet): the root alone, so micromamba runs
-  else
-    _conda_base="$_conda_base_only"
   fi
   if [[ -n "$_conda_env$_conda_base" ]]; then
     # Bind the base prefix first, read-only, if it's distinct from $CONDA_PREFIX
@@ -13830,7 +13385,7 @@ agent_sandbox() (
       fi
       args+=(--setenv CONDA_PREFIX "$CONDA_PREFIX")
       [[ -n "${CONDA_DEFAULT_ENV:-}" ]] && args+=(--setenv CONDA_DEFAULT_ENV "$CONDA_DEFAULT_ENV")
-      [[ -n "${CONDA_SHLVL:-}" && "$_conda_mode" != sandbox ]] && args+=(--setenv CONDA_SHLVL "$CONDA_SHLVL")
+      [[ -n "${CONDA_SHLVL:-}" ]] && args+=(--setenv CONDA_SHLVL "$CONDA_SHLVL")
     fi
     if [[ "$_conda_mode" == sandbox ]]; then
       # the host's root-prefix variables name the host's conda: not these
@@ -13966,7 +13521,7 @@ agent_sandbox() (
         _seccomp_bpf="$_keeper_sb/keeper/seccomp.bpf"
         args+=(--seccomp 10)
         _as_info "seccomp: default-deny syscall filter on ($_seccomp_src)"
-      elif [[ -n "${_knob_seccomp:-}" ]]; then
+      elif [[ -n "$_seccomp_from" ]]; then
         # Asked for explicitly and not available: refuse, rather than run
         # something weaker than what was requested.
         _as_msg "AGENT_SANDBOX_SECCOMP=on: no seccomp filter for $(uname -m) at $_sc_cand; re-run install.sh (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off."
@@ -13980,10 +13535,6 @@ agent_sandbox() (
         _as_msg "  Re-run install.sh to compile it (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off to stop asking."
         _as_msg "  It matters here: the AppArmor profile install.sh installs for bwrap permits user namespaces to everything under it, so seccomp is what stops the agent making one and regaining capabilities."
       fi
-      ;;
-    *)
-      _as_msg "AGENT_SANDBOX_SECCOMP='$_knob_seccomp' is not recognised (use 'on' or 'off')"
-      return 2
       ;;
   esac
 
@@ -14025,10 +13576,6 @@ agent_sandbox() (
         _as_msg "briefing: could not be written; continuing without it"
         _as_auto_compact_unapplied "${_role:-default}" "the briefing could not be written"
       fi
-      ;;
-    *)
-      _as_msg "AGENT_SANDBOX_BRIEFING='$_knob_briefing' is not recognised (use 'on' or 'off')"
-      return 2
       ;;
   esac
 
@@ -14196,10 +13743,6 @@ agent_sandbox() (
       _as_session_begin || return 1 # the wrapper is given its path now
       _as_launch_pasta "$_nftbin" "$_ssh_nftrules$_reply_nftrule" "$_tcp_ns" "$_tcp_host" "$_seccomp_bpf" "$_proxy_port" bwrap
       _as_launch -- "${_run_argv[@]}"
-      ;;
-    *)
-      _as_msg "unknown AGENT_SANDBOX_NET='${_knob_net}' (expected proxy|strict|open|none)"
-      return 1
       ;;
   esac
 )

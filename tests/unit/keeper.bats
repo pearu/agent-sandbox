@@ -253,9 +253,12 @@ other_agent() { # a second claude, as an update or another install would give
 }
 
 @test "a listed grant the keeper does not have is refused; one it has joins" {
-  engine_bg -- asb --allow pypi.org --allow .example.org claude --version
-  run_engine -- asb --allow pypi.org claude --version
+  engine_bg AGENT_SANDBOX_FORWARD="ONE TWO" -- asb --allow pypi.org --allow .example.org claude --version
+  run_engine AGENT_SANDBOX_FORWARD=ONE -- asb --allow pypi.org claude --version
   [ "$status" -eq 0 ]
+  run_engine AGENT_SANDBOX_FORWARD="ONE THREE" -- asb claude --version
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"AGENT_SANDBOX_FORWARD THREE is not part of its policy (forward: "*"ONE"* ]]
   run_engine -- asb --allow evil.example claude --version
   [ "$status" -eq 2 ]
   [[ "$output" == *"--allow evil.example is not part of its policy (allow: "*"pypi.org"*"(or \`asb --role default --shutdown claude\` from any terminal"* ]]
