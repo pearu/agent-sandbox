@@ -20,7 +20,8 @@ import sys
 import pytest
 
 from agent_sandbox.core import agent, policy
-from agent_sandbox.core.agent import LINE, Said, form, forms_for, of_role
+from agent_sandbox.core import Refused
+from agent_sandbox.core.agent import LINE, Level, Levels, Named, form, forms_for, of_role
 from agent_sandbox.dotfile import contract_steps as steps
 from agent_sandbox.dotfile.asked import Asked
 from contract_generated import ACCOUNTS, AGENTS, cases
@@ -54,7 +55,7 @@ def python_says(text, role, several, words):
     if several:
         forms = forms_for(role, forms)
     out = {}
-    for s in steps.of_role(of_role(role, forms, policy.read(text))):
+    for s in steps.of_role(role, forms, policy.read(text)):
         assert s.when == "%" + role and s.what[0] == "=" and s.what[1:] in NAMES, s
         out[s.what[1:]] = s.value
     assert out.pop("role") == role
@@ -109,7 +110,7 @@ def test_the_engine_has_the_agent_that_python_says(tmp_path, loc):
 
 def test_an_accounts_name_is_the_files_rule():
     # a letter of any alphabet, in every locale (the user's word, T95); --account took ASCII
-    assert of_role("r", [form("--account", "\u00e9")], None).account == Said("\u00e9", LINE)
+    assert of_role("r", [form("--account", "\u00e9")], None).account == Named(("\u00e9",), LINE)
 
 
 @pytest.mark.parametrize("blank", [" ", "\t", "\u3000", "\u2003", "\u2028"])
@@ -124,29 +125,41 @@ def test_an_agent_is_one_word_in_every_locale(blank):
 def test_no_file_is_a_file_that_says_nothing():
     for role in ("r", "default", ""):
         for forms in ([], [form("--agent", "claude"), form("--account", "r=work")]):
-            assert of_role(role, forms, None) == of_role(role, forms, policy.read(""))
+            assert of_role(role, forms_for(role, forms), None) == of_role(role, forms_for(role, forms), policy.read(""))
 
 
 def test_each_value_and_where_it_was_said():
     a = of_role("r", [form("--account", "spare")], policy.read(BOTH))
-    assert a == agent.RoleAgent("r", command=Said("b", "[agent:r]"), account=Said("spare", "line"), accounts=Said("work spare", "[agent]"),
-                                effort=Said("high", "[agent:r]"), auto_compact=Said("off", "role"),
-                                context_plan=Said("85%", "default"), context_rescue=Said("25000", "default"))
-    assert of_role("default", [], None).auto_compact == Said()
+    assert a == agent.RoleAgent("r", agent=Named(("b",), "[agent:r]"), account=Named(("spare",), "line"), may_move_to=Named(("work", "spare"), "[agent]"),
+                                levels=Levels(Level("high", "[agent:r]"), Level("off", "role"), Level("85%", "default"), Level("25000", "default")))
+    assert of_role("default", [], None).levels.auto_compact == Level()
+    a = of_role("s", [], policy.read(BOTH))
+    assert (a.agent, a.account, a.account.account) == (Named(("c",), "[agent]"), Named(("work",), "[agent]"), "work")  # `[agent:*]` is `[agent]`, the later line of the two
+    base = of_role("r", [], policy.read(BOTH)).account
+    assert (base, base.account) == (Named(("-",), "[agent:r]"), "")
+
+
+def test_a_level_that_its_key_does_not_take_says_what_it_takes():
+    a = of_role("r", [], policy.read("[agent]\neffort = low high\nauto-compact = -\ncontext-plan = 0%\ncontext-rescue = 1\n")).levels
+    assert a == (Level("low high", "[agent]", policy.EFFORT_LEVELS), Level("-", "[agent]"), Level("0%", "[agent]", "a percent of the stop, 1% to 100%"), Level("1", "[agent]"))
 
 
 def test_the_roles_an_invocation_is_taken_to_ask_for():
     p = policy.read("[sandbox]\nrole = b\n[agent:a]\ncommand = x\n[agent:c-*]\ncommand = y\n[connect:a]\n[connect:c-1]\n")
 
     def roles(*words, p=p):
-        return [a.role for a in Asked.read(words).agents(p)]
+        return list(Asked.read(words).of(p))
     assert roles("whose=launch") == ["b"] and roles("role=z") == ["z"] and roles("role=") == [""]
     assert roles(p=policy.read("")) == ["default"] == roles(p=policy.read("[sandbox]\nrole =\n"))
 
 
 def test_the_agents_fault_is_not_the_accounts():
-    a = of_role("r", [form("--agent", "s=x"), form("--account", "work")], None)
-    assert a.command.bad and not a.command.value and a.account == Said("work", LINE)
+    forms = [form("--agent", "s=x"), form("--account", "work")]
+    assert agent.account_of("r", forms, None) == Named(("work",), LINE)
+    for of in (agent.agent_of, of_role):
+        with pytest.raises(Refused) as e:
+            of("r", forms, None)
+        assert (e.value.status, e.value.messages) == (2, ("--agent s=x: 's' matches no role of this launch (its role is 'r')",))
 
 
 FILE = "[connect:*]\n[agent:r*]\ncommand = claude -a\neffort = max\n[agent:r1]\ncommand = claude -b\n[agent]\ncommand = claude -u\neffort = low\n[agent:gate]\neffort = -\n"
@@ -161,13 +174,13 @@ FILE = "[connect:*]\n[agent:r*]\ncommand = claude -a\neffort = max\n[agent:r1]\n
 ])
 def test_the_order_of_the_file_and_the_line(role, forms, command, effort):
     a = of_role(role, [form("--agent", x) for x in forms], policy.read(FILE))
-    assert (a.command, a.effort) == (Said(*command), Said(*effort))
+    assert ((" ".join(a.agent.words), a.agent.where), a.levels.effort[:2]) == (command, effort)
 
 
 @pytest.mark.parametrize("forms", [["claude"], ["r=claude"], ["r*=claude"], ["r*=nosuch", "r=claude"], ["nosuch", "r*=claude"], ["r=claude", "nosuch"], ["r=claude", "r=claude"]])
 def test_the_lines_forms(forms):
     # the name, then a glob, then a bare one; the same twice is one
-    assert of_role("r", [form("--agent", x) for x in forms], policy.read(FILE)).command == Said("claude", "line")
+    assert of_role("r", [form("--agent", x) for x in forms], policy.read(FILE)).agent == Named(("claude",), "line")
 
 
 def test_which_levels_a_key_takes():
@@ -185,7 +198,7 @@ def test_which_levels_a_key_takes():
 
 def test_the_steps_name_nothing_but_what_the_engine_lists(tmp_path):
     files, asked = every_case()
-    seen = {s.what[1:] for f, role, _, words in asked for s in steps.of_role(of_role(role, [form(*x.split("=", 1)) for x in words], policy.read(files[f])))}
+    seen = {s.what[1:] for f, role, _, words in asked for s in steps.of_role(role, [form(*x.split("=", 1)) for x in words], policy.read(files[f]))}
     assert seen == set(NAMES)
     assert sorted(bash_says(tmp_path, "values", [["x"]], "C")["names"]["agent"]) == sorted(NAMES)
 

@@ -11,13 +11,14 @@ No feature: it is the package's, as __main__.py is, and calls the features."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import policy, profiles, state_dir
+from .core import agent, policy, profiles, state_dir
 from .core.contract import Contract
 from .core.line import LAUNCH, USAGE, Host, Line, read
 from .dotfile import bridge, launch
@@ -169,9 +170,10 @@ def _steps(x: Line, live: launch.Live, asb: Asb, environ: Mapping[str, str]) -> 
         yield from ("-", "end", key)
     if x.verb in (LAUNCH, "--exec", "--serve", "--summarize"):
         named = x.last("--profile") or (os.path.basename(x.command[0]) if x.command and x.verb != "--exec" else "")
-        found = login.of_launch(state_dir(environ), named, asked.agents(project)[0], {c.name: c for _, c in said if isinstance(c, Contract)})
-        if found:
-            yield from ("login", "%s\t%s" % found[:2], found[2])
+        with contextlib.suppress(core.Refused):  # the line's forms: the engine says it
+            found = login.of_launch(state_dir(environ), named, agent.of_role(asked.of(project)[0], asked.forms, project), {c.name: c for _, c in said if isinstance(c, Contract)})
+            if found:
+                yield from ("login", "%s\t%s" % found[:2], found[2])
 
 
 def _text(path: str) -> str:

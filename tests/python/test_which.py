@@ -314,4 +314,4 @@ def test_how_a_version_is_said_and_why_always(p, table, version, said):
 
 def test_the_shipped_profile(p):
     c = profiles.contract_of(os.path.join(ROOT, "profiles"), "claude", p.environ)
-    assert which.place(c) == "claude" and which.version_said(c, c.pin) == ("claude " + c.pin, "")
+    assert which.place(c) == "claude" and which.version_said(c, c.versions.pin) == ("claude " + c.versions.pin, "")

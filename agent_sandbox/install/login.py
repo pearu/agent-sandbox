@@ -81,7 +81,7 @@ class Login:
         status = self._logged_in(project, name, word, c, role)
         if status:
             _say("the login ended with status %d" % status)
-        login = os.path.join(account, c.account_paths[0])
+        login = os.path.join(account, c.accounts.files[0])
         if os.path.isfile(login):
             _say("the account '%s' of %s has its login: %s" % (name, c.name, self._shown(login)))
             return status
@@ -123,7 +123,7 @@ class Login:
         found = broken(c, self.environ)
         if found:
             raise Refused(2, "--login: profile '%s' is broken: its %s" % (name, found))
-        if not c.account_paths:
+        if not c.accounts.files:
             raise Refused(2, "--login: profile '%s' says nothing of which of its agent's files are an account's ([agent] account-paths), so it has no accounts to log in" % name)
         if c.login is None:
             raise Refused(2, "--login: profile '%s' does not say what starts its agent's login ([agent] login = ARGS, possibly empty)" % name)
@@ -144,7 +144,7 @@ class Login:
     def _install(self, c: Contract) -> None:
         """The agent first: one that asb installs, and has not, is installed now, its pin, before anything of the account is made. The
         login is the user's word, so nothing is asked. An install that is there and broken is refused, not mended."""
-        if not c.install:
+        if not c.recipe.kind:
             return
         try:
             installed(c, self.invoked, self.environ)

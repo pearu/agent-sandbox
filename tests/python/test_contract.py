@@ -1,16 +1,18 @@
 """What a profile's own file says (agent_sandbox/core/contract.py, #504, Stage 4b), and what the
 engine has of it.
 
-THE READER is held to the one it replaced: contract_answers.json has every variable of the
-contract, message and status that bash's _as_profile_dotfile left, and the reader of a versions table then, of
-the files by hand and of 240 generated ones, as recorded from the last engine that read them
-itself, in the C locale; a reading that changes on purpose changes its answer there. It started
-with what a profile's script could have set.
+THE READER is held to bash's: contract_answers.json has every variable of the contract, message and
+status that _as_profile_dotfile left, and the reader of a versions table then, of files by hand and
+generated ones, as recorded from the last engine that read them itself, in the C locale. It started
+with what a profile's script could have set. A file whose reading has changed on purpose since is not
+there: one that is refused, of which more is read (T110), and one with a channel in several places,
+whose lines stand together. What holds of every file, whatever is on it, is stated by itself.
 
 THE BRIDGE: tests/helpers/contract-dump.sh sources the engine, which asks and plays the answer
 (_as_contract_play), and dumps the same; it is what the contract says by the steps' names
 (dotfile/contract_steps.py), for those files and the shipped profiles', in three locales."""
 
+import dataclasses
 import functools
 import hashlib
 import json
@@ -22,7 +24,7 @@ import sys
 
 import pytest
 
-from agent_sandbox.core import ENC, ERRS, contract, policy
+from agent_sandbox.core import ENC, ERRS, Refused, contract, policy
 from agent_sandbox.dotfile import contract_steps as steps
 from conftest import ROOT
 from contract_generated import REST, profiles
@@ -100,11 +102,11 @@ def slug_filled(x, whole):
 
 def of_versions(c):
     """What a versions table left in bash, as the answers recorded have it."""
-    for v in c.versions:
+    for v in c.versions.known:
         yield steps.Step("v", "+profile_versions", v)
-    if c.pin:
-        yield steps.Step("v", "=profile_version_pin", c.pin)
-    for text in c.versions_said:
+    if c.versions.pin:
+        yield steps.Step("v", "=profile_version_pin", c.versions.pin)
+    for text in c.versions.said:
         yield steps.Step("v", ",", text)
 
 
@@ -209,8 +211,9 @@ def bash_reads(tmp_path, files, loc="C", what="contract"):
 def test_the_contract_is_what_bash_made_of_the_file():
     was = json.loads(ANSWERS.read_text())
     files = {k: v for k, v in every_file().items() if not k.startswith(("shipped-", "keys-"))}
-    assert set(was) == set(files)
-    for name, (text, table, moved) in files.items():
+    assert len(was) > 150 and set(was) < set(files)
+    for name in was:
+        text, table, moved = files[name]
         got = python_reads("/dir/" + name, text, table, moved)
         got = {k: [x.replace("/dir/" + name, "DIR") for x in v] for k, v in sorted(got.items())}
         if isinstance(was[name], str):  # a generated file's: a digest
@@ -231,16 +234,20 @@ def test_the_engine_plays_what_the_contract_says(tmp_path, loc):
 # ---- the profiles that asb has ------------------------------------------------------------------
 
 
+HAS = {"resume": lambda c: c.resume, "clear": lambda c: c.clear, "login": lambda c: c.login, "account-paths": lambda c: c.accounts.files, "account-expiry": lambda c: c.accounts.expiry, "login-renew": lambda c: c.renew,
+       "install": lambda c: c.recipe.kind, "base": lambda c: c.base.path, "command": lambda c: c.command, "by-name-only": lambda c: c.by_name_only, "project-keys": lambda c: c.project_keys, "project-env-set": lambda c: c.project_env}
+
+
 @pytest.mark.parametrize("name", sorted(os.listdir(os.path.join(ROOT, "profiles"))))
 def test_an_installed_profile_says_what_its_file_has_and_nothing_is_said_of_it(name):
     text, table, _ = every_file()["shipped-" + name]
     c, p = contract.read(name, "/p/" + name, text, table or "", HOME, {}), policy.read_own(text)
     has = {e.key for e in p.unsuffixed().of_profile("agent")}
     for key in ("resume", "clear", "login", "account-paths", "account-expiry", "login-renew", "install", "base", "command", "by-name-only", "project-keys", "project-env-set"):
-        assert (getattr(c, key.replace("-", "_")) not in (None, (), "", False)) == (key in has), key
+        assert (HAS[key](c) not in (None, (), "", False, name)) == (key in has) or key == "command" and c.command == name, key
     assert list(c.allow) == [e.value for e in p.unsuffixed().many("allow")]
-    assert not c.base or c.base.startswith(HOME + "/")
-    assert not (c.notices or c.said or c.said_after or c.versions_said or c.refused)
+    assert not c.base.path or c.base.path.startswith(HOME + "/")
+    assert not (c.said or c.versions.said or c.refused)
 
 
 # ---- what the bash reader did otherwise (T103, each ruled), now one in the engine too ------------
@@ -277,7 +284,7 @@ def test_what_the_bash_reader_did_otherwise(tmp_path, monkeypatch):
 def test_an_ampersand_in_the_base_is_a_character():
     # the bash reader, under 5.2 and later, put the text they replace, `{base}`, in its place, and refused the file
     c = read("[agent]\nbase = ~/.x\nbase-env = T103_BASE\n[channel:one]\n{base}/a\n", environ={"T103_BASE": "/a&b"})
-    assert not c.refused and [p.path for p in c.paths] == ["/a&b/a"]
+    assert not c.refused and [p.path for p in c.channels[0].paths] == ["/a&b/a"]
 
 
 # ---- the value ----------------------------------------------------------------------------------
@@ -288,38 +295,39 @@ def read(text, table="", environ=None):
 
 def test_the_shipped_claude_contract():
     c = contract.read("claude", "/p/claude", *every_file()["shipped-claude"][:2], HOME, {"CLAUDE_CONFIG_DIR": "/moved/"})
-    assert (c.base, c.base_env, c.base_from) == ("/moved", "CLAUDE_CONFIG_DIR", "CLAUDE_CONFIG_DIR")
-    assert (c.login, c.resume, c.clear, c.install) == (("auth", "login"), ("--continue",), "/clear", ("file",))
-    assert c.channels[:3] == ("instructions", "settings", "skills") and c.channels_read
-    assert contract.Path("memory", "dir", "/moved/projects/{slug}/memory", "{base}/projects/{slug}/memory", ()) in c.paths
-    assert ("config", "inherit", "seed-only") in c.presets
-    assert c.pin in c.versions and not (c.notices or c.said or c.said_after or c.versions_said or c.refused)
+    assert c.base == ("/moved", "CLAUDE_CONFIG_DIR", True)
+    assert (c.command, c.program, c.login, c.resume, c.clear, c.recipe) == ("claude", "claude", ("auth", "login"), ("--continue",), "/clear", ("file", ""))
+    of = {x.name: x for x in c.channels}
+    assert list(of)[:3] == ["instructions", "settings", "skills"]
+    assert contract.Path("dir", "/moved/projects/{slug}/memory", "{base}/projects/{slug}/memory") in of["memory"].paths
+    assert ("inherit", "seed-only") in of["config"].modes
+    assert c.versions.pin in c.versions.known and not (c.said or c.versions.said or c.refused)
 
 
 def test_what_an_accounts_keys_say():
     # claude's (#355): the login and its lock are an account's, and ide/ is native on purpose
     c = contract.read("claude", "/p/claude", *every_file()["shipped-claude"][:2], HOME, {})
-    assert c.account_paths == (".credentials.json", ".oauth_refresh.lock", ".oauth_refresh.lock.owner") and "ide" in c.visible
-    assert (c.account_expiry, c.login_renew) == ((".credentials.json", "claudeAiOauth.refreshTokenExpiresAt"), "/login")
+    assert c.accounts.files == (".credentials.json", ".oauth_refresh.lock", ".oauth_refresh.lock.owner") and "ide" in c.visible
+    assert (c.accounts.expiry, c.renew) == ((".credentials.json", "claudeAiOauth.refreshTokenExpiresAt"), "/login")
     c = read("[agent]\naccount-expiry = only-a-file\nlogin-renew = sign in   again\n")
-    assert (c.account_expiry, c.login_renew) == (None, "sign in   again")
+    assert (c.accounts.expiry, c.renew) == (None, "sign in   again")
     assert c.said == ("profile 'mine': /p/mine/agent-sandbox: [agent] account-expiry takes FILE KEYPATH, two words; ignoring",)
     c = read("[agent]\nlogin-renew = run\t/login\n")
-    assert (c.login_renew, c.said) == (None, ("profile 'mine': /p/mine/agent-sandbox: [agent] login-renew is one line of text, without a tab; ignoring",))
+    assert (c.renew, c.said) == ("", ("profile 'mine': /p/mine/agent-sandbox: [agent] login-renew is one line of text, without a tab; ignoring",))
     c = read("[agent]\nclear = /clear\n")
-    assert (c.resume, c.account_paths, c.account_expiry, c.login_renew, c.login, c.install) == ((), (), None, None, None, ())
+    assert (c.resume, c.accounts, c.renew, c.login, c.recipe) == ((), ((), None), "", None, ("", ""))
 
 
 def declared(c):
-    return c.command, c.self_contained, c.project_env_set, c.by_name_only, c.project_keys
+    return c.command, c.self_contained, c.project_env, c.by_name_only, c.project_keys
 
 
 def test_what_a_profile_declares():
     assert declared(read("[agent]\n" + DECLARED)) == ("/p/mine/a /p/mine {slug}", True, True, True, ("a", "b-c", "D_1"))  # {profile} alone is filled in
-    assert declared(read("")) == (None, False, False, False, ())
+    assert declared(read("")) == ("mine", False, False, False, ())
     assert declared(read("[agent]\ncommand =\nproject-keys =\n")) == ("", False, False, False, ())
     # in a section with a role's suffix, or another's: not read
-    assert declared(read("[agent:r]\n%s[env]\nself-contained = yes\n" % DECLARED)) == (None, False, False, False, ())
+    assert declared(read("[agent:r]\n%s[env]\nself-contained = yes\n" % DECLARED)) == ("mine", False, False, False, ())
 
 
 def test_what_the_shipped_profiles_declare():
@@ -332,7 +340,7 @@ def test_what_the_shipped_profiles_declare():
 def test_a_yes_that_is_none_refuses_the_file(key, value):
     c = read("[agent]\nresume = r\n%s = %s\nclear = c\n" % (key, value))
     assert c.refused == "profile 'mine': /p/mine/agent-sandbox: [agent] %s = '%s' is not yes" % (key, value)
-    assert declared(c) == (None, False, False, False, ()) and (c.resume, c.clear) == (("r",), None)  # what stood before it is read
+    assert declared(c) == ("mine", False, False, False, ()) and (c.resume, c.clear) == (("r",), "c")  # the other lines are read
 
 
 @pytest.mark.parametrize("value", ["bin/x", "./bin/x", "../x", "x/", "~/x", "~/x/{profile}", "$HOME/x", "x{profile}"])  # (the last: a path once it is filled in)
@@ -341,7 +349,7 @@ def test_a_command_that_is_a_relative_path_refuses_the_file(value):
     c = read("[agent]\nresume = r\ncommand = %s\nclear = c\n" % value)
     assert c.refused == ("profile 'mine': /p/mine/agent-sandbox: [agent] command = '%s' is neither a name nor an absolute path: write {profile}/PATH for a program that ships "
                          "with the profile, the absolute path of another, or a name, which PATH or asb's install answers" % value)
-    assert (c.command, c.resume, c.clear) == (None, ("r",), None)
+    assert (c.command, c.resume, c.clear) == ("mine", ("r",), "c")
 
 
 @pytest.mark.parametrize("value, command", [("x", "x"), ("~x", "~x"), ("/opt/../x", "/opt/../x"), ("{profile}/bin/x", "/p/mine/bin/x"), ("{profile}/../x", "/p/mine/../x")])
@@ -360,49 +368,88 @@ def test_the_shipped_claude_turns():
     # --serve's (#277): -p, the session by its id, --session-id for the first and --resume after, and the permission mode
     c = contract.read("claude", "/p/claude", every_file()["shipped-claude"][0], "", HOME, {})
     end = ("--permission-mode", "bypassPermissions", "--output-format", "json")
-    assert c.serve_new == ("-p", "--session-id", "{id}", *end) and c.serve_resume == ("-p", "--resume", "{id}", *end)
+    assert c.turns == (("-p", "--session-id", "{id}", *end), ("-p", "--resume", "{id}", *end))
 
 
 def test_a_role_section_of_the_agents_is_none_and_is_said():
     c = read("[agent]\ncommand = one\n[agent:r]\ncommand = two\n")  # (#355)
     assert c.command == "one"
-    assert c.notices == ("[agent:r] -- a profile's [agent] section does not take a role suffix; ignoring the section",)
+    assert c.said == (".agent-sandbox: [agent:r] -- a profile's [agent] section does not take a role suffix; ignoring the section",)
 
 
-@pytest.mark.parametrize("line, want", [("file", ("file",)), ("tar codex-x86_64/bin/codex", ("tar", "codex-x86_64/bin/codex"))] + [(x, ()) for x in (
+@pytest.mark.parametrize("line, want", [("file", ("file", "")), ("tar codex-x86_64/bin/codex", ("tar", "codex-x86_64/bin/codex"))] + [(x, ("", "")) for x in (
     "tar", "file bin/x", "zip x", "tar a b", "tar /abs/codex", "tar ../codex", "tar bin/../codex", "tar ./codex", "tar bin//codex", "tar bin/", "",
     "tar -codex", "tar bin/-codex", "tar --x/codex")])
 def test_an_install_is_a_file_or_a_tar_and_a_path_inside(line, want):
     c = read("[agent]\ninstall = %s\n" % line)
-    assert c.install == want
-    assert c.said == (() if want else ("profile 'mine': /p/mine/agent-sandbox: [agent] install takes 'file', or 'tar PATH' with PATH the binary's "
+    assert c.recipe == want
+    assert c.said == (() if want[0] else ("profile 'mine': /p/mine/agent-sandbox: [agent] install takes 'file', or 'tar PATH' with PATH the binary's "
                                        "relative path inside the tarball; ignoring",))
 
 
 def test_the_versions_table():
     c = read("", "# tested live\n\n2.1.300\n2.1.321 pinned   # the one asb installs\n  2.2.0-rc.1\n3.0.0+b2\n1\n")
-    assert (c.versions, c.pin, c.versions_said) == (("2.1.300", "2.1.321", "2.2.0-rc.1", "3.0.0+b2", "1"), "2.1.321", ())
+    assert c.versions == (("2.1.300", "2.1.321", "2.2.0-rc.1", "3.0.0+b2", "1"), "2.1.321", ())
     c = read("")  # no table
-    assert (c.versions, c.pin, c.versions_said) == ((), "", ())
+    assert c.versions == ((), "", ())
     c = read("", "2.1.321 pinned\n>=2.1.0\n2.1.*\n~2.1\n2.1\n2.1.3 latest\n2.1.4 pinned extra\nv2.1.5\n2.1.321\n")
     no = "profile 'mine': /p/mine/versions:%d: '%s' is not VERSION or VERSION pinned, with VERSION exact (1.2.3); ignoring"
-    assert (c.versions, c.pin) == (("2.1.321", "2.1"), "2.1.321")
-    assert c.versions_said == (*(no % x for x in ((2, ">=2.1.0"), (3, "2.1.*"), (4, "~2.1"), (6, "2.1.3 latest"), (7, "2.1.4 pinned extra"), (8, "v2.1.5"))),
+    assert c.versions[:2] == (("2.1.321", "2.1"), "2.1.321")
+    assert c.versions.said == (*(no % x for x in ((2, ">=2.1.0"), (3, "2.1.*"), (4, "~2.1"), (6, "2.1.3 latest"), (7, "2.1.4 pinned extra"), (8, "v2.1.5"))),
                                "profile 'mine': /p/mine/versions:9: 2.1.321 is listed again; ignoring")
     for table, said in (("2.1.300 pinned\n2.1.321 pinned\n", "more than one version is pinned (2.1.300 2.1.321); none is the pin"), ("2.1.300\n2.1.321\n", "no version is pinned")):
         c = read("", table)
-        assert (c.versions, c.pin, c.versions_said) == (("2.1.300", "2.1.321"), "", ("profile 'mine': /p/mine/versions: " + said,))
+        assert c.versions == (("2.1.300", "2.1.321"), "", ("profile 'mine': /p/mine/versions: " + said,))
 
 
 def test_a_file_that_says_nothing_says_none():
-    assert read("") == contract.Contract("mine", "/p/mine", channels_read=True)
+    assert read("") == contract.Contract("mine", "/p/mine", "mine") and read("").program == "mine"
+
+
+@pytest.mark.parametrize("bad, why", [("[agent]\nself-contained = no\n", "is not yes"), ("[agent]\ncommand = ./x\n", "is neither a name nor"), ("[env]\nX = {nope}\n", "unknown placeholder"), ("[channel:zz]\nrel/x\n", "is not absolute"),
+                                      ("[channel:zz]\n/x = frob\n", "is not outside:"), ("[channel:zz]\nreach = often\n", "is not context"), ("[preset:shared]\nzz = own\n", "is not one of its channels"),
+                                      ("[preset:shared]\nzz = frob\n", "'zz = frob': not a mode"), ("[preset:shared]\nzz\n", "expects 'channel = mode': zz"),
+                                      *(("[channel:zz]\n/x = %s\n" % x, "'%s' is not outside:" % x) for x in ("outside:", "filter:", "vendor:", "start:", "frob:1", "links:no"))])
+def test_a_line_that_refuses_the_file_takes_nothing_from_the_others(bad, why):
+    """Of every file: with the line before it or after it, the contract is what it was, but for the refusal, and that is the first."""
+    files = 0
+    for name, (text, table, moved) in every_file().items():
+        text = "" if text is None else text if text.endswith("\n") or not text else text + "\n"
+        environ = {} if moved is None else {"T103_BASE": moved}
+        c = read(text, table or "", environ)
+        if not text.startswith("[") or policy_refuses(text):
+            continue
+        for x in (read(bad + text, table or "", environ), read(text + bad, table or "", environ)):
+            assert x.refused and (c.refused or why in x.refused)
+            assert dataclasses.replace(x, refused=c.refused) == c, (name, text)
+            files += 1
+    assert files > 400
+
+
+def test_a_base_env_that_is_no_variables_name_refuses_the_file():
+    c = read("[agent]\nbase = ~/.m\nbase-env = 1X\nverbs = a\n", environ={"1X": "/elsewhere"})
+    assert c.refused.endswith("[agent] base-env '1X' is not a variable name") and c.base == contract.Base() and c.verbs == ("a",)
+
+
+def policy_refuses(text):
+    try:
+        policy.read_own(text)
+    except Refused:
+        return True
+    return False
+
+
+def test_a_channels_lines_stand_together_wherever_they_are():
+    c = read("[channel:one]\nreach = never -- n\n/a\n[channel:two]\n/b/ = links:yes vendor:v\n[channel:one]\nreach = pointed\ncreate = yes\nenv = A\nenv = B\nlogin = f -- do\n/c\n[preset:shared]\none = own\n[preset:inherit]\none = copy\n")
+    assert not c.refused and c.channels == (
+        contract.Channel("one", (contract.Path("file", "/a", "/a"), contract.Path("file", "/c", "/c")), ("pointed", ""), ("A", "B"), True, (("f", "do"),), (("shared", "own"), ("inherit", "copy"))),
+        contract.Channel("two", (contract.Path("dir", "/b", "/b", (("links", "yes"), ("vendor", "v"))),)))
 
 
 def test_a_misspelt_field_is_an_error():
-    r = contract._Reader("mine", "/p/mine", HOME, {})
-    r.add(verb=("a",))
+    r = contract._Reader(contract.Contract("mine", "/p/mine"), "", HOME, {})
     with pytest.raises(TypeError):
-        contract.Contract("mine", "/p/mine", **r.got)
+        r.has(verb=("a",))
     with pytest.raises(AttributeError):
         _ = read("").verb
 
@@ -410,7 +457,7 @@ def test_a_misspelt_field_is_an_error():
 def test_a_slugs_path_is_no_part_of_the_path_around_it():
     c = read("[channel:one]\n/a/./{slug:/w/../x}//b\n/a/{slug:/w/x}/..//{slug}/b/\n")
     # as `realpath -m -s` has it once they are filled in: a `..` takes away the name before it
-    assert [p.path for p in c.paths] == ["/a/{slug:/w/../x}/b", "/a/{slug}/b"]
+    assert [p.path for p in c.channels[0].paths] == ["/a/{slug:/w/../x}/b", "/a/{slug}/b"]
 
 
 # ---- the steps ----------------------------------------------------------------------------------

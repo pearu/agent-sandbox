@@ -10,7 +10,7 @@ sys.path.insert(0, checkout)
 from agent_sandbox.core import profiles  # noqa: E402
 
 c = profiles.contract_of(os.path.join(checkout, "profiles"), name, os.environ)
-said = {"command": [c.command or c.name], "base": [c.base], "resume": ["\t".join(c.resume)], "install": ["\t".join(c.install)], "account-paths": ["\t".join(c.account_paths)],
-        "account-expiry": ["\t".join(c.account_expiry or ())], "version": c.versions, "pin": [c.pin], "versions-said": c.versions_said}[kind]
+said = {"command": [c.command or c.name], "base": [c.base.path], "resume": ["\t".join(c.resume)], "install": ["\t".join(filter(None, c.recipe))], "account-paths": ["\t".join(c.accounts.files)],
+        "account-expiry": ["\t".join(c.accounts.expiry or ())], "version": c.versions.known, "pin": [c.versions.pin], "versions-said": c.versions.said}[kind]
 for x in filter(None, said):
     print(x)

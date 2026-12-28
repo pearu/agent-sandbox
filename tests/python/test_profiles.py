@@ -9,6 +9,7 @@ import pytest
 from conftest import ROOT
 
 from agent_sandbox.core import profiles
+from agent_sandbox.core.contract import Contract
 
 GOOD = ["ab", "a-b", "a_c", "claude", "x9", "agents"]
 BAD = ["agent", "Foo", "aB", "9x", "_a", "-a", "a.b", "a b", "\u00e9", "a\u00e9", "*", ".hidden"]
@@ -58,8 +59,8 @@ def test_the_engines_two_functions_say_the_same(d, locale):
 
 def test_a_profiles_files_say_nothing_where_there_are_none(d):
     c = profiles.contract_of(str(d), "ab", {"HOME": "/h"})
-    assert (c.name, c.directory, c.install, c.versions, c.refused) == ("ab", str(d / "ab"), (), (), "")
+    assert c == Contract("ab", str(d / "ab"), "ab")
     (d / "ab/agent-sandbox").write_text("[agent]\nbase = ~/.x\n")
     (d / "ab/versions").write_text("1.0 pinned\n")
     c = profiles.contract_of(str(d), "ab", {"HOME": "/h"})
-    assert (c.base, c.pin) == ("/h/.x", "1.0")
+    assert (c.base.path, c.versions.pin) == ("/h/.x", "1.0")

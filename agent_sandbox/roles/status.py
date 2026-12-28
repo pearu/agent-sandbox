@@ -35,7 +35,7 @@ def runs_on(on: On, c: Contract, state: str, home: str, invoked: str) -> Iterato
     if on.account is None:
         return
     directory = accounts.place(c.name, on.account) if on.account else ""
-    where = core.tilde(os.path.join(state, directory) if directory else c.base, home)
+    where = core.tilde(os.path.join(state, directory) if directory else c.base.path, home)
     out = "account: %s (%s)" % (on.account, where) if on.account else "account: none, the base" + (where and " (%s)" % where)
     login = logins.of(c, on.account, state)
     if login:

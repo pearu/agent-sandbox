@@ -43,8 +43,8 @@ def binary(word: str, c: Contract, whose: str, engine: str, invoked: str, enviro
         if not _executable(word):
             raise Refused(1, "'%s' is not an executable file" % word)
         return Agent(os.path.realpath(word))
-    if c.install:
-        if word not in (c.name, os.path.basename(c.command or c.name)):
+    if c.recipe.kind:
+        if word not in (c.name, c.program):
             raise Refused(1, "'%s' is not profile %s's command, and %s runs the agent asb installs (%s --install %s), never one from PATH; "
                              "run another binary by its path: %s --profile %s /path/to/%s" % (word, c.name, c.name, invoked, c.name, invoked, c.name, word))
         return installed(c, invoked, environ)
@@ -67,10 +67,9 @@ def binary(word: str, c: Contract, whose: str, engine: str, invoked: str, enviro
 def there(c: Contract, engine: str, environ: Mapping[str, str]) -> bool:
     """Is the agent of C's own command one that asb can run here: it is there as binary() finds it, or asb installs it,
     installed or not?"""
-    word = c.name if c.command is None else c.command
-    if c.install:
+    if c.recipe.kind:
         return True
-    return _executable(word) if "/" in word else on_path(word, environ.get("PATH", ""), engine)[0] != ""
+    return _executable(c.command) if "/" in c.command else on_path(c.command, environ.get("PATH", ""), engine)[0] != ""
 
 
 def on_path(word: str, path: str, engine: str) -> tuple[str, str]:
@@ -125,7 +124,7 @@ def installed(c: Contract, invoked: str, environ: Mapping[str, str]) -> Agent:
 def place(c: Contract) -> str:
     """Where the binary of the agent that C's recipe installs is in a version's directory: a tarball's PATH;
     a file is named after the profile's command."""
-    return c.install[1] if c.install[0] == "tar" else os.path.basename(c.command or c.name)
+    return c.recipe.path or c.program
 
 
 def runs(directory: str, where: str) -> bool:
@@ -140,7 +139,7 @@ UNTESTED, NOT_THE_PIN = "untested", "not the pin"
 def version_said(c: Contract, version: str) -> tuple[str, str]:
     """How VERSION of C's agent is said, and why it is said always: it is NOT_THE_PIN, or UNTESTED with
     asb, as the profile's table lacks it; "", where it is neither."""
-    untested = "" if version in c.versions else " (untested with asb)"
-    if c.pin and version != c.pin:
-        return "%s, running %s%s, pinned %s" % (c.name, version, untested, c.pin), NOT_THE_PIN
+    untested = "" if version in c.versions.known else " (untested with asb)"
+    if c.versions.pin and version != c.versions.pin:
+        return "%s, running %s%s, pinned %s" % (c.name, version, untested, c.versions.pin), NOT_THE_PIN
     return "%s %s%s" % (c.name, version, untested), UNTESTED if untested else ""

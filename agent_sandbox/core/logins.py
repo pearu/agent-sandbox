@@ -50,10 +50,10 @@ def ending(ms: int | None, now: float) -> Login | None:
 
 def of(c: Contract, account: str, state: str) -> Login | None:
     """That of the ACCOUNT of C's agent, "" for its base, now."""
-    d = os.path.join(state, accounts.place(c.name, account)) if account else c.base
-    if not d or c.account_expiry is None:
+    d = os.path.join(state, accounts.place(c.name, account)) if account else c.base.path
+    if not d or c.accounts.expiry is None:
         return None
-    file, keypath = c.account_expiry
+    file, keypath = c.accounts.expiry
     return ending(expiry(os.path.join(d, file), keypath), time.time())
 
 
@@ -61,4 +61,4 @@ def renewal(c: Contract, account: str, invoked: str) -> str:
     """What renews it; "" for a base of which the profile does not say."""
     if account:
         return "%s --agent %s --account %s --login" % (invoked, c.name, account)
-    return "run " + c.login_renew if c.login_renew else ""
+    return "run " + c.renew if c.renew else ""

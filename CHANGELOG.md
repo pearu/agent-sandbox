@@ -1310,6 +1310,8 @@ names are gone; there are no aliases for removed names before 1.0.
   - `AGENT_SANDBOX_PROFILE_DIR` has to be an absolute path.
   - `asb --help` and `asb --version` need asb's Python environment, as every line does.
   - `asb --version` of a checkout says its commit, and no more whether files in it have changed.
+- `--status` and `--shutdown` of a role whose profile's own file is refused go by every other line of that file, wherever it stands,
+  and so do the notes of a review and of `--check` (T110).
 - **Inside a sandbox asb takes `asb CMD ARGS...` and `asb --exec CMD ARGS...`,** and refuses any other line
   in one sentence (#504). A role's effort level is not given there, as no file is read.
 

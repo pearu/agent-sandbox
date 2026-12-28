@@ -25,12 +25,12 @@ def said(x: Login | None) -> str:
 def of_launch(state: str, profile: str, a: RoleAgent, contracts: Mapping[str, Contract]) -> tuple[str, str, str] | None:
     """The FILE, the KEYPATH and the word of the login that a launch of the role A runs on. STATE: asb's state directory; PROFILE: the line's, ""
     for none; CONTRACTS: the installed profiles', by name. None: the profile says nothing of a date, or of a base."""
-    word = (a.command.value.split() or [""])[0]
-    c, account = contracts.get(profile or os.path.basename(word)), a.account.value.removeprefix("-")
-    if c is None or c.account_expiry is None:
+    word = a.agent.words[0] if a.agent.words else ""
+    c, account = contracts.get(profile or os.path.basename(word)), a.account.account
+    if c is None or c.accounts.expiry is None:
         return None
-    file, keypath = c.account_expiry
-    d = os.path.realpath(os.path.join(state, accounts.place(c.name, account))) if account else c.base
+    file, keypath = c.accounts.expiry
+    d = os.path.realpath(os.path.join(state, accounts.place(c.name, account))) if account else c.base.path
     path = os.path.join(d, file)
     return (path, keypath, said(ending(expiry(path, keypath), time.time()))) if d else None
 

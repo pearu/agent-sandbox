@@ -181,5 +181,5 @@ def steps(one: tuple[str, Policy | Contract | Refused], home: str, asked: Asked)
             yield from step
     else:
         yield from answer(p, home)
-        for step in (*contract_steps.of_levels(p), *(x for a in asked.agents(p) for x in contract_steps.of_role(a))):
+        for step in (*contract_steps.of_levels(p), *(x for role in asked.of(p) for x in contract_steps.of_role(role, asked.forms, p))):
             yield from step
