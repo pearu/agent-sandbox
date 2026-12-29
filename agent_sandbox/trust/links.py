@@ -15,78 +15,24 @@ from collections.abc import Collection, Iterable, Iterator
 from typing import NamedTuple
 
 from .. import core
-from ..core import ENC, ERRS, Refused, policy, read_lines, tilde
+from ..core import ENC, ERRS, Refused, policy, tilde
 from ..core.connect import Bad, Declared, Of, Outside, declared
 from ..core.links import Link, NotRecorded, Record, Step, followed, kind
+from ..core.mounts import Mount, Moved, Place, Shown, moved, placed
 from ..core.protected import Guard
 from ..core.terminal import confirmed, visible
 from ..core.values import under
 
 PLAIN = ("read-only", "read-write")
-_SHOWN = ("ro", "rw", "rwfile")
-_DECLARED = "connect"
 
 
-type Moved = tuple[tuple[str, str], ...]
-
-
-def moved(*tops: str) -> Moved:
-    """Those of TOPS, a home and a project, that lie elsewhere, by a link at them or above: (where, as it is written)."""
-    return tuple((real, top) for top in tops if (real := os.path.realpath(top)) != top)
-
-
-def placed(path: str, by: Moved) -> str:
-    """The host's PATH as the role has it: below a top that lies elsewhere, at that top."""
-    return next((top + path[len(real):] for real, top in by if under(path, real)), path)
-
-
-class Mount(NamedTuple):
-    """A line of a view: what is AT a path, of a KIND, from a SOURCE on the host, in a MODE; or, of the kind `connect`, that path as it was declared."""
-
-    at: str
-    kind: str
-    source: str
-    mode: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class View:
-    mounts: tuple[Mount, ...]
-    declared: tuple[Mount, ...]
-    state: str  # asb's state directory, whose stores are the roles' own
-    moved: Moved = ()
-
-    @classmethod
-    def read(cls, path: str, state: str, moved: Moved = ()) -> View:
-        """The one at PATH; one that is not there, or cannot be read, shows and declares nothing."""
-        ms: list[Mount] = []
-        with contextlib.suppress(OSError):
-            ms = [Mount(*x) for x in (y.split("\t") for y in read_lines(path)) if len(x) == 4]
-        return cls(tuple(m for m in ms if m.kind != _DECLARED), tuple(m for m in ms if m.kind == _DECLARED), state, moved)
-
-    def at(self, path: str) -> Mount | None:
-        """What shows at PATH: the last mount that is there or above it."""
-        return next((m for m in reversed(self.mounts) if under(path, m.at)), None)
-
-    def shows(self, path: str) -> bool:
-        """Does the role see the host's PATH at PATH, in whatever mode? What leads there gives it nothing."""
-        m = self.at(path)
-        if m is None or m.kind not in _SHOWN or m.source == "":
-            return False
-        there = placed(m.source.rstrip("/") + path[len(m.at.rstrip("/")):], self.moved)  # a view has a source by its real path
-        return there == placed(path, self.moved) and not under(there, placed(self.state, self.moved))
-
-    def hosts(self, m: Mount) -> bool:
-        """Is M the host's own at its place?"""
-        return m.kind in _SHOWN and placed(m.source, self.moved) == placed(m.at, self.moved)
-
-    def inside(self) -> Iterator[tuple[str, str]]:
-        """Each link in a directory that is bound plainly, but one that is a declared path itself, and the mode it has there."""
-        own = {m.at for m in self.declared}
-        for m in self.mounts:
-            if m.mode in PLAIN and not os.path.islink(m.at):
-                nested = {x.at for x in self.mounts if x.at != m.at and under(x.at, m.at)} | {self.state}
-                yield from ((x, m.mode) for x in _links(m.at, nested) if x not in own)
+def _inside(v: Shown) -> Iterator[tuple[str, str]]:
+    """Each link in a directory that V has bound plainly, but one that is a declared path itself, and the mode it has there."""
+    own = {p.at for p in v.places}
+    for m in v.mounts:
+        if m.mode in PLAIN and not os.path.islink(m.at):
+            nested = {x.at for x in v.mounts if x.at != m.at and under(x.at, m.at)} | {v.state}
+            yield from ((x, m.mode) for x in _links(m.at, nested) if x not in own)
 
 
 def _links(directory: str, without: Collection[str]) -> Iterator[str]:
@@ -138,14 +84,14 @@ class Links:
         except OSError:  # there is none, or nothing to be read
             views = []
         by = self.moved
-        return self.waiting_in(*(View.read(os.path.join(directory, x), self.state, by) for x in views))
+        return self.waiting_in(*(Shown.read(os.path.join(directory, x), self.state, by) for x in views))
 
-    def launched(self, profile: str, role: str) -> View:
+    def launched(self, profile: str, role: str) -> Shown:
         """The view of the last launch of ROLE under PROFILE, for the paths that it declared, and not for what lies in its directories; one of nothing where it could not be written."""
-        v = View.read(self.record.view(profile, role), self.state, self.moved)
+        v = Shown.read(self.record.view(profile, role), self.state, self.moved)
         return dataclasses.replace(v, mounts=tuple(m._replace(mode="-") for m in v.mounts))
 
-    def waiting_in(self, *views: View) -> Waiting:
+    def waiting_in(self, *views: Shown) -> Waiting:
         approved = self.record.lines()
         return self.judged((x for v in views for x in self.leading_out(v, approved)), approved)
 
@@ -163,41 +109,41 @@ class Links:
                 links.add(x)
         return Waiting(sorted(links, key=lambda x: x.line.encode(ENC, ERRS)), sorted(said))
 
-    def leading_out(self, v: View, approved: Iterable[str]) -> Iterator[Link]:
+    def leading_out(self, v: Shown, approved: Iterable[str]) -> Iterator[Link]:
         """Every link of V that gives what V does not show."""
         yield from self.unseen(v, self.on_the_way(v), approved)
-        for path, mode in v.inside():
-            if (to := followed(path)) and (what := kind(to[1])) and not v.shows(to[1]):
+        for path, mode in _inside(v):
+            if (to := followed(path)) and (what := kind(to[1])) and not v.sees(to[1]):
                 yield Link(path, to[0], to[1], what, mode)
 
-    def on_the_way(self, v: View) -> list[Link]:
+    def on_the_way(self, v: Shown) -> list[Link]:
         """The one of each path that V declares, but a hidden one, read now."""
-        return [x for m in v.declared if m.mode not in ("hide", "", "-") and (x := self.declared(m, followed(m.source)))]
+        return [x for p in v.places if p.mode not in ("hide", "", "-") and (x := self.declared(p, followed(p.source)))]
 
-    def unseen(self, v: View, xs: Iterable[Link], approved: Iterable[str]) -> list[Link]:
+    def unseen(self, v: Shown, xs: Iterable[Link], approved: Iterable[str]) -> list[Link]:
         """Those of XS, the declared paths' of V, that take something from what V does not show without them. V has what the links brought, each target at its own place: the host's own there is no reason, unless a line declares that place plainly;
         and a store there is one's own, unless another link or line has one at that place."""
         xs = list(xs)
         brought = {x.target for x in xs} | {y.split("\t")[2] for y in approved if y.count("\t") == 4}
-        plain = {m.at for m in v.declared if m.mode in PLAIN and m.source == m.at}
-        stores = [x.target for x in xs if x.mode not in PLAIN] + [m.at for m in v.declared if m.mode not in PLAIN]
+        plain = {p.at for p in v.places if p.mode in PLAIN and p.source == p.at}
+        stores = [x.target for x in xs if x.mode not in PLAIN] + [p.at for p in v.places if p.mode not in PLAIN]
 
         def there(m: Mount, x: Link) -> bool:
             if m.at not in brought:
                 return True
-            if v.hosts(m):
+            if v.its_own(m):
                 return m.at in plain
             return m.at != x.target or x.mode in PLAIN or stores.count(m.at) > 1
-        return [x for x in xs if x.mode != "own" and not dataclasses.replace(v, mounts=tuple(m for m in v.mounts if there(m, x))).shows(x.target)]
+        return [x for x in xs if x.mode != "own" and not dataclasses.replace(v, mounts=tuple(m for m in v.mounts if there(m, x))).sees(x.target)]
 
-    def declared(self, m: Mount, to: tuple[tuple[Step, ...], str] | None) -> Link | None:
-        """The one on the way of M's source, which was followed TO a place. A link that is the home, or the project, or above one of them, places what is there, and stands for nothing."""
+    def declared(self, p: Place, to: tuple[tuple[Step, ...], str] | None) -> Link | None:
+        """The one on the way of P's source, which was followed TO a place. A link that is the home, or the project, or above one of them, places what is there, and stands for nothing."""
         way = tuple(s for s in to[0] if not under(self.home, s.link) and not under(self.project, s.link)) if to else ()
         if not to or not way:
             return None
         target = placed(to[1], self.moved)
         what = kind(target)
-        return Link(m.at, way, target, what, m.mode) if what and target != m.at else None
+        return Link(p.at, way, target, what, p.mode) if what and target != p.at else None
 
     # --- what is said ---
 

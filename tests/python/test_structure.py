@@ -321,6 +321,8 @@ SENTINELS = {
     ("agent_sandbox/core/connect.py", "_moved"): "none: '' for a path that never was an environment's (T112)",
     ("agent_sandbox/core/links.py", "followed"): "none: None for a path that leads nowhere, by a loop (T114)",
     ("agent_sandbox/core/links.py", "kind"): "none: '' for a place where nothing is (T114)",
+    ("agent_sandbox/core/mounts.py", "at"): "none: None where no mount shows (T116)",
+    ("agent_sandbox/core/mounts.py", "hosted"): "none: '' where nothing of the host's shows (T116)",
     ("agent_sandbox/core/opened.py", "opened"): "none: None for a place where nothing is (T116)",
     ("agent_sandbox/core/connect.py", "reading"): "none: '' for a path whose line would say something else, or be refused (T113)",
     ("agent_sandbox/core/which.py", "version_said"): "none: the reason that a version is said always, where nothing is wrong with it (T113)",

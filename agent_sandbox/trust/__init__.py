@@ -13,9 +13,10 @@ from ..core.approval import Standing, standing
 from ..core.connect import Of
 from ..core.external import profile
 from ..core.links import Link, NotRecorded, followed
+from ..core.mounts import Place, Shown
 from ..core.protected import Guard
 from . import review
-from .links import Links, Mount, View, Waiting, at_a_terminal
+from .links import Links, Waiting, at_a_terminal
 from .notes import Facts
 
 STANDS = (Standing.APPROVED, Standing.NONE)  # there is nothing to ask of the file
@@ -115,10 +116,10 @@ class Trust(NamedTuple):
     def source(self, key: str, path: str, view: str) -> str:
         """Where PATH leads, the source of KEY for a session that joins, whose way has a link: as a launch has it, resolved. Refused: no such link is approved, nor does the keeper's VIEW, a file, show what it leads to."""
         to = followed(path)
-        x = self.links.declared(Mount(key, "", path, ""), to)
+        x = self.links.declared(Place(key, path), to)
         way, place = to or ((), "")
-        shown = View.read(view, self.links.state, self.links.moved) if view else None
-        if place and "\n" not in place and (shown and shown.shows(x.target if x else place) or x and x.on(self.links.record.lines())):
+        shown = Shown.read(view, self.links.state, self.links.moved) if view else None
+        if place and "\n" not in place and (shown and shown.sees(x.target if x else place) or x and x.on(self.links.record.lines())):
             return place
         raise Refused(1, "connect: %s: its source is reached through a symbolic link (%s) to %s, new or changed since the launch this joins, and a join cannot ask. Refusing; review it with: %s --trust, then launch again" % (
             key, ", ".join(map(str, way)) or path, place or "nothing", self.facts.invoked))

@@ -338,7 +338,8 @@ of the engine, with its temporary copies, its signal handlers and its results in
 stands for the declaration `P = MODE outside:T`, and is approved by itself. It is a value: P, each link on its way with its text, T, whether
 that is a directory, and the mode. It is read from the host each time, and is approved where the record has the line of
 what was read; nothing is read back from the record into a link, so an approval outlives no change of one. What waits is
-found from the views that launches leave, one for each profile and role, by the review and by a launch's gate alike. The
+found from the views that launches leave, one for each profile and role, by the review and by a launch's gate alike. What
+shows at a path of a view has one answer, `core/mounts.py`'s: the last of the mounts at it or above it. The
 gate is asked where the binds' pass met a link on the way of a declared path (`_as_links_gate`, until the binds are the
 package's), and a join asks for its source the same way (`_as_src_guard`, until Stage 6). The answer hands bash the two files' names.
 
