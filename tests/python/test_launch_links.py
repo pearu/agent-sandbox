@@ -11,7 +11,9 @@ import pytest
 from agent_sandbox.core import Refused, links as core_links
 from agent_sandbox.core.links import DIR, FILE
 from agent_sandbox.core.mounts import How
-from agent_sandbox.launch.links import PLAIN, Account, Read, plain
+from agent_sandbox.core.ways import Ways
+from agent_sandbox.launch import words
+from agent_sandbox.launch.links import PLAIN, Account, Read, plain, put_in
 from mounts_harness import Case, binds, has
 
 MODES = ("read-only", "read-write", "copy", "seed-only", "copy-on-write", "own")
@@ -147,7 +149,7 @@ def test_l4_the_mount_goes_where_the_link_leads_and_the_links_behind_the_first_a
     assert at(case, "%X/d") == [("--ro-bind", str(case.ext / "d"), str(case.ext / "d"))] and at(case, "%J/a") == []
     made = [r.words for r in case.all if r.words[0] == "--symlink"]
     assert made == [("--symlink", str(case.ext / "c"), str(case.home / "b")), ("--symlink", "d", str(case.ext / "c"))]
-    assert [r.words[0] for r in case.all][-3:] == ["--symlink", "--remount-ro", "--symlink"]  # before what makes its place read-only
+    assert [r.words[0] for r in case.all][-4:] == ["--symlink", "--remount-ro", "--ro-bind", "--symlink"]  # the link in the home before what makes that read-only
     moved = next(r.mount for r in case.all if r.at == str(case.ext / "d"))
     assert moved.brought and moved.how is How.READ_ONLY
 
@@ -174,7 +176,7 @@ def test_l4_what_is_hidden_at_a_place_over_a_link_is_left_out_and_nowhere_else(c
     p, q = case.declare("%J/a", "own"), case.declare("%J/f", "own")
     w = ["--bind", str(case.project), str(case.project), *(x for y in (p, q) for x in ("--ro-bind", "/usr", y, "--bind", case.store(y), y))]
     case.go(words_=w)
-    assert [x[2] for x in binds(case.linked.rows)] == [str(case.project), case.path("%J/sub"), q, q]
+    assert [x[2] for x in binds(case.linked.rows)] == [str(case.project), q, q, case.path("%J/sub")]
 
 
 @pytest.mark.parametrize("to, stays", [("%X/no", True), ("%X/no/such", False)])
@@ -226,12 +228,99 @@ def test_l4_the_accounts_copy_of_a_link_of_the_bases_is_the_bases(case):
     assert [x.path for x in case.linked.out] == [p] and at(case, "%X/d") and case.linked.cover == {str(account / "m"): DIR}
 
 
+# ---- where such a mount stands ----
+
+DEEP = "%J/a/b/c/d/l"  # deeper than any line at what it leads to, or below
+
+
+def approved(case, link, mode="read-write"):
+    """The record of a user who approved LINK."""
+    to = core_links.followed(link, core_links.text_of)
+    return [core_links.Link(link, to[0], to[1], core_links.kind(to[1]), mode).line]
+
+
+def shown(case, *paths):
+    """What shows at each of PATHS in the end: (option, source)."""
+    return [next((x[:2] for x in reversed(binds(case.all)) if (case.path(p) + "/").startswith(x[2].rstrip("/") + "/")), None) for p in paths]
+
+
+def by_a_line(case, at_, mode):
+    """What a line for the path AT_ shows there."""
+    p = case.path(at_)
+    return {"read-only": ("--ro-bind", p), "read-write": ("--bind", p), "hide": ("--tmpfs", ""), "copy-on-write": ("--overlay", p)}.get(mode, ("--bind", case.store(p)))
+
+
+@pytest.mark.parametrize("how", ["found", "higher", "deeper"])
+@pytest.mark.parametrize("line", [*MODES, "hide"])
+@pytest.mark.parametrize("where", ["%X/d", "%X/d/in"])
+def test_a_line_governs_its_own_place_and_what_is_below_it_whatever_a_link_leads_to(case, where, line, how):
+    """Where a mount stands that no link brought, there is none for the link, and nothing to ask; below it, that mount shows still."""
+    link = case.link(DEEP if how == "deeper" else "%J/l", "%X/d")
+    case.declare(where, line)
+    if how != "found":
+        case.declare(link, "read-write")
+    out = case.go(approved(case, link)).out
+    assert shown(case, where) == [by_a_line(case, where, line)]
+    if where == "%X/d":
+        assert out == [] and len(at(case, "%X/d")) == 1
+    else:
+        assert shown(case, "%X/d") == [("--bind", str(case.ext / "d"))] and [x.path for x in out] == [link] * (how != "found")
+
+
+def test_a_place_through_an_approved_link_keeps_its_own(case):
+    """One line alone: its mount goes below what the link brings, and shows there."""
+    link = case.link("%J/n", "%X/d")
+    p = case.declare("%J/n/in", "copy")
+    case.go(approved(case, link))
+    assert shown(case, "%X/d", "%X/d/in") == [("--bind", str(case.ext / "d")), ("--bind", case.store(p))]
+
+
+def test_nothing_is_read_for_a_mount_that_is_left_out(case):
+    case.link("%J/l", "%X/d")
+    p, q = case.declare("%J/l", "copy"), case.declare("%X/d", "own")
+    reads = [Read(p, p, case.store(p))]
+    assert case.go(reads=reads).reads == [None] and case.linked.out == []
+    del case.declared[q]
+    assert case.go(reads=reads).reads == [q] and [x.path for x in case.linked.out] == [p]
+
+
+def test_of_two_that_links_bring_to_one_place_the_later_shows_and_a_deeper_one_shows_too(case):
+    for name, to, mode in ("a", "%X/d/in", "own"), ("b", "%X/d", "own"), ("c", "%X/d", "read-write"):
+        case.link("%J/" + name, to)
+        case.declare("%J/" + name, mode)
+    case.go()
+    a, b, d = case.store(case.path("%J/a")), case.store(case.path("%J/b")), str(case.ext / "d")
+    assert [(x, y) for _, x, y in binds(case.all) if y.startswith(str(case.ext))] == [(b, d), (d, d), (a, d + "/in")]
+
+
+def test_one_stands_behind_the_mount_in_which_its_place_lies():
+    """The last that holds it: what an earlier one had there is hidden by that."""
+    rows = words.rows(["--tmpfs", "/", "--tmpfs", "/a/b/c", "--tmpfs", "/a", "--dir", "/a/b/d"], Ways())
+    new, = words.rows(["--tmpfs", "/a/b"], Ways())
+    assert [r.at for r in put_in(rows, [new])] == ["/", "/a/b/c", "/a", "/a/b", "/a/b/d"]
+
+
+def test_a_link_that_is_made_again_stands_behind_what_is_below_it():
+    """bwrap refuses it there, and would follow it for a mount behind it."""
+    rows = words.rows(["--tmpfs", "/", "--dir", "/a/b", "--remount-ro", "/"], Ways())
+    assert [r.words[0] for r in put_in(rows, [words.linked("elsewhere", "/a")])] == ["--tmpfs", "--dir", "--symlink", "--remount-ro"]
+
+
+def test_one_stands_before_what_makes_the_mount_that_it_lies_in_read_only(case):
+    case.link("%J/l", "%H/w")
+    (case.home / "w").mkdir()
+    case.declare("%J/l", "read-only")
+    case.declare("%H/v", "own")
+    case.go()
+    assert [r.words[r.option] for r in case.all if r.at in (str(case.home), case.path("%H/w"), case.path("%H/v"))] == ["--tmpfs", "--bind", "--ro-bind", "--remount-ro"]
+
+
 # ---- L5, what has to be approved ----
 
 @pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("to, new", [("%X/d", True), ("%X/f", True), ("%X/no", False), ("%J/sub", False), ("%J/f", False), ("%S/x", True), ("%H", True), ("/usr", "read-write")])
+@pytest.mark.parametrize("to, new", [("%X/d", True), ("%X/f", True), ("%X/no", False), ("%J/sub", False), ("%J/f", False), ("%S/x", True), ("%H", False), ("/usr", False), ("/usr/bin", "read-write")])
 def test_l5_a_link_asks_where_it_gives_what_the_role_has_not(case, mode, to, new):
-    """NEW: does it, in every mode, in that one alone, or in none?"""
+    """NEW: does it, in every mode, in that one alone, or in none? What is mounted at the home and at /usr stands there, whatever leads to them."""
     (case.state / "x").mkdir()
     case.link("%J/l", to)
     p = case.declare("%J/l", mode)
@@ -285,10 +374,10 @@ def test_l5_a_source_over_a_link_asks_too_where_a_line_below_keeps_something_bac
 
 @pytest.mark.parametrize("below", [*MODES, "hide"])
 def test_l5_a_place_over_a_link_asks_nothing_for_a_line_below_which_governs_there_still(case, below):
-    case.link("%J/l", "%X/d")
-    for at_, mode in ("%X", "read-write"), ("%X/d/in", below), ("%J/l", "read-write"):
+    case.link(DEEP, "%X/d")
+    for at_, mode in ("%X", "read-write"), ("%X/d/in", below), (DEEP, "read-write"):
         case.declare(at_, mode)
-    assert case.go().out == []
+    assert case.go().out == [] and shown(case, "%X/d", "%X/d/in") == [("--bind", str(case.ext / "d")), by_a_line(case, "%X/d/in", below)]
 
 
 def test_l5_what_another_link_keeps_back_below_is_kept_back_too(case):
@@ -362,12 +451,6 @@ def test_l5_a_home_that_is_a_link_is_on_no_way(tmp_path):
 
 
 # ---- L6, what an approved link brings ----
-
-def approved(case, link, mode="read-write"):
-    """The record of a user who approved LINK."""
-    to = core_links.followed(link, core_links.text_of)
-    return [core_links.Link(link, to[0], to[1], core_links.kind(to[1]), mode).line]
-
 
 @pytest.fixture
 def found(case):
@@ -533,7 +616,10 @@ def own_row(case, p):
     """The row of the final list that is for the line P, None where its mount was left out."""
     at_ = lands(case, p.at)
     r = next((r for r in reversed(case.linked.rows) if r.mount and r.line == p.at), None)
-    assert r is None and not os.path.isdir(os.path.dirname(at_)) or r.at == at_, (p, r, at_)
+    if at_ != p.at and any(x.at == at_ and x.mount and x.line == at_ for x in case.linked.rows) and showing([x for x in case.linked.rows if x.at == x.line], at_).at == at_:
+        assert r is None, p  # another line's stands there
+    else:
+        assert r is None and not os.path.isdir(os.path.dirname(at_)) or r.at == at_, (p, r, at_)
     return r
 
 
@@ -584,3 +670,83 @@ def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_ma
                 assert r.source == os.path.realpath(r.source) and r.source in {real for _, real in shows.values()}, (seed, r)  # and a source is where a declared one leads
                 seen["bound"] += 1
     assert seen["asked"] > 150 and seen["bound"] > 800 and seen["a loop"] > 20, seen
+
+
+def lines_of(case):
+    """The record of a user who approved each link that a line does not declare, in either mode."""
+    ways = [(at_, core_links.followed(at_, core_links.text_of)) for at_ in map(case.path, LINKS) if at_ not in case.declared and os.path.islink(at_)]
+    return [core_links.Link(at_, to[0], to[1], core_links.kind(to[1]), mode).line for at_, to in ways if to and to[1] and core_links.kind(to[1]) for mode in ("read-only", "read-write")]
+
+
+def showing(rows, path):
+    """The row whose mount shows at PATH once each is mounted in turn, None for none."""
+    return next((r for r in reversed(rows) if r.mount and (path + "/").startswith(r.at.rstrip("/") + "/")), None)
+
+
+def test_over_trees_at_random_a_mount_that_no_link_brought_shows_where_it_did(tmp_path):
+    """But below the place of one that a link moved or brought, deeper than its own. And each of these shows at its place, but for a later one there."""
+    seen = collections.Counter()
+    for seed in range(1500):
+        draw = random.Random(seed)
+        case = drawn(tmp_path / str(seed), draw, DIRS)
+        try:
+            case.go(lines_of(case))
+        except Refused as e:
+            assert "does not resolve" in e.messages[0], (seed, e.messages)
+            continue
+        mounts, before = [x for x in case.all if x.mount], [r for r in case.rows if r.mount]
+        stay = [x for x in mounts if x in before]
+        for p in {*map(case.path, DIRS), *(x.at for x in mounts), *(x.at + "/z" for x in mounts)}:
+            was, now = showing(stay, p), showing(mounts, p)
+            assert now is was or was is None or now not in stay and now.at.startswith(was.at + "/"), (seed, p, was, now)
+            seen["the same" if now is was else "a link's"] += 1
+        for n, x in enumerate(mounts):
+            if x not in stay:
+                there = showing(mounts, x.at)
+                assert there.at == x.at and there not in stay and mounts.index(there) >= n, (seed, x)
+                seen["moved, below it another" if any(y.at.startswith(x.at + "/") for y in stay) else "moved"] += 1
+        seen["left out"] += len({x.line for x in before} - {x.line for x in mounts})
+    assert min(seen.values()) > 20 and seen["moved"] > 1000, seen
+
+
+def gets(case, rows, path):
+    """What of the host's the role reads at PATH once each of ROWS is mounted, a copy's or a layer's source too: (the host's path, may it be written there), None for nothing."""
+    r = showing(rows, path)
+    if r is None or r.words[r.option] == "--tmpfs":
+        return None
+    sources = {case.store(p.at): os.path.realpath(p.source or p.at) for p in case.declared.values() if p.mode in ("copy", "seed-only")}
+    source = r.mount.source if r.mount.how is How.LAYER else sources.get(r.source, r.source)
+    return None if source.startswith(str(case.state)) else (source + path[len(r.at.rstrip("/")):], r.mount.how in (How.READ_WRITE, How.FILE) and r.source not in sources)
+
+
+def test_over_trees_at_random_a_link_that_is_not_asked_about_gives_nothing_that_the_role_has_not(tmp_path):
+    """At no place is there more of the host with its mount than without it, in no higher mode: what shows there showed there, or shows at its own place."""
+    seen = collections.Counter()
+    for seed in range(4000):
+        draw = random.Random(seed)
+        case = drawn(tmp_path / str(seed), draw, DIRS)
+        try:
+            case.go(words_=case.words(draw.choice(["--bind", "--ro-bind"])))
+        except Refused as e:
+            assert "does not resolve" in e.messages[0], (seed, e.messages)
+            continue
+        asked = {x.path for x in case.linked.out}
+        for p in case.declared.values():
+            real = os.path.realpath(p.source or p.at)
+            if p.at in asked or p.mode == "own" or real in (p.at, p.source or p.at) or not os.path.exists(real) or showing(case.rows, p.at).at != p.at:
+                continue
+            own = own_row(case, p)
+            if own is None:
+                continue
+            rest = [r for r in case.linked.rows if r is not own]
+            for d, _, files in os.walk(real):
+                for x in (d, *(d + "/" + f for f in files)):
+                    q = own.at + x[len(real):]
+                    now = gets(case, case.linked.rows, q)
+                    if now is None or now == gets(case, rest, q):
+                        continue
+                    there = gets(case, rest, now[0])
+                    r = showing(rest, now[0])
+                    assert there and r.mount.how is not How.LAYER and not r.source.startswith(str(case.state)) and there[0] == now[0] and there[1] >= now[1], (seed, p, q, now, there)
+                    seen[p.mode] += 1
+    assert len(seen) == 5 and min(seen.values()) > 10, seen

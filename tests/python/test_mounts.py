@@ -85,6 +85,8 @@ def test_what_shows_is_what_the_mounts_in_their_order_leave():
             assert v.hosted(p) == has[p][0], (ms, p)
             assert v.sees(p) == (has[p] == (p, True)), (ms, p)
             assert v.gives(p, False) == v.sees(p) and v.gives(p, True) == (v.sees(p) and v.at(p).how is not How.READ_ONLY), (ms, p)
+            over = [m.at for m in ms if (p + "/").startswith(m.at.rstrip("/") + "/")]
+            assert v.stands(p) == (over[-1:] == [p]), (ms, p)
             seen += v.sees(p)
         for source in PATHS[1:]:  # where the role has a path of the host's, read-write
             there = {p for p in PATHS[1:] if (m := v.at(p)) and m.how in (How.READ_WRITE, How.FILE) and has[p][0] == source}
