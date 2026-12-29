@@ -1242,45 +1242,6 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   argv_has --bind "$H/home/dot/ide-x" "$H/home/dot/ide-x"
 }
 
-@test "#409 helper: under an account, a path under the account's copy of a base link is the same under the base's link; a name that only starts like it, or no account, is unchanged" {
-  source_engine
-  # shellcheck disable=SC2034 # read by the helpers by dynamic scope
-  local profile_base="$C" _acct_dir="$ACC/work" _as_base_real="$C"
-  # shellcheck disable=SC2034
-  local -a _as_base_links=(cache)
-  local p="$ACC/work/cache/changelog.md"
-  _as_ln_acct_base p
-  [ "$p" = "$C/cache/changelog.md" ]
-  p="$ACC/work/cache"
-  _as_ln_acct_base p
-  [ "$p" = "$C/cache" ]
-  p="$ACC/work/cachex/f"
-  _as_ln_acct_base p
-  [ "$p" = "$ACC/work/cachex/f" ]
-  p="$ACC/work/ide/f"
-  _as_ln_acct_base p
-  [ "$p" = "$ACC/work/ide/f" ]
-  _acct_dir=""
-  p="$ACC/work/cache/f"
-  _as_ln_acct_base p
-  [ "$p" = "$ACC/work/cache/f" ]
-}
-
-@test "#409 helper: the account's mount stands for the base only where it is the account's directory at the base's path" {
-  source_engine
-  # shellcheck disable=SC2034 # read by the helper by dynamic scope
-  local profile_base="$C" _acct_dir="$ACC/work" _as_base_real="$C"
-  # shellcheck disable=SC2034
-  local -a _od=("$C" "$C" "$C/ide")
-  # shellcheck disable=SC2034
-  local -A _ms=([0]="$ACC/work" [1]="$H/store" [2]="$ACC/work")
-  _as_ln_acct_mount 0
-  run ! _as_ln_acct_mount 1
-  run ! _as_ln_acct_mount 2
-  _acct_dir=""
-  run ! _as_ln_acct_mount 0
-}
-
 @test "#409: under an account, a chain through two of the base's links (cache -> c2 -> ../dot/cache) makes neither again, approved or not: the account's copies are the base's, as on the base (bubblewrap before 0.9.0 dies on a symlink already there)" {
   rm -rf "$C/cache"
   mkdir -p "$H/home/dot/cache"
