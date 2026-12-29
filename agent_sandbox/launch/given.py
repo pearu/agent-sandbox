@@ -20,7 +20,7 @@ from typing import NamedTuple
 
 from ..core import Refused, stores, tilde
 from ..core.approval import DOTFILE, ROLES_FILE
-from ..core.connect import OWN_FILE, OWN_PURPOSE, PROJECT, Bad, Declared, Of, Outside, Store, at_home, declared, filled, judged, of_another, place, preset_fault, writes
+from ..core.connect import OWN_FILE, OWN_PURPOSE, PROJECT, Bad, Declared, Of, Outside, Store, at_home, declared, filled, judged, kept, of_another, place, preset_fault, writes
 from ..core.contract import Channel, Path
 from ..core.files import globbed
 from ..core.line import Line
@@ -172,7 +172,7 @@ class _Reader:
                 if name != this:  # its own memory is there, at its own mode
                     written = memory.written.replace("{slug}", "{slug:%s}" % project) + "/"
                     at = judged(memory.path.replace("{slug}", name), written, "read-only", self.of)
-                    yield Declared(at, "read-only", Store(real, "default", "sandbox:" + project), "", written, True)
+                    yield kept(Declared(at, "read-only", Store(real, "default", "sandbox:" + project), "", written, True))
 
     def _projects(self, value: str, memory: Path) -> Iterator[str]:
         """The projects that VALUE, a line of [share-memory], names."""
@@ -215,7 +215,8 @@ class _Reader:
                     raise Refused(1, "connect (%s): '%s = %s' is refused: %s." % (g.where, g.written, " ".join(filter(None, (g.mode, source_of(g, self.home)))), why))
             if path not in each and there and not native:
                 try:
-                    each[judged(path, written, "read-only", self.of)] = Given("read-only", where=where, written=written)
+                    d = kept(Declared(judged(path, written, "read-only", self.of), "read-only", written=written))
+                    each[d.key] = Given(d.mode, where=where, written=written)
                 except Bad as e:
                     raise Refused(1, "connect (%s): %s" % (where, e)) from e
 

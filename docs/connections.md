@@ -515,7 +515,10 @@ it leads); and **not the project or a parent of it**, because a declaration is b
 the project's own mode is `project = read-only` (#220). Both the key and what it
 resolves to are checked, and the resolved path is checked again at bind time, so a
 symlink repointed in between cannot mount a refused target. The same path declared twice
-is an override, later wins, as for a channel.
+is an override, later wins, as for a channel. A path or a source **with a tab or a line
+break in it is refused** too, as asb keeps what a launch binds in records of one line for
+each path: rename it. In a home or a project whose own name has one, that is every path
+under it, the project's `.agent-sandbox` among them.
 
 **A path that does not exist is skipped**, with a notice, and takes effect at the first
 launch after it does — every mode but `own` promises something about the path outside,

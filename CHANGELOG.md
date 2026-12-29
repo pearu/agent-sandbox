@@ -1380,6 +1380,8 @@ names are gone; there are no aliases for removed names before 1.0.
   mode grants that. What a launch of a role could not ask about is asked by the review that comes next; after a launch of the same role under another preset, by that one's.
 - **A link is asked about only where its approval can be recorded as that link (T114):** one whose name has a tab, a line break, ` ; ` or ` -> ` in it is named and stays unapproved, and so is one to what a written `outside:` may not name, by its
   name or by where it leads. The question shows a name as the file's review does, and proposes a line for `.agent-sandbox` where the file reads that line as that very link.
+- **A declared path or source with a tab or a line break in it is refused where the line is read (T116),** in a sentence that names it, by a launch, by `--check` and in the review. Such a path ended a launch by an error of bash's own.
+  It is so for a path under a home or a project whose own name has one. **A source there was taken before:** `outside:~/x` in such a home, `sandbox:@role` in such a project, and a line of `[share-memory]` that names or matches one.
 - **A session that joins a role copies what a path's source leads to (T114):** where the source of a path that a join copies is a symbolic link to something that the role may see, the session has the file or the directory there, and not a
   copy of the link.
 - **The review of the links in a project is quicker (T114):** some 0.3 s for some 3 s, among 5,600 links.

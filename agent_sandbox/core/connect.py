@@ -155,7 +155,15 @@ def declared(text: str, of: Of) -> Declared:
     if scope == "join-scoped" and channel and mode in ("copy", "seed-only", "copy-on-write") and any(k in ("filter", "outside") for p in channel.paths for k, _ in p.says):
         raise Bad("'%s join-scoped' is refused for '%s': its seed is a filtered view of your file, made per launch, not a plain copy. Use '%s' for the role, or 'own join-scoped'." % (mode, key, mode))
     where = placed(key, mode, of) if is_path else key
-    return Declared(where, mode, store or (_outside(key, mode, named, is_path, of) if kind == "outside" else None), scope, key, is_path and key.endswith("/"))
+    return kept(Declared(where, mode, store or (_outside(key, mode, named, is_path, of) if kind == "outside" else None), scope, key, is_path and key.endswith("/")))
+
+
+def kept(d: Declared) -> Declared:
+    """D, whose place and source can stand in a record of what a launch binds: a line for each, parted at its tabs. Bad: one has a tab or a line break in it, which the home's name or a project's can bring too."""
+    for path in d.key, d.source.path if isinstance(d.source, Outside) else d.source.project if d.source else "":
+        if "\t" in path or "\n" in path:
+            raise Bad("refusing '%s': '%s' has a tab or a line break in it, and asb cannot keep such a path on record. Rename it." % (d.written, path))
+    return d
 
 
 def reading(path: str, of: Of) -> str:
