@@ -5,6 +5,7 @@ import collections
 import errno
 import os
 import random
+import shutil
 
 import pytest
 
@@ -818,8 +819,9 @@ ELSE = ("", "", "/in", "/b", "/no")
 
 
 def drawn(top, draw, places=DIRS[:4]):
-    """A host with links, and lines for some of its PLACES and links."""
-    case = Case(top)
+    """A host with links, and lines for some of its PLACES and links, in a directory of TOP's that has nothing of the last one."""
+    shutil.rmtree(top / "host", ignore_errors=True)
+    case = Case(top / "host")
     for d in DIRS:
         os.makedirs(case.path(d), exist_ok=True)
     for x in draw.sample(LINKS, draw.randrange(1, 5)):
@@ -888,7 +890,7 @@ def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_ma
     seen = collections.Counter()
     for seed in range(1500):
         draw = random.Random(seed)
-        case = drawn(tmp_path / str(seed), draw)
+        case = drawn(tmp_path, draw)
         w, read = case.words(), collections.Counter()
         with monkeypatch.context() as m:
             m.setattr(core_links.os, "readlink", counting(read))
@@ -942,7 +944,7 @@ def test_over_trees_at_random_a_mount_that_no_link_brought_shows_where_it_did(tm
     seen = collections.Counter()
     for seed in range(1500):
         draw = random.Random(seed)
-        case = drawn(tmp_path / str(seed), draw, DIRS)
+        case = drawn(tmp_path, draw, DIRS)
         try:
             case.go(lines_of(case))
         except Refused as e:
@@ -978,7 +980,7 @@ def test_over_trees_at_random_a_link_that_is_not_asked_about_gives_nothing_that_
     seen = collections.Counter()
     for seed in range(4000):
         draw = random.Random(seed)
-        case = drawn(tmp_path / str(seed), draw, DIRS)
+        case = drawn(tmp_path, draw, DIRS)
         try:
             case.go(words_=case.words(draw.choice(["--bind", "--ro-bind"])))
         except Refused as e:
@@ -1012,7 +1014,7 @@ def test_over_trees_at_random_in_the_list_as_it_ends_no_place_has_a_link_on_its_
     seen = collections.Counter()
     for seed in range(3000):
         draw = random.Random(seed)
-        case = drawn(tmp_path / str(seed), draw, DIRS)
+        case = drawn(tmp_path, draw, DIRS)
         lines, w = lines_of(case), case.words()
         for p in case.declared.values():
             if p.mode in ("own", "copy", "seed-only", "copy-on-write") and os.path.isdir(os.path.realpath(p.source or p.at)):
