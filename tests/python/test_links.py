@@ -2,6 +2,7 @@
 keeps for a launch with nothing to ask."""
 
 import contextlib
+import dataclasses
 import itertools
 import os
 
@@ -11,6 +12,7 @@ import agent_sandbox.trust as trust
 from agent_sandbox.core import Refused, profiles
 from agent_sandbox.core.connect import Of
 from agent_sandbox.core.links import Link, NotRecorded, Record, Step, followed
+from agent_sandbox.core.mounts import Shown
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.trust import links as review
 from agent_sandbox.trust import links as links_module
@@ -240,7 +242,7 @@ def test_a_declared_link_is_judged_without_what_links_brought(case):
     """The launch put the target at its own place, as the link leads there: that is no reason to say that the role has it. It is one, where the file declares that place too."""
     path = link(case.project + "/l", case.out + "/d")
     case.declared = [(path, path, "read-only")]
-    case.view((case.out + "/d", "ro", case.out + "/d", "-"))
+    case.view((case.out + "/d", "link", case.out + "/d", "-"))
     assert [x.path for x in case.waiting().links] == [path]
     case.declared.append((case.out + "/d", case.out + "/d", "read-only"))
     case.view((case.out + "/d", "ro", case.out + "/d", "read-only"))
@@ -328,10 +330,12 @@ def test_under_a_home_that_is_a_link_what_a_view_shows_is_known_by_its_real_sour
 
 
 def test_a_link_to_what_a_role_has_from_asbs_own_state_is_said(case):
-    """As the agent that asb installed, which a launch shows at its own path: no declaration may name it, and a link there gives the role nothing."""
+    """As the agent that asb installed, which a launch shows at its own path: no declaration may name what is in it, and a link there gives the role nothing. One to the very place leads to what stands there, for which there is
+    nothing to say."""
     d = case.links.state + "/claude/install/1"
-    os.makedirs(d)
-    link(case.project + "/l", d)
+    os.makedirs(d + "/bin")
+    link(case.project + "/l", d + "/bin")
+    link(case.project + "/m", d)
     case.view((d, "ro", d, "-"))
     w = case.waiting()
     assert w.links == [] and len(w.said) == 1 and w.said[0].startswith("connect: ~/proj/l is reached through a symbolic link")
@@ -370,6 +374,12 @@ def test_what_no_declaration_may_name_is_said_once_and_does_not_wait(case):
     assert w.said[0] == "connect: ~/proj/kept is reached through a symbolic link (%s/kept -> %s/kept) to ~/kept, which stands for '~/proj/kept = read-write outside:~/kept'; as written that is refused, so the link is: refusing 'outside:~/kept' ('%s/kept' is the secret store '%s/.ssh')." % (case.project, *[case.home] * 3)
 
 
+def leading(case, role="a"):
+    """The links of ROLE's own paths that give it something, by its view."""
+    v = Shown.read(case.record.view("claude", role), case.links.state)
+    return list(case.links.leading_out(dataclasses.replace(v, mounts=tuple(m._replace(mode="-") for m in v.mounts))))
+
+
 def test_a_launch_needs_what_its_own_paths_are_reached_through(case):
     """Not what lies in a directory, nor what another role's paths need; and with no view on record, nothing is known of it."""
     link(case.project + "/found", case.out + "/d")
@@ -378,7 +388,7 @@ def test_a_launch_needs_what_its_own_paths_are_reached_through(case):
     case.view()
     case.declared = [(b, b, "copy")]
     case.view(role="b")
-    assert [[(x.path, x.mode) for x in case.links.waiting_in(case.links.launched("claude", r)).links] for r in ("a", "b", "c")] == [[(a, "read-only")], [(b, "copy")], []]
+    assert [[(x.path, x.mode) for x in leading(case, r)] for r in ("a", "b", "c")] == [[(a, "read-only")], [(b, "copy")], []]
     assert {x.path for x in case.waiting().links} == {case.project + "/found", a, b}
 
 
@@ -416,11 +426,48 @@ def test_the_role_has_a_target_where_the_host_s_own_shows_at_its_place(case, see
 
 
 def test_the_last_mount_at_a_place_is_the_one_that_shows(case):
-    path, d = link(case.project + "/l", case.out + "/d"), case.out + "/d"
+    path, d = link(case.project + "/l", case.out + "/d/in"), case.out + "/d"
     case.view((d, "tmpfs", "", "-"), (d, "ro", d, "-"))
     assert rest(case, path) == []
     case.view((d, "ro", d, "-"), (d, "tmpfs", "", "-"))
     assert len(rest(case, path)) == 1
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("word, source", [("ro", "%"), ("tmpfs", ""), ("rw", "%H/.local/state/agent-sandbox/s")])
+def test_a_link_to_a_place_where_a_mount_stands_gives_nothing_but_where_a_link_brought_that(case, place, word, source):
+    path, d = lay(case, "a directory", place), case.out + "/d"
+    case.view((d, word, source.replace("%H", case.home).replace("%", d), "-"))
+    assert rest(case, path) == []
+    case.view((d, "link", "", "-"))
+    assert len(rest(case, path)) == 1
+
+
+@pytest.mark.parametrize("mode", ["read-only", "read-write", "copy"])
+def test_a_declared_link_to_what_shows_read_only_waits_where_its_mode_writes(case, mode):
+    path = link(case.project + "/l", case.out + "/d")
+    case.declared = [(path, path, mode)]
+    case.view((case.out, "ro", case.out, "-"))
+    assert [x.path for x in case.waiting().links] == [path] * (mode == "read-write")
+
+
+def test_what_a_launch_found_to_give_something_waits_until_the_link_leads_elsewhere(case):
+    """The launch goes by its whole list, of which the view has not all: what it is refused for is asked about, whatever the view shows."""
+    path = link(case.project + "/l", "sub")
+    case.declared = [(path, path, "read-only")]
+    case.view()
+    assert case.waiting().links == []
+    case.view((path, "gives", case.project + "/sub"))
+    assert [x.path for x in case.waiting().links] == [path] and [x.path for x in leading(case)] == [path]
+    os.unlink(path)
+    os.symlink(case.out + "/d", path)
+    assert [x.target for x in case.waiting().links] == [case.out + "/d"]
+    case.view((path, "leads", case.out + "/d"))  # to nothing for the role, as its mount was left out
+    assert case.waiting().links == []
+    os.mkdir(case.project + "/other")
+    os.unlink(path)
+    os.symlink("other", path)
+    assert case.waiting().links == []
 
 
 def test_what_an_approved_link_brought_is_no_reason_that_a_declared_one_leads_there(case):
@@ -428,7 +475,7 @@ def test_what_an_approved_link_brought_is_no_reason_that_a_declared_one_leads_th
     case.record.add(case.waiting().links[0])
     path = link(case.home + "/s", case.out + "/d/in")
     case.declared = [(path, path, "read-only")]
-    case.view((case.out + "/d", "rw", case.out + "/d", "-"))
+    case.view((case.out + "/d", "link", case.out + "/d", "-"))
     assert [x.path for x in case.waiting().links] == [path]
 
 
@@ -462,7 +509,7 @@ def test_every_view_of_the_project_is_read_and_no_other(case):
 
 def test_with_no_approvals_nothing_is_known(tmp_path):
     links = Links(str(tmp_path / "proj"), str(tmp_path), "", "", ())
-    assert links.waiting() == links.waiting_in(links.launched("claude", "a")) == ([], [])
+    assert links.waiting() == links.waiting_in(Shown.read(str(tmp_path / "none"), "")) == ([], [])
 
 
 def test_with_no_profile_what_no_declaration_may_name_is_the_same(case):
@@ -593,16 +640,19 @@ def test_a_directory_is_searched_once_a_view(case, person, monkeypatch, capsys):
 
 # ---- a launch, and a session that joins ----
 
-def gate(case, *met, declined=(), role="a"):
+def gate(case, *given, declined=(), role="a"):
+    """The gate of a launch of ROLE, whose links are GIVEN, or those that lead out by its view: their lines, or the refusal."""
+    given = list(given or leading(case, role))
     try:
-        return case.trust().gate("claude", role, list(met), list(declined))
+        case.trust().gate(given, list(declined))
     except Refused as e:
         return e
+    return sorted(x.line for x in given)
 
 
 @pytest.mark.parametrize("parent, child", list(itertools.product(["read-only", "read-write", "copy", "own"], ["read-only", "read-write", "copy"])))
 def test_a_launch_starts_only_where_each_path_was_said_yes_to_or_is_granted_by_its_parent(case, person, parent, child):
-    """./p and ./p/d are declared, and p is a link: whatever the pass met, and whatever a person answers."""
+    """./p and ./p/d are declared, and p is a link: whatever a person answers."""
     p, d = link(case.project + "/p", case.out), case.project + "/p/d"
     case.declared = [(p, p, parent), (d, d, child)]
     case.view()
@@ -613,52 +663,23 @@ def test_a_launch_starts_only_where_each_path_was_said_yes_to_or_is_granted_by_i
         with contextlib.suppress(FileNotFoundError):
             os.unlink(case.record.path)
         person.answers, person.asked = list(answers), []
-        got = gate(case, lines[needs[0]])
+        got = gate(case)
         yes = {x.split("\t")[0] for x in case.record.lines()}
         granted = p in yes and (parent == "read-write" or parent == "read-only" and child != "read-write")
         fine = (p in yes or parent == "own") and (d in yes or granted)
         assert isinstance(got, list) == fine, (answers, yes)
-        again = gate(case, *([lines[needs[0]]] if fine else []), declined=lines.values())  # and the next launch, or the next gate, is told no other
+        again = gate(case, declined=lines.values())  # and the next launch, or the next gate, is told no other
         assert isinstance(again, list) == fine and len(person.asked) <= 2
 
 
 def test_a_launch_with_nobody_there_is_refused_for_each_by_name(case, monkeypatch):
     monkeypatch.setattr(trust, "at_a_terminal", lambda: False)
     paths = [lay(case, "a directory", x, "l-" + x) for x in PLACES]
-    no = gate(case, case.waiting().links[0].line)
+    no = gate(case)
     assert no.status == 1 and [m.split(" is reached through ")[0] for m in no.messages[:-1]] == ["connect: ~/proj/l-" + x for x in ("copied", "declared")] and "asb --trust" in no.messages[-1] and len(paths) == 3
     for x in case.waiting().links:
         case.record.add(x)
     assert sorted(x.split("\t")[0] for x in gate(case)) == sorted(paths[1:])
-
-
-@pytest.mark.parametrize("text", ["xy", "x ; y", "x -> y"])
-def test_the_pass_has_a_childs_way_from_where_its_parent_leads(case, person, text):
-    """./p is a link and so is what ./p/c names in it: the pass, which has placed p by then, meets c alone. It is the one link, whose way the package has whole; and no line of another path, target or mode is."""
-    p, c = link(case.project + "/p", case.out), case.project + "/p/c"
-    os.mkdir(case.out + "/" + text)
-    os.symlink(text, case.out + "/c")
-    case.declared = [(p, p, "read-write"), (c, c, "read-only")]
-    case.view((case.project, "ro", case.project, "-"))
-    case.record.add(Link(p, (Step(p, case.out),), case.out, "dir", "read-write"))
-    met = Link(c, (Step(case.out + "/c", text),), case.out + "/" + text, "dir", "read-only")
-    assert met.line in gate(case, met.line) and person.asked == []
-    for other in met._replace(path=c + "c"), met._replace(target=case.out + "/d"), met._replace(mode="read-write"), met._replace(way=(Step(case.out + "/c", "z"),)), met._replace(kind="file"):
-        assert "cannot be judged" in gate(case, other.line).messages[0]
-    os.unlink(case.out + "/c")
-    os.symlink("d", case.out + "/c")  # turned since, within what the parent grants
-    assert "cannot be judged" in gate(case, met.line).messages[0] and person.asked == []
-
-
-def test_what_the_pass_met_and_the_package_does_not_find_refuses_the_launch(case, person):
-    """The link was turned in between; or the view could not be written."""
-    path = lay(case, "a directory", "declared")
-    (x,) = [y for y in case.waiting().links if y.path == path]
-    case.record.add(x)
-    assert gate(case, x.line) == [x.line]
-    os.unlink(path)
-    os.symlink(case.out + "/f", path)
-    assert "cannot be judged" in gate(case, x.line).messages[0] and "cannot be judged" in gate(case, x.line, role="nobody").messages[0] and person.asked == []
 
 
 def test_a_no_to_what_a_launch_does_not_need_blocks_nothing(case, person):
@@ -668,25 +689,24 @@ def test_a_no_to_what_a_launch_does_not_need_blocks_nothing(case, person):
 
 
 def test_a_link_turned_to_what_no_declaration_may_name_refuses_the_launch_and_it_is_said(case, person):
-    """After a yes to the place that it led to; whether the pass met it or not."""
+    """After a yes to the place that it led to."""
     path = lay(case, "a directory", "declared")
     (x,) = [y for y in case.waiting().links if y.path == path]
     case.record.add(x)
     os.unlink(path)
     os.symlink(case.home + "/.ssh", path)
-    for met in [x.line], []:
-        no = gate(case, *met)
-        assert no.status == 1 and len(no.messages) == 1 and no.messages[0].startswith("connect: ~/proj/l is reached through a symbolic link") and "refusing 'outside:~/.ssh'" in no.messages[0] and person.asked == []
+    no = gate(case, x._replace(way=(Step(path, case.home + "/.ssh"),), target=case.home + "/.ssh"))
+    assert no.status == 1 and len(no.messages) == 1 and no.messages[0].startswith("connect: ~/proj/l is reached through a symbolic link") and "refusing 'outside:~/.ssh'" in no.messages[0] and person.asked == []
 
 
 def test_what_was_declined_in_this_launch_is_not_asked_about_again(case, person):
     """Where the launch needs it, it is refused with no question, of another link neither; where it does not, the others are asked about."""
     needed, other, found = lay(case, "a directory", "declared", "a"), lay(case, "a directory", "copied", "b"), lay(case, "a file", "scan", "z")
     lines = {x.path: x.line for x in case.waiting().links}
-    no = gate(case, lines[needed], declined=[lines[needed]])
+    no = gate(case, declined=[lines[needed]])
     assert no.messages == ("not approved; refusing to launch.",) and person.asked == []
     person.answers = [True] * 9
-    assert isinstance(gate(case, lines[needed], declined=[lines[found]]), list)
+    assert isinstance(gate(case, declined=[lines[found]]), list)
     assert {x.split("\t")[0] for x in case.record.lines()} == lines.keys() - {found} >= {needed, other}
 
 
@@ -750,7 +770,7 @@ def turning(monkeypatch):
 @pytest.mark.parametrize("n", range(1, 7))
 @pytest.mark.parametrize("to", ["what the role sees", "what is approved", "what nobody approved"])
 def test_a_link_that_turns_while_a_launch_judges_it_passes_as_no_other(case, person, turning, to, n):
-    """The launch binds what its pass met: that is approved by then, or the launch is refused, whatever the link says at another moment, and whatever is answered of that."""
+    """The launch binds what it read: that is approved by then, or the launch is refused, whatever the link says at another moment, and whatever is answered of that."""
     path = link(case.project + "/l", case.out + "/f")
     case.declared = [(path, path, "read-only")]
     case.view()
@@ -761,7 +781,7 @@ def test_a_link_that_turns_while_a_launch_judges_it_passes_as_no_other(case, per
     (met,) = case.waiting().links
     turning(path, case.project + "/sub" if to == "what the role sees" else case.out + "/f", n)
     person.answers = [False] * 3
-    assert isinstance(gate(case, met.line), Refused) and met.line not in case.record.lines()
+    assert isinstance(gate(case, met), Refused) and met.line not in case.record.lines()
 
 
 @pytest.mark.parametrize("n", [1, 2])
@@ -779,35 +799,12 @@ def test_a_join_reads_no_place_whose_name_ends_as_a_line_does(case):
         case.trust().source("/k", path, case.links.record.view("claude", "a"))
 
 
-@pytest.mark.parametrize("place", ["a store of its own", "a store that another link brought", "both plainly"])
-def test_a_place_that_two_have_is_asked_about_and_then_launched(case, person, place):
-    """A link leads where a line declares a store, or where another link has one: its launch put the host's own there, for the link alone. The review finds it as the launch does, and after a yes nothing stops the launch."""
-    d, path = case.out + "/d", link(case.project + "/l", case.out + "/d")
-    store = (d, "rw", case.home + "/.local/state/agent-sandbox/x", "-")
-    if place == "a store of its own":
-        case.declared = [(d, d, "copy"), (path, path, "read-only")]
-        case.view(store, (d, "ro", d, "-"))
-    elif place == "a store that another link brought":
-        other = link(case.home + "/o", d)
-        case.declared = [(other, other, "copy"), (path, path, "read-only")]
-        case.view((case.out, "ro", case.out, "read-only"), store)
-    else:
-        case.declared = [(d, d, "read-only"), (path, path, "read-only")]
-        case.view((d, "ro", d, "-"))
+def test_a_place_that_another_link_has_too_is_asked_about_and_then_launched(case, person):
+    """What a launch asks about is what the review finds, and after a yes nothing stops the launch."""
+    d, path, other = case.out + "/d", link(case.project + "/l", case.out + "/d"), link(case.home + "/o", case.out + "/d")
+    case.declared = [(other, other, "copy"), (path, path, "read-only")]
+    case.view((case.out, "ro", case.out, "read-only"), (d, "link", "", "-"), (path, "gives", d))
     met = Link(path, (Step(path, d),), d, "dir", "read-only")
-    assert (met in case.waiting().links) == (place != "both plainly")
+    assert leading(case) == [met] and case.waiting().links == [met]
     person.answers = [True] * 3
-    assert met.line in gate(case, met.line)
-    assert met.line in gate(case, met.line) and case.waiting().links == []
-
-
-def test_a_links_own_store_hides_nothing_and_another_ones_does(case):
-    """Each has a copy at the place that it leads to, which the role sees without them."""
-    a, b, there = link(case.project + "/a", "sub"), link(case.project + "/b", "sub"), case.project + "/sub"
-    store = (there, "rw", case.home + "/.local/state/agent-sandbox/x", "-")
-    case.declared = [(a, a, "copy")]
-    case.view(store)
-    assert a not in [x.path for x in case.waiting().links]
-    case.declared.append((b, b, "copy"))
-    case.view(store)
-    assert {a, b} <= {x.path for x in case.waiting().links}
+    assert gate(case) == [met.line] == gate(case) and case.waiting().links == [] and len(person.asked) == 1

@@ -4,7 +4,7 @@ them for the paths that a test declares; and what of the host each path of the s
 import os
 import pathlib
 
-from agent_sandbox.core.mounts import Place
+from agent_sandbox.core.mounts import Place, moved
 from agent_sandbox.core.ways import Ways
 from agent_sandbox.launch import links, pins, words
 
@@ -12,9 +12,9 @@ READS = ("copy", "seed-only")
 
 
 class Case:
-    def __init__(self, top: pathlib.Path):
+    def __init__(self, top: pathlib.Path, state: str = "home/.local/state/asb"):
         self.top = pathlib.Path(os.path.realpath(top))
-        self.home, self.project, self.ext, self.state, self.session = (self.top / x for x in ("home", "home/proj", "ext", "home/.local/state/asb", "run/s"))
+        self.home, self.project, self.ext, self.state, self.session = (self.top / x for x in ("home", "home/proj", "ext", state, "run/s"))
         for d in self.project / "sub/in", self.ext / "d/in", self.state, self.session:
             d.mkdir(parents=True)
         for f in self.project / "f", self.project / "sub/g", self.ext / "f", self.ext / "d/in/x":
@@ -49,8 +49,12 @@ class Case:
         return str(s)
 
     def words(self, project="--bind"):
-        """As the engine has them: the system, a blank home, the project, then each declared path by its depth."""
-        w = ["--unshare-all", "--ro-bind", "/usr", "/usr", "--perms", "700", "--tmpfs", str(self.home), "--setenv", "A", "b", project, str(self.project), str(self.project)]
+        """As the engine has them: the system, a blank home, the PROJECT by that option, then each declared path by its depth."""
+        own, bound = str(self.state / "upper/project"), [project, str(self.project), str(self.project)]
+        if project == "--overlay":
+            os.makedirs(own, exist_ok=True)
+            bound = ["--overlay-src", str(self.project), project, own, own + ".work", str(self.project)]
+        w = ["--unshare-all", "--ro-bind", "/usr", "/usr", "--perms", "700", "--tmpfs", str(self.home), "--setenv", "A", "b", *bound]
         for at, p in sorted(self.declared.items(), key=lambda x: x[0].count("/")):
             source = os.path.realpath(p.source or at)
             if p.mode == "hide":
@@ -68,7 +72,7 @@ class Case:
 
     @property
     def told(self):
-        more = {"own": (str(self.state), str(self.session)), **self.more}
+        more = {"own": (str(self.state), str(self.session)), "moved": moved(str(self.home), str(self.project)), **self.more}
         return links.Told(str(self.home), str(self.project), more.pop("own"), self.declared, **more)
 
     def fault(self, x):

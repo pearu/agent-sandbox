@@ -1551,16 +1551,13 @@ login_file() {
   grep -qxF "You run as claude on the user's own login. Its login expired on $day; the user renews it with sign in again from the menu." "$md"
 }
 
-# shellcheck disable=SC2016 # stub scripts and engine text, literal
-@test "the pins are computed once per launch, on its final list, in every network mode, and the briefing names them" {
-  # an engine that counts its pin computations (beside copies of what it reads)
-  local e="$BATS_TEST_TMPDIR/counting" mode n
-  engine_copy "$e"
-  # (the refusals-only check before a source is read -- _as_ro_pins' 4th argument -- is
-  # not a computation of the pins)
-  sed 's/^_as_ro_pins() {$/&\n  [ -n "${4:-}" ] || echo pins >>"${PINS_COUNT:?}"/' "$ENGINE" >"$e/agent-sandbox"
-  chmod +x "$e/agent-sandbox"
-  [ "$(grep -cF '  [ -n "${4:-}" ] || echo pins >>"${PINS_COUNT:?}"' "$e/agent-sandbox")" -eq 1 ]
+# shellcheck disable=SC2016 # stub scripts, literal
+@test "the mounts are asked about once per launch, on its final list, in every network mode, and the briefing names the pins" {
+  local mode n py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
+  printf '#!/bin/bash\n[[ "$2" != mounts ]] || echo asked >>"$MOUNTS_COUNT"\nexec %q -I -S "$@"\n' "$py" >"$H/counts"
+  chmod +x "$H/counts"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash), in the place of coverage's
+  AGENT_SANDBOX_TEST_PYTHON="$H/counts"
   # strict's tools, stubbed as tests/unit/strict.bats does: pasta runs its command
   printf '#!/usr/bin/env bash\n[ "$1" = --help ] && exit 0\nwhile [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n' >"$H/bin/pasta"
   printf '#!/usr/bin/env bash\n[ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"\nexit 0\n' >"$H/bin/ip"
@@ -1571,15 +1568,15 @@ login_file() {
   touch "$PROJ/a/b/f.md"
   for mode in none open proxy strict; do
     rm -rf "$OUT" "$BATS_TEST_TMPDIR/count"
-    run_engine BWRAP_COPY="$OUT" PINS_COUNT="$BATS_TEST_TMPDIR/count" AGENT_SANDBOX_NET="$mode" AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
-      -- "$e/agent-sandbox" --connect './a/b/f.md = read-only' claude --version
+    run_engine BWRAP_COPY="$OUT" MOUNTS_COUNT="$BATS_TEST_TMPDIR/count" AGENT_SANDBOX_NET="$mode" AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+      -- asb --connect './a/b/f.md = read-only' claude --version
     [ "$status" -eq 0 ] || {
       echo "$mode: $output" >&2
       return 1
     }
     n="$(wc -l <"$BATS_TEST_TMPDIR/count")"
     [ "$n" -eq 1 ] || {
-      echo "$mode: $n computations" >&2
+      echo "$mode: asked $n times" >&2
       return 1
     }
     [ "$(grep -c 'pinned, on the way to a declared path' <<<"$output")" -eq 1 ]

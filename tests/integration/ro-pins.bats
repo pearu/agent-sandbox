@@ -69,14 +69,13 @@ teardown() {
   return 0
 }
 
-# ref_engine -- REF: a copy of the engine without the pin step, beside copies of
+# ref_engine -- REF: a copy of the engine whose package makes no pins, beside copies of
 # what it reads next to itself.
 ref_engine() {
   local d="$BATS_TEST_TMPDIR/ref"
   engine_copy "$d"
-  sed 's/^  _as_ro_pins _bwrap_opts _pinned_opts _pinned || return 1$/  _pinned_opts=("${_bwrap_opts[@]}") # no pins/' "$ENGINE" >"$d/agent-sandbox"
-  chmod +x "$d/agent-sandbox"
-  [ "$(grep -c '# no pins$' "$d/agent-sandbox")" -eq 1 ]
+  sed -i 's/^    new = put_in(rows, sorted(pins\.values(), .*$/    new, pins = list(rows), {}  # no pins/' "$d/agent_sandbox/launch/pins.py"
+  [ "$(grep -c '# no pins$' "$d/agent_sandbox/launch/pins.py")" -eq 1 ]
   REF="$d/agent-sandbox"
 }
 

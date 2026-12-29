@@ -125,8 +125,9 @@ refused_cleanly() {
 
 @test "a current environment of Python 3.13 or newer passes, and the launch goes on" {
   fake_env 3.13.0
-  # (the fake environment's python3 does not run: another does what it is asked)
-  run_engine JOIN_EXIT=0 AGENT_SANDBOX_TEST_PYTHON="python3 -I" -- asb claude --version
+  # (the fake environment's python3 runs nothing: one that does stands in for it)
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v python3)" >"$PE/a/env/bin/python3"
+  run_engine JOIN_EXIT=0 -- asb claude --version
   [ "$status" -eq 0 ]
   [[ "$output" != *"asb's Python environment"* ]]
   [ -s "$H/argv" ]
@@ -339,6 +340,8 @@ for d, _, files in os.walk(root):
                 names = [node.module]
             for name in names:
                 n += 1
+                if name == "opened" and path.endswith("/launch/start.py"):
+                    continue  # the package's own core/opened.py, by its path: it is started alone
                 if name.split(".")[0] not in sys.stdlib_module_names:
                     bad.append(f"{path}: {name}")
 print(n)

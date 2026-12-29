@@ -97,6 +97,48 @@ ask() {
   run bash -c 'cd "$1" && exec "${@:2}"' _ "$PROJ" "$REPO_ROOT/tests/helpers/person.py" "$1" env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust
 }
 
+@test "a read-only file two levels down in a read-write project: exactly the two directories on its way are pinned, before it; what is directly in the project, in a read-only or a copy-on-write one: none; nor anything under native" {
+  in_project
+  mkdir -p "$PROJ/a/b" "$PROJ/d"
+  touch "$PROJ/a/b/f.md" "$PROJ/top.md"
+  run_engine AGENT_SANDBOX_NET=none -- asb --connect './a/b/f.md = read-only' claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pinned, on the way to a declared path or its source (the role cannot rename, remove or replace them): ./a, ./a/b"* ]]
+  local i words=" ${ARGV[*]} " p="$PROJ"
+  [[ "$words" == *" --bind $p $p "*" --bind $p/a $p/a --bind $p/a/b $p/a/b --ro-bind $p/a/b/f.md $p/a/b/f.md "* ]]
+  local -a none=("--connect|./top.md = read-only" "--connect|project = read-only|--connect|./a/b/f.md = read-only|--connect|./d/ = read-write"
+    "--connect|project = copy-on-write|--connect|./a/b/f.md = read-only" "--connect|./b/ = own|--connect|./d/ = read-write" "--preset|native|--connect|./a/b/f.md = read-only")
+  local -a line=()
+  for i in "${none[@]}"; do
+    IFS='|' read -r -a line <<<"$i"
+    TEST_PRESET="$([[ "$i" == *native* ]] || echo shared)" run_engine AGENT_SANDBOX_NET=none -- asb "${line[@]}" claude --version
+    [ "$status" -eq 0 ] && [[ "$output" != *"pinned, on the way"* && " ${ARGV[*]} " != *" --bind $p/a "* ]] || {
+      echo "$i: $output" >&2
+      return 1
+    }
+  done
+}
+
+@test "a launch asks the package once about its mounts, whatever they are, and bwrap has no source that was judged by its name" {
+  in_project
+  mkdir -p "$PROJ/a/b" "$H/home/out"
+  ln -s "$H/home/out" "$PROJ/l"
+  local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
+  # shellcheck disable=SC2016 # the stub's own
+  printf '#!/bin/bash\n[[ "$2" != mounts ]] || echo asked >>%q\nexec %q -I -S "$@"\n' "$H/asked" "$py" >"$H/counts"
+  chmod +x "$H/counts"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
+  AGENT_SANDBOX_TEST_PYTHON="$H/counts"
+  local -a on=(AGENT_SANDBOX_NET=none BWRAP_WORDS="$H/words" -- asb --connect './a/b/ = copy' --connect './l/ = read-only outside:~/out' --connect './n/ = own' claude --version)
+  run_engine "${on[@]}"
+  [ "$status" -eq 0 ] && [ "$(wc -l <"$H/asked")" -eq 1 ]
+  local w
+  for w in "$PROJ" "$PROJ/a" "$PROJ/a/b" "$H/home/out"; do # the project, a pin, a store's place, where a link leads
+    grep -qx -- "--\(ro-\)\?bind-fd $w" "$H/words"
+    run ! grep -qx -- "--\(ro-\)\?bind $w" "$H/words"
+  done
+}
+
 @test "links: a declared path that is a link and takes another sandbox's store asks nothing: launched, and nothing to review" {
   in_project
   mkdir -p "$H/home/out/d"
@@ -409,7 +451,7 @@ ask() {
   ask 'y\n'
   run_engine "${on[@]}" </dev/null
   [ "$status" -eq 0 ]
-  argv_has --bind "$H/home/out/d" "$PROJ/p/d"
+  argv_has --bind "$H/home/out/d" "$H/home/out/d" # where the link leads, as the path above it
 }
 
 @test "links: a declared path that is a link of its own, in a declared directory that is one, is its parent's to grant, whatever its name, or asked about by itself" {
@@ -452,17 +494,6 @@ ask() {
   run_engine "${on[@]}" </dev/null
   [ "$status" -eq 0 ]
   argv_has --bind "$H/home/out/xy" "$H/home/out/xy"
-  # turned between the pass and the gate, to what its parent grants too: refused
-  local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
-  # shellcheck disable=SC2016 # the stub's own
-  printf '#!/bin/bash\n[[ "$2" != links ]] || ln -sfn "x -> y" %q\nexec %q -I -S "$@"\n' "$H/home/out/c" "$py" >"$H/turns"
-  chmod +x "$H/turns"
-  : >"$H/argv"
-  # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
-  AGENT_SANDBOX_TEST_PYTHON="$H/turns"
-  run_engine AGENT_SANDBOX_NET=none -- asb --connect './p/ = read-only' --connect './p/c/ = read-only' claude --version </dev/null
-  [ "$status" -eq 1 ] && [ ! -s "$H/argv" ]
-  [[ "$output" == *"connect: a symbolic link on the way of a declared path cannot be judged: it changed while this launch looked at it"* ]]
 }
 
 @test "links: a session that joins reads a source through a link that was made since only where that link is approved, or leads to what the role sees" {

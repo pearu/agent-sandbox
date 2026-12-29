@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 from ..core import Refused, tilde
 from ..core.links import DIR, FILE, Link, Step
-from ..core.mounts import HOSTS, How, Mount, Moved, Place, Shown, moved, placed
+from ..core.mounts import HOSTS, How, Mount, Moved, Place, Shown, placed
 from ..core.values import under
 from ..core.ways import Way, Ways
 from . import words
@@ -42,7 +42,7 @@ class Read(NamedTuple):
 
 class Told(NamedTuple):
     """What a list of mounts is judged beside: the HOME, the PROJECT, and the directories that are ASB'S OWN, its state's first and the session's; each PLACE that was declared, by its path; the profile's CHANNELS, each path's
-    name, and their SOURCES elsewhere; those paths THROUGH which a link may lead; the agent's BASE, "" for none; and the ACCOUNT, None for the base's own."""
+    name, and their SOURCES elsewhere; those paths THROUGH which a link may lead; the agent's BASE, "" for none; the ACCOUNT, None for the base's own; and MOVED, those of the home and the project that lie elsewhere, by a link."""
 
     home: str
     project: str
@@ -53,10 +53,7 @@ class Told(NamedTuple):
     through: frozenset[str] = frozenset()
     base: str = ""
     account: Account | None = None
-
-    @property
-    def moved(self) -> Moved:
-        return moved(self.home, self.project)
+    moved: Moved = ()
 
     def shown(self, rows: Iterable[Row]) -> Shown:
         return Shown(tuple(r.mount for r in rows if r.mount), tuple(self.places.values()), self.own[0], self.moved)
@@ -93,9 +90,10 @@ class Told(NamedTuple):
 
 
 class Linked(NamedTuple):
-    """What the links make of a list: the ROWS; the links that lead OUT of what the role has; and of each read, where it reads, None where it does not run."""
+    """What the links make of a list: the ROWS; the LINKS on the way of a source, and those of them that lead OUT of what the role has; and of each read, where it reads, None where it does not run."""
 
     rows: list[Row]
+    links: list[Link]
     out: list[Link]
     reads: list[str | None]
 
@@ -109,7 +107,7 @@ def linked(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, reads: Seq
     stay, gone = [x for x in new if x.at == x.line], [x for x in new if x.at != x.line]
     there = told.shown(stay)
     whole = put_in(stay, [*(x for x in gone if not there.stands(x.at)), *j.made])
-    return Linked(whole, j.out(whole), [j.read(q, whole) for q in reads])
+    return Linked(whole, j.links, j.out(whole), [j.read(q, whole) for q in reads])
 
 
 class _Judge:

@@ -12,6 +12,7 @@ from typing import NamedTuple
 from ..core import Refused
 from ..core.links import FILE
 from ..core.mounts import HOSTS, How, Mount, Shown
+from ..core.values import under
 from ..core.ways import Ways
 from .links import Told, above, put_in, settled
 from .words import Row
@@ -55,7 +56,8 @@ def pinned(rows: Sequence[Row], told: Told, ways: Ways) -> Pinned:
                 assert on is not None  # a pin is in a mount
                 pins.setdefault(p, _pin(p, source, there, next(x for x in rows if x.mount is on)))
                 if not there:
-                    made.setdefault(source, Make(source, 0o755 if m.how is How.NOTHING and not m.source else 0o700))
+                    for d in [*_lacks(p, on, ways), source]:
+                        made.setdefault(d, Make(d, 0o755 if m.how is How.NOTHING and not m.source else 0o700))
     new = put_in(rows, sorted(pins.values(), key=lambda x: (x.at.count("/"), x.at)))
     after = told.shown(new)
     if any(after.at(m.at) is not m for m in v.mounts if v.at(m.at) is m):
@@ -91,6 +93,13 @@ def _above(at: str, itself: bool, v: Shown, ways: Ways) -> Iterator[tuple[str, s
         if ways.text(source) is not None:
             return
         yield p, source, ways(source).kind
+
+
+def _lacks(p: str, on: Mount, ways: Ways) -> Iterator[str]:
+    """In the role's own directory of the layer ON, each directory above P that it has not, as what the layer lies over has that one: P is made below them. None for another mount, where each is a pin of its own."""
+    for d in above(p) if on.how is How.LAYER else ():
+        if under(d, on.at) and d != on.at and not ways(up := on.upper + d[len(on.at):]).kind:
+            yield up
 
 
 def _pin(p: str, source: str, there: str, on: Row) -> Row:

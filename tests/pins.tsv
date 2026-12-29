@@ -68,7 +68,6 @@ _as_proxy_port	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last
 _as_python	tests/unit/harness.bats	1	source	leaf	core	1	stays	harness.bats reads its source; Stage 1 changes which Python it runs: also in mechanism-pins
 _as_python	tests/unit/python-env.bats	1	call	leaf	core	last	leaf, until the last stage	inside a sandbox (the engine sourced, _as_pid1_bwrap replaced) it says the environment is the host's, with no probe (#504, R1's F4)
 _as_remote_state_script	tests/unit/dotfile-cut-lines.bats	1	call	leaf	remote	3b	leaf, until the last stage	the script the account's bash runs, run here by a bash 5.2: the lines of the remote's policy and keys file
-_as_ro_pins	tests/unit/briefing.bats	1	source	binds and pins	connect	5a	drive asb	inputs set by dynamic scope before the call (_preset, IN): also in mechanism-pins
 _as_serve_failed	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
 _as_serve_foreign	tests/unit/serve.bats	1	call	process machinery	serve	6	stays	
 _as_serve_put	tests/unit/serve.bats	2	call	process machinery	serve	6	stays	

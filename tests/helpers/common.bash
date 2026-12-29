@@ -178,6 +178,19 @@ if [[ "${1:-}" == --args ]]; then
   shift 2
   _stub_opts=()
   while IFS= read -r -d '' _kv; do _stub_opts+=("$_kv"); done <&"$_stub_fd"
+  # What the launch judged comes as an opening (agent_sandbox/launch/start.py): the dump has the path that was opened.
+  for _kv in "${!_stub_opts[@]}"; do
+    case "${_stub_opts[_kv]}" in
+      --bind-fd | --ro-bind-fd)
+        [[ "${_stub_opts[_kv + 1]:-}" =~ ^[0-9]+$ ]] || continue
+        [[ -z "${BWRAP_WORDS:-}" ]] || printf '%s %s\n' "${_stub_opts[_kv]}" "${_stub_opts[_kv + 2]}" >>"$BWRAP_WORDS"
+        _stub_opts[_kv]="${_stub_opts[_kv]%-fd}"
+        # waited for, as a process substitution is not: the supervisor follows the one child of each process
+        _stub_p="$(readlink -n "/proc/self/fd/${_stub_opts[_kv + 1]}" && printf .)"
+        _stub_opts[_kv + 1]="${_stub_p%.}"
+        ;;
+    esac
+  done
   set -- ${_stub_opts[@]+"${_stub_opts[@]}"} "$@"
   [[ -n "${BWRAP_DUMP:-}" ]] && printf 'args-fd\n' >"$BWRAP_DUMP.via"
 fi

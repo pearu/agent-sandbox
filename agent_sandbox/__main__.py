@@ -93,13 +93,23 @@ def main(argv: list[str]) -> int:
 
         print(importlib.import_module(_package().__name__ + ".core.approval").standing(argv[1], os.environ["HOME"]).value)
         return 0
-    # `review PROJECT ...`, --trust; `links PROJECT ...`, a launch's links (_as_links_gate); `source PROJECT ...`, a join's (_as_src_guard)
-    if argv[:1] in (["review"], ["links"], ["source"]):
+    # `review PROJECT ...`, --trust; `source PROJECT ...`, a join's (_as_src_guard)
+    if argv[:1] in (["review"], ["source"]):
         import os
 
         trust = importlib.import_module(_package().__name__ + ".trust")
         try:
-            return int({"review": trust.main, "links": trust.gate, "source": trust.source}[argv[0]](argv[1:], os.environ))
+            return int({"review": trust.main, "source": trust.source}[argv[0]](argv[1:], os.environ))
+        except KeyboardInterrupt:
+            _interrupted()
+    # `mounts ...`, a launch's mounts, judged (_as_mounts): by the review's links, which no other feature imports
+    if argv[:1] == ["mounts"]:
+        import functools
+        import os
+
+        trust, profile = (importlib.import_module(_package().__name__ + x) for x in (".trust", ".core.external.profile"))
+        try:
+            return int(importlib.import_module(_package().__name__ + ".launch.mounted").main(argv[1:], os.environ, trust.judge, functools.partial(profile.said, os.environ, argv[2] + "/" + argv[4], "profile_slug", argv[1])))
         except KeyboardInterrupt:
             _interrupted()
     # `read ...`, what a launch reads into a store (_as_read)

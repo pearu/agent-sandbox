@@ -259,8 +259,7 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
     versions = {os.path.basename(w.binary.directory) if w.binary else "", running.on(True).version if keeper.live(running.path) else ""} - {""}
     login = logins.of(c, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None  # which a briefing says, and no other line starts one
     yield from names.of_who(w, x, login, versions)
-    record = Record(os.getcwd(), home)
-    yield from (("set", "_links_record", record.path), ("set", "_links_view", record.view(c.name, role)))
+    yield "set", "_links_view", Record(os.getcwd(), home).view(c.name, role)
     if w.policy is not None:
         yield from bridge.played(w.policy, home, role, c.name)
 

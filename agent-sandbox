@@ -58,7 +58,7 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
   _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified
-  _lf_text _lf_sha _lf_unapproved _links_record _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
+  _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
   _purpose_text _purpose_as _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
   _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
@@ -566,7 +566,7 @@ _as_self_cmd() {
 }
 
 # _as_ro_pins_norm NAME -- normalise the path in variable NAME: no `//`, no `/./`, no
-# trailing `/` or `/.` (`..` is left as it is); for _as_ro_pins.
+# trailing `/` or `/.` (`..` is left as it is): a place as the package compares it.
 _as_ro_pins_norm() {
   local -n _pn_v="$1"
   while [[ "$_pn_v" == *//* ]]; do _pn_v="${_pn_v//\/\//\/}"; done
@@ -1554,55 +1554,6 @@ _as_links_none_on() {
 # from the host, which --trust scans (the scan is never run at an ordinary launch). Both under the trust
 # store, which no role sees. The record, the finding and the questions are the package's (agent_sandbox/core/links.py, agent_sandbox/trust).
 
-# _as_links_gate PROJECT -- for a launch, once a link was met on the way of a declared path (_ln_met): every such link that its paths need is approved or covered, or the launch is refused. The package
-# says it (agent_sandbox/trust), by the view that this launch has on record by now, and asks at a terminal about each that is not, with all else that waits. It is handed the links that the pass met and that lead
-# out of the view (_ln_pending, five fields a line), which it has to find too, and it gives those that it passed (_links_passed): the pass over the whole list, which comes later in a launch that was asked for its reads, holds what it meets to them.
-# transitional: 5a
-# shellcheck disable=SC2154 # the engine's, by dynamic scope
-_as_links_gate() {
-  local l p new="" out
-  _as_inside_sandbox && return 0
-  ((_ln_met)) || return 0
-  ((_links_asked)) || new=1
-  for l in ${_ln_pending[@]+"${_ln_pending[@]}"}; do
-    for p in ${_links_passed[@]+"${_links_passed[@]}"}; do
-      [[ "$p" != "$l" ]] || continue 2
-    done
-    new=1
-  done
-  [[ -n "$new" ]] || return 0
-  out="$(_as_package links "$1" "$profile_dir" "${invoked:-asb}" "${profile:-}" "${_role:-default}" ${_ln_pending[@]+"${_ln_pending[@]}"} -- ${_links_declined[@]+"${_links_declined[@]}"})" || return 1
-  mapfile -t _links_passed <<<"$out"
-  _links_asked=1
-}
-
-# _as_ro_pins_layer DIR KEY -- for _as_ro_pins, on its locals: where DIR (KEY's
-# directory) lies in a copy-on-write mount, refuse KEY when its way, as the role's view
-# has it, goes through a symbolic link in the role's own layer: the overlay shows the
-# layer's entry over the lower's, and the role made it (the lower's way is the chain's).
-_as_ro_pins_layer() {
-  local _ly_t _ly_b _ly_rel _ly_c _ly_u
-  _as_ro_pins_latest "$1" _ly_t
-  ((_ly_t >= 0)) && [[ "${_on[_ly_t]}" == --overlay && -n "${_oup[_ly_t]-}" ]] || return 0
-  _ly_b="${_od[_ly_t]}"
-  [[ "$_ly_b" == / ]] && _ly_b=""
-  _ly_rel="${2#"$_ly_b"}"
-  _ly_c="" _ly_u="${_oup[_ly_t]}"
-  while [[ -n "$_ly_rel" ]]; do
-    _ly_rel="${_ly_rel#/}"
-    _ly_c+="/${_ly_rel%%/*}"
-    [[ "$_ly_rel" == */* ]] && _ly_rel="${_ly_rel#*/}" || _ly_rel=""
-    if [[ -L "$_ly_u$_ly_c" ]]; then
-      # covered (_as_ln_met): the layer is the engine's, the path fixed there
-      local _ly_k=dir
-      [[ -z "$_ly_rel" && -n "${_ms[$_k]-}" && ! -d "${_ms[$_k]}" && "${_on[_k]}" != --tmpfs ]] && _ly_k='file'
-      _ln_cover+=("$_ly_u$_ly_c"$'\t'"$_ly_k")
-      return 0
-    fi
-  done
-  return 0
-}
-
 # _as_ln_root LINK -- is LINK where $HOME or the project is, or above it? Such a link
 # (a linked home, /home -> /data/home) places everything the sandbox shows at the path
 # as written: it is no declaration, and the paths are not moved through it.
@@ -1615,489 +1566,68 @@ _as_ln_root() {
   return 1
 }
 
-# _as_ln_unroot HOST NAME -- NAME := HOST as the sandbox has it: under the resolved home or
-# project, at the home or project as written.
-_as_ln_unroot() {
-  local -n _ur_out="$2"
-  local r rr
-  _ur_out="$1"
-  for r in "$HOME" "${_proj:-${cwd:-}}"; do
-    [[ -n "$r" ]] || continue
-    rr="${_ln_rroot[$r]-}"
-    if [[ -z "${_ln_rroot[$r]+x}" ]]; then
-      rr="$(readlink -f -- "$r" 2>/dev/null || printf '%s' "$r")"
-      _ln_rroot[$r]="$rr"
-    fi
-    [[ "$rr" != "$r" ]] || continue
-    if [[ "$1" == "$rr" || "$1" == "$rr"/* ]]; then
-      _ur_out="$r${1#"$rr"}"
-      return 0
-    fi
+# _as_mounts -- a launch's one question about its mounts (agent_sandbox/launch/mounted.py):
+# _bwrap_opts, and what was said of each path in it, go to the package in a file of the
+# session's, in groups: a name, a count, the items, a NUL behind each. The package judges
+# the links, leaves the view on record, asks what has to be approved, fixes what was given
+# (the pins), and writes bwrap's words for the program that starts it (bwrap.args). The
+# answer comes in the same file, as groups; one that is not known here, or no end, is no
+# answer. 1: the launch is refused, which is said.
+# transitional: 5a
+_as_mounts() {
+  local f="$_session_dir/mounts" k i n end=""
+  local -a pairs=() modes=() chans=() reads=() joins=() row=() got=()
+  for k in "${!_decl_src[@]}"; do pairs+=("$k" "${_decl_src[$k]}"); done
+  for k in "${!_ln_mode[@]}"; do modes+=("$k" "${_ln_mode[$k]}"); done
+  for k in "${!_ln_chan[@]}"; do chans+=("$k" "${_ln_chan[$k]}"); done
+  for i in "${!_reads_chk[@]}"; do
+    k="${_reads_chk[i]}" n="${_reads_chk[i]#*$'\t'}" # a place, its source, its store: none has a tab (_as_src_guard)
+    reads+=("${k%%$'\t'*}" "${n%%$'\t'*}" "${n#*$'\t'}" "${_reads_kind[i]}" "${_reads_makes[i]}")
   done
-}
-
-# _as_ln_acct_base NAME -- for _as_ro_pins: UNDER AN ACCOUNT, THE ACCOUNT'S COPY OF A BASE
-# LINK IS THE BASE'S LINK (#409). _as_base_entry_binds made it from the base's, with the
-# base's text, at the path the base's has on a launch without an account, so it leads
-# the role where the base's leads it there, and the user approved the base's. NAME (a
-# host path, by name) under such a copy, $_acct_dir/E[/REST], := the same under the
-# base's own, $_as_base_real/E[/REST]; any other is unchanged. So the links met on that
-# way are the base's, judged, moved and recorded as on a launch on the base: a mount
-# through the link goes where the base's leads (never over the account's copy, nor into
-# the account's directory), and an approved line of the base's applies.
-_as_ln_acct_base() {
-  local -n _ab_p="$1"
-  local _ab_e _ab_n
-  [[ -n "${_acct_dir:-}" && -n "${_as_base_real:-}" && "$_ab_p" == "$_acct_dir"/* ]] || return 0
-  _ab_n="${_ab_p#"$_acct_dir"/}"
-  for _ab_e in ${_as_base_links[@]+"${_as_base_links[@]}"}; do
-    if [[ "$_ab_n" == "$_ab_e" || "$_ab_n" == "$_ab_e"/* ]]; then
-      _ab_p="$_as_base_real/$_ab_n"
-      return 0
-    fi
+  for k in "${_join_scoped[@]}"; do
+    _as_split row $'\t' "$k"
+    joins+=("${row[@]:0:4}" "${row[4]:-}")
   done
-  return 0
-}
-
-# _as_ln_acct_mount K -- for _as_ro_pins, on its locals: is mount K the account's
-# directory at the base's inside path (#355)? For the scan and the approved lines it
-# stands for the base (#409): what shows there that is not the account's own (its
-# account-paths) is the base's, an entry bound from it or a link made again from it.
-_as_ln_acct_mount() {
-  [[ -n "${_acct_dir:-}" && -n "${_as_base_real:-}" && -n "${profile_base:-}" ]] \
-    && [[ "${_od[$1]}" == "$profile_base" && "${_ms[$1]-}" == "$_acct_dir" ]]
-}
-
-# _as_ln_inview HOST -- for _as_ro_pins, on its locals: does the final view show the host
-# object HOST at its own path from the host, with any access? A link to it is ordinary
-# content (#401): the role has exactly the access the target has there.
-# A store, an overlay, a tmpfs or a hide at that path is not the host's object.
-_as_ln_inview() {
-  local _iv_t _iv_d _iv_s
-  _as_ln_unroot "$1" _iv_s
-  _as_ro_pins_latest "$_iv_s" _iv_t
-  ((_iv_t >= 0)) && [[ -n "${_ms[$_iv_t]-}" && "${_ms[$_iv_t]}" != "$_sd"/* ]] || return 1
-  _iv_d="${_od[_iv_t]}"
-  [[ "$_iv_d" == / ]] && _iv_d=""
-  [[ "${_ms[$_iv_t]}${_iv_s#"$_iv_d"}" == "$1" ]] || return 1
-  case "${_mk[$_iv_t]}" in
-    rw | rwfile | ro) return 0 ;;
-  esac
-  return 1
-}
-
-# _as_ln_scan_mode K NAME -- for _as_ro_pins, on its locals: NAME := the mode of mount K
-# when the scan looks inside it (a directory bound from the host at its own path,
-# read-only or read-write, that is a declaration, a channel or the project), else
-# empty. No subshell: it runs per mount of every launch.
-_as_ln_scan_mode() {
-  local -n _sm_out="$2"
-  local _sm_d="${_od[$1]}" _sm_e
-  _sm_out=""
-  [[ "${_mk[$1]-}" == rw || "${_mk[$1]-}" == ro ]] || return 0
-  # under an account, the account's directory at the base's path: the base's mode
-  # there (#409; the scan reads the base, _as_links_view_write)
-  if _as_ln_acct_mount "$1"; then
-    _sm_out=read-only
-    [[ "${_mk[$1]}" == rw ]] && _sm_out=read-write
-    return 0
-  fi
-  [[ "${_ms[$1]-}" == "$_sm_d" && -d "$_sm_d" && "$_sm_d" != "$_sd"/* ]] || return 0
-  _sm_out="${_ln_mode[$_sm_d]-}"
-  if [[ "$_sm_out" != read-only && "$_sm_out" != read-write ]]; then
-    _sm_out=""
-    if [[ "$_sm_d" != "${_proj:-$cwd}" && "$_sm_d" != "${profile_base:-/nonexistent}" ]]; then
-      # under an account, an entry of the base's bound from it one by one: what the
-      # base's own mount shows there on a launch without one (#409)
-      [[ -n "${_acct_dir:-}" && "$_sm_d" == "${profile_base:-/nonexistent}"/* ]] || return 0
-      for _sm_e in ${_as_base_entries[@]+"${_as_base_entries[@]}"}; do
-        [[ "$_sm_d" == "$profile_base/$_sm_e" ]] && break
-      done
-      [[ "$_sm_d" == "$profile_base/${_sm_e:-}" ]] || return 0
-    fi
-    _sm_out=read-only
-    [[ "${_mk[$1]}" == rw ]] && _sm_out=read-write
-  fi
-  return 0
-}
-
-# _as_links_view_write -- for _as_ro_pins, on its locals: this launch's final view, for
-# the scan at the next review (agent_sandbox/trust/links.py): each mount in the list's order,
-# DEST, KIND, host source, and the mode the scan reads it with (or `-`). Under the trust
-# store, by profile and role; not inside a sandbox, where there is no review. WRITTEN
-# BEFORE THE GATE CAN REFUSE (#409), from the list as the links rewrite it
-# (_as_ro_pins' view-only pass) -- at depth 1, or with nothing to rewrite, from the list
-# itself, the final one, so it is not written again after the gate: a launch that gate
-# refuses for a link leaves its view on record, so the review that the refusal names
-# scans it and asks that view's links in the same round. So does the gate before a
-# store's read, through _as_ln_prepass. Under an account, the account's directory at the base's
-# path is written as the base (#409): the scan reads the base's own directory, whose
-# entries the account shows -- each bound from it, or its link made again
-# (_as_ln_acct_base) -- and each of the account's own paths (account-paths) as a mount
-# of its own that shows no host path, so the scan neither reads it nor counts it shown.
-_as_links_view_write() {
-  # (never under native: _as_ro_pins returns before it)
-  [[ -z "$_rp_only" && -n "${_proj:-${cwd:-}}" ]] && ! _as_inside_sandbox || return 0
-  local _vw_f _vw_k _vw_m _vw_t _vw_ap
-  _vw_f="$_links_view"
-  _vw_t="$_vw_f.$BASHPID.tmp" # this launch's own: concurrent launches each rename theirs
-  mkdir -p -- "${_vw_f%/*}" 2>/dev/null || return 0
-  for ((_vw_k = 0; _vw_k < ${#_on[@]}; _vw_k++)); do
-    [[ -n "${_mk[$_vw_k]+x}" ]] || continue
-    _as_ln_scan_mode "$_vw_k" _vw_m
-    [[ "${_od[_vw_k]}${_ms[$_vw_k]}" != *[$'\t\n']* ]] || continue
-    if _as_ln_acct_mount "$_vw_k"; then
-      printf '%s\t%s\t%s\t%s\n' "${_od[_vw_k]}" "${_mk[$_vw_k]}" "$_as_base_real" "${_vw_m:--}"
-      # shellcheck disable=SC2031 # the launch's own profile_account_paths
-      for _vw_ap in ${profile_account_paths[@]+"${profile_account_paths[@]}"}; do
-        _vw_ap="${_od[_vw_k]}/${_vw_ap%/}"
-        _as_ro_pins_norm _vw_ap
-        [[ "$_vw_ap" != *[$'\t\n']* ]] && printf '%s\tother\t\t-\n' "$_vw_ap"
-      done
-      continue
-    fi
-    printf '%s\t%s\t%s\t%s\n' "${_od[_vw_k]}" "${_mk[$_vw_k]}" "${_ms[$_vw_k]}" "${_vw_m:--}"
-  done >"$_vw_t" 2>/dev/null || return 0
-  # the prepass's view: the mounts the launch adds after its binds, too (_as_ln_late_lines)
-  if ((${_ln_prepass:-0})); then
-    _as_ln_late_lines >>"$_vw_t" 2>/dev/null || return 0
-  fi
-  # the connect paths, whose links are the launch's own to find (_as_ln_met), not the scan's
-  # (their declared source and mode: the review reads their links as the launch does)
-  local _vw_s _vw_ds=0
-  declare -p _decl_src &>/dev/null && _vw_ds=1
-  for _vw_k in "${!_ln_mode[@]}"; do
-    _vw_s="$_vw_k" _vw_m="${_ln_mode[$_vw_k]}"
-    ((! _vw_ds)) || _vw_s="${_decl_src[$_vw_k]:-$_vw_k}"
-    # one that takes another sandbox's store: no mode, so that no link is looked for on its way
-    ! declare -p _ln_store &>/dev/null || [[ -z "${_ln_store[$_vw_k]+x}" ]] || _vw_m=-
-    [[ "$_vw_k$_vw_s" != *[$'\t\n']* ]] && printf '%s\tconnect\t%s\t%s\n' "$_vw_k" "$_vw_s" "$_vw_m"
-  done >>"$_vw_t" 2>/dev/null
-  mv -f -- "$_vw_t" "$_vw_f"
-  return 0
-}
-
-# _as_ln_recorded -- for _as_ro_pins, on its locals: the approved links inside the
-# directories the scan looks in (_as_ln_scan_mode), resolved again link by link, as a
-# written source is: one whose whole chain and resolved target are as recorded (its kind
-# and mode too) gets that target bound at its own path with that directory's mode
-# (_ln_extra; each link of the chain the view does not show made again inside, so the
-# link resolves to it). One that changed -- a link of its chain, a directory on the way
-# replaced by a link, its mode -- and now leads outside the view is left unbound: the
-# link dangles inside, and the next review finds it (the launch goes on, as for a link the scan found and nobody approved).
-# A link made since the last review is not known here: nothing is bound for it until the
-# next one.
-_as_ln_recorded() {
-  local _lr_rec _lr_l _lr_t _lr_m _lr_mode _lr_c _lr_x _lr_d _lr_h _lr_k
-  local -a _lr_f=()
-  _lr_rec="$_links_record"
-  [[ -f "$_lr_rec" ]] || return 0
-  while IFS= read -r _lr_l; do
-    IFS=$'\t' read -r -a _lr_f <<<"$_lr_l"
-    ((${#_lr_f[@]} == 5)) || continue
-    [[ -z "${_vis[${_lr_f[0]}]+x}" && -z "${_ln_mode[${_lr_f[0]}]+x}" ]] || continue # a mount's own path: _as_ln_met's
-    _lr_d="${_lr_f[0]%/*}"
-    _as_ro_pins_latest "${_lr_d:-/}" _lr_m
-    ((_lr_m >= 0)) || continue
-    _as_ln_scan_mode "$_lr_m" _lr_mode
-    [[ -n "$_lr_mode" ]] || continue
-    # the link at its own host path, as the role sees it: under an account, the
-    # account's copy of a base link is the base's (_as_ln_acct_base, #409)
-    _as_ro_pins_host_at "${_lr_d:-/}" _lr_h
-    [[ -n "$_lr_h" ]] || continue
-    _lr_h="${_lr_h%/}/${_lr_f[0]##*/}"
-    _as_ln_acct_base _lr_h
-    [[ "$_lr_h" == "${_lr_f[0]}" ]] || continue
-    _lr_c="" _lr_t=""
-    _as_links_resolve "${_lr_f[0]}" _lr_c _lr_t || continue
-    _lr_x=""
-    if [[ -d "$_lr_t" ]]; then _lr_x='dir'; elif [[ -e "$_lr_t" ]]; then _lr_x='file'; fi
-    if [[ "$_lr_c" == "${_lr_f[1]}" && "$_lr_t" == "${_lr_f[2]}" && "$_lr_x" == "${_lr_f[3]}" && "${_lr_f[4]}" == "$_lr_mode" ]]; then
-      _as_ln_inview "$_lr_t" && continue
-      _lr_k=--ro-bind
-      [[ "$_lr_mode" == read-write ]] && _lr_k=--bind
-      _ln_extra+=("$_lr_k" "$_lr_t" "$_lr_t")
-      [[ "$_lr_c" == *" ; "* ]] && _lr_c="${_lr_c#* ; }" || _lr_c=""
-      while [[ -n "$_lr_c" ]]; do
-        _lr_x="${_lr_c%% ; *}"
-        [[ "$_lr_c" == *" ; "* ]] && _lr_c="${_lr_c#* ; }" || _lr_c=""
-        _lr_t="${_lr_x%% -> *}"
-        _lr_d="${_lr_t%/*}"
-        # made again unless the role sees it at its own host path (an account's copy of a
-        # base link is the base's, there already: _as_ln_acct_base, #409)
-        _as_ro_pins_host_at "${_lr_d:-/}" _lr_h
-        _lr_h="${_lr_h%/}/${_lr_t##*/}"
-        _as_ln_acct_base _lr_h
-        [[ "$_lr_h" == "$_lr_t" ]] || _ln_syms+=("${_lr_x#* -> }"$'\t'"$_lr_t")
-      done
-    fi
-  done <"$_lr_rec"
-  return 0
-}
-
-# _as_ln_prepass -- for _as_ro_pins' check mode (_as_connect_bind_all, before a source
-# is read), on its locals, before its gate (#409): where a link was met, which that gate asks about, this launch's view on record first, so the review
-# the refusal names, or the gate's own asking at a terminal, scans it and asks every link
-# the launch would meet in one round -- under every preset, a store's read through a link
-# (`copy`, the default and `inherit` presets' changelog) refused here as a bind through
-# one is at the full gate. The view of the binds made so far, which are every bind of the
-# launch's but the engine's own few after them (_as_ln_late_lines): the whole pass on
-# them (the links judged, the list rewritten as the launch will rewrite it, the view
-# written, _as_ln_view_pass), in a subshell, stopping before its gate -- nothing
-# made on the host, and said only what refuses it, which refuses the launch: 1. The launch writes its view again on its final list.
-_as_ln_prepass() {
-  local _pp_said
-  ((_ln_met && ! _links_asked)) && ! _as_inside_sandbox || return 0
-  _pp_said="$(
-    local -a _pp_out=() _pp_pins=()
-    _ln_prepass=1 _as_ro_pins "$_rp_name" _pp_out _pp_pins 2>&1
-  )" || {
-    printf '%s\n' "$_pp_said" >&2 # what would refuse this launch a moment later
-    return 1
-  }
-}
-
-# _as_ln_late_lines -- for the prepass's view (_as_ln_prepass): the mounts a launch adds
-# after its binds (_as_connect_bind_all), each as a view line of a mount that shows no
-# host path at its own path (`other`), as each of them is in the final view -- so the
-# scan neither reads under it nor counts it as shown, as on the final view: the briefing
-# (_as_briefing_write), the proxy CA over the system bundle (_as_ca_bind), and with --ssh
-# under strict the hosts file (_as_strict_ssh_rules) and the copies at uid 0's home
-# (_as_ssh_setup). --ssh's own binds at their own paths (known_hosts, the config, the
-# agent's socket, a key's .pub) are not here: each is inside the secret store or the
-# session's directory, where no declaration reaches and no link may lead (_as_path_protected,
-# _as_links_outside_ok); a key's .pub elsewhere is a file of the user's, shown as it is.
-_as_ln_late_lines() {
-  local _ll_ca _ll_rh
-  printf '%s\tother\t\t-\n' "$(_as_briefing_inside)"
-  case "${_knob_net:-proxy}" in
-    proxy | strict)
-      if [[ -r "${AGENT_SANDBOX_PROXY_CA:-$HOME/.mitmproxy/mitmproxy-ca-cert.pem}" ]] \
-        && _ll_ca="$(_as_system_ca_bundle 2>/dev/null)"; then
-        printf '%s\tother\t\t-\n' "$_ll_ca"
-      fi
-      ;;
-  esac
-  ((${_ssh_want:-0})) || return 0
-  [[ "${_knob_net:-proxy}" != strict ]] || printf '%s\tother\t\t-\n' /etc/hosts
-  _ll_rh="$(getent passwd 0 2>/dev/null | cut -d: -f6)"
-  if [[ -n "$_ll_rh" && "$_ll_rh" != "$HOME" ]]; then
-    printf '%s\tother\t\t-\n' "$_ll_rh/.ssh/known_hosts" "$_ll_rh/.ssh/config"
-  fi
-  return 0
-}
-
-# _as_ln_view_pass NAME -- for _as_ro_pins, before its gate (#409): the view of the option
-# list NAME (the list as the links rewrite it) on record, as the launch's final view
-# would be: the list parsed and its sources resolved as _as_ro_pins does, then the view
-# written (_as_links_view_write) -- no link judged, no pin, nothing made on the host.
-_as_ln_view_pass() {
-  local _ln_depth=1 _ln_viewonly=1
-  local -a _vp_out=() _vp_pins=()
-  _as_ro_pins "$1" _vp_out _vp_pins || true
-}
-
-# _as_ln_insert NAME OPT ARG DEST -- for _as_ro_pins (its _nargs): put the option OPT ARG
-# DEST (a bind of a link's target at its own path, a link made again) into the option
-# list NAME at the end, or before the first --remount-ro at or above DEST: bwrap makes
-# a mount point or a link only where it can write (the home is a tmpfs remounted
-# read-only at the end; measured: "Can't make symlink ...: Read-only file system").
-_as_ln_insert() {
-  local -n _li_a="$1"
-  local _li_d="$4" _li_i=0 _li_o _li_r
-  while ((_li_i < ${#_li_a[@]})); do
-    _li_o="${_li_a[_li_i]}"
-    if [[ "$_li_o" == --remount-ro ]]; then
-      _li_r="${_li_a[_li_i + 1]}"
-      _as_ro_pins_norm _li_r
-      if [[ "$_li_d" == "$_li_r" || "$_li_d" == "${_li_r%/}"/* ]]; then
-        _li_a=("${_li_a[@]:0:_li_i}" "$2" "$3" "$4" "${_li_a[@]:_li_i}")
-        return 0
-      fi
-    fi
-    _li_i=$((_li_i + 1 + ${_nargs[$_li_o]:-0}))
+  {
+    _as_group list "${_bwrap_opts[@]}"
+    _as_group modes "${modes[@]}"
+    _as_group sources "${pairs[@]}"
+    _as_group channels "${chans[@]}"
+    _as_group stores "${!_ln_store[@]}"
+    _as_group through "${profile_channel_links[@]}"
+    _as_group elsewhere "${profile_channel_sources[@]#*$'\t'}"
+    _as_group account "${_acct_dir:-}" "$_as_base_real" "${_as_base_links[@]}"
+    _as_group role "$_keeper_sb"
+    _as_group reads "${reads[@]}"
+    _as_group joins "${joins[@]}"
+    _as_group declined "${_links_declined[@]}"
+  } >"$f" || return 1
+  _as_package mounts "$_proj" "$profile_dir" "$invoked" "$profile" "$_role" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
+  mapfile -d '' -t got <"$f"
+  for ((i = 0; i < ${#got[@]}; i += n + 2)); do
+    k="${got[i]}" n="${got[i + 1]}"
+    pairs=("${got[@]:i+2:n}")
+    case "$k" in
+      list) _bwrap_opts=("${pairs[@]}") ;;
+      reads) _reads_from=("${pairs[@]}") ;;
+      joins)
+        _join_scoped=()
+        while ((${#pairs[@]})); do
+          _join_scoped+=("${pairs[0]}"$'\t'"${pairs[1]}"$'\t'"${pairs[2]}"$'\t'"${pairs[3]}"$'\t'"${pairs[4]}")
+          pairs=("${pairs[@]:5}")
+        done
+        ;;
+      pinned) _pinned=("${pairs[@]}") ;;
+      fixed) _pins_fixed="$n" ;;
+      files) _as_placeholder_files+=("${pairs[@]}") ;;
+      after) _pins_after=("${pairs[@]}") ;;
+      end) end=1 ;;
+      *) return 1 ;;
+    esac
   done
-  _li_a+=("$2" "$3" "$4")
+  [[ -n "$end" ]]
 }
-
-# _as_ln_met PATH KEY src|dest -- for _as_ro_pins_chain, on its locals (_ch_links, _ch_cur,
-# the mount _k): links met on the way to PATH, for the mount at KEY. Only a connect path
-# (_ln_mode: a channel, a declaration, a hide) is concerned; a bind of the engine's own
-# goes on as bwrap follows it. THE RULE (#401): a link P -> T is the declaration
-# `P = MODE outside:T`, MODE what the path has without the link, and it needs the user's
-# approval where it would hand the role a host object it does not see: T exists, and the
-# final view does not show it at T from the host. A target the view shows, with any
-# access, asks nothing; the declaration's mount still goes to T's own path, with its own
-# mode (below). `own` hands nothing over. Refused outright, whatever the link
-# leads to (_as_links_unsupported): a channel path the profile does not mark `links:yes`, the
-# project's dot-file, a hide. A dangling link implies nothing. On the src side that is all (bwrap binds the resolved
-# source; a store reads it after the check). On the dest side the mount cannot go on the
-# link (bwrap refuses a symbolic-link destination), so it goes where the link leads:
-# - the link in a directory of the engine's (under the state directory: an account's,
-#   a role's store, a copy-on-write layer): covered, the link replaced there by an empty
-#   file or directory once every check passed, so the path is fixed (_ln_cover) -- but
-#   not an account's copy of a base link, which is the base's link (_as_ln_acct_base,
-#   #409: the caller resolves the path through the base's own, so it is moved as below);
-# - else at T's own path (_ln_move), each link of the chain the view does not show made
-#   again inside (_ln_syms), so the link resolves to it; the role sees T at T too;
-# - not at all (_ln_drop) where nothing is there to show: a host bind through a link
-#   whose target's directory does not exist (a dangling link).
-# A DECLARATION THE USER WROTE KEEPS ITS MOUNT: one naming P whose target the view shows
-# already is still moved to T's own path with the declaration's mode, and fixed there
-# (R1); it asks nothing, the target being in view. Only a link no declaration names
-# (one the scan finds) implies nothing when its target is in view.
-_as_ln_met() {
-  local _lm_mode="${_ln_mode[$2]-}" _lm_t="$_ch_cur" _lm_kind="" _lm_chain="" _lm_l _lm_x _lm_need=r _lm_host=0
-  [[ -n "${_ln_mode[$2]+x}" ]] || return 0
-  # a linked home or project is where things are, not a declaration (_as_ln_root)
-  local -a _ch_links=("${_ch_links[@]}") _lm_keep=()
-  for _lm_l in "${_ch_links[@]}"; do
-    _as_ln_root "$_lm_l" || _lm_keep+=("$_lm_l")
-  done
-  ((${#_lm_keep[@]})) || return 0
-  _ln_met=1
-  _ch_links=("${_lm_keep[@]}")
-  # A CHANNEL PATH THROUGH A LINK ONLY WHERE A TEST HOLDS IT (the profile's `links:yes`,
-  # per path): any other is refused, inviting a feature request
-  local _lm_ch="${_ln_chan[$2]-}" _lm_ok=0 _lm_p
-  if [[ -n "$_lm_ch" ]]; then
-    for _lm_p in ${profile_channel_links[@]+"${profile_channel_links[@]}"}; do
-      _as_ro_pins_norm _lm_p
-      [[ "$_lm_p" == "$2" ]] && _lm_ok=1 && break
-    done
-  fi
-  if [[ -n "$_lm_ch" ]] && ((! _lm_ok)); then
-    _as_ro_pins_readlink "${_ch_links[0]}" _lm_x
-    _as_links_unsupported "$(_as_links_where "${_ch_links[0]}" "$2" "$_lm_ch")" "${_ch_links[0]}" "$_lm_x"
-    return 1
-  fi
-  # nor the project's dot-file, which the review reads and the role sees read-only, nor
-  # a hide: through a link the role could retarget, the next launch would blank another
-  # path and show the one it hid
-  if [[ "$2" == "${_proj:-${cwd:-}}/.agent-sandbox" || "$_lm_mode" == hide ]]; then
-    _as_ro_pins_readlink "${_ch_links[0]}" _lm_x
-    local _lm_what="the project's dot-file"
-    [[ "$_lm_mode" != hide ]] || _lm_what="a hidden path"
-    _as_links_unsupported "$(_as_tilde "$2") ($_lm_what)" "${_ch_links[0]}" "$_lm_x"
-    return 1
-  fi
-  _as_ln_unroot "$_lm_t" _lm_t
-  for _lm_l in "${_ch_links[@]}"; do
-    _as_ro_pins_readlink "$_lm_l" _lm_x
-    [[ "$_lm_l$_lm_x" != *[$'\t\n']* ]] || {
-      _as_msg "connect: $2: $_lm_l, a symbolic link on its way, has a tab or a newline in its name or target, which cannot be shown for approval. Refusing to launch"
-      return 1
-    }
-    _lm_chain+="${_lm_chain:+ ; }$_lm_l -> $_lm_x"
-  done
-  if [[ -d "$_lm_t" ]]; then
-    _lm_kind='dir'
-  elif [[ -e "$_lm_t" ]]; then
-    _lm_kind='file'
-  fi
-  case "$_lm_mode" in
-    own) _lm_need="" ;;
-  esac
-  [[ -n "${_ms[$_k]-}" && "${_ms[$_k]}" != "$_sd"/* && "${_mk[$_k]-}" != other ]] && _lm_host=1
-  # BIND WHAT WAS CHECKED: a host mount whose source goes through these links gets the
-  # resolved path as its source, never the link -- a role that retargets the link
-  # between this check and bwrap's mount must not get another target (_ln_src; a store's
-  # read of its source uses it too)
-  if [[ "$3" == src ]] || { ((_lm_host)) && [[ "${_ms[$_k]}" == "$1" ]]; }; then
-    _ln_src[$_k]="$_ch_cur"
-  fi
-  if [[ "$3" == dest ]]; then
-    local _lm_first="${_ch_links[0]}"
-    if [[ "$_lm_first" == "$_sd"/* ]]; then
-      local _lm_pk=file
-      [[ -d "${_ms[$_k]-}" || "${_on[_k]}" == --tmpfs || "${_on[_k]}" == --overlay || "$1" != "$_lm_first" ]] && _lm_pk=dir
-      _ln_cover+=("$_lm_first"$'\t'"$_lm_pk")
-      return 0 # what lands there is the mount's own; its source's links are the src side's
-    elif [[ -z "$_lm_kind" && ! -d "${_lm_t%/*}" ]] && ((_lm_host)); then
-      _ln_drop[$_k]=1
-      return 0
-    else
-      _ln_move[$_k]="$_lm_t"
-      local _lm_d _lm_h
-      for _lm_l in "${_ch_links[@]:1}"; do
-        _lm_d="${_lm_l%/*}"
-        # (as in _as_ln_recorded: an account's copy of a base link is there already)
-        _as_ro_pins_host_at "${_lm_d:-/}" _lm_h
-        _lm_h="${_lm_h%/}/${_lm_l##*/}"
-        _as_ln_acct_base _lm_h
-        [[ "$_lm_h" == "$_lm_l" ]] && continue
-        _as_ro_pins_readlink "$_lm_l" _lm_x
-        _as_ln_unroot "$_lm_l" _lm_h
-        _ln_syms+=("$_lm_x"$'\t'"$_lm_h")
-      done
-    fi
-    # where it lands is all a store, an own or a mount of the engine's needs; and a
-    # declaration is about its path: one whose source is not the link's target (an
-    # outside: elsewhere, a relocated source) hands the role that source at P, not T
-    ((_lm_host)) && [[ "${_ms[$_k]}" == "$_ch_cur" ]] || return 0
-    # a declaration the user wrote with that very source (`P = MODE outside:T`, in the
-    # dot-file or --connect) is theirs already: the question it would be asks nothing
-    # (its source's own links are the src side's)
-    ! declare -p _connect_src &>/dev/null || [[ -z "${_connect_src[$2]:-}" ]] || return 0
-  fi
-  [[ -n "$_lm_need" && -n "$_lm_kind" ]] || return 0
-  _as_ln_inview "$_ch_cur" && return 0
-  # a source that leads back to the key's own host path: `P = MODE outside:P` is the
-  # declaration at its own path, which hands the role nothing new
-  if [[ "$3" == src ]]; then
-    local _lm_kh="${2%/*}"
-    _as_ro_pins_host_at "${_lm_kh:-/}" _lm_kh
-    [[ -n "$_lm_kh" && "${_lm_kh%/}/${2##*/}" == "$_lm_t" ]] && return 0
-  fi
-  # what the user could not declare, no link declares: the written outside:'s refusals
-  _as_links_outside_ok "$2" "$_lm_chain" "$_lm_t" "$_lm_mode" || return 1
-  _ln_pending+=("$2"$'\t'"$_lm_chain"$'\t'"$_lm_t"$'\t'"$_lm_kind"$'\t'"$_lm_mode")
-  return 0
-}
-
-# _as_links_where LINK KEY CHANNEL -- the link's own location, for a refusal: LINK, and
-# the channel whose path it is (else the path KEY, or its source, it is on the way of).
-# shellcheck disable=SC2031 # the launch's own profile_channels
-_as_links_where() {
-  local line e n="" k
-  local -a f=()
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    IFS=$'\t' read -r -a f <<<"$line"
-    for e in "${f[@]:1}"; do
-      k="${e#*:}"
-      _as_ro_pins_norm k
-      [[ "$k" == "$1" ]] && n="${f[0]}" && break 2
-    done
-  done
-  for line in ${profile_channel_sources[@]+"${profile_channel_sources[@]}"}; do
-    k="${line#*$'\t'}"
-    _as_ro_pins_norm k
-    [[ -z "$n" && "$k" == "$1" ]] && n="${line%%$'\t'*}" && {
-      printf "%s (the %s channel's source)" "$(_as_tilde "$1")" "$3"
-      return 0
-    }
-  done
-  if [[ -n "$n" ]]; then
-    printf '%s (the %s channel)' "$(_as_tilde "$1")" "$n"
-  elif [[ "$1" == "$2" ]]; then
-    printf '%s (the %s channel)' "$(_as_tilde "$1")" "$3"
-  else
-    (printf '%s, on the way of %s (the %s channel)' "$(_as_tilde "$1")" "$(_as_tilde "$2")" "$3")
-  fi
-}
-
-# _as_links_unsupported WHAT LINK TARGET -- the refusal of a location not supported
-# through a symbolic link (#401): none is used until a test holds it.
-_as_links_unsupported() {
-  _as_msg "connect: $1 is reached through the symbolic link $(_as_tilde "$2") -> $3, and this location is not supported through a symbolic link. Refusing to launch. Replace the link with what it points to, or ask for the feature at https://github.com/pearu/agent-sandbox/issues"
-}
-
-# _as_links_outside_ok P CHAIN T MODE -- the implied declaration `P = MODE outside:T`
-# passes the checks a written outside: source does (_as_outside_ok); on no, the link is
-# refused with that refusal's message.
-_as_links_outside_ok() {
-  (_as_outside_ok "$3" "$4" "connect: $(_as_tilde "$1") is reached through a symbolic link (${2// ; /, }) to $(_as_tilde "$3"), which stands for '$(_as_tilde "$1") = $4 outside:$(_as_tilde "$3")'; as written that is refused, so the link is: refusing 'outside:$(_as_tilde "$3")'")
-}
+_as_group() { printf '%s\0' "$1" $(($# - 1)) "${@:2}"; }
 
 # ===== MODULE connect ===================================================================
 # The channels and their modes, the binds, the read-only pins, the placeholders' paths.
@@ -2193,31 +1723,6 @@ _as_base_refused() {
     done
   done
   return 1
-}
-
-# _as_outside_ok SRC MODE PREFIX -- may SRC (absolute) be an outside source in MODE? Not
-# /, $HOME or a parent of it, nothing protected, lexically and resolved, not the agent's
-# state directory or its login. On no, says why after PREFIX. The one check of an
-# `outside:` source that a symbolic link implies (_as_ln_met, the scan): a link may not hand
-# over what the user could not declare (#401). Of a written one: agent_sandbox/core/protected.py.
-_as_outside_ok() {
-  local src="$1" mode="$2" c _bwhy _prot_what _prot_path _prot_how
-  for c in "$src" "$(readlink -f -- "$src" 2>/dev/null || printf '%s' "$src")"; do
-    if [[ "$c" == / || "$c" == "$HOME" || "$HOME" == "$c"/* ]]; then
-      _as_msg "$3 (it would show all of '$c': / , \$HOME or a parent of it)."
-      return 1
-    fi
-    if _as_path_protected "$c" "$mode" decl; then
-      _as_msg "$3 ('$c' $_prot_how $_prot_what '$_prot_path')."
-      return 1
-    fi
-  done
-  # shellcheck disable=SC2031 # the launch's own profile_account_paths
-  if _bwhy="$(_as_base_refused "$src" "${profile_base:-}" ${profile_account_paths[@]+"${profile_account_paths[@]}"})"; then
-    _as_msg "$3: $_bwhy."
-    return 1
-  fi
-  return 0
 }
 
 # The channels this profile carries, for a message.
@@ -2331,23 +1836,23 @@ _as_connect_view() {
 # THE HOST: CMD reads, copies, hashes, lists or makes something at or under SRC (a
 # declaration's or channel's source, as declared) for what is bound at KEY from SLOT (a
 # KIND, dir or file). A source is touched only once its own links are checked (each
-# link the declaration it implies, approved first: _as_ln_met), and then as the check
-# resolved it:
-# - in a launch (inside _as_connect_bind_all): queued in _reads/_reads_chk and run there
-#   at the end, after the check on that launch's view (_as_ro_pins in its check mode),
-#   and only where SLOT is what shows at KEY (a path a later declaration took over is
-#   not touched at all);
+# link the declaration it implies, approved first), and then as the check resolved it:
+# - while a launch makes its list (_reads_wait is 1, from _as_connect_bind_all on):
+#   queued in _reads, and run by _as_connect_read once the package has judged the list
+#   (_as_mounts), and only where SLOT is what shows at KEY (a path a later declaration
+#   took over is not touched at all);
 # - anywhere else (a join, a verb): there is no view to check against, and the source
 #   was resolved by the launch, so any symbolic link on its way now was made since:
 #   refused, unless it is approved or leads to what the role sees (agent_sandbox/trust).
 _as_src_guard() {
   local k="$1" src="$2" slot="$3" kind="$4"
   shift 4
-  if declare -p _reads &>/dev/null; then
+  if ((${_reads_wait:-0})); then
     _as_ro_pins_norm k
     _as_ro_pins_norm slot
     _reads_chk+=("$k"$'\t'"$src"$'\t'"$slot")
     _reads_kind+=("$kind")
+    [[ "$1" == mkdir || "$1" == _as_make_source_dir ]] && _reads_makes+=(makes) || _reads_makes+=("")
     _reads+=("$#" "$@")
   else
     # (not under native, which is unchanged: R5) A link on the way, but one that is the home or the project or above them: the package says whether it is approved, or
@@ -2369,35 +1874,6 @@ _as_src_guard() {
 # (profile_channel_create): its parent as needed, the directory itself mode 700.
 _as_make_source_dir() {
   mkdir -p -- "$(dirname -- "$1")" && mkdir -m 700 -- "$1"
-}
-
-# _as_read_hidden KEY<TAB>SRC<TAB>SLOT KIND -- a queued read that does not run (its
-# store is not what shows at KEY): the store is left as it is; where it does not exist
-# yet, its bind in $args gets an empty stand-in of its KIND in the session directory
-# instead, a mount point bwrap needs and nothing shows -- the store itself is not made,
-# so a seed-only store is still seeded at the first launch that shows it.
-_as_read_hidden() {
-  local k="${1%%$'\t'*}" slot="${1##*$'\t'}" i a b st
-  [[ ! -e "$slot" ]] || return 0
-  _as_session_begin || return 1
-  st="$_session_dir/connect/@hidden/$(_as_iso_slug "$k")"
-  mkdir -p -- "${st%/*}" || return 1
-  if [[ "$2" == dir ]]; then mkdir -p -- "$st"; else : >"$st"; fi || return 1
-  for ((i = 0; i + 2 < ${#args[@]}; i++)); do
-    case "${args[i]}" in
-      --bind | --ro-bind) b="${args[i + 2]}" ;;
-      --overlay-src)
-        [[ "${args[i + 2]}" == --overlay ]] || continue
-        b="${args[i + 5]-}"
-        ;;
-      *) continue ;;
-    esac
-    a="${args[i + 1]}"
-    _as_ro_pins_norm a
-    _as_ro_pins_norm b
-    [[ "$a" == "$slot" && "$b" == "$k" ]] && args[i + 1]="$st"
-  done
-  return 0
 }
 
 # _as_read_copy CH KIND SRC PATH SLOT MANIFEST -- a channel's copy: its source (through
@@ -2433,6 +1909,47 @@ _as_read_dsync() {
   fi
 }
 
+# _as_connect_read -- what the binds queued (_as_src_guard), once the package has judged the
+# list (_as_mounts): each read whose store shows, from where its source's links led
+# (_reads_from, a source for each, empty where it does not run); under `native`, which
+# judges nothing, every one, as it is written. Then what the role has is on record
+# (record.tsv), and the overlay's notice is said.
+# transitional: 5a
+_as_connect_read() {
+  local i=0 j=0 n w src
+  local -a call=()
+  _reads_wait=0
+  while ((i < ${#_reads[@]})); do
+    n="${_reads[i]}"
+    call=("${_reads[@]:i+1:n}")
+    if ! _as_preset_is_native; then
+      src="${_reads_chk[j]#*$'\t'}"
+      src="${src%%$'\t'*}"
+      for w in "${!call[@]}"; do [[ "${call[w]}" != "$src" ]] || call[w]="${_reads_from[j]}"; done
+      [[ -n "${_reads_from[j]}" ]] || call=(:)
+    fi
+    "${call[@]}" || return 1
+    i=$((i + n + 1)) j=$((j + 1))
+  done
+  # the directories of the pins (a mode, a path) in a store that was made just now, where what was copied has them not
+  for ((i = 0; i < ${#_pins_after[@]}; i += 2)); do
+    [[ -d "${_pins_after[i + 1]}" ]] || mkdir -m "${_pins_after[i]}" -- "${_pins_after[i + 1]}" || return 1
+  done
+  _as_sandbox_record_write "$(_as_sandbox_dir)" ${_record[@]+"${_record[@]}"} || return 1
+  # ONE line, not one per channel: with the overlay off every `copy-on-write` channel
+  # falls back, and six identical lines a launch is how a notice becomes something
+  # people filter out. Said with _as_msg, never suppressed, because the session loses
+  # within-session liveness and that is a behaviour change.
+  #
+  # The file-shaped fallback is deliberately NOT announced: it is inherent to
+  # overlayfs rather than a property of this host, nothing the user can act on,
+  # and it is written down in docs/connections.md.
+  if ((${#_cow_fellback[@]})); then
+    _as_msg "connect: ${_cow_fellback[*]}: copy-on-write is using copy here -- the overlay is turned off. Across launches the two behave the same; a source edit reaches a file this sandbox has not written at the NEXT launch rather than during a running one."
+  fi
+  return 0
+}
+
 # _as_connect_bind_all ISOLATE -- add every channel path, every path declaration and,
 # when ISOLATE is 1, the per-session scratch to $args, in ONE pass ordered by DEPTH
 # (#196): outer first, so the deeper line governs its subtree whichever kind it is and
@@ -2448,12 +1965,10 @@ _as_read_dsync() {
 _as_connect_bind_all() {
   local iso="${1:-0}" line entry ch kind path i=0
   local -a _items=() fields=() _bound=()
-  local -a _cow_fellback=()
   local rolebase base mode _bind_covered _rec_mode _rec_store
-  local -a _record=()
-  # The reads of a source (seed, copy, a filter's view), queued by the binds below
-  # (_as_src_guard) and run only once the sources' link checks have passed.
-  local -a _reads=() _reads_chk=() _reads_kind=()
+  # what reads a source is queued by the binds below (_as_src_guard), and runs once the
+  # package has judged the list (_as_connect_read)
+  _reads_wait=1
   # The source the bind at each path declares (_ds_pending, set by the bind functions):
   # recorded for the pins only when that bind added a mount there, so _decl_src always
   # describes the LAST mount at a path -- a later declaration at a channel's path, own
@@ -2541,7 +2056,7 @@ _as_connect_bind_all() {
           unset '_decl_src[$_ds_k]'
         fi
         ! declare -p _ln_store &>/dev/null || { [[ -n "$_ds_store" ]] && _ln_store[$_ds_k]=1; } || unset '_ln_store[$_ds_k]'
-        # what the path is, for the links met on its way (_as_ln_met): its mode
+        # what the path is, for the links on its way (_as_mounts): its mode
         case "$what" in
           c)
             _ln_mode[$_ds_k]="${_rec_mode:-$mode}"
@@ -2560,71 +2075,6 @@ _as_connect_bind_all() {
       fi
     fi
   done
-  # NOTHING IS READ FROM A SOURCE BEFORE ITS LINKS ARE CHECKED: a refused launch must not
-  # have copied or seeded through a link the role planted (measured: a seed-only store
-  # held ~/secret after the launch that refused the link). Each queued read carries its
-  # own source and store: on the binds made so far -- every bind that can show a
-  # directory read-write is among them -- a read whose store is not what shows at its
-  # path (a later declaration took the path over) does not run at all, nothing showing
-  # it; every other one has its source's links checked (the pins' refusals, _as_ro_pins
-  # in its check mode) before any runs. The launch computes the pins on its final list
-  # (_as_launch).
-  if ((${#_reads[@]})); then
-    local -a _rd_in=("${args[@]}") _rd_run=() _rd_pin=() _rd_res=()
-    if _as_preset_is_native; then
-      # native is unchanged: every read and creation runs, as without the check (R5)
-      local _rk
-      for _rk in "${_reads_chk[@]}"; do _rd_run+=(run); done
-    else
-      _as_ro_pins _rd_in _rd_run _rd_pin _reads_chk || return 1
-    fi
-    local _ri=0 _rn _rj=0
-    while ((_ri < ${#_reads[@]})); do
-      _rn="${_reads[_ri]}"
-      if [[ "${_rd_run[_rj]}" == run ]]; then
-        # a source to make where a dangling symbolic link stands: it implies nothing yet
-        # (#401), and nothing is made through a link -- that would make its target
-        if [[ "${_reads[_ri + 1]}" == mkdir || "${_reads[_ri + 1]}" == _as_make_source_dir ]] \
-          && ! _as_preset_is_native; then
-          local _rs_s="${_reads_chk[_rj]#*$'\t'}"
-          _rs_s="${_rs_s%%$'\t'*}"
-          if [[ ! -e "$_rs_s" ]] && _as_links_below_root "$_rs_s"; then
-            local _rs_out
-            _rs_out="$(_as_links_chain "$_rs_s")" || _rs_out=""
-            _rs_out="${_rs_out%%$'\n'*}"
-            _as_msg "connect: ${_reads_chk[_rj]%%$'\t'*}: its source $(_as_tilde "$_rs_s") is missing, and its way goes through a symbolic link (${_rs_out// ; /, }); nothing is made through a link. Make the source on the host, or remove the link. Refusing to launch"
-            return 1
-          fi
-        fi
-        # read what the check approved: a source through a link as it resolved there, so
-        # a link retargeted since is not followed (#401)
-        local -a _rd_cmd=("${_reads[@]:_ri+1:_rn}")
-        if [[ -n "${_rd_res[_rj]-}" ]]; then
-          local _rd_s="${_reads_chk[_rj]#*$'\t'}" _rd_i
-          _rd_s="${_rd_s%%$'\t'*}"
-          for _rd_i in "${!_rd_cmd[@]}"; do
-            [[ "${_rd_cmd[_rd_i]}" != "$_rd_s" ]] || _rd_cmd[_rd_i]="${_rd_res[_rj]}"
-          done
-        fi
-        "${_rd_cmd[@]}" || return 1
-      else
-        _as_read_hidden "${_reads_chk[_rj]}" "${_reads_kind[_rj]}" || return 1
-      fi
-      _ri=$((_ri + _rn + 1)) _rj=$((_rj + 1))
-    done
-  fi
-  _as_sandbox_record_write "$rolebase" ${_record[@]+"${_record[@]}"} || return 1
-  # ONE line, not one per channel: with the overlay off every `copy-on-write` channel
-  # falls back, and six identical lines a launch is how a notice becomes something
-  # people filter out. Said with _as_msg, never suppressed, because the session loses
-  # within-session liveness and that is a behaviour change.
-  #
-  # The file-shaped fallback is deliberately NOT announced: it is inherent to
-  # overlayfs rather than a property of this host, nothing the user can act on,
-  # and it is written down in docs/connections.md.
-  if ((${#_cow_fellback[@]})); then
-    _as_msg "connect: ${_cow_fellback[*]}: copy-on-write is using copy here -- the overlay is turned off. Across launches the two behave the same; a source edit reaches a file this sandbox has not written at the NEXT launch rather than during a running one."
-  fi
   return 0
 }
 
@@ -2742,7 +2192,7 @@ _as_connect_bind_channel() {
   # `outside:PATH` on the [connect] line: another source for this channel's one path.
   [[ -n "${_connect_src[$ch]:-}" ]] && src="${_connect_src[$ch]}"
   # A source elsewhere -- an `outside:`, or the profile's relocation -- is a declared source
-  # like any other, resolved link by link and fixed (_as_ro_pins), in the modes that
+  # like any other, resolved link by link and fixed (_as_mounts), in the modes that
   # read or bind it: read-write and read-only bind it, copy and seed-only seed from it,
   # copy-on-write seeds from it where it falls back to copy (a join-scoped one reads
   # through it). Not under `own`, whose store starts from nothing and never reads it
@@ -2784,8 +2234,8 @@ _as_connect_bind_channel() {
     # there, which the next launch that binds the path (an account's, or one whose
     # outer bind covers it) followed to a host path no declaration grants (measured:
     # ~/.claude/CLAUDE.md -> ../secret/g, read and written by the next role). Bound,
-    # it is a mount point (EBUSY) and _as_ro_pins fixes its way; a link on it is the
-    # declaration it implies (_as_ln_met), asked before the launch follows it. A missing one is not made: there is nothing to fix, and
+    # it is a mount point (EBUSY) and its way is fixed (_as_mounts); a link on it is the
+    # declaration it implies, asked before the launch follows it. A missing one is not made: there is nothing to fix, and
     # what the role puts there is resolved by the launch that binds it.
     if [[ "$src" != "$path" && -e "$src" ]]; then
       [[ "$kind" == file ]] && _as_connect_placeholder "$path"
@@ -3046,7 +2496,7 @@ _as_connect_bind_path() {
       fi
     fi
     # Each join seeds from (or reads through) the source: a declared source like any
-    # other, resolved link by link and fixed (_as_ro_pins) -- not an own store's.
+    # other, resolved link by link and fixed (_as_mounts) -- not an own store's.
     [[ "$mode" == own ]] || { _as_sandbox_src_engine "$p" "$s" && _ds_store=1; } || _ds_pending="$s"
     if [[ "$mode" == copy-on-write ]] && { ((${_connect_isdir[$p]})) || [[ -d "$s" ]]; } \
       && _as_join_scoped_overlay_ok dir; then
@@ -3105,8 +2555,8 @@ _as_connect_bind_path() {
   # the secret copied, seeded and hashed). Under native, which checks nothing (R5): $real.
   local rsrc="$s"
   _as_preset_is_native && rsrc="$real"
-  # The source as declared, before readlink -f, every mode: _as_ro_pins resolves it link
-  # by link (each link met the declaration it implies, _as_ln_met) and fixes it where a
+  # The source as declared, before readlink -f, every mode: the package resolves it link
+  # by link (each the declaration it implies, _as_mounts) and fixes it where a
   # read-write host mount shows it (declared paths are fixed for the role). Not an own
   # store, nor another sandbox's: no host path of the user's.
   # (_ds_pending: recorded by _as_connect_bind_all once this bind adds a mount here.)
@@ -3435,7 +2885,7 @@ _as_connect_reset() {
 # under an entry of the base bound there from the base (_as_base_entry_binds):
 # `{base}/E/Y` is created at BASE/E/Y, as it is with no account. Any other path is the
 # same on both sides. No mount point is ever made under an entry made again as a
-# symlink: a declared path through that link goes where _as_ln_met puts it. A
+# symlink: a declared path through that link goes where that leads (_as_mounts). A
 # placeholder's record must name the host path bwrap creates, or the cleanup would
 # test, and remove, an empty file of that name where bwrap did not make it, and leave
 # the one it did.
@@ -3544,7 +2994,7 @@ _as_base_rw_sources() {
       [[ "$path" == "$profile_base"/* && "$(_as_channel_source "$path")" == "$path" ]] || continue
       [[ ! -e "$path" && ! -L "$path" ]] || continue
       # nothing is made through a symbolic link: one on the way may be the role's, and
-      # what it implies is approved first (_as_ln_met); the channel waits for its source
+      # what it implies is approved first (_as_mounts); the channel waits for its source
       _as_links_none_on "$profile_base" "$path" || continue
       if [[ "$kind" == dir ]]; then
         mkdir -p -- "$path" || return 1
@@ -3576,7 +3026,7 @@ _as_base_rw_sources() {
 # one), and the account's directory keeps the one an earlier or a running launch made.
 # A declared path through such a link -- a channel's too, the claude profile's
 # `{base}/cache/changelog.md` under a linked `cache` -- is mounted with the link covered
-# (_as_ln_met: an empty directory or file put in its place in the account's directory,
+# (_as_mounts: an empty directory or file put in its place in the account's directory,
 # which the next launch takes back for the link).
 # Entries created in the base after the launch are not seen by it. Bwrap makes each
 # mount point in the account's directory; an empty file among them is removed by the
@@ -3584,7 +3034,7 @@ _as_base_rw_sources() {
 # _as_base_entries (the names bound from the base), so _as_host_path_of places a mount
 # point under one of them in the base, where bwrap makes it; and _as_base_links (the
 # names made again as symlinks), so the account's copy of a link is taken as the base's
-# own wherever links are judged (_as_ln_acct_base, #409).
+# own wherever links are judged (_as_mounts, #409).
 #
 # A NAME THE ACCOUNT'S DIRECTORY HAS TOO: the base's is bound over it when both are of
 # a kind bwrap can mount over (a directory over a directory, a file over a file). Any
@@ -3633,8 +3083,8 @@ _as_base_entry_binds() {
       [[ -d "$e" ]] && ke=directory
       [[ -L "$e" ]] && ke=symlink
       # an empty directory where the base has a symlink: the cover of it that a launch
-      # before #409's fix made (_as_ln_met), made the link again below; a launch now
-      # takes the account's copy for the base's link (_as_ln_acct_base) and covers none
+      # before #409's fix made, made the link again below; a launch now takes the
+      # account's copy for the base's link (_as_mounts) and covers none
       if [[ "$ke" == symlink && -d "$a" && -z "$(ls -A -- "$a" 2>/dev/null)" ]]; then
         ka=symlink
       fi
@@ -3679,37 +3129,6 @@ _as_base_entry_binds() {
   done
 }
 
-# _as_ro_pins_latest PATH NAME -- for _as_ro_pins, on its locals: NAME := the option index of
-# the mount that shows at PATH in the final view (the latest at or above it), or -1.
-_as_ro_pins_latest() {
-  local -n _la_out="$2"
-  local _la_a="$1" _la_c
-  _la_out=-1
-  while :; do
-    _la_c="${_vis[$_la_a]:--1}"
-    ((_la_c > _la_out)) && _la_out=$_la_c
-    [[ "$_la_a" == / ]] && break
-    _la_a="${_la_a%/*}"
-    [[ -n "$_la_a" ]] || _la_a=/
-  done
-  return 0
-}
-
-# _as_ro_pins_host_at DIR NAME -- for _as_ro_pins, on its locals: NAME := the host path that
-# shows at the sandbox directory DIR (through the mount that shows there, a bind of a
-# host path), or empty.
-_as_ro_pins_host_at() {
-  local -n _sa_out="$2"
-  local _sa_t _sa_d
-  _as_ro_pins_latest "$1" _sa_t
-  _sa_out=""
-  ((_sa_t >= 0)) && [[ -n "${_ms[$_sa_t]}" ]] || return 0
-  _sa_d="${_od[_sa_t]}"
-  [[ "$_sa_d" == / ]] && _sa_d=""
-  _sa_out="${_ms[$_sa_t]}${1#"$_sa_d"}"
-  return 0
-}
-
 # _as_ro_pins_comps PATH NAME -- NAME := PATH's components split at `/`, any other
 # character kept (a newline included); a leading `/` gives an empty first one.
 _as_ro_pins_comps() {
@@ -3720,753 +3139,6 @@ _as_ro_pins_comps() {
     _co_out+=("${_co_r%%/*}")
     if [[ "$_co_r" == */* ]]; then _co_r="${_co_r#*/}"; else _co_r=""; fi
   done
-  return 0
-}
-
-# _as_ro_pins_shows HOST NAME -- for _as_ro_pins, on its locals: NAME := every sandbox
-# path where the host path HOST shows to the role through a read-write host mount -- the
-# mount that shows at that path in the final view (the latest at or above it) is that one.
-_as_ro_pins_shows() {
-  local -n _sh_out="$2"
-  local _sh_m _sh_s _sh_p _sh_a _sh_t _sh_c
-  _sh_out=()
-  for _sh_m in ${_rhm[@]+"${_rhm[@]}"}; do
-    _sh_s="${_ms[$_sh_m]}"
-    [[ "$_sh_s" == / ]] && _sh_s=""
-    [[ "$1" == "$_sh_s" || "$1" == "$_sh_s"/* ]] || continue
-    _sh_p="${_od[_sh_m]}"
-    [[ "$_sh_p" == / ]] && _sh_p=""
-    _sh_p="$_sh_p${1#"$_sh_s"}"
-    [[ -n "$_sh_p" ]] || _sh_p=/
-    _sh_t=-1 _sh_a="$_sh_p"
-    while :; do
-      _sh_c="${_vis[$_sh_a]:--1}"
-      ((_sh_c > _sh_t)) && _sh_t=$_sh_c
-      [[ "$_sh_a" == / ]] && break
-      _sh_a="${_sh_a%/*}"
-      [[ -n "$_sh_a" ]] || _sh_a=/
-    done
-    [[ "$_sh_t" == "$_sh_m" ]] || continue
-    _sh_out+=("$_sh_p")
-  done
-  return 0
-}
-
-# _as_ro_pins_resolve PATH NAME -- for _as_ro_pins, on its locals: NAME := PATH resolved as
-# `realpath -m` does (every link followed, `..` after it, a missing part kept), reading
-# links from the cache (_rlc) only; returns 1 at a link not in it, or at 40 links.
-_as_ro_pins_resolve() {
-  local -n _rv_out="$2"
-  local _rv_cur=/ _rv_c _rv_l _rv_n=0
-  local -a _rv_todo=() _rv_more=()
-  _as_ro_pins_comps "$1" _rv_todo
-  local _rv_ti=0 # the next component (the list is replaced at a link)
-  while ((_rv_ti < ${#_rv_todo[@]})); do
-    _rv_c="${_rv_todo[_rv_ti]}"
-    _rv_ti=$((_rv_ti + 1))
-    case "$_rv_c" in
-      "" | .) continue ;;
-      ..)
-        _rv_cur="${_rv_cur%/*}"
-        [[ -n "$_rv_cur" ]] || _rv_cur=/
-        continue
-        ;;
-    esac
-    _rv_l="${_rv_cur%/}/$_rv_c"
-    if [[ ! -L "$_rv_l" ]]; then
-      _rv_cur="$_rv_l"
-      continue
-    fi
-    [[ -n "${_rlc[$_rv_l]+x}" ]] || return 1
-    _rv_n=$((_rv_n + 1))
-    ((_rv_n <= 40)) || return 1
-    [[ "${_rlc[$_rv_l]}" == /* ]] && _rv_cur=/
-    _as_ro_pins_comps "${_rlc[$_rv_l]}" _rv_more
-    _rv_todo=(${_rv_more[@]+"${_rv_more[@]}"} "${_rv_todo[@]:_rv_ti}")
-    _rv_ti=0
-  done
-  _rv_out="$_rv_cur"
-}
-
-# _as_ro_pins_readlink LINK NAME -- for _as_ro_pins, on its locals: NAME := LINK's target,
-# from the cache (_rlc), else read (and cached).
-_as_ro_pins_readlink() {
-  local -n _rk_out="$2"
-  if [[ -n "${_rlc[$1]+x}" ]]; then
-    _rk_out="${_rlc[$1]}"
-    return 0
-  fi
-  _rk_out="$(readlink -- "$1")"
-  _rlc[$1]="$_rk_out"
-}
-
-# _as_ro_pins_chain PATH BIND src|dest -- for _as_ro_pins, on its locals: resolve PATH --
-# a declaration's source as declared (src), or the host path its key lands on (dest) --
-# link by link, as `readlink -f` does (relative and absolute targets, links inside link
-# targets, `..`). PROTECTS: declared paths are fixed for the role; the role cannot choose
-# which host path a later launch binds.
-#
-# - The links met on a connect path's way are the user's or the role's alike: what they
-#   imply, and where the mount then goes, is _as_ln_met's (a link cannot be pinned, and
-#   retargeting one the role would choose what the next launch binds -- measured for a
-#   source: an undeclared ~/secret bound read-write -- so a new or changed one is asked).
-# - Every link met and the real path are fixed where a read-write host mount shows them:
-#   the directories above (pins) and, for a source, the path itself (a self-bind, a
-#   file's too), so the role can neither rename nor remove nor replace them (EBUSY). A
-#   source that does not exist gets none of these, and nothing is made on its way.
-# - A read-only source then gets the hard-link warning (_as_ro_pins_hardlink).
-#
-# At 40 links (a loop) the launch is refused: `readlink -f` gives up there, and bwrap
-# could not bind the path. Every decision is on the final view.
-_as_ro_pins_chain() {
-  local _ch_cur=/ _ch_c _ch_t _ch_n=0 _ch_l _ch_q _wself=""
-  local -a _ch_todo=() _ch_links=() _ch_pos=() _ch_more=()
-  _as_ro_pins_comps "$1" _ch_todo
-  local _ch_ti=0 # the next component (the list is replaced at a link)
-  while ((_ch_ti < ${#_ch_todo[@]})); do
-    _ch_c="${_ch_todo[_ch_ti]}"
-    _ch_ti=$((_ch_ti + 1))
-    case "$_ch_c" in
-      "" | .) continue ;;
-      ..)
-        _ch_cur="${_ch_cur%/*}"
-        [[ -n "$_ch_cur" ]] || _ch_cur=/
-        continue
-        ;;
-    esac
-    _ch_l="${_ch_cur%/}/$_ch_c"
-    if [[ ! -L "$_ch_l" ]]; then
-      _ch_cur="$_ch_l"
-      continue
-    fi
-    _ch_n=$((_ch_n + 1))
-    if ((_ch_n > 40)); then
-      _as_msg "connect: $2: $1 does not resolve (40 symbolic links: a loop?), so it cannot be bound. Refusing to launch"
-      return 1
-    fi
-    _ch_links+=("$_ch_l")
-    _as_ro_pins_readlink "$_ch_l" _ch_t
-    [[ "$_ch_t" == /* ]] && _ch_cur=/
-    _as_ro_pins_comps "$_ch_t" _ch_more
-    _ch_todo=(${_ch_more[@]+"${_ch_more[@]}"} "${_ch_todo[@]:_ch_ti}")
-    _ch_ti=0
-  done
-  # The links met: for a connect path, the declaration they imply, if any, and where
-  # its mount goes (_as_ln_met; nothing else changes for a bind of the engine's own).
-  if ((${#_ch_links[@]})); then
-    _as_ln_met "$1" "$2" "$3" || return 1
-  fi
-  # A source that does not exist: nothing there to fix, and nothing is made on the way
-  # to it -- bwrap makes a mount's destination, never its source, and no mode binds a
-  # missing one. The launch that finds the source resolves it again.
-  [[ "$3" == src && ! -e "$_ch_cur" ]] && return 0
-  # (the check mode: the refusals above are all it asks for)
-  [[ -z "${_rp_only:-}" ]] || return 0
-  for _ch_l in ${_ch_links[@]+"${_ch_links[@]}"} "$_ch_cur"; do # the links met, then the real path
-    _as_ro_pins_shows "$_ch_l" _ch_pos
-    for _ch_q in ${_ch_pos[@]+"${_ch_pos[@]}"}; do
-      [[ "$_ch_q" == "$2" ]] && continue # the key's own walk did it
-      if [[ "$3" == src && "$_ch_l" == "$_ch_cur" ]]; then
-        # the source itself, where a read-write host mount shows it: a self-bind too
-        _wself="$_ch_q"
-        _as_ro_pins_walk "$_ch_q/." "$2" || return 1
-        _wself=""
-      else
-        _as_ro_pins_walk "$_ch_q" "$2" || return 1
-      fi
-    done
-  done
-  # (_k: the bind's option, the caller's)
-  [[ "$3" == dest || "${_mk[$_k]-}" != ro || -n "${_rp_only:-}" ]] || _as_ro_pins_hardlink "$_ch_cur" "$2"
-  return 0
-}
-
-# _as_ro_pins_apart PATH [K] -- for _as_ro_pins, on its locals: is PATH -- the read-only
-# bind K's source as declared, or (no K) what a bind covers -- apart from everything its
-# chain looks at? No symbolic link on its way (a source: pass 1 tested every component,
-# and its resolved path equal to it rules out a `..`), and (a source) not a file with
-# more than one link, and no read-write host mount whose source is it, contains it or lies
-# inside it (where its pins would go: another view of the same host path, through which
-# the directory above could be renamed). No process.
-_as_ro_pins_apart() {
-  local _ap_x="$1" _ap_m _ap_s
-  [[ -n "${2:-}" || "$_ap_x" != *..* ]] || return 1
-  while [[ -n "$_ap_x" && "$_ap_x" != / ]]; do
-    if [[ -n "${2:-}" ]]; then
-      [[ -z "${_rs_l[$_ap_x]+x}" ]] || return 1
-    else
-      [[ ! -L "$_ap_x" ]] || return 1
-    fi
-    _ap_x="${_ap_x%/*}"
-  done
-  if [[ -n "${2:-}" ]]; then
-    [[ "${_ms[$2]}" == "$1" ]] || return 1
-    ((${_nlink[$1]:-1} > 1)) && return 1
-  fi
-  for _ap_m in ${_rhm[@]+"${_rhm[@]}"}; do
-    _ap_s="${_ms[$_ap_m]}"
-    [[ "$_ap_s" == / || "$_ap_s" == "$1" || "$1" == "$_ap_s"/* || "$_ap_s" == "$1"/* ]] && return 1
-  done
-  return 0
-}
-
-# _as_ro_pins_hardlink SRC BIND -- for _as_ro_pins, on its locals: a warning, never a
-# refusal. A bind protects a name, not a file with several names: another name of SRC
-# (bound read-only at BIND) that a declaration shows read-write is writable there, as
-# declared. Said where it is cheap to see -- a read-write file mount of the final view
-# with SRC's identity (pass 1's one stat) -- not looked for in read-write directories.
-_as_ro_pins_hardlink() {
-  local _hl_m _hl_o _hl_t
-  [[ -f "$1" && ! -L "$1" ]] && ((${_nlink[$1]:-1} > 1)) && [[ -n "${_ino[$1]-}" ]] || return 0
-  for _hl_m in ${_rwm[@]+"${_rwm[@]}"}; do
-    [[ "${_mk[$_hl_m]}" == rwfile ]] || continue
-    _hl_o="${_ms[$_hl_m]}"
-    [[ "$_hl_o" != "$1" && "${_ino[$_hl_o]-}" == "${_ino[$1]}" ]] || continue
-    _as_ro_pins_latest "${_od[_hl_m]}" _hl_t
-    [[ "$_hl_t" == "$_hl_m" ]] || continue # hidden in the final view
-    _as_msg "connect: warning: $1 (read-only at $2) is another name (a hard link) of $_hl_o, which this launch shows read-write at ${_od[_hl_m]}: writing one changes the other"
-  done
-  return 0
-}
-
-# _as_ro_pins_walk TARGET BIND -- for _as_ro_pins, on its locals: look at every
-# directory above TARGET (a sandbox path: a bind's DEST, or where its source shows), through
-# the mount points on the way, and record a pin for each plain directory the role has
-# read-write from the host. BIND names the bind in a message. Returns 1 when the
-# self-check fails.
-_as_ro_pins_walk() {
-  local _pref=() _p _best _bk _rd _c _t _a
-  # The directories above, outermost first, each with the mount that shows there.
-  _p="${1%/*}"
-  while [[ -n "$_p" ]]; do
-    _pref=("$_p" ${_pref[@]+"${_pref[@]}"})
-    _p="${_p%/*}"
-  done
-  _a=/
-  _best="${_vis[$_a]:--1}"
-  # (paths are never an arithmetic subscript: a path may hold any character)
-  for _p in ${_pref[@]+"${_pref[@]}"}; do
-    _t="${_vis[$_p]:--1}"
-    ((_t > _best)) && _best=$_t
-    ((_best >= 0)) || continue
-    [[ "${_vis[$_p]:-x}" == "$_best" ]] && continue # a mount point: cannot be renamed
-    _bk="${_od[_best]}"
-    [[ "$_bk" == / ]] && _bk=""
-    if [[ "${_mk[$_best]}" == rw ]]; then
-      _rd="${_ms[$_best]}${_p#"$_bk"}"
-    elif [[ "${_on[_best]}" == --overlay && -n "${_oup[_best]-}" ]]; then
-      # Inside a copy-on-write mount, a directory its lower has answers a rename across
-      # it with EXDEV already; one only the role's layer has (made for the mount
-      # beneath) could be renamed away, leaving the role's own writable content at the
-      # declared path. Pinned with the layer's own directory (measured: EBUSY; what the
-      # role writes lands in the layer, as through the overlay).
-      [[ -e "${_osrc[_best]}${_p#"$_bk"}" || -L "${_osrc[_best]}${_p#"$_bk"}" ]] && continue
-      _rd="${_oup[_best]}${_p#"$_bk"}"
-    else
-      continue # nothing a host bind can pin
-    fi
-    # A link on the way is not pinned, nor anything beneath it: where the link leads is
-    # the chain's (_as_ro_pins_chain, _as_ln_met), which pins behind it.
-    [[ -L "$_rd" ]] && break
-    [[ -z "${_pin_no[$_p]+x}" ]] || continue
-    # already pinned under the mount that shows there now
-    [[ -n "${_pin_cur[$_p]+x}" && "${_pn_m[${_pin_cur[$_p]}]}" == "$_best" ]] && continue
-    # A directory on the way that the host does not have yet: bwrap would make it there,
-    # through this read-write host mount, to mount the bind beneath it. Pinned as one, and
-    # made first -- once every check has passed (_pn_new), so a refused launch leaves the
-    # host as it was -- so it is pinned at this launch too (not only from the next).
-    if [[ ! -e "$_rd" && ! -L "$_rd" ]] && [[ -z "${_wself:-}" || "$_p" != "$_wself" ]]; then
-      # with the mode bwrap gives it, by the mount it makes it for (measured, 0.12.0:
-      # 0755 for a --tmpfs or --dir destination, 0700 for every bind, an overlay, --dev)
-      if [[ -z "${_pn_new_seen[$_rd]+x}" ]]; then
-        case "${_on[_k]-}" in
-          --tmpfs | --dir) _pn_new+=("022" "$_rd") ;;
-          *) _pn_new+=("077" "$_rd") ;;
-        esac
-      fi
-      _pn_new_seen[$_rd]=1
-    elif [[ ! -d "$_rd" ]] && ! [[ -n "${_wself:-}" && "$_p" == "$_wself" && -e "$_rd" ]]; then
-      _pin_no[$_p]=1
-      continue
-    fi
-    # Before the bind (or, where the mount it lies in comes after the bind, at the end),
-    # or before the first option at or beneath the directory after that mount, whichever
-    # is first; at the start of that option's group.
-    _c=$_k
-    ((_best < _k)) || _c=${#_on[@]}
-    for _t in ${_touch[$_p]-}; do
-      ((_t > _best)) && {
-        ((_t < _c)) && _c=$_t
-        break
-      }
-    done
-    ((_c >= ${#_on[@]})) || _c=${_og[_c]}
-    # The self-check: what shows at the directory where the pin goes is the mount
-    # it was computed from -- read-write, the same host directory.
-    ((_c > _best)) || {
-      _as_msg "pins: $_p would go before the mount it lies in: this is a bug in agent-sandbox, and the launch is refused"
-      return 1
-    }
-    _pin_cur[$_p]=${#_pn_p[@]}
-    _pn_p+=("$_p") _pn_c+=("$_c") _pn_s+=("$_rd") _pn_m+=("$_best")
-  done
-}
-
-# _as_ro_pins IN OUT PINNED -- OUT := the bwrap options in the array IN with the
-# pins inserted; PINNED := the pinned directories (inside paths), parents first. OUT is IN
-# unchanged, element for element, when nothing is pinned; under `native` nothing is.
-# Returns 1, saying so, on an option list it cannot read: only an engine change can make
-# one, and the launch must not run without the protection. The rule, on IN replayed in
-# order (a later mount at or above a path hides every earlier one beneath it):
-#
-# - "read-write from the host": a --bind/--bind-try/--dev-bind[-try] of a host directory
-#   with no later --remount-ro of that DEST -- a store's directory too. An overlay
-#   (copy-on-write), a tmpfs, /proc, /dev never are: nothing there reaches the host, and a
-#   pin cannot go on an overlay.
-# - read-only: --ro-bind[-try], --ro-bind-data, or a read-write bind with a later
-#   --remount-ro of its DEST. A -try bind whose source is missing makes no mount.
-# - for every mount of the final view (any mode; a hide too), every directory above it
-#   is looked at, through the mount points on the way, and pinned when it is not itself
-#   a mount point and the mount that
-#   shows there is read-write from the host: `--bind SRC DIR`, SRC being DIR's host path
-#   under that mount's source. A directory inside an overlay, a tmpfs or a read-only
-#   mount is not (no host bind can pin it, or it cannot be renamed), and the walk goes on
-#   above it.
-# - each pin goes before the first option at or beneath it made after the mount it lies
-#   in (so the binds beneath it stay on top, and the pin shows exactly what showed
-#   there), never inside a group bubblewrap reads as one (--overlay-src... --overlay,
-#   --perms/--size and the option they qualify); parents first.
-#
-# Paths are compared normalised (no `//`, `/./` or trailing `/`), so one directory is
-# pinned once. A pin is bound as the mount it lies in is (--dev-bind stays --dev-bind).
-#
-# - each declaration's source (as declared, _decl_src, or the list's own host source) and
-#   the host path its key lands on are resolved link by link (_as_ro_pins_chain): each
-#   link met is the declaration it implies (_as_ln_met), on both sides; the source
-#   itself and the directories on the way are fixed where a read-write host mount shows
-#   them.
-#
-# One source shown at two paths with different access is valid (each path its own), and
-# nothing searches for it. A directory on the way that the host does not have yet is made
-# there first, where bwrap would make it (inside a read-write host mount), and pinned at
-# this launch already. Nothing under `--preset native`, the exception: parity with no
-# sandbox.
-_as_ro_pins() {
-  local -n _rp_in="$1" _rp_out="$2" _rp_pinned="$3"
-  local _rp_name="$1"
-  # CHK (an array's name, KEY<TAB>SRC<TAB>SLOT per queued read): the check mode -- per
-  # entry, OUT gets `skip` where SLOT is not the mount that shows at KEY, else the
-  # source's link checks (refusals only: nothing pinned, nothing made) and `run`
-  # (_as_connect_bind_all, before a source is read).
-  local _rp_only="${4:-}"
-  local -a _rp_none=()
-  local -n _rp_chk="${4:-_rp_none}"
-  _rp_out=("${_rp_in[@]}") _rp_pinned=()
-  [[ -n "$_rp_only" ]] || _pins_fixed=0
-  _as_preset_is_native && return 0
-  # What the links met imply, and where the mounts through them go (_as_ln_met).
-  local -A _ln_move=() _ln_drop=() _ln_rroot=() _ln_src=()
-  local -a _ln_syms=() _ln_cover=() _ln_pending=()
-  local _ln_met=0 # was a link met on the way of a connect path?
-  # (the connect paths' modes are the launch's; called without them, no path is one)
-  declare -p _ln_mode &>/dev/null || local -A _ln_mode=()
-  declare -p _ln_chan &>/dev/null || local -A _ln_chan=()
-  local -A _nargs=() _qual=()
-  _as_bwrap_nargs _nargs _qual
-  # Parse: per option its name, first argument's index, DEST (no trailing /), and the
-  # option its group starts at.
-  local -a _on=() _oa=() _od=() _og=()
-  local -A _remount=()
-  local _o _d _i=0 _k=0 _n _g=-1 _end
-  _end=${#_rp_in[@]}
-  while ((_i < _end)); do
-    _o="${_rp_in[_i]}"
-    [[ "$_o" == -- ]] && {
-      _end=$_i
-      break
-    }
-    if [[ "$_o" != --* || -z "${_nargs[$_o]+x}" ]] || ((_i + _nargs[$_o] >= _end)); then
-      _as_msg "the pins cannot read the bwrap option '$_o' (at $_i): this is a bug in agent-sandbox, and the launch is refused rather than run without them"
-      return 1
-    fi
-    _n=${_nargs[$_o]}
-    _d=""
-    case "$_o" in
-      --bind | --bind-try | --dev-bind | --dev-bind-try | --ro-bind | --ro-bind-try | --bind-fd | --ro-bind-fd | --file | --bind-data | --ro-bind-data | --symlink | --chmod)
-        _d="${_rp_in[_i + 2]}"
-        ;;
-      --tmpfs | --dev | --proc | --mqueue | --tmp-overlay | --ro-overlay | --remount-ro | --dir)
-        _d="${_rp_in[_i + 1]}"
-        ;;
-      --overlay) _d="${_rp_in[_i + 3]}" ;;
-    esac
-    [[ -z "$_d" ]] || _as_ro_pins_norm _d
-    ((_g >= 0)) || _g=$_k
-    _on[_k]="$_o" _oa[_k]=$((_i + 1)) _od[_k]="$_d" _og[_k]=$_g
-    [[ -n "${_qual[$_o]+x}" ]] || _g=-1 # a group goes on to the option it qualifies
-    [[ "$_o" == --remount-ro ]] && _remount[$_d]=$_k
-    _i=$((_i + 1 + _n)) _k=$((_k + 1))
-  done
-  # TWO PASSES. Pass 1 replays the whole list: _vis[PATH] = the last option that mounted
-  # at PATH, so the mount that shows at a path IN THE END is the latest of those at it and
-  # above it (the final view); _mk/_ms: per mounting option, its kind (rw ro other) and its
-  # host source. Pass 2 makes every decision -- is a directory read-write from the host,
-  # is a link replaceable, where does a source show, does a destination cover a host
-  # object the role sees -- against that final view only: declarations are bound by
-  # depth, so the mount that decides can come after the bind in the list. Only where an
-  # insertion goes is about order (the placement rules).
-  local -A _vis=() _mk=() _ms=() _mopt=() _mops=() _touch=() _pin_cur=() _pin_no=()
-  # The pins, in the order found: directory, place, host source, the mount it lies in.
-  local -a _pn_p=() _pn_c=() _pn_s=() _pn_m=() _pn_new=()
-  local -A _pn_new_seen=()
-  local _src _kind _a _p _c _t _sd _x _ouv
-  local -a _rwm=() _rhm=() _okind=() _osrc=() _oup=()
-  _sd="${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox" # _as_state_dir, without a subshell
-  _as_ro_pins_norm _sd
-  for ((_k = 0; _k < ${#_on[@]}; _k++)); do
-    _o="${_on[_k]}" _d="${_od[_k]}" _kind="" _src=""
-    case "$_o" in
-      --bind | --bind-try | --dev-bind | --dev-bind-try | --ro-bind | --ro-bind-try | --bind-fd | --ro-bind-fd | --ro-bind-data | --bind-data)
-        _src="${_rp_in[${_oa[_k]}]}"
-        if [[ "$_o" == *-try && ! -e "$_src" ]]; then
-          _kind=""
-        elif [[ "$_o" == --ro-* ]] || { _t="${_remount[$_d]:--1}" && ((_t > _k)); }; then
-          _kind=ro
-        elif [[ "$_o" == *-fd || "$_o" == *-data ]]; then
-          _kind=other
-        elif [[ -d "$_src" ]]; then
-          _kind=rw
-        else
-          _kind=rwfile # a read-write file: shows its source, nothing lies beneath it
-        fi
-        [[ "$_o" == *-fd || "$_o" == *-data ]] && _src=""
-        [[ -z "$_src" ]] || _as_ro_pins_norm _src
-        ;;
-      --tmpfs | --dev | --proc | --mqueue | --tmp-overlay | --ro-overlay) _kind=other _src="" ;;
-      --overlay) # its host path, for resolving a destination beneath it, is its lower
-        _kind=other _src=""
-        ((_k > 0)) && [[ "${_on[_k - 1]}" == --overlay-src ]] && _src="${_rp_in[${_oa[_k - 1]}]}"
-        [[ -z "$_src" ]] || _as_ro_pins_norm _src
-        # and its upper layer, the role's own (_as_ro_pins_walk, _as_ro_pins_layer)
-        _ouv="${_rp_in[${_oa[_k]}]}"
-        _as_ro_pins_norm _ouv
-        _oup[_k]="$_ouv"
-        ;;
-    esac
-    _okind[_k]="$_kind" _osrc[_k]="$_src"
-    if [[ -n "$_d" ]]; then
-      _a="$_d"
-      while :; do
-        _touch[$_a]+="$_k "
-        [[ "$_a" == / ]] && break
-        _a="${_a%/*}"
-        [[ -n "$_a" ]] || _a=/
-      done
-    fi
-    if [[ -n "$_kind" ]]; then
-      _vis[$_d]=$_k _mk[$_k]=$_kind _ms[$_k]="$_src" _mopt[$_k]="$_o"
-      [[ "$_kind" == rw || "$_kind" == rwfile ]] && _rwm+=("$_k")
-      [[ -n "$_src" && ("$_kind" == rw || "$_kind" == rwfile) ]] && _rhm+=("$_k")
-      _mops[$_d]+="$_k "
-    fi
-  done
-  # Every host path of the final view resolved (symbolic links followed, as the read-only
-  # sources are by their chain): one realpath for them all, where any has a link or a
-  # `..` on its way (a test per component, no process). Then, in one stat, each read-only
-  # file's link count and identity and each read-write file mount's identity, for the
-  # hard-link warning (_as_ro_pins_hardlink).
-  local -a _rs_k=() _rs_p=() _rs_o=() _rs_u=()
-  local -A _nlink=() _ino=() _rlc=() _rs_l=() _rs_seen=()
-  local _rs_need=0 _rs_x
-  # (the read-only declarations' sources as declared too, for the links their chains meet)
-  ! declare -p _decl_src &>/dev/null || _rs_u=(${_decl_src[@]+"${_decl_src[@]}"})
-  for _k in "${!_ms[@]}"; do
-    [[ -n "${_ms[$_k]}" ]] && _rs_k+=("$_k") _rs_p+=("${_ms[$_k]}")
-  done
-  for _rs_x in ${_rs_p[@]+"${_rs_p[@]}"} ${_rs_u[@]+"${_rs_u[@]}"}; do
-    [[ "$_rs_x" == *..* ]] && _rs_need=1
-    while [[ -n "$_rs_x" && "$_rs_x" != / ]]; do
-      [[ -z "${_rs_seen[$_rs_x]+x}" ]] || break # it and every directory above it tested
-      _rs_seen[$_rs_x]=1
-      [[ -L "$_rs_x" ]] && _rs_l[$_rs_x]=1 _rs_need=1
-      _rs_x="${_rs_x%/*}"
-    done
-  done
-  # the links met, read in one `readlink` (_as_ro_pins_readlink reads any other alone)
-  if ((${#_rs_l[@]})); then
-    _rs_u=("${!_rs_l[@]}")
-    mapfile -d '' _rs_o < <(readlink -z -- "${_rs_u[@]}" 2>/dev/null)
-    if ((${#_rs_o[@]} == ${#_rs_u[@]})); then
-      for ((_k = 0; _k < ${#_rs_u[@]}; _k++)); do _rlc[${_rs_u[_k]}]="${_rs_o[_k]}"; done
-    fi
-  fi
-  if ((_rs_need)); then
-    # in bash, through the links just read; a link they lead to that was not read: realpath
-    _rs_o=()
-    for _rs_x in "${_rs_p[@]}"; do
-      _a="$_rs_x"
-      if [[ "$_a" != *..* ]]; then # no link on its way: itself
-        while [[ -n "$_a" && "$_a" != / && -z "${_rs_l[$_a]+x}" ]]; do _a="${_a%/*}"; done
-      fi
-      if [[ -z "$_a" || "$_a" == / ]]; then
-        _a="$_rs_x"
-      else
-        _as_ro_pins_resolve "$_rs_x" _a || break
-      fi
-      _rs_o+=("$_a")
-    done
-    ((${#_rs_o[@]} == ${#_rs_p[@]})) || mapfile -d '' _rs_o < <(realpath -m -z -- "${_rs_p[@]}" 2>/dev/null)
-    if ((${#_rs_o[@]} == ${#_rs_p[@]})); then
-      for ((_k = 0; _k < ${#_rs_k[@]}; _k++)); do _ms[${_rs_k[_k]}]="${_rs_o[_k]}"; done
-    fi
-  fi
-  _rs_k=() _rs_p=()
-  for _k in "${!_mk[@]}"; do
-    _rs_x="${_ms[$_k]}"
-    case "${_mk[$_k]}" in
-      ro) [[ -f "$_rs_x" ]] || continue ;;
-      rwfile) [[ -e "$_rs_x" ]] || continue ;;
-      *) continue ;;
-    esac
-    [[ -n "${_nlink[$_rs_x]+x}" ]] && continue
-    _nlink[$_rs_x]=1
-    _rs_p+=("$_rs_x")
-  done
-  if ((${#_rs_p[@]})); then
-    mapfile -d '' _rs_o < <(stat -L --printf '%Hd:%Ld %i %h\0' -- "${_rs_p[@]}" 2>/dev/null)
-    # one went away between the test and the stat: each alone, so the rest still align
-    if ((${#_rs_o[@]} != ${#_rs_p[@]})); then
-      _rs_o=()
-      for _rs_x in "${_rs_p[@]}"; do _rs_o+=("$(stat -L --printf '%Hd:%Ld %i %h' -- "$_rs_x" 2>/dev/null)"); done
-    fi
-    for ((_k = 0; _k < ${#_rs_p[@]}; _k++)); do
-      _rs_x="${_rs_o[_k]}" # DEV INODE LINKS
-      [[ "$_rs_x" == *' '*' '* ]] || continue
-      _a="${_rs_x%% *}" _t="${_rs_x##* }" _x="${_rs_x#* }"
-      _ino[${_rs_p[_k]}]="$_a:${_x% *}" _nlink[${_rs_p[_k]}]="$_t"
-    done
-  fi
-  # the view-only pass (_as_ln_view_pass): the view of this list, and nothing else
-  if ((${_ln_viewonly:-0})); then
-    _as_links_view_write
-    return 0
-  fi
-  if [[ -n "$_rp_only" ]]; then
-    local _ce _cs _cl
-    _rp_out=()
-    for _ce in ${_rp_chk[@]+"${_rp_chk[@]}"}; do
-      _d="${_ce%%$'\t'*}" _ce="${_ce#*$'\t'}"
-      _cs="${_ce%%$'\t'*}" _cl="${_ce#*$'\t'}"
-      _as_ro_pins_latest "$_d" _t
-      if ((_t < 0)) || [[ "${_od[_t]}" != "$_d" || "${_osrc[_t]}" != "$_cl" ]]; then
-        _rp_out+=(skip)
-        continue
-      fi
-      _k=$_t
-      unset '_ln_src[$_k]'
-      _as_ro_pins_chain "$_cs" "$_d" src || return 1
-      _rp_out+=(run)
-      # the resolved source the check approved, which the read then uses (_as_ln_met)
-      ! declare -p _rd_res &>/dev/null || _rd_res[${#_rp_out[@]} - 1]="${_ln_src[$_k]-}"
-    done
-    # nothing is read through a link before it is approved -- and a gate that refuses
-    # or asks here leaves this launch's view on record first (_as_ln_prepass, #409)
-    _as_ln_prepass || return 1
-    _as_links_gate "${_proj:-$cwd}" || return 1
-    return 0
-  fi
-  for ((_k = 0; _k < ${#_on[@]}; _k++)); do
-    _o="${_on[_k]}" _d="${_od[_k]}" _kind="${_okind[_k]}" _src="${_osrc[_k]}"
-    # DECLARED PATHS ARE FIXED FOR THE ROLE; THE ROLE CANNOT CHOOSE WHICH HOST PATH A LATER
-    # LAUNCH BINDS. For every mount of the final view, in every mode, read-write included:
-    # the key's directories that the role has read-write from the host are pinned (the
-    # key itself is a mount point), and the host path the key lands on and the
-    # declaration's source are resolved link by link (_as_ro_pins_chain): each link met
-    # is the declaration it implies (_as_ln_met), the real paths are fixed where a read-write host
-    # mount shows them. What the declaration's access governs is what is inside the path,
-    # not the path itself (measured, #389 and after: a rename of a directory above moved
-    # a read-only file to where the role could write it, uncovered a host original under
-    # an own one, and a replaced source let the next launch bind an undeclared path).
-    [[ -n "$_kind" || "$_o" == --overlay || "$_o" == --tmpfs ]] || continue
-    [[ "$_d" == /?* ]] || continue
-    # A mount a later mount at or above it hides is not in the final view: nothing to keep.
-    # One at a connect path through a symbolic link goes (bwrap cannot mount on the link;
-    # the mount that shows there went where the link leads).
-    _as_ro_pins_latest "$_d" _t
-    if [[ "$_t" != "$_k" ]]; then
-      if [[ -n "${_ln_mode[$_d]+x}" && -z "$_rp_only" ]]; then
-        _x="${_d%/*}"
-        _as_ro_pins_host_at "${_x:-/}" _x
-        [[ -n "$_x" ]] && ! _as_links_none_on "" "${_x%/}/${_d##*/}" && _ln_drop[$_k]=1
-      fi
-      continue
-    fi
-    _as_ro_pins_walk "$_d" "$_d" || return 1
-    # Fixed for the role though nothing on its way is pinned: a mount point where the
-    # role has the directory read-write from the host (the briefing says so, R4).
-    if ((! _pins_fixed)); then
-      _x="${_d%/*}"
-      _as_ro_pins_latest "${_x:-/}" _x
-      ((_x >= 0)) && [[ "${_mk[$_x]-}" == rw ]] && _pins_fixed=1
-    fi
-    # The source: as declared (_decl_src: before `readlink -f`; a store's or an overlay's
-    # declared host source too), else the list's own host source. A store's own path is
-    # no host path of the user's.
-    _x=""
-    ! declare -p _decl_src &>/dev/null || _x="${_decl_src[$_d]-}"
-    if [[ -z "$_x" && "$_src" == /?* && "$_src" != "$_sd"/* && "$_kind" != other ]]; then
-      _x="$_src"
-    fi
-    [[ -z "$_x" && "$_o" == --overlay && "$_src" == /?* ]] && _x="$_src"
-    if [[ -n "$_x" ]]; then
-      _as_ro_pins_apart "$_x" "$_k" || _as_ro_pins_chain "$_x" "$_d" src || return 1
-    fi
-    # The host path the key lands on, under the mount that shows its directory -- a
-    # hide's too: through a link the role could retarget, the next launch would blank
-    # another path and show the one it hid (measured: lnk/secret, lnk swapped).
-    _x="${_d%/*}"
-    _as_ro_pins_layer "${_x:-/}" "$_d" || return 1
-    _as_ro_pins_host_at "${_x:-/}" _x
-    if [[ -n "$_x" ]]; then
-      _x="${_x%/}/${_d##*/}"
-      _as_ln_acct_base _x
-      _as_ro_pins_apart "$_x" || _as_ro_pins_chain "$_x" "$_d" dest || return 1
-    fi
-  done
-  # The links met (_as_ln_met): what they imply approved first -- asked, or refused --
-  # before anything is made; then the covers, and, where a mount moves or goes, the list
-  # rewritten and everything computed again on it (once: what moved has no link left).
-  # The links the scan found and the user approved, re-read first (_as_ln_recorded).
-  local -a _ln_extra=()
-  ((${_ln_depth:-0})) || _as_ln_recorded || return 1
-  # The view, on record BEFORE THE GATE CAN REFUSE (#409): the list as the links rewrite
-  # it (moved, dropped, an approved target added), computed without a change to the host
-  # (_as_ln_view_pass); with nothing to rewrite, this list's own -- then the final one,
-  # not written again after the gate (at depth 1 it is written once more, the same).
-  local _ln_re=0
-  if ((${#_ln_move[@]} + ${#_ln_drop[@]} + ${#_ln_cover[@]} + ${#_ln_extra[@]} + ${#_ln_src[@]})) && ((! ${_ln_depth:-0})); then
-    _ln_re=1
-    local _ln_e _ln_j _ln_w
-    local -a _ln_in=("${_rp_in[@]:0:_end}") _ln_tail=("${_rp_in[@]:_end}")
-    local -A _ln_gone=()
-    for ((_ln_j = 0; _ln_j < ${#_on[@]}; _ln_j++)); do
-      for _ln_e in "${!_ln_move[@]}" "${!_ln_drop[@]}"; do
-        [[ "$_ln_j" == "$_ln_e" || ("${_od[_ln_j]}" == "${_od[_ln_e]}" && "${_on[_ln_j]}" =~ ^--(remount-ro|chmod)$) ]] || continue
-        if [[ -n "${_ln_drop[$_ln_e]+x}" ]]; then
-          for ((_ln_w = _oa[_og[_ln_j]] - 1; _ln_w < _oa[_ln_j] + _nargs[${_on[_ln_j]}]; _ln_w++)); do _ln_gone[$_ln_w]=1; done
-        else
-          case "${_on[_ln_j]}" in
-            --tmpfs | --dir | --remount-ro | --tmp-overlay | --ro-overlay) _ln_w=${_oa[_ln_j]} ;;
-            --overlay) _ln_w=$((_oa[_ln_j] + 2)) ;;
-            *) _ln_w=$((_oa[_ln_j] + 1)) ;;
-          esac
-          _ln_in[_ln_w]="${_ln_move[$_ln_e]}"
-        fi
-        break
-      done
-    done
-    # the sources through links: the resolved path the check approved (_as_ln_met)
-    for _ln_e in "${!_ln_src[@]}"; do
-      [[ -z "${_ln_drop[$_ln_e]+x}" && -n "${_ms[$_ln_e]-}" && "${_ms[$_ln_e]}" != "$_sd"/* ]] || continue
-      case "${_on[_ln_e]}" in
-        --bind | --bind-try | --dev-bind | --dev-bind-try | --ro-bind | --ro-bind-try) _ln_in[_oa[_ln_e]]="${_ln_src[$_ln_e]}" ;;
-        --overlay) ((_ln_e > 0)) && [[ "${_on[_ln_e - 1]}" == --overlay-src ]] && _ln_in[_oa[_ln_e - 1]]="${_ln_src[$_ln_e]}" ;;
-      esac
-    done
-    for _ln_w in "${!_ln_gone[@]}"; do unset '_ln_in[_ln_w]'; done
-    _ln_in=(${_ln_in[@]+"${_ln_in[@]}"})
-    for ((_ln_j = 0; _ln_j < ${#_ln_extra[@]}; _ln_j += 3)); do
-      _as_ln_insert _ln_in "${_ln_extra[@]:_ln_j:3}"
-    done
-    for _ln_e in ${_ln_syms[@]+"${_ln_syms[@]}"}; do
-      _as_ln_insert _ln_in --symlink "${_ln_e%%$'\t'*}" "${_ln_e##*$'\t'}"
-    done
-    _ln_in+=(${_ln_tail[@]+"${_ln_tail[@]}"})
-    _as_ln_view_pass _ln_in
-  else
-    _as_links_view_write
-  fi
-  ((! ${_ln_prepass:-0})) || return 0 # the prepass: the view is all it is for
-  _as_links_gate "${_proj:-$cwd}" || return 1
-  if ((_ln_re)); then
-    for _ln_e in ${_ln_cover[@]+"${_ln_cover[@]}"}; do
-      _ln_w="${_ln_e%%$'\t'*}"
-      [[ -L "$_ln_w" ]] || continue
-      rm -f -- "$_ln_w" || return 1
-      if [[ "${_ln_e##*$'\t'}" == dir ]]; then
-        mkdir -- "$_ln_w" || return 1
-      else
-        # an empty file, removed at the end as every mount point the engine made is
-        : >"$_ln_w" || return 1
-        _as_placeholder_files=("$_ln_w") _as_placeholder_maybe=()
-        _as_placeholder_register
-      fi
-    done
-    local _ln_depth=1
-    _as_ro_pins _ln_in "$2" "$3"
-    return
-  fi
-  # (the view of this very list is on record: written before the gate, above)
-  ((${#_pn_p[@]})) || return 0
-  # The self-check, again on what the output shows: no mount at or above a pinned
-  # directory between its mount and its place (a pin would hide what came after it).
-  local _j
-  for ((_j = 0; _j < ${#_pn_p[@]}; _j++)); do
-    _p="${_pn_p[_j]}" _a="${_pn_p[_j]}"
-    while :; do
-      for _t in ${_mops[$_a]-}; do
-        if ((_t > _pn_m[_j] && _t < _pn_c[_j])); then
-          _as_msg "pins: $_p would show another mount than the one computed: this is a bug in agent-sandbox, and the launch is refused"
-          return 1
-        fi
-      done
-      [[ "$_a" == / ]] && break
-      _a="${_a%/*}"
-      [[ -n "$_a" ]] || _a=/
-    done
-  done
-  # Every check passed: the directories on the way the host lacked, made as bwrap makes
-  # them -- in the order of the mounts that need them, each with its umask (UMASK DIR
-  # pairs), parents first; one process.
-  if ((${#_pn_new[@]})); then
-    (
-      set -- "${_pn_new[@]}"
-      while (($#)); do
-        umask "$1" && mkdir -p -- "$2"
-        shift 2
-      done
-    ) 2>/dev/null || true
-  fi
-  # Insert, parents first at one place: sorted by (place, depth, path).
-  local -a _ord=()
-  local -A _said=()
-  local _line _slashes
-  while IFS= read -r -d '' _line; do _ord+=("${_line##*$'\t'}"); done < <(
-    for ((_j = 0; _j < ${#_pn_p[@]}; _j++)); do
-      _slashes="${_pn_p[_j]//[!\/]/}"
-      printf '%08d\t%04d\t%s\t%d\0' "${_pn_c[_j]}" "${#_slashes}" "${_pn_p[_j]}" "$_j"
-    done | sort -z
-  )
-  _rp_out=() _rp_pinned=()
-  for _j in ${_ord[@]+"${_ord[@]}"}; do
-    [[ -n "${_said[${_pn_p[_j]}]+x}" ]] || _rp_pinned+=("${_pn_p[_j]}")
-    _said[${_pn_p[_j]}]=1
-  done
-  # The words up to each pin's place in one slice, the pin, and the rest after the last
-  # (a place past the last option: at the end of the options, before any `--`).
-  local _next=0 _from=0 _start
-  while ((_next < ${#_ord[@]})); do
-    _c=${_pn_c[_ord[_next]]}
-    _start=$_end
-    ((_c < ${#_on[@]})) && _start=$((_oa[_c] - 1))
-    ((_start > _from)) && _rp_out+=("${_rp_in[@]:_from:_start-_from}")
-    _from=$_start
-    _o=--bind
-    [[ "${_mopt[${_pn_m[_ord[_next]]}]}" == --dev-bind* ]] && _o=--dev-bind
-    _rp_out+=("$_o" "${_pn_s[_ord[_next]]}" "${_pn_p[_ord[_next]]}")
-    _next=$((_next + 1))
-  done
-  _rp_out+=("${_rp_in[@]:_from}")
   return 0
 }
 
@@ -5007,7 +3679,7 @@ _as_briefing_write() {
 # briefing.md (_briefing_md) in place of its marker line (_briefing_mark, this launch's
 # own token), that line only, every other byte as it was: the pinned directories DIR, or,
 # with none but FIXED 1 (a declared path the role has a read-write directory around,
-# _as_ro_pins), the declared paths themselves; no line where neither. Nothing where no
+# _as_mounts), the declared paths themselves; no line where neither. Nothing where no
 # briefing was written.
 _as_briefing_pins() {
   local _bp_fixed="${1:-0}"
@@ -8240,10 +6912,12 @@ _as_launch_pasta() {
   # pasta is the supervisor's child and bwrap pasta's, and on a SIGKILL of the supervisor
   # neither is ended by a parent-death signal (_as_keeper_tie, #430): it gets a watcher.
   _launch_tie=1
+  local _as_py_cur
+  _as_py_dir
   # shellcheck disable=SC2016
   _launch=(pasta --config-net --quiet -T "$tcp_ns" -U none "${topts[@]}" -u none ${hopts[@]+"${hopts[@]}"} -- bash -c '
-    nftbin=$1 sshrules=$2 sd=$3 bpf=$4 pport=$5
-    shift 5
+    nftbin=$1 sshrules=$2 sd=$3 bpf=$4 pport=$5 py=$6 start=$7 home=$8 proj=$9
+    shift 9
     # The per-session proxy token, from the file the proxy addon reads too: not on
     # this command line, which the host shows to anyone who lists processes.
     auth=""
@@ -8272,12 +6946,9 @@ _as_launch_pasta() {
     # _as_launch), past --clearenv; what is left here is "-- command".
     printf "%s\0" --setenv HTTP_PROXY "$pxy" --setenv HTTPS_PROXY "$pxy" \
       --setenv http_proxy "$pxy" --setenv https_proxy "$pxy" >>"$sd/bwrap.args" || exit 1
-    exec 11<"$sd/bwrap.args"
-    rm -f -- "$sd/bwrap.args"
-    # fd 10 carries the seccomp filter when AGENT_SANDBOX_SECCOMP is on (else /dev/null).
-    # No environment for bwrap itself (see _as_keeper_exec).
-    exec -c "$bwrapbin" --args 11 "$@" 10<"${bpf:-/dev/null}"
-  ' agent-sandbox-strict "$nftbin" "$sshrules" "$_session_dir" "$seccomp_bpf" "$pport" "$@")
+    # what becomes bwrap, with no environment (_as_keeper_exec); the filter is fd 10
+    exec -c "$py" -I -S "$start" "$bwrapbin" "$sd/bwrap.args" "$home" "$proj" "$@" 10<"${bpf:-/dev/null}"
+  ' agent-sandbox-strict "$nftbin" "$sshrules" "$_session_dir" "$seccomp_bpf" "$pport" "$_as_py_cur/env/bin/python3" "${engine%/*}/agent_sandbox/launch/start.py" "$HOME" "$_proj" "$@")
 }
 
 # ===== MODULE keeper ====================================================================
@@ -9648,7 +8319,7 @@ _as_keeper_start() {
   [[ -z "${_ca_record:-}" ]] || printf '%s\n' "$_ca_record" >"$kd/ca"
   # The join-scoped paths, for each join to make its own stores for.
   ((${#_join_scoped[@]})) && printf '%s\n' "${_join_scoped[@]}" >"$kd/join-scoped"
-  # The launch's view (_as_links_view_write), for a join to tell a link to what the role
+  # The launch's view (_as_mounts), for a join to tell a link to what the role
   # sees already from one that hands it something new (_as_src_guard, #401).
   cp -- "$_links_view" "$kd/links.view" 2>/dev/null || :
   # Its single-file binds, for --init to tell what a host write would do to it (#389).
@@ -9870,15 +8541,14 @@ _as_proc_descends() {
 # wrapper does the same at its own exec of bwrap; pasta keeps its environment, outside.
 _as_keeper_exec() {
   if [[ "$1" == bwrap ]]; then
-    local bin
+    local bin _as_py_cur
     bin="$(command -v bwrap)" || {
       _as_msg "bwrap not found on PATH"
       return 127
     }
     shift
-    exec 11<"$_session_dir/bwrap.args"
-    rm -f -- "$_session_dir/bwrap.args"
-    exec -c setsid "$bin" --args 11 "$@" 10<"${_seccomp_bpf:-/dev/null}"
+    _as_py_dir
+    exec -c setsid "$_as_py_cur/env/bin/python3" -I -S "${engine%/*}/agent_sandbox/launch/start.py" "$bin" "$_session_dir/bwrap.args" "$HOME" "$_proj" "$@" 10<"${_seccomp_bpf:-/dev/null}"
   fi
   exec setsid "$@" 10<"${_seccomp_bpf:-/dev/null}"
 }
@@ -9942,8 +8612,8 @@ _as_bwrap_check() {
 # host path bound there), `mount` (something else mounted there, which covers what is
 # under it), `remount` (--remount-ro), `qualify` (nothing; it applies to the option after
 # it, which bwrap reads with it as one: --overlay-src, --perms, --size), `-` (nothing
-# mounted). The one table of the engine's: _as_keeper_binds reads the launch's options
-# by it, and _as_ro_pins (through _as_bwrap_nargs, from the variable without a process);
+# mounted). _as_keeper_binds reads the launch's options by it; the package has a table of
+# its own (agent_sandbox/launch/words.py), held to this one by its tests.
 # tests/unit/init-mounts.bats checks it against `bwrap --help`, names and argument counts, so an
 # option bwrap adds or the table misreads is caught.
 _as_bwrap_table='--help 0 -
@@ -10027,33 +8697,6 @@ _as_fallback_hint() {
   _as_msg "See docs/troubleshooting.md, section 'The sandbox will not start'."
 }
 
-# DECLARED PATHS ARE FIXED FOR THE ROLE; THE ROLE CANNOT CHOOSE WHICH HOST PATH A LATER
-# LAUNCH BINDS. A declaration's access governs what is inside its path, not the path: in
-# every mode, read-write included, the role cannot rename, remove or replace the declared
-# path, the directories on the way to it that it has read-write from the host, its source,
-# or the directories on the way to the source wherever a read-write host mount shows them.
-# A bind is a mount point already (EBUSY); every other such path is bound onto itself at
-# launch -- a "pin" (a single-file source too) -- which the kernel refuses to rename or
-# remove. Measured: a rename of `.asb` moved the supervisor's purpose files to where it
-# could write them (#389); a rename above an own bind uncovered the host's original; a
-# source in a read-write store replaced by a link had the next launch bind an undeclared
-# path read-write. Computed here, from the final option list, so every kind of
-# declaration is covered without knowing about pins; first measured by the
-# readonly-spike branch's probes, whose compute_pins this started from.
-#
-# _as_bwrap_nargs NAME QUAL -- fill the associative array NAME with every option of
-# bubblewrap's (the engine's one table, _as_bwrap_options) and how many arguments it
-# takes, and QUAL with the options that qualify the next one (a group bwrap reads as one).
-_as_bwrap_nargs() {
-  local -n _bn="$1" _bq="$2"
-  local _o _c _k
-  while read -r _o _c _k; do
-    _bn["$_o"]=$_c
-    [[ "$_k" == qualify ]] && _bq["$_o"]=1
-  done <<<"$_as_bwrap_table"
-  return 0
-}
-
 # _as_launch -- -- CMD... -- start the keeper that ${_launch[@]} names and join CMD
 # into it; return CMD's status. Every launch is a keeper (see the keeper section).
 # shellcheck disable=SC2154
@@ -10062,50 +8705,28 @@ _as_launch() {
   local rc=0
   # BWRAP'S OPTIONS GO THROUGH A FILE, NOT ITS COMMAND LINE: bwrap is pid 1 inside, and
   # its argv -- every bind, the proxy URL -- is readable there. They are written here,
-  # NUL-separated, to the session directory, which is never bound into the sandbox;
-  # whoever execs bwrap opens the file as fd 11, removes it, and runs `bwrap --args 11`
-  # with only the payload left on the command line (bwrap takes the command from argv,
-  # never from the file). A path rather than a pipe, because it has to survive setsid
-  # and pasta, as the seccomp filter's does.
+  # NUL-separated, to the session directory, which is never bound into the sandbox (by
+  # the package, _as_mounts, which judges them; under native as they are). What becomes
+  # bwrap (agent_sandbox/launch/start.py) reads the file, removes it, opens what was
+  # judged and runs `bwrap --args FD` with only the payload left on the command line
+  # (bwrap takes the command from argv, never from the file). A path rather than a pipe,
+  # because it has to survive setsid and pasta, as the seccomp filter's does.
   _as_session_begin || return 1
-  _as_placeholder_register
-  # The pins (_as_ro_pins): computed once, from the final list, here, so every launch
-  # shape and network mode gets them; the list is unchanged when nothing is pinned and no
-  # mount goes where a symbolic link leads (_as_ln_met). The briefing's line comes from
-  # this result (a join reads the keeper's briefing).
-  local -a _pinned_opts=() _pinned=()
-  local _pins_fixed=0 # set by _as_ro_pins: a declared path the role could otherwise move
-  _as_ro_pins _bwrap_opts _pinned_opts _pinned || return 1
-  _as_briefing_pins "$_pins_fixed" ${_pinned[@]+"${_pinned[@]}"} || return 1
-  _bwrap_opts=("${_pinned_opts[@]}")
-  if ((${#_pinned[@]})); then
-    if ((! _as_quiet)); then
-      # The names as _as_check_name gives them, without a subshell per directory: the
-      # slug looked up once.
-      local _pn _pq _pl="" _pslug=""
-      declare -F profile_slug >/dev/null && _pslug="$(profile_slug "$cwd" 2>/dev/null || true)"
-      for _pn in "${_pinned[@]}"; do
-        case "$_pn" in
-          "$cwd") _pq=. ;;
-          "$cwd"/*) _pq="./${_pn#"$cwd"/}" ;;
-          *)
-            _pq="$_pn"
-            if [[ -n "$_pslug" ]]; then
-              _pq="${_pq//\/"$_pslug"\//\/\{slug\}\/}"
-              [[ "$_pq" == */"$_pslug" ]] && _pq="${_pq%/"$_pslug"}/{slug}"
-            fi
-            case "$_pq" in
-              "$HOME") _pq='~' ;;
-              "$HOME"/*) _pq="~${_pq#"$HOME"}" ;;
-            esac
-            ;;
-        esac
-        _pl+="${_pl:+, }$_pq"
-      done
-      _as_msg "pinned, on the way to a declared path or its source (the role cannot rename, remove or replace them): $_pl"
-    fi
+  local -a _pinned=() _reads_from=() _pins_after=()
+  local _pins_fixed=0 # is a declared path fixed that the role could otherwise move?
+  if _as_preset_is_native; then
+    (umask 077 && printf '%s\0' "${_bwrap_opts[@]}" >"$_session_dir/bwrap.args") || return 1
+  else
+    _as_mounts || return 1
   fi
-  (umask 077 && printf '%s\0' "${_bwrap_opts[@]}" >"$_session_dir/bwrap.args") || return 1
+  _as_placeholder_register
+  _as_connect_read || return 1
+  # Another account than the stores last ran on: the profile forgets what the
+  # agent cached of the old one, in its own stores, now that a first seed exists.
+  if ((_acct_switched)) && declare -F profile_account_switched >/dev/null; then
+    profile_account_switched || return 1
+  fi
+  _as_briefing_pins "$_pins_fixed" "${_pinned[@]}" || return 1
   # The payload: `sleep` under the marker as its argv[0], set by the shell's `exec -a`, not
   # bwrap's --argv0, which would change what a join reads. The environment a join inherits is
   # read from it, so the shell that sets argv[0] takes back what it added: PWD and
@@ -10182,8 +8803,8 @@ agent_sandbox() (
   local _line_own="" _line_ended="" _line_open=""
   # the links (agent_sandbox/trust): the project's record of those approved, and this role's view, by their paths; those declined by the review of this launch, which asks about each once; and
   # those that the gate passed, once it was asked
-  local _links_record="" _links_view="" _links_asked=0
-  local -a _links_declined=() _links_passed=()
+  local _links_view=""
+  local -a _links_declined=()
   # who runs (agent_sandbox/launch/names.py): the profile and the role; what kind of join the line is; the agent's words, those that stand round the typed ones, and
   # how a command to type names it
   local profile="" _role=default _lf_from="" _df_from_keeper=0 _cmd_typed=0 _do_verb=0 _verb_observe=0 _cmd_word="" _self_cmd="" _agent_cmd_from=""
@@ -10240,14 +8861,19 @@ agent_sandbox() (
   # Set when the launch needs the keeper's watcher (_as_keeper_tie): strict's pasta.
   local _launch_tie=""
   # A declared source as declared, by its DEST (_as_connect_bind_path,
-  # _as_connect_bind_channel), for the pins to resolve link by link (_as_ro_pins_chain).
+  # _as_connect_bind_channel), for the package to resolve link by link (_as_mounts).
   local -A _decl_src=()
+  # What reads a source into a store, queued by the binds until the list is judged
+  # (_as_connect_read): a count and its words; and of each its path, source and store, a
+  # kind, and does it make its source. The role's record, and what fell back to a copy.
+  local -a _reads=() _reads_chk=() _reads_kind=() _reads_makes=() _record=() _cow_fellback=()
+  local _reads_wait=0
   # A connect path's mode by its DEST (hide for a blanked path), for the links met on its
-  # way (_as_ln_met): only these paths imply declarations (#401).
+  # way (_as_mounts): only these paths imply declarations (#401).
   local -A _ln_mode=()
-  # ... those of them that take another sandbox's store, and nothing of the host's (_as_links_view_write)
+  # ... those of them that take another sandbox's store, and nothing of the host's
   local -A _ln_store=()
-  # ... and a channel's name by its DEST, for the channels a link may lead to (_as_ln_met)
+  # ... and a channel's name by its DEST, for the channels a link may lead to
   local -A _ln_chan=()
   # The join-scoped paths the launch declares (#147): `kind<TAB>name<TAB>path`.
   local -a _join_scoped=()
@@ -10384,7 +9010,7 @@ agent_sandbox() (
   local -a _as_placeholder_files=() _as_placeholder_maybe=()
   # Under an account (#355): the resolved base and the names of its entries bound from
   # it one by one (_as_base_entry_binds), for _as_host_path_of; and of those made again
-  # as symlinks, for the links' rule (_as_ln_acct_base, #409).
+  # as symlinks, for the links' rule (_as_mounts, #409).
   local -a _as_base_entries=() _as_base_links=()
   local _as_base_real=""
   # Declared HERE, not down with the launch locals: state isolation opens the
@@ -11330,12 +9956,6 @@ agent_sandbox() (
   # The channels, the path declarations and the per-session scratch, by depth: here,
   # after the working-tree bind, or the project would cover every declaration inside it.
   _as_connect_bind_all "$_iso_on" || return 1
-  # Another account than the stores last ran on (above): the profile forgets what the
-  # agent cached of the old one, in its own stores, now that a first seed exists.
-  if ((_acct_switched)) && declare -F profile_account_switched >/dev/null; then
-    profile_account_switched || return 1
-  fi
-
   # ----- per-session state: SSH agent, --allow include -----
   # Both run on the HOST, before the sandbox exists. See docs/ssh.md and
   # docs/network.md.

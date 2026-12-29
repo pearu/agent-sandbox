@@ -18,7 +18,7 @@ from .. import core
 from ..core import ENC, ERRS, Refused, policy, tilde
 from ..core.connect import Bad, Declared, Of, Outside, declared
 from ..core.links import Link, NotRecorded, Record, Step, followed, kind
-from ..core.mounts import Mount, Moved, Place, Shown, moved, placed
+from ..core.mounts import Moved, Place, Shown, moved, placed
 from ..core.protected import Guard
 from ..core.terminal import confirmed, visible
 from ..core.values import under
@@ -86,21 +86,16 @@ class Links:
         by = self.moved
         return self.waiting_in(*(Shown.read(os.path.join(directory, x), self.state, by) for x in views))
 
-    def launched(self, profile: str, role: str) -> Shown:
-        """The view of the last launch of ROLE under PROFILE, for the paths that it declared, and not for what lies in its directories; one of nothing where it could not be written."""
-        v = Shown.read(self.record.view(profile, role), self.state, self.moved)
-        return dataclasses.replace(v, mounts=tuple(m._replace(mode="-") for m in v.mounts))
-
     def waiting_in(self, *views: Shown) -> Waiting:
         approved = self.record.lines()
-        return self.judged((x for v in views for x in self.leading_out(v, approved)), approved)
+        return self.judged((x for v in views for x in self.leading_out(v)), approved)
 
     def judged(self, xs: Iterable[Link], approved: Iterable[str]) -> Waiting:
         """Those of XS, as they were read, that nothing APPROVED answers."""
         links, said = set(), set()
         for x in xs:
-            if why := next(filter(None, (g.source(x.target, x.mode) for g in self.guards)), ""):
-                said.add(self._refused(x, why))
+            if why := self.fault(x):
+                said.add(why)
             elif x.covered(approved):
                 continue
             elif not x.recordable:
@@ -109,32 +104,18 @@ class Links:
                 links.add(x)
         return Waiting(sorted(links, key=lambda x: x.line.encode(ENC, ERRS)), sorted(said))
 
-    def leading_out(self, v: Shown, approved: Iterable[str]) -> Iterator[Link]:
-        """Every link of V that gives what V does not show."""
-        yield from self.unseen(v, self.on_the_way(v), approved)
+    def leading_out(self, v: Shown) -> Iterator[Link]:
+        """Every link of V that gives something. One on the way of a declared path: as the launch found it; and one that leads elsewhere since, what the role has not, in its mode, without what links brought. One in a directory: what the
+        role has not with that. None gives anything at a place where another mount stands that no link brought (launch/links.py)."""
+        bare = v.bare()
+        yield from (x for x in self.on_the_way(v) if v.found.get((x.path, x.target), x.mode != "own" and not bare.gives(x.target, x.mode == PLAIN[1]) and not bare.stands(x.target)))
         for path, mode in _inside(v):
-            if (to := followed(path)) and (what := kind(to[1])) and not v.sees(to[1]):
+            if (to := followed(path)) and (what := kind(to[1])) and not v.sees(to[1]) and not bare.stands(to[1]):
                 yield Link(path, to[0], to[1], what, mode)
 
     def on_the_way(self, v: Shown) -> list[Link]:
         """The one of each path that V declares, but a hidden one, read now."""
         return [x for p in v.places if p.mode not in ("hide", "", "-") and (x := self.declared(p, followed(p.source)))]
-
-    def unseen(self, v: Shown, xs: Iterable[Link], approved: Iterable[str]) -> list[Link]:
-        """Those of XS, the declared paths' of V, that take something from what V does not show without them. V has what the links brought, each target at its own place: the host's own there is no reason, unless a line declares that place plainly;
-        and a store there is one's own, unless another link or line has one at that place."""
-        xs = list(xs)
-        brought = {x.target for x in xs} | {y.split("\t")[2] for y in approved if y.count("\t") == 4}
-        plain = {p.at for p in v.places if p.mode in PLAIN and p.source == p.at}
-        stores = [x.target for x in xs if x.mode not in PLAIN] + [p.at for p in v.places if p.mode not in PLAIN]
-
-        def there(m: Mount, x: Link) -> bool:
-            if m.at not in brought:
-                return True
-            if v.its_own(m):
-                return m.at in plain
-            return m.at != x.target or x.mode in PLAIN or stores.count(m.at) > 1
-        return [x for x in xs if x.mode != "own" and not dataclasses.replace(v, mounts=tuple(m for m in v.mounts if there(m, x))).sees(x.target)]
 
     def declared(self, p: Place, to: tuple[tuple[Step, ...], str] | None) -> Link | None:
         """The one on the way of P's source, which was followed TO a place. A link that is the home, or the project, or above one of them, places what is there, and stands for nothing."""
@@ -153,8 +134,10 @@ class Links:
     def stands_for(self, x: Link) -> str:
         return "%s = %s outside:%s" % (self._short(x.path), x.mode, self._short(x.target))
 
-    def _refused(self, x: Link, why: str) -> str:
-        return "connect: %s is reached through a symbolic link (%s) to %s, which stands for '%s'; as written that is refused, so the link is: refusing 'outside:%s'%s" % (
+    def fault(self, x: Link) -> str:
+        """Why no line may declare what X stands for; "" where one may."""
+        why = next(filter(None, (g.source(x.target, x.mode) for g in self.guards)), "")
+        return why and "connect: %s is reached through a symbolic link (%s) to %s, which stands for '%s'; as written that is refused, so the link is: refusing 'outside:%s'%s" % (
             self._short(x.path), ", ".join(map(str, x.way)), self._short(x.target), self.stands_for(x), self._short(x.target), why)
 
     def unmet(self, x: Link) -> str:

@@ -516,13 +516,13 @@ others() { (cd "$I" && find . -name other | sort); }
   done
 }
 
-@test "a link that stands for what a written outside: may not name is refused as that declaration is: a secret store, the trust store, the home (G)" {
+@test "a link that stands for what a written outside: may not name is refused as that declaration is: a secret store, the trust store (G); one to the home leads to the home as the role has it" {
   rm "$IHOME/.claude/CLAUDE.md"
   mkdir -p "$IHOME/.ssh" "$IHOME/.config/agent-sandbox"
   printf 'KEY\n' >"$IHOME/.ssh/id"
   printf '%s\n' 'cat "$HOME/.claude/skills/id" "$HOME/.claude/skills/.ssh/id" 2>&1; echo ran' >"$IWORK/probe.sh"
   local t
-  for t in ../.ssh ../.config/agent-sandbox ..; do
+  for t in ../.ssh ../.config/agent-sandbox; do
     rm -f "$IHOME/.claude/skills"
     ln -s "$t" "$IHOME/.claude/skills"
     claude_
@@ -534,13 +534,18 @@ others() { (cd "$I" && find . -name other | sort); }
     run find "$IHOME/.config/agent-sandbox" -name '*.links'
     [ -z "$output" ]
   done
+  rm -f "$IHOME/.claude/skills"
+  ln -s .. "$IHOME/.claude/skills"
+  claude_
+  [ "$status" -eq 0 ]
+  [[ "$(rpt)" == *"ran"* && "$(rpt)" != *KEY* ]]
 }
 
 @test "the bind source is the target the check resolved, never the link: a retarget between the check and the mount changes nothing (H)" {
   mkdir -p "$I/wbin"
-  # a bwrap that keeps its argument file (fd 11, --args) and runs the real one
+  # a bwrap that keeps its argument file (--args FD) and runs the real one
   printf '%s\n' '#!/bin/bash' \
-    "if [ -e /proc/self/fd/11 ]; then /usr/bin/cat <&11 >'$I/args'; exec /usr/bin/bwrap \"\$@\" 11<'$I/args'; fi" \
+    "if [ \"\$1\" = --args ]; then /usr/bin/cat /proc/self/fd/\$2 >'$I/args'; fi" \
     'exec /usr/bin/bwrap "$@"' >"$I/wbin/bwrap"
   chmod +x "$I/wbin/bwrap"
   local p
@@ -719,7 +724,7 @@ others() { (cd "$I" && find . -name other | sort); }
   ln -s "../dot/a"$'\n'"b/CLAUDE.md" "$IHOME/.claude/CLAUDE.md"
   claude_
   [ "$status" -ne 0 ]
-  [[ "$output" == *"has a tab or a newline in its name or target, which cannot be shown for approval"* ]]
+  [[ "$output" == *"has in its name or its text a tab, a line break"*"so it cannot be approved"* ]]
   [ ! -e "$IWORK/report" ]
 }
 
@@ -770,74 +775,43 @@ others() { (cd "$I" && find . -name other | sort); }
   [[ "$output" == *"~/data/sub -> ~/secret"* ]] || [[ "$output" == *"/data/sub -> "*"/secret"* ]]
 }
 
-@test "a path declaration's copy, seed-only and copy-on-write read the source as the check resolved it: a link flipped around the bind-time readlink -f copies, seeds and hashes nothing of its other target" {
+@test "a path declaration's copy, seed-only and copy-on-write read the source as the launch judged it: a link turned once that is done copies, seeds and hashes nothing of its other target" {
   rm "$IHOME/.claude/CLAUDE.md"
   TEST_PRESET=inherit
-  mkdir -p "$IHOME/data" "$I/rl"
+  mkdir -p "$IHOME/data"
   printf 'DATA\n' >"$IHOME/data/f"
   printf 'SECRET\n' >"$IHOME/secret/f"
-  ln -s "$IHOME/data" "$IWORK/lnk"
-  # a readlink that, for every `readlink -f` of the link, points it at the secret for that
-  # call and back: only a resolution other than the check's sees the secret
-  printf '%s\n' '#!/bin/bash' \
-    'if [[ -z "$RL_PERSIST" && " $* " == *" -f "* && "${@: -1}" == "$RL_LNK" ]]; then' \
-    '  good="$(/usr/bin/readlink -- "$RL_LNK")"; ln -sfn "$RL_EVIL" "$RL_LNK"; /usr/bin/readlink "$@"; rc=$?' \
-    '  ln -sfn "$good" "$RL_LNK"; : >"$RL_LNK.flipped"; exit $rc' \
-    'fi' \
-    'if [[ -n "$RL_PERSIST" && " $* " != *" -f "* && " $* " == *" $RL_LNK "* && ! -e "$RL_LNK.flipped" ]]; then' \
-    '  /usr/bin/readlink "$@"; rc=$?; ln -sfn "$RL_EVIL" "$RL_LNK"; : >"$RL_LNK.flipped"; exit $rc' \
-    'fi' 'exec /usr/bin/readlink "$@"' >"$I/rl/readlink"
-  chmod +x "$I/rl/readlink"
+  # the package's Python: once it has answered for the mounts, the link leads to the secret
+  printf '#!/bin/bash\n%q -I -S "$@" || exit\n[[ "$2" != mounts ]] || { ln -sfn %q %q && : >%q; }\n' \
+    "$(readlink -f "$IHOME/.local/share/agent-sandbox/python-env/current/env/bin/python3")" "$IHOME/secret" "$IWORK/lnk" "$IWORK/lnk.flipped" >"$I/turns"
+  chmod +x "$I/turns"
   printf '%s\n' 'cat view/f' >"$IWORK/probe.sh"
-  local m
+  local m was="${AGENT_SANDBOX_TEST_PYTHON:-}"
   for m in copy seed-only copy-on-write; do
     rm -rf "${IHOME:?}/.local/state" "$IWORK/lnk.flipped"
+    AGENT_SANDBOX_TEST_PYTHON="$was"
+    ln -sfn "$IHOME/data" "$IWORK/lnk"
     printf '[connect]\n./view/ = %s outside:%s\n' "$m" "$IWORK/lnk" >"$IWORK/.agent-sandbox"
-    XPATH="" XENV=()
     trust_y
     claude_
     trust_y
-    XPATH="$I/rl" XENV=(RL_LNK="$IWORK/lnk" RL_EVIL="$IHOME/secret")
+    # shellcheck disable=SC2034 # read by engine_cmd (common.bash), in the place of coverage's
+    AGENT_SANDBOX_TEST_PYTHON="$I/turns"
     claude_
-    [ "$status" -eq 0 ] || {
+    [ "$status" -eq 0 ] && [ -e "$IWORK/lnk.flipped" ] && [ "$(rpt)" = DATA ] || {
       printf "%s: %s\n" "$m" "$output" | tail -5 >&3
       false
     }
-    [ -e "$IWORK/lnk.flipped" ] # the wrapper did flip it
-    [ "$(rpt)" = DATA ] || {
-      printf '%s: %s\n' "$m" "$(rpt)" >&3
-      false
-    }
+    [ -d "$IHOME/.local/state/agent-sandbox" ]
     # (the overlay's work directories are unreadable: grep says 2 for them, and still
     # prints every file it found)
-    [ -d "$IHOME/.local/state/agent-sandbox" ]
     run grep -rls SECRET "$IHOME/.local/state" "$I/base"
-    [ -z "$output" ] || {
-      printf '%s: secret in %s\n' "$m" "$output" >&3
-      false
-    }
+    [ -z "$output" ]
     # the copy-on-write record of what it shadows names the data's file, not the secret's
     if [[ "$m" == copy-on-write ]]; then
       run grep -rls --include='*.json' '"f"' "$IHOME/.local/state"
       [ -n "$output" ]
-      run grep -rls --include='*.json' '"s"' "$IHOME/.local/state"
-      [ -z "$output" ]
     fi
-    # the link left pointing at the secret right after the check read it: the read
-    # still uses what the check resolved (the later full pass sees the change and
-    # refuses the launch, which is not what this checks)
-    rm -rf "${IHOME:?}/.local/state" "$IWORK/lnk.flipped"
-    XPATH="$I/rl" XENV=(RL_LNK="$IWORK/lnk" RL_EVIL="$IHOME/secret" RL_PERSIST=1)
-    claude_
-    [ -e "$IWORK/lnk.flipped" ]
-    [ "$(readlink "$IWORK/lnk")" = "$IHOME/secret" ]
-    [ -d "$IHOME/.local/state/agent-sandbox" ]
-    run grep -rls SECRET "$IHOME/.local/state" "$I/base"
-    [ -z "$output" ] || {
-      printf '%s (persist): secret in %s\n' "$m" "$output" >&3
-      false
-    }
-    ln -sfn "$IHOME/data" "$IWORK/lnk"
   done
 }
 
@@ -875,7 +849,7 @@ others() { (cd "$I" && find . -name other | sort); }
   [[ "$output" == *"/x = read-only outside:~/data"* ]] # still pending for the review
 }
 
-@test "the --trust scan lists no link that stands for what a written outside: may not name: the home, the trust store" {
+@test "the --trust scan lists no link that stands for what a written outside: may not name, the trust store, nor one to the home, which gives the role nothing" {
   rm "$IHOME/.claude/CLAUDE.md"
   mkdir -p "$IHOME/.config/agent-sandbox"
   ln -s "$IHOME" "$IWORK/h"
@@ -889,7 +863,8 @@ others() { (cd "$I" && find . -name other | sort); }
   # not listed, nor asked: the refusal a written outside: gets is said instead
   [[ "$output" != *$'\n'"  $IWORK/h = "* ]]
   [[ "$output" != *$'\n'"  $IWORK/t = "* ]]
-  [[ "$output" == *"/work/h is reached through a symbolic link"*"refusing 'outside:~'"* ]]
+  [[ "$output" == *"/work/t is reached through a symbolic link"*"refusing 'outside:~/.config/agent-sandbox'"* ]]
+  [[ "$output" != *"/work/h is reached"* ]]
   [ "$(grep -c 'approve this link for' <<<"$output")" -eq 1 ]
 }
 
@@ -947,16 +922,15 @@ others() { (cd "$I" && find . -name other | sort); }
   [ "$(rpt)" = $'CHANGES\nX' ]
 }
 
-@test "#409 at a terminal: the first launch asks the linked cache in its one round, its changelog within it covered; the next asks nothing and sees the whole cache" {
+@test "#409 at a terminal: the first launch asks the linked cache in its one round, its changelog within it covered, and sees the whole cache; the next asks nothing" {
   cache_setup
   printf 'X\n' >"$IHOME/dot/cache/other"
   printf '%s\n' 'cat "$HOME/.claude/cache/changelog.md" "$HOME/.claude/cache/other"' >"$IWORK/probe.sh"
   claude_tty $'y\ny'
   [[ "$output" == *"$CACHE_Q"* ]]
   [[ "$output" == *"$CHANGELOG_COVERED"* ]]
-  # it runs: the changelog is there; a link the scan found is bound from the launch after
-  # its approval (as before #409), so `other` is not yet, and the probe's cat says so
-  [[ "$(rpt)" == CHANGES$'\n'*"other: No such file or directory" ]]
+  # it runs, and a yes holds in the launch that asked: what the scan's link leads to is there
+  [ "$(rpt)" = $'CHANGES\nX' ]
   claude_
   launched
   [ "$(rpt)" = $'CHANGES\nX' ]
