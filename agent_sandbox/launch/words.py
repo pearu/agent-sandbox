@@ -47,6 +47,12 @@ class Row(NamedTuple):
     words: tuple[str, ...]
     at: str = ""
     mount: Mount | None = None
+    declared: str = ""  # the path whose mount this is, where a link moved it
+
+    @property
+    def line(self) -> str:
+        """The path for which it was mounted, wherever it is now."""
+        return self.declared or self.at
 
     @property
     def option(self) -> int:
@@ -77,7 +83,7 @@ class Row(NamedTuple):
         if source:
             w[self._at_source()] = source
         m = self.mount
-        return Row(tuple(w), at or self.at, m and m._replace(at=at or m.at, source=source or m.source))
+        return Row(tuple(w), at or self.at, m and m._replace(at=at or m.at, source=source or m.source), self.line)
 
 
 def rows(words: Sequence[str], ways: Ways) -> list[Row]:

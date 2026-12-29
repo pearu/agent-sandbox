@@ -80,5 +80,5 @@ def test_a_row_is_put_elsewhere_with_what_qualifies_it():
     rs = rows(["--perms", "700", "--tmpfs", "/p", "--overlay-src", "/usr", "--overlay", "/u", "/w", "/o", "--ro-bind", "/usr", "/b"], Ways())
     assert rs[0].put(at="/z").words == ("--perms", "700", "--tmpfs", "/z") and rs[1].put(at="/z", source="/s").words == ("--overlay-src", "/s", "--overlay", "/u", "/w", "/z")
     new = rs[2].put(at="/z", source="/s")
-    assert new == Row(("--ro-bind", "/s", "/z"), "/z", rs[2].mount._replace(at="/z", source="/s")) and rs[0].source == "" and rs[1].source == "/usr"
+    assert new == Row(("--ro-bind", "/s", "/z"), "/z", rs[2].mount._replace(at="/z", source="/s"), "/b") and rs[2].line == new.line == new.put(at="/y").line == "/b" and rs[0].source == "" and rs[1].source == "/usr"
     assert words.bound(Mount("/a", How.FILE, "/b", directory=False)).words == ("--bind", "/b", "/a") and words.linked("t", "/l") == Row(("--symlink", "t", "/l"), "/l")
