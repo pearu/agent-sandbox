@@ -154,28 +154,32 @@ class _Judge:
         return self.lands(r, to[p] + r.line[len(p):]) if p and p != r.line else r
 
     def lands(self, r: Row, at: str) -> Row:
-        """R, mounted AT another path."""
-        r = r.put(at=at)
+        """R, mounted AT another path. A link brought it there, but where it is the host's own, and its line names that very path with no link on the way, or the role has it so by V."""
+        source, r = self.told.source(r), r.put(at=at)
         assert r.mount is not None
-        return r if self.v.its_own(r.mount) and self.v.gives(at, r.mount.how is not How.READ_ONLY) else r._replace(mount=r.mount._replace(brought=True))
+        its = self.v.its_own(r.mount) and (source and self.told.first(source, self.ways) is None or self.v.gives(at, r.mount.how is not How.READ_ONLY))
+        return r if its else r._replace(mount=r.mount._replace(brought=True))
 
     def out(self, rows: Sequence[Row]) -> list[Link]:
         """Those links that give the role something, by ROWS, the list as they leave it. Refused: no line may declare it."""
         out: dict[str, Link] = {}
+        given = {x.path for x in self.links}
+        lines = self.told.shown(r for r in rows if r.line not in given)
         for x in self.links:
             r = _of(x.path, rows)
-            if r and x.kind and x.target != x.path and not self.has(x, r, self.told.shown(y for y in rows if y is not r)):
+            if r and x.kind and x.target != x.path and not self.has(x, r, lines, self.told.shown(y for y in rows if y is not r)):
                 if why := self.fault(x):
                     raise Refused(1, why)
                 out[x.line] = x
         return list(out.values())
 
-    def has(self, x: Link, r: Row, rest: Shown) -> bool:
-        """Has the role what X leads to without it, in the mode of X? Of the modes, `read-write` alone writes to the host. By V, where no link vouches for another; and by the REST of the list, without R, the mount that X is for. Where
-        R shows all of it at another place, the host's own has to show at each mount below it too: else X would give there what another line keeps back."""
+    def has(self, x: Link, r: Row, lines: Shown, rest: Shown) -> bool:
+        """Has the role what X leads to without it, in the mode of X? Of the modes, `read-write` alone writes to the host. By the LINES alone, the list without the mount of any whose source has a link on its way, as no link vouches
+        for another; and by the REST of the list, without R, the mount that X is for. Where R shows all of it at another place, the host's own has to show at each mount below it too: else X would give there what another line keeps
+        back."""
         writes = x.mode == PLAIN[1]
         below = [m.at for m in rest.mounts if under(m.at, x.target)] if r.at != x.target else []
-        return self.v.gives(x.target, writes) and all(rest.gives(at, writes) for at in (x.target, *below))
+        return lines.gives(x.target, writes) and all(rest.gives(at, writes) for at in (x.target, *below))
 
     def read(self, q: Read, rows: Sequence[Row]) -> str | None:
         """Where Q reads, once its links are approved; None: another mount shows at its place, or by ROWS its own is left out, so it does not run."""

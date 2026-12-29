@@ -600,6 +600,16 @@ def test_l5_no_link_vouches_for_another(case, mode):
     assert [x.path for x in case.go().out] == ps
 
 
+@pytest.mark.parametrize("mode, asks", [("read-write", False), ("read-only", True)])
+def test_l5_a_line_that_names_the_target_gives_it_wherever_its_own_place_leads(case, mode, asks):
+    """./l is a link, and its line says what it leads to: that is the user's word, and no link's. A path below, by way of the link, is of what the line gives, in a mode that is enough."""
+    case.link("%J/l", "%X/d")
+    case.declare("%J/l", mode, "%X/d")
+    p = case.declare("%J/l/in", "read-write")
+    assert [x.path for x in case.go().out] == [p] * asks
+    assert not next(r.mount for r in case.all if r.at == case.path("%X/d")).brought
+
+
 def test_l5_what_another_link_puts_at_the_target_itself_counts(case):
     """A line for a place above gives it, but another link's store stands there: this link's mount would show the host's own again."""
     for name, mode in ("k", "own"), ("l", "read-write"):
@@ -909,7 +919,8 @@ def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_ma
                 continue
             source = p.source or p.at
             shows[p.at] = (p, os.path.realpath(source))
-        have = has(case.rows, {real for _, real in shows.values()} | {os.path.dirname(a) for a in shows})
+        through = {a for a, (p, real) in shows.items() if p.mode != "own" and real != (p.source or p.at)}  # what no link gives: the lines alone
+        have = has([r for r in case.linked.rows if r.line not in through], {real for _, real in shows.values()})
         asked = {x.path: x for x in case.linked.out}
         for a, (p, real) in shows.items():
             gives = p.mode != "own" and os.path.exists(real) and real != (p.source or p.at) and real != a and (own := own_row(case, p)) is not None and not (enough(have, real, p.mode) and had_without(case, p, real, own))
