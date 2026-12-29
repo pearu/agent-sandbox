@@ -1294,6 +1294,15 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Changed
 
+- **A `copy` does not follow a symbolic link in its source (T116):** a link there is passed over; to give a role the file that it leads to, declare that file, or put the file in the link's place.
+- **What a launch copies into a role's store, it reads from one opening of the source, and it refuses where it cannot** (#504, T116). For `seed-only`, for `copy`, and for
+  `copy-on-write` where it is a copy:
+  - **A source that becomes a symbolic link while a launch starts, or a directory on its way that does, refuses the launch,** and names it.
+  - **A role's store that is a symbolic link refuses the launch,** which says what to remove. asb never makes one.
+  - **What a joined session has of its own, at `join-scoped`, is made new for it.** Where a name is there already, the session is refused, and the refusal names it. A session's directory is
+    cleared without following a link.
+  - **A source that cannot be read, that is neither a file nor a directory, or that is a directory where a file is wanted, is refused in a sentence.** Nothing half copied is left.
+  - **A seed is a copy of the source's directories, files and symbolic links,** with their modes and times. Two names of one file are two files in it, a file with holes is written out whole, and neither a file's group nor its extended attributes are copied.
 - **asb reads its command line in one place, and refuses a word that it does not read** (#504). What
   changes for a line that was taken before:
   - **`-h` or `--help` anywhere before the command prints the usage, and nothing is done.** After a

@@ -1,0 +1,352 @@
+"""What a session reads from a source on the host into a role's store (#504, Stage 5a): from one opening of what was judged, and through no link.
+
+A source was judged as a path with no link on its way, or as the place to which its approved links lead. It is opened part by part, and a part that is a link by then is a refusal: it changed while the launch looked at it. All
+that is read is read below that opening. A link that is the user's home, or the project, or above one of them, places what is there, and is followed. A STORE is asb's: a directory or a file, never a link; the way to it is the user's, as no role can write there. Under `--preset
+native` nothing is judged, and a source is read where it leads. What a session that joins has of its own is made in the STAGE, which the role can write in: all of it new, and below openings too.
+
+`read WHAT PROJECT NATIVE SOURCE WORD...`, the engine's question (_as_read), until the launch's stores are the package's (Stage 5a). Its status is 3 where it is refused, which is said, and nothing half made is left."""
+
+from __future__ import annotations
+
+import contextlib
+import errno
+import importlib.util
+import os
+import shutil
+import stat
+from collections.abc import Mapping
+from typing import Any
+
+from ..core import Refused, msg, tilde
+from ..core.links import DIR, FILE
+from ..core.values import under
+
+REFUSED = 3  # no status of the component's
+LAYER = "layer"
+STAGES = ("@join-stage", "@join")  # where the stores of the sessions that join are: made in the first, and moved to the second
+_TRIES = 3  # to take a name away, where another is put there meanwhile
+
+_READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+_IN = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+class _Link(Exception):
+    """AT, a part of a path, is a link."""
+
+    def __init__(self, at: str) -> None:
+        super().__init__(at)
+        self.at = at
+
+
+def opened(path: str, tops: tuple[str, ...] = ()) -> int | None:
+    """What is at PATH, as a place alone (O_PATH), or None for nothing. Each part of it is opened from the one before, but the deepest of TOPS that it lies in, which is opened as it is named.
+    _Link: a part is one, and is not above one of TOPS: a link there places what is below it, for a path beside the home too."""
+    at = max((t for t in tops if under(path, t)), key=len, default="/")
+    fd = os.open(at, os.O_PATH)
+    for part in path[len(at):].split("/"):
+        if part in ("", "."):
+            continue
+        at = at.rstrip("/") + "/" + part
+        try:
+            below = os.open(part, os.O_PATH | (0 if any(under(t, at) for t in tops) else os.O_NOFOLLOW), dir_fd=fd)
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        finally:
+            os.close(fd)
+        fd = below
+        if stat.S_ISLNK(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise _Link(at)
+    return fd
+
+
+def _way(directory: str, make: bool = True) -> int | None:
+    """The DIRECTORY of a store, or the stage, open as it is named: no role can write on its way, so a link there is the user's own. MADE where it is missing, or None."""
+    if make:
+        os.makedirs(directory, exist_ok=True)
+    try:
+        return os.open(directory, os.O_PATH | os.O_DIRECTORY)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+class Reads:
+    """Those of a session in PROJECT, by the user's ENVIRONment; is it NATIVE?"""
+
+    def __init__(self, project: str, native: bool, environ: Mapping[str, str]) -> None:
+        self.home, self.native = environ["HOME"], native
+        self.tops = (self.home, project)
+
+    def _no(self, why: str) -> Refused:
+        return Refused(REFUSED, "connect: %s. Refusing to launch" % why)
+
+    def source(self, path: str, wanted: str = "") -> int | None:
+        """PATH's, open to be read, or None where nothing is there. Refused: a part of it is a link; it cannot be read; it is no directory and no file; or it is a directory, and a FILE is WANTED."""
+        name = tilde(path, self.home)
+        try:
+            place = (os.open(path, os.O_PATH) if os.path.exists(path) else None) if self.native else opened(path, self.tops)
+        except _Link as e:
+            raise self._no("%s became a symbolic link while this launch looked at it%s" % (tilde(e.at, self.home), "" if e.at == path else ", on the way of " + name)) from None
+        except OSError as e:
+            raise self._no("%s could not be read: %s" % (name, e.strerror)) from e
+        if place is None:
+            return None
+        try:
+            mode = os.fstat(place).st_mode
+            if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                raise self._no("%s is neither a file nor a directory, so it is not copied" % name)
+            if stat.S_ISDIR(mode) and wanted == FILE:
+                raise self._no("%s is a directory, where a file is wanted" % name)
+            return os.open("/proc/self/fd/%d" % place, os.O_RDONLY)  # the same one, by no name of it
+        except OSError as e:
+            raise self._no("%s could not be read: %s" % (name, e.strerror)) from e
+        finally:
+            os.close(place)
+
+    def there(self, store: str) -> bool:
+        """Is STORE there? Refused: it is a link."""
+        if self.native:
+            return os.path.exists(store)
+        if os.path.islink(store):
+            raise self._no("the store %s is a symbolic link, which asb never makes there: remove the link, and the next launch makes the store anew" % tilde(store, self.home))
+        return os.path.lexists(store)
+
+    def seed(self, path: str, store: str, kind: str) -> None:
+        """STORE, made once: a copy of the source PATH, or an empty one of KIND where nothing is there. It has its name once it is whole."""
+        if self.there(store):
+            return
+        fd = self.source(path, kind)
+        try:
+            into = _way(os.path.dirname(store))
+            if into is None:
+                raise NotADirectoryError(20, "a directory on its way is none")
+            self._made(fd, into, os.path.basename(store), kind)
+        except (OSError, RecursionError) as e:
+            raise self._no("%s could not be copied to %s: %s" % (tilde(path, self.home), tilde(store, self.home), getattr(e, "strerror", "") or "it is too deep")) from e
+
+    @staticmethod
+    def _made(fd: int | None, into: int, name: str, kind: str) -> None:
+        new = "%s.seeding.%d" % (name, os.getpid())
+        _gone(new, into)
+        try:
+            _new(fd, kind, new, into)
+            os.rename(new, name, src_dir_fd=into, dst_dir_fd=into)
+        except BaseException:
+            _gone(new, into)
+            raise
+
+    def staged(self, stage: str, session: str, *words: str) -> None:
+        """What the SESSION that joins has of its own, in its new directory of the STAGE: for each three of WORDS, a KIND, a name and a source, "" for none, a store, or a LAYER's two directories. Refused: a name is there."""
+        at = stage + "/" + session
+        try:
+            top = _way(stage)
+            if top is None:
+                raise NotADirectoryError(20, "a directory on its way is none")
+            os.mkdir(session, dir_fd=top)
+            here = os.open(session, _IN, dir_fd=top)
+            for kind, name, path in zip(*[iter(words)] * 3, strict=True):
+                at = "%s/%s/%s" % (stage, session, name)
+                if kind == LAYER:
+                    os.mkdir(name, dir_fd=here)
+                    layer = os.open(name, _IN, dir_fd=here)
+                    for part in ("upper", "work"):
+                        os.mkdir(part, dir_fd=layer)
+                else:
+                    _new(self.source(path, kind) if path else None, kind, name, here)
+        except FileExistsError:
+            raise self._no("%s is there already, which asb did not make: it is a session's own, and is made new. Launch again" % tilde(at, self.home)) from None
+        except (OSError, RecursionError) as e:
+            raise self._no("%s could not be made: %s" % (tilde(at, self.home), getattr(e, "strerror", "") or "it is too deep")) from e
+
+    def cleared(self, store: str, session: str) -> None:
+        """What the SESSION that joined had of its own in the role's STORE is taken away; with "", what every one had. What cannot be is said once the other place is cleared too."""
+        no = None
+        for stage in STAGES:
+            at = "%s/%s" % (store, stage)
+            try:
+                into = _way(at if session else store, make=False)
+                if into is not None:
+                    _gone(session or stage, into)
+            except OSError as e:
+                no = Refused(REFUSED, "connect: %s could not be cleared: %s" % (tilde(at, self.home), e.strerror))
+        if no is not None:
+            raise no
+
+    def taken(self, path: str, to: str) -> None:
+        """TO, a new file of the session's own, is a copy of the file PATH; none where nothing is there. For a profile's filter, which wants a name to read."""
+        fd = self.source(path, FILE)
+        if fd is not None:
+            try:
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                _file(fd, os.path.basename(to), os.open(os.path.dirname(to), os.O_PATH))
+            except OSError as e:
+                raise self._no("%s could not be read: %s" % (tilde(path, self.home), e.strerror)) from e
+
+    def synced(self, path: str, component: str, kind: str, store: str, manifest: str) -> int:
+        """The three-way sync of the source PATH into STORE: the COMPONENT's status, and its answer on stdout."""
+        self.there(store)
+        fd = self.source(path, kind)
+        try:
+            return int(_module(component).main(["sync", "--kind", kind, "--source", path, "--copy", store, "--base", manifest], fd))
+        except OSError as e:
+            raise self._no("%s could not be brought into %s: %s" % (tilde(path, self.home), tilde(store, self.home), e.strerror)) from e
+
+    def shadowed(self, path: str, component: str, upper: str, seen: str) -> int:
+        """Which files of the layer UPPER hide one of the source PATH's that has changed: as synced has it."""
+        fd = self.source(path)
+        try:
+            return int(_module(component).main(["shadows", "--source", path, "--upper", upper, "--seen", seen], fd))
+        except OSError as e:
+            raise Refused(1, "connect: %s could not be compared with %s: %s" % (tilde(path, self.home), tilde(upper, self.home), e.strerror)) from e
+
+
+def _new(fd: int | None, kind: str, name: str, into: int) -> None:
+    """NAME in the directory INTO, which has none of that name: a copy of what is open at FD, or an empty one of KIND."""
+    if fd is None:
+        os.mkdir(name, dir_fd=into) if kind == DIR else os.close(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=into))
+    elif stat.S_ISDIR(os.fstat(fd).st_mode):
+        _directory(fd, name, into)
+    else:
+        _file(fd, name, into)
+
+
+def _entered(name: str, at: int) -> int | None:
+    """The directory NAME in the directory AT, open; None: it is none by now. One with no permission for its owner is given it through its opening, and nothing by a name."""
+    try:
+        place = os.open(name, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    try:
+        itself = "/proc/self/fd/%d" % place
+        if (mode := stat.S_IMODE(os.fstat(place).st_mode)) & stat.S_IRWXU != stat.S_IRWXU:
+            os.chmod(itself, mode | stat.S_IRWXU)
+        return os.open(itself, os.O_RDONLY | os.O_DIRECTORY)
+    finally:
+        os.close(place)
+
+
+def _gone(name: str, at: int) -> None:
+    """NAME in the directory AT is taken away as what it is: a link as a link; a directory with all that is below it, each opened from the one above."""
+    last = OSError(errno.EBUSY, os.strerror(errno.EBUSY))
+    for _ in range(_TRIES):
+        try:
+            os.unlink(name, dir_fd=at)
+            return
+        except FileNotFoundError:
+            return
+        except IsADirectoryError:
+            pass
+        fd = _entered(name, at)
+        if fd is None:  # another is there by now
+            continue
+        try:
+            _emptied(fd)
+        finally:
+            os.close(fd)
+        try:
+            os.rmdir(name, dir_fd=at)
+            return
+        except FileNotFoundError:
+            return
+        except OSError as e:  # something was put in it, or in its place
+            last = e
+    raise last
+
+
+def _emptied(top: int) -> None:
+    """All that is in the directory open at TOP is taken away. A directory below it hands its own directories up to TOP before it goes, so none is too deep. What cannot be taken away is passed over: TOP is not empty then."""
+    left, moved = os.listdir(top), 0
+    while left:
+        name = left.pop()
+        with contextlib.suppress(OSError):
+            try:
+                os.unlink(name, dir_fd=top)
+                continue
+            except IsADirectoryError:
+                pass
+            fd = _entered(name, top)
+            if fd is None:
+                continue
+            try:
+                for entry in os.listdir(fd):
+                    try:
+                        os.unlink(entry, dir_fd=fd)
+                    except IsADirectoryError:
+                        if (below := _entered(entry, fd)) is not None:  # one that cannot be written in cannot be moved
+                            os.close(below)
+                            moved += 1
+                            up = ".%d.%d" % (os.getpid(), moved)
+                            os.rename(entry, up, src_dir_fd=fd, dst_dir_fd=top)
+                            left.append(up)
+            finally:
+                os.close(fd)
+            os.rmdir(name, dir_fd=top)
+
+
+def _as(fd: int, to: int) -> None:
+    """The times and the mode of what is open at FD."""
+    s = os.fstat(fd)
+    os.utime(to, ns=(s.st_atime_ns, s.st_mtime_ns))
+    os.fchmod(to, stat.S_IMODE(s.st_mode))
+
+
+def _file(fd: int, name: str, into: int) -> None:
+    with open(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=into), "wb") as out, open(fd, "rb") as fh:
+        shutil.copyfileobj(fh, out)
+        out.flush()
+        _as(fd, out.fileno())
+
+
+def _directory(fd: int, name: str, into: int) -> None:
+    """What is below FD, each entry opened from the directory that it is in; a link is made again with its text; what is neither that, nor a directory, nor a file is left out."""
+    os.mkdir(name, 0o700, dir_fd=into)
+    here = os.open(name, _IN, dir_fd=into)
+    try:
+        with os.scandir(fd) as entries:
+            for e in entries:
+                if e.is_symlink():
+                    s = e.stat(follow_symlinks=False)
+                    os.symlink(os.readlink(e.name, dir_fd=fd), e.name, dir_fd=here)
+                    os.utime(e.name, ns=(s.st_atime_ns, s.st_mtime_ns), dir_fd=here, follow_symlinks=False)
+                elif e.is_dir(follow_symlinks=False):
+                    _directory(os.open(e.name, _IN, dir_fd=fd), e.name, here)
+                elif e.is_file(follow_symlinks=False):
+                    _file(os.open(e.name, _READ, dir_fd=fd), e.name, here)
+        _as(fd, here)
+    finally:
+        os.close(here)
+        os.close(fd)
+
+
+def _module(path: str) -> Any:
+    """The component at PATH, components/connect-sync.py or what stands in for it."""
+    spec = importlib.util.spec_from_file_location("connect_sync", path)
+    assert spec is not None and spec.loader is not None  # a file of Python, by its name
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def main(argv: list[str], environ: Mapping[str, str]) -> int:
+    """WHAT and its WORDs: `seed STORE KIND`; `take FILE`; `sync COMPONENT KIND STORE MANIFEST`; `shadows COMPONENT UPPER SEEN`;
+    and, with no SOURCE, `stage STAGE SESSION` and three words for each, and `clear STORE SESSION`. NATIVE is a word, or empty."""
+    what, project, native, source, *words = argv
+    r = Reads(project, native != "", environ)
+    try:
+        if what == "sync":
+            return r.synced(source, *words)
+        if what == "shadows":
+            return r.shadowed(source, *words)
+        if what == "seed":
+            r.seed(source, *words)
+        elif what == "stage":
+            r.staged(*words)
+        elif what == "clear":
+            r.cleared(*words)
+        elif what == "take":
+            r.taken(source, *words)
+    except Refused as e:
+        for m in e.messages:
+            msg(m)
+        return e.status
+    return 0

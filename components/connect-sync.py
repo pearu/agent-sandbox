@@ -85,30 +85,43 @@ import sys
 SPECIAL = "special"
 
 
-def sha(path):
+def opened(source, rel):
+    """The file REL of SOURCE, open to be read; None where there is none. A link is none, at
+    REL or above it: SOURCE is an opening, and each part below it is opened from the one
+    before."""
+    if source is None:
+        return None
     try:
-        m = os.stat(path).st_mode
+        if rel == "":  # the opening itself, from its beginning
+            return os.open("/proc/self/fd/%d" % source, os.O_RDONLY | os.O_NONBLOCK)
+        *parts, name = rel.split(os.sep)
+        fd = _open_parent(source, parts, create=False)
+        try:
+            return os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd)
+        finally:
+            os.close(fd)
+    except (OSError, InWay):
+        return None
+
+
+def sha(source, rel):
+    fd = opened(source, rel)
+    if fd is None:
+        return None
+    try:
+        m = os.fstat(fd).st_mode
         if stat.S_ISDIR(m):
             return None
         if not stat.S_ISREG(m):
             return SPECIAL
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-    except OSError:
-        return None
-    h = hashlib.sha256()
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):  # changed since the stat
-            return SPECIAL
-        with os.fdopen(fd, "rb") as fh:
-            fd = None
-            for chunk in iter(lambda: fh.read(65536), b""):
-                h.update(chunk)
+        h = hashlib.sha256()
+        while chunk := os.read(fd, 65536):
+            h.update(chunk)
+        return h.hexdigest()
     except OSError:
         return None
     finally:
-        if fd is not None:
-            os.close(fd)
-    return h.hexdigest()
+        os.close(fd)
 
 
 def load_base(path):
@@ -128,6 +141,19 @@ def save_base(path, base):
     os.replace(tmp, path)
 
 
+def files_of(source):
+    """Relative paths of what is no directory under SOURCE, an opening (or [""] for a file).
+    What each of them is, sha() says, and a link is no file."""
+    if source is None:
+        return []
+    if not stat.S_ISDIR(os.fstat(source).st_mode):
+        return [""]
+    out = []
+    for at, _dirs, names, _fd in os.fwalk(".", dir_fd=source):
+        out += [os.path.normpath(os.path.join(at, name)) for name in names]
+    return out
+
+
 def walk(root):
     """Relative paths of the regular files under root (or [""] for a file)."""
     if os.path.isfile(root):
@@ -139,10 +165,6 @@ def walk(root):
             if os.path.isfile(full):
                 out.append(os.path.relpath(full, root))
     return out
-
-
-def at(root, rel):
-    return root if rel == "" else os.path.join(root, rel)
 
 
 class InWay(Exception):
@@ -200,8 +222,9 @@ def _open_chain(anchor, parts, create):
     upstream file's name made the old copy2 create the file wherever it pointed). So
     nothing here -- a read, a write, a removal, a prune -- follows a link, at the name
     or above it."""
-    fds = [os.open(anchor, os.O_RDONLY | os.O_DIRECTORY)]
-    path = anchor
+    opening = isinstance(anchor, int)  # of a source's; a store is named by its path
+    fds = [os.dup(anchor) if opening else os.open(anchor, os.O_RDONLY | os.O_DIRECTORY)]
+    path = "" if opening else anchor
     try:
         for part in parts:
             path = os.path.join(path, part)
@@ -265,42 +288,53 @@ def copy_state(copy, rel):
         os.close(fd)
 
 
-def copy_file(src, copy, rel):
-    """SRC's content, mode and times to REL in the store COPY, in place: the file
-    there keeps its inode (a running bind of a file channel sees the change), and
+def copy_file(source, copy, rel):
+    """The content, mode and times of REL in SOURCE to REL in the store COPY, in place: the
+    file there keeps its inode (a running bind of a file channel sees the change), and
     is opened with O_NOFOLLOW, so a link at its name is refused, never followed; and
     with O_NONBLOCK, so a FIFO there cannot hang it -- anything but a regular file is
-    refused before the open, and checked again after it."""
+    refused before the open, and checked again after it.
+
+    The hash of what was copied, which is what the base records: the source may have
+    changed since it was compared. None where it has gone, and nothing is touched."""
+    src = opened(source, rel)
+    if src is None:
+        return None
     anchor, parts, name = _split(copy, rel)
     path = os.path.join(anchor, *parts, name)
-    fd = _open_parent(anchor, parts, create=True)
-    try:
-        _check(name, fd, path, stat.S_ISREG)
-        st = os.stat(src)
-        flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(src, "rb") as fh:
+        st = os.fstat(fh.fileno())
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        fd = _open_parent(anchor, parts, create=True)
         try:
-            out = os.open(name, flags, 0o600, dir_fd=fd)
-        except OSError:
-            _check(name, fd, path, stat.S_ISREG)  # changed between the check and the open
-            raise
-        try:
-            if not stat.S_ISREG(os.fstat(out).st_mode):
-                raise InWay(path, "special")
-            os.ftruncate(out, 0)
-            with open(src, "rb") as fh:
+            _check(name, fd, path, stat.S_ISREG)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+            try:
+                out = os.open(name, flags, 0o600, dir_fd=fd)
+            except OSError:
+                _check(name, fd, path, stat.S_ISREG)  # changed between the check and the open
+                raise
+            h = hashlib.sha256()
+            try:
+                if not stat.S_ISREG(os.fstat(out).st_mode):
+                    raise InWay(path, "special")
+                os.ftruncate(out, 0)
                 for chunk in iter(lambda: fh.read(65536), b""):
+                    h.update(chunk)
                     view = memoryview(chunk)
                     while view:  # os.write may write less than it was given
                         view = view[os.write(out, view):]
-            os.fchmod(out, stat.S_IMODE(st.st_mode))
-            # The source's mtime, as copy2 kept it: a seeded file looks to the agent
-            # exactly as it does natively, and a tool that caches on mtime behaves the
-            # same inside.
-            os.utime(out, ns=(st.st_atime_ns, st.st_mtime_ns))
+                os.fchmod(out, stat.S_IMODE(st.st_mode))
+                # The source's mtime, as copy2 kept it: a seeded file looks to the agent
+                # exactly as it does natively, and a tool that caches on mtime behaves the
+                # same inside.
+                os.utime(out, ns=(st.st_atime_ns, st.st_mtime_ns))
+            finally:
+                os.close(out)
         finally:
-            os.close(out)
-    finally:
-        os.close(fd)
+            os.close(fd)
+    return h.hexdigest()
 
 
 def remove(copy, rel):
@@ -349,8 +383,8 @@ def sync(kind, source, copy, base_path):
     if kind == "dir":
         os.makedirs(copy, exist_ok=True)
 
-    rels = sorted(set(walk(source)) | set(walk(copy)) | set(base))
-    src = {rel: sha(at(source, rel)) for rel in rels}
+    rels = sorted(set(files_of(source)) | set(walk(copy)) | set(base))
+    src = {rel: sha(source, rel) for rel in rels}
     # TWO PASSES: what the source deleted first, then what it has. A directory the source
     # turned into a file (or the reverse) is then the old entries removed -- the emptied
     # directory pruned -- before the new one is seeded, in one sync and silently; in one
@@ -392,8 +426,8 @@ def sync(kind, source, copy, base_path):
                     links.append((c.kind, c.path))  # not seeded: said again next launch
                 elif c is None or csize == 0:
                     try:
-                        copy_file(at(source, rel), copy, rel)  # seed, or new upstream
-                        base[rel] = s
+                        if h := copy_file(source, copy, rel):  # seed, or new upstream
+                            base[rel] = h
                     except InWay as e:
                         links.append((e.kind, e.path))  # not seeded: the next launch tries again
                 else:
@@ -403,8 +437,8 @@ def sync(kind, source, copy, base_path):
                 continue  # the source has not moved; the copy is the sandbox's business
             if c == b:
                 try:
-                    copy_file(at(source, rel), copy, rel)  # refresh
-                    base[rel] = s
+                    if h := copy_file(source, copy, rel):  # refresh
+                        base[rel] = h
                 except InWay as e:
                     links.append((e.kind, e.path))  # the base stays: said again next launch
             elif inway:
@@ -437,10 +471,10 @@ def shadows(source, upper, seen_path):
     old = load_base(seen_path)
     seen, conflicts = {}, []
     shadowed = set(walk_regular(upper))
-    for rel in sorted(set(walk(source)) | shadowed | set(old)):
+    for rel in sorted(set(files_of(source)) | shadowed | set(old)):
         if rel == "":
             continue  # a file-shaped path never gets here: overlays need a directory
-        cur = sha(os.path.join(source, rel))
+        cur = sha(source, rel)
         if rel in shadowed and rel in old and old[rel] != cur:
             # The source moved under a file this sandbox is holding. Keep the OLD
             # hash rather than the current one, so the next launch says it again:
@@ -467,7 +501,13 @@ def walk_regular(root):
     return out
 
 
-def main(argv):
+BY_NAME = object()
+
+
+def main(argv, source=BY_NAME):
+    """SOURCE, the opening of what --source names, or None where nothing is there: the
+    engine's, which judged it (agent_sandbox/launch/reads.py). Else it is opened here, by
+    that name."""
     if len(argv) < 1 or argv[0] not in ("sync", "shadows"):
         sys.stderr.write("connect-sync.py sync --kind file|dir "
                          "--source S --copy C --base M\n"
@@ -491,12 +531,14 @@ def main(argv):
         sys.stderr.write("connect-sync.py: --kind is file or dir\n")
         return 2
 
+    if source is BY_NAME:
+        source = os.open(opts["source"], os.O_RDONLY) if os.path.exists(opts["source"]) else None
     links = []
     if cmd == "shadows":
-        rels = shadows(opts["source"], opts["upper"], opts["seen"])
+        rels = shadows(source, opts["upper"], opts["seen"])
         base_name = opts["source"]
     else:
-        rels, links = sync(opts["kind"], opts["source"], opts["copy"], opts["base"])
+        rels, links = sync(opts["kind"], source, opts["copy"], opts["base"])
         base_name = opts["source"]
     for rel in rels:
         # A file channel has one unnamed entry; name it after the source so the

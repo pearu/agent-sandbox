@@ -1289,6 +1289,156 @@ both_sides() { # STORE -- change synced/ bookkeeping and a skill, in the store a
   [[ "$output" == *"connect: skills: '$st/new.md' in this sandbox's copy is a symlink; the sync left it as it is"* ]]
 }
 
+# turning WHAT AT -- asb's Python, but that AT is a link to $H/other from the moment at which the package is asked to read WHAT from there
+turning() {
+  mkdir -p "$H/other"
+  printf 'other\n' >"$H/other/s.md"
+  cat >"$H/bin/turning-py" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$H/py.log"
+if [[ "\$* " == *"/__main__.py read $1 "*" $2"* && ! -L "$2" ]]; then
+  mv "$2" "$2.was"
+  ln -s "$H/other" "$2"
+fi
+exec python3 "\$@"
+STUB
+  chmod +x "$H/bin/turning-py"
+  # shellcheck disable=SC2034 # the harness runs asb with it
+  AGENT_SANDBOX_TEST_PYTHON="$H/bin/turning-py"
+}
+
+@test "a source that becomes a symbolic link while a launch looks at it refuses the launch, for each read" {
+  # shellcheck disable=SC2088 # a `~` in a sentence of asb's
+  local row what mode path at n=0
+  for row in 'seed|seed-only|./data/|data' 'sync|copy|./data/|data' 'sync|copy|./data/in/|data' 'shadows|copy-on-write|./data/|data'; do
+    IFS='|' read -r what mode path at <<<"$row"
+    mkdir -p "$PROJ/$((++n))/data/in"
+    printf 'mine\n' >"$PROJ/$n/data/s.md"
+    turning "$what" "$PROJ/$n/$at"
+    : >"$H/argv"
+    run_engine -- asb --role "r$n" --connect "./$n/${path#./} = $mode" claude --version
+    [ "$status" -eq 1 ]
+    [ ! -s "$H/argv" ]
+    [[ $'\n'"$output"$'\n' == *$'\n'"agent-sandbox: connect: $PROJ/$n/$at became a symbolic link while this launch looked at it"*". Refusing to launch"$'\n'* ]]
+    [[ "$output" != *"could not check"* && "$output" != *"failed (exit"* && "$output" != *Traceback* ]]
+    run ! grep -rlx other "$H/home/.local/state/agent-sandbox/claude"
+  done
+}
+
+@test "a filter reads a copy of its source, by the source's name, and a source that becomes a link refuses the launch" {
+  printf '{"theme": "dark"}\n' >"$H/home/.claude.json"
+  turning none "$H/none"
+  run_engine -- asb --role a --connect 'config = copy' claude --version
+  [ "$status" -eq 0 ]
+  grep -rqF dark "$H"/home/.local/state/agent-sandbox/claude/*/a/config/copy
+  grep -qE " config-view $H/base/[^ ]*/\.claude\.json " "$H/py.log" # in the launch's own directory
+  run ! grep -qF " config-view $H/home/.claude.json " "$H/py.log"
+  turning take "$H/home/.claude.json"
+  : >"$H/argv"
+  run_engine -- asb --role b --connect 'config = copy' claude --version
+  [ "$status" -eq 1 ]
+  [ ! -s "$H/argv" ]
+  # shellcheck disable=SC2088 # a `~` in a sentence of asb's
+  [[ "$output" == *"connect: ~/.claude.json became a symbolic link while this launch looked at it. Refusing to launch"* ]]
+}
+
+@test "under --preset native a source that is a link is copied from where it leads" {
+  mkdir -p "$H/other"
+  printf 'other\n' >"$H/other/s.md"
+  ln -s "$H/other" "$PROJ/data"
+  ln -s "$H/other" "$C/skills"
+  run_engine -- asb --preset native --connect './data/ = copy' --connect 'skills = copy' claude --version
+  [ "$status" -eq 0 ]
+  grep -rqx other "$SBOX/@paths/copy"
+  grep -rqx other "$SBOX/skills/copy"
+}
+
+@test "a role's store that is a symbolic link refuses the launch, and the launch says what to remove" {
+  local mode st
+  mkdir -p "$PROJ/data" "$C/skills" "$H/other"
+  for mode in seed-only copy; do
+    for st in "@paths/$mode/$(slugify "$PROJ/data")|./data/" "skills/$mode/$(slugify "$C/skills")|skills"; do
+      mkdir -p "$(dirname "$SBOX/${st%|*}")"
+      ln -s "$H/other" "$SBOX/${st%|*}"
+      : >"$H/argv"
+      run_engine -- asb --connect "${st#*|} = $mode" claude --version
+      [ "$status" -eq 1 ]
+      [ ! -s "$H/argv" ]
+      [[ "$output" == *"connect: the store ~/"*"${st%|*} is a symbolic link, which asb never makes there: remove the link"* ]]
+      [ -L "$SBOX/${st%|*}" ]
+      rm "$SBOX/${st%|*}"
+    done
+  done
+}
+
+@test "copy: a link in the source is not followed, for a path, for a channel and where copy-on-write is a copy" {
+  mkdir -p "$PROJ/data" "$C/skills/s" "$H/other"
+  printf 'other\n' >"$H/other/f"
+  printf 'mine\n' | tee "$PROJ/data/a" >"$C/skills/s/a"
+  ln -s "$H/other/f" "$PROJ/data/l"
+  ln -s "$H/other/f" "$C/skills/s/l"
+  local line store
+  for line in './data/ = copy' 'skills = copy' '--overlay off ./data/ = copy-on-write'; do
+    store="@paths/copy/$(slugify "$PROJ/data")"
+    [[ "$line" != skills* ]] || store="skills/copy/$(slugify "$C/skills")/s"
+    rm -rf "$SBOX"
+    if [[ "$line" == --overlay* ]]; then
+      run_engine -- asb --overlay off --connect "${line#--overlay off }" claude --version
+    else
+      run_engine -- asb --connect "$line" claude --version
+    fi
+    [ "$status" -eq 0 ]
+    [ "$(cat "$SBOX/$store/a")" = mine ]
+    [ ! -e "$SBOX/$store/l" ]
+    [ ! -L "$SBOX/$store/l" ]
+  done
+}
+
+@test "a joined session's directory is cleared at its end, and a link at its name is taken away as a link" {
+  mkdir -p "$H/other/d"
+  printf 'mine\n' >"$H/other/d/f"
+  chmod 400 "$H/other/d/f"
+  chmod 500 "$H/other/d"
+  # the stand-in for the join, but that the directory which it is handed is a link by its end
+  cat >"$H/bin/linking.py" <<STUB
+import os, sys
+a = sys.argv
+at = os.path.join(a[a.index("--private") + 1], a[a.index("--private") + 4])
+os.rename(at, at + ".was")
+os.symlink("$H/other/d", at)
+open("$H/linked", "w").write(at)
+STUB
+  run_engine AGENT_SANDBOX_JOIN="$H/bin/linking.py" -- asb --connect './x = own join-scoped' claude --version
+  [ "$status" -eq 0 ]
+  local at
+  at="$(cat "$H/linked")"
+  [ ! -L "$at" ]
+  [ "$(stat -c %a "$H/other/d" "$H/other/d/f" | paste -sd' ')" = "500 400" ]
+  wait_until -m "the role's end" test ! -e "$SBOX/keeper"
+  [ ! -e "$SBOX/@join-stage" ]
+  [ "$(cat "$H/other/d/f")" = mine ]
+  chmod 700 "$H/other/d"
+  # and one that leads to nothing
+  sed -i "s,$H/other/d,$H/nothing," "$H/bin/linking.py"
+  run_engine AGENT_SANDBOX_KEEPER_GRACE=30 AGENT_SANDBOX_JOIN="$H/bin/linking.py" -- asb --connect './x = own join-scoped' claude --version
+  at="$(cat "$H/linked")"
+  [ -d "${at%/*}" ] # the role still runs: the session's own clearing
+  [ ! -L "$at" ]
+  run_engine -- asb --shutdown claude
+  [ "$status" -eq 0 ]
+  wait_until -m "the role's end" test ! -e "$SBOX/keeper"
+}
+
+@test "a join's store is made by the same read: a source that becomes a link refuses the session" {
+  mkdir -p "$PROJ/data"
+  printf 'mine\n' >"$PROJ/data/s.md"
+  turning stage "$PROJ/data"
+  run_engine -- asb --connect './data/ = copy join-scoped' claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"connect: $PROJ/data became a symbolic link while this launch looked at it. Refusing to launch"* ]]
+  run ! grep -rlx other "$H/home/.local/state/agent-sandbox/claude"
+}
+
 @test "copy-on-write: a shadow warning names your file, not the agent's synced/ bookkeeping" {
   mkdir -p "$C/skills/synced/x" "$C/commands"
   printf 'r1\n' >"$C/skills/synced/x/.last-complete-round"

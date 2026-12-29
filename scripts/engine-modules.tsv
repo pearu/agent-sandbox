@@ -122,24 +122,24 @@ _as_channel_source	connect	32
 _as_channel_vendor_file	connect	13	
 _as_channel_hook	connect	11	
 _as_channel_start	connect	10	
-_as_connect_view	connect	19	
-_as_connect_seed	connect	26	
+_as_read	connect	10	to agent_sandbox/launch/reads.py, until the launch's stores are the package's
+_as_connect_view	connect	22	
 _as_src_guard	connect	38	state: _reads/_reads_chk (the locals of _as_connect_bind_all); outside a launch the package says where a source through a link leads (trust.source)
 _as_make_source_dir	connect	6	
 _as_read_hidden	connect	29	
 _as_read_copy	connect	11	
 _as_read_seed	connect	14	
 _as_read_dsync	connect	8	
-_as_connect_bind_all	connect	194	also feeds links (_decl_src, _ln_mode, _ln_chan) and runs _as_ro_pins on the queued reads
+_as_connect_bind_all	connect	195	also feeds links (_decl_src, _ln_mode, _ln_chan) and runs _as_ro_pins on the queued reads
 _as_channel_store	connect	14	
 _as_sandbox_record_write	connect	19	
 _as_sandbox_src_engine	connect	13	
 _as_sandbox_store	connect	48	
 _as_path_depth	connect	8	bind order; also used by --check (_as_check_binds)
-_as_connect_bind_channel	connect	231	
+_as_connect_bind_channel	connect	232	
 _as_connect_bind_path	connect	210	
-_as_connect_sync	connect	50	
-_as_connect_shadows	connect	25	
+_as_connect_sync	connect	53	
+_as_connect_shadows	connect	28	
 _as_connect_placeholder	connect	26	appends to _as_placeholder_files/_maybe, which keeper's register/release own
 _as_join_scoped_overlay_ok	connect	7	only the connect binds call it
 _as_join_scoped_bind	connect	40	the launch's side of a join-scoped bind (args, mount points); state _join_scoped, read by keeper's _as_keeper_start/_as_keeper_join
@@ -296,10 +296,11 @@ _as_keeper_busy	keeper	8
 _as_keeper_shutdown	keeper	27	
 _as_join_stage_inside	keeper	11	the join helper's staging path; used by connect's _as_join_scoped_bind and _as_keeper_join
 _as_join_lower_inside	keeper	6	used by connect's _as_join_scoped_bind and _as_keeper_join
-_as_join_scoped_clear	keeper	11	called by the supervisor, _as_keeper_count, _as_keeper_join and a reset
+_as_join_scoped_clear	keeper	12	called by the supervisor, _as_keeper_count, _as_keeper_join and a reset
 _as_run_scoped_clear	keeper	14	removes connect's @run stores at a keeper's cold start and end (supervisor, agent_sandbox)
 _as_keeper_binds	keeper	91	the keeper's binds record (written at its start, read by --init #389); reads launch's _as_bwrap_options table
 _as_keeper_start	keeper	102	also writes <sb>/project, agent, account, version that roles' --list/--status read (state: the role store's records)
+_as_join_makes	keeper	4	one row of _as_keeper_join's list for the package (launch/reads.py)
 _as_keeper_join	keeper	90	
 _as_keeper_stop_idle	keeper	25	
 _as_holder_legacy_stop	keeper	19	
