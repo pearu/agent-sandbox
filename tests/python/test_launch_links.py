@@ -747,6 +747,38 @@ def test_l6_each_link_behind_the_first_is_made_again_and_one_target_is_bound_onc
     assert at(case, d) == [("--bind", d, d)] and [r.words for r in case.all if r.words[0] == "--symlink"] == [("--symlink", d, b)]
 
 
+def test_l6_the_home_that_is_a_link_is_not_made_again(tmp_path):
+    """It is on the way of a chain that goes by it as the user writes it, and stands there already."""
+    (tmp_path / "disk").mkdir()
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t/home").symlink_to(tmp_path / "disk")
+    case = Case(tmp_path / "t")
+    link, d = case.link("%J/l", "%H/m"), str(case.ext / "d")
+    case.link("%H/m", d)
+    p = case.declare("%H/w", "own")
+    case.go(approved(case, link))
+    assert [r.words for r in case.all if r.words[0] == "--symlink"] == [("--symlink", d, case.path("%H/m"))] and at(case, d) == [("--bind", d, d)] and at(case, p)
+
+
+def test_l6_in_a_home_that_is_a_link_a_target_is_brought_where_the_role_has_the_home(tmp_path):
+    """There the link leads; and where a line's own mount stands there, there is nothing for the link."""
+    (tmp_path / "disk/e").mkdir(parents=True)
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t/home").symlink_to(tmp_path / "disk")
+    case = Case(tmp_path / "t")
+    link, e = case.link("%J/l", "%H/e"), case.path("%H/e")
+    case.go(approved(case, link))
+    assert at(case, e) == [("--bind", str(tmp_path / "disk/e"), e)]
+    case.declare("%H/e", "own")
+    case.go(approved(case, link))
+    assert at(case, e) == [("--bind", case.store(e), e)] and at(case, str(tmp_path / "disk/e")) == []
+    inner = case.link("%J/m", "%H/w/in")
+    (tmp_path / "disk/w/in").mkdir(parents=True)
+    case.declare("%H/w", "read-write")
+    case.go(approved(case, inner))
+    assert at(case, "%H/w/in") == []  # the role has it by the line above
+
+
 @pytest.mark.parametrize("line", ["", "x", "\t\t\t\t", "relative\tx -> y\tz\tdir\tread-only", "/\tx\ty\tdir\tread-write", " ; \t ; \t\t\t"])
 def test_l6_a_record_of_any_text_brings_nothing_and_ends(case, line):
     case.go([line, "%s/l\t%s" % (case.project, " ; " * 50)])

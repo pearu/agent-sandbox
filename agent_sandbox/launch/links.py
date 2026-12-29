@@ -297,7 +297,8 @@ def brought(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, approved:
             continue
         way = ways(at)
         x = Link(at, way.links, way.target, way.kind, mode)
-        if way.kind and x.line in approved and not v.sees(x.target) and not v.stands(x.target) and not fault(x):
+        there = placed(x.target, told.moved)
+        if way.kind and x.line in approved and not v.sees(there) and not v.stands(there) and not fault(x):
             how = How.READ_ONLY if mode == PLAIN[0] else How.READ_WRITE if way.kind == DIR else How.FILE
-            out += [words.bound(Mount(x.target, how, x.target, directory=way.kind == DIR, brought=True)), *_again(way.links[1:], told, v)]
+            out += [words.bound(Mount(there, how, x.target, directory=way.kind == DIR, brought=True)), *_again(told.of_the_way(way)[1:], told, v)]
     return list(dict.fromkeys(out))
