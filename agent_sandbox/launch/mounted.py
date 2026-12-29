@@ -92,6 +92,7 @@ class Launch:
         """The answer; and bwrap's words, in the session's directory. Refused: why there is no launch."""
         t, w = self.told, self.ways
         rows = words.rows(self.said["list"], w)
+        no_word_of_the_starts(rows)
         left = links.linked(rows, t, w, self.gate.fault, [q for q, _ in self.reads])
         whole = self.whole(rows, left.rows)
         self.leave(whole, left)
@@ -193,15 +194,13 @@ class Launch:
                 os.close(fd)
 
     def start(self, rows: Iterable[Row], pinned: Collection[str]) -> None:
-        """bwrap's words, in a file for the program that becomes it: of what was judged here, by its options. Refused: a value that reads as one of these, as it would be taken for it."""
+        """bwrap's words, in a file for the program that becomes it: of what was judged here, by its options."""
         out: list[str] = []
-        ours = {*start.options(), start.WAIT}
         over: list[str] = []
         rows = list(rows)
+        no_word_of_the_starts(rows)  # a link's text, say, that is made again
         v = self.told.shown(rows)
         for r in rows:
-            if taken := next((x for x in r.values if x in ours), ""):
-                raise Refused(1, "bwrap's %s is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch" % (" ".join(r.words[r.option:r.words.index(taken)]), taken))
             name, m = r.words[r.option], r.mount
             own = start.OWN if self.told.asbs(r.source) else start.JUDGED
             if m and m.how is How.LAYER:  # a blank, until the layer is mounted
@@ -226,6 +225,14 @@ class Launch:
         """Is what R binds the launch's, and not of the lines that have the world of the sandbox: the system, conda, the agent?"""
         t = self.told
         return (m.brought or r.at in pinned or r.line in t.places or r.at in (t.project, t.base) or t.asbs(r.source) or r.at.startswith(LOWER) or t.account is not None and os.path.dirname(r.at) == t.base)
+
+
+def no_word_of_the_starts(rows: Iterable[Row]) -> None:
+    """Refused: a value of ROWS reads as an option of the program that becomes bwrap, which would take it for that."""
+    ours = {*start.options(), start.WAIT}
+    for r in rows:
+        if taken := next((x for x in r.values if x in ours), ""):
+            raise Refused(1, "bwrap's %s is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch" % (" ".join(r.words[r.option:r.words.index(taken)]), taken))
 
 
 def named(pinned: Iterable[str], told: Told, slug: str) -> str:

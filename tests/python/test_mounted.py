@@ -425,12 +425,31 @@ def test_a_store_is_asbs_own_where_the_user_has_its_state_elsewhere(world):
 
 
 @pytest.mark.parametrize("word", sorted([*start.options(), start.WAIT]))
-def test_a_value_that_reads_as_a_word_of_the_starts_refuses_the_launch_and_says_so(world, word):
-    """It would be taken for that, and what comes after it for a path. As any part of another value it is one."""
-    got = world.launch([*world.words(), "--setenv", "X", word])
+def test_a_value_that_reads_as_a_word_of_the_starts_refuses_the_launch_and_says_so(world, word, monkeypatch):
+    """It would be taken for that, and what comes after it for a path. The launch asks nothing before that, and leaves nothing, though a link waits and a pin lacks its directory. As any part of another value it is one."""
+    world.link("%J/l", "%X/d")
+    world.declare("%J/l", "read-only")
+    world.declare("%J/no/x", "own")
+    words, before = world.words(), world.host()
+    monkeypatch.setattr(type(world.gate), "gate", lambda *_: pytest.fail("asked"))
+    got = world.launch([*words, "--setenv", "X", word])
+    assert world.view is None and world.host() == before
+    monkeypatch.undo()
+    world.declared.clear()
     assert isinstance(got, Refused) and got.messages == ("bwrap's --setenv X is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch" % word,)
     assert not (world.session / "bwrap.args").exists()
     assert not isinstance(world.launch([*world.words(), "--setenv", "X", word + " "]), Refused) and world.started[-3:] == ["--setenv", "X", word + " "]
+
+
+def test_a_links_text_that_reads_as_a_word_of_the_starts_refuses_the_launch(world):
+    """The package itself makes the link again, where the role would not see it."""
+    (world.home / "--bind-own").mkdir()
+    path = world.link("%J/l", "%H/m")
+    world.link("%H/m", "--bind-own")
+    world.declare("%J/l", "read-only")
+    world.record.add(core_links.Link(path, *core_links.followed(path), "dir", "read-only"))
+    got = world.launch()
+    assert isinstance(got, Refused) and "bwrap's --symlink is to have the value --bind-own, a word" in got.messages[0] and not (world.session / "bwrap.args").exists()
 
 
 @pytest.mark.parametrize("mode", MODES)
