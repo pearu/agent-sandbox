@@ -288,6 +288,12 @@ def test_l5_a_home_that_is_a_link_is_on_no_way(tmp_path):
 
 # ---- L6, what an approved link brings ----
 
+def approved(case, link, mode="read-write"):
+    """The record of a user who approved LINK."""
+    to = core_links.followed(link, core_links.text_of)
+    return [core_links.Link(link, to[0], to[1], core_links.kind(to[1]), mode).line]
+
+
 @pytest.fixture
 def found(case):
     """A link in the project, which no line declares, and its line on record."""
@@ -329,6 +335,27 @@ def test_l6_not_what_the_role_has_already_nor_a_declared_place(found):
     found.declare("%J/l", "own")
     found.go(found.lines)
     assert at(found, "%X/d") == [("--bind", found.store(found.path("%J/l")), str(found.ext / "d"))]
+
+
+@pytest.mark.parametrize("above_", ["read-only", "read-write"])
+def test_l6_not_what_shows_by_a_line_above_in_whatever_mode(found, above_):
+    found.declare("%X", above_)
+    found.go(found.lines)
+    assert at(found, "%X/d") == []
+
+
+def test_l6_not_where_the_role_has_not_the_hosts_path_at_the_links_own(case):
+    """An account's directory in the place of the base's: a link of the base's is there only where it was made again."""
+    base, account = case.home / ".a", case.state / "acct"
+    account.mkdir()
+    link, d = case.link("%H/.a/m", "%X/d"), str(case.ext / "d")
+    w = ["--tmpfs", str(case.home), "--bind", str(account), str(base)]
+    case.more = {"base": str(base), "account": Account(str(account), str(base))}
+    case.go(approved(case, link), words_=w)
+    assert at(case, d) == []
+    case.more = {"base": str(base), "account": Account(str(account), str(base), ("m",))}
+    case.go(approved(case, link), words_=w)
+    assert at(case, d) == [("--bind", d, d)]
 
 
 def test_l6_not_in_a_directory_that_is_not_the_hosts_own_there(found):

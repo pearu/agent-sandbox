@@ -48,6 +48,15 @@ def test_what_was_read_stands_whatever_becomes_of_the_host(top):
     assert (w(top + "/l/in/f"), w.text(top + "/m")) == before and w(top + "/m").target == top + "/d/in"
 
 
+def test_what_is_there_is_asked_once(top):
+    """A way is kept, and not followed again: what a path is, as a link's text, is of the one moment for all that is judged by it."""
+    w = Ways()
+    before = w(top + "/d/in/f"), w(top + "/no")
+    os.unlink(top + "/d/in/f")
+    os.mkdir(top + "/no")
+    assert (w(top + "/d/in/f"), w(top + "/no")) == before == (Way((), top + "/d/in/f", FILE), Way((), top + "/no", ""))
+
+
 def test_a_link_that_is_covered_is_an_empty_one_and_no_link(top):
     w = Ways()
     w(top + "/m")
