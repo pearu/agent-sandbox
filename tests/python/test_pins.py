@@ -88,6 +88,25 @@ def test_a_place_that_stays_below_a_link_has_nothing_pinned_from_there_on(case):
     assert pinned(case) == ["%J/sub"]
 
 
+def test_what_is_above_each_link_on_a_sources_way_is_pinned(case):
+    for d in "a", "b":
+        (case.project / d).mkdir()
+    case.link("%J/a/l", "%J/b/m")
+    case.link("%J/b/m", "%X/d")
+    case.declare("%H/w", "read-only", "%J/a/l")
+    assert pinned(case) == ["%J/a", "%J/b"]
+
+
+def test_no_link_is_pinned_nor_what_lies_below_one(tmp_path):
+    """A home that lies elsewhere, by a link in a directory that the role has read-write."""
+    (tmp_path / "disk").mkdir()
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t/home").symlink_to(tmp_path / "disk")
+    case = Case(tmp_path / "t")
+    p = case.declare("%H/w/x", "own")
+    assert pinned(case, words_=["--bind", str(case.top), str(case.top), "--bind", case.store(p), p]) == []
+
+
 def test_in_a_layer_what_the_layer_alone_has_is_pinned(case):
     """What it lies over is not the role's to move there: a rename copies it."""
     case.declare("%J/sub", "copy-on-write")
@@ -156,6 +175,10 @@ def test_a_read_only_file_with_another_name_that_is_written_is_said(case):
     case.go()
     warned = list(pins.names_of_one(case.told.shown(case.pinned.rows)))
     assert warned == ["connect: warning: %s (read-only at %s) is another name (a hard link) of %s, which this launch shows read-write at %s: writing one changes the other" % (p, p, case.ext / "h", q)]
+    case.declare("%J/sub/g", "read-only", "%X/f")  # two files, and each has one name here
+    case.go()
+    assert list(pins.names_of_one(case.told.shown(case.pinned.rows))) == []
+    case.declare("%J/sub/g", "read-only")
     case.declare("%H/h", "read-only", "%X/h")
     case.go()
     assert list(pins.names_of_one(case.told.shown(case.pinned.rows))) == []
