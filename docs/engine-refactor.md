@@ -296,9 +296,9 @@ the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
 **What is read from a source into a role's store** (`launch/reads.py`, Stage 5a, T116): the seed, the three-way sync, the shadow check, the copy that a profile's filter reads, and what a session that joins has of its own, which is taken away here too.
-Each opens its source once, part by part, as the launch judged it, with no part a symbolic link, and reads below that opening. A store is made below an opening of its own directory, beside its name, and has the
+Each opens its source once, part by part, as the launch judged it, with no part a symbolic link (`core/opened.py`, a file that stands alone), and reads below that opening. A store is made below an opening of its own directory, beside its name, and has the
 name once it is whole. bash asks for each read by one function (`_as_read`), which goes with the stores; the sync itself stays a component, `components/connect-sync.py`, which the package loads and hands the opening.
-`tests/python/test_reads.py` holds it by clause.
+`tests/python/test_reads.py` and `test_opened.py` hold it by clause.
 
 **What a role is started and watched with** (`launch/told.py`, Stage 5a, T113): the text of its first turn, the context and the asking file, its inbox, and where its summary line is, for a line of asb, by the file in
 force for the role. One line of a key holds, and a path in the project is `core/values.py`'s `project_path`, for the review too. A file that the role keeps is named by what `launch/given.py` gives the file's own place and that of
