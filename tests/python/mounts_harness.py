@@ -82,7 +82,8 @@ class Case:
         self.linked = links.linked(rows, self.told, self.ways, self.fault, reads)
         found = links.brought(rows, self.told, self.ways, self.fault, approved)
         self.all = links.put_in(self.linked.rows, found)
-        self.pinned = pins.pinned(self.all, self.told, self.ways.cover(self.linked.cover))
+        self.pinned = pins.pinned(self.all, self.told, self.ways)
+        self.cover = self.pinned.cover
         return self.linked
 
 

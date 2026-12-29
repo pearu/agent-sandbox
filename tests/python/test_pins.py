@@ -10,7 +10,7 @@ from agent_sandbox.core import Refused
 from agent_sandbox.launch import pins
 from agent_sandbox.launch.pins import Make
 from mounts_harness import Case, binds, has
-from test_launch_links import drawn
+from test_launch_links import UNSETTLED, drawn
 
 
 @pytest.fixture
@@ -86,6 +86,21 @@ def test_a_place_below_one_that_a_link_moved_is_pinned_where_it_is(case):
     os.makedirs(case.store(case.path("%J/sub/k")) + "/x")
     case.declare("%J/sub/k/x/y", "own")
     assert pinned(case) == ["%J/sub", "%J/sub/in/x"]
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_what_takes_the_place_of_a_link_that_is_covered_is_pinned(tmp_path, linked):
+    """By the host as it is once the link is gone: a directory, on the way of a place below. In a home that is a link itself too."""
+    (tmp_path / "disk").mkdir()
+    (tmp_path / "t").mkdir()
+    if linked:
+        (tmp_path / "t/home").symlink_to(tmp_path / "disk")
+    case = Case(tmp_path / "t")
+    case.more = {"own": (str(case.state), str(case.session), os.path.realpath(case.state))}
+    case.declare("%J/sub", "own")
+    case.declare("%J/sub/l/x", "own")
+    os.symlink("/usr", case.store(case.path("%J/sub")) + "/l")
+    assert pinned(case) == ["%J/sub/l"] and case.pinned.made == [] and list(case.cover) == [os.path.realpath(case.store(case.path("%J/sub"))) + "/l"]
 
 
 def test_a_pin_does_not_cover_a_place_below_one_that_a_link_moved(case):
@@ -222,7 +237,7 @@ def test_at_random_what_the_role_could_move_is_pinned_and_what_shows_is_the_same
         try:
             case.go()
         except Refused as e:
-            assert "does not resolve" in e.messages[0]
+            assert "does not resolve" in e.messages[0] or UNSETTLED in e.messages[0]
             continue
         rows, final = [r for r in case.all if r.mount], [r for r in case.pinned.rows if r.mount]
         tree = {str(p) for top in (case.home, case.ext) for d, ds, fs in os.walk(top) for p in [d, *(d + "/" + x for x in ds + fs)] if "/.local" not in str(p)} | {r.at for r in rows}

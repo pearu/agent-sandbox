@@ -13,7 +13,7 @@ from ..core import Refused
 from ..core.links import FILE
 from ..core.mounts import HOSTS, How, Mount, Shown
 from ..core.ways import Ways
-from .links import Told, above, put_in
+from .links import Told, above, put_in, settled
 from .words import Row
 
 
@@ -25,16 +25,20 @@ class Make(NamedTuple):
 
 
 class Pinned(NamedTuple):
-    """The ROWS with the pins among them; the directories that are PINNED; is any place of the final list FIXED for the role, though it has the directory above it; and what is to be MADE."""
+    """The ROWS with the pins among them; the directories that are PINNED; is any place of the final list FIXED for the role, though it has the directory above it; what is to be MADE; and
+    the links to COVER before that, each by the kind of what takes its place."""
 
     rows: list[Row]
     pinned: list[str]
     fixed: bool
     made: list[Make]
+    cover: dict[str, str]
 
 
 def pinned(rows: Sequence[Row], told: Told, ways: Ways) -> Pinned:
-    """ROWS with their pins. Refused, as an error of asb's: a pin would change what shows."""
+    """ROWS with their pins, once no place has a link on its way. Refused: one has; or, as an error of asb's, a pin would change what shows."""
+    cover = settled(rows, told, ways)
+    ways = ways.cover(cover)
     v = told.shown(rows)
     pins: dict[str, Row] = {}
     made: dict[str, Make] = {}
@@ -56,7 +60,7 @@ def pinned(rows: Sequence[Row], told: Told, ways: Ways) -> Pinned:
     after = told.shown(new)
     if any(after.at(m.at) is not m for m in v.mounts if v.at(m.at) is m):
         raise Refused(1, "pins: a pinned directory would hide a mount: this is a bug in agent-sandbox, and the launch is refused")
-    return Pinned(new, [r.at for r in new if r.mount and pins.get(r.at) is r], fixed, list(made.values()))
+    return Pinned(new, [r.at for r in new if r.mount and pins.get(r.at) is r], fixed, list(made.values()), cover)
 
 
 def _fixed(r: Row, told: Told, v: Shown, ways: Ways) -> Iterator[tuple[str, bool]]:
