@@ -79,13 +79,42 @@ def test_the_way_of_a_source_is_pinned_and_no_link_nor_what_lies_below_one(case)
     assert pinned(case, words_=["--bind", str(case.project), str(case.project), "--bind", case.store(p), case.path("%J/k/in/x")]) == ["%J/sub", "%J/sub/in"]  # the mount has gone where the link leads
 
 
-def test_a_place_that_stays_below_a_link_has_nothing_pinned_from_there_on(case):
-    """The mount above it has gone where the link leads, and the link is the role's to change: it is judged at each launch."""
+def test_a_place_below_one_that_a_link_moved_is_pinned_where_it_is(case):
+    """The mount above it has gone where the link leads, and it with that one."""
     case.link("%J/sub/k", "in")
     case.declare("%J/sub/k", "own")
     os.makedirs(case.store(case.path("%J/sub/k")) + "/x")
     case.declare("%J/sub/k/x/y", "own")
-    assert pinned(case) == ["%J/sub"]
+    assert pinned(case) == ["%J/sub", "%J/sub/in/x"]
+
+
+def test_a_pin_does_not_cover_a_place_below_one_that_a_link_moved(case):
+    """A directory of the project, shown over a link, brings its own subdirectories to where the link leads; the role's own among them stays."""
+    case.link("%J/sub/l", "%X/d")
+    (case.project / "sub/k/m").mkdir(parents=True)
+    case.declare("%J/sub/l", "read-write", "%J/sub")
+    p = case.declare("%J/sub/l/k/m", "own")
+    pinned(case)
+    assert [x for x in binds(case.pinned.rows) if (case.path("%X/d/k/m") + "/").startswith(x[2] + "/")][-1] == ("--bind", case.store(p), case.path("%X/d/k/m"))
+
+
+def test_a_line_below_a_link_in_a_project_that_is_a_layer_shows_where_the_link_leads(case):
+    case.link("%J/n", "%X/e")
+    (case.ext / "e/a").mkdir(parents=True)
+    p, q = case.declare("%J/n/a", "copy"), case.declare("%J/n/a/b", "read-only", "%X/d")
+    upper = str(case.state / "upper-of-the-project")
+    os.makedirs(upper)
+    j = str(case.project)
+    pinned(case, words_=["--overlay-src", j, "--overlay", upper, upper + ".work", j, "--bind", case.store(p), p, "--ro-bind", case.path("%X/d"), q])
+    assert binds(case.pinned.rows)[1:] == [("--bind", case.store(p), case.path("%X/e/a")), ("--ro-bind", case.path("%X/d"), case.path("%X/e/a/b"))] and case.pinned.made == []
+
+
+def test_a_source_is_pinned_where_a_link_moved_its_mount(case):
+    """And the directories above each link on its way."""
+    case.link("%J/l", "%X/d")
+    (case.project / "sub/in/deep").mkdir()
+    case.declare("%J/l", "read-only", "%J/sub/in/deep")
+    assert pinned(case) == ["%J/sub", "%J/sub/in", "%J/sub/in/deep"]
 
 
 def test_what_is_above_each_link_on_a_sources_way_is_pinned(case):
@@ -201,8 +230,7 @@ def test_at_random_what_the_role_could_move_is_pinned_and_what_shows_is_the_same
         # each path shows what it showed, may be written where it was, and each mount of the list still shows
         assert {p: x for p, x in before.items() if not os.path.islink(p)} == {p: x for p, x in after.items() if not os.path.islink(p)}, seed
         places = {r.at for r in final}
-        # of a place that a link has moved, the source is not known at the new one, as it never was: it is judged again at each launch
-        sources = [s for p in case.declared.values() if p.mode != "own" and any(r.at == p.at for r in rows) and os.path.exists(s := os.path.realpath(p.source or p.at))]
+        sources = [s for p in case.declared.values() if p.mode != "own" and any(r.line == p.at for r in rows) and os.path.exists(s := os.path.realpath(p.source or p.at))]
         for r in rows:
             if [x for x in rows if x.at == r.at][-1] is not r or any(r.at.startswith(x.at + "/") for x in rows[rows.index(r) + 1:]):
                 continue  # another shows there
