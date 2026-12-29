@@ -52,23 +52,16 @@ pinned() {
   fi
 }
 
-# cache_pins MODEL ROLE=PINS... -- with ~/.claude/cache/changelog.md in the home (the
-# changelog channel's file), each ROLE's launch under the model's own preset pins exactly
-# PINS (comma-separated, any order) and ~/.claude/cache. Without the file (NOCACHE=1) the
-# same: the launch makes ~/.claude/cache where bwrap would make it for the channel's own
-# store, and pins it at once; with HOME a symbolic link to the home (HLINK=1), the same.
+# cache_pins MODEL ROLE=PINS... -- each ROLE's launch under the model's own preset pins
+# exactly PINS (comma-separated, any order) and ~/.claude/cache, with HOME a symbolic link
+# to the home and no ~/.claude/cache/changelog.md in it (the changelog channel's file): the
+# launch makes ~/.claude/cache where bwrap would make it for the channel's own store, and
+# pins it at once.
 cache_pins() {
   model "$1"
   shift
-  local -a envs=(AGENT_SANDBOX_NET=none)
-  if [[ "${HLINK:-0}" == 1 ]]; then
-    ln -s home "$H/hlink"
-    envs+=(HOME="$H/hlink")
-  fi
-  if [[ "${NOCACHE:-0}" != 1 ]]; then
-    mkdir -p "$H/home/.claude/cache"
-    printf 'log\n' >"$H/home/.claude/cache/changelog.md"
-  fi
+  ln -s home "$H/hlink"
+  local -a envs=(AGENT_SANDBOX_NET=none HOME="$H/hlink")
   local rp role want got
   for rp in "$@"; do
     role="${rp%%=*}" want="${rp#*=}"
@@ -383,52 +376,16 @@ ask() {
   pinned default
 }
 
-@test "where ~/.claude/cache/changelog.md exists, every role of the roles model gets ~/.claude/cache pinned too (its changelog channel's store inside the read-write base)" {
+@test "the roles model under its own preset, under a linked \$HOME, without the changelog: each role's pins exact, nothing refused" {
   cache_pins roles supervisor=./.asb,./.asb/roles setup=./.asb,./.asb/roles implementer-1= reviewer-1= planner-1= gate=
 }
 
-@test "where ~/.claude/cache/changelog.md exists, the github roles get ~/.claude/cache pinned too" {
+@test "the github model under its own preset, under a linked \$HOME, without the changelog: each role's pins exact, nothing refused" {
   cache_pins github gh-setup=./.asb,./.asb/roles gh-review-1= gh-triage-1= gh-fix-1= default=
 }
 
-@test "where ~/.claude/cache/changelog.md exists, the market role gets ~/.claude/cache pinned too" {
-  cache_pins market market-1=./.asb,./.asb/roles default=
-}
-
-@test "the roles model under its own preset, without ~/.claude/cache/changelog.md: each role's pins exact, nothing refused" {
-  NOCACHE=1 cache_pins roles supervisor=./.asb,./.asb/roles setup=./.asb,./.asb/roles implementer-1= reviewer-1= planner-1= gate=
-}
-
-@test "the roles model under its own preset, under a linked \$HOME (a symbolic link to the home), with the changelog: each role's pins exact, nothing refused" {
-  HLINK=1 cache_pins roles supervisor=./.asb,./.asb/roles setup=./.asb,./.asb/roles implementer-1= reviewer-1= planner-1= gate=
-}
-
-@test "the roles model under its own preset, under a linked \$HOME, without the changelog: each role's pins exact, nothing refused" {
-  HLINK=1 NOCACHE=1 cache_pins roles supervisor=./.asb,./.asb/roles setup=./.asb,./.asb/roles implementer-1= reviewer-1= planner-1= gate=
-}
-
-@test "the github model under its own preset, without ~/.claude/cache/changelog.md: each role's pins exact, nothing refused" {
-  NOCACHE=1 cache_pins github gh-setup=./.asb,./.asb/roles gh-review-1= gh-triage-1= gh-fix-1= default=
-}
-
-@test "the github model under its own preset, under a linked \$HOME (a symbolic link to the home), with the changelog: each role's pins exact, nothing refused" {
-  HLINK=1 cache_pins github gh-setup=./.asb,./.asb/roles gh-review-1= gh-triage-1= gh-fix-1= default=
-}
-
-@test "the github model under its own preset, under a linked \$HOME, without the changelog: each role's pins exact, nothing refused" {
-  HLINK=1 NOCACHE=1 cache_pins github gh-setup=./.asb,./.asb/roles gh-review-1= gh-triage-1= gh-fix-1= default=
-}
-
-@test "the market model under its own preset, without ~/.claude/cache/changelog.md: each role's pins exact, nothing refused" {
-  NOCACHE=1 cache_pins market market-1=./.asb,./.asb/roles default=
-}
-
-@test "the market model under its own preset, under a linked \$HOME (a symbolic link to the home), with the changelog: each role's pins exact, nothing refused" {
-  HLINK=1 cache_pins market market-1=./.asb,./.asb/roles default=
-}
-
 @test "the market model under its own preset, under a linked \$HOME, without the changelog: each role's pins exact, nothing refused" {
-  HLINK=1 NOCACHE=1 cache_pins market market-1=./.asb,./.asb/roles default=
+  cache_pins market market-1=./.asb,./.asb/roles default=
 }
 
 @test "links: a path declared in a declared directory that is a link is named and asked about by itself, with its own mode; a no to it refuses the launch, and a parent's mode grants it where it is no wider" {

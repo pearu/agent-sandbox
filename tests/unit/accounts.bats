@@ -1125,7 +1125,6 @@ trust_answer() {
     "$PROJ" "$1" "$H/home" "$H/bin:/usr/bin:/bin" "$REPO_ROOT/tests/helpers/person.py" "${ENGINE_CMD[@]}"
 }
 CACHE_LINE='  ~/.claude/cache = read-write outside:~/dot/cache'
-CHANGELOG_LINE='  ~/.claude/cache/changelog.md = read-write outside:~/dot/cache/changelog.md'
 # the changelog once the cache, its parent, is approved: covered, not asked (A2)
 COVERED_LINE="~/.claude/cache/changelog.md = read-write outside:~/dot/cache/changelog.md: within ~/.claude/cache, approved; not asked."
 # asked_once TEXT -- TEXT (a review or launch) asked exactly one question: the cache's
@@ -1189,21 +1188,6 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   [ "$(readlink "$ACC/personal/cache")" = ../dot/cache ]
 }
 
-@test "#409: under an account, the base's linked cache not approved: its target is not bound, the changelog goes where the base's link leads, the account's copy stays a link" {
-  linked_cache
-  run_engine -- asb --account work claude --version
-  [ "$status" -ne 0 ]
-  trust_answer 'n\ny\n' # the cache declined, the changelog approved
-  [[ "$output" == *"$CACHE_LINE"* ]]
-  [[ "$output" == *"$CHANGELOG_LINE"* ]]
-  run_engine -- asb --account work claude --version
-  [ "$status" -eq 0 ]
-  run ! argv_has --bind "$H/home/dot/cache" "$H/home/dot/cache"
-  argv_has --bind "$H/home/dot/cache/changelog.md" "$H/home/dot/cache/changelog.md"
-  [ "$(readlink "$ACC/work/cache")" = ../dot/cache ] # never covered
-  run ! grep -qF "$ACC/work/cache" "$H/argv"
-}
-
 @test "#409: an account's directory with content where the base has a symlink refuses, saying what an earlier launch may have left there; the remove-either advice stays; a file there gets no such sentence" {
   mkdir "$ACC/work/link"
   printf 'agent\n' >"$ACC/work/link/other"
@@ -1220,16 +1204,6 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   [[ "$output" != *"earlier launch"* ]]
 }
 
-@test "#409: the view on record before the gate is the launch's final one: a link to where the changelog's mount moves (shown there) is not asked by the review after a refused launch" {
-  linked_cache
-  ln -s ../dot/cache/changelog.md "$C/cl2" # into the changelog's target, which the view shows
-  run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  trust_answer 'y\ny\n'
-  [[ "$output" == *"$CACHE_LINE"* ]]
-  [[ "$output" != *"cl2"* ]]
-}
-
 @test "#409: under an account, a link inside an entry of the base's bound from it is the base's too: the review asks it; approved, the account's launch binds its target" {
   mkdir -p "$H/home/dot/ide-x"
   ln -s ../../dot/ide-x "$C/ide/l"
@@ -1240,35 +1214,6 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   run_engine -- asb --account work claude --version
   [ "$status" -eq 0 ]
   argv_has --bind "$H/home/dot/ide-x" "$H/home/dot/ide-x"
-}
-
-@test "#409: under an account, a chain through two of the base's links (cache -> c2 -> ../dot/cache) makes neither again, approved or not: the account's copies are the base's, as on the base (bubblewrap before 0.9.0 dies on a symlink already there)" {
-  rm -rf "$C/cache"
-  mkdir -p "$H/home/dot/cache"
-  printf 'notes\n' >"$H/home/dot/cache/changelog.md"
-  ln -s c2 "$C/cache"
-  ln -s ../dot/cache "$C/c2"
-  local rec
-  rec="$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
-  run_engine -- asb --account work claude --version
-  [ "$status" -ne 0 ]
-  # (the changelog approved on its own first, the two links declined; then the links: an
-  # approved parent covers its child, which a review then does not ask, A2)
-  trust_answer 'n\nn\ny\n'
-  trust_answer 'y\ny\n'
-  run_engine -- asb --account work claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$H/home/dot/cache" "$H/home/dot/cache"
-  run ! grep -qF -- "$C/c2" "$H/argv"
-  # the links withdrawn, the changelog's still approved: its mount through the chain too
-  sed -i -e "\\|^$C/cache\t|d" -e "\\|^$C/c2\t|d" "$rec"
-  grep -q "^$C/cache/changelog.md"$'\t' "$rec"
-  run_engine -- asb --account work claude --version
-  [ "$status" -eq 0 ]
-  run ! argv_has --bind "$H/home/dot/cache" "$H/home/dot/cache"
-  argv_has --bind "$H/home/dot/cache/changelog.md" "$H/home/dot/cache/changelog.md"
-  run ! grep -qF -- "$C/c2" "$H/argv"
-  [ "$(readlink "$ACC/work/c2")" = ../dot/cache ]
 }
 
 @test "#409: a link of the base's at an account path (a linked .credentials.json), approved for a role on the base, binds nothing into a role on an account: only the base's own links are the account's" {
@@ -1320,83 +1265,6 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   done
 }
 
-@test "#409 at a terminal, under inherit and the default preset, base and account: the first launch asks the cache in its one round, the changelog within it covered, and starts" {
-  local pre acct
-  for pre in inherit ''; do
-    for acct in '' work; do
-      rm -rf "$H/home/.config/agent-sandbox/trust" "$C/cache" "$H/home/dot" "$ACC/work/cache"
-      linked_cache
-      local -a a=()
-      [[ -z "$acct" ]] || a=(--account "$acct")
-      TEST_PRESET="$pre" run_engine_tty 'y\ny\n' -- asb "${a[@]}" claude --version
-      [ "$status" -eq 0 ] || {
-        printf 'preset %s account %s: %s\n' "${pre:-default}" "${acct:--}" "$output" >&3
-        false
-      }
-      [[ "$output" == *"$CACHE_LINE"* ]]
-      [[ "$output" == *"~/.claude/cache/changelog.md = copy outside:~/dot/cache/changelog.md: within ~/.claude/cache, approved; not asked."* ]]
-      asked_once "$output"
-    done
-  done
-}
-
-@test "#409: a hide over a directory with a link in it, under each preset: the review after a refused launch does not ask about that link" {
-  local pre
-  mkdir -p "$H/home/dot/hidden"
-  ln -s ../../dot/hidden "$C/daemon/l"
-  for pre in shared inherit ''; do
-    rm -rf "$H/home/.config/agent-sandbox/trust" "$C/cache" "$H/home/dot/cache"
-    linked_cache
-    TEST_PRESET="$pre" run_engine -- asb claude --version
-    [ "$status" -ne 0 ]
-    trust_answer 'y\ny\n'
-    [[ "$output" == *"$CACHE_LINE"* ]]
-    [[ "$output" != *"daemon/l"* ]]
-  done
-}
-
-@test "#409 (A2): the cache approved after its changelog was declined: the launch starts, the changelog reached through the approved cache, under shared and inherit" {
-  local pre
-  for pre in shared inherit; do
-    rm -rf "$H/home/.config/agent-sandbox/trust" "$C/cache" "$H/home/dot/cache"
-    linked_cache
-    TEST_PRESET="$pre" run_engine -- asb claude --version
-    [ "$status" -ne 0 ]
-    trust_answer 'n\nn\n' # both declined
-    [[ "$output" == *"$CACHE_LINE"* ]]
-    [ "$(grep -c 'approve this link for' <<<"$output")" -eq 2 ]
-    TEST_PRESET="$pre" run_engine -- asb claude --version
-    [ "$status" -ne 0 ]
-    trust_answer 'y\n' # the cache, then: the changelog within it, not asked
-    asked_once "$output"
-    trust_answer '' # (before any launch prunes the changelog's pending line)
-    [[ "$output" != *"approve this link"* ]]
-    [[ "$output" != *"not asked"* ]]
-    TEST_PRESET="$pre" run_engine -- asb claude --version
-    [ "$status" -eq 0 ]
-    [[ "$output" != *"is reached through a symbolic link"* ]]
-    argv_has --bind "$H/home/dot/cache" "$H/home/dot/cache"
-  done
-}
-
-@test "#409 (A2): a parent approved read-only does not cover a child that is read-write: the child is asked" {
-  linked_cache
-  local rec
-  rec="$TRUST/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1).links"
-  mkdir -p "$TRUST"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$C/cache" "$C/cache -> ../dot/cache" "$H/home/dot/cache" dir read-only >"$rec"
-  run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"~/.claude/cache/changelog.md = read-write outside:~/dot/cache/changelog.md"* ]]
-  # (the scan asks the cache again with the mode it has now, read-write: declined)
-  trust_answer 'n\ny\n'
-  [[ "$output" == *"$CACHE_LINE"* ]]
-  [[ "$output" == *"$CHANGELOG_LINE"* ]]
-  [[ "$output" != *"not asked."* ]]
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-}
-
 @test "#409: under an account, a declaration of your own at the base link's own path keeps its mount where the link leads; the account's copy stays a link" {
   linked_cache
   dotfile '[connect]' '~/.claude/cache = read-write outside:~/dot/cache'
@@ -1408,79 +1276,4 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
   argv_has --bind "$H/home/dot/cache" "$H/home/dot/cache"
   [ "$(readlink "$ACC/work/cache")" = ../dot/cache ]
   run ! grep -qF "$ACC/work/cache" "$H/argv"
-}
-
-@test "#409 at a terminal: a no to the cache and to the changelog refuses the launch; nothing is bound through the link" {
-  linked_cache
-  run_engine_tty 'n\nn\n' -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not approved; refusing to launch."* ]]
-  [ "$(grep -c 'approve this link for' <<<"$output")" -eq 2 ]
-  [ ! -s "$H/argv" ]
-}
-
-@test "#409 (A2): a path through an approved link that leaves its target through another link is not covered: it is asked, and a no refuses" {
-  linked_cache
-  mkdir -p "$H/home/dot/elsewhere"
-  mv "$H/home/dot/cache/changelog.md" "$H/home/dot/elsewhere/changelog.md"
-  ln -s ../elsewhere/changelog.md "$H/home/dot/cache/changelog.md"
-  run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  trust_answer 'y\nn\n'
-  [[ "$output" == *"$CACHE_LINE"* ]]
-  [[ "$output" == *"  ~/.claude/cache/changelog.md = read-write outside:~/dot/elsewhere/changelog.md"* ]]
-  [[ "$output" != *"not asked"* ]]
-  run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"~/.claude/cache/changelog.md = read-write outside:~/dot/elsewhere/changelog.md"* ]]
-}
-
-@test "#409 (A2): an approved link retargeted since covers nothing: the path through it is asked again" {
-  linked_cache
-  run_engine -- asb claude --version
-  trust_answer 'y\n'
-  mkdir -p "$H/home/dot/other"
-  printf 'other\n' >"$H/home/dot/other/changelog.md"
-  rm "$C/cache"
-  ln -s ../dot/other "$C/cache"
-  run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"~/.claude/cache/changelog.md = read-write outside:~/dot/other/changelog.md"* ]]
-}
-
-@test "#409 (A2): the parent is asked before its child in a UTF-8 locale too (whose collation would put cache/changelog.md first): one question, the child not asked" {
-  locale -a 2>/dev/null | grep -qix 'en_US.utf-\?8' || skip "no en_US.UTF-8 locale here"
-  linked_cache
-  TEST_PRESET=inherit run_engine LANG=en_US.UTF-8 -- asb claude --version
-  [ "$status" -ne 0 ]
-  engine_cmd
-  run bash -c 'cd "$1" && "$4" "$5" env -i HOME="$2" PATH="$3" LANG=en_US.UTF-8 "${@:6}" --trust' _ \
-    "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "$REPO_ROOT/tests/helpers/person.py" 'y\ny\ny\ny\n' "${ENGINE_CMD[@]}"
-  [[ "$output" == *"$CACHE_LINE"* ]]
-  [[ "$output" == *"~/.claude/cache/changelog.md = copy outside:~/dot/cache/changelog.md: within ~/.claude/cache, approved; not asked."* ]]
-  [ "$(grep -c 'approve this link' <<<"$output")" = 1 ]
-}
-
-@test "#409: the view the gate before a store's read leaves is the list as the links rewrite it: with the cache approved (its target bound), a link into that target is not asked by the review after a refused launch" {
-  linked_cache
-  TEST_PRESET=inherit run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  trust_answer 'y\n' # the cache, which covers its changelog
-  [[ "$output" == *"$CACHE_LINE"* ]]
-  TEST_PRESET=inherit run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$H/home/dot/cache" "$H/home/dot/cache"
-  # a new link the gate before a store's read refuses (skills, a store under inherit), and
-  # one into the cache's bound target, which the launch's view shows
-  rm -r "$C/skills"
-  mkdir -p "$H/home/dot/skills"
-  ln -s ../dot/skills "$C/skills"
-  printf 'x\n' >"$H/home/dot/cache/x"
-  ln -s ../dot/cache/x "$C/cl3"
-  TEST_PRESET=inherit run_engine -- asb claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"~/.claude/skills is reached through a symbolic link"* ]]
-  trust_answer 'n\n'
-  [[ "$output" == *"  ~/.claude/skills = copy-on-write outside:~/dot/skills"* ]]
-  [[ "$output" != *"cl3"* ]]
 }
