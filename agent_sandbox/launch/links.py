@@ -79,7 +79,7 @@ class Told(NamedTuple):
     def source(self, r: Row) -> str:
         """What the mount of R shows, or what is read into the store there, as it was declared: another path that a line or the profile names, else the place itself. "" for none of the user's: a blank, a store that begins
         empty, another role's, and a mount of asb's own."""
-        m, p = r.mount, self.places.get(r.at)
+        m, p = r.mount, self.places.get(r.line)
         if m is None or p and p.mode in (HIDE, "own"):
             return ""
         if p and p.mode != OF_ANOTHER:
@@ -100,6 +100,8 @@ def linked(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, reads: Seq
     """ROWS, once each mount is where the links on its way lead. Refused: a link may not be there, or stands for what no line may declare; or a source is to be made through one."""
     j = _Judge(told.shown(rows), told, ways, fault)
     new = [x for r in rows if (x := j.row(r))]
+    to = {x.line: x.at for x in new if x.at != x.line}
+    new = [j.below(x, to) for x in new]
     stay, gone = [x for x in new if x.at == x.line], [x for x in new if x.at != x.line]
     there = told.shown(stay)
     whole = put_in(stay, [*(x for x in gone if not there.stands(x.at)), *j.made])
@@ -144,9 +146,18 @@ class _Judge:
         if not there.kind and m.how in HOSTS and not self.told.asbs(m.source) and self.ways(os.path.dirname(there.target)).kind != DIR:
             return None
         self.made += _again(links[1:], self.told, self.v)
-        r = r.put(at=placed(there.target, self.told.moved))
+        return self.lands(r, placed(there.target, self.told.moved))
+
+    def below(self, r: Row, to: Mapping[str, str]) -> Row:
+        """R; where its place lies below one that a link moved, by TO, what is mounted there goes with that one, as the kernel follows the same link."""
+        p = max((p for p in to if r.mount and under(r.line, p)), key=len, default="")
+        return self.lands(r, to[p] + r.line[len(p):]) if p and p != r.line else r
+
+    def lands(self, r: Row, at: str) -> Row:
+        """R, mounted AT another path."""
+        r = r.put(at=at)
         assert r.mount is not None
-        return r if self.v.its_own(r.mount) and self.v.gives(r.at, r.mount.how is not How.READ_ONLY) else r._replace(mount=r.mount._replace(brought=True))
+        return r if self.v.its_own(r.mount) and self.v.gives(at, r.mount.how is not How.READ_ONLY) else r._replace(mount=r.mount._replace(brought=True))
 
     def in_a_layer(self, at: str, m: Mount) -> None:
         """A link in the role's own layer, on the way of the place AT of the mount M, is covered: the role made it, and it shows over what the layer lies over."""

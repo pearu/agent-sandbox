@@ -228,6 +228,26 @@ def test_l4_the_accounts_copy_of_a_link_of_the_bases_is_the_bases(case):
     assert [x.path for x in case.linked.out] == [p] and at(case, "%X/d") and case.linked.cover == {str(account / "m"): DIR}
 
 
+def test_l4_a_mount_below_a_moved_place_goes_with_it(case):
+    """As the kernel follows the same link; one that has a link of its own on its way, where that leads."""
+    case.link("%J/l", "%X/d")
+    case.link("%X/d/k", "%X/e")
+    (case.ext / "e").mkdir()
+    p, q, k, y = (case.declare("%J/l" + x, m) for x, m in (("", "read-write"), ("/in", "own"), ("/k", "copy"), ("/k/y", "own")))
+    case.go()
+    d, e = str(case.ext / "d"), str(case.ext / "e")
+    assert [x for x in binds(case.all) if x[2].startswith(str(case.ext))] == [("--bind", d, d), ("--bind", case.store(q), d + "/in"), ("--bind", case.store(k), e), ("--bind", case.store(y), e + "/y")]
+    assert not [x for x in binds(case.all) if x[2].startswith(p)]
+
+
+def test_l4_a_place_below_a_store_that_a_link_moved_goes_with_the_store(case):
+    """Nothing of the host's shows there, so no link of the host's is on its way."""
+    case.link("%J/sub/l", "in")
+    p, q = case.declare("%J/sub/l", "own"), case.declare("%J/sub/l/no/x", "own")
+    case.go()
+    assert at(case, "%J/sub/in") == [("--bind", case.store(p), case.path("%J/sub/in"))] and at(case, "%J/sub/in/no/x") == [("--bind", case.store(q), case.path("%J/sub/in/no/x"))]
+
+
 # ---- where such a mount stands ----
 
 DEEP = "%J/a/b/c/d/l"  # deeper than any line at what it leads to, or below
@@ -606,10 +626,13 @@ def enough(have, path, mode):
 
 
 def lands(case, path):
-    """Where a mount at PATH is in the end, by the kernel's own following: a link of the host's that shows at it or above leads elsewhere."""
+    """Where a mount at PATH is in the end, by the kernel's own following: a link of the host's that shows at it or above leads elsewhere; and what is below a place that has gone elsewhere goes with it."""
     above_ = has(case.rows, {os.path.dirname(path)})[os.path.dirname(path)][0]
     host = above_ + "/" + os.path.basename(path)
-    return os.path.realpath(host) if above_ and not above_.startswith(str(case.state)) and os.path.realpath(host) != host else path
+    if above_ and not above_.startswith(str(case.state)) and os.path.realpath(host) != host:
+        return os.path.realpath(host)
+    over = [p for p in case.declared if path.startswith(p + "/") and lands(case, p) != p and any(r.at == p for r in case.rows)]
+    return lands(case, over := max(over, key=len)) + path[len(over):] if over else path
 
 
 def own_row(case, p):
