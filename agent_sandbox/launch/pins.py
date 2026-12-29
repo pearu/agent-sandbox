@@ -12,9 +12,8 @@ from typing import NamedTuple
 from ..core import Refused
 from ..core.links import FILE
 from ..core.mounts import HOSTS, How, Mount, Shown
-from ..core.values import under
 from ..core.ways import Ways
-from .links import Told, above
+from .links import Told, above, put_in
 from .words import Row
 
 
@@ -53,7 +52,7 @@ def pinned(rows: Sequence[Row], told: Told, ways: Ways) -> Pinned:
                 pins.setdefault(p, _pin(p, source, there, next(x for x in rows if x.mount is on)))
                 if not there:
                     made.setdefault(source, Make(source, 0o755 if m.how is How.NOTHING and not m.source else 0o700))
-    new = _placed(rows, pins, v)
+    new = put_in(rows, sorted(pins.values(), key=lambda x: (x.at.count("/"), x.at)))
     after = told.shown(new)
     if any(after.at(m.at) is not m for m in v.mounts if v.at(m.at) is m):
         raise Refused(1, "pins: a pinned directory would hide a mount: this is a bug in agent-sandbox, and the launch is refused")
@@ -93,16 +92,6 @@ def _above(at: str, itself: bool, v: Shown, ways: Ways) -> Iterator[tuple[str, s
 def _pin(p: str, source: str, there: str, on: Row) -> Row:
     device = on.words[0].startswith("--dev-bind")
     return Row(("--dev-bind" if device else "--bind", source, p), p, Mount(p, How.FILE if there == FILE else How.READ_WRITE, source, directory=there != FILE))
-
-
-def _placed(rows: Sequence[Row], pins: dict[str, Row], v: Shown) -> list[Row]:
-    """Each of PINS behind the mount in which it lies, before the first row that is at its path or below: there it shows what showed."""
-    at: dict[int, list[Row]] = {}
-    for p, pin in pins.items():
-        on = v.at(p)
-        n = next(n for n, r in enumerate(rows) if r.mount is on) + 1
-        at.setdefault(next((k for k in range(n, len(rows)) if rows[k].at and under(rows[k].at, p)), len(rows)), []).append(pin)
-    return [x for n in range(len(rows) + 1) for x in (*sorted(at.get(n, ()), key=lambda x: (x.at.count("/"), x.at)), *rows[n:n + 1])]
 
 
 def names_of_one(v: Shown) -> Iterator[str]:

@@ -160,7 +160,7 @@ def test_the_pinned_are_named_as_they_stand(case):
 
 def test_a_pin_that_would_hide_a_mount_refuses_the_launch(case, monkeypatch):
     case.declare("%J/sub/in/x", "own")
-    monkeypatch.setattr(pins, "_placed", lambda rows, ps, v: [*rows, *ps.values()])
+    monkeypatch.setattr(pins, "put_in", lambda rows, new: [*rows, *new])
     with pytest.raises(Refused) as e:
         case.go()
     assert e.value.messages == ("pins: a pinned directory would hide a mount: this is a bug in agent-sandbox, and the launch is refused",)

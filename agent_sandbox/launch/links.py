@@ -100,8 +100,10 @@ def linked(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, reads: Seq
     """ROWS, once each mount is where the links on its way lead. Refused: a link may not be there, or stands for what no line may declare; or a source is to be made through one."""
     j = _Judge(told.shown(rows), told, ways, fault)
     new = [x for r in rows if (x := j.row(r))]
-    whole = put_in(new, j.made)
-    return Linked(whole, j.cover, j.out(whole), [j.read(q) for q in reads])
+    stay, gone = [x for x in new if x.at == x.line], [x for x in new if x.at != x.line]
+    there = told.shown(stay)
+    whole = put_in(stay, [*(x for x in gone if not there.stands(x.at)), *j.made])
+    return Linked(whole, j.cover, j.out(whole), [j.read(q, whole) for q in reads])
 
 
 class _Judge:
@@ -172,10 +174,10 @@ class _Judge:
         below = [m.at for m in rest.mounts if under(m.at, x.target)] if r.at != x.target else []
         return self.v.gives(x.target, writes) and all(rest.gives(at, writes) for at in (x.target, *below))
 
-    def read(self, q: Read) -> str | None:
-        """Where Q reads, once its links are approved; None: another mount shows at its place, so it does not run."""
+    def read(self, q: Read, rows: Sequence[Row]) -> str | None:
+        """Where Q reads, once its links are approved; None: another mount shows at its place, or by ROWS its own is left out, so it does not run."""
         m, way = self.v.at(q.at), self.ways(q.source)
-        if m is None or m.at != q.at or m.source != self.ways(q.store).target:
+        if m is None or m.at != q.at or m.source != self.ways(q.store).target or not _of(q.at, rows):
             return None
         if q.makes and not way.kind and (links := self.told.of_the_way(way)):
             raise Refused(1, "connect: %s: its source %s is missing, and its way goes through a symbolic link (%s); nothing is made through a link. Make the source on the host, or remove the link. Refusing to launch" % (
@@ -222,10 +224,13 @@ def _of(line: str, rows: Sequence[Row]) -> Row | None:
 
 
 def put_in(rows: Sequence[Row], new: Iterable[Row]) -> list[Row]:
-    """ROWS with each of NEW behind them, but before what makes its place read-only: nothing can be put there afterwards."""
+    """ROWS with each of NEW, a pin or what a link moved or brought, behind the mount in which its place lies, but before the first that is at its place or below: so each of ROWS shows what it showed, as the deeper line governs
+    what is below it (#196). A link that is made again stands behind them all, where bwrap refuses one whose place has been taken. And each before what makes that mount read-only: nothing can be put there afterwards."""
     out = list(rows)
     for x in new:
-        out.insert(next((n for n, r in enumerate(out) if r.words[0] == words.READ_ONLY and under(x.at, r.at)), len(out)), x)
+        on = max((n for n, r in enumerate(out) if r.mount and under(x.at, r.at)), default=-1)
+        over = out[on].at if on >= 0 else ""
+        out.insert(next((n for n in range(on + 1, len(out)) if (r := out[n]).at and (x.mount and under(r.at, x.at) or r.words[0] == words.READ_ONLY and r.at == over)), len(out)), x)
     return out
 
 
@@ -246,7 +251,7 @@ def plain(v: Shown, m: Mount, told: Told) -> str:
 
 def brought(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, approved: Sequence[str]) -> list[Row]:
     """What the links that are APPROVED, the record's lines, bring into a directory that ROWS bind plainly: each target at its own place, in that directory's mode. The record says where to look, and no more: the link is
-    read from the host, and brings its target where the record has that very line, where a line may declare the target, and where the role has it not already."""
+    read from the host, and brings its target where the record has that very line, where a line may declare the target, and where the role has it not already, nor another mount at that very place."""
     v = told.shown(rows)
     out: list[Row] = []
     for at in dict.fromkeys(line.split("\t")[0] for line in approved):
@@ -256,7 +261,7 @@ def brought(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, approved:
             continue
         way = ways(at)
         x = Link(at, way.links, way.target, way.kind, mode)
-        if way.kind and x.line in approved and not v.sees(x.target) and not fault(x):
+        if way.kind and x.line in approved and not v.sees(x.target) and not v.stands(x.target) and not fault(x):
             how = How.READ_ONLY if mode == PLAIN[0] else How.READ_WRITE if way.kind == DIR else How.FILE
             out += [words.bound(Mount(x.target, how, x.target, directory=way.kind == DIR, brought=True)), *_again(way.links[1:], told, v)]
     return list(dict.fromkeys(out))
