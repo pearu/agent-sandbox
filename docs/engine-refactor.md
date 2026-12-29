@@ -316,6 +316,12 @@ reads. bash's reads run after it, each from where its source led. The view (`cor
 its own; it opens each, through no link, by the one function that the reads use (`core/opened.py`), and hands bwrap descriptors, and its words by a file that has no name. An option that nobody turned stops bwrap.
 `tests/python/test_mounted.py` and `test_start.py` hold them, and `tests/unit/ro-pins.bats` whole launches.
 
+**The role's own layers** (`launch/layers.py`, Stage 5a, T116) are mounted by a program of their own, started by its path by the keeper's supervisor, beside bwrap. For bwrap a layer's place is a blank, with what lies below it mounted there; and it waits,
+by `--block-fd`, at a named pipe that it holds open for both itself, so that without a word there it waits for ever. bwrap ties the sandbox to its parent only after that, so whoever is left ends the launch's process group: the supervisor where the program fails or is killed, the program where the supervisor is. The program takes the rights of bwrap's own user namespace, makes each layer of openings (`core/opened.py`) in
+a copy of the host's mounts of its own, enters the sandbox, puts the layer over the blank, moves what was on that onto it, and writes the word. So nothing of a layer's directories is in the sandbox at any moment, and no program runs there before they are
+in their places: the keeper's payload is found by the sandbox's `PATH`, so it may be one of the role's. A session's own layer (`join-scoped`) is `components/join.py`'s, and comes here with Stage 6.
+`tests/python/test_layers.py` holds the step with the kernel's part played, and `tests/integration/layers.bats` with the real one.
+
 **What a role is started and watched with** (`launch/told.py`, Stage 5a, T113): the text of its first turn, the context and the asking file, its inbox, and where its summary line is, for a line of asb, by the file in
 force for the role. One line of a key holds, and a path in the project is `core/values.py`'s `project_path`, for the review too. A file that the role keeps is named by what `launch/given.py` gives the file's own place and that of
 the one beside it. The first turn's text is all of one file, read by one opening of it, for a line that starts a session of the agent's and for `--check`, and by no other. A level of the context file's that is no value refuses a

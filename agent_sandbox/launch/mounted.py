@@ -22,7 +22,7 @@ from ..core.mounts import HOSTS, How, Mount, Place
 from ..core.opened import IsLink, opened
 from ..core.values import under
 from ..core.ways import Ways
-from . import links, pins, reads, start, words
+from . import layers, links, pins, reads, start, words
 from .links import OF_ANOTHER, Account, Read, Told
 from .words import Row
 
@@ -195,17 +195,32 @@ class Launch:
     def start(self, rows: Iterable[Row], pinned: Collection[str]) -> None:
         """bwrap's words, in a file for the program that becomes it: of what was judged here, by its options. Refused: a value that reads as one of these, as it would be taken for it."""
         out: list[str] = []
-        ours = start.options()
+        ours = {*start.options(), start.WAIT}
+        over: list[str] = []
+        rows = list(rows)
+        v = self.told.shown(rows)
         for r in rows:
             if taken := next((x for x in r.values if x in ours), ""):
                 raise Refused(1, "bwrap's %s is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch" % (" ".join(r.words[r.option:r.words.index(taken)]), taken))
             name, m = r.words[r.option], r.mount
-            if m and m.how in HOSTS and name in ("--bind", "--ro-bind") and self.judged(r, m, pinned):
-                out += [*r.words[:r.option], "%s-%s" % (name, start.OWN if self.told.asbs(r.source) else start.JUDGED), r.source, r.at]
+            own = start.OWN if self.told.asbs(r.source) else start.JUDGED
+            if m and m.how is How.LAYER:  # a blank, until the layer is mounted
+                out += ["--tmpfs", r.at]
+                if v.at(r.at) is m:
+                    over += [r.at, own, r.source, *r.words[r.option + 1:r.option + 3]]
+            elif m and m.how in HOSTS and name in ("--bind", "--ro-bind") and self.judged(r, m, pinned):
+                out += [*r.words[:r.option], "%s-%s" % (name, own), r.source, r.at]
             else:
                 out += r.words
-        with open(os.open(self.session + "/bwrap.args", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding=ENC, errors=ERRS, newline="") as fh:
-            fh.write("".join(w + "\0" for w in out))
+        if over:
+            self.file("layers", over)
+            out += ["--dir", layers.MARK, start.WAIT, self.session + "/layers.go"]
+        self.file("bwrap.args", out)
+
+    def file(self, name: str, items: Iterable[str]) -> None:
+        """ITEMS in the file NAME of the session's, a NUL behind each."""
+        with open(os.open(self.session + "/" + name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding=ENC, errors=ERRS, newline="") as fh:
+            fh.write("".join(x + "\0" for x in items))
 
     def judged(self, r: Row, m: Mount, pinned: Collection[str]) -> bool:
         """Is what R binds the launch's, and not of the lines that have the world of the sandbox: the system, conda, the agent?"""

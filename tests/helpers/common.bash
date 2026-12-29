@@ -191,6 +191,28 @@ if [[ "${1:-}" == --args ]]; then
         ;;
     esac
   done
+  # A layer is a blank until it is mounted (agent_sandbox/launch/layers.py), which nobody does here, as nobody joins: the dump
+  # has it by the words that bwrap has for one.
+  _stub_p="$(readlink -n "/proc/self/fd/$_stub_fd" && printf .)"
+  _stub_p="${_stub_p%/*}/layers"
+  if [[ -e "$_stub_p" ]]; then
+    _stub_l=() _stub_in=("${_stub_opts[@]}") _stub_opts=()
+    while IFS= read -r -d '' _kv; do _stub_l+=("$_kv"); done <"$_stub_p"
+    for ((_stub_n = 0; _stub_n < ${#_stub_in[@]}; _stub_n++)); do
+      case "${_stub_in[_stub_n]}" in
+        --block-fd) _stub_n=$((_stub_n + 1)) && continue ;;
+        --dir) [[ "${_stub_in[_stub_n + 1]}" != /run/agent-sandbox-layers ]] || { _stub_n=$((_stub_n + 1)) && continue; } ;;
+        --tmpfs)
+          for ((_kv = 0; _kv < ${#_stub_l[@]}; _kv += 5)); do
+            [[ "${_stub_l[_kv]}" == "${_stub_in[_stub_n + 1]}" ]] || continue
+            _stub_opts+=(--overlay-src "${_stub_l[_kv + 2]}" --overlay "${_stub_l[_kv + 3]}" "${_stub_l[_kv + 4]}" "${_stub_l[_kv]}")
+            _stub_n=$((_stub_n + 1)) && continue 2
+          done
+          ;;
+      esac
+      _stub_opts+=("${_stub_in[_stub_n]}")
+    done
+  fi
   set -- ${_stub_opts[@]+"${_stub_opts[@]}"} "$@"
   [[ -n "${BWRAP_DUMP:-}" ]] && printf 'args-fd\n' >"$BWRAP_DUMP.via"
 fi

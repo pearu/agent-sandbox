@@ -7857,7 +7857,14 @@ _as_keeper_supervise() {
   if [[ -n "${_launch_tie:-}" ]] && _as_proc_start "$b" && _as_keeper_tie "$me" "$b" "$_ps_start"; then
     tie="$_kt_pid"
   fi
-  for ((i = 0; i < 1000; i++)); do
+  # The role's own layers are mounted before anything of the role's runs: bwrap waits for
+  # them, and for ever where they could not be (agent_sandbox/launch/layers.py says why).
+  # Not beside a stand-in for the join, which the tests have where no sandbox is made.
+  local layered=1
+  if [[ -e "${_session_dir:-}/layers" && -z "${AGENT_SANDBOX_JOIN:-}" ]]; then
+    _as_python "${engine%/*}/agent_sandbox/launch/layers.py" "$_session_dir" "$b" "$me" "$HOME" "$_proj" || layered=0
+  fi
+  for ((i = 0; layered && i < 1000; i++)); do
     _as_keeper_find "$b" && found="$_kf_found" && break
     kill -0 "$b" 2>/dev/null || break
     sleep 0.01
@@ -7870,8 +7877,12 @@ _as_keeper_supervise() {
     # strict a pasta that is sent TERM leaves its child running (measured), and the
     # watcher ends pasta's whole subtree. A launch that has ended already is not touched.
     _as_keeper_untie "$tie"
+    # A bwrap that still waits for its layers is not tied to its parent yet, so it would
+    # stay: it ends with the launch's group (_as_keeper_exec's setsid), nothing being in it.
+    [[ ! -e "${_session_dir:-}/layers" ]] || kill -KILL -- "-$b" 2>/dev/null
     kill "$b" 2>/dev/null
     { wait "$b"; } 2>/dev/null || brc=$?
+    ((layered || brc != 137)) || brc=1 # what ended it is this, not bwrap; one that ended by itself says why
     _as_own_proxy_stop
     printf '%s\n' "$brc" >"$kd/failed"
     exit 1
