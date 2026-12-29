@@ -142,7 +142,7 @@ class _Judge:
         self.made += _again(links[1:], self.told, self.v)
         r = r.put(at=placed(there.target, self.told.moved))
         assert r.mount is not None
-        return r if self.v.its_own(r.mount) and self.v.sees(r.at) else r._replace(mount=r.mount._replace(brought=True))
+        return r if self.v.its_own(r.mount) and self.v.gives(r.at, r.mount.how is not How.READ_ONLY) else r._replace(mount=r.mount._replace(brought=True))
 
     def in_a_layer(self, at: str, m: Mount) -> None:
         """A link in the role's own layer, on the way of the place AT of the mount M, is covered: the role made it, and it shows over what the layer lies over."""
@@ -153,10 +153,11 @@ class _Judge:
                 return
 
     def asks(self, p: Place, way: Way) -> None:
-        """The links of WAY, the source's of P, give the role something, where that is there, is not the place itself, and is what the role has not without them. Refused: no line may declare it."""
+        """The links of WAY, the source's of P, give the role something, where that is there, is not the place itself, and is what the role has not without them in P's mode. Of the modes, `read-write` alone writes to the host.
+        Refused: no line may declare it."""
         links = self.told.of_the_way(way)
         x = Link(p.at, links, placed(way.target, self.told.moved), way.kind, p.mode)
-        if links and way.kind and x.target != p.at and not self.v.sees(x.target):
+        if links and way.kind and x.target != p.at and not self.v.gives(x.target, x.mode == PLAIN[1]):
             if why := self.fault(x):
                 raise Refused(1, why)
             self.out[x.line] = x

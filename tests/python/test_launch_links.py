@@ -11,7 +11,7 @@ import pytest
 from agent_sandbox.core import Refused, links as core_links
 from agent_sandbox.core.links import DIR, FILE
 from agent_sandbox.core.mounts import How
-from agent_sandbox.launch.links import Account, Read, plain
+from agent_sandbox.launch.links import PLAIN, Account, Read, plain
 from mounts_harness import Case, binds, has
 
 MODES = ("read-only", "read-write", "copy", "seed-only", "copy-on-write", "own")
@@ -229,13 +229,39 @@ def test_l4_the_accounts_copy_of_a_link_of_the_bases_is_the_bases(case):
 # ---- L5, what has to be approved ----
 
 @pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("to, new", [("%X/d", True), ("%X/f", True), ("%X/no", False), ("%J/sub", False), ("%J/f", False), ("%S/x", True), ("%H", True), ("/usr", False)])
+@pytest.mark.parametrize("to, new", [("%X/d", True), ("%X/f", True), ("%X/no", False), ("%J/sub", False), ("%J/f", False), ("%S/x", True), ("%H", True), ("/usr", "read-write")])
 def test_l5_a_link_asks_where_it_gives_what_the_role_has_not(case, mode, to, new):
+    """NEW: does it, in every mode, in that one alone, or in none?"""
     (case.state / "x").mkdir()
     case.link("%J/l", to)
     p = case.declare("%J/l", mode)
     case.go()
-    assert [(x.path, x.target, x.mode) for x in case.linked.out] == ([(p, case.path(to), mode)] if new and mode != "own" else [])
+    assert [(x.path, x.target, x.mode) for x in case.linked.out] == ([(p, case.path(to), mode)] if new in (True, mode) and mode != "own" else [])
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("top", ["", "read-only", "read-write", "own"])
+def test_l5_a_link_asks_unless_the_role_has_it_in_a_mode_that_is_enough(case, mode, top):
+    """By a line TOP for a place above, "" for none. After a yes the mount shows there in its own mode."""
+    p = case.link("%J/l", "%X/d")
+    case.declare(p, mode)
+    if top:
+        case.declare("%X", top)
+    case.go()
+    enough = mode == "own" or top == "read-write" or top == "read-only" and mode != "read-write"
+    assert [(x.path, x.target, x.mode) for x in case.linked.out] == ([] if enough else [(p, case.path("%X/d"), mode)])
+    r, = [x for x in case.all if x.mount and x.at == case.path("%X/d")]
+    assert r.words[r.option] == {"read-only": "--ro-bind", "copy-on-write": "--overlay"}.get(mode, "--bind")
+    assert r.mount.brought is (mode not in PLAIN or not enough)
+
+
+@pytest.mark.parametrize("to", ["%J/sub", "%X/d"])
+def test_l5_a_link_to_what_a_project_shows_read_only_asks_to_write_there(case, to):
+    p = case.link("%J/l", to)
+    case.declare(p, "read-write")
+    assert [x.path for x in case.go(words_=case.words("--ro-bind")).out] == [p]
+    case.declare(p, "read-only")
+    assert [x.path for x in case.go(words_=case.words("--ro-bind")).out] == ([p] if to == "%X/d" else [])
 
 
 def test_l5_a_line_that_has_the_very_source_asks_of_the_source_alone(case):
@@ -412,14 +438,15 @@ LINKS = ("%J/k", "%J/a/l", "%H/m", "%H/w/n", "%X/o")
 ELSE = ("", "", "/in", "/b", "/no")
 
 
-def drawn(top, draw):
+def drawn(top, draw, places=DIRS[:4]):
+    """A host with links, and lines for some of its PLACES and links."""
     case = Case(top)
     for d in DIRS:
         os.makedirs(case.path(d), exist_ok=True)
     for x in draw.sample(LINKS, draw.randrange(1, 5)):
         to = draw.choice([*DIRS, *LINKS, "%X/f", "%J/f", "%X/none/such"])
         case.link(x, to if draw.random() < 0.7 else os.path.relpath(case.path(to), os.path.dirname(case.path(x))))
-    for x in draw.sample([*DIRS[:4], *LINKS, *LINKS], draw.randrange(1, 5)):
+    for x in draw.sample([*places, *LINKS, *LINKS], draw.randrange(1, 5)):
         at_ = x + draw.choice(ELSE if x in LINKS else ("",))
         case.declare(at_, draw.choice(MODES), draw.choice(["", "", "%X/d", "%X/f", "%X/o", "%H/m/in"]))
     return case
@@ -439,6 +466,11 @@ def loops(path):
     except OSError as e:
         return e.errno == errno.ELOOP
     return False
+
+
+def enough(have, path, mode):
+    """Is it the host's own that shows at PATH, by what `has` says, in MODE?"""
+    return have[path][0] == path and (have[path][1] or mode != "read-write")
 
 
 def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_makes_of_each_path(tmp_path, monkeypatch):
@@ -463,10 +495,10 @@ def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_ma
                 continue
             source = p.source or p.at
             shows[p.at] = (p, os.path.realpath(source))
-        have = has(case.rows, {x for _, real in shows.values() for x in (real,)} | {os.path.dirname(a) for a in shows})
+        have = has(case.rows, {real for _, real in shows.values()} | {os.path.dirname(a) for a in shows})
         asked = {x.path: x for x in case.linked.out}
         for a, (p, real) in shows.items():
-            gives = p.mode != "own" and os.path.exists(real) and real != (p.source or p.at) and have[real][0] != real and real != a
+            gives = p.mode != "own" and os.path.exists(real) and real != (p.source or p.at) and real != a and not enough(have, real, p.mode)
             assert (a in asked) == gives, (seed, a, p, w)
             seen["asked" if gives else "not asked"] += 1
             if gives:
