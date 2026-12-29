@@ -2976,8 +2976,11 @@ names are gone; there are no aliases for removed names before 1.0.
   target, that holds and nothing is asked. A link at a path
   under `own` needs no approval either (the role's own store goes where the link leads).
   Each path is followed once, and what was judged is what is bound: bwrap is started by a
-  program that opens each source that it binds for a declared path, and binds the opening, and a
-  path that became another one while the launch looked at it refuses the launch, which says so. What a role leaves
+  program that opens each source that it binds for a declared path, and binds the opening; a
+  `copy-on-write` layer is made of such openings too. A path that became another one while the
+  launch looked at it refuses the launch, which says so. A role's `copy-on-write` layers are
+  mounted before anything runs in the sandbox, and one that cannot be mounted refuses the
+  launch. What a role leaves
   in its own store or layer on the way of a declared path is covered. A yes holds in the
   launch that asked. `asb --trust` asks about the links for which a launch is refused.
   A dangling link implies nothing until its target appears, and a source the engine

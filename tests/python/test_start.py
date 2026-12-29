@@ -4,6 +4,7 @@ import ast
 import json
 import os
 import pathlib
+import stat
 import subprocess
 import sys
 
@@ -13,11 +14,11 @@ from agent_sandbox.launch import start
 
 FILE = pathlib.Path(start.__file__)
 SAYS = """#!%s -IS
-import json, os, sys
+import fcntl, json, os, sys
 a = sys.argv[1:]
 fds = {n: os.readlink("/proc/self/fd/" + n) for n in os.listdir("/proc/self/fd") if int(n) > 2 and os.path.lexists("/proc/self/fd/" + n)}
 words = [os.fsdecode(w) for w in open(int(a[1]), "rb", closefd=False).read().split(b"\\0")[:-1]] if a[0] == "--args" else None
-print(json.dumps({"first": a[0], "rest": a[2:], "words": words, "fds": {n: p for n, p in fds.items() if n != a[1]}, "file": fds[a[1]], "environ": sorted(os.environ)}))
+print(json.dumps({"first": a[0], "rest": a[2:], "words": words, "fds": {n: p for n, p in fds.items() if n != a[1]}, "file": fds[a[1]], "environ": sorted(os.environ), "modes": {n: fcntl.fcntl(int(n), fcntl.F_GETFL) & os.O_ACCMODE for n in fds}}))
 """ % sys.executable
 
 
@@ -103,7 +104,15 @@ def test_where_a_file_must_have_a_name_nothing_is_started(place):
 def test_bwrap_has_no_option_of_these():
     """One that nobody turned stops it."""
     from agent_sandbox.launch.words import OPTIONS
-    assert not set(start.options()) & set(OPTIONS) and {fd for fd, _ in start.options().values()} <= set(OPTIONS)
+    assert start.WAIT not in OPTIONS and not set(start.options()) & set(OPTIONS) and {fd for fd, _ in start.options().values()} <= set(OPTIONS)
+
+
+def test_bwrap_waits_at_a_pipe_that_never_ends(place):
+    """It is open for both in bwrap itself: where nobody is left to write there, bwrap waits, and starts nothing."""
+    pipe = place / "s/go"
+    got = json.loads(run(place, "--unshare-all", start.WAIT, pipe, "--dir", "/d").stdout)
+    assert got["words"] == ["--unshare-all", "--block-fd", n := got["words"][2], "--dir", "/d"] and got["fds"] == {n: str(pipe)}
+    assert stat.S_ISFIFO(os.stat(pipe).st_mode) and stat.S_IMODE(os.stat(pipe).st_mode) == 0o600 and got["modes"][n] == os.O_RDWR
 
 
 def test_it_loads_the_packages_own_opening_and_nothing_else_of_it(place):

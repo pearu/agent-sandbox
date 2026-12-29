@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import sys
 
+WAIT = "--block-pipe"  # its argument is made a named pipe, and bwrap starts the command once something is written there (layers.py)
 JUDGED, OWN = "judged", "own"  # a source of the user's; and a store or a directory of asb's: the way to it is the user's, as no role can write there, and its own name is no link
 
 
@@ -31,6 +32,13 @@ def main(argv: list[str]) -> None:
     os.unlink(file)
     ours, out = options(), []
     for n, w in enumerate(words):
+        if w == WAIT:
+            os.mkfifo(words[n + 1], 0o600)  # open for both below, so that it never ends: bwrap waits for a word
+            pipe = os.open(words[n + 1], os.O_RDWR)
+            os.set_inheritable(pipe, True)
+            words[n + 1] = str(pipe)
+            out.append("--block-fd")
+            continue
         if w not in ours:
             out.append(w)
             continue

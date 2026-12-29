@@ -362,7 +362,7 @@ def test_what_a_session_that_joins_reads_is_what_was_judged(world):
     got = world.launch([*world.words(), "--ro-bind", link, lower])
     d = str(world.ext / "d")
     assert got["joins"] == ["dir", "sub", a, d, "", "layer", "w", b, "-", "0", "file", "f", c, "-", ""] and got["list"][-3:] == ["--ro-bind", d, lower]
-    assert world.started[-3:] == ["--ro-bind-judged", d, lower]
+    assert world.started[-7:-4] == ["--ro-bind-judged", d, lower]
 
 
 # ---- what bwrap is started with ----
@@ -424,7 +424,7 @@ def test_a_store_is_asbs_own_where_the_user_has_its_state_elsewhere(world):
     assert world.started[n + 1:n + 3] == [world.store(p), world.path("%X/d")]
 
 
-@pytest.mark.parametrize("word", sorted(start.options()))
+@pytest.mark.parametrize("word", sorted([*start.options(), start.WAIT]))
 def test_a_value_that_reads_as_a_word_of_the_starts_refuses_the_launch_and_says_so(world, word):
     """It would be taken for that, and what comes after it for a path. As any part of another value it is one."""
     got = world.launch([*world.words(), "--setenv", "X", word])
@@ -435,7 +435,7 @@ def test_a_value_that_reads_as_a_word_of_the_starts_refuses_the_launch_and_says_
 
 @pytest.mark.parametrize("mode", MODES)
 def test_no_source_of_a_declared_path_goes_to_bwrap_by_its_name(tmp_path, mode):
-    """Whatever its place and its source are, but for a layer's, which bwrap has by the name alone."""
+    """Whatever its place and its source are."""
     for seed in range(40):
         draw = random.Random("%s %d" % (mode, seed))
         w = drawn(tmp_path, draw, DIRS, state=STATE)
@@ -448,7 +448,28 @@ def test_no_source_of_a_declared_path_goes_to_bwrap_by_its_name(tmp_path, mode):
         for x in w.gate.links.waiting().links:
             w.record.add(x)
         if not isinstance(of_a_host_that_stands(w.launch(words), seed), Refused):
-            assert {w.started[n + 1] for n, x in enumerate(w.started) if x in ("--bind", "--ro-bind")} <= {"/usr"}, seed
+            assert {w.started[n + 1] for n, x in enumerate(w.started) if x in ("--bind", "--ro-bind")} <= {"/usr"} and "--overlay" not in w.started, seed
+
+
+def test_a_layer_is_a_blank_for_bwrap_which_waits_until_it_is_mounted(world):
+    """Each that shows is in the session's file, in the list's order, by where the way of its source led; one that another mount hides is a blank alone."""
+    a, b, c = world.declare("%J/sub", "copy-on-write", world.link("%X/l", "d")), world.declare("%J/sub/in", "copy-on-write", world.store("/x")), world.declare("%H/v", "copy-on-write", "%X/d")
+    for p in (a,):
+        world.record.add(core_links.Link(p, *core_links.followed(str(world.ext / "l")), "dir", "copy-on-write"))
+    got = world.launch([*world.words(), "--tmpfs", c])
+    assert not isinstance(got, Refused), got.messages
+    up = lambda at: str(world.state / "upper" / at.strip("/").replace("/", "_"))  # noqa: E731
+    assert (world.session / "layers").read_text().split("\0") == [a, "judged", str(world.ext / "d"), up(a), up(a) + ".work", b, "own", world.store("/x"), up(b), up(b) + ".work", ""]
+    assert stat.S_IMODE(os.stat(world.session / "layers").st_mode) == 0o600
+    s = world.started
+    assert [s[n + 1] for n, w in enumerate(s) if w == "--tmpfs"] == [str(world.home), c, a, b, c] and s[-4:] == ["--dir", "/run/agent-sandbox-layers", "--block-pipe", str(world.session / "layers.go")]
+    assert got["list"].count("--overlay") == 3  # what the engine tells of the launch is as it was
+
+
+def test_a_launch_with_no_layer_waits_for_nobody(world):
+    world.declare("%J/sub", "read-only")
+    world.launch()
+    assert not (world.session / "layers").exists() and not {"--block-pipe", "/run/agent-sandbox-layers"} & set(world.started)
 
 
 # ---- what is said ----

@@ -641,7 +641,12 @@ for the review, and nothing else.
 judged, asked about, bound and read. bwrap is started by a program that opens each source it
 binds for a declaration, a channel, an approved link, a store and a pin, part by part and
 through no link but the user's own above the home and the project, and binds what it opened.
-A path that is another one by then refuses the launch, which says so.
+A path that is another one by then refuses the launch, which says so. The role's own
+`copy-on-write` layers are mounted so too, before anything runs in the sandbox: bwrap waits
+while a program beside it opens what each layer lies over and the role's directories of it,
+makes the layer of those, and puts it in its place. The sandbox has the layer alone, and
+neither of the two. A layer that cannot be mounted refuses the launch: there is no other way
+to one. It takes Linux 5.11 or newer, as an overlay that a user may mount does.
 
 **Under the claude profile, `~/.claude/cache` is pinned where the changelog channel,
 `~/.claude/cache/changelog.md`, is bound** (every preset but `native`; under `shared`,
@@ -675,8 +680,8 @@ declaration inside the project. That was measured the first time this ran under 
 bwrap: bound earlier, `./data = read-only` was writable and `./scratch/ = own` showed
 the project's files.
 
-A directory path at `copy-on-write` is an overlay the keeper mounts at the declared
-path, as it does a channel's: the project's files read through, live, and a write lands
+A directory path at `copy-on-write` is an overlay mounted at the declared path when the
+keeper starts, as a channel's is: the project's files read through, live, and a write lands
 in the role's upper layer and shadows the source's file from then on. Where the overlay
 is off, it is `copy` with a message saying so.
 `--reset ./scratch/` takes a declaration back to its source, as `--reset <channel>` does
