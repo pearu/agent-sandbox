@@ -101,6 +101,15 @@ def test_where_a_file_must_have_a_name_nothing_is_started(place):
     assert (r.returncode, r.stdout) == (1, "") and r.stderr == "agent-sandbox: what bwrap is told could not be written to a file with no name in %s: Operation not supported. Refusing to launch\n" % (place / "s")
 
 
+@pytest.mark.parametrize("after", [["--unshare-all"], []])
+@pytest.mark.parametrize("word", [*start.options(), start.WAIT])
+def test_a_value_that_reads_as_a_word_of_its_own_is_said_to_be_one(place, word, after):
+    """Under the preset that asks the package nothing, say. What the package writes behind such a word is a path from the root."""
+    r = run(place, "--setenv", "X", word, *after)
+    assert (r.returncode, r.stdout) == (1, "") and r.stderr == "agent-sandbox: bwrap is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch\n" % word
+    assert os.listdir(place / "s") == []
+
+
 def test_bwrap_has_no_option_of_these():
     """One that nobody turned stops it."""
     from agent_sandbox.launch.words import OPTIONS

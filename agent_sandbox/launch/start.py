@@ -32,6 +32,8 @@ def main(argv: list[str]) -> None:
     os.unlink(file)
     ours, out = options(), []
     for n, w in enumerate(words):
+        if (w == WAIT or w in ours) and not "".join(words[n + 1:n + 2]).startswith("/"):  # what the package writes is a path from the root
+            sys.exit("agent-sandbox: bwrap is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch" % w)
         if w == WAIT:
             os.mkfifo(words[n + 1], 0o600)  # open for both below, so that it never ends: bwrap waits for a word
             pipe = os.open(words[n + 1], os.O_RDWR)
