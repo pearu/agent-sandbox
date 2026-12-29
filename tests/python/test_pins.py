@@ -233,7 +233,7 @@ def test_a_read_only_file_with_another_name_that_is_written_is_said(case):
 def test_at_random_what_the_role_could_move_is_pinned_and_what_shows_is_the_same(tmp_path):
     moved = whole = 0
     for seed in range(1500):
-        case = drawn(tmp_path / str(seed), random.Random(seed))
+        case = drawn(tmp_path, random.Random(seed))
         try:
             case.go()
         except Refused as e:
