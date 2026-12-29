@@ -13,7 +13,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import NamedTuple
 
 from . import ENC, ERRS, files, lines, read_text, sha256_text
@@ -33,8 +33,16 @@ class Step(NamedTuple):
         return "%s -> %s" % self
 
 
-def followed(path: str) -> tuple[tuple[Step, ...], str] | None:
-    """Every link that is met on PATH's way, and the place it leads to, there or not; None where it leads to none, by a loop."""
+def text_of(path: str) -> str | None:
+    """The text of the link at PATH; None: it is none."""
+    try:
+        return os.readlink(path)
+    except OSError:
+        return None
+
+
+def followed(path: str, read: Callable[[str], str | None] = text_of) -> tuple[tuple[Step, ...], str] | None:
+    """Every link that is met on PATH's way, and the place it leads to, there or not; None where it leads to none, by a loop. READ gives the text of the link at a path, None for no link."""
     met: list[Step] = []
     at, left = "", path.split("/")[::-1]
     while left:
@@ -44,9 +52,8 @@ def followed(path: str) -> tuple[tuple[Step, ...], str] | None:
         if part == "..":
             at = at.rpartition("/")[0]
             continue
-        try:
-            text = os.readlink(at + "/" + part)
-        except OSError:  # no link
+        text = read(at + "/" + part)
+        if text is None:
             at += "/" + part
             continue
         met.append(Step(at + "/" + part, text))

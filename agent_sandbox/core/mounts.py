@@ -11,6 +11,7 @@ import contextlib
 import dataclasses
 import enum
 import os
+from collections.abc import Iterator
 from typing import NamedTuple
 
 from . import read_lines
@@ -20,33 +21,43 @@ _PLACE = "connect"  # the second field of a place's line
 
 
 class How(enum.Enum):
-    """How a mount shows what it shows, by its word on record: the host's own, read-only, or read-write, a directory or a FILE; or nothing of the host's, whatever the word is."""
+    """How a mount shows what it shows, by its word on record: the host's own, read-only, or read-write, a directory or a FILE; or nothing of the host's, whatever the word is. A LAYER of the role's over a directory of the
+    host's is known to the launch alone, and stands on record as one that shows nothing."""
 
     READ_ONLY = "ro"
     READ_WRITE = "rw"
     FILE = "rwfile"
     NOTHING = "other"
+    LAYER = "layer"
 
     @classmethod
     def _missing_(cls, value: object) -> How:
         return cls.NOTHING
 
 
+HOSTS = (How.READ_ONLY, How.READ_WRITE, How.FILE)  # the host's own
+
+
 class Mount(NamedTuple):
-    """AT a path, HOW it shows what, and the SOURCE, the host's path, "" for none. The MODE in which a directory was bound plainly, as it is on the host, whose links are looked for; "-" for any other."""
+    """AT a path, HOW it shows what, and the SOURCE, the host's path, "" for none. The MODE in which a directory was bound plainly, as it is on the host, whose links are looked for; "-" for any other.
+    Known to a launch: is it a DIRECTORY; of a LAYER, whose SOURCE is what it lies over, the role's own directory, its UPPER; and was it BROUGHT by a link, to a place where the role has not that without it?"""
 
     at: str
     how: How
     source: str
     mode: str = "-"
+    directory: bool = True
+    upper: str = ""
+    brought: bool = False
 
 
 class Place(NamedTuple):
-    """A path that was declared: AT which, its SOURCE as declared, and its MODE: `hide` for a blank, `-` for another role's store."""
+    """A path that was declared: AT which, its SOURCE as declared, and its MODE: `hide` for a blank, `-` for another role's store. And the CHANNEL whose path it is, "" for one of the user's own lines."""
 
     at: str
     source: str
     mode: str = ""
+    channel: str = ""
 
 
 type Moved = tuple[tuple[str, str], ...]
@@ -84,17 +95,25 @@ class Shown:
         return next((m for m in reversed(self.mounts) if under(path, m.at)), None)
 
     def hosted(self, path: str) -> str:
-        """The host's path that shows at PATH, as the role has that one; "" where nothing of the host's does."""
+        """The host's path that shows at PATH, as the role has that one, or that a layer there lies over; "" where nothing of the host's does."""
         m = self.at(path)
         if m is None or m.how is How.NOTHING or not m.source:
             return ""
-        return placed(m.source.rstrip("/") + path[len(m.at.rstrip("/")):], self.moved)  # a mount has its source by the real path
+        return placed((m.source.rstrip("/") + "/" + path[len(m.at.rstrip("/")) + 1:]).rstrip("/") or "/", self.moved)  # a mount has its source by the real path
 
     def sees(self, path: str) -> bool:
         """Does the role see the host's PATH at PATH, in whatever mode? What leads there gives it nothing."""
-        there = self.hosted(path)
-        return there == placed(path, self.moved) and not under(there, placed(self.state, self.moved))
+        m, there = self.at(path), self.hosted(path)
+        return m is not None and m.how in HOSTS and there == placed(path, self.moved) and not under(there, placed(self.state, self.moved))
 
     def its_own(self, m: Mount) -> bool:
         """Is M the host's own at its place?"""
-        return m.how is not How.NOTHING and placed(m.source, self.moved) == placed(m.at, self.moved)
+        return m.how in HOSTS and placed(m.source, self.moved) == placed(m.at, self.moved)
+
+    def writable(self, path: str) -> Iterator[str]:
+        """Each place at which the role has the host's PATH, a real one, read-write from the host."""
+        for m in self.mounts:
+            if m.how in (How.READ_WRITE, How.FILE) and m.source and under(path, m.source):
+                at = m.at.rstrip("/") + path[len(m.source.rstrip("/")):] or "/"
+                if self.at(at) is m:
+                    yield at
