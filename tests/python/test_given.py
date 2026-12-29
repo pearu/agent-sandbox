@@ -182,6 +182,16 @@ def test_m_a_project_that_the_profile_has_no_name_for(place):
     refused(place, 1, "connect (.agent-sandbox [share-memory]): profile 'claude' gave no usable slug for %H/p2", "[share-memory]\n~/p2\n", of=of)
 
 
+@pytest.mark.parametrize("odd", ["a\tb", "a\nb"])
+def test_m_a_project_that_a_record_cannot_hold(own, odd):
+    """The one whose memory it is: its store is found by its path. By a pattern, and by a link to it."""
+    own.memory("ps/" + odd).mkdir(parents=True)
+    (own.home / "ps" / odd).mkdir()
+    (own.home / "l-odd").symlink_to(own.home / "ps" / odd)
+    for written, named in {"~/ps/*": "%H/ps/" + odd, "~/l-odd": "%H/l-odd"}.items():
+        refused(own, 1, "connect (.agent-sandbox [share-memory]): refusing '{base}/projects/{slug:%s}/memory/': '%%H/ps/%s' has a tab or a line break in it" % (named, odd), "[share-memory]\n%s\n" % written)
+
+
 # ---- F, the role's own policy ----
 
 ROLES = ("%J/.asb/roles/a.md", "%J/.asb/roles/a.addendum.md")
@@ -195,6 +205,15 @@ def test_f_the_projects_file_and_what_the_role_is_briefed_from_are_read_only(pla
     assert dot not in place.given().each and place.given(there=True).each[dot] == OWN
     r = place.given("[briefing:a]\n", "--preset", "native", purpose=ROLES)
     assert not {dot, *files} & set(r.each) and r.briefed.file == files[0]
+
+
+@pytest.mark.parametrize("odd", ["a\tb", "a\nb"])
+def test_f_a_project_that_a_record_cannot_hold(tmp_path, odd):
+    """Its file is refused as any path of it is; with no file, or under `native`, where nothing of it is bound by itself, what is given is what another project's is."""
+    there = Place(tmp_path)
+    there.project = tmp_path / odd
+    refused(there, 1, "connect (built in, #143): refusing './.agent-sandbox': '%J/.agent-sandbox' has a tab or a line break in it, and asb cannot keep such a path on record. Rename it.", "")
+    assert there.given(None).each["project"].mode == "read-write" and there.given("", "--preset", "native") and there.given(None, "--connect", "~/o = read-only").each[str(there.home / "o")].mode == "read-only"
 
 
 @pytest.mark.parametrize("name, why", [("./.agent-sandbox", "the sandbox's own policy file is never the agent's to write (#143)"), (".asb/roles/a.md", "a role's purpose file and its addenda are part of its approved policy (#222, #353)"),
@@ -315,6 +334,13 @@ def test_f_the_review_says_it_of_the_projects_file(ways):
     why = "the sandbox's own policy file is never the agent's to write (#143). Any other mode keeps its writes inside; 'copy' gives it a copy of its own (profile claude); a launch refuses the line."
     assert says("./.agent-sandbox = read-write") == [(REFUSED, False, "connect: './.agent-sandbox = read-write': " + why)]
     assert says("~/l-dot = read-write") == [(REFUSED, False, "connect: '~/l-dot = read-write': '%H/l-dot' leads to '%J/.agent-sandbox', and " + why)] and REFUSED not in {k for k, _, _ in says("~/l-dot = read-only")}
+
+
+def test_the_review_says_that_a_path_cannot_be_kept_on_record(place):
+    of = place.of()
+    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, place.contracts, lambda directory, function, *args: slug(*args), chosen="claude")
+    (kind, _, text), = [(n.kind, n.stops, place.shown(n.text)) for n in notes(policy.read("[connect]\n./a\tb/ = own\n"), facts)]
+    assert (kind, text) == (REFUSED, "connect: './a\tb/ = own': refusing './a\tb/': '%J/a\tb' has a tab or a line break in it, and asb cannot keep such a path on record. Rename it (profile claude); a launch refuses the line.")
 
 
 # ---- until Stage 6: what a join is not compared in ----

@@ -156,6 +156,29 @@ def test_p_an_environment_is_a_source_for_a_path_alone(place):
     assert place.read("~/k = read-only outside:~/to-env").source and "own control plane" in place.why("mine = read-only outside:~/to-env")
 
 
+def test_p_a_path_that_a_record_cannot_hold(place):
+    """A place, in every mode, wherever in its name the tab or the line break stands. A name that the path has not in the end is none of its."""
+    for name in "a\tb", "a\nb", "a\t", "\nb", "a\t/b", "b/\t":
+        for mode in MODES:
+            assert place.why("./%s/ = %s" % (name, mode)) == "refusing './%s/': '%%P/%s' has a tab or a line break in it, and asb cannot keep such a path on record. Rename it." % (name, name)
+        assert place.read("./%s%s/d = own" % (name, "/.." * len(name.split("/")))).key == place.filled("%P/d")
+        assert reading("/s/" + name, place.of) == ""
+
+
+@pytest.mark.parametrize("odd", ["a\tb", "a\nb"])
+def test_p_a_source_that_a_record_cannot_hold(tmp_path, odd):
+    """By the name of the home or of the project, as a line's own words end at a blank. A line that names neither is read, and so is one of `--reset`, which binds nothing."""
+    (tmp_path / odd).mkdir()
+    there = Place(tmp_path / odd)
+    says = "has a tab or a line break in it, and asb cannot keep such a path on record. Rename it."
+    for line, path in {"/k = read-only outside:~/o": "%H/o", "mine = copy outside:{base}/one": "", "mine = copy outside:~/o": "%H/o", "one = copy sandbox:@b": "%P", "one = read-only sandbox:~/q@b": "%H/q", "/k = seed-only sandbox:": "%P", "~/d = own": "%H/d", "./sub/ = read-only": "%P/sub"}.items():
+        if path:
+            assert there.why(line) == "refusing '%s': '%s' %s" % (line.partition(" =")[0], path, says)
+    for line in "one = own", "mine = read-write", "project = read-only", "/k = own", "/k = copy outside:/o", "one = copy sandbox:/q@b":
+        assert there.read(line)
+    assert connect.placed("./sub/", "own", there.of) == str(there.project / "sub")
+
+
 # ---- S, another role's store ----
 
 @pytest.mark.parametrize("written, project, role", [("", "%P", "default"), ("@b", "%P", "b"), ("~/q", "%H/q", "default"), ("~/to-q@b", "%H/q", "b"), ("/nosuch/../x@b.c", "/x", "b.c")])

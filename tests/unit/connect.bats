@@ -949,6 +949,24 @@ DF
   [ ! -s "$H/argv" ]
 }
 
+@test "a path with a tab or a line break in it is refused where the line is read, by --check too; a project so named launches where nothing of it is declared" {
+  local odd where
+  for odd in $'a\tb' $'a\nb'; do
+    where="$H/$odd"
+    mkdir -p "$PROJ/$odd" "$where/sub"
+    run_engine -- asb --connect "./$odd/ = own" claude --version
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"agent-sandbox: connect (--connect): refusing './a^"[IJ]"b/': '$PROJ/a^"[IJ]"b' has a tab or a line break in it, and asb cannot keep such a path on record. Rename it."* ]]
+    [ ! -s "$H/argv" ]
+    RUN_CWD="$where" run_engine -- asb --connect './sub/ = read-only' --check claude
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"refusing './sub/': '$H/a^"[IJ]"b/sub' has a tab or a line break in it"* ]]
+    RUN_CWD="$where" run_engine -- asb claude --version
+    [ "$status" -eq 0 ]
+    [ -s "$H/argv" ]
+  done
+}
+
 @test "copy on a path seeds the sandbox's own copy from the source" {
   mkdir -p "$PROJ/tools"
   printf 'v1\n' >"$PROJ/tools/t"
