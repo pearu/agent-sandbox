@@ -1,0 +1,66 @@
+"""What becomes bwrap (#504, Stage 5a): it opens what the launch judged, and hands bwrap the openings.
+
+    start.py BWRAP WORDS HOME PROJECT -- COMMAND...
+
+A path that was judged is followed again by whoever is handed it, and may lead elsewhere by then. So the package says in bwrap's words, in the file WORDS, which sources it judged, by options of its own; each is opened part
+by part through no link (core/opened.py), and bwrap binds the opening. An option of these that nobody turned stops bwrap, which does not know it. WORDS is taken away, and bwrap, which is pid 1 in the sandbox, has its words by a
+descriptor, of a file beside it that has no name.
+
+It is started by its path, in the place of bwrap, and has nothing of the package's but that one file."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+JUDGED, OWN = "judged", "own"  # a source of the user's; and a store or a directory of asb's: the way to it is the user's, as no role can write there, and its own name is no link
+
+
+def options() -> dict[str, tuple[str, str]]:
+    """Each option that stands for one of bwrap's by a descriptor."""
+    return {"--%sbind-%s" % (ro, what): ("--%sbind-fd" % ro, what) for ro in ("", "ro-") for what in (JUDGED, OWN)}
+
+
+def main(argv: list[str]) -> None:
+    bwrap, file, home, project, dashes, *command = argv
+    sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core")]
+    from opened import IsLink, opened  # type: ignore[import-not-found]  # core/opened.py, alone
+
+    with open(file, "rb") as fh:
+        words = [os.fsdecode(w) for w in fh.read().split(b"\0")[:-1]]
+    os.unlink(file)
+    ours, out = options(), []
+    for n, w in enumerate(words):
+        if w not in ours:
+            out.append(w)
+            continue
+        path = words[n + 1]
+        try:
+            fd = opened(path, (home, project, *([os.path.dirname(path)] if ours[w][1] == OWN else [])))
+        except IsLink as e:
+            sys.exit("agent-sandbox: connect: %s became a symbolic link while this launch looked at it%s. Refusing to launch" % (_shown(e.at), "" if e.at == path else ", on the way of " + _shown(path)))
+        except OSError as e:
+            sys.exit("agent-sandbox: connect: %s could not be opened: %s. Refusing to launch" % (_shown(path), e.strerror))
+        if fd is None:
+            sys.exit("agent-sandbox: connect: %s is gone since this launch looked at it. Refusing to launch" % _shown(path))
+        os.set_inheritable(fd, True)
+        words[n + 1] = str(fd)
+        out.append(ours[w][0])
+    try:
+        said = os.open(os.path.dirname(file), os.O_TMPFILE | os.O_RDWR, 0o600)
+        with open(said, "wb", closefd=False) as fh:
+            fh.write(b"".join(os.fsencode(w) + b"\0" for w in out))
+    except OSError as e:
+        sys.exit("agent-sandbox: what bwrap is told could not be written to a file with no name in %s: %s. Refusing to launch" % (_shown(os.path.dirname(file)), e.strerror))
+    os.lseek(said, 0, os.SEEK_SET)
+    os.set_inheritable(said, True)
+    os.execve(bwrap, [bwrap, "--args", str(said), dashes, *command], {})
+
+
+def _shown(path: str) -> str:
+    """PATH with nothing that acts on a terminal."""
+    return "".join(c if c.isprintable() else "?" for c in path)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import functools
-import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import NamedTuple
 
 from .. import core
@@ -88,30 +87,25 @@ class Trust(NamedTuple):
         if standing(f.project, f.home) not in STANDS:
             raise Refused(1, "not approved; --roles opens no panes.")
 
-    def gate(self, profile_: str, role: str, met: list[str], declined: list[str]) -> list[str]:
-        """For a launch of ROLE under PROFILE, whose paths are reached through links, of which the binds' pass MET these lines: the line of each that leads out of its view, all approved or covered. One that is not is asked
-        about, with all else that waits, but for those DECLINED before in this launch. Refused: one stays so."""
+    def fault(self, x: Link) -> str:
+        return self.links.fault(x)
+
+    def gate(self, leading: Iterable[Link], declined: Collection[str]) -> None:
+        """For a launch, whose links on the way of what was declared give the role what it has not without them, LEADING: each is approved or covered. One that is not is asked about, with all else that waits, but for those DECLINED
+        before in this launch, by their lines. Refused: one stays so."""
         x, no = self.links, "not approved; refusing to launch."
-        v = x.launched(profile_, role)
-        approved, read = x.record.lines(), x.on_the_way(v)  # each link is read once: what is judged is what was compared with the pass's
-        out = set(x.unseen(v, read, approved))
-        lead = [y for y in read if y in out or any(y.is_met(z) for z in met)]
-        need = x.judged(lead, approved)
+        need = x.judged(leading, x.record.lines())
         if need.said:
             raise Refused(1, *need.said)
-        if not all(any(y.is_met(z) for y in lead) for z in met):
-            raise Refused(1, "connect: a symbolic link on the way of a declared path cannot be judged: it changed while this launch looked at it, or what the launch saw could not be written to %s. Refusing to launch" % os.path.dirname(x.record.path))
         if need.links and not at_a_terminal():
             raise Refused(1, *(x.unmet(y) for y in need.links), "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: %s --trust" % self.facts.invoked)
         if need.links:
-            named = {y.line for y in need.links}
-            if named & set(declined):
+            if {y.line for y in need.links} & set(declined):
                 raise Refused(1, no)
             asked = {*need.links, *x.waiting().links}
             self.each(Waiting(sorted((y for y in asked if y.line not in declined), key=lambda y: y.line.encode(ENC, ERRS)), []))
             if x.judged(need.links, x.record.lines()).links:  # what the launch goes on to bind is approved, whatever was answered
                 raise Refused(1, no)
-        return sorted({y.line for y in lead if y.recordable}.union(met))
 
     def source(self, key: str, path: str, view: str) -> str:
         """Where PATH leads, the source of KEY for a session that joins, whose way has a link: as a launch has it, resolved. Refused: no such link is approved, nor does the keeper's VIEW, a file, show what it leads to."""
@@ -149,12 +143,10 @@ def written(project: str, profiles: str, invoked: str, environ: Mapping[str, str
             core.msg("the change stays in .agent-sandbox, unapproved, for you to look at: %s --trust reviews it again." % invoked)
 
 
-def gate(argv: list[str], environ: Mapping[str, str]) -> int:
-    """`links PROJECT PROFILES INVOKED PROFILE ROLE LINE... -- LINE...`, for the binds' pass (_as_links_gate), until it is the package's (Stage 5a): the links that a launch met, and those that were declined before. The
-    lines that it passed go to stdout."""
-    project, directory, invoked, chosen, role, *rest = argv
-    cut = rest.index("--")
-    return _said(lambda: Trust.of(project, directory, invoked, chosen, environ).gate(chosen, role, rest[:cut], rest[cut + 1:]))
+def judge(project: str, directory: str, invoked: str, chosen: str, environ: Mapping[str, str]) -> tuple[Of, Trust]:
+    """What a launch under the profile CHOSEN is judged by: what its lines are read beside, and the review, whose links' it is to say what may be given."""
+    t = Trust.of(project, directory, invoked, chosen, environ)
+    return t.links.of[0], t
 
 
 def source(argv: list[str], environ: Mapping[str, str]) -> int:

@@ -170,10 +170,15 @@ class Reads:
             raise Refused(1, "connect: %s could not be compared with %s: %s" % (tilde(path, self.home), tilde(upper, self.home), e.strerror)) from e
 
 
+def empty(kind: str, name: str, into: int) -> None:
+    """NAME in the directory INTO, which has none of that name: an empty one of KIND."""
+    os.mkdir(name, dir_fd=into) if kind == DIR else os.close(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=into))
+
+
 def _new(fd: int | None, kind: str, name: str, into: int) -> None:
     """NAME in the directory INTO, which has none of that name: a copy of what is open at FD, or an empty one of KIND."""
     if fd is None:
-        os.mkdir(name, dir_fd=into) if kind == DIR else os.close(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=into))
+        empty(kind, name, into)
     elif stat.S_ISDIR(os.fstat(fd).st_mode):
         _directory(fd, name, into)
     else:

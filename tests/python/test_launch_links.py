@@ -828,10 +828,10 @@ LINKS = ("%J/k", "%J/a/l", "%H/m", "%H/w/n", "%X/o")
 ELSE = ("", "", "/in", "/b", "/no")
 
 
-def drawn(top, draw, places=DIRS[:4]):
+def drawn(top, draw, places=DIRS[:4], **how):
     """A host with links, and lines for some of its PLACES and links, in a directory of TOP's that has nothing of the last one."""
     shutil.rmtree(top / "host", ignore_errors=True)
-    case = Case(top / "host")
+    case = Case(top / "host", **how)
     for d in DIRS:
         os.makedirs(case.path(d), exist_ok=True)
     for x in draw.sample(LINKS, draw.randrange(1, 5)):

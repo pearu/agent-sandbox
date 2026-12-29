@@ -605,14 +605,25 @@ Each question names the declaration that makes it unnecessary, where the file ca
 in the dot-file yourself and that link asks nothing from the next launch on (a link the
 review finds inside a plainly bound directory is asked once more by the review that
 approves your edit: the scan reads what the last launch bound). A declaration naming P
-whose link leads to what the role already sees asks nothing and keeps its mount, at T's
-own path with the declaration's mode; a link no declaration names that leads to what the
+whose link leads to what the role already has at T asks nothing and keeps its mount, at T's
+own path with the declaration's mode. The role has T where the host's own shows there:
+`read-write`, or `read-only` for a declaration of any other mode, as `read-write` alone
+writes to the host. So `./l/ = read-write`, a link to a directory that shows read-only, is
+asked about. **No link changes what a line gives its own place, or what lies below it:**
+where a line, or a mount of the sandbox's own, stands at T itself, T keeps what that gives,
+nothing is asked, and P leads there; and a line for a path below T holds below it, whatever
+was approved. A source that leads through a link (`./x/ = read-only outside:~/l`) shows all
+of T at another place, so it is asked about too where a line keeps something below T back.
+A link no declaration names that leads to what the
 role already sees, read-only or read-write, is ordinary content: the role has the access
 the target has there. An approved link found inside a plainly bound directory is resolved
 again at every launch; one that changed, or that a launch would use with another mode,
 leads nowhere inside until the next review asks about it. The role sees T at P, and at T's
 own path too; in a directory it has read-write from the host it can replace the link, and
-the next launch asks about the new one where it is on a declared or channel path. Links
+the next launch asks about the new one where it is on a declared or channel path. What a role
+leaves in its own store or its own layer, a link on the way of a declared path say, is
+covered by an empty directory or file. A declared path that another link's directory would
+lead elsewhere refuses the launch, which names the link. Links
 inside the project and other plainly bound directories are found when the review runs
 (`asb --trust`, or a launch that asks at a terminal). Under `own` the role's own store is
 what it finds there. An agent base kept elsewhere is named by the variable the agent reads
@@ -620,10 +631,17 @@ what it finds there. An agent base kept elsewhere is named by the variable the a
 is unchanged.
 
 **These decisions are made on the final view** -- what shows at each path once every
-bind is made, not on the binds made so far (the check before a source is read, on the
-binds made up to the declarations, every one that can show a directory read-write among
-them): declarations are bound by depth, so the mount that makes a directory read-write,
-or read-only, can come later in the list than the path it concerns.
+bind is made, not on the binds made so far: declarations are bound by depth, so the mount
+that makes a directory read-write, or read-only, can come later in the list than the path
+it concerns. They are made once, for the whole list, before anything is read from a source
+or made for the launch: a launch that is refused leaves on record what it would have bound,
+for the review, and nothing else.
+
+**What is bound is what was judged.** Each path is followed once, and what it leads to is
+judged, asked about, bound and read. bwrap is started by a program that opens each source it
+binds for a declaration, a channel, an approved link, a store and a pin, part by part and
+through no link but the user's own above the home and the project, and binds what it opened.
+A path that is another one by then refuses the launch, which says so.
 
 **Under the claude profile, `~/.claude/cache` is pinned where the changelog channel,
 `~/.claude/cache/changelog.md`, is bound** (every preset but `native`; under `shared`,

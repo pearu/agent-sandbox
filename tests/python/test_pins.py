@@ -162,6 +162,19 @@ def test_in_a_layer_what_the_layer_alone_has_is_pinned(case):
     assert pinned(case) == ["%J/sub/own"] and ("--bind", upper + "/own", os.path.dirname(p)) in binds(case.pinned.rows)
 
 
+def test_in_a_layer_a_directory_is_made_below_those_that_what_it_lies_over_has(case):
+    """The role's own directory of it has none of them, until something is written there; what is there already is not made."""
+    case.declare("%J/sub", "copy-on-write")
+    os.makedirs(case.path("%J/sub/in/deep"))
+    case.declare("%J/sub/in/deep/new/more/x", "own")
+    case.words()
+    upper = str(case.state / "upper" / case.path("%J/sub").strip("/").replace("/", "_"))
+    assert pinned(case) == ["%J/sub/in/deep/new", "%J/sub/in/deep/new/more"]
+    assert case.pinned.made == [Make(upper + x, 0o700) for x in ("/in", "/in/deep", "/in/deep/new", "/in/deep/new/more")]
+    os.makedirs(upper + "/in/deep")
+    assert pinned(case) and [m.directory for m in case.pinned.made] == [upper + "/in/deep/new", upper + "/in/deep/new/more"]
+
+
 def test_a_directory_that_the_host_lacks_is_named_and_made_by_nobody_yet(case):
     case.declare("%J/n/o/x", "own")
     case.declare("%J/blank/x", "hide")

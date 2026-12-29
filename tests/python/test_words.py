@@ -76,6 +76,11 @@ def test_what_is_made_read_only_later_is_read_only_and_what_comes_after_that_is_
     assert [m and m.how for m in ms] == [How.READ_ONLY, None, How.READ_WRITE, How.READ_WRITE]
 
 
+def test_a_rows_values_are_the_arguments_of_its_options():
+    r, s = rows(["--perms", "700", "--tmpfs", "/p", "--setenv", "--bind", "--tmpfs"], Ways())
+    assert list(r.values) == ["700", "/p"] and list(s.values) == ["--bind", "--tmpfs"]
+
+
 def test_a_row_is_put_elsewhere_with_what_qualifies_it():
     rs = rows(["--perms", "700", "--tmpfs", "/p", "--overlay-src", "/usr", "--overlay", "/u", "/w", "/o", "--ro-bind", "/usr", "/b"], Ways())
     assert rs[0].put(at="/z").words == ("--perms", "700", "--tmpfs", "/z") and rs[1].put(at="/z", source="/s").words == ("--overlay-src", "/s", "--overlay", "/u", "/w", "/z")

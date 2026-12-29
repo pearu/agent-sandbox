@@ -219,13 +219,13 @@ STARTS = re.compile(r"(subprocess\.(run|Popen|call|check_call|check_output)|os\.
 
 
 def test_one_place_starts_a_program_and_says_where_it_is():
-    """core/external/process.py's run, which looks for one named by a word in the absolute entries of PATH. asb itself, by its own path, may take this process's place."""
+    """core/external/process.py's run, which looks for one named by a word in the absolute entries of PATH. asb itself, by its own path, may take this process's place; and so does bwrap, that of the file which opens what it binds."""
     found = []
     for p in sorted(pathlib.Path(PKG).rglob("*.py")):
         for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
             if isinstance(n, ast.Call) and STARTS.match(ast.unparse(n.func)):
                 found.append((str(p.relative_to(PKG)), ast.unparse(n.func), ast.unparse(n.args[0])))
-    assert found == [("core/external/process.py", "subprocess.run", "argv"), ("roles/opening.py", "os.execve", "self.asb")]
+    assert found == [("core/external/process.py", "subprocess.run", "argv"), ("launch/start.py", "os.execve", "bwrap"), ("roles/opening.py", "os.execve", "self.asb")]
 
 
 # ---- the notions of "a header line" ---------------------------------------------------

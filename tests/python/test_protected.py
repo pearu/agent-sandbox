@@ -43,7 +43,6 @@ while IFS= read -r -d "" f && IFS= read -r -d "" p && IFS= read -r -d "" m; do
   case "$f" in
     lists) _as_secret_paths; _as_control_paths; printf '\\0' ;;
     asked) for d in "" decl; do _as_path_protected "$p" "$m" "$d" && printf "%s %s '%s'" "$_prot_how" "$_prot_what" "$_prot_path"; printf '\\0'; done ;;
-    source) _as_outside_ok "$p" "$m" PREFIX 2>&1; printf '\\0' ;;
     agents) _as_base_refused "$p" "$profile_base" "$3"; printf '\\0' ;;
   esac
 done'''
@@ -52,7 +51,7 @@ done'''
 @pytest.fixture(scope="module")
 def engine(guard):
     """engine[WHAT, PATH, MODE]: what the engine's rules say, "" for nothing. It is sourced once, and one bash answers for all."""
-    calls = [("lists", "/", ""), *((f, p, m) for f in ("asked", "source") for p in (*PATHS, "/") for m in ("", *MODES)), *(("agents", p, "") for p in PATHS)]
+    calls = [("lists", "/", ""), *((f, p, m) for f in ("asked",) for p in (*PATHS, "/") for m in ("", *MODES)), *(("agents", p, "") for p in PATHS)]
     asked = "".join("%s\0%s\0%s\0" % (f, at(p, guard), m) for f, p, m in calls)
     got = iter(subprocess.run(["bash", "-c", ASK, "_", os.path.join(ROOT, "agent-sandbox"), guard.base, LOGIN], input=asked, stdout=subprocess.PIPE, text=True, encoding="utf-8",
                               env={"HOME": guard.home, "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True).stdout.split("\0"))
@@ -65,8 +64,6 @@ def test_bash_has_the_same_rules(guard, engine, p):
     for mode in ("", *MODES):
         ours = tuple(str(guard.protected(path, mode, declared) or "") for declared in (False, True))
         assert ours == engine["asked", p, mode], mode
-        said = guard.source(path, mode)
-        assert (said and "agent-sandbox: PREFIX%s\n" % said) == engine["source", p, mode], mode
     assert agents_own(path, guard.base, guard.logins) == engine["agents", p, ""]
 
 
@@ -74,11 +71,10 @@ def test_bash_lists_the_same_places(guard, engine):
     assert sorted(engine["lists", "/", ""].split()) == sorted(at(p, guard) for p in LISTED)
 
 
-def test_the_root(guard, engine):
-    """It holds every place. bash's rule for a source says so too; its other two do not, as each of their callers asks for the root before them."""
+def test_the_root(guard):
+    """It holds every place. bash's rules do not say so, as each of their callers asks for the root before them."""
     place = guard.protected("/", "read-only")
     assert place is not None and place.how == "contains" and "contains the agent's state directory" in agents_own("/", guard.base, ())
-    assert "agent-sandbox: PREFIX%s\n" % guard.source("/", "read-only") == engine["source", "/", "read-only"]
 
 
 @pytest.mark.parametrize("place", LISTED)

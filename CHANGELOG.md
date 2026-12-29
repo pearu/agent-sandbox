@@ -2962,11 +2962,20 @@ names are gone; there are no aliases for removed names before 1.0.
   changed link -- another target, a link on the way replaced, another mode -- on a
   declared or channel path asks again at a terminal and refuses without one (and under
   `--serve`), naming `asb --trust`, with nothing read, copied, hashed, bound or made
-  through it before; a no at a launch refuses only for such a link. A link to what the
-  role already sees, with any access, implies nothing: the role reaches the target with
-  the access the target has, and a declaration written for such a path keeps its mount,
-  at the target's own path with the declaration's mode, fixed there. A link at a path
+  through it before; a no at a launch refuses only for such a link. A link that no
+  declaration names, to what the role already sees, with any access, implies nothing: the
+  role reaches the target with the access the target has. A declaration written for a path
+  that leads to what the role already has, read-write where the declaration is, keeps its
+  mount, at the target's own path with the declaration's mode, fixed there; `read-write`
+  through a link to what shows read-only is asked about. No link changes what a line gives
+  its own place, or what lies below it, whatever was approved: where a line stands at the
+  target, that holds and nothing is asked. A link at a path
   under `own` needs no approval either (the role's own store goes where the link leads).
+  Each path is followed once, and what was judged is what is bound: bwrap is started by a
+  program that opens each source that it binds for a declared path, and binds the opening, and a
+  path that became another one while the launch looked at it refuses the launch, which says so. What a role leaves
+  in its own store or layer on the way of a declared path is covered. A yes holds in the
+  launch that asked. `asb --trust` asks about the links for which a launch is refused.
   A dangling link implies nothing until its target appears, and a source the engine
   would make where one stands is refused, nothing made through it. Of the claude
   profile's channel paths only `CLAUDE.md`, `skills/` and the cache's `changelog.md` may

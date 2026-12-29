@@ -4,7 +4,7 @@ A ROW is what bwrap reads as one: an option with its arguments, and before it th
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from typing import NamedTuple
 
 from ..core import Refused
@@ -62,6 +62,15 @@ class Row(NamedTuple):
         while OPTIONS[self.words[n]].qualifies:
             n += 1 + OPTIONS[self.words[n]].args
         return n
+
+    @property
+    def values(self) -> Iterator[str]:
+        """Each word that is no option's name, but an argument of one."""
+        n = 0
+        while n < len(self.words):
+            args = OPTIONS[self.words[n]].args
+            yield from self.words[n + 1:n + 1 + args]
+            n += 1 + args
 
     @property
     def source(self) -> str:

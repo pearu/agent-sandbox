@@ -100,8 +100,18 @@ def test_a_view_is_read_as_it_was_written(tmp_path):
     f = tmp_path / "view"
     f.write_text("/usr\tro\t/usr\t-\n/p\trw\t/p\tread-write\n/p/f\trwfile\t/x\t-\n/h\tother\t\t-\n/l\tlink\t/x\t-\n/p/s\tconnect\t/x/s\tread-only\n/p/o\tconnect\t/p/o\t-\n")
     v = Shown.read(str(f), STATE)
-    assert v.mounts == (Mount("/usr", How.READ_ONLY, "/usr"), Mount("/p", How.READ_WRITE, "/p", "read-write"), Mount("/p/f", How.FILE, "/x"), Mount("/h", How.NOTHING, ""), Mount("/l", How.NOTHING, "/x"))
-    assert v.places == (Place("/p/s", "/x/s", "read-only"), Place("/p/o", "/p/o", "-")) and v.hosted("/l") == ""
+    assert v.mounts == (Mount("/usr", How.READ_ONLY, "/usr"), Mount("/p", How.READ_WRITE, "/p", "read-write"), Mount("/p/f", How.FILE, "/x"), Mount("/h", How.NOTHING, ""), Mount("/l", How.READ_ONLY, "/x", brought=True))
+    assert v.places == (Place("/p/s", "/x/s", "read-only"), Place("/p/o", "/p/o", "-")) and v.hosted("/l") == "/x" and v.bare().mounts == v.mounts[:4]
+
+
+def test_what_a_link_gives_is_a_line_that_no_reader_takes_for_a_mount(tmp_path):
+    """It has three fields: one that knows it not, of four, passes over it. A view from before has none."""
+    v = shown(Mount("/a", How.READ_ONLY, "/a"))
+    text = dataclasses.replace(v, found={("/p/l", "/a/b"): True, ("/p/x\ty", "/a"): True, ("/p/k", "/c"): False}).lines({})
+    assert text == "/a\tro\t/a\t-\n/p/k\tleads\t/c\n/p/l\tgives\t/a/b\n"
+    (tmp_path / "v").write_text(text)
+    got = Shown.read(str(tmp_path / "v"), STATE)
+    assert got.found == {("/p/l", "/a/b"): True, ("/p/k", "/c"): False} and got.mounts == v.mounts and got.places == ()
 
 
 @pytest.mark.parametrize("text", ["", "\n\n", "/p\trw\t/p\n", "/p\trw\t/p\t-\tmore\n", "\udcff\n"])

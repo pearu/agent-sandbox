@@ -416,7 +416,7 @@ def test_what_the_engine_is_told_of_a_launch_by_a_role_of_the_files(place, at):
     assert {k: v for k, v in x.items() if k not in OF_THE_LINE | OF_THE_REACH | OF_WHAT_IS_GIVEN | OF_WHAT_IT_IS_TOLD and not k.startswith(("own ", "_df_", "_lf_text", "_lf_sha", "_effort", "_auto"))} == {
         "profile": "fake", "_role": "a", "_lf_from": "--role", "_cmd_word": "fake", "_self_cmd": "fake", "_agent_cmd": ["fake", "--all", "two"], "_agent_cmd_from": "dotfile:[agent:a]", "_args_before": ["--all", "two"],
         "profile_bin": str(version / "fakebin"), "profile_bin_dir": str(version), "_agent_version": "2.1.300", "_versions_said": ["2.1.300\tuntested\tfake 2.1.300 (untested with asb)"],
-        "_acct_name": "x", "_acct_from": ".agent-sandbox [agent] account", "_acct_dir": str(place.state / "fake/accounts/x"), "_acct_wrong": "", "_lf_unapproved": "", "_links_record": record.path, "_links_view": record.view("fake", "a")}
+        "_acct_name": "x", "_acct_from": ".agent-sandbox [agent] account", "_acct_dir": str(place.state / "fake/accounts/x"), "_acct_wrong": "", "_lf_unapproved": "", "_links_view": record.view("fake", "a")}
     assert [x[k] for k in ("_effort", "_auto_compact", "_auto_compact_from", "_context_plan", "_context_rescue")] == [
         "high", "off", ".agent-sandbox [agent]", "50", "9"]
     assert x["_effort_lacks"] == "role 'a': its effort level high (.agent-sandbox [agent]) is not applied: profile 'fake' has no way to give its agent one (profile_effort_args)"

@@ -1289,8 +1289,8 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
 
 # ---- #409 under every preset: a store's read through the link refused at the check gate ----
 # Under `inherit` and the default preset the changelog channel is a `copy` store: its read
-# through the link is refused by the check-mode gate (_as_connect_bind_all), before the
-# full one. Its view is on record all the same (_as_ln_prepass).
+# through the link waits for the gate, and does not run where that refuses. Its view is on
+# record all the same.
 
 @test "#409 under inherit and the default preset, base and account: a launch refused at the check gate leaves its view on record; the one review after it asks the cache, the changelog within it covered; the next launch starts" {
   local pre acct
@@ -1304,8 +1304,8 @@ asked_once() { [ "$(grep -c 'approve this link for' <<<"$1")" -eq 1 ]; }
       [ "$status" -ne 0 ]
       [[ "$output" == *"~/.claude/cache/changelog.md = copy outside:~/dot/cache/changelog.md"* ]]
       grep -qxF "$C"$'\t'rw$'\t'"$C"$'\t'read-write "$VIEWS"*
-      # the briefing the launch binds after its binds, in the view as the final one has it
-      grep -qxF /run/agent-sandbox$'\t'other$'\t\t-' "$VIEWS"*
+      # what the launch binds after its binds is in the view too: it is of the whole list
+      grep -q "^/run/agent-sandbox"$'\tro\t.*/briefing\t-$' "$VIEWS"*
       trust_answer 'y\ny\n'
       [[ "$output" == *"$CACHE_LINE"* ]]
       [[ "$output" == *"~/.claude/cache/changelog.md = copy outside:~/dot/cache/changelog.md: within ~/.claude/cache, approved; not asked."* ]]
