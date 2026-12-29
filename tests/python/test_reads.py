@@ -10,6 +10,7 @@ import pathlib
 import signal
 import socket
 import stat
+import subprocess
 import sys
 
 import pytest
@@ -117,6 +118,14 @@ def test_a_link_above_the_home_places_what_is_beside_it_too(tmp_path):
     os.symlink("t", h.ext / "s")
     with pytest.raises(Refused):
         h.reads().source(str(h.ext / "s"))
+
+
+def test_an_interrupted_read_says_nothing():
+    """Ctrl-C while a first launch copies: the status that a shell gives it, and no traceback."""
+    code = ("import signal, sys\nsignal.signal(signal.SIGINT, signal.default_int_handler)\nsys.path.insert(0, %r)\nfrom agent_sandbox import __main__\nfrom agent_sandbox.launch import reads\n"
+            "def main(argv, environ):\n    raise KeyboardInterrupt\nreads.main = main\n__main__.main(['read', 'seed'])\n" % str(pathlib.Path(__file__).parents[2]))
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+    assert (r.returncode, r.stdout, r.stderr) == (-signal.SIGINT, "", "")
 
 
 # ---- each read: from what was judged, or refused ----
@@ -643,6 +652,17 @@ def test_a_link_in_the_source_is_no_file_for_the_shadow_check(h, capfd):
     (h.ext / "f").write_text("changed")
     assert h.ask("shadows", h.source)[0] == 0 and capfd.readouterr() == ("", "")
     assert sorted(json.loads(seen.read_text())) == ["f", "in/g"]
+
+
+@nonroot
+def test_a_shadow_check_that_cannot_be_recorded_is_said(h, capfd):
+    """Its status is no refusal: the launch says that it could not check, and goes on."""
+    _, seen = h.ask("shadows", h.source)
+    os.chmod(seen.parent, 0o500)
+    status = h.ask("shadows", h.source)[0]
+    os.chmod(seen.parent, 0o700)
+    said = capfd.readouterr().err
+    assert status == 1 and "could not be compared with" in said and said.endswith("Permission denied\n") and "Traceback" not in said
 
 
 # ---- the sync's own side of a source that changes ----
