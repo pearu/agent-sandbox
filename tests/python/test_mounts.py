@@ -1,0 +1,104 @@
+"""What a role has at each path (agent_sandbox/core/mounts.py, #504, Stage 5a): by clause; over lists of mounts at random, beside a copy of the tree that each mount in turn is put into; and a view on record, of any text."""
+
+import dataclasses
+import itertools
+import os
+import random
+
+import pytest
+
+from agent_sandbox.core.mounts import How, Mount, Place, Shown, moved, placed
+
+HOSTS = (How.READ_ONLY, How.READ_WRITE, How.FILE)
+STATE = "/h/state"
+
+
+def shown(*mounts, **more):
+    return Shown(tuple(mounts), (), STATE, **more)
+
+
+# ---- S: the last of those at a path and above it ----
+
+def test_the_last_at_a_path_or_above_it_shows():
+    a, b, c = Mount("/a", How.READ_WRITE, "/a"), Mount("/a/b", How.READ_ONLY, "/x"), Mount("/a", How.NOTHING, "")
+    assert shown(a, b).at("/a/b/c") == b and shown(b, a).at("/a/b/c") == a and shown(a, b, c).at("/a/b") == c
+    assert shown(a, b).at("/a/bc") == a and shown(a).at("/ab") is None and shown().at("/") is None
+    assert shown(Mount("/", How.READ_ONLY, "/r"), a).hosted("/b/c") == "/r/b/c"
+
+
+def test_what_of_the_host_shows():
+    v = shown(Mount("/a", How.READ_WRITE, "/x/y"), Mount("/a/b", How.NOTHING, ""), Mount("/a/f", How.FILE, "/f"), Mount("/a/n", How.READ_ONLY, ""))
+    assert [v.hosted(p) for p in ("/a", "/a/c/d", "/a/b", "/a/b/c", "/a/f", "/a/n", "/z")] == ["/x/y", "/x/y/c/d", "", "", "/f", "", ""]
+
+
+@pytest.mark.parametrize("how", HOSTS)
+def test_the_role_sees_a_path_where_the_hosts_own_shows_at_it(how):
+    assert shown(Mount("/a", how, "/a")).sees("/a/b") and not shown(Mount("/a", how, "/x")).sees("/a/b") and not shown(Mount("/b", how, "/a")).sees("/a")
+    assert not shown(Mount("/a", How.NOTHING, "/a")).sees("/a")
+
+
+def test_a_store_of_asbs_is_nothing_that_the_role_sees_of_the_user():
+    v = shown(Mount("/h", How.READ_WRITE, "/h"))
+    assert v.sees("/h/st") and v.sees("/h/state2") and not v.sees(STATE) and not v.sees(STATE + "/x")
+
+
+def test_a_top_that_lies_elsewhere_is_where_the_user_has_it(tmp_path):
+    real, home = tmp_path / "disk", tmp_path / "home"
+    (real / "p").mkdir(parents=True)
+    home.symlink_to(real)
+    by = moved(str(home), str(tmp_path / "no"))
+    assert by == ((str(real), str(home)),) and placed(str(real / "p/x"), by) == str(home / "p/x") and placed(str(real) + "2", by) == str(real) + "2"
+    v = shown(Mount(str(home / "p"), How.READ_WRITE, str(real / "p")), moved=by)
+    assert v.hosted(str(home / "p/x")) == str(home / "p/x") and v.sees(str(real / "p/x")) is False and v.sees(str(home / "p/x")) and v.its_own(v.mounts[0])
+    assert not dataclasses.replace(v, moved=()).sees(str(home / "p/x"))
+
+
+# ---- over lists at random ----
+
+NAMES = ("a", "b", "ab")
+PATHS = ["/"] + ["/" + "/".join(x) for n in (1, 2, 3) for x in itertools.product(NAMES, repeat=n)]
+
+
+def painted(mounts):
+    """What each path has once each mount in turn has been put over the tree: the host's path, or None. A mount at a path takes all that is below it with it."""
+    has = dict.fromkeys(PATHS)
+    for m in mounts:
+        for p in PATHS:
+            if (p + "/").startswith(m.at.rstrip("/") + "/"):
+                has[p] = (m.source.rstrip("/") + p[len(m.at.rstrip("/")):] or "/") if m.how in HOSTS and m.source else None
+    return has
+
+
+def test_what_shows_is_what_the_mounts_in_their_order_leave():
+    draw, seen = random.Random(116), 0
+    for _ in range(3000):
+        ms = [Mount(draw.choice(PATHS), draw.choice(list(How)), draw.choice(["", "/s/x", STATE + "/r", *PATHS[1:]])) for _ in range(draw.randrange(1, 7))]
+        ms = [m._replace(source=m.at) if draw.random() < 0.4 and m.at != "/" else m for m in ms]
+        v, has = shown(*ms), painted(ms)
+        for p in PATHS[1:]:
+            assert v.hosted(p) == (has[p] or ""), (ms, p)
+            assert v.sees(p) == (has[p] == p), (ms, p)
+            seen += has[p] == p
+    assert seen > 5000
+
+
+# ---- a view on record ----
+
+def test_a_view_is_read_as_it_was_written(tmp_path):
+    f = tmp_path / "view"
+    f.write_text("/usr\tro\t/usr\t-\n/p\trw\t/p\tread-write\n/p/f\trwfile\t/x\t-\n/h\tother\t\t-\n/l\tlink\t/x\t-\n/p/s\tconnect\t/x/s\tread-only\n/p/o\tconnect\t/p/o\t-\n")
+    v = Shown.read(str(f), STATE)
+    assert v.mounts == (Mount("/usr", How.READ_ONLY, "/usr"), Mount("/p", How.READ_WRITE, "/p", "read-write"), Mount("/p/f", How.FILE, "/x"), Mount("/h", How.NOTHING, ""), Mount("/l", How.NOTHING, "/x"))
+    assert v.places == (Place("/p/s", "/x/s", "read-only"), Place("/p/o", "/p/o", "-")) and v.hosted("/l") == ""
+
+
+@pytest.mark.parametrize("text", ["", "\n\n", "/p\trw\t/p\n", "/p\trw\t/p\t-\tmore\n", "\udcff\n"])
+def test_a_line_of_other_than_four_fields_is_none(tmp_path, text):
+    f = tmp_path / "view"
+    f.write_text(text + "/q\trw\t/q\t-\n", errors="surrogateescape")
+    assert Shown.read(str(f), STATE).mounts == (Mount("/q", How.READ_WRITE, "/q"),)
+
+
+def test_a_view_that_cannot_be_read_has_nothing(tmp_path):
+    for path in tmp_path / "no", tmp_path:
+        assert Shown.read(os.fspath(path), STATE) == shown()
