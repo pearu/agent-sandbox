@@ -106,6 +106,11 @@ class Shown:
         m, there = self.at(path), self.hosted(path)
         return m is not None and m.how in HOSTS and there == placed(path, self.moved) and not under(there, placed(self.state, self.moved))
 
+    def gives(self, path: str, writes: bool) -> bool:
+        """Does it so in a mode that is enough, where what is wanted WRITES to the host, or only reads it?"""
+        m = self.at(path)
+        return m is not None and self.sees(path) and not (writes and m.how is How.READ_ONLY)
+
     def its_own(self, m: Mount) -> bool:
         """Is M the host's own at its place?"""
         return m.how in HOSTS and placed(m.source, self.moved) == placed(m.at, self.moved)
