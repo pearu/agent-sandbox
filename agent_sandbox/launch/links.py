@@ -100,7 +100,8 @@ def linked(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, reads: Seq
     """ROWS, once each mount is where the links on its way lead. Refused: a link may not be there, or stands for what no line may declare; or a source is to be made through one."""
     j = _Judge(told.shown(rows), told, ways, fault)
     new = [x for r in rows if (x := j.row(r))]
-    return Linked(put_in(new, j.made), j.cover, list(j.out.values()), [j.read(q) for q in reads])
+    whole = put_in(new, j.made)
+    return Linked(whole, j.cover, j.out(whole), [j.read(q) for q in reads])
 
 
 class _Judge:
@@ -109,7 +110,7 @@ class _Judge:
     def __init__(self, v: Shown, told: Told, ways: Ways, fault: Fault) -> None:
         self.v, self.told, self.ways, self.fault = v, told, ways, fault
         self.cover: dict[str, str] = {}
-        self.out: dict[str, Link] = {}
+        self.links: list[Link] = []  # each on the way of a source
         self.made: list[Row] = []
 
     def row(self, r: Row) -> Row | None:
@@ -123,10 +124,11 @@ class _Judge:
         self.in_a_layer(r.at, m)
         source = self.told.source(r)
         leads = self.allowed(p, source) if source else Way((), "", "")
-        self.asks(p, leads)
         there = self.allowed(p, spot) if spot else Way((), "", "")
         if source and m.source and not self.told.asbs(m.source):  # whatever the list has there: what was judged is what is bound
             r = r.put(source=leads.target)
+        if links := self.told.of_the_way(leads):
+            self.links.append(Link(p.at, links, placed(leads.target, self.told.moved), leads.kind, p.mode))
         return self.moved(r, spot, there)
 
     def moved(self, r: Row, spot: str, there: Way) -> Row | None:
@@ -152,15 +154,23 @@ class _Judge:
                 self.cover[up] = DIR if m.directory or p != at else FILE
                 return
 
-    def asks(self, p: Place, way: Way) -> None:
-        """The links of WAY, the source's of P, give the role something, where that is there, is not the place itself, and is what the role has not without them in P's mode. Of the modes, `read-write` alone writes to the host.
-        Refused: no line may declare it."""
-        links = self.told.of_the_way(way)
-        x = Link(p.at, links, placed(way.target, self.told.moved), way.kind, p.mode)
-        if links and way.kind and x.target != p.at and not self.v.gives(x.target, x.mode == PLAIN[1]):
-            if why := self.fault(x):
-                raise Refused(1, why)
-            self.out[x.line] = x
+    def out(self, rows: Sequence[Row]) -> list[Link]:
+        """Those links that give the role something, by ROWS, the list as they leave it. Refused: no line may declare it."""
+        out: dict[str, Link] = {}
+        for x in self.links:
+            r = _of(x.path, rows)
+            if r and x.kind and x.target != x.path and not self.has(x, r, self.told.shown(y for y in rows if y is not r)):
+                if why := self.fault(x):
+                    raise Refused(1, why)
+                out[x.line] = x
+        return list(out.values())
+
+    def has(self, x: Link, r: Row, rest: Shown) -> bool:
+        """Has the role what X leads to without it, in the mode of X? Of the modes, `read-write` alone writes to the host. By V, where no link vouches for another; and by the REST of the list, without R, the mount that X is for. Where
+        R shows all of it at another place, the host's own has to show at each mount below it too: else X would give there what another line keeps back."""
+        writes = x.mode == PLAIN[1]
+        below = [m.at for m in rest.mounts if under(m.at, x.target)] if r.at != x.target else []
+        return self.v.gives(x.target, writes) and all(rest.gives(at, writes) for at in (x.target, *below))
 
     def read(self, q: Read) -> str | None:
         """Where Q reads, once its links are approved; None: another mount shows at its place, so it does not run."""
@@ -204,6 +214,11 @@ def _again(links: Iterable[Step], told: Told, v: Shown) -> Iterator[Row]:
     for s in links:
         if told.spot(v, s.link) != s.link:
             yield words.linked(s.text, placed(s.link, told.moved))
+
+
+def _of(line: str, rows: Sequence[Row]) -> Row | None:
+    """The mount of ROWS that is for the path LINE, wherever a link moved it, None for none."""
+    return next((r for r in reversed(rows) if r.mount and r.line == line), None)
 
 
 def put_in(rows: Sequence[Row], new: Iterable[Row]) -> list[Row]:

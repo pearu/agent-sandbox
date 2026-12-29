@@ -264,6 +264,55 @@ def test_l5_a_link_to_what_a_project_shows_read_only_asks_to_write_there(case, t
     assert [x.path for x in case.go(words_=case.words("--ro-bind")).out] == ([p] if to == "%X/d" else [])
 
 
+@pytest.mark.parametrize("mode", MODES[:-1])
+@pytest.mark.parametrize("top", ["read-only", "read-write"])
+@pytest.mark.parametrize("below", ["", *MODES, "hide"])
+@pytest.mark.parametrize("target, inner", [("%X/d", "%X/d/in"), ("%J", "%J/sub")])
+def test_l5_a_source_over_a_link_asks_too_where_a_line_below_keeps_something_back(case, mode, top, below, target, inner):
+    """All of the target shows at another place, where no line below the target governs. The project is a target as any other."""
+    (case.home / "x").mkdir()
+    case.link("%H/l", target)
+    p = case.declare("%H/x", mode, "%H/l")
+    if target != "%J":
+        case.declare(target, top)
+    if below:
+        case.declare(inner, below)
+    case.go(words_=case.words("--ro-bind" if (target, top) == ("%J", "read-only") else "--bind"))
+    writes = mode == "read-write"
+    enough = (top == "read-write" or not writes) and (below in ("", "read-write") or below == "read-only" and not writes)
+    assert [(x.path, x.target, x.mode) for x in case.linked.out] == ([] if enough else [(p, case.path(target), mode)])
+
+
+@pytest.mark.parametrize("below", [*MODES, "hide"])
+def test_l5_a_place_over_a_link_asks_nothing_for_a_line_below_which_governs_there_still(case, below):
+    case.link("%J/l", "%X/d")
+    for at_, mode in ("%X", "read-write"), ("%X/d/in", below), ("%J/l", "read-write"):
+        case.declare(at_, mode)
+    assert case.go().out == []
+
+
+def test_l5_what_another_link_keeps_back_below_is_kept_back_too(case):
+    """By the list as the links leave it, and not as it was."""
+    (case.home / "x").mkdir()
+    case.link("%H/l", "%X/d")
+    case.link("%J/k", "%X/d/in")
+    case.declare("%X/d", "read-only")
+    p = case.declare("%H/x", "read-only", "%H/l")
+    assert case.go().out == []
+    case.declare("%J/k", "own")
+    assert [x.path for x in case.go().out] == [p]
+
+
+@pytest.mark.parametrize("mode", ["read-only", "read-write"])
+def test_l5_no_link_vouches_for_another(case, mode):
+    """Two that lead to one place, which the role has by neither line: both ask."""
+    ps = []
+    for name in "ab":
+        case.link("%J/" + name, "%X/d")
+        ps.append(case.declare("%J/" + name, mode))
+    assert [x.path for x in case.go().out] == ps
+
+
 def test_l5_a_line_that_has_the_very_source_asks_of_the_source_alone(case):
     case.link("%J/l", "%X/d")
     p = case.declare("%J/l", "read-only", "%X/d")
@@ -473,6 +522,29 @@ def enough(have, path, mode):
     return have[path][0] == path and (have[path][1] or mode != "read-write")
 
 
+def lands(case, path):
+    """Where a mount at PATH is in the end, by the kernel's own following: a link of the host's that shows at it or above leads elsewhere."""
+    above_ = has(case.rows, {os.path.dirname(path)})[os.path.dirname(path)][0]
+    host = above_ + "/" + os.path.basename(path)
+    return os.path.realpath(host) if above_ and not above_.startswith(str(case.state)) and os.path.realpath(host) != host else path
+
+
+def own_row(case, p):
+    """The row of the final list that is for the line P, None where its mount was left out."""
+    at_ = lands(case, p.at)
+    r = next((r for r in reversed(case.linked.rows) if r.mount and r.line == p.at), None)
+    assert r is None and not os.path.isdir(os.path.dirname(at_)) or r.at == at_, (p, r, at_)
+    return r
+
+
+def had_without(case, p, real, own):
+    """Has the role REAL in P's mode by every row but its OWN; and where that shows it elsewhere, each place below it too at which another is mounted?"""
+    rest = [r for r in case.linked.rows if r is not own]
+    below = {r.at for r in rest if r.mount and r.at.startswith(real + "/")} if own.at != real else set()
+    have = has(rest, {real} | below)
+    return all(enough(have, x, p.mode) for x in (real, *below))
+
+
 def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_makes_of_each_path(tmp_path, monkeypatch):
     seen = collections.Counter()
     for seed in range(1500):
@@ -498,7 +570,7 @@ def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_ma
         have = has(case.rows, {real for _, real in shows.values()} | {os.path.dirname(a) for a in shows})
         asked = {x.path: x for x in case.linked.out}
         for a, (p, real) in shows.items():
-            gives = p.mode != "own" and os.path.exists(real) and real != (p.source or p.at) and real != a and not enough(have, real, p.mode)
+            gives = p.mode != "own" and os.path.exists(real) and real != (p.source or p.at) and real != a and (own := own_row(case, p)) is not None and not (enough(have, real, p.mode) and had_without(case, p, real, own))
             assert (a in asked) == gives, (seed, a, p, w)
             seen["asked" if gives else "not asked"] += 1
             if gives:
