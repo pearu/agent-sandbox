@@ -295,6 +295,11 @@ review asks too, so the two say the same of it; what no sandbox is given is `cor
 the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the links, the binds, the profile's base and the working directory, each until its Task.
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
+**What is read from a source into a role's store** (`launch/reads.py`, Stage 5a, T116): the seed, the three-way sync, the shadow check, the copy that a profile's filter reads, and what a session that joins has of its own, which is taken away here too.
+Each opens its source once, part by part, as the launch judged it, with no part a symbolic link, and reads below that opening. A store is made below an opening of its own directory, beside its name, and has the
+name once it is whole. bash asks for each read by one function (`_as_read`), which goes with the stores; the sync itself stays a component, `components/connect-sync.py`, which the package loads and hands the opening.
+`tests/python/test_reads.py` holds it by clause.
+
 **What a role is started and watched with** (`launch/told.py`, Stage 5a, T113): the text of its first turn, the context and the asking file, its inbox, and where its summary line is, for a line of asb, by the file in
 force for the role. One line of a key holds, and a path in the project is `core/values.py`'s `project_path`, for the review too. A file that the role keeps is named by what `launch/given.py` gives the file's own place and that of
 the one beside it. The first turn's text is all of one file, read by one opening of it, for a line that starts a session of the agent's and for `--check`, and by no other. A level of the context file's that is no value refuses a

@@ -102,6 +102,15 @@ def main(argv: list[str]) -> int:
             return int({"review": trust.main, "links": trust.gate, "source": trust.source}[argv[0]](argv[1:], os.environ))
         except KeyboardInterrupt:
             _interrupted()
+    # `read ...`, what a launch reads into a store (_as_read)
+    if argv[:1] == ["read"]:
+        import os
+
+        reads: Callable[..., int] = importlib.import_module(_package().__name__ + ".launch.reads").main
+        try:
+            return reads(argv[1:], os.environ)
+        except KeyboardInterrupt:
+            _interrupted()
     # `install ...`, --install
     if argv[:1] == ["install"]:
         import os

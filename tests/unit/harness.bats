@@ -42,12 +42,10 @@ BATS
   [ -z "$output" ]
   # shellcheck disable=SC2016 # the engine's text, $ and all
   grep -qE '^ *_as_python "\$join" ' "$ENGINE"
-  # shellcheck disable=SC2016 # the same
-  [ "$(grep -cE '_as_python "\$connect_sync" ' "$ENGINE")" -eq 2 ]
 }
 
-@test "AGENT_SANDBOX_TEST_PYTHON runs the join, the copy sync and the shadow check" {
-  make_harness
+# recording -- AGENT_SANDBOX_TEST_PYTHON is an interpreter that writes its arguments to $H/rec-py.log, a line for each start, and runs the real one
+recording() {
   # A recording interpreter: its arguments, one launch per line, then the real python3.
   cat >"$H/bin/rec-py" <<'STUB'
 #!/usr/bin/env bash
@@ -56,17 +54,33 @@ exec python3 "$@"
 STUB
   chmod +x "$H/bin/rec-py"
   AGENT_SANDBOX_TEST_PYTHON="$H/bin/rec-py"
+}
+
+@test "AGENT_SANDBOX_TEST_PYTHON runs the join" {
+  make_harness
+  recording
+  run_engine -- asb claude --version
+  [ "$status" -eq 0 ]
+  grep -q 'join-stub.py ' "$H/rec-py.log" # _as_keeper_join
+}
+
+@test "the sync and the shadow check run in the package's read, by asb's Python, and are the component that AGENT_SANDBOX_CONNECT_SYNC names" {
+  make_harness
+  recording
   mkdir -p "$H/home/.claude/skills"
   printf 'V1\n' >"$H/home/.claude/skills/s.md"
-  run_engine -- asb --connect 'skills=copy native' claude --version
-  [ "$status" -eq 0 ]
-  run_engine -- asb --connect 'skills=copy-on-write native' claude --version
-  [ "$status" -eq 0 ]
-  local log
-  log="$(cat "$H/rec-py.log")"
-  [[ "$log" == *"join-stub.py "* ]]                    # the join (_as_keeper_join)
-  [[ "$log" == *"connect-sync.py sync --kind dir "* ]] # the copy sync (_as_connect_sync)
-  [[ "$log" == *"connect-sync.py shadows "* ]]         # the shadow check (_as_connect_shadows)
+  # a component that says that it was loaded, and then is the real one
+  { cat "$REPO_ROOT/components/connect-sync.py" && printf 'open(%s, "a").write("loaded\\n")\n' "'$H/loaded'"; } | sed '/^if __name__/,/^    sys.exit/d' >"$H/named.py"
+  local what
+  for what in sync:copy shadows:copy-on-write; do
+    : >"$H/rec-py.log"
+    rm -f "$H/loaded"
+    run_engine AGENT_SANDBOX_CONNECT_SYNC="$H/named.py" -- asb --connect "skills=${what#*:} native" claude --version
+    [ "$status" -eq 0 ]
+    grep -q "__main__.py read ${what%%:*} " "$H/rec-py.log"
+    grep -qx loaded "$H/loaded"
+  done
+  grep -qF V1 "$H"/home/.local/state/agent-sandbox/claude/*/default/skills/copy/*/s.md
 }
 
 @test "coverage_run.py runs a program given on stdin, as the engine's inline blocks give theirs (_as_python -)" {

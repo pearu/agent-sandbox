@@ -128,12 +128,16 @@ Definitions, so the sub-decisions stop multiplying:
   from then on. A's later changes never arrive, so there is nothing to conflict and
   nothing to warn about; a `reset` discards the store and the next launch seeds it
   again. It is what `copy` amounts to on a file B writes at every launch, minus the
-  warning `copy` would then give at every launch.
+  warning `copy` would then give at every launch. The store is a copy of A's directories,
+  files and symbolic links, with their modes and times; two names of one file are two
+  files in it, a file with holes is written out whole, and neither a file's group nor
+  its extended attributes are copied.
 - **`copy`**: B's files are seeded once from A. At later launches A's changes arrive for
   every file B has not touched; a file B changed stays B's; when both changed, B's stays
   and the launch says so; a file A deleted goes from B if B never touched it; a file B
   deleted stays deleted. Nothing is ever merged textually, nothing is ever written back
-  to A, and nothing of B's is overwritten without a word. A `reset` re-seeds a file, a
+  to A, and nothing of B's is overwritten without a word. A symbolic link in A is not
+  followed: it is passed over, whatever it leads to. A `reset` re-seeds a file, a
   channel or a sandbox from A on request. This is the rule the config file's
   `mcpServers` refresh already follows for one key, applied per file.
 - **`copy-on-write`**: B reads A's files through until it writes one; the write creates
@@ -524,6 +528,15 @@ appears at that path outside too — in the project, for `./scratch/` — the sa
 effect a narrowed channel has; an empty file is removed again at the end while it is
 still empty. Under `project = read-only` bwrap cannot make a mount point in the tree, so
 the engine makes it on the host before the launch, the same directory or file.
+
+**What a store is copied from is read once it is judged.** A source of `copy` or `seed-only`
+that becomes a symbolic link while a launch looks at it, or a directory on its way that
+does, refuses the launch, and so does one that cannot be read, or that is neither a file nor
+a directory. Nothing half copied is left. A role's store is a directory or a file that asb
+made: where a symbolic link stands in its place the launch is refused, and says what to
+remove. What a joined session has of its own at `join-scoped` is made new for it, and a name
+that is there already refuses the session; at the session's end its directory is cleared
+without following a link.
 
 **A file** is allowed, with two permanent limits said at the dot-file's review: it is a
 mount point, so it cannot be deleted or renamed from inside, and `copy-on-write` on a
