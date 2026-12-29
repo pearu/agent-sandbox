@@ -34,7 +34,8 @@ def test_what_of_the_host_shows():
 @pytest.mark.parametrize("how", HOSTS)
 def test_the_role_sees_a_path_where_the_hosts_own_shows_at_it(how):
     assert shown(Mount("/a", how, "/a")).sees("/a/b") and not shown(Mount("/a", how, "/x")).sees("/a/b") and not shown(Mount("/b", how, "/a")).sees("/a")
-    assert not shown(Mount("/a", How.NOTHING, "/a")).sees("/a")
+    none = shown(Mount("/a", How.NOTHING, "/a"))
+    assert not none.sees("/a") and not none.its_own(none.mounts[0]) and shown().its_own(Mount("/a", how, "/a")) and not shown().its_own(Mount("/a", how, "/b"))
 
 
 def test_a_store_of_asbs_is_nothing_that_the_role_sees_of_the_user():
@@ -53,6 +54,11 @@ def test_a_top_that_lies_elsewhere_is_where_the_user_has_it(tmp_path):
     assert not dataclasses.replace(v, moved=()).sees(str(home / "p/x"))
 
 
+def test_a_layer_lies_over_the_hosts_and_shows_none_of_its_own():
+    v = shown(Mount("/a", How.LAYER, "/a", upper="/u"))
+    assert v.hosted("/a/b") == "/a/b" and not v.sees("/a/b") and not v.its_own(v.mounts[0]) and list(v.writable("/a")) == []
+
+
 # ---- over lists at random ----
 
 NAMES = ("a", "b", "ab")
@@ -60,26 +66,29 @@ PATHS = ["/"] + ["/" + "/".join(x) for n in (1, 2, 3) for x in itertools.product
 
 
 def painted(mounts):
-    """What each path has once each mount in turn has been put over the tree: the host's path, or None. A mount at a path takes all that is below it with it."""
-    has = dict.fromkeys(PATHS)
+    """What each path has once each mount in turn has been put over the tree: the host's path, and is it the host's own, or what a layer lies over? A mount at a path takes all that is below it with it."""
+    has = dict.fromkeys(PATHS, ("", False))
     for m in mounts:
         for p in PATHS:
             if (p + "/").startswith(m.at.rstrip("/") + "/"):
-                has[p] = (m.source.rstrip("/") + p[len(m.at.rstrip("/")):] or "/") if m.how in HOSTS and m.source else None
+                has[p] = ("/" + os.path.normpath(m.source + "/" + p[len(m.at.rstrip("/")) + 1:]).lstrip("/."), m.how in HOSTS) if m.how is not How.NOTHING and m.source else ("", False)
     return has
 
 
 def test_what_shows_is_what_the_mounts_in_their_order_leave():
     draw, seen = random.Random(116), 0
     for _ in range(3000):
-        ms = [Mount(draw.choice(PATHS), draw.choice(list(How)), draw.choice(["", "/s/x", STATE + "/r", *PATHS[1:]])) for _ in range(draw.randrange(1, 7))]
+        ms = [Mount(draw.choice(PATHS), draw.choice(list(How)), draw.choice(["", "/s/x", STATE + "/r", *PATHS])) for _ in range(draw.randrange(1, 7))]
         ms = [m._replace(source=m.at) if draw.random() < 0.4 and m.at != "/" else m for m in ms]
         v, has = shown(*ms), painted(ms)
-        for p in PATHS[1:]:
-            assert v.hosted(p) == (has[p] or ""), (ms, p)
-            assert v.sees(p) == (has[p] == p), (ms, p)
-            seen += has[p] == p
-    assert seen > 5000
+        for p in PATHS:
+            assert v.hosted(p) == has[p][0], (ms, p)
+            assert v.sees(p) == (has[p] == (p, True)), (ms, p)
+            seen += v.sees(p)
+        for source in PATHS[1:]:  # where the role has a path of the host's, read-write
+            there = {p for p in PATHS[1:] if (m := v.at(p)) and m.how in (How.READ_WRITE, How.FILE) and has[p][0] == source}
+            assert {p for p in v.writable(source) if p in PATHS[1:]} == there, (ms, source)
+    assert seen > 4000
 
 
 # ---- a view on record ----
