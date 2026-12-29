@@ -74,23 +74,7 @@ def turn(at, to):
     os.symlink(to, at)
 
 
-# ---- the opening ----
-
-def test_a_path_with_no_link_on_its_way_is_opened_as_what_is_there(h):
-    fd = reads.opened(str(h.source / "in/g"))
-    assert os.path.samestat(os.fstat(fd), os.stat(h.source / "in/g"))
-    assert reads.opened(str(h.source / "no/such")) is None and reads.opened(str(h.source / "f/x")) is None
-    assert os.path.samestat(os.fstat(reads.opened("/")), os.stat("/"))
-
-
-@pytest.mark.parametrize("part", ["home", "home/shared", "home/shared/s", "home/shared/s/in"])
-def test_each_part_that_is_a_link_is_named(h, part):
-    path = h.source / "in"
-    turn(h.top / part, str(h.top / part) + ".was")
-    with pytest.raises(reads._Link) as e:
-        reads.opened(str(path))
-    assert e.value.at == str(h.top / part)
-
+# ---- the user's own links ----
 
 @pytest.mark.parametrize("top", ["home", "home/proj"])
 def test_the_home_or_the_project_may_be_a_link_and_nothing_below_them(h, top):

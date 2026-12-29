@@ -19,7 +19,7 @@ from typing import Any
 
 from ..core import Refused, msg, tilde
 from ..core.links import DIR, FILE
-from ..core.values import under
+from ..core.opened import IsLink, opened
 
 REFUSED = 3  # no status of the component's
 LAYER = "layer"
@@ -28,36 +28,6 @@ _TRIES = 3  # to take a name away, where another is put there meanwhile
 
 _READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 _IN = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-
-
-class _Link(Exception):
-    """AT, a part of a path, is a link."""
-
-    def __init__(self, at: str) -> None:
-        super().__init__(at)
-        self.at = at
-
-
-def opened(path: str, tops: tuple[str, ...] = ()) -> int | None:
-    """What is at PATH, as a place alone (O_PATH), or None for nothing. Each part of it is opened from the one before, but the deepest of TOPS that it lies in, which is opened as it is named.
-    _Link: a part is one, and is not above one of TOPS: a link there places what is below it, for a path beside the home too."""
-    at = max((t for t in tops if under(path, t)), key=len, default="/")
-    fd = os.open(at, os.O_PATH)
-    for part in path[len(at):].split("/"):
-        if part in ("", "."):
-            continue
-        at = at.rstrip("/") + "/" + part
-        try:
-            below = os.open(part, os.O_PATH | (0 if any(under(t, at) for t in tops) else os.O_NOFOLLOW), dir_fd=fd)
-        except (FileNotFoundError, NotADirectoryError):
-            return None
-        finally:
-            os.close(fd)
-        fd = below
-        if stat.S_ISLNK(os.fstat(fd).st_mode):
-            os.close(fd)
-            raise _Link(at)
-    return fd
 
 
 def _way(directory: str, make: bool = True) -> int | None:
@@ -85,7 +55,7 @@ class Reads:
         name = tilde(path, self.home)
         try:
             place = (os.open(path, os.O_PATH) if os.path.exists(path) else None) if self.native else opened(path, self.tops)
-        except _Link as e:
+        except IsLink as e:
             raise self._no("%s became a symbolic link while this launch looked at it%s" % (tilde(e.at, self.home), "" if e.at == path else ", on the way of " + name)) from None
         except OSError as e:
             raise self._no("%s could not be read: %s" % (name, e.strerror)) from e
