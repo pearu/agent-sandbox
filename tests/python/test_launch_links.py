@@ -12,7 +12,7 @@ from agent_sandbox.core import Refused, links as core_links
 from agent_sandbox.core.links import DIR, FILE
 from agent_sandbox.core.mounts import How
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import words
+from agent_sandbox.launch import pins, words
 from agent_sandbox.launch.links import PLAIN, Account, Read, plain, put_in
 from mounts_harness import Case, binds, has
 
@@ -201,7 +201,7 @@ def test_l4_a_link_in_a_store_is_covered_and_its_mount_stays(case, below, direct
     p = case.declare("%J/sub/l" + below, "own")
     case.store(p, directory)
     case.go()
-    assert case.linked.cover == {store + "/l": what} and at(case, p) == [("--bind", case.store(p), p)] and case.linked.out == []
+    assert case.cover == {store + "/l": what} and at(case, p) == [("--bind", case.store(p), p)] and case.linked.out == []
 
 
 @pytest.mark.parametrize("below, what", [("", DIR), ("/x", DIR)])
@@ -212,7 +212,7 @@ def test_l4_a_link_in_a_layer_is_covered(case, below, what):
     os.symlink("/usr", upper + "/in")
     p = case.declare("%J/sub/in" + below, "own")
     case.go()
-    assert case.linked.cover == {upper + "/in": what} and at(case, p)
+    assert case.cover == {upper + "/in": what} and at(case, p)
 
 
 def test_l4_the_accounts_copy_of_a_link_of_the_bases_is_the_bases(case):
@@ -225,7 +225,7 @@ def test_l4_the_accounts_copy_of_a_link_of_the_bases_is_the_bases(case):
     p, q = case.declare("%H/.a/l", "read-only"), case.declare("%H/.a/m", "own")
     case.more = {"base": str(base), "account": Account(str(account), str(base), ("l",))}
     case.go(words_=["--tmpfs", str(case.home), "--bind", str(account), str(base), "--ro-bind", str(case.ext / "d"), p, "--bind", case.store(q), q])
-    assert [x.path for x in case.linked.out] == [p] and at(case, "%X/d") and case.linked.cover == {str(account / "m"): DIR}
+    assert [x.path for x in case.linked.out] == [p] and at(case, "%X/d") and case.cover == {str(account / "m"): DIR}
 
 
 def test_l4_a_mount_below_a_moved_place_goes_with_it(case):
@@ -335,6 +335,183 @@ def test_one_stands_before_what_makes_the_mount_that_it_lies_in_read_only(case):
     assert [r.words[r.option] for r in case.all if r.at in (str(case.home), case.path("%H/w"), case.path("%H/v"))] == ["--tmpfs", "--bind", "--ro-bind", "--remount-ro"]
 
 
+# ---- a link that the role left ----
+
+def left(case, at_, name, to):
+    """A link of NAME that the role has made in its own directory for the place AT_: in the store there, or over what a layer lies over."""
+    at_ = case.path(at_)
+    where = str(case.state / "upper" / at_.strip("/").replace("/", "_")) if case.declared[at_].mode == "copy-on-write" else case.store(at_)
+    os.makedirs(os.path.dirname(where + "/" + name), exist_ok=True)
+    os.symlink(case.path(to), where + "/" + name)
+    return where + "/" + name
+
+
+@pytest.mark.parametrize("line", ["%H/w", "%H/w/x/y/z"])
+@pytest.mark.parametrize("deep", ["%J/l", "%J/m/n/o/p/q/l"])
+@pytest.mark.parametrize("outer", ["copy-on-write", "own", "copy"])
+@pytest.mark.parametrize("mode", ["own", "copy", "read-only"])
+def test_a_link_that_a_role_left_where_the_users_link_leads_is_covered(case, mode, outer, deep, line):
+    """In a session before the line was there. Its mount stays in the role's own directory, and another line's place has what that gives it."""
+    (case.project / "d/c/e").mkdir(parents=True)
+    (case.home / line[3:]).mkdir(parents=True)
+    case.declare("%J/d", outer)
+    case.link(deep, "%J/d/c/e")
+    p, q = case.declare(deep, mode), case.declare(line, "read-only")
+    case.words()
+    link = left(case, "%J/d", "c", os.path.dirname(line))
+    case.go()
+    assert case.cover == {link: DIR} and at(case, "%J/d/c/e") != [] and at(case, p) == [] and at(case, q) == [("--ro-bind", q, q)]
+
+
+@pytest.mark.parametrize("name, directory, what", [("c", True, DIR), ("c", False, DIR), ("c/e", True, DIR), ("c/e", False, FILE)])
+def test_a_cover_is_of_the_kind_that_the_mount_needs(case, name, directory, what):
+    (case.project / "d/c").mkdir(parents=True)
+    (case.project / "d/c/e").mkdir() if directory else (case.project / "d/c/e").write_text("x")
+    case.declare("%J/d", "copy-on-write")
+    case.link("%J/l", "%J/d/c/e")
+    case.declare("%J/l", "copy")
+    case.words()
+    link = left(case, "%J/d", name, "/usr")
+    case.go()
+    assert case.cover == {link: what}
+
+
+@pytest.mark.parametrize("mode", ["own", "copy", "read-only", "hide"])
+@pytest.mark.parametrize("to", ["l", "none", "%X/d", "%S/x"])
+@pytest.mark.parametrize("below", ["", "/x"])
+def test_a_role_stops_no_launch_by_a_link_that_it_leaves(case, mode, to, below):
+    """To itself, to nothing, to anything; and where no link may be on a place's way."""
+    case.declare("%J/sub", "own")
+    link = left(case, "%J/sub", "l", "%J" + to if to == "none" else to)
+    p = case.declare("%J/sub/l" + below, mode, "%X/d" if mode == "read-only" else "")
+    case.go()
+    assert case.cover == {link: DIR} and len(at(case, p)) == 1
+
+
+def test_a_link_that_a_role_left_below_a_place_that_moved_is_covered(case):
+    case.link("%J/l", "sub")
+    case.declare("%J/l", "own")
+    p = case.declare("%J/l/k/x", "own")
+    link = left(case, "%J/l", "k", "/usr")
+    case.go()
+    assert case.cover == {link: DIR} and at(case, "%J/sub/k/x") == [("--bind", case.store(p), case.path("%J/sub/k/x"))]
+
+
+def test_in_a_layer_the_roles_own_link_goes_before_one_of_what_it_lies_over(case):
+    """That shows over it, so there is no other on the way once it is covered."""
+    case.link("%J/a", "%H/e")
+    case.link("%H/e/q", "%X/d")
+    case.declare("%J/a", "copy-on-write")
+    case.declare("%H/e/q/z", "own")
+    case.words()
+    link = left(case, "%J/a", "q", "/usr")
+    case.go()
+    assert case.cover == {link: DIR}
+
+
+def test_in_a_layer_a_link_behind_the_roles_own_refuses_as_it_does_without_that(case):
+    """What takes the place of the role's own is a directory, and what the layer lies over shows in it."""
+    case.link("%J/a", "%H/e")
+    case.link("%H/e/c/q", "%X/d")
+    case.declare("%J/a", "copy-on-write")
+    case.declare("%H/e/c/q/z", "own")
+    case.words()
+    refused(case, lands_through("~/e/c/q/z", "~/e/c/q", "%X/d"))
+    left(case, "%J/a", "c", "/usr")
+    refused(case, lands_through("~/e/c/q/z", "~/e/c/q", "%X/d"))
+
+
+def test_a_link_that_a_role_left_on_the_way_of_a_mount_of_asbs_own_is_covered(case):
+    case.declare("%J/sub", "own")
+    link, f = left(case, "%J/sub", "k", "/usr"), case.path("%J/sub/k/f")
+    case.go(words_=[*case.words()[:-2], "--ro-bind", str(case.ext / "f"), f])
+    assert case.cover == {link: DIR} and at(case, f) == [("--ro-bind", str(case.ext / "f"), f)]
+
+
+# ---- a link that another link's mount brings ----
+
+def lands_through(place, link, to):
+    return "connect: " + place + UNSUPPORTED % (link, to)
+
+
+@pytest.mark.parametrize("below", ["", "/x"])
+def test_a_place_with_a_link_on_its_way_that_an_approved_link_brings_is_refused(case, below):
+    """Until then nothing of the host's shows above the place, so there is no such link, and the list has the mount at its own path."""
+    link, inner = case.link("%J/n", "%H/e"), case.link("%H/e/l", "%X/d")
+    p = case.declare("%H/e/l" + below, "own")
+    assert case.go().out == [] and at(case, p) == [("--bind", case.store(p), p)]
+    refused(case, lands_through("~/e/l" + below, "~/e/l", "%X/d"), approved=approved(case, link))
+    os.unlink(inner)
+    case.go(approved(case, link))
+    assert at(case, p) == [("--bind", case.store(p), p)]
+
+
+def test_a_place_with_a_link_on_its_way_that_a_declared_link_brings_is_refused(case):
+    case.link("%J/a", "%H/e")
+    case.link("%H/e/q", "%X/d")
+    case.declare("%J/a", "read-write")
+    case.declare("%H/e/q", "own")
+    refused(case, lands_through("~/e/q", "~/e/q", "%X/d"))
+
+
+def test_a_place_below_a_link_that_is_made_again_is_refused(case):
+    """One line has a chain over ~/m, and another a place below ~/m."""
+    case.link("%J/a", "%H/m")
+    case.link("%H/m", "%X/d")
+    case.declare("%J/a/p", "own")
+    case.go()
+    case.declare("%H/m/z", "own")
+    refused(case, lands_through("~/m/z", "~/m", "%X/d"))
+
+
+def test_a_link_that_a_role_left_at_one_that_is_made_again_changes_no_refusal(case):
+    case.link("%J/sub/c", "%H/e")
+    case.link("%J/m", "%J/sub/c/q")
+    for p, mode in ("%J/sub", "own"), ("%J/sub/c", "read-only"), ("%J/m", "own"):
+        case.declare(p, mode)
+    (case.home / "e/q").mkdir(parents=True)
+    case.words()
+    refused(case, lands_through("~/proj/sub/c", "~/proj/sub/c", "%H/e"))
+    left(case, "%J/sub", "c", "/usr")
+    refused(case, lands_through("~/proj/sub/c", "~/proj/sub/c", "%H/e"))
+
+
+@pytest.mark.parametrize("name", ["q", "q/w"])
+def test_what_an_approved_link_brings_goes_through_no_link_either(case, name):
+    """Of another line's source. In a store the role's own is covered."""
+    (case.home / "e/q/w").mkdir(parents=True)
+    link = case.link("%J/l", "%H/e/q/w")
+    case.declare("%H/e", "read-write", "%X/d")
+    case.link("%X/d/" + name, "%H/cfg")
+    refused(case, lands_through("~/e/q/w", "%X/d/" + name, "%H/cfg"), approved=approved(case, link))
+    case.declare("%H/e", "own")
+    kept = left(case, "%H/e", name, "%H/cfg")
+    case.go(approved(case, link))
+    assert case.cover == {kept: DIR} and at(case, "%H/e/q/w") == [("--bind", case.path("%H/e/q/w"), case.path("%H/e/q/w"))]
+
+
+def test_a_link_that_is_covered_or_places_the_home_is_on_no_places_way(tmp_path):
+    (tmp_path / "disk").mkdir()
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t/home").symlink_to(tmp_path / "disk")
+    case = Case(tmp_path / "t")
+    case.more = {"own": (str(case.state), str(case.session), os.path.realpath(case.state))}
+    case.declare("%J/sub", "own")
+    os.symlink(str(case.ext / "d"), case.store(case.path("%J/sub")) + "/l")
+    p = case.declare("%J/sub/l/x", "own")
+    case.go()
+    assert at(case, p) == [("--bind", case.store(p), p)]
+
+
+def test_a_mount_of_the_sandboxs_own_is_none_of_this(case):
+    """The system's have their places by themselves, as bwrap has it: a link of the host's there is no line's."""
+    case.link("%X/etc", "d")
+    etc = case.path("%X/etc")
+    words_ = ["--ro-bind", str(case.ext), str(case.ext), "--ro-bind", str(case.ext / "f"), etc]
+    case.go(words_=words_)
+    assert at(case, etc) == [("--ro-bind", str(case.ext / "f"), etc)]
+
+
 # ---- L5, what has to be approved ----
 
 @pytest.mark.parametrize("mode", MODES)
@@ -420,6 +597,24 @@ def test_l5_no_link_vouches_for_another(case, mode):
         case.link("%J/" + name, "%X/d")
         ps.append(case.declare("%J/" + name, mode))
     assert [x.path for x in case.go().out] == ps
+
+
+def test_l5_what_another_link_puts_at_the_target_itself_counts(case):
+    """A line for a place above gives it, but another link's store stands there: this link's mount would show the host's own again."""
+    for name, mode in ("k", "own"), ("l", "read-write"):
+        case.link("%J/" + name, "%X/d")
+        case.declare("%J/" + name, mode)
+    case.declare("%X", "read-write")
+    assert [x.path for x in case.go().out] == [case.path("%J/l")]
+
+
+def test_l5_what_another_link_puts_above_the_target_counts(case):
+    (case.project / "d/a").mkdir(parents=True)
+    case.link("%J/c/d", "../d")
+    case.declare("%J/c/d", "own")
+    case.link("%J/k", "d/a")
+    p = case.declare("%J/x", "read-write", "%J/k")
+    assert [x.path for x in case.go().out] == [p]
 
 
 def test_l5_a_line_that_has_the_very_source_asks_of_the_source_alone(case):
@@ -612,6 +807,9 @@ def counting(read, real=os.readlink):
     return one
 
 
+UNSETTLED = "this location is not supported through a symbolic link"  # what test_over_trees_at_random_in_the_list_as_it_ends_... is about
+
+
 def loops(path):
     try:
         os.stat(path)
@@ -665,8 +863,9 @@ def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_ma
             try:
                 case.go(words_=w)
             except Refused as e:
-                assert "does not resolve" in e.messages[0] and any(loops(x) for p in case.declared.values() for x in (p.at, p.source or p.at)), (seed, e.messages)
-                seen["a loop"] += 1
+                if UNSETTLED not in e.messages[0]:
+                    assert "does not resolve" in e.messages[0] and any(loops(x) for p in case.declared.values() for x in (p.at, p.source or p.at)), (seed, e.messages)
+                    seen["a loop"] += 1
                 continue
         assert set(read.values()) <= {1}, (seed, read.most_common(3))  # each part of each path, once
         shows = {}
@@ -688,7 +887,7 @@ def test_over_trees_at_random_what_is_bound_asked_and_read_is_what_the_kernel_ma
             if not r.mount or r.at in (str(case.home), str(case.project), "/usr"):
                 continue
             host = has([x for x in case.all if x.mount], {os.path.dirname(r.at)})[os.path.dirname(r.at)][0]
-            assert not host or not os.path.islink(host + "/" + os.path.basename(r.at)) or host + "/" + os.path.basename(r.at) in case.linked.cover, (seed, r)  # nothing is mounted on a link
+            assert not host or not os.path.islink(host + "/" + os.path.basename(r.at)) or host + "/" + os.path.basename(r.at) in case.cover, (seed, r)  # nothing is mounted on a link
             if r.mount.how is not How.NOTHING and not r.source.startswith(str(case.state)):
                 assert r.source == os.path.realpath(r.source) and r.source in {real for _, real in shows.values()}, (seed, r)  # and a source is where a declared one leads
                 seen["bound"] += 1
@@ -715,7 +914,7 @@ def test_over_trees_at_random_a_mount_that_no_link_brought_shows_where_it_did(tm
         try:
             case.go(lines_of(case))
         except Refused as e:
-            assert "does not resolve" in e.messages[0], (seed, e.messages)
+            assert "does not resolve" in e.messages[0] or UNSETTLED in e.messages[0], (seed, e.messages)
             continue
         mounts, before = [x for x in case.all if x.mount], [r for r in case.rows if r.mount]
         stay = [x for x in mounts if x in before]
@@ -751,7 +950,7 @@ def test_over_trees_at_random_a_link_that_is_not_asked_about_gives_nothing_that_
         try:
             case.go(words_=case.words(draw.choice(["--bind", "--ro-bind"])))
         except Refused as e:
-            assert "does not resolve" in e.messages[0], (seed, e.messages)
+            assert "does not resolve" in e.messages[0] or UNSETTLED in e.messages[0], (seed, e.messages)
             continue
         asked = {x.path for x in case.linked.out}
         for p in case.declared.values():
@@ -773,3 +972,49 @@ def test_over_trees_at_random_a_link_that_is_not_asked_about_gives_nothing_that_
                     assert there and r.mount.how is not How.LAYER and not r.source.startswith(str(case.state)) and there[0] == now[0] and there[1] >= now[1], (seed, p, q, now, there)
                     seen[p.mode] += 1
     assert len(seen) == 5 and min(seen.values()) > 10, seen
+
+
+def test_over_trees_at_random_in_the_list_as_it_ends_no_place_has_a_link_on_its_way(tmp_path, monkeypatch):
+    """By what every other mount has there, and each link that is made again; and the role has left links in its stores and its layers. One of these is covered, and stops no launch; for any other the launch is refused, and for
+    nothing else."""
+    seen = collections.Counter()
+    for seed in range(3000):
+        draw = random.Random(seed)
+        case = drawn(tmp_path / str(seed), draw, DIRS)
+        lines, w = lines_of(case), case.words()
+        for p in case.declared.values():
+            if p.mode in ("own", "copy", "seed-only", "copy-on-write") and os.path.isdir(os.path.realpath(p.source or p.at)):
+                for name in sorted({x[len(p.at) + 1:].split("/")[0] for x in (*map(case.path, (*DIRS, *LINKS)), *case.declared) if x.startswith(p.at + "/")}):
+                    if draw.random() < 0.5:
+                        left(case, p.at, name, draw.choice([*DIRS, "/usr", "%X/none"]))
+        with monkeypatch.context() as m:
+            m.setattr(pins, "settled", lambda *_: {})
+            try:
+                case.go(lines, words_=w)
+            except Refused:
+                continue
+        again = [x.at for x in case.all if x.words[0] == "--symlink"]
+        its, off = {}, set()
+        for x in case.all:
+            if x.mount and (x.line in case.declared or x.mount.brought):
+                parts = [q for q in ["/".join(x.at.split("/")[:n]) for n in range(2, x.at.count("/") + 2)] if showing(case.all, os.path.dirname(q)) is showing(case.all, os.path.dirname(x.at))]
+                o = showing(case.all, os.path.dirname(x.at))
+                below = [q[len(o.at.rstrip("/")):] for q in parts if q != o.at] if o else []
+                mine = [str(o.mount.upper) + q for q in below] if o and o.mount.how is How.LAYER else []
+                host = [o.mount.source.rstrip("/") + q for q in below] if o and o.mount.source else []
+                n = next((n for n, q in enumerate(mine) if os.path.islink(q)), -1)  # what takes the place of the role's own is a directory, in which what the layer lies over shows
+                for link in [*mine[n:n + 1], *[q for q in host[n + 1:] if os.path.islink(q)][:1]] if mine else [q for q in host if os.path.islink(q)][:1]:
+                    if link.startswith(str(case.state)):
+                        its[link] = its.get(link, False) or link != (mine or host)[-1] or x.mount.directory
+                    else:
+                        off.add(x.line)
+                if any((x.at + "/").startswith(y + "/") for y in again):
+                    off.add(x.line)
+        try:
+            case.go(lines, words_=w)
+            assert not off and its.keys() <= case.cover.keys() and all(case.cover[k] == DIR for k, d in its.items() if d), (seed, off, its, case.cover)
+            seen["covered" if case.cover else "nothing to do"] += 1
+        except Refused as e:
+            assert UNSETTLED in e.messages[0] and off, (seed, e.messages)
+            seen["refused"] += 1
+    assert seen["refused"] > 20 and seen["covered"] > 50 and seen["nothing to do"] > 1500, seen

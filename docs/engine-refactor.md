@@ -301,10 +301,10 @@ name once it is whole. bash asks for each read by one function (`_as_read`), whi
 `tests/python/test_reads.py` and `test_opened.py` hold it by clause.
 
 **What the links and the pins make of a launch's mounts** (`launch/links.py`, `launch/pins.py`, Stage 5a, T116; no caller yet, until the switch). Each is a function of a list of mounts, the paths that were declared, and
-the host, which is read into one table, each part of each path once (`core/ways.py`). The links: a mount goes to where the links on the way of its place lead, and with it each that lies below, and binds what its declared source leads to; a link in a
-directory of asb's own is covered; what gives the role something that it has not without the link, in the link's mode, is named, for the gate; and what an approved link brings is bound at its own place. The pins: each
+the host, which is read into one table, each part of each path once (`core/ways.py`). The links: a mount goes to where the links on the way of its place lead, and with it each that lies below, and binds what its declared source leads to; what gives the role something that it has not without the link, in the link's mode, is named, for the gate; and what an approved link brings is bound at its own place. The pins: each
 directory by which the role could move what it was given is bound onto itself. A pin and a link's mount stand by one rule, behind the mount in which their place lies and before all that is at it or below; and where a line's own
-mount stands at the very place, there is none for the link. So no link changes what a line gives its own place, or what lies below it. The list comes as bwrap's words, which `launch/words.py` reads until the engine makes no
+mount stands at the very place, there is none for the link. So no link changes what a line gives its own place, or what lies below it. In the
+list as it ends, the way of each place is looked at once more: a link that lies in asb's own, a store, the role's directory of a layer or an account's, is covered, as the role may have left it there; any other refuses the launch. The list comes as bwrap's words, which `launch/words.py` reads until the engine makes no
 mount itself. `tests/python/test_launch_links.py` and `test_pins.py` hold them by clause, and over trees and lists at random beside the kernel's own following; `test_words.py` holds the options to the engine's table.
 
 **What a role is started and watched with** (`launch/told.py`, Stage 5a, T113): the text of its first turn, the context and the asking file, its inbox, and where its summary line is, for a line of asb, by the file in

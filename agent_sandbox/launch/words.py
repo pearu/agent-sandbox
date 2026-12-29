@@ -27,6 +27,7 @@ _BINDS = ("--bind", "--bind-try", "--dev-bind", "--dev-bind-try", "--ro-bind", "
 _BLANKS = ("--tmpfs", "--dev", "--proc", "--mqueue", "--tmp-overlay", "--ro-overlay")
 _DATA = ("--bind-fd", "--ro-bind-fd", "--bind-data", "--ro-bind-data")
 READ_ONLY = "--remount-ro"  # what makes a mount before it read-only
+LINK = "--symlink"
 
 # each option of bubblewrap 0.12's
 OPTIONS = {
@@ -126,7 +127,7 @@ def bound(m: Mount) -> Row:
 
 
 def linked(text: str, at: str) -> Row:
-    return Row(("--symlink", text, at), at)
+    return Row((LINK, text, at), at)
 
 
 def said(rs: Iterable[Row]) -> list[str]:

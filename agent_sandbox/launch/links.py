@@ -1,7 +1,7 @@
 """What a symbolic link on the way of a declared path makes of the list of a launch's mounts (#401, #409; #504, Stage 5a).
 
-Such a link stands for a declaration of its own (core/links.py). The mount goes to where the link leads, and binds what its source leads to; a link in a directory of asb's own is covered; one that leads nowhere has
-nothing mounted on it. Which links have to be approved is said here, over what the role has without them: whether they are is the gate's (trust). Every path is followed by one table (core/ways.py)."""
+Such a link stands for a declaration of its own (core/links.py). The mount goes to where the link leads, and binds what its source leads to; one that leads nowhere has nothing mounted on it. In the list as it ends no place
+has a link on its way: one in a directory of asb's own is covered, any other is refused. Which links have to be approved is said here, over what the role has without them: whether they are is the gate's (trust). Every path is followed by one table (core/ways.py)."""
 
 from __future__ import annotations
 
@@ -65,6 +65,11 @@ class Told(NamedTuple):
         """WAY's links but those that are the home, or the project, or above one of them: they place what is there, and stand for nothing."""
         return tuple(s for s in way.links if not under(self.home, s.link) and not under(self.project, s.link))
 
+    def first(self, path: str, ways: Ways) -> tuple[Step, str] | None:
+        """The first link on the way of PATH that is none of those, wherever it leads, to itself too, and what of PATH is behind it. None for none."""
+        path = next((real + path[len(top):] for real, top in self.moved if under(path, top)), path)
+        return next(((Step(p, text), path[len(p):]) for p in (*above(path), path) if (text := ways.text(p)) is not None and not under(self.home, p) and not under(self.project, p)), None)
+
     def asbs(self, path: str) -> bool:
         return any(under(path, d) for d in self.own)
 
@@ -88,10 +93,9 @@ class Told(NamedTuple):
 
 
 class Linked(NamedTuple):
-    """What the links make of a list: the ROWS; the links to COVER, each by the kind of what takes its place; those that lead OUT of what the role has; and of each read, where it reads, None where it does not run."""
+    """What the links make of a list: the ROWS; the links that lead OUT of what the role has; and of each read, where it reads, None where it does not run."""
 
     rows: list[Row]
-    cover: dict[str, str]
     out: list[Link]
     reads: list[str | None]
 
@@ -105,7 +109,7 @@ def linked(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, reads: Seq
     stay, gone = [x for x in new if x.at == x.line], [x for x in new if x.at != x.line]
     there = told.shown(stay)
     whole = put_in(stay, [*(x for x in gone if not there.stands(x.at)), *j.made])
-    return Linked(whole, j.cover, j.out(whole), [j.read(q, whole) for q in reads])
+    return Linked(whole, j.out(whole), [j.read(q, whole) for q in reads])
 
 
 class _Judge:
@@ -113,7 +117,6 @@ class _Judge:
 
     def __init__(self, v: Shown, told: Told, ways: Ways, fault: Fault) -> None:
         self.v, self.told, self.ways, self.fault = v, told, ways, fault
-        self.cover: dict[str, str] = {}
         self.links: list[Link] = []  # each on the way of a source
         self.made: list[Row] = []
 
@@ -125,23 +128,20 @@ class _Judge:
         spot = self.told.spot(self.v, r.at)
         if self.v.at(r.at) is not m:  # the one that shows there goes where the link leads, and nothing can be mounted on the link
             return None if spot and self.told.of_the_way(self.ways(spot)) else r
-        self.in_a_layer(r.at, m)
         source = self.told.source(r)
         leads = self.allowed(p, source) if source else Way((), "", "")
-        there = self.allowed(p, spot) if spot else Way((), "", "")
+        met = self.told.first(spot, self.ways) if spot else None
+        there = self.allowed(p, spot) if met and not self.told.asbs(met[0].link) else Way((), "", "")  # one of asb's own is covered (settled)
         if source and m.source and not self.told.asbs(m.source):  # whatever the list has there: what was judged is what is bound
             r = r.put(source=leads.target)
         if links := self.told.of_the_way(leads):
             self.links.append(Link(p.at, links, placed(leads.target, self.told.moved), leads.kind, p.mode))
-        return self.moved(r, spot, there)
+        return self.moved(r, there)
 
-    def moved(self, r: Row, spot: str, there: Way) -> Row | None:
-        """R, once its mount is where the links on the way of its place lead, THERE; SPOT is the host's path at the place."""
+    def moved(self, r: Row, there: Way) -> Row | None:
+        """R, once its mount is where the links on the way of its place lead, THERE."""
         links, m = self.told.of_the_way(there), r.mount
         if not links or m is None:
-            return r
-        if self.told.asbs(links[0].link):
-            self.cover[links[0].link] = DIR if m.directory or links[0].link != spot else FILE
             return r
         if not there.kind and m.how in HOSTS and not self.told.asbs(m.source) and self.ways(os.path.dirname(there.target)).kind != DIR:
             return None
@@ -158,14 +158,6 @@ class _Judge:
         r = r.put(at=at)
         assert r.mount is not None
         return r if self.v.its_own(r.mount) and self.v.gives(at, r.mount.how is not How.READ_ONLY) else r._replace(mount=r.mount._replace(brought=True))
-
-    def in_a_layer(self, at: str, m: Mount) -> None:
-        """A link in the role's own layer, on the way of the place AT of the mount M, is covered: the role made it, and it shows over what the layer lies over."""
-        o = self.v.at(os.path.dirname(at))
-        for p in (*above(at), at) if o and o.how is How.LAYER else ():
-            if o and under(p, o.at) and p != o.at and self.ways.text(up := o.upper + p[len(o.at):]) is not None:
-                self.cover[up] = DIR if m.directory or p != at else FILE
-                return
 
     def out(self, rows: Sequence[Row]) -> list[Link]:
         """Those links that give the role something, by ROWS, the list as they leave it. Refused: no line may declare it."""
@@ -202,8 +194,7 @@ class _Judge:
         if not way.target:
             raise Refused(1, "connect: %s: %s does not resolve (40 symbolic links: a loop?), so it cannot be bound. Refusing to launch" % (p.at, path))
         if links and (what := self._no_link_at(p, links[0].link)):
-            raise Refused(1, "connect: %s is reached through the symbolic link %s -> %s, and this location is not supported through a symbolic link. Refusing to launch. Replace the link with what it points to, or ask for the feature at "
-                             "https://github.com/pearu/agent-sandbox/issues" % (what, tilde(links[0].link, t.home), links[0].text))
+            raise _unsupported(what, links[0], t)
         return way
 
     def _no_link_at(self, p: Place, first: str) -> str:
@@ -214,6 +205,40 @@ class _Judge:
                 return "%s (the %s channel)" % (link, t.channels[first])
             return "%s (the %s channel's source)" % (link, p.channel) if first in t.sources else "%s, on the way of %s (the %s channel)" % (link, at, p.channel)
         return "%s (a hidden path)" % at if p.mode == HIDE else "%s (the project's dot-file)" % at if p.at == t.project + "/.agent-sandbox" else ""
+
+
+def _unsupported(what: str, link: Step, told: Told) -> Refused:
+    return Refused(1, "connect: %s is reached through the symbolic link %s -> %s, and this location is not supported through a symbolic link. Refusing to launch. Replace the link with what it points to, or ask for the feature at "
+                      "https://github.com/pearu/agent-sandbox/issues" % (what, tilde(link.link, told.home), link.text))
+
+
+def settled(rows: Sequence[Row], told: Told, ways: Ways) -> dict[str, str]:
+    """The links to cover, each by the kind of what takes its place, so that by ROWS, the list in the end, no mount's place has a link on its way. One that lies in asb's own, a store, the role's own directory of a layer, or an
+    account's: the role may have left it there, for any place to which a mount goes. Refused, for the mount of a line or of a link: any other. Another link's mount, or another line's source, brought it there, and the kernel would follow it to
+    where the list has nothing."""
+    v = told.shown(rows)
+    again = [Step(r.at, r.words[1]) for r in rows if r.words[0] == words.LINK]
+    cover: dict[str, str] = {}
+    for r in rows:
+        if r.mount:
+            spot = told.spot(v, r.at)
+            mine, found = _in_a_layer(v, r.at, ways), told.first(spot, ways) if spot else None
+            if mine and found and len(found[1]) >= len(mine[1]):  # the role's own shows over it, and so does what takes its place; not over one that lies deeper
+                found = None
+            for link, behind in filter(None, (mine, found, next(((x, "") for x in again if under(r.at, x.link)), None))):
+                if told.asbs(link.link):
+                    cover[link.link] = DIR if r.mount.directory or behind else FILE
+                elif r.line in told.places or r.mount.brought:
+                    raise _unsupported(tilde(r.line, told.home), link, told)
+    return cover
+
+
+def _in_a_layer(v: Shown, at: str, ways: Ways) -> tuple[Step, str] | None:
+    """The first link on the way of the place AT that lies in the role's own directory of a layer, which shows over what the layer lies over, and what of AT is behind it. None for none."""
+    o = v.at(os.path.dirname(at))
+    if o is None or o.how is not How.LAYER:
+        return None
+    return next(((Step(up, text), at[len(p):]) for p in (*above(at), at) if under(p, o.at) and p != o.at and (text := ways.text(up := o.upper + p[len(o.at):])) is not None), None)
 
 
 def above(path: str) -> list[str]:
