@@ -175,6 +175,29 @@ def test_in_a_layer_a_directory_is_made_below_those_that_what_it_lies_over_has(c
     assert pinned(case) and [m.directory for m in case.pinned.made] == [upper + "/in/deep/new", upper + "/in/deep/new/more"]
 
 
+def test_under_a_home_that_is_a_link_the_pins_are_the_same(tmp_path):
+    """By the names that the user has for them: what lies below the home, in the project and in the agent's directory, what is there, what is not yet, and what a line has as its source."""
+    def of(top, linked):
+        (top / "disk").mkdir(parents=True)
+        (top / "t").mkdir()
+        if linked:
+            (top / "t/home").symlink_to(top / "disk")
+        case = Case(top / "t")
+        (case.home / ".agent/cache").mkdir(parents=True)
+        (case.project / "from/here").mkdir(parents=True)
+        case.declare("%J/sub/in/f", "read-only", "%X/f")
+        case.declare("%J/no/such/x", "own")
+        case.declare("%H/w", "read-only", "%J/from/here")
+        case.declare("%H/.agent", "read-write")
+        case.declare("%H/.agent/cache/log", "copy")
+        case.declare("%H/.agent/new/log", "copy")
+        return pinned(case), [(m.directory.replace(os.path.realpath(case.home), "%H").replace(str(case.home), "%H"), m.mode) for m in case.pinned.made], case.pinned.fixed
+
+    plain = of(tmp_path / "a", False)
+    assert of(tmp_path / "b", True) == plain
+    assert sorted(plain[0]) == ["%H/.agent/cache", "%H/.agent/new", "%J/from", "%J/from/here", "%J/no", "%J/no/such", "%J/sub", "%J/sub/in"] and plain[1:] == ([("%H/.agent/new", 0o700), ("%H/proj/no", 0o700), ("%H/proj/no/such", 0o700)], True)
+
+
 def test_a_directory_that_the_host_lacks_is_named_and_made_by_nobody_yet(case):
     case.declare("%J/n/o/x", "own")
     case.declare("%J/blank/x", "hide")

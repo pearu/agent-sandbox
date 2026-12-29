@@ -250,13 +250,13 @@ def test_a_declared_link_is_judged_without_what_links_brought(case):
 
 
 def test_a_link_is_looked_for_in_what_a_plain_mount_shows_and_nowhere_else(case):
-    """Not in what another mount shows, by its name, whatever is in that; nor among asb's own stores."""
+    """Not in what another mount shows, by its name, whatever is in that; nor in what is hidden, nor among asb's own stores."""
     state = case.home + "/.local/state/agent-sandbox"
-    for d in (case.project + "/s*", case.project + "/s[u]b", case.home + "/.local/x", state):
+    for d in (case.project + "/s*", case.project + "/s[u]b", case.project + "/hidden", case.home + "/.local/x", state):
         os.makedirs(d)
         link(d + "/l", case.out + "/d")
     link(case.project + "/sub/l", case.out + "/d")
-    case.view((case.project + "/s*", "rw", state + "/x", "-"), (case.project + "/s[u]b", "rw", state + "/y", "-"), (case.home + "/.local", "ro", case.home + "/.local", "read-only"))
+    case.view((case.project + "/s*", "rw", state + "/x", "-"), (case.project + "/s[u]b", "rw", state + "/y", "-"), (case.project + "/hidden", "other", "", "-"), (case.home + "/.local", "ro", case.home + "/.local", "read-only"))
     assert [(x.path, x.mode) for x in case.waiting().links] == [(case.home + "/.local/x/l", "read-only"), (case.project + "/sub/l", "read-write")]
 
 

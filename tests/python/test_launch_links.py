@@ -758,6 +758,19 @@ def test_l6_each_link_behind_the_first_is_made_again_and_one_target_is_bound_onc
     assert at(case, d) == [("--bind", d, d)] and [r.words for r in case.all if r.words[0] == "--symlink"] == [("--symlink", d, b)]
 
 
+def test_l6_a_link_of_the_bases_behind_another_is_not_made_again_for_an_account(case):
+    """The account's directory has its copy; bubblewrap before 0.9.0 ends at a link that stands there already."""
+    base, account = case.home / ".a", case.state / "acct"
+    account.mkdir()
+    link, d = case.link("%H/.a/l", "m"), str(case.ext / "d")
+    case.link("%H/.a/m", "%X/d")
+    for x, to in ("l", "m"), ("m", d):
+        (account / x).symlink_to(to)
+    case.more = {"base": str(base), "account": Account(str(account), str(base), ("l", "m"))}
+    case.go(approved(case, link), words_=["--tmpfs", str(case.home), "--bind", str(account), str(base)])
+    assert at(case, d) == [("--bind", d, d)] and [r.words for r in case.all if r.words[0] == "--symlink"] == []
+
+
 def test_l6_the_home_that_is_a_link_is_not_made_again(tmp_path):
     """It is on the way of a chain that goes by it as the user writes it, and stands there already."""
     (tmp_path / "disk").mkdir()

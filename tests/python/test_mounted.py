@@ -137,6 +137,17 @@ def test_a_launch_that_waits_for_an_approval_leaves_its_view_alone(world):
     assert [p, "gives", world.path("%X/d")] in world.view and [x.path for x in world.gate.links.waiting().links] == [p]
 
 
+def test_a_launch_that_waits_has_what_an_approved_link_brings_on_record(world):
+    """So the review asks about no link that leads into that."""
+    p, other, e = world.link("%J/l", "%X/d"), world.link("%J/other", "%X/e"), world.path("%X/e")
+    os.makedirs(e + "/in")
+    world.record.add(core_links.Link(other, *core_links.followed(other), "dir", "read-write"))
+    world.link("%J/into", "%X/e/in")
+    world.declare("%J/l", "read-only")
+    assert "until it is reviewed" in world.launch().messages[-1] and [e, "link", e, "-"] in world.view
+    assert [x.path for x in world.gate.links.waiting().links] == [p]
+
+
 def test_what_a_yes_brings_is_there_in_the_launch_that_asked(world, monkeypatch):
     """For a link that no line declares too, once another has the launch ask."""
     p, other, e = world.link("%J/l", "%X/d"), world.link("%J/other", "%X/e"), str(world.ext / "e")
