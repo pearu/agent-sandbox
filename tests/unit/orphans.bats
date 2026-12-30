@@ -7,13 +7,14 @@
 # Not in parallel within this file: `orphans.sh --kill` ends every orphaned keeper
 # payload on the machine, a sibling test's included (measured under bats --jobs 18).
 #
-# Host only, the whole file: `--kill` ends every keeper payload whose parent is pid 1,
-# and inside a sandbox the role's own keeper payload is one (its bwrap is pid 1 there):
-# a run inside a role killed the role, its agent with it (measured on hostb). Skipped in
-# setup_file, before any test can start.
+# Host only, the whole file: the orphans that these tests make have the host's pid 1, or a
+# systemd, as their new parent. Inside a sandbox that is bwrap, the parent of the role's own
+# keeper payload too, so the tool lists none there (tests/integration/orphans.bats holds
+# that). Until it knew, a run inside a role killed the role, its agent with it (measured on
+# hostb). Skipped in setup_file, before any test can start.
 setup_file() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
-  require_host "probes/orphans.sh acts on every process it can see, and inside a sandbox the role's own keeper is an orphan to it"
+  require_host "probes/orphans.sh acts on every process it can see, and inside a sandbox no orphan can be told from what bwrap started"
   export BATS_NO_PARALLELIZE_WITHIN_FILE=true
 }
 
