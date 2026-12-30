@@ -322,6 +322,7 @@ SENTINELS = {
     ("agent_sandbox/core/links.py", "followed"): "none: None for a path that leads nowhere, by a loop (T114)",
     ("agent_sandbox/core/links.py", "kind"): "none: '' for a place where nothing is (T114)",
     ("agent_sandbox/core/links.py", "text_of"): "none: None for a path that is no link (T116)",
+    ("agent_sandbox/core/stores.py", "held"): "none: None for a role that was never launched (T117)",
     ("agent_sandbox/core/ways.py", "text"): "none: None for a path that is no link (T116)",
     ("agent_sandbox/core/ways.py", "_kind"): "none: '' for a place where nothing is (T116)",
     ("agent_sandbox/core/mounts.py", "at"): "none: None where no mount shows (T116)",

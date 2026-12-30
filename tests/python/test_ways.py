@@ -57,6 +57,27 @@ def test_what_is_there_is_asked_once(top):
     assert (w(top + "/d/in/f"), w(top + "/no")) == before == (Way((), top + "/d/in/f", FILE), Way((), top + "/no", ""))
 
 
+def test_what_is_to_be_made_is_there_with_all_that_is_on_its_way_and_nothing_below(top):
+    w = Ways().with_made(top + "/new/a/b", FILE)
+    assert [w(top + x).kind for x in ("/new", "/new/a", "/new/a/b", "/new/x", "/d/in/f")] == [DIR, DIR, FILE, "", FILE]
+    assert w.names(top + "/new") == ["a"] and w.names(top + "/new/a") == ["b"] and w.names(top + "/new/a/b") == [] and not os.path.exists(top + "/new")
+
+
+def test_a_link_that_is_to_be_made_leads_where_its_text_says(top):
+    w = Ways()
+    assert w(top + "/new").kind == "" and w(top + "/d/in").kind == DIR
+    w = w.with_links({top + "/new": "d", top + "/d/in": top + "/no"})
+    assert w(top + "/new/in/f") == Way((Step(top + "/new", "d"), Step(top + "/d/in", top + "/no")), top + "/no/f", "") and w.text(top + "/d/in") == top + "/no"
+
+
+def test_the_names_in_a_directory_with_what_is_to_be_made_there(top):
+    for n in ".h", "Z", "a":
+        os.mkdir(top + "/d/" + n)
+    w = Ways().with_made(top + "/d/b/x", DIR).with_made(top + "/d/.k", FILE)
+    assert w.names(top + "/d") == ["Z", "a", "b", "in", ".h", ".k"] and w.names(top + "/none") == [] and w.names(top + "/d/in/f") == []
+    assert w.cover({top + "/d/in": DIR}).names(top + "/d/in") == []  # an empty one takes its place
+
+
 def test_a_link_that_is_covered_is_an_empty_one_and_no_link(top):
     w = Ways()
     w(top + "/m")

@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 from ..core import Refused, msg, tilde
 from ..core.links import DIR, FILE
 from ..core.opened import IsLink, opened
+from ..core.stores import LINKED
 
 REFUSED = 3
 LAYER = "layer"
@@ -103,7 +104,7 @@ class Reads:
         if self.native:
             return os.path.exists(store)
         if os.path.islink(store):
-            raise self._no("the store %s is a symbolic link, which asb never makes there: remove the link, and the next launch makes the store anew" % tilde(store, self.home))
+            raise Refused(REFUSED, LINKED % tilde(store, self.home))
         return os.path.lexists(store)
 
     def seed(self, path: str, store: str, kind: str) -> None:

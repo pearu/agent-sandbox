@@ -4,10 +4,12 @@ A launch judges a path, binds it, reads from it and puts it on record. Where it 
 
 from __future__ import annotations
 
+import contextlib
+import os
 from collections.abc import Mapping
 from typing import NamedTuple
 
-from .links import Step, followed, kind, text_of
+from .links import DIR, Step, followed, kind, text_of
 from .values import under
 
 
@@ -47,3 +49,25 @@ class Ways:
     def cover(self, links: Mapping[str, str]) -> Ways:
         """The same reading, once each of LINKS is an empty one of its kind."""
         return Ways({**self.covered, **links}, self._texts)
+
+    def with_made(self, path: str, kind_: str) -> Ways:
+        """The same, once PATH, a real one where nothing is, is made as an empty one of its KIND, with each directory above it that is not there."""
+        made = {path: kind_}
+        while not self((path := os.path.dirname(path))).kind:
+            made[path] = DIR
+        return self.cover(made)
+
+    def with_links(self, links: Mapping[str, str]) -> Ways:
+        """The same, once each of LINKS is made, by its text, in the place of whatever is there."""
+        out = Ways(self.covered, self._texts)
+        out._texts.update(links)
+        return out
+
+    def names(self, directory: str) -> list[str]:
+        """Those in DIRECTORY, a real path, with what is to be made there; those with a dot last."""
+        found: list[str] = []
+        if not any(under(directory, x) for x in self.covered):
+            with contextlib.suppress(OSError):
+                found = os.listdir(directory)
+        top = directory.rstrip("/") + "/"
+        return sorted({*found, *(x[len(top):] for x in self.covered if x.startswith(top) and "/" not in x[len(top):])}, key=lambda n: (n[0] == ".", n))

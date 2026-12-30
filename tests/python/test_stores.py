@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from agent_sandbox.core import files, keeper
-from agent_sandbox.core.stores import On, Store, role_name_ok, slug, stores
+from agent_sandbox.core.stores import NOT_ONE, Held, On, Store, role_name_ok, slug, stores
 from conftest import ROOT
 
 ENGINE = os.path.join(ROOT, "agent-sandbox")
@@ -83,6 +83,15 @@ def test_what_the_last_launch_had_at_a_path(store):
         with open(store.path + "/record.tsv", "w", encoding="utf-8") as fh:
             fh.write("".join("\t".join(r) + "\n" for r in order))
         assert [store.has(p, "/native") for p in ("/h/a", "/h/a/x", "/h/a/b/x", "/h/ab", "/h/c", "/h/c/x", "/h/d", "/h")] == ["/s/a", "/s/a/x", "/h/a/b/x", "", "", "", "", ""]
+
+
+def test_what_a_path_is_held_by_is_the_longest_of_the_record_and_the_rest_below_it(store):
+    assert store.held("/h/d") is None  # never launched
+    record(store, "record.tsv", "c\town\t/h/d\t/s/own\nd\tcopy\t/h/d/in\t/s/copy\ne\tread-only\t/h/e\t\nf\tcopy-on-write\t/h/f\t-\nshort\t/h/g\n")
+    held = {p: store.held(p) for p in ("/h/d", "/h/d/x/y", "/h/d/in", "/h/d/in/x", "/h/e/x", "/h/f/x", "/h/dd", "/h/g")}
+    assert held == {"/h/d": Held("c", "own", "/s/own", ""), "/h/d/x/y": Held("c", "own", "/s/own", "/x/y"), "/h/d/in": Held("d", "copy", "/s/copy", ""), "/h/d/in/x": Held("d", "copy", "/s/copy", "/x"), "/h/e/x": Held("e", "read-only", "", "/x"),
+                    "/h/f/x": Held("f", "copy-on-write", NOT_ONE, "/x"), "/h/dd": Held(), "/h/g": Held()}
+    assert [store.has(p, "/n") for p in held] == ["/s/own", "/s/own/x/y", "/s/copy", "/s/copy/x", "", "", "", ""]
 
 
 def test_its_project(store):

@@ -7,6 +7,7 @@ import dataclasses
 import os
 import re
 from collections.abc import Callable, Iterable, Iterator
+from typing import NamedTuple
 
 from . import ENC, ERRS, files, sha256_text
 from .contract import VERSION
@@ -16,6 +17,8 @@ from .values import under
 # what a role keeps for a path, by its mode: a store that begins empty, one that was seeded, a copy; the hashes of the source as the copy last had it; a layer's two directories, and the hashes of what it lies over
 OWN, SEEDED, COPY, BASE, UPPER, WORK, SEEN = "own", "seed-only", "copy", "base", "upper", "work", "seen"
 _HASHES = (BASE, SEEN)
+NOT_ONE = "-"  # on record for a path that has no one store: a layer, or a store for each session
+LINKED = "connect: the store %s is a symbolic link, which asb never makes there: remove the link, and the next launch makes the store anew. Refusing to launch"
 _ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 
 
@@ -51,6 +54,16 @@ class On:
     version: str
 
 
+class Held(NamedTuple):
+    """What a role's last launch had at a path: by its record, the CHANNEL and its MODE; the STORE of the longest of its paths at or above that one, "" for nothing, NOT_ONE for no one place; and the REST of the path, below it. No
+    channel: no path of its record is there."""
+
+    channel: str = ""
+    mode: str = ""
+    store: str = ""
+    rest: str = ""
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class Store:
     """That of ROLE, in the project SLUG, under PROFILE; at PATH."""
@@ -84,13 +97,18 @@ class Store:
         where, command = [*self._lines("agent"), ""][:2]
         return (where, command) if where and command else None
 
+    def held(self, path: str) -> Held | None:
+        """What it had at PATH. None: it was never launched, and so it has the user's own."""
+        if not os.path.isfile(self.path + "/record.tsv"):
+            return None
+        rows = [x.split("\t") for x in self._lines("record.tsv")]  # CHANNEL, MODE, PATH and where it is
+        channel, mode, at, place = max((r for r in rows if len(r) == 4 and r[2] and under(path, r[2])), key=lambda r: len(r[2]), default=("", "", "", ""))
+        return Held(channel, mode, place, path[len(at):] if at else "")
+
     def has(self, path: str, native: str) -> str:
         """Where that is which the role's last launch had at PATH; "": it had nothing there, or no one place, as an overlay. A role that was never launched has the user's own, at NATIVE."""
-        if not os.path.isfile(self.path + "/record.tsv"):
-            return native
-        rows = [x.split("\t") for x in self._lines("record.tsv")]  # CHANNEL, MODE, PATH and where it is
-        at, place = max(((r[2], r[3]) for r in rows if len(r) == 4 and r[2] and under(path, r[2])), key=lambda x: len(x[0]), default=("", ""))
-        return "" if place in ("", "-") else place + path[len(at):]
+        h = self.held(path)
+        return native if h is None else "" if h.store in ("", NOT_ONE) else h.store + h.rest
 
     def on(self, running: bool) -> On:
         """The policy of its keeper says it while one is RUNNING, and else the records of its last launch."""
