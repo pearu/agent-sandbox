@@ -1376,6 +1376,9 @@ names are gone; there are no aliases for removed names before 1.0.
   that is so of every character that is not ASCII, as in the review.
 - **`--reset` takes what the role has as what it is, and says only what went (T117).** A store that is a symbolic link goes as a link, wherever it leads, and nothing there is changed, a mode neither. What cannot be taken away is named, with
   status 1, and the rest goes all the same. A name that is no channel of the profile's is refused before an idle keeper is ended.
+- **`asb --check` says what a launch gives at each place (T117),** in its last table: whose a store is, the role's, one run's or each session's; that a place with nothing at its source is an empty one, read-only, or has nothing; what
+  `--preset native` leaves as it is; that a file at `copy-on-write` is a copy. Where a launch would be refused for what a line asks, that place says why, and the last line says so; a
+  symbolic link on a path's way is not judged there.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.
 - **A `copy` says nothing of a file that is the same in the role's copy and in yours (T119):** such a file was said to be kept over a change of yours at every launch, after a first copy that was cut short, or once you had taken

@@ -1,5 +1,5 @@
 """WHAT `--check` SAYS, of the lines that the package makes and the engine prints at their place (#504, Stage 5a): the policy, what a launch of the role would go by, and a row for each channel and path of
-it; then two sections, of what is on the host and has a name that asb did not choose.
+it; then two sections, of what is on the host and has a name that asb did not choose; and last what a launch binds, a row for each of its places, from the launch's own plan (launch/plan.py).
 
 EACH IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py, told.py). A NAME IS SHOWN, NEVER SENT:
 whoever may write in the agent's state directory or in a conda environment chooses the names there, so of a character in one that does not print, a tab and a line break among them, its bytes are shown."""
@@ -8,18 +8,24 @@ from __future__ import annotations
 
 import contextlib
 import os
-from collections.abc import Iterable, Iterator, Mapping
+import re
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
-from ..core import agent, conda, tilde
+from ..core import Refused, agent, conda, tilde
 from ..core.agent import BASE, LINE, Level
 from ..core.connect import PROJECT, Of, Outside, filled, reading
+from ..core.links import DIR
 from ..core.external.profile import Facts
 from ..core.policy import Header, Policy
+from ..core.stores import Store
 from ..core.terminal import shown
 from ..core.text import awk_fields, quote, realpath_s
 from ..core.values import project_path, published, under
+from ..core.ways import Ways
+from .base import Account, based
 from .given import Channels, Given, source_of
+from .plan import COW, JOINS, At, Plan, Role, What, asked, hidden, planned, project
 from .reach import Reach
 from .told import MISSING, NO_PATH, Told, first_turn
 from .who import Who
@@ -213,3 +219,92 @@ def _levels(s: Seen) -> str:
     plan = "never" if x.context_plan.value == BASE else "at %s of the stop" % x.context_plan.value
     rescue = "never" if x.context_rescue.value == BASE else "at %s tokens left" % x.context_rescue.value
     return " (and %s.level); levels: plan %s (%s), rescue %s (%s)" % (s.told.context.written, plan, x.context_plan.whence, rescue, x.context_rescue.whence)
+
+
+# ---- what a launch binds ----
+
+def binds(c: Channels, of: Of, file: Policy | None, account: Account | None, store: Store, verbose: bool) -> tuple[str, list[str]]:
+    """A row for each place of a launch that STORE's role would have, the outer ones first, with what it is given there, or the sentence by which the launch is refused; and what is said of the profile's hidden names. An ACCOUNT, by its
+    name and its directory, None for the base. A row is of the place as it was declared: what a link on its way makes of it is the review's."""
+    home, native = of.guard.home, c.preset.value == "native"
+    sources = {filled(p.path, of): filled(v, of) for ch in of.contract.channels for p in ch.paths for k, v in p.says if k == "outside"}
+    hide, said = hidden(of.contract, file, of.role)
+    places, plan = asked(c, of, sources, hide), Plan(Ways())
+    role = Role(store, of.guard.state, home, of.project, "", c.overlay.value != "off", native, sources)
+    rows: list[str] = []
+    refused = False
+
+    def row(name: str, mode: str, what: str) -> None:
+        rows.extend([name, "%-44s %-15s %s" % ("", mode, what)] if len(name) > 44 else ["%-44s %-15s %s" % (name, mode, what)])
+
+    def tried(what: str, take: Callable[[], object]) -> str:
+        """WHAT, or why TAKE refuses."""
+        nonlocal refused
+        try:
+            take()
+        except Refused as e:
+            refused = True
+            return " ".join(e.messages)
+        return what
+
+    if base := of.contract.base.path:
+        what = "the agent's base" if not account else "account %s: %s (its state directory)" % (account.name, tilde(account.directory, home)) if account.directory else "account %s: not usable, a launch refuses" % account.name
+        why = tried(what, lambda: based(plan, of, account, places, native))
+        row(tilde(base, home), "read-write", what if account and not account.directory else why)
+    g = c.each[PROJECT]
+    row(tilde(of.project, home), g.mode, tried("the project", lambda: project(plan, g.mode, g.where, of.project, role)))
+    planned(plan, places, role, base if account else "")
+    for at in plan.each:
+        refused = refused or at.why is not None
+        row(_place_name(at.asked.at, of), "tmpfs" if at.what is What.BLANK else at.asked.mode, " ".join(at.why.messages) if at.why else _given(at, home, verbose))
+    end = "check: a launch would be refused, by what is said above" if refused else "check: a launch would apply the above"
+    return "%s\n%s\n" % (_section("Binds, outer first:", rows), end), said
+
+
+def _place_name(path: str, of: Of) -> str:
+    """`./` inside the project, `~` for the home, and {slug} for the project's name in the agent's own state: as a line of the file has them."""
+    if under(path, of.project):
+        return "." + path[len(of.project):]
+    slug = of.slug(of.project)
+    return tilde(re.sub("/%s(?=/|$)" % re.escape(slug), "/{slug}", path) if slug else path, of.guard.home)
+
+
+_WHOSE = {"": ("this role's", "this role"), "run-scoped": ("this run's", "this run"), JOINS: ("each session's", "that session")}  # of a store, by its scope; and who has what is written
+
+
+def _given(at: At, home: str, verbose: bool) -> str:
+    """What a launch gives there, a channel's path or a line's."""
+    a = at.asked
+    if at.what is What.BLANK:
+        return "blanked every launch"
+    if a.another:
+        where = "%s: %s" % (a.another.written, "not bound: --preset native moves nothing" if at.what is What.ELSEWHERE else tilde(at.source, home) if at.source else "nothing there; skipped")
+        return ("%s: %s" % (a.whose, where) if a.whose else "declared, " + where) + _scoped(at)
+    if a.whose:
+        return "%s: %s" % (a.whose, _of_native(at, home, verbose))
+    return "declared%s%s" % (", outside:" + tilde(a.source, home) if a.source else "", {
+        What.NOTHING: "; does not exist, so skipped until it does", What.ELSEWHERE: "; not bound: --preset native moves nothing"}.get(at.what, "; %s own" % _WHOSE[a.scope][0] if a.mode == "own" else _scoped(at)))
+
+
+def _scoped(at: At) -> str:
+    """What the mode's word alone does not say of a store: that it is not the role's, but one run's or a session's; and that it is a copy, where a layer was asked for."""
+    a = at.asked
+    copy = "; a copy (copy-on-write as copy)" if a.mode == COW and (at.what is What.STORE or at.what is What.EACH and not at.layer) else ""
+    return copy + ("; %s own" % _WHOSE[a.scope][0] if a.scope and at.what in (What.STORE, What.LAYER, What.EACH) else "")
+
+
+def _of_native(at: At, home: str, verbose: bool) -> str:
+    """Of a channel, whose source is the user's own, `native`."""
+    a, (whose, who) = at.asked, _WHOSE[at.asked.scope]
+    if at.what is What.EMPTY:
+        return "an empty one, read-only: native has nothing there"
+    if at.what is What.ELSEWHERE:
+        return "native, %s, where the agent has it: --preset native moves nothing" % tilde(at.source, home)
+    if a.mode == "read-only":
+        return "native, read-only"
+    if a.mode == "read-write":
+        return "native" + (", " + tilde(at.source, home) if a.source else "") + ("" if at.what is not What.NOTHING and at.there or a.kind == DIR and at.what is What.HOSTS else "; nothing is there yet")
+    if at.layer:
+        return "an overlay%s: %s, writes in %s" % (" for each session" if a.scope == JOINS else "", "native read through" if at.there or not a.source else "over an empty one, as native has nothing there", who)
+    what = {"own": "%s own", "seed-only": "%s, seeded once from native", "copy": "%s copy of native", COW: "%s copy of native (copy-on-write as copy)"}[a.mode] % whose
+    return what + (": " + tilde(at.store, home) if verbose and at.store and a.mode != COW else "")

@@ -172,6 +172,16 @@ def test_m_a_pattern_is_each_project_with_a_memory(own):
     assert of_shares(own.given(text)) == shared(own, "ps/none")
 
 
+def test_m_a_share_with_no_memory_in_its_role_or_natively_is_said_by_check(own):
+    text = "[share-memory]\n~/p2\n~/nosuch\n[connect]\n~/d/ = read-only sandbox:%H/nosuch\n"
+    said = lambda: list(given.unshared(own.given(text).each, own.of()))  # noqa: E731
+    line = "[share-memory] ~/%s: nothing to share yet -- no memory, in its role or natively"
+    assert said() == [line % "nosuch"]
+    own.stored(own.home / "p2", "default", ("own", own.memory("p2"), own.home / "gone"))
+    own.stored(own.home / "nosuch", "default", ("own", own.memory("nosuch"), own.home / "o"))
+    assert said() == [line % "p2"]  # its role's, though the native one is there
+
+
 def test_m_a_profile_without_the_channel_shares_nothing_and_says_so(place):
     got = [loud(place.given("[share-memory]\n%s" % x, profile="sshd")) for x in ("all\n", "~/p2\n", "")]
     assert got == [["share-memory: profile 'sshd' has no 'projects' channel; 'all' is ignored"], ["share-memory: profile 'sshd' has no per-project 'memory' channel; the shares are ignored"], []]
