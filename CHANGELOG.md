@@ -1374,6 +1374,8 @@ names are gone; there are no aliases for removed names before 1.0.
   2.1.321)", and a launch says it with `--verbose` alone; one that it does not list is said to be untested with asb. Only an older one is warned of with `asb --install claude`, as before.
 - **A message of asb's Python is one line, and a character in it that does not print is shown as `cat -v` shows it (T113),** a line break and a tab too: a path, a word of the line, what a program printed. Where the locale is not UTF-8
   that is so of every character that is not ASCII, as in the review.
+- **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
+  stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.
 - **A symbolic link that waits for approval is asked about by a person at a terminal alone (T114).** Without one, `asb --trust` names the links that wait, whatever is on its input, and approves none; the first line of a pipe is the
   `.agent-sandbox`'s answer. To have a link with no question, write the declaration that it stands for in the file, as the question says.
 - **A launch names, or asks about, every link that its declared paths need, in one round (T114),** a path declared inside a declared directory that is a link among them, with its own mode: an approved link covers what lies in it where its

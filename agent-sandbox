@@ -1766,19 +1766,6 @@ _as_channel_source() { # DEST -> the path outside it follows
   done
   printf '%s' "$1"
 }
-# _as_channel_vendor_file CHANNEL FILE -- is FILE (relative to the channel's source)
-# under a path the profile says the agent itself writes, on both sides, as a matter of
-# course (profile_channel_vendor)? Its "your copy has changed" is the agent's own sync,
-# not an edit of yours, so the conflict warnings do not name it: measured, a server
-# skill sync's `.last-complete-round` otherwise warned at every launch.
-_as_channel_vendor_file() {
-  local pfx
-  for pfx in $(_as_channel_hook profile_channel_vendor "$1" || true); do
-    [[ "$2" == "$pfx"* ]] && return 0
-  done
-  return 1
-}
-
 _as_channel_hook() { # ARRAY-NAME CHANNEL -> the channel's value in that hook, if any
   local -n _hook="$1"
   local line
@@ -1881,7 +1868,7 @@ _as_make_source_dir() {
 _as_read_copy() {
   local _connect_from
   _as_connect_view "$1" "$3" "$4" || return 1
-  _as_connect_sync sync "$1" "$2" "$_connect_from" "$5" "$6" || return 1
+  _as_connect_look sync "$1" "$_connect_from" "$2" "$5" "$6" || return 1
   if [[ ! -e "$5" ]]; then
     if [[ "$2" == dir ]]; then mkdir -p -- "$5"; else : >"$5"; fi || return 1
   fi
@@ -1903,7 +1890,7 @@ _as_read_seed() {
 
 # _as_read_dsync KEY KIND REAL SLOT MANIFEST -- a path declaration's copy, as _as_read_copy.
 _as_read_dsync() {
-  _as_connect_sync sync "$1" "$2" "$3" "$4" "$5" || return 1
+  _as_connect_look sync "$1" "$3" "$2" "$4" "$5" || return 1
   if [[ ! -e "$4" ]]; then
     if [[ "$2" == dir ]]; then mkdir -p -- "$4"; else : >"$4"; fi || return 1
   fi
@@ -2350,7 +2337,7 @@ _as_connect_bind_channel() {
       # What the sandbox is shadowing, and whether the source has moved under
       # it. The one thing `copy-on-write` hides, reported before the mount so the user
       # reads it whatever the session then does.
-      _as_src_guard "$path" "$src" "$lower" dir _as_connect_shadows "$ch" "$lower" "$upper" "$seen" || return 1
+      _as_src_guard "$path" "$src" "$lower" dir _as_connect_look shadows "$ch" "$lower" "$upper" "$seen" || return 1
       # Mounted by the keeper at the real path. One launch per role is what makes
       # that safe: two overlays over one upper directory, which overlayfs calls
       # undefined, need two launches, and a second invocation joins this one.
@@ -2599,7 +2586,7 @@ _as_connect_bind_path() {
           work="$base/work/$(_as_iso_slug "$p")"
           seen="$base/seen/$(_as_iso_slug "$p").json"
           mkdir -p -- "$upper" "$work" "$(dirname -- "$seen")" || return 1
-          _as_src_guard "$p" "$s" "$real" dir _as_connect_shadows "$key" "$rsrc" "$upper" "$seen" || return 1
+          _as_src_guard "$p" "$s" "$real" dir _as_connect_look shadows "$key" "$rsrc" "$upper" "$seen" || return 1
           args+=(--overlay-src "$real" --overlay "$upper" "$work" "$p")
           _connect_host[$p]="layer:$upper"
           return 0
@@ -2622,85 +2609,18 @@ _as_connect_bind_path() {
   return 0
 }
 
-# _as_connect_sync VERB CHANNEL KIND SOURCE COPY MANIFEST -- run the three-way
-# sync (or a reset) for one path, and relay what it says.
-#
-# REFUSES when the sync cannot run (asb's Python environment is checked at the start,
-# #504) rather than binding an unsynced copy. An out-of-date copy is not a smaller
-# version of `copy`; it is a channel the user believes is tracking their edits and is not.
-_as_connect_sync() {
-  local verb="$1" ch="$2" kind="$3" src="$4" copy="$5" manifest="$6" out rc=0
-  [[ -r "$connect_sync" ]] || {
-    _as_msg "connect: cannot find the sync helper at $connect_sync (re-run install.sh, or set AGENT_SANDBOX_CONNECT_SYNC)"
-    return 1
-  }
-  out="$(_as_read "$verb" "$src" "$connect_sync" "$kind" "$copy" "$manifest" 2>&1)" || rc=$?
-  ((rc != 3)) || {
-    printf '%s\n' "$out" >&2
-    return 1
-  }
-  ((rc == 0)) || {
-    _as_msg "connect: syncing '$ch' failed (exit $rc): $out"
-    return 1
-  }
-  # One line per file the sync refused to overwrite. A WARNING, never suppressed
-  # by the default quiet: the sandbox is running with its own version of something the user
-  # has since changed, and saying so once quietly is how that goes unnoticed for
-  # a month.
-  local line f
-  while IFS= read -r line; do
-    # Something in this sandbox's copy where the sync was to write or remove: a link
-    # (a host-side write through it would land outside the copy), neither a file nor a
-    # directory (a FIFO would hang the launch), or a file where yours has a directory or
-    # the reverse. The copy is the sandbox's to change; the sync neither follows, opens
-    # nor replaces any of them.
-    local what
-    case "$line" in
-      link\ *) what="a symlink" ;;
-      special\ *) what="neither a regular file nor a directory (a FIFO, a socket or a device)" ;;
-      file\ *) what="a file where your copy has a directory" ;;
-      dir\ *) what="a directory where your copy has a file" ;;
-      *) what="" ;;
-    esac
-    if [[ -n "$what" ]]; then
-      f="${line#* }"
-      _as_msg "connect: $ch: '$f' in this sandbox's copy is $what; the sync left it as it is, so the sandbox's copy there does not follow yours. Remove it, or take yours: $(_as_self_cmd --reset "$ch")"
-      continue
-    fi
-    [[ "$line" == conflict\ * ]] || continue
-    f="${line#conflict }"
-    _as_channel_vendor_file "$ch" "$f" && continue
-    _as_msg "connect: $ch: kept this sandbox's '$f'; your own copy of it has changed since. To take yours instead: $(_as_self_cmd --reset "$ch")"
-  done <<<"$out"
-  return 0
-}
-
-# _as_connect_shadows CHANNEL SOURCE UPPER SEEN -- warn about files this sandbox
-# is shadowing whose source has changed underneath.
-#
-# The one thing `copy-on-write` hides, and the design says it hides it loudly: the user
-# edited their own copy, the sandbox has its own version, and without a word the
-# sandbox would go on using a file the user believes they have updated.
-_as_connect_shadows() {
-  local ch="$1" src="$2" upper="$3" seen="$4" out rc=0
-  [[ -r "$connect_sync" ]] || return 0
-  out="$(_as_read shadows "$src" "$connect_sync" "$upper" "$seen" 2>&1)" || rc=$?
-  ((rc != 3)) || {
-    printf '%s\n' "$out" >&2
-    return 1
-  }
-  ((rc == 0)) || {
-    _as_msg "connect: could not check '$ch' for shadowed files (exit $rc): $out"
-    return 0 # a failed CHECK must not stop a launch the mount itself can serve
-  }
-  local line f
-  while IFS= read -r line; do
-    [[ "$line" == conflict\ * ]] || continue
-    f="${line#conflict }"
-    _as_channel_vendor_file "$ch" "$f" && continue
-    _as_msg "connect: $ch: this sandbox has its own '$f' and your copy of it has changed since. The sandbox goes on using its own. To take yours: $(_as_self_cmd --reset "$ch")"
-  done <<<"$out"
-  return 0
+# _as_connect_look WHAT KEY SOURCE WORD... -- the package's `sync` or `shadows` of SOURCE
+# (_as_read), which says what it finds of KEY's files: how to take yours, and the files
+# that the agent itself rewrites on both sides, which it names none of
+# (profile_channel_vendor).
+# transitional: 5a
+_as_connect_look() {
+  local what="$1" key="$2" src="$3" reset vendor
+  shift 3
+  reset="$(_as_self_cmd --reset "$key")"
+  vendor="$(_as_channel_hook profile_channel_vendor "$key")" || true
+  # shellcheck disable=SC2086 # a word for each prefix
+  _as_read "$what" "$src" "$connect_sync" "$@" "$key" "$reset" $vendor
 }
 
 # _as_connect_placeholder PATH -- record a mount point bwrap will CREATE on the

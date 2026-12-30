@@ -14,17 +14,19 @@ import importlib.util
 import os
 import shutil
 import stat
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Iterable, Iterator, Mapping
+from typing import Any, NamedTuple
 
 from ..core import Refused, msg, tilde
 from ..core.links import DIR, FILE
 from ..core.opened import IsLink, opened
 
-REFUSED = 3  # no status of the component's
+REFUSED = 3
 LAYER = "layer"
 STAGES = ("@join-stage", "@join")  # where the stores of the sessions that join are: made in the first, and moved to the second
 _TRIES = 3  # to take a name away, where another is put there meanwhile
+IN_THE_WAY = {  # what stands in a store where the sync was to write or remove, by the component's word for it
+    "link": "a symlink", "special": "neither a regular file nor a directory (a FIFO, a socket or a device)", "file": "a file where your copy has a directory", "dir": "a directory where your copy has a file"}
 
 _READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 _IN = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -38,6 +40,29 @@ def _way(directory: str, make: bool = True) -> int | None:
         return os.open(directory, os.O_PATH | os.O_DIRECTORY)
     except (FileNotFoundError, NotADirectoryError):
         return None
+
+
+class Notices(NamedTuple):
+    """What is said of the files of a store that do not follow the user's, a sentence for each: warnings, at every launch until it is settled, as the role runs with its own version of something that the user has changed since.
+    Of the KEY, a channel's name or a path as it was written; RESET is the command that takes the user's version. Not of the VENDOR's files, by what their names begin with: the agent itself rewrites those on both sides."""
+
+    key: str
+    reset: str
+    vendor: tuple[str, ...] = ()
+
+    def synced(self, kept: Iterable[str], in_the_way: Iterable[tuple[str, str]]) -> Iterator[str]:
+        """KEPT: the role has changed the file, and so has the user. IN THE WAY: what is there, and where; the sync neither follows, opens nor replaces it, as the store is the role's to change."""
+        for name in self._users(kept):
+            yield "connect: %s: kept this sandbox's '%s'; your own copy of it has changed since. To take yours instead: %s" % (self.key, name, self.reset)
+        for what, at in dict.fromkeys(in_the_way):  # once, however many of the user's files it is in the way of
+            yield "connect: %s: '%s' in this sandbox's copy is %s; the sync left it as it is, so the sandbox's copy there does not follow yours. Remove it, or take yours: %s" % (self.key, at, IN_THE_WAY[what], self.reset)
+
+    def shadowed(self, names: Iterable[str]) -> Iterator[str]:
+        for name in self._users(names):
+            yield "connect: %s: this sandbox has its own '%s' and your copy of it has changed since. The sandbox goes on using its own. To take yours: %s" % (self.key, name, self.reset)
+
+    def _users(self, names: Iterable[str]) -> Iterator[str]:
+        return (x for x in names if not x.startswith(self.vendor))
 
 
 class Reads:
@@ -152,22 +177,25 @@ class Reads:
             except OSError as e:
                 raise self._no("%s could not be read: %s" % (tilde(path, self.home), e.strerror)) from e
 
-    def synced(self, path: str, component: str, kind: str, store: str, manifest: str) -> int:
-        """The three-way sync of the source PATH into STORE: the COMPONENT's status, and its answer on stdout."""
+    def synced(self, path: str, component: str, kind: str, store: str, manifest: str, of: Notices) -> list[str]:
+        """The three-way sync of the source PATH into STORE, by the COMPONENT; and what is to be said OF it."""
+        if not os.access(component, os.R_OK):
+            raise Refused(REFUSED, "connect: cannot find the sync helper at %s (re-run install.sh, or set AGENT_SANDBOX_CONNECT_SYNC)" % component)
         self.there(store)
         fd = self.source(path, kind)
         try:
-            return int(_module(component).main(["sync", "--kind", kind, "--source", path, "--copy", store, "--base", manifest], fd))
+            kept, in_the_way = _module(component).sync(kind, fd, store, manifest)
+            return list(of.synced((x or os.path.basename(path) for x in kept), in_the_way))
         except OSError as e:
             raise self._no("%s could not be brought into %s: %s" % (tilde(path, self.home), tilde(store, self.home), e.strerror)) from e
 
-    def shadowed(self, path: str, component: str, upper: str, seen: str) -> int:
-        """Which files of the layer UPPER hide one of the source PATH's that has changed: as synced has it."""
+    def shadowed(self, path: str, component: str, upper: str, seen: str, of: Notices) -> list[str]:
+        """What is to be said OF the files of the layer UPPER that hide one of the source PATH's which has changed. A look that fails is said, and stops no launch, which the mount itself can serve."""
         fd = self.source(path)
         try:
-            return int(_module(component).main(["shadows", "--source", path, "--upper", upper, "--seen", seen], fd))
+            return list(of.shadowed(_module(component).shadows(fd, upper, seen)))
         except OSError as e:
-            raise Refused(1, "connect: %s could not be compared with %s: %s" % (tilde(path, self.home), tilde(upper, self.home), e.strerror)) from e
+            return ["connect: could not check '%s' for shadowed files: %s%s" % (of.key, tilde(e.filename, self.home) + ": " if isinstance(e.filename, str) else "", e.strerror)]
 
 
 def empty(kind: str, name: str, into: int) -> None:
@@ -303,16 +331,18 @@ def _module(path: str) -> Any:
 
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
-    """WHAT and its WORDs: `seed STORE KIND`; `take FILE`; `sync COMPONENT KIND STORE MANIFEST`; `shadows COMPONENT UPPER SEEN`;
-    and, with no SOURCE, `stage STAGE SESSION` and three words for each, and `clear STORE SESSION`. NATIVE is a word, or empty."""
+    """WHAT and its WORDs: `seed STORE KIND`; `take FILE`; `sync COMPONENT KIND STORE MANIFEST` and `shadows COMPONENT UPPER SEEN`, each with a KEY, the command that RESETs it, and what the VENDOR's files begin with; and, with no SOURCE, `stage STAGE SESSION` and three words for each, and `clear STORE SESSION`. NATIVE is a word, or empty."""
     what, project, native, source, *words = argv
     r = Reads(project, native != "", environ)
+    said: list[str] = []
     try:
         if what == "sync":
-            return r.synced(source, *words)
-        if what == "shadows":
-            return r.shadowed(source, *words)
-        if what == "seed":
+            component, kind, store, manifest, key, reset, *vendor = words
+            said = r.synced(source, component, kind, store, manifest, Notices(key, reset, tuple(vendor)))
+        elif what == "shadows":
+            component, upper, seen, key, reset, *vendor = words
+            said = r.shadowed(source, component, upper, seen, Notices(key, reset, tuple(vendor)))
+        elif what == "seed":
             r.seed(source, *words)
         elif what == "stage":
             r.staged(*words)
@@ -324,4 +354,6 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
         for m in e.messages:
             msg(m)
         return e.status
+    for m in said:
+        msg(m)
     return 0

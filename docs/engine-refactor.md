@@ -297,7 +297,7 @@ the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the
 
 **What is read from a source into a role's store** (`launch/reads.py`, Stage 5a, T116): the seed, the three-way sync, the shadow check, the copy that a profile's filter reads, and what a session that joins has of its own, which is taken away here too.
 Each opens its source once, part by part, as the launch judged it, with no part a symbolic link (`core/opened.py`, a file that stands alone), and reads below that opening. A store is made below an opening of its own directory, beside its name, and has the
-name once it is whole. bash asks for each read by one function (`_as_read`), which goes with the stores; the sync itself stays a component, `components/connect-sync.py`, which the package loads and hands the opening.
+name once it is whole. bash asks for each read by one function (`_as_read`), which goes with the stores; the sync itself stays a component, `components/connect-sync.py`, which the package loads and hands the opening. The component answers with values, and what a launch says of them is made here (`Notices`), a sentence for each file.
 `tests/python/test_reads.py` and `test_opened.py` hold it by clause.
 
 **What the links and the pins make of a launch's mounts** (`launch/links.py`, `launch/pins.py`, Stage 5a, T116). Each is a function of a list of mounts, the paths that were declared, and
