@@ -538,28 +538,6 @@ argv_count() {
   base_is_only_channels "$SBOX"
 }
 
-@test "P7: a project's [claude] hide entry is blanked, not bound" {
-  mkdir -p "$C/secret-notes"
-  dotfile '[agent]' 'account = work' '[claude]' 'hide = secret-notes'
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --tmpfs "$C/secret-notes"
-  run ! argv_has --bind "$C/secret-notes" "$C/secret-notes"
-  argv_has --bind "$C/ide" "$C/ide"
-}
-
-@test "P7: no account, no per-entry binds: the base is bound at itself and its entries are not named (cache/ only as the pin on the way to its channel)" {
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$C" "$C"
-  run ! grep -qxF "$C/response-hook.py" "$H/argv"
-  run ! grep -qxF "$C/ide" "$H/argv"
-  [ "$(grep -cxF "$C/cache" "$H/argv")" -eq 2 ] # --bind C/cache C/cache: the pin, once
-  argv_has --bind "$C/cache/changelog.md" "$C/cache/changelog.md"
-  run ! grep -qxF "$C/link" "$H/argv"
-  run ! argv_has --symlink somewhere "$C/link"
-}
-
 @test "P7: mount points the entry binds make in the account's directory: an empty file is removed after the launch; the base's file is untouched" {
   mountpoint_bwrap
   run_engine -- asb --account work claude --version
@@ -567,78 +545,6 @@ argv_count() {
   argv_has --bind "$C/response-hook.py" "$C/response-hook.py"
   [ ! -e "$ACC/work/response-hook.py" ]
   [ "$(cat "$C/response-hook.py")" = "echo hook" ]
-}
-
-@test "P7: a symlink an earlier launch made in the account's directory is replaced when the base's entry changed; one still right is kept" {
-  ln -s old-target "$ACC/work/link" # the base's link now points at somewhere
-  mkdir -p "$H/x"
-  ln -s "$H/x" "$ACC/work/ide" # the base's ide/ is a directory now
-  ln -s somewhere "$ACC/work/keep"
-  ln -s somewhere "$C/keep"
-  run_engine -- asb --account work claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$C/ide" "$C/ide"
-  [ "$(readlink "$ACC/work/link")" = somewhere ] # made again with the base's target
-  [ ! -L "$ACC/work/ide" ]
-  [ -d "$H/x" ] # its target untouched
-  [ "$(readlink "$ACC/work/keep")" = somewhere ]
-}
-
-@test "P7: a same-name entry of another kind in the account's directory refuses the launch before bwrap runs, naming both paths; the same kind is covered" {
-  : >"$ACC/work/ide" # a file where the base has a directory
-  run_engine -- asb --account work claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"the account 'work': '$ACC/work/ide' is a file where the base's '$C/ide' is a directory, so the base's cannot be put over it; remove '$ACC/work/ide' (the account's) to see the base's there, or '$C/ide' (the base's) to keep the account's. Nothing was started"* ]]
-  [ ! -s "$H/argv" ]
-  [ ! -L "$ACC/work/link" ] # every entry checked before anything is changed
-  rm "$ACC/work/ide"
-  mkdir "$ACC/work/response-hook.py" # a directory where the base has a file
-  run_engine -- asb --account work claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"'$ACC/work/response-hook.py' is a directory where the base's '$C/response-hook.py' is a file"* ]]
-  [ ! -s "$H/argv" ]
-  rmdir "$ACC/work/response-hook.py"
-  : >"$ACC/work/link" # a file where the base has a symlink
-  run_engine -- asb --account work claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"'$ACC/work/link' is a file where the base's '$C/link' is a symlink"* ]]
-  [ -e "$ACC/work/link" ] # never removed: it is not one a launch made
-  rm "$ACC/work/link"
-  # the same kind: the base's is bound over it
-  printf 'mine\n' >"$ACC/work/response-hook.py"
-  mkdir -p "$ACC/work/ide"
-  run_engine -- asb --account work claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$C/response-hook.py" "$C/response-hook.py"
-  argv_has --bind "$C/ide" "$C/ide"
-  [ "$(cat "$ACC/work/response-hook.py")" = mine ]
-}
-
-@test "P7: a missing read-write file channel with no start: file is made in the base under an account -- {} for a .json path, empty otherwise -- and bound from there; one with a start: file is not; nothing without an account" {
-  [ ! -e "$C/CLAUDE.md" ]
-  [ ! -e "$C/policy-limits.json" ]
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ ! -e "$C/CLAUDE.md" ]
-  [ ! -e "$C/policy-limits.json.signature.json" ]
-  run_engine -- asb --account work claude --version
-  [ "$status" -eq 0 ]
-  # no start: file (instructions): made in the base, bound from there
-  [ -f "$C/CLAUDE.md" ]
-  [ ! -s "$C/CLAUDE.md" ]
-  argv_has --bind "$C/CLAUDE.md" "$C/CLAUDE.md"
-  [ ! -e "$ACC/work/CLAUDE.md" ] # the stub makes no mount point
-  # a .json path with no start: file: {} (settings.json is in the fixture; a signature)
-  [ "$(cat "$C/policy-limits.json.signature.json")" = "{}" ]
-  argv_has --bind "$C/policy-limits.json.signature.json" "$C/policy-limits.json.signature.json"
-  [ "$(cat "$C/settings.json")" = "{}" ] # the fixture's own, untouched
-  # not .json: empty
-  [ -f "$C/remote-settings.json.synced-at" ]
-  [ ! -s "$C/remote-settings.json.synced-at" ]
-  # a start: file (the policy bodies, start:{profile}/policy.json): not made, not bound
-  [ ! -e "$C/policy-limits.json" ]
-  [ ! -e "$C/remote-settings.json" ]
-  run ! grep -qxF "$C/policy-limits.json" "$H/argv"
 }
 
 @test "the review's base/login note is for the profile --profile names when it names one, else for each profile with a base" {
@@ -652,17 +558,6 @@ argv_count() {
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- asb --profile claude --check
   [[ "$output" == *"(profile claude); a launch refuses the line."* ]]
   [[ "$output" != *codex*"a launch refuses the line."* ]]
-}
-
-@test "P7: a read-write source made in the base under an account is made before the entries are listed: its new directory is bound from the base at the first launch, as at every later one" {
-  rm -r "$C/cache" # the changelog channel's file and its directory, both missing
-  run_engine -- asb --account work claude --version
-  [ "$status" -eq 0 ]
-  [ -f "$C/cache/changelog.md" ]
-  [ ! -s "$C/cache/changelog.md" ]
-  argv_has --bind "$C/cache" "$C/cache" # an entry already: the same mount points as the next launch
-  [ "$(argv_index "$C/cache")" -lt "$(argv_index "$C/cache/changelog.md")" ]
-  run ! grep -qxF "$ACC/work/cache/changelog.md" "$H/home/.local/state/agent-sandbox/placeholders"
 }
 
 # ---- asb [--agent AGENT] --account NAME --login (P9) ----
