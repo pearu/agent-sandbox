@@ -120,10 +120,14 @@ KINDS=("claude --version" "--role a claude --version" "claude agents" "--role a 
   done
 }
 
-# at_ctrl_c CODE -- asb --version, done by CODE in place of the package, at a terminal where Ctrl-C is typed once it says `ready`: what is seen, and how asb ended
+# at_ctrl_c CODE -- asb --version, done by CODE in place of the package, at a terminal where Ctrl-C is typed once it says `ready`: what is seen, and how asb ended. A bash that has started a child and has not come to its
+# wait for it yet ends of a Ctrl-C at once, whatever the child does with it. So `ready`, in CODE, says it once each process above, up to the one that leads the terminal's session, sleeps; and Ctrl-C is typed once the whole
+# line is seen, as a terminal throws away what it has not handed on yet. One that never sleeps is said after 20 s, and the verb ends: nothing else would end the test
 at_ctrl_c() {
-  answers "echo .ended >&3; exec 3>&-; $1"
-  ctrl_c_at ready --version
+  # shellcheck disable=SC2016 # the stub's own
+  local ready='ready() { local p=$PPID up st sid; while :; do until read -r _ _ st up _ sid _ <"/proc/$p/stat" && [[ "$st" == S ]]; do ((SECONDS < 20)) || { echo "$p never waits"; exit 1; }; done; [[ "$p" != "$sid" ]] || break; p=$up; done; echo ready; }'
+  answers "echo .ended >&3; exec 3>&-; $ready; $1"
+  ctrl_c_at $'ready\r\n' --version
 }
 
 # ctrl_c_at TEXT WORDS... -- asb WORDS in the project, at a terminal where Ctrl-C is typed once it says TEXT: what is seen, and how asb ended
@@ -169,9 +173,9 @@ PY
 }
 
 @test "Ctrl-C while a verb is done where the line is read: one that tidies up ends as it means to, one that dies of it takes asb with it" {
-  at_ctrl_c "trap 'sleep 0.3; echo tidied; exit 4' INT; echo ready; for ((i = 0; i < 100; i++)); do sleep 0.1; done" # wait-ok: a verb that takes its time, ended by the Ctrl-C
+  at_ctrl_c "trap 'sleep 0.3; echo tidied; exit 4' INT; ready; for ((i = 0; i < 100; i++)); do sleep 0.1; done" # wait-ok: a verb that takes its time, ended by the Ctrl-C
   [ "$output" = $'ready\ntidied\n ended 4' ]
-  at_ctrl_c "echo ready; exec sleep 10" # wait-ok: the same
+  at_ctrl_c "ready; exec sleep 10" # wait-ok: the same
   [ "$output" = $'ready\n ended -2' ]
 }
 
