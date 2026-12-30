@@ -29,7 +29,7 @@ from .core.protected import Guard
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import check, given, names, reach, told, who
+from .launch import base, check, given, names, reach, told, who
 from .trust import Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
@@ -216,7 +216,11 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)
                 seen = check.Seen(w, r, given_, told_, profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told}), of, asb.invoked)
-                out += names.of_looks(check.policy(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of))
+                binds, hides = check.binds(given_, of, w.policy, base.Account(w.account.name, w.account.directory) if w.account.name else None, Store.of(h.state, w.contract.name, h.project, of.role), cli.verbose(x, environ))
+                for text in hides:
+                    core.msg(text)
+                out += names.of_looks(check.policy(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of), binds)
+                out += (("add", "_idle_lines", text) for text in given.unshared(given_.each, of))
     if x.verb == "--check" and not asb.one:
         named = w.contract.name if isinstance(w, who.Who) and w.named.words and not x.command else ""
         if status := _trust(x, asb, environ, named).checked(x.has("--all")):

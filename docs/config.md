@@ -983,11 +983,14 @@ shows of a profile:
   and declaration, its mode, its source, and what set it -- the preset, a `[connect]`
   line, a role's section, or a built-in;
 - **the binds**, in the order a launch makes them (by depth, outer first), each with
-  what is seen there: native, this role's own store, an overlay, a declared path (or
-  that it does not exist yet, so a launch skips it), another role's store for a
-  `sandbox:` source, or a per-launch blank. Paths read in the dot-file's own words:
-  `./` in the project, `{slug}` for this project's slug. `--verbose` adds the stores'
-  paths;
+  what a launch gives there: native, a store of this role's, of one run or of each
+  session, an overlay, a declared path (or that it does not exist yet, so a launch skips
+  it), another role's store for a `sandbox:` source, an empty one, read-only, where
+  native has nothing, or a per-launch blank. Where a launch would be refused for what a
+  line asks, the place has the refusal's sentence, and the last line says that a launch
+  would be refused; a symbolic link on a path's way is not judged there. Paths read in
+  the dot-file's own words: `./` in the project, `{slug}` for this project's slug.
+  `--verbose` adds the stores' paths;
 - **what crosses the boundary**, in two tables: what another session left that
   *reaches* this one, and what this one writes that another can read, each ordered by
   how it arrives -- `context` (in every session's context: instructions, settings,

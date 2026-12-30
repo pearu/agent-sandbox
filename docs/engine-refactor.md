@@ -337,6 +337,16 @@ channel and path, once. No sentence is worked out there: each says a value that 
 telemetry and its notes of the role, is asked of it by one start of bash, for `--check` alone (`core/external/profile.py`'s `facts`). The GPUs' nodes on this host, and the sentence for a port that is published at an address, are the package's too (`launch/reach.py`), and the
 launch binds and says what it is handed.
 
+**What a launch gives its role is decided before anything of it is done** (`launch/plan.py`, `launch/base.py`, Stage 5a, T117). A place is a channel's path, a line's, or a hidden one. `gives` is the one clause of a mode for each of them, and the two
+kinds differ only where the source is not there; `planned` goes through the places, the outer ones first, so that the deeper line governs what is below it; and `based` is the agent's state directory, or an account's in its place with the base's
+own entries. A `Plan` is all that comes out: the mounts, what is to be made and to be read for them, what is on record, what is said, and of each place what it is given or why it is refused. The host is asked by one table of ways alone
+(`core/ways.py`), in which what is to be made is there for every place after it; so nothing has to be made in order to be seen, and neither module can make anything. What another role's store has at a path is one lookup in that role's record
+(`core/stores.py`'s `Store.held`), and what lies below that store is reached through no link. `tests/python/test_plan.py` and `test_base.py` hold them by clause, by the table of modes, and over hosts and lines drawn at random. The launch itself goes
+by the plan from the next step on; `--check` does already.
+
+**What `--check` says that a launch binds** (`launch/check.py`'s `binds`, T117) is that plan, printed: a row for each place, in the launch's order, with what the launch gives there, or the sentence by which it is refused. It is of the place as it was
+declared: what a link on its way makes of it is the review's.
+
 **What `--check` says of names that asb did not choose** (`launch/check.py`, Stage 5a, T113): the source trees that the active conda environment imports from and the role cannot read, and what is
 in the agent's state directory and the profile has no word for. Each section is a text that the package makes and the engine prints at its place. A name in it is shown by `core/terminal.py`'s `shown`: of
 a character that does not print, its bytes. The source trees have one reader, `core/conda.py`'s `sources`, for `--init` too; and a line is written for one, in `--init`'s file and

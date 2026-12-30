@@ -314,6 +314,13 @@ def idle(p: Policy, of: Of, preset: str) -> Iterator[str]:
             yield "%s %s = %s: already preset %s's rung for %s; the line does nothing" % (_at(e), d.key, d.mode, preset, d.key)
 
 
+def unshared(each: Mapping[str, Given], of: Of) -> Iterator[str]:
+    """Each project of [share-memory] that has nothing to share: its role `default` keeps no memory, and it has none natively."""
+    for at, g in each.items():
+        if g.where.endswith("[share-memory]") and isinstance(g.source, Store) and not ((there := _store(of, g.source.project, g.source.role).has(at, at)) and os.path.exists(there)):
+            yield "[share-memory] %s: nothing to share yet -- no memory, in its role or natively" % tilde(g.source.project, of.guard.home)
+
+
 def _at(e: Entry) -> str:
     """The section that E is written in."""
     return "[%s]" % e.section if e.glob == "*" else "[%s:%s]" % (e.section, e.glob)

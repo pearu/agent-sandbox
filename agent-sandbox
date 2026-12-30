@@ -57,7 +57,7 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
-  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified
+  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified _check_binds
   _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_places
   _purpose_text _purpose_as _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
@@ -1092,30 +1092,18 @@ _as_check_name() {
   fi
   _as_tilde "$p"
 }
-# _as_check_row NAME MODE WHAT -- one row of the mount plan; a name too long for its
-# column goes on a line of its own.
-_as_check_row() {
-  if ((${#1} > 44)); then
-    printf '  %s\n  %-44s %-15s %s\n' "$1" "" "$2" "$3"
-  else
-    printf '  %-44s %-15s %s\n' "$1" "$2" "$3"
-  fi
-}
-
 # _as_check_plan -- the second half of `--check`: what the file means for this role, as
 # a launch would apply it, and where each path comes from. Two tables: the POLICY (every
 # channel and declaration: mode, source, and what set it), and the BINDS in the order a
-# launch makes them (_as_connect_bind_all's: by depth, outer first), each with what is
-# seen there. Nothing is created, bound or started; a `sandbox:` source is resolved from
-# that role's record, as at a launch. --verbose adds the store paths.
+# launch makes them, outer first, each with what is seen there, from the package's own
+# plan of a launch. Nothing is created, bound or started. --verbose adds the store paths.
 _as_check_plan() {
-  printf '%s' "$_check_policy" >&2 # agent_sandbox/launch/check.py, as the next and the last but one
+  printf '%s' "$_check_policy" >&2 # agent_sandbox/launch/check.py, as the next and the last two
   printf '%s' "$_check_unread" >&2
   _as_check_noeffect
   _as_check_reach
   _as_check_actas
-  printf '%s' "$_check_unclassified" >&2
-  _as_check_binds
+  printf '%s' "$_check_unclassified" "$_check_binds" >&2
 }
 
 # _as_check_actas -- `--check`'s "Can act as you at" (#226): per outside service this
@@ -1214,9 +1202,9 @@ _as_check_actas() {
 # _as_check_noeffect -- the file's lines that change nothing for this role, for `--check`:
 # a line that does nothing is a design error that a launch never reports.
 #   - a [connect] line that says what the preset gives already, or that a later one of its
-#     section replaces, which the package finds (agent_sandbox/launch/given.py);
-#   - the same key twice in one [agent] section: the earlier one never applies;
-#   - a [share-memory] path with nothing to share: no memory, in a role or natively.
+#     section replaces, and a [share-memory] path with nothing to share, which the package
+#     finds (agent_sandbox/launch/given.py);
+#   - the same key twice in one [agent] section: the earlier one never applies.
 # (A declaration inside an `own` one above it is NOT no-effect: paths bind by depth,
 # so the deeper one is seen there.)
 _as_check_noeffect() {
@@ -1231,14 +1219,6 @@ _as_check_noeffect() {
     [[ -z "${_agprev[$sect$'\t'$key]:-}" ]] \
       || notes+=("$sect $key: set twice; the earlier '$key = ${_agprev[$sect$'\t'$key]}' never applies")
     _agprev[$sect$'\t'$key]="$rest"
-  done
-  local k
-  for k in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-    [[ "${_connect_where[$k]}" == *"[share-memory]" ]] || continue
-    local _sbx_src=""
-    _as_sandbox_store "${_connect_sandbox[$k]}" "$k" 2>/dev/null || true
-    [[ -n "$_sbx_src" ]] && continue
-    notes+=("[share-memory] $(_as_tilde "${_connect_sandbox[$k]%%$'\t'*}"): nothing to share yet -- no memory, in its role or natively")
   done
   ((${#notes[@]})) || return 0
   {
@@ -1361,108 +1341,6 @@ _as_check_reach() {
     _show "Reaches this session" "what another session left, and how it arrives: context = in every session; searched = found when the agent looks; pointed = when someone goes there" ${_in[@]+"${_in[@]}"}
     _show "Leaves this session" "what this session writes that another can read" ${_out[@]+"${_out[@]}"}
     ((${#_own[@]})) && printf '\nThis role'"'"'s own, reaching no other session: %s\n' "$(printf '%s\n' "${_own[@]}" | paste -sd' ' | sed 's/ /, /g')"
-  } >&2
-  return 0
-}
-
-# _as_check_binds -- the mount plan for `--check`: the base, the project, then every
-# channel path, declaration and per-launch scratch path in the order a launch binds them.
-_as_check_binds() {
-  local -a _items=() fields=() _sorted=()
-  local line entry path i=0 item what ch kind mode s seen store
-  if ! _as_preset_is_native; then _as_hide_spec; fi
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    IFS=$'\t' read -r -a fields <<<"$line"
-    for entry in "${fields[@]:1}"; do
-      path="${entry#*:}"
-      [[ -n "$path" ]] || continue
-      _items+=("$(_as_path_depth "$path") 0 $((i++))"$'\t'"c"$'\t'"${fields[0]}"$'\t'"${entry%%:*}"$'\t'"$path")
-    done
-  done
-  for path in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-    _items+=("$(_as_path_depth "$path") 1 $((i++))"$'\t'"p"$'\t'"$path")
-  done
-  if ! _as_preset_is_native; then
-    for line in ${profile_isolate_spec[@]+"${profile_isolate_spec[@]}"}; do
-      _items+=("$(_as_path_depth "${line#*$'\t'}") 2 $((i++))"$'\t'"t"$'\t'"${line#*$'\t'}")
-    done
-  fi
-  ((${#_items[@]})) && mapfile -t _sorted < <(printf '%s\n' "${_items[@]}" | sort -t' ' -k1,1n -k2,2n -k3,3n)
-  {
-    printf '\nBinds, outer first:\n'
-    if [[ -n "$profile_base" && -n "${_acct_dir:-}" ]]; then
-      (_as_check_row "$(_as_tilde "$profile_base")" read-write "account $_acct_name: $(_as_tilde "$_acct_dir") (its state directory)")
-    elif [[ -n "$profile_base" && -n "${_acct_name:-}" ]]; then
-      _as_check_row "$(_as_tilde "$profile_base")" read-write "account $_acct_name: not usable, a launch refuses"
-    elif [[ -n "$profile_base" ]]; then
-      _as_check_row "$(_as_tilde "$profile_base")" read-write "the agent's base"
-    fi
-    _as_check_row "$(_as_tilde "$cwd")" "$_connect_project_mode" "the project"
-    for item in ${_sorted[@]+"${_sorted[@]}"}; do
-      IFS=$'\t' read -r -a fields <<<"$item"
-      what="${fields[1]}"
-      case "$what" in
-        c)
-          ch="${fields[2]}" kind="${fields[3]}" path="${fields[4]}"
-          mode="${_connect_mode[$ch]:-}"
-          [[ -n "$mode" ]] || continue
-          s="$(_as_channel_source "$path")"
-          [[ -n "${_connect_src[$ch]:-}" ]] && s="${_connect_src[$ch]}"
-          seen=""
-          if [[ -n "${_connect_sandbox[$ch]:-}" ]]; then
-            local _sbx_src=""
-            _as_sandbox_store "${_connect_sandbox[$ch]}" "$path" "$ch" 2>&1 | sed 's/^agent-sandbox: /  note: /'
-            _as_sandbox_store "${_connect_sandbox[$ch]}" "$path" "$ch" 2>/dev/null || true
-            seen="${_connect_sandbox[$ch]##*$'\t'}: $([[ -n "$_sbx_src" ]] && _as_tilde "$_sbx_src" || echo 'nothing there; skipped')"
-          else
-            case "$mode" in
-              read-write)
-                seen="native"
-                [[ "$s" != "$path" ]] && seen="native, $(_as_tilde "$s")"
-                ;;
-              read-only) seen="native, read-only" ;;
-              copy-on-write)
-                if [[ "$kind" == file ]] || [[ "$_overlay_mode" == off ]]; then
-                  seen="this role's copy of native (copy-on-write as copy)"
-                else
-                  seen="an overlay: native read through, writes in this role"
-                fi
-                ;;
-              own) seen="this role's own" ;;
-              seed-only) seen="this role's, seeded once from native" ;;
-              copy) seen="this role's copy of native" ;;
-            esac
-            if ((_do_verbose)) && [[ "$mode" == own || "$mode" == seed-only || "$mode" == copy ]]; then
-              seen="$seen: $(_as_tilde "$(_as_channel_store "$ch" "$path" "$mode")")"
-            fi
-          fi
-          _as_check_row "$(_as_check_name "$path")" "$mode" "$ch: $seen"
-          ;;
-        p)
-          path="${fields[2]}"
-          mode="${_connect_mode[$path]}"
-          seen="declared"
-          if [[ -n "${_connect_sandbox[$path]:-}" ]]; then
-            local _sbx_src=""
-            _as_sandbox_store "${_connect_sandbox[$path]}" "$path" 2>/dev/null || true
-            seen="declared, ${_connect_sandbox[$path]##*$'\t'}: $([[ -n "$_sbx_src" ]] && _as_tilde "$_sbx_src" || echo 'nothing there; skipped')"
-          else
-            s="${_connect_src[$path]:-$path}"
-            [[ -n "${_connect_src[$path]:-}" ]] && seen="declared, outside:$(_as_tilde "$s")"
-            if [[ ! -e "$s" && "$mode" != own ]]; then
-              seen="$seen; does not exist, so skipped until it does"
-            elif [[ "$mode" == own ]]; then
-              seen="$seen; this role's own"
-            fi
-          fi
-          _as_check_row "$(_as_check_name "$path")" "$mode" "$seen"
-          ;;
-        t)
-          _as_check_row "$(_as_check_name "${fields[2]}")" tmpfs "blanked every launch"
-          ;;
-      esac
-    done
-    printf '\ncheck: a launch would apply the above\n'
   } >&2
   return 0
 }
@@ -8651,7 +8529,7 @@ agent_sandbox() (
   local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
-  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_unclassified=""
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_unclassified="" _check_binds=""
   local -a _versions_said=()
   # the levels, each with the sentence for a profile that has no hook for it
   local _effort="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_lacks=""

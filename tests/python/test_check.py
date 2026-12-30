@@ -1,5 +1,5 @@
 """The sections of --check that the package makes (agent_sandbox/launch/check.py, #504, Stage 5a). E: the source trees of the active conda environment that a role cannot read; U: what is in the agent's
-state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand; R: its rows."""
+state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand; R: its rows; B: what a launch binds."""
 
 import dataclasses
 import itertools
@@ -17,12 +17,15 @@ from agent_sandbox.core.external import profile
 from agent_sandbox.core.external.profile import Facts
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.launch import check
+from agent_sandbox.launch.base import Account as OfBase
+from agent_sandbox.launch.plan import What
 from agent_sandbox.launch.given import Briefed, Channels, Given, Outside
 from agent_sandbox.launch.reach import Ports, Word
 from agent_sandbox.launch.told import MISSING, NO_PATH, Kept, Start, Told
 from agent_sandbox.launch.who import Account, Who
 from conftest import ROOT
 from odd_names import NAMES, prints
+from plan_harness import World
 from reach_harness import Place
 
 PROFILE = """[agent]
@@ -424,3 +427,171 @@ def test_the_tools_that_send_of_their_own_are_bashs_too():
     """transitional: 5a. The briefing and the sandbox's environment read bash's."""
     p = subprocess.run(["bash", "-c", 'source "$1" && _as_tools_telemetry', "_", os.path.join(ROOT, "agent-sandbox")], capture_output=True, text=True, check=True)
     assert [tuple(r.split("\t")) for r in p.stdout.splitlines()] == list(check.TOOLS)
+
+
+# ---- B, what a launch binds ----
+
+@pytest.fixture
+def w(tmp_path):
+    return World(tmp_path)
+
+
+def has(w, key, *lines, **more):
+    """The last row of the place KEY."""
+    return [(mode, what) for name, mode, what in w.table(*lines, **more)[0] if name == key][-1]
+
+
+def test_b_the_places_are_the_launchs_each_once_in_its_order(w):
+    lines = "~/d/ = own", "~/.pr/docs/ = copy", "~/no/ = copy", "~/f/ = own", "far = copy sandbox:@b", "./sub/ = read-only"
+    for more in ({}, {"preset": "native"}, {"preset": "isolated", "overlay": "off"}):
+        rows, _, _ = w.table(*lines, **more)
+        assert [r[0] for r in rows] == ["~/.pr", ".", *(w.said(x.asked.at) for x in w.plan(*lines, **more).each)]
+
+
+NATIVE = "native has nothing there"
+# of a channel, by its line: a directory's row, and a file's
+CHANNEL = {
+    "read-write": ("native", "native"), "read-only": ("native, read-only", "native, read-only"),
+    "copy-on-write": ("an overlay: native read through, writes in this role", "this role's copy of native (copy-on-write as copy)"),
+    "own": ("this role's own",) * 2, "seed-only": ("this role's, seeded once from native",) * 2, "copy": ("this role's copy of native",) * 2,
+    "copy-on-write run-scoped": ("an overlay: native read through, writes in this run", "this run's copy of native (copy-on-write as copy)"),
+    "own run-scoped": ("this run's own",) * 2, "seed-only run-scoped": ("this run's, seeded once from native",) * 2, "copy run-scoped": ("this run's copy of native",) * 2,
+    "copy-on-write join-scoped": ("an overlay for each session: native read through, writes in that session", "each session's copy of native (copy-on-write as copy)"),
+    "own join-scoped": ("each session's own",) * 2, "seed-only join-scoped": ("each session's, seeded once from native",) * 2, "copy join-scoped": ("each session's copy of native",) * 2,
+    "read-only run-scoped": ("native, read-only",) * 2, "read-only join-scoped": ("native, read-only",) * 2}
+
+
+@pytest.mark.parametrize("line", CHANNEL)
+def test_b_a_channels_row_by_its_mode_and_scope(w, line):
+    for key, what in zip(("~/.pr/docs", "~/.pr/NOTE.md"), CHANNEL[line], strict=True):
+        assert has(w, key, "docs = " + line) == (line.split()[0], "docs: " + what)
+
+
+def test_b_a_channel_with_nothing_at_its_source(w):
+    for d in ("~/.pr/docs", "~/far-src"):
+        os.rmdir(w.path(d))
+    assert has(w, "~/.pr/docs") == ("read-write", "docs: native; nothing is there yet") and has(w, "~/.pr/cache/hist.md") == ("read-write", "hist: native; nothing is there yet")
+    assert has(w, "~/.pr/docs/in", "~/.pr/docs/ = own") == ("read-write", "inner: native")  # made there, and bound
+    assert has(w, "~/.pr/docs", "docs = read-only") == ("read-only", "docs: an empty one, read-only: " + NATIVE)
+    assert has(w, "~/.pr/docs", "docs = copy-on-write") == ("copy-on-write", "docs: an overlay: native read through, writes in this role")  # over the place itself, which is made
+    assert has(w, "~/.pr/far", "far = copy-on-write") == ("copy-on-write", "far: an overlay: over an empty one, as %s, writes in this role" % NATIVE)
+    assert has(w, "~/.pr/far") == ("read-write", "far: native, ~/far-src; nothing is there yet")
+
+
+def test_b_a_channel_whose_source_is_elsewhere(w):
+    assert has(w, "~/.pr/conf.json") == ("read-write", "conf: native, ~/.conf.json") and has(w, "~/.pr/docs/in", "inner = read-write outside:~/o") == ("read-write", "inner: native, ~/o")
+
+
+# of a line, by its words: the row
+LINES = {
+    "~/d/ = read-write": "declared", "~/d/ = read-only": "declared", "~/d/ = copy": "declared", "~/d/ = copy-on-write": "declared", "~/d/ = own": "declared; this role's own", "~/no/ = own": "declared; this role's own",
+    "~/f = copy-on-write": "declared; a copy (copy-on-write as copy)", "~/no/ = copy": "declared; does not exist, so skipped until it does", "~/no/ = copy join-scoped": "declared; does not exist, so skipped until it does",
+    "~/x/ = read-only outside:~/o": "declared, outside:~/o", "~/x/ = copy outside:~/no": "declared, outside:~/no; does not exist, so skipped until it does",
+    "~/d/ = own run-scoped": "declared; this run's own", "~/d/ = copy run-scoped": "declared; this run's own", "~/d/ = copy-on-write join-scoped": "declared; each session's own",
+    "~/f = copy-on-write run-scoped": "declared; a copy (copy-on-write as copy); this run's own", "~/f = copy-on-write join-scoped": "declared; a copy (copy-on-write as copy); each session's own", "~/d/ = read-only run-scoped": "declared"}
+
+
+@pytest.mark.parametrize("line", LINES)
+def test_b_a_lines_row(w, line):
+    key, mode = line.split()[0].rstrip("/"), line.split()[2]
+    rows, end, _ = w.table(line)
+    assert [r[1:] for r in rows if r[0] == key] == [(mode, LINES[line])] and end == "check: a launch would apply the above"
+
+
+def test_b_with_no_overlay_each_layer_is_a_copy(w):
+    assert has(w, "~/.pr/docs", "docs = copy-on-write", overlay="off") == ("copy-on-write", "docs: this role's copy of native (copy-on-write as copy)")
+    assert has(w, "~/d", "~/d/ = copy-on-write", overlay="off") == ("copy-on-write", "declared; a copy (copy-on-write as copy)")
+
+
+def test_b_another_roles_store(w):
+    store = w.path("@b/docs/own/s")
+    os.makedirs(store + "/in")
+    w.of_b(("docs", "own", "~/.pr/docs", store), ("x", "copy-on-write", "~/o", "-"))
+    at = "~/.local/state/agent-sandbox/pr/%s/b/docs/own/s" % w.store.slug
+    show = lambda key, *lines: tuple(x.replace("@b/docs", at.removesuffix("/own/s")) for x in has(w, key, *lines))  # noqa: E731
+    assert show("~/.pr/docs", "docs = read-only sandbox:@b") == ("read-only", "docs: sandbox:@b: " + at) and has(w, "~/.pr/NOTE.md", "docs = read-only sandbox:@b") == ("read-only", "docs: sandbox:@b: nothing there; skipped")
+    assert show("~/.pr/docs/in", "~/.pr/docs/in/ = copy run-scoped sandbox:@b") == ("copy", "declared, sandbox:@b: %s/in; this run's own" % at)
+
+
+def test_b_under_native(w):
+    more = {"preset": "native"}
+    assert has(w, "~/.pr/docs", **more) == ("read-write", "docs: native") and has(w, "~/.pr/conf.json", **more) == ("read-write", "conf: native, ~/.conf.json, where the agent has it: --preset native moves nothing")
+    assert has(w, "~/x", "~/x/ = read-only outside:~/o", **more) == ("read-only", "declared, outside:~/o; not bound: --preset native moves nothing")
+    assert not [r for r in w.table(**more)[0] if r[1] == "tmpfs"] and has(w, "~/.pr/scratch") == ("tmpfs", "blanked every launch")
+
+
+def test_b_a_place_whose_launch_would_be_refused_says_the_sentence_and_the_others_stand(w):
+    store = w.path("@b/docs/own/s")
+    os.makedirs(store)
+    w.link(store + "/l", "~/o")
+    w.of_b(("docs", "own", "~/.pr/docs", store))
+    lines = "~/f/ = own", "~/.pr/docs/l/ = read-only sandbox:@b", "~/d/ = own"
+    rows, end, _ = w.table(*lines)
+    plan = w.plan(*lines)
+    no = [x for x in plan.each if x.what is What.REFUSED]
+    assert len(no) == 2 and [r[2] for r in rows if r[0] in ("~/f", "~/.pr/docs/l")] == [w.said(" ".join(x.why.messages)) for x in no] and end == "check: a launch would be refused, by what is said above"
+    assert ("~/d", "own", "declared; this role's own") in rows
+
+
+@pytest.mark.parametrize("more, end", [({"overlay": "off"}, "needs an overlay, and the overlay is turned off; refusing rather than copying the whole project."), ({"preset": "native"}, "is refused under --preset native, which layers nothing.")])
+def test_b_the_project_that_no_launch_gives_so(w, more, end):
+    assert has(w, ".", "project = copy-on-write") == ("copy-on-write", "the project")
+    assert has(w, ".", "project = copy-on-write", **more) == ("copy-on-write", "connect (--connect): 'project = copy-on-write' " + end)
+
+
+def test_b_the_base_and_the_project_are_named_by_their_paths(w):
+    text = check.binds(w.given("./sub/ = own"), w.of, None, None, w.store, False)[0]
+    assert re.search("^  ~/.pr +read-write +the agent's base\n  %s +read-write +the project\n(  .*\n)*  ./sub +own +declared; this role's own$" % re.escape(str(w.project)), text.replace(str(w.project) + "\n" + " " * 46, str(w.project)), re.M)
+
+
+def test_b_a_linked_base_is_refused_but_under_native(w):
+    os.rename(w.path("~/.pr"), w.path("~/real"))
+    w.link("~/.pr", "~/real")
+    assert "a linked base is not supported" in w.table()[0][0][2] and w.table(preset="native")[0][0][2] == "the agent's base"
+
+
+def test_b_under_native_a_channel_has_no_other_roles_store(w):
+    os.makedirs(w.path("@b/docs/own/s"))
+    w.of_b(("docs", "own", "~/.pr/docs", "@b/docs/own/s"))
+    assert ("~/.pr/docs", "read-only", "docs: sandbox:@b: not bound: --preset native moves nothing") in w.table("docs = read-only sandbox:@b", preset="native")[0]
+
+
+def test_b_the_base_and_an_account(w):
+    assert has(w, "~/.pr") == ("read-write", "the agent's base")
+    assert has(w, "~/.pr", account=w.account) == ("read-write", "account w: ~/.local/state/agent-sandbox/pr/accounts/w (its state directory)")
+    rows, end, _ = w.table(account=OfBase("w", ""))
+    assert rows[0] == ("~/.pr", "read-write", "account w: not usable, a launch refuses") and end.endswith("refused, by what is said above")
+    os.rename(w.path("~/.pr"), w.path("~/else"))
+    w.link("~/.pr", "~/else")
+    assert "its base ~/.pr is reached through a symbolic link" in has(w, "~/.pr")[1]
+
+
+def test_b_verbose_names_the_one_store_that_the_role_has(w):
+    kinds = {"own": "own", "seed-only": "seed-only", "copy": "copy", "copy run-scoped": "@run"}
+    for line, kind in kinds.items():
+        slot = w.store.slot("docs", line.split()[0], w.path("~/.pr/docs"), "run-scoped" if kind == "@run" else "")
+        assert has(w, "~/.pr/docs", "docs = " + line, verbose=True)[1].endswith(": ~" + slot[len(str(w.home)):])
+    for line in "copy-on-write", "own join-scoped", "read-only", "read-write":
+        assert has(w, "~/.pr/docs", "docs = " + line, verbose=True) == has(w, "~/.pr/docs", "docs = " + line)
+
+
+def test_b_a_hidden_name_of_the_projects_file(w):
+    rows, _, said = w.table(file="[pr]\nhide = x /y\n")
+    assert ("~/.pr/x", "tmpfs", "blanked every launch") in rows and said == ['.agent-sandbox: [pr] hide: ignoring "/y" (must be a relative path under the state dir)']
+
+
+def test_b_a_path_is_named_as_a_line_of_the_file_has_it(w):
+    rows, _, _ = w.table("./sub/in/ = own", "~/.pr/slug/x/ = own", "~/.pr/slugs/ = own", "~/%s = own" % ("l" * 60))
+    assert {"./sub/in", "~/.pr/{slug}/x", "~/.pr/slugs", "~/" + "l" * 60} <= {r[0] for r in rows}
+
+
+@pytest.mark.parametrize("name", [n for n in FILES if n.strip() == n and not set("\t\n=#{") & set(n)][:60])
+def test_b_no_name_reaches_the_terminal_as_it_is(w, name):
+    text = check.binds(w.given("~/%s = own" % name), w.of, None, None, w.store, True)[0]
+    assert all(prints(x) for x in text.split("\n"))
+
+
+def test_b_the_table_makes_nothing(w):
+    before = w.tree()
+    w.table("~/d/ = own", "docs = copy-on-write", "~/o/ = copy join-scoped", account=w.account)
+    assert w.tree() == before

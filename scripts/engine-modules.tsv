@@ -64,7 +64,7 @@ _as_dotfile_write	dotfile	57
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	15	
 (after _as_dotfile_link_note)	profile	5	the profile section's banner
-_as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_profile_kv; consumed by connect's _as_connect_bind_all and --check
+_as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_profile_kv; consumed by connect's _as_connect_bind_all
 _as_session_args	profile	13	wraps the profile hook profile_session_args
 (after _as_session_args)	profile	15	transitional (5a): the comment on a profile's own dot-file and _as_contract_names, the contract's variables an answer may name
 _as_contract_play	profile	24	transitional (5a): plays what launch/names.py has of the contract (_contract), once the profile's script is sourced; the base held against _as_path_protected. state: the profile_* contract
@@ -79,17 +79,15 @@ _as_nested_bin	profile	35	the same inside a sandbox, where asb's Python is not; 
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
 _as_dotfile_trusted	trust	5	transitional (5a)
 _as_check_name	trust	21	--check's path names; reads cwd and profile_slug
-_as_check_row	trust	10	
-_as_check_plan	trust	16	--check's lines in their order: the package's texts (launch/check.py) and bash's sections
+_as_check_plan	trust	14	--check's lines in their order: the package's texts (launch/check.py) and bash's sections
 _as_check_actas	trust	74	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
 _as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
-_as_check_noeffect	trust	37	reads _idle_lines, _df_agent and _connect_*; --check's report
+_as_check_noeffect	trust	29	reads _idle_lines and _df_agent; --check's report
 _as_check_source	trust	12	
-_as_check_reach	trust	89	state: profile_channel_reach, profile_channels, _connect_*
+_as_check_reach	trust	88	state: profile_channel_reach, profile_channels, _connect_*
 _as_check_reach/_rank	trust	1	
 _as_check_reach/_show	trust	15	
-_as_check_binds	trust	101	mirrors _as_connect_bind_all's bind order (depth sort) for display: hidden coupling to connect
-(after _as_check_binds)	links	5	the links section's banner
+(after _as_check_reach)	links	5	the links section's banner
 _as_links_chain	links	9	
 _as_links_resolve	links	37	
 _as_links_below_root	links	12	
@@ -117,7 +115,7 @@ _as_channel_store	connect	14
 _as_sandbox_record_write	connect	19	
 _as_sandbox_src_engine	connect	13	
 _as_sandbox_store	connect	48	
-_as_path_depth	connect	8	bind order; also used by --check (_as_check_binds)
+_as_path_depth	connect	8	bind order
 _as_connect_bind_channel	connect	232	
 _as_connect_bind_path	connect	210	
 _as_connect_look	connect	14	

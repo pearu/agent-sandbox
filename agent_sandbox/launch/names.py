@@ -100,11 +100,12 @@ def of_told(t: Told, levels: Levels) -> Iterator[Name]:
         yield "set", name, value
 
 
-def of_looks(policy: str, unread: str, unclassified: str) -> Iterator[Name]:
+def of_looks(policy: str, unread: str, unclassified: str, binds: str) -> Iterator[Name]:
     """The sections of --check that the package makes (launch/check.py)."""
     yield "set", "_check_policy", policy
     yield "set", "_check_unread", unread
     yield "set", "_check_unclassified", unclassified
+    yield "set", "_check_binds", binds
 
 
 def of_file(x: Live) -> Iterator[Name]:
