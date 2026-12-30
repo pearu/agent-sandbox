@@ -228,7 +228,7 @@ class Launch:
         """R; where it binds a store whose read does not run, as another mount shows there, and which was never made: with an empty one of the session's for it."""
         for q, where in zip(self.d.reads, ran, strict=True):
             if where is None and r.mount and r.at == q.read.at and r.source == q.read.store and not os.path.lexists(q.read.store):
-                path = "%s/connect/@hidden/%d" % (self.session, len(self.stand_ins))
+                path = "%s/connect/@hidden/%d" % (os.path.realpath(self.session), len(self.stand_ins))
                 self.stand_ins.append(Make(path, q.kind))
                 return r.put(source=path)
         return r

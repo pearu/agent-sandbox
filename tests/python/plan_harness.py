@@ -146,8 +146,8 @@ class World:
         (d / "profile.sh").write_text("profile_slug() { printf slug; }\n" + script)
         (d / "conf.json").write_text('{"from": "template"}\n')
 
-    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", **more):
-        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new."""
+    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", **more):
+        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         session = self.top / "session"
@@ -160,7 +160,7 @@ class World:
                   "binds": binds, "ro-binds": ro_binds, "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
         (session / "mounts").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
         env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
-        status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", str(session), quiet, inside], env, trust.judge, lambda path: "slug")
+        status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
         got = mounted.read(str(session / "mounts")) if status == 0 else {}
         args = session / "bwrap.args"
         return status, got, args.read_text(errors="surrogateescape").split("\0")[:-1] if args.exists() else None
