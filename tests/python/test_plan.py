@@ -109,6 +109,23 @@ def test_a_mode_gives_a_channels_place_and_a_lines_the_same_but_where_the_source
         assert m.source == at
     elif of:
         assert m.source == x.store == w.store.slot(x.asked.whose, of, at)
+        assert [(q.how, q.read.source, q.read.store) for q in p.reads if q.read.at == at] == ([] if of == "own" else [(Does.ONCE if of == "seed-only" else Does.SYNCED, at, x.store)])
+
+
+def test_each_directory_of_a_channel_has_a_layer_of_its_own(w):
+    w.profile("[channel:two]\n{base}/one/\n{base}/other/\n")
+    at = [w.path("~/.pr/one"), w.path("~/.pr/other")]
+    assert [(m.at, m.how, m.source, m.upper) for m in w.plan("two = copy-on-write").mounts if m.at in at] == [(x, How.LAYER, x, w.store.slot("two", "upper", x)) for x in at]
+
+
+@pytest.mark.parametrize("preset", ["shared", "inherit", "isolated"])
+def test_a_lines_place_has_the_mode_that_the_line_says_under_any_preset(w, preset):
+    x, [m], _ = w.at("~/d", "~/d/ = read-only", preset=preset)
+    assert x.what is What.HOSTS and (m.how, m.source) == (How.READ_ONLY, w.path("~/d"))
+
+
+def test_a_line_that_is_skipped_is_said_with_its_source(w):
+    assert w.plan("~/x/ = read-only outside:~/gone").said == [(True, plan.SKIPPED % ("'~/x/' (outside:%s)" % w.path("~/gone")))]
 
 
 def test_what_is_read_for_each_mode(w):
@@ -215,6 +232,7 @@ def test_with_no_overlay_a_copy_is_made_and_it_is_said_once_for_the_channels_and
     p = w.plan("docs = copy-on-write", "two = copy-on-write", "~/d/ = copy-on-write", "~/f = copy-on-write", overlay="off")
     assert [t for _, t in p.said] == [plan.NO_OVERLAY % "'~/d/'", plan.NO_OVERLAY % "docs two"]
     assert not [m for m in p.mounts if m.how is How.LAYER] and [r[1] for r in p.record if r[0] == "docs"] == ["copy", "copy"]
+    assert {q.how for q in p.reads} - {Does.MADE} == {Does.SYNCED}  # as a copy is, and so it follows the source
 
 
 # ---- another role's store ----
@@ -281,7 +299,7 @@ def test_what_another_role_has_of_the_users_own_is_a_source_like_any_other(w):
 @pytest.mark.parametrize("rows, loud, text", [
     ((("x", "own", "~/x", "/s"),), True, "connect: 'sandbox:@b' has no store at '%s' (not among the paths its last launch bound); skipped this launch"),
     ((("docs", "read-only", "~/d", ""),), False, "connect: 'sandbox:@b' had nothing at '%s' at its last launch; skipped this launch"),
-    ((("docs", "own", "~/d", "/none"),), False, "connect: 'sandbox:@b' has nothing at '%s' yet; skipped this launch"),
+    ((("docs", "own", "~/d", "~/none"),), False, "connect: 'sandbox:@b' has nothing at '%s' yet; skipped this launch"),
     ((("docs", "copy-on-write", "~/d", "-"),), None, "connect: 'sandbox:@b' keeps 'docs' at copy-on-write, which is not one store to read (an overlay, or a store per join). Refusing rather than reading something else; 'sandbox:' "
                                                     "reads a role's own, seed-only, copy, read-only or read-write channel (#200).")])
 def test_where_another_role_has_nothing_to_read_it_is_said(w, rows, loud, text):
