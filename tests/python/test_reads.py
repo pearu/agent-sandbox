@@ -683,6 +683,65 @@ def test_a_file_that_both_have_changed_is_said_at_every_launch(h, capfd):
         assert said(capfd) == ["connect: skills: kept this sandbox's 'in/g'; your own copy of it has changed since. " + MINE]
 
 
+ONE_OF = {"dir": ("s", "in/g"), "file": ("s/f", "")}  # a source, and one file of it
+
+
+@pytest.mark.parametrize("kind", ONE_OF)
+@pytest.mark.parametrize("way", ["the record is lost", "both changed it"])
+def test_a_file_that_is_the_same_on_both_sides_is_kept_over_nothing(h, way, kind, capfd):
+    """So nothing is said, and nothing is done (T119): the record is of what the copy took, and it has taken nothing."""
+    of, name = ONE_OF[kind]
+    source, record = h.home / "shared" / of, h.role / "base/x.json"
+    (h.role / "copy").mkdir()
+    _, at = h.ask("sync", source, kind=kind)
+    if way == "the record is lost":  # a first sync that was ended between its copies and its record
+        record.unlink()
+        was = {}
+    else:
+        was = json.loads(record.read_text())
+        for side in source, at:
+            (side / name).write_text("the role's")
+    before = (at / name).stat()
+    for _ in range(2):
+        assert h.ask("sync", source, kind=kind)[0] == 0 and said(capfd) == []
+        assert json.loads(record.read_text()) == was and (at / name).stat().st_mtime_ns == before.st_mtime_ns and (at / name).read_text() == (source / name).read_text()
+
+
+@pytest.mark.parametrize("then", ["goes back", "is deleted", "is another"])
+@pytest.mark.parametrize("name", ["in/g", "in/new"], ids=["the role changed it", "the role created it"])
+def test_the_roles_file_stays_its_own_once_the_users_was_the_same(h, name, then, capfd):
+    """The user has taken the role's version over, and a launch found the two alike. Whatever becomes of the user's then, the role's work is not taken back, nor removed; and a file that differs from what the record has is said."""
+    source, was = h.source / name, "judged"
+    _, at = h.ask("sync", h.source)
+    (at / name).write_text("the role's")
+    h.ask("sync", h.source)
+    source.write_text("the role's")
+    said(capfd)
+    assert h.ask("sync", h.source)[0] == 0 and said(capfd) == []
+    source.unlink() if then == "is deleted" else source.write_text(was if then == "goes back" else "another")
+    for _ in range(2):
+        assert h.ask("sync", h.source)[0] == 0 and (at / name).read_text() == "the role's"
+        silent = then == "is deleted" or then == "goes back" and name == "in/g"
+        assert said(capfd) == ([] if silent else ["connect: skills: kept this sandbox's '%s'; your own copy of it has changed since. %s" % (name, MINE)])
+
+
+@pytest.mark.parametrize("kind", ONE_OF)
+@pytest.mark.parametrize("way", ["the record is lost", "both changed it"])
+def test_a_file_that_differs_is_kept_and_said_at_every_launch(h, way, kind, capfd):
+    of, name = ONE_OF[kind]
+    source, record = h.home / "shared" / of, h.role / "base/x.json"
+    (h.role / "copy").mkdir()
+    _, at = h.ask("sync", source, kind=kind)
+    (at / name).write_text("the role's")
+    if way == "the record is lost":
+        record.unlink()
+    else:
+        (source / name).write_text("the user's")
+    for _ in range(2):
+        assert h.ask("sync", source, kind=kind)[0] == 0 and (at / name).read_text() == "the role's"
+        assert said(capfd) == ["connect: skills: kept this sandbox's '%s'; your own copy of it has changed since. %s" % (name or "f", MINE)]
+
+
 def test_the_one_file_of_a_path_that_is_one_has_its_sources_name(h, capfd):
     source = h.source / "f"
     (h.role / "copy").mkdir()

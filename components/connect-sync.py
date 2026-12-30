@@ -42,7 +42,7 @@ import os
 import stat
 import sys
 
-# The eight states a file can be in, as (source, copy, base) presence and
+# The states a file can be in, as (source, copy, base) presence and
 # equality, and what `copy` does with each. Written out because the matrix is
 # the whole design and a reader should not have to re-derive it from branches:
 #
@@ -54,9 +54,14 @@ import sys
 #   source != base, copy != base
 #                           both moved: KEEP THE COPY and report a conflict. The
 #                           base is deliberately NOT advanced, so the warning
-#                           persists at every launch until a reset resolves it.
+#                           persists at every launch while the two differ, until a
+#                           reset resolves it.
 #                           Warning once would be quieter and would let the one
 #                           launch that said so scroll past unseen.
+#   copy == source, where both moved or nothing is in base
+#                           nothing is kept over anything, so nothing is said. And
+#                           nothing is done: the base is left as it is, as the copy
+#                           took nothing, and the file stays the sandbox's own.
 #   source gone, copy == base
 #                           the source deleted a file the sandbox never touched:
 #                           delete it here too.
@@ -431,7 +436,7 @@ def sync(kind, source, copy, base_path):
                             base[rel] = h
                     except InWay as e:
                         links.append((e.kind, e.path))  # not seeded: the next launch tries again
-                else:
+                elif c != s:
                     conflicts.append(rel)  # both created it; keep the sandbox's
                 continue
             if s == b:
@@ -444,7 +449,7 @@ def sync(kind, source, copy, base_path):
                     links.append((e.kind, e.path))  # the base stays: said again next launch
             elif inway:
                 links.append((c.kind, c.path))  # the base stays: said again next launch
-            else:
+            elif c != s:
                 # Both moved. Keep the copy, say so, and LEAVE THE BASE where it is
                 # so the next launch says so again.
                 conflicts.append(rel)
