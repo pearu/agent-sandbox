@@ -2838,6 +2838,10 @@ names are gone; there are no aliases for removed names before 1.0.
   `probes/orphans.sh` now lists that shape (a pasta whose parent is gone with a keeper
   payload below it, or a watcher whose parent is gone) and ends it with `--kill`. The
   other network modes are unchanged.
+- **`probes/orphans.sh`, run inside a sandbox, no longer takes that sandbox for an orphan.**
+  bwrap is pid 1 there and the parent of the role's own keeper payload, which the probe
+  listed, and with `--kill` ended, the role with it. It goes by what pid 1 is. An orphan
+  inside has the same parent, so none is listed there; on the host nothing changes.
 - **A role is told where its kept work goes, and Claude's file tools no longer ask
   about `~/.cache` and `/tmp`** (#435). The session's start line listed as writable the
   project's mode and the paths declared `read-write`, but not the role's `own` ones (its

@@ -23,7 +23,10 @@
 #     were measured on one host (2026-09-27); each kept its namespaces and the mounts
 #     they held alive.
 # "Parent gone" is reparented: to pid 1, or to a `systemd --user` that took it as a
-# subreaper. A live keeper or holder has its bwrap as parent, so it is never listed.
+# subreaper. A live keeper or holder has its bwrap as parent, so it is never listed: inside
+# a sandbox too, where that bwrap is pid 1. There an orphan's new parent is the same bwrap,
+# so none can be told from what bwrap started, and none is listed: the host is the place to
+# look.
 set -euo pipefail
 
 kill_them=0
@@ -38,12 +41,14 @@ esac
 
 host_mnt="$(readlink /proc/1/ns/mnt 2>/dev/null || readlink /proc/self/ns/mnt)"
 
-# orphaned PID -- its parent is pid 1, or a systemd acting as a subreaper
+# orphaned PID -- its parent is pid 1, or a systemd acting as a subreaper; not where pid 1
+# is a sandbox's bwrap, which is the parent of what it started. By what pid 1 is, not by a
+# variable, which anyone may set or drop.
 orphaned() {
-  local pp
+  local pp name
   pp="$(awk '/^PPid:/ {print $2}' "/proc/$1/status" 2>/dev/null)" || return 1
-  [[ "$pp" == 1 ]] && return 0
-  [[ "$(cat "/proc/$pp/comm" 2>/dev/null)" == systemd ]]
+  name="$(cat "/proc/$pp/comm" 2>/dev/null)" || name=""
+  if [[ "$pp" == 1 ]]; then [[ "$name" != bwrap ]]; else [[ "$name" == systemd ]]; fi
 }
 
 # pasta_above PID -- the chain from PID's parent up to the first pasta above it, when

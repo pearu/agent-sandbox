@@ -127,7 +127,7 @@ number.
   (the `github` model's gh-setup, gh-review and gh-fix) runs `tests/run.sh` inside
   its sandbox. A test of what only the host does -- `--login`, `--install`,
   `--set-default-agent`, `--setup-remote`, the dot-file gate against a faked marker,
-  `probes/orphans.sh`, which inside would kill the role's own keeper -- calls
+  `probes/orphans.sh`, which inside can tell no orphan from what bwrap started -- calls
   `require_host REASON` (`tests/helpers/common.bash`), which skips it with "runs only
   on the host: REASON" when the engine's own test (`_as_maybe_inside`: the
   `AGENT_SANDBOX` marker or pid 1 being bubblewrap) says the suite is inside one; on the
