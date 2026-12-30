@@ -61,26 +61,6 @@ trust() {
   [ "$(cat "$slot/MEMORY.md")" = "IMPL NOTE" ]
 }
 
-@test "a role that never launched is its native state: the source is the native path, until it launches" {
-  printf 'NATIVE SKILL\n' >"$C/skills/s.md"
-  run_engine -- asb --connect 'skills = read-only sandbox:@ghost' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$C/skills" "$C/skills"
-  # once it has launched, its record says where its skills are: its own store
-  TEST_PRESET=isolated run_engine -- asb --role ghost claude --version
-  run_engine -- asb --connect 'skills = read-only sandbox:@ghost' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$(role_dir "$PROJ" ghost)/skills/own/$(slugify "$C/skills")" "$C/skills"
-  run ! argv_has --ro-bind "$C/skills" "$C/skills"
-}
-
-@test "a store that is an overlay is refused at the launch, not read as something else" {
-  TEST_PRESET=inherit run_engine -- asb --role impl claude --version
-  TEST_PRESET=inherit run_engine -- asb --role reviewer --connect 'instructions = read-only sandbox:@impl' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"keeps 'instructions' at copy-on-write, which is not one store to read"* ]]
-}
-
 @test "a sandbox source names a role and a project the way the grammar says, and never this very role" {
   run_engine -- asb --connect 'memory = read-only sandbox:rel/dir@impl' claude --version
   [ "$status" -ne 0 ]

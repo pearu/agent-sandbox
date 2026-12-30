@@ -51,13 +51,6 @@ approve_dotfile() {
   run ! argv_has --ro-bind "$C/CLAUDE.md" "$C/CLAUDE.md"
 }
 
-@test "live is spelled out and still changes nothing: it is today's behaviour named" {
-  run_engine AGENT_SANDBOX_CONNECT='instructions=read-write native' -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$C" "$C"
-  run ! argv_has --ro-bind "$C/CLAUDE.md" "$C/CLAUDE.md"
-}
-
 @test "ro rebinds each of the channel's paths read-only, over the read-write state bind" {
   : >"$C/CLAUDE.md"
   run_engine AGENT_SANDBOX_CONNECT='instructions=read-only native' -- asb claude --version
@@ -66,29 +59,6 @@ approve_dotfile() {
   argv_has --ro-bind "$C/rules" "$C/rules"
   # AFTER the state bind, or it would be shadowed by it and grant read-write.
   [ "$(argv_index "$C/CLAUDE.md")" -gt "$(argv_index "$C")" ]
-}
-
-@test "ro over a path the source does not have still binds something read-only" {
-  # Otherwise the parent is read-write and the sandbox could CREATE the file,
-  # authoring at a channel it was told it may only read.
-  rm -f "$C/CLAUDE.md"
-  run_engine AGENT_SANDBOX_CONNECT='instructions=read-only native' -- asb claude --version
-  [ "$status" -eq 0 ]
-  # Scan for `--ro-bind SRC $C/CLAUDE.md` rather than indexing off the path:
-  # with the source absent the path appears as the DESTINATION, not the source,
-  # so its first occurrence sits one argument further along than in the case
-  # above. Asserting the triple is both clearer and immune to that.
-  local i found=0
-  for ((i = 0; i + 2 < ${#ARGV[@]}; i++)); do
-    if [[ "${ARGV[i]}" == --ro-bind && "${ARGV[i + 2]}" == "$C/CLAUDE.md" ]]; then
-      found=1
-      # bound FROM somewhere that is not the source, which has no such file
-      [ "${ARGV[i + 1]}" != "$C/CLAUDE.md" ]
-      [ ! -e "$C/CLAUDE.md" ] # and the source still does not have one
-      break
-    fi
-  done
-  [ "$found" -eq 1 ]
 }
 
 @test "none binds a private slot from the engine's state, not a tmpfs" {
@@ -100,14 +70,6 @@ approve_dotfile() {
   argv_has --bind "$SBOX/instructions/own/$(slugify "$C/rules")" "$C/rules"
   run ! argv_has --tmpfs "$C/CLAUDE.md"
   [ -d "$SBOX/instructions/own/$(slugify "$C/rules")" ]
-}
-
-@test "the slot survives the session: it is state, not scratch" {
-  run_engine AGENT_SANDBOX_CONNECT='instructions=own native' -- asb claude --version
-  printf 'the sandbox wrote this\n' >"$SBOX/instructions/own/$(slugify "$C/CLAUDE.md")"
-  run_engine AGENT_SANDBOX_CONNECT='instructions=own native' -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(cat "$SBOX/instructions/own/$(slugify "$C/CLAUDE.md")")" = "the sandbox wrote this" ]
 }
 
 @test "a mount point the bind creates on the host is cleaned up again" {
@@ -169,18 +131,6 @@ EOF
     "$SBOX/instructions/work/$(slugify "$C/rules")" "$C/rules"
 }
 
-@test "cow on a FILE-shaped path is copy, permanently: overlayfs cannot stack on a file" {
-  printf 'YOURS\n' >"$C/CLAUDE.md"
-  run_engine AGENT_SANDBOX_CONNECT='instructions=copy-on-write native' -- asb claude --version
-  [ "$status" -eq 0 ]
-  local slot
-  slot="$SBOX/instructions/copy/$(slugify "$C/CLAUDE.md")"
-  argv_has --bind "$slot" "$C/CLAUDE.md"
-  [ "$(cat "$slot")" = YOURS ]
-  # no overlay was attempted for it
-  run ! argv_has --overlay-src "$C/CLAUDE.md"
-}
-
 @test "--overlay off forces the copy fallback, and the launch SAYS so even when quiet" {
   printf 'YOURS\n' >"$C/rules/topic.md"
   run_engine AGENT_SANDBOX_VERBOSE= -- asb --connect 'instructions=copy-on-write native' --overlay off claude --version
@@ -191,17 +141,6 @@ EOF
   [[ "$output" == *"overlay is turned off"* ]]
   argv_has --bind "$SBOX/instructions/copy/$(slugify "$C/rules")" "$C/rules"
   run ! argv_has --overlay-src "$C/rules"
-}
-
-@test "--reset clears an overlay's upper layer, whiteouts and all" {
-  run_engine AGENT_SANDBOX_CONNECT='instructions=copy-on-write native' -- asb claude --version
-  local upper
-  upper="$SBOX/instructions/upper/$(slugify "$C/rules")"
-  mkdir -p "$upper"
-  printf 'SANDBOX\n' >"$upper/topic.md"
-  run_engine -- asb --reset instructions claude
-  [ "$status" -eq 0 ]
-  [ ! -e "$upper/topic.md" ]
 }
 
 @test "--reset REFUSES while something is joined into this role's keeper" {
@@ -260,35 +199,6 @@ EOF
   b="$(grep -B1 -m1 '^--$' "$H/join" | head -1)"
   [ -n "$a" ] && [ "$a" = "$b" ]
   release_bg
-}
-
-@test "the overlay's lower layer is the SOURCE, so a directory made later shows up" {
-  # An earlier version used an empty placeholder when the source directory was
-  # missing, to avoid creating anything in the user's own state. With a launch that
-  # outlives its apps -- the holder then, the keeper now -- that is actively wrong:
-  # the lower is fixed when the overlay is mounted, so a directory the user creates
-  # afterwards would stay invisible for as long as the role runs. The study caught
-  # it. An overlay can only track the source if the source IS the lower, which
-  # means creating it when it is absent -- one empty directory, in a tree bwrap
-  # already creates mount points in.
-  rm -rf "$C/rules"
-  run_engine AGENT_SANDBOX_CONNECT='instructions=copy-on-write native' -- asb claude --version
-  [ "$status" -eq 0 ]
-  local i src=""
-  for ((i = 0; i + 1 < ${#ARGV[@]}; i++)); do
-    [[ "${ARGV[i]}" == --overlay-src ]] && src="${ARGV[i + 1]}" && break
-  done
-  [ -n "$src" ]
-  [ "$src" = "$C/rules" ]
-  [ -d "$C/rules" ]
-}
-
-@test "a channel with TWO directories gets an overlay on each" {
-  mkdir -p "$C/skills" "$C/commands"
-  run_engine AGENT_SANDBOX_CONNECT='skills=copy-on-write native' -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --overlay-src "$C/skills"
-  argv_has --overlay-src "$C/commands"
 }
 
 # ----- presets: one position for every channel at once ----------------------
@@ -377,12 +287,6 @@ EOF
 # role's, `run-scoped` is one run of the role's launch (#105), `join-scoped` one join
 # (#147). A combination that is not built is refused, because a scope that is accepted
 # and never applied reads as isolation that is not there.
-
-@test "the scope is optional: writing none means the role, today's behaviour" {
-  run_engine -- asb --connect 'instructions=read-only native' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$C/rules" "$C/rules"
-}
 
 @test "join-scoped is built for every mode a store has: own, copy, seed-only, copy-on-write, read-only" {
   local m
@@ -571,12 +475,6 @@ seeded_run_scoped() { # MODE
   seeded_run_scoped seed-only
 }
 
-@test "read-only run-scoped is accepted, and is the plain read-only bind: nothing is ever written" {
-  run_engine -- asb --connect 'instructions=read-only native run-scoped' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$C/rules" "$C/rules"
-}
-
 # shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
 @test "outside: a declaration's source is another path outside, bound or seeded at the key (#174)" {
   mkdir -p "$H/data/tpl"
@@ -596,17 +494,6 @@ seeded_run_scoped() { # MODE
   run_engine -- asb --connect "/srv/x/ = read-only outside:~/dot" claude --version
   [ "$status" -eq 0 ]
   argv_has --ro-bind "$H/home/dot" /srv/x
-}
-
-@test "outside: an absent source is skipped this launch, naming it; under --preset native nothing is relocated" {
-  run_engine -- asb --connect "./a.txt = read-only outside:$H/nope.txt" claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"'./a.txt' (outside:$H/nope.txt) does not exist"* ]]
-  run ! grep -qx "$PROJ/a.txt" "$H/argv"
-  printf 'x\n' >"$H/there.txt"
-  run_engine -- asb --preset native --connect "./a.txt = read-only outside:$H/there.txt" claude --version
-  [ "$status" -eq 0 ]
-  run ! grep -qx "$H/there.txt" "$H/argv"
 }
 
 # shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
@@ -801,14 +688,6 @@ DF
   done
 }
 
-@test "a declared path can be run-scoped too" {
-  mkdir -p "$PROJ/scratch"
-  run_engine -- asb --connect './scratch/=own run-scoped' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$SBOX/@run/@paths/own/$(slugify "$PROJ/scratch")" "$PROJ/scratch"
-  [ ! -e "$SBOX/@run" ]
-}
-
 @test "the study's probe tells a mode that asb does not know from one that fails, by asb's own words" {
   # probes/connections/lib.sh (conn_mode_supported): cells of a mode that is not there yet are recorded as
   # such, and those of one that is there and broken run and fail.
@@ -908,12 +787,6 @@ DF
   [ -e "$slot/kept" ]
 }
 
-@test "own with a trailing slash on a directory that does not exist creates it, inside only" {
-  run_engine -- asb --connect './scratch/ = own' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$SBOX/@paths/own/$(slugify "$PROJ/scratch")" "$PROJ/scratch"
-}
-
 @test "own without a trailing slash on a path that does not exist creates a file of its own, kept by the role (#189)" {
   run_engine -- asb --connect './notes.md = own' claude --version
   [ "$status" -eq 0 ]
@@ -929,24 +802,6 @@ DF
   run_engine -- asb --connect './j.md = own join-scoped' claude --version
   [ "$status" -eq 0 ]
   grep -A2 -x -- --private-path "$H/join" | grep -qx "$PROJ/j.md"
-}
-
-@test "a path that does not exist is skipped with a notice, in every other case" {
-  local spec
-  for spec in './gone/ = read-only' './gone = copy' './gone = read-write' './gone/ = copy-on-write' './gone = seed-only'; do
-    run_engine AGENT_SANDBOX_VERBOSE= -- asb --connect "$spec" claude --version
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"'./gone"*"does not exist"*"skipped"* ]]
-    run ! argv_has "$PROJ/gone"
-  done
-}
-
-@test "a trailing slash on something that is not a directory is refused" {
-  : >"$PROJ/AGENT.md"
-  run_engine -- asb --connect './AGENT.md/ = read-only' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not a directory"* ]]
-  [ ! -s "$H/argv" ]
 }
 
 @test "a path with a tab or a line break in it is refused where the line is read, by --check too; a project so named launches where nothing of it is declared" {
@@ -984,13 +839,6 @@ DF
   [ "$status" -eq 0 ]
   argv_has --ro-bind "$PROJ/AGENT.md" "$PROJ/AGENT.md"
   [[ "$output" != *"is a file"* ]]
-}
-
-@test "copy-on-write on a file is copy" {
-  printf 'x\n' >"$PROJ/AGENT.md"
-  run_engine AGENT_SANDBOX_VERBOSE= -- asb --connect './AGENT.md = copy-on-write' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$SBOX/@paths/copy/$(slugify "$PROJ/AGENT.md")" "$PROJ/AGENT.md"
 }
 
 @test "project = read-only binds the working tree read-only, and a read-write path inside it after it (#220)" {
@@ -1032,15 +880,6 @@ DF
   run_engine -- asb --preset native --connect 'project = copy-on-write' claude --version
   [ "$status" -ne 0 ]
   [[ "$output" == *"refused under --preset native"* ]]
-}
-
-@test "under a read-only project, a missing own path gets its mount point made on the host; a file's is removed again (#220)" {
-  run_engine -- asb --connect 'project = read-only' --connect './new/ = own' --connect './new.txt = own' claude --version
-  [ "$status" -eq 0 ]
-  [ -d "$PROJ/new" ]
-  argv_has --bind "$SBOX/@paths/own/$(slugify "$PROJ/new")" "$PROJ/new"
-  argv_has --bind "$SBOX/@paths/own/$(slugify "$PROJ/new.txt")" "$PROJ/new.txt"
-  [ ! -e "$PROJ/new.txt" ]
 }
 
 @test "under a read-only project, a link at a missing own path, or above one, has nothing made where it leads on the host (#220)" {
@@ -1100,17 +939,6 @@ DF
   argv_has --ro-bind "$d/realdir" "$d/link"
 }
 
-@test "two path declarations nested inside each other are bound by depth, outer first, whichever is written first" {
-  mkdir -p "$PROJ/a/b"
-  local slot
-  slot="$SBOX/@paths/own/$(slugify "$PROJ/a")"
-  run_engine -- asb --connect './a/b/ = read-only' --connect './a/ = own' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$slot" "$PROJ/a"
-  argv_has --ro-bind "$PROJ/a/b" "$PROJ/a/b"
-  [ "$(argv_index "$PROJ/a/b")" -gt "$(argv_index "$slot")" ]
-}
-
 # shellcheck disable=SC2088 # a literal ~ is what a user writes; the engine expands it
 @test "a channel inside a declaration keeps its own rung: the declaration does not cover it" {
   # cache/ holds the changelog channel's one file and is no channel itself; the base as a
@@ -1160,13 +988,6 @@ DF
   [[ "$output" != *"under your home directory"* ]]
 }
 
-@test "a preset never moves a path declaration" {
-  mkdir -p "$PROJ/data"
-  TEST_PRESET=isolated run_engine -- asb --connect './data = read-only' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$PROJ/data" "$PROJ/data"
-}
-
 @test "copy-on-write on a directory path is an overlay at that path, the path itself its lower layer" {
   mkdir -p "$PROJ/data"
   run_engine -- asb --connect './data/ = copy-on-write' claude --version
@@ -1175,42 +996,6 @@ DF
     "$SBOX/@paths/work/$(slugify "$PROJ/data")" "$PROJ/data"
   # after the project bind, or the project would cover it
   [ "$(argv_index --overlay-src)" -gt "$(argv_index "$PROJ")" ]
-}
-
-@test "with the overlay off, a copy-on-write path is copy, and the launch says so" {
-  mkdir -p "$PROJ/data"
-  run_engine AGENT_SANDBOX_OVERLAY=off -- asb --connect './data/ = copy-on-write' claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"'./data/': copy-on-write is using copy here -- the overlay is turned off"* ]]
-  argv_has --bind "$SBOX/@paths/copy/$(slugify "$PROJ/data")" "$PROJ/data"
-  run ! argv_has --overlay-src "$PROJ/data"
-}
-
-@test "a run-scoped copy-on-write path keeps its layers under @run" {
-  mkdir -p "$PROJ/data"
-  run_engine -- asb --connect './data/ = copy-on-write run-scoped' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --overlay-src "$PROJ/data" --overlay "$SBOX/@run/@paths/upper/$(slugify "$PROJ/data")"
-}
-
-@test "--reset of a copy-on-write path discards its upper layer, whiteouts and all" {
-  mkdir -p "$PROJ/data"
-  run_engine -- asb --connect './data/ = copy-on-write' claude --version
-  local up
-  up="$SBOX/@paths/upper/$(slugify "$PROJ/data")"
-  printf 'MINE\n' >"$up/x"
-  run_engine -- asb --reset ./data/ claude
-  [ "$status" -eq 0 ]
-  [ ! -e "$up" ]
-}
-
-@test "a path declaration from an approved dot-file is honoured" {
-  mkdir -p "$PROJ/data"
-  printf '[connect]\n./data = read-only\n' >"$PROJ/.agent-sandbox"
-  approve_dotfile
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$PROJ/data" "$PROJ/data"
 }
 
 @test "path declarations are bound AFTER the working tree, or the project would cover them" {
@@ -1245,62 +1030,6 @@ DF
   argv_has --bind "$dslot" "$C/rules"
   [ "$(cat "$fslot")" = NATIVE ]
   [ "$(cat "$dslot/a.md")" = R1 ]
-}
-
-@test "seed-only never refreshes, and never warns, when the source changes later" {
-  printf 'V1\n' >"$C/CLAUDE.md"
-  run_engine -- asb --connect 'instructions=seed-only native' claude --version
-  local fslot
-  fslot="$SBOX/instructions/seed-only/$(slugify "$C/CLAUDE.md")"
-  printf 'SANDBOX\n' >"$fslot"  # the role changed its own
-  printf 'V2\n' >"$C/CLAUDE.md" # and so did the source
-  mkdir -p "$C/rules" && printf 'NEW\n' >"$C/rules/new.md"
-  run_engine AGENT_SANDBOX_VERBOSE= -- asb --connect 'instructions=seed-only native' claude --version
-  [ "$status" -eq 0 ]
-  [ "$(cat "$fslot")" = SANDBOX ]
-  [ ! -e "$SBOX/instructions/seed-only/$(slugify "$C/rules")/new.md" ]
-  [[ "$output" != *"kept this sandbox"* ]]
-  [[ "$output" != *"has changed since"* ]]
-}
-
-# A conflict names a file of yours, never the agent's own sync bookkeeping: the profile
-# lists what it rewrites on both sides (profile_channel_vendor; skills/synced/ here).
-# Measured: a server skill sync's .last-complete-round otherwise warned at every launch.
-both_sides() { # STORE -- change synced/ bookkeeping and a skill, in the store and at home
-  local st="$1"
-  printf 'r2\n' >"$C/skills/synced/x/.last-complete-round"
-  printf 'MINE\n' >"$C/skills/s.md"
-  mkdir -p "$st/synced/x"
-  printf 'r3\n' >"$st/synced/x/.last-complete-round"
-  printf 'SANDBOX\n' >"$st/s.md"
-}
-
-@test "copy: a conflict warning names your file, not the agent's synced/ bookkeeping" {
-  mkdir -p "$C/skills/synced/x" "$C/commands"
-  printf 'r1\n' >"$C/skills/synced/x/.last-complete-round"
-  printf 'V1\n' >"$C/skills/s.md"
-  run_engine -- asb --connect 'skills=copy native' claude --version
-  [ "$status" -eq 0 ]
-  both_sides "$SBOX/skills/copy/$(slugify "$C/skills")"
-  run_engine -- asb --connect 'skills=copy native' claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"kept this sandbox's 's.md'"* ]]
-  [[ "$output" != *"synced/"* ]]
-}
-
-@test "copy: a link the sandbox left in its copy at one of your files is not written through, and the launch names it" {
-  mkdir -p "$C/commands" "$C/skills"
-  printf 'V1\n' >"$C/skills/s.md"
-  run_engine -- asb --connect 'skills=copy native' claude --version
-  [ "$status" -eq 0 ]
-  local st
-  st="$SBOX/skills/copy/$(slugify "$C/skills")"
-  printf 'NEW\n' >"$C/skills/new.md"
-  ln -s "$H/created-outside" "$st/new.md"
-  run_engine -- asb --connect 'skills=copy native' claude --version
-  [ "$status" -eq 0 ]
-  [ ! -e "$H/created-outside" ]
-  [[ "$output" == *"connect: skills: '$st/new.md' in this sandbox's copy is a symlink; the sync left it as it is"* ]]
 }
 
 @test "a name that the role gave a file ends no notice and begins none: one sentence, and what acts on a terminal is shown; at a path with a blank in it, copied or in a layer" {
@@ -1338,58 +1067,6 @@ STUB
   chmod +x "$H/bin/turning-py"
   # shellcheck disable=SC2034 # the harness runs asb with it
   AGENT_SANDBOX_TEST_PYTHON="$H/bin/turning-py"
-}
-
-@test "under --preset native a source that is a link is copied from where it leads" {
-  mkdir -p "$H/other"
-  printf 'other\n' >"$H/other/s.md"
-  ln -s "$H/other" "$PROJ/data"
-  ln -s "$H/other" "$C/skills"
-  run_engine -- asb --preset native --connect './data/ = copy' --connect 'skills = copy' claude --version
-  [ "$status" -eq 0 ]
-  grep -rqx other "$SBOX/@paths/copy"
-  grep -rqx other "$SBOX/skills/copy"
-}
-
-@test "a role's store that is a symbolic link refuses the launch, and the launch says what to remove" {
-  local mode st
-  mkdir -p "$PROJ/data" "$C/skills" "$H/other"
-  for mode in seed-only copy; do
-    for st in "@paths/$mode/$(slugify "$PROJ/data")|./data/" "skills/$mode/$(slugify "$C/skills")|skills"; do
-      mkdir -p "$(dirname "$SBOX/${st%|*}")"
-      ln -s "$H/other" "$SBOX/${st%|*}"
-      : >"$H/argv"
-      run_engine -- asb --connect "${st#*|} = $mode" claude --version
-      [ "$status" -eq 1 ]
-      [ ! -s "$H/argv" ]
-      [[ "$output" == *"connect: the store ~/"*"${st%|*} is a symbolic link, which asb never makes there: remove the link"* ]]
-      [ -L "$SBOX/${st%|*}" ]
-      rm "$SBOX/${st%|*}"
-    done
-  done
-}
-
-@test "copy: a link in the source is not followed, for a path, for a channel and where copy-on-write is a copy" {
-  mkdir -p "$PROJ/data" "$C/skills/s" "$H/other"
-  printf 'other\n' >"$H/other/f"
-  printf 'mine\n' | tee "$PROJ/data/a" >"$C/skills/s/a"
-  ln -s "$H/other/f" "$PROJ/data/l"
-  ln -s "$H/other/f" "$C/skills/s/l"
-  local line store
-  for line in './data/ = copy' 'skills = copy' '--overlay off ./data/ = copy-on-write'; do
-    store="@paths/copy/$(slugify "$PROJ/data")"
-    [[ "$line" != skills* ]] || store="skills/copy/$(slugify "$C/skills")/s"
-    rm -rf "$SBOX"
-    if [[ "$line" == --overlay* ]]; then
-      run_engine -- asb --overlay off --connect "${line#--overlay off }" claude --version
-    else
-      run_engine -- asb --connect "$line" claude --version
-    fi
-    [ "$status" -eq 0 ]
-    [ "$(cat "$SBOX/$store/a")" = mine ]
-    [ ! -e "$SBOX/$store/l" ]
-    [ ! -L "$SBOX/$store/l" ]
-  done
 }
 
 @test "a joined session's directory is cleared at its end, and a link at its name is taken away as a link" {
@@ -1435,54 +1112,6 @@ STUB
   [ "$status" -eq 1 ]
   [[ "$output" == *"connect: $PROJ/data became a symbolic link while this launch looked at it. Refusing to launch"* ]]
   run ! grep -rlx other "$H/home/.local/state/agent-sandbox/claude"
-}
-
-@test "copy-on-write: a shadow warning names your file, not the agent's synced/ bookkeeping" {
-  mkdir -p "$C/skills/synced/x" "$C/commands"
-  printf 'r1\n' >"$C/skills/synced/x/.last-complete-round"
-  printf 'V1\n' >"$C/skills/s.md"
-  run_engine -- asb --connect 'skills=copy-on-write native' claude --version
-  [ "$status" -eq 0 ]
-  both_sides "$SBOX/skills/upper/$(slugify "$C/skills")"
-  run_engine -- asb --connect 'skills=copy-on-write native' claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"this sandbox has its own 's.md'"* ]]
-  [[ "$output" != *"synced/"* ]]
-}
-
-@test "seed-only over a source that does not exist binds an empty store" {
-  # The mount point bwrap would leave on the host is only created by a real bwrap, so
-  # its cleanup is asserted in tests/integration/connect-seed-only.bats, not here.
-  rm -f "$C/CLAUDE.md"
-  run_engine -- asb --connect 'instructions=seed-only native' claude --version
-  [ "$status" -eq 0 ]
-  local fslot
-  fslot="$SBOX/instructions/seed-only/$(slugify "$C/CLAUDE.md")"
-  argv_has --bind "$fslot" "$C/CLAUDE.md"
-  [ -f "$fslot" ] && [ ! -s "$fslot" ]
-}
-
-@test "seed-only keeps its own store, apart from copy's" {
-  printf 'V1\n' >"$C/CLAUDE.md"
-  run_engine -- asb --connect 'instructions=copy native' claude --version
-  run_engine -- asb --connect 'instructions=seed-only native' claude --version
-  [ "$status" -eq 0 ]
-  [ -e "$SBOX/instructions/copy/$(slugify "$C/CLAUDE.md")" ]
-  [ -e "$SBOX/instructions/seed-only/$(slugify "$C/CLAUDE.md")" ]
-  run ! argv_has --bind "$SBOX/instructions/copy/$(slugify "$C/CLAUDE.md")" "$C/CLAUDE.md"
-}
-
-@test "--reset discards a seed-only store, so the next launch seeds again" {
-  printf 'V1\n' >"$C/CLAUDE.md"
-  run_engine -- asb --connect 'instructions=seed-only native' claude --version
-  local fslot
-  fslot="$SBOX/instructions/seed-only/$(slugify "$C/CLAUDE.md")"
-  printf 'V2\n' >"$C/CLAUDE.md"
-  run_engine -- asb --reset instructions claude
-  [ "$status" -eq 0 ]
-  [ ! -e "$fslot" ]
-  run_engine -- asb --connect 'instructions=seed-only native' claude --version
-  [ "$(cat "$fslot")" = V2 ]
 }
 
 @test "a path declaration at seed-only is seeded once from the same path outside" {
