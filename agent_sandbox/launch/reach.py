@@ -15,14 +15,17 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
-from ..core import Refused, conda, values
+from ..core import Refused, conda, tilde, values
 from ..core.conda import Conda
+from ..core.connect import at_home
 from ..core.files import globbed
 from ..core.line import Line
 from ..core.policy import SECTIONS, Entry, View, resolved, spelled
+from ..core.protected import Guard
 from ..core.text import awk_fields, realpath_s
 
 DEVICES = "/dev/nvidia* /dev/kfd /dev/dri"  # the GPUs' nodes where nobody names them: NVIDIA's, AMD's ROCm, the render nodes
+CACHE = "/.cache/agent-sandbox/conda-pkgs"  # conda's packages where nobody says, below the home: every sandbox's
 _NEEDS_NONE = ("--status", "--shutdown", "--delete", "--reset")
 
 
@@ -108,6 +111,29 @@ def reach(x: Line, view: View | None, environ: Mapping[str, str], project: str) 
     return Reach(net, seccomp, gpu, briefing, devices, tuple(n for each in nodes.values() for n in each), tuple(g for g, each in nodes.items() if not each and devices.where), write, pkgs, r.flag("retrieve-only") == "on", r.flag("hosts") == "public", {"allow": ""}.get(git := r.flag("git"), git),
                  _once([*x.each("--allow"), *(e.value for e in r.many("allow"))]), _once(e.value for e in r.many("deny")),
                  tuple(Word(v, next(_at(e) for e in r.many("permissions") if e.value == v)) for v in _once(e.value for e in r.many("permissions"))), forward, _split(own)[0], ssh, unrestricted, inside, host_ports, agent_ports, tuple(r.said))
+
+
+def judged(r: Reach, view: View | None, guard: Guard, project: str, native: bool) -> None:
+    """Refused: conda's environment or its package cache, as R has them, is given to no sandbox, by its name or by where it leads, as a line of [connect] for it is refused. What is written, by a key or the variable, is judged whether conda is in
+    play or not; what nobody wrote where it is, but not under NATIVE, where the home is there whole. (plan.conda judges where each leads by the launch's own reading.)"""
+    write = "read-write" if r.write.value == "1" else "read-only"
+    prefix, home = view.one("conda", "prefix") if view else None, guard.home
+    found = []
+    if prefix and prefix.value and not conda.whole(at := realpath_s(project, at_home(prefix.value, home)), home):  # such a one is passed over, which is said
+        found.append(("%s prefix = %s" % (_at(prefix), prefix.value), at, write))
+    if r.pkgs.value:
+        found.append(("%s = %s" % (r.pkgs.where, tilde(r.pkgs.value, home)), realpath_s(project, r.pkgs.value), "read-write"))
+    if not native:
+        if r.conda.env and os.path.isdir(r.conda.env):
+            name = view.one("conda", "name") if view else None
+            by = "%s name = %s" % (_at(name), name.value) if name and name.value and name.value == r.conda.name else "conda's environment %s" % tilde(r.conda.env, home)
+            found.append((by, r.conda.env, write))
+        if r.conda.whose and not r.pkgs.value:
+            found.append(("conda's package cache", home + CACHE, "read-write"))
+    for what, path, mode in found:
+        if why := guard.source(path, mode):
+            old = os.path.dirname(path) == guard.root + "/envs"
+            raise Refused(1, "%s: refusing '%s'%s%s" % (what, tilde(path, home), why, " A project's environments are now in a directory of its own: %s" % conda.own_env(guard.root, os.path.basename(path), project) if old else ""))
 
 
 class _Reader:

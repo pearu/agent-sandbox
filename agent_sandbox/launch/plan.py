@@ -21,12 +21,13 @@ from ..core.links import DIR, FILE
 from ..core.mounts import How, Mount, Place
 from ..core.opened import BELOW
 from ..core.policy import Policy
+from ..core.protected import Guard
 from ..core.stores import BASE, COPY, LINKED, NOT_ONE, OWN, SEEDED, SEEN, UPPER, WORK, Store, flat
 from ..core.text import awk_fields, realpath_s
 from ..core.values import under
 from ..core.ways import Ways
 from .given import Channels
-from .links import HIDE, OF_ANOTHER, Read
+from .links import HIDE, OF_ANOTHER, Read, users_own
 
 COW, JOINS = "copy-on-write", "join-scoped"
 STAGE, LOWER = "/run/agent-sandbox-stage", "/run/agent-sandbox-lower/"  # inside: where the sessions that join have their stores made, and where the source of each one's layer is
@@ -238,6 +239,31 @@ def project(p: Plan, mode: str, where: str, path: str, role: Role) -> None:
     for x in upper, work:
         p.make(x, DIR, role.home)
     p.mounts.append(Mount(path, How.LAYER, source, upper=upper, work=work))
+
+
+def conda(p: Plan, path: str, mode: str, guard: Guard, role: Role, project: str, makes: bool = False) -> None:
+    """One of conda's at PATH, as if a line had declared it in MODE: its environment, or its package cache, which asb MAKES where it is missing. A link on its way that is the user's own is followed; for any other the launch asks, or refuses
+    (launch/links.py), and nothing is made through it. Refused: what it leads to is given to no sandbox; or a cache cannot be made. Under `native` it is there already where the home has it, and is judged nowhere."""
+    way, what = p.ways(path), "package cache" if makes else "environment"
+    if not makes and way.kind != DIR:
+        return
+    if way.target and not role.native and (why := guard.source(way.target, mode)):
+        raise Refused(1, "conda's %s: refusing '%s'%s" % (what, tilde(path, role.home), why))
+    own = users_own((s for s in way.links if not under(role.home, s.link) and not under(project, s.link)), (role.home, p.ways(role.home).target))
+    if makes and (own or role.native) and way.target:
+        try:
+            p.make(path, DIR, role.home)
+        except Refused:
+            raise Refused(1, "cannot create the sandbox conda package cache '%s' (set AGENT_SANDBOX_CONDA_PKGS): something other than a directory is there, or on its way" % path) from None
+        way = p.ways(path)
+    at = path
+    if role.native and under(path, role.home):
+        if under(way.target, role.home):
+            return
+        at = way.target
+    p.mounts.append(Mount(at, How.READ_ONLY if mode == "read-only" else How.READ_WRITE, way.target or path))
+    place = realpath_s("/", at)  # as each mount is known; the shell may spell it otherwise, and has it by that name inside
+    p.places[place] = Place(place, "" if place == at else at, mode, conda=True)
 
 
 # ---- the pass ----

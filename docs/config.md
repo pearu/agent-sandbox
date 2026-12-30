@@ -168,7 +168,11 @@ Sections:
   your shell or not: a `prefix` that is not an env yet (no `conda-meta/`, such as the
   empty directory a role's tree declares for it) or a `name` not under the base gets the
   base, its config and the package cache, with `<base>/condabin` on PATH, so conda runs
-  inside and the prefix can be created there. Your `~/.condarc` and `~/.mambarc`, where
+  inside and the prefix can be created there. The env and the package cache are judged
+  as a path of `[connect]` is: neither may be a protected place, by its name or by where a
+  symbolic link leads, and a link on its way is asked about, but for one that stands in
+  your home directory itself or above it (`~/.cache` on another disk, say), which is
+  followed. Your `~/.condarc` and `~/.mambarc`, where
   they exist, are read-only inside. The base is the first that one of these gives:
   `MAMBA_ROOT_PREFIX`, `CONDA_ROOT_PREFIX`, `CONDA_PYTHON_EXE`, the env active in your
   shell, and what `info --base` says of the conda that `CONDA_EXE` names, else of `conda`

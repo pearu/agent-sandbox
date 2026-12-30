@@ -55,12 +55,14 @@ class Mount(NamedTuple):
 
 
 class Place(NamedTuple):
-    """A path that was declared: AT which, its SOURCE as declared, and its MODE: `hide` for a blank, `-` for another role's store. And the CHANNEL whose path it is, "" for one of the user's own lines."""
+    """A path that was declared: AT which, its SOURCE as declared, and its MODE: `hide` for a blank, `-` for another role's store. And the CHANNEL whose path it is, "" for one of the user's own lines. Or one of CONDA's, its
+    environment or its package cache, which no line declares, and which is judged as if one did."""
 
     at: str
     source: str
     mode: str = ""
     channel: str = ""
+    conda: bool = False
 
 
 type Moved = tuple[tuple[str, str], ...]

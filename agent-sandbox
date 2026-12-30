@@ -1335,6 +1335,7 @@ _as_mounts() {
     _as_group ro-binds "${profile_ro_binds[@]}"
     _as_group role "$_keeper_sb" "$_acct_name" "$_acct_dir" "$connect_sync" "$_self_cmd"
     _as_group declined "${_links_declined[@]}"
+    _as_group conda "$_conda_env" "$_conda_mode_given" "$_conda_cache" read-write
   } >"$f" || return 1
   _as_package mounts "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
   mapfile -d '' -t got <"$f"
@@ -8126,7 +8127,7 @@ agent_sandbox() (
   # Under `[conda] base = sandbox` the "base" is agent-sandbox's conda root, and micromamba's directory is bound read-only
   # beside it: no part of the host's conda is in the sandbox, and MAMBA_ROOT_PREFIX names
   # the root. Not installed (install.sh not run since) is a refusal, not a silent no-conda.
-  local _conda_env="" _conda_write=0 _conda_brief="" _rc
+  local _conda_env="" _conda_mode_given=read-only _conda_cache="" _conda_brief="" _rc
   if [[ "$_conda_mode" == sandbox ]]; then
     if [[ ! -x "$_conda_mm/micromamba" ]]; then
       _as_msg "conda base = sandbox ($_conda_mode_src), but agent-sandbox's micromamba is not installed ($_conda_mm/micromamba):" \
@@ -8137,7 +8138,7 @@ agent_sandbox() (
   fi
   if [[ -n "${CONDA_PREFIX:-}" && -d "$CONDA_PREFIX" ]]; then
     _conda_env="$CONDA_PREFIX"
-    [[ "${_knob_conda_write:-0}" == "1" ]] && _conda_write=1
+    [[ "${_knob_conda_write:-0}" == "1" ]] && _conda_mode_given=read-write
   fi
   if [[ -n "$_conda_env$_conda_base" ]]; then
     # Bind the base prefix first, read-only, if it's distinct from $CONDA_PREFIX
@@ -8151,12 +8152,7 @@ agent_sandbox() (
     fi
     [[ "$_conda_mode" == sandbox ]] && _as_conda_mount --ro-bind "$_conda_mm"
     if [[ -n "$_conda_env" ]]; then
-      if ((_conda_write)); then
-        _as_conda_mount --bind "$CONDA_PREFIX"
-      else
-        _as_conda_mount --ro-bind "$CONDA_PREFIX"
-      fi
-      args+=(--setenv CONDA_PREFIX "$CONDA_PREFIX")
+      args+=(--asb-conda-environment --setenv CONDA_PREFIX "$CONDA_PREFIX") # judged and bound by the package (_as_mounts)
       [[ -n "${CONDA_DEFAULT_ENV:-}" ]] && args+=(--setenv CONDA_DEFAULT_ENV "$CONDA_DEFAULT_ENV")
       [[ -n "${CONDA_SHLVL:-}" ]] && args+=(--setenv CONDA_SHLVL "$CONDA_SHLVL")
     fi
@@ -8181,16 +8177,13 @@ agent_sandbox() (
     # A relative cache path is the project's, as a [conda] prefix is: as written it
     # would reach CONDA_PKGS_DIRS relative, and conda resolves that against its own
     # cwd (a role's clone), not the engine's.
-    local _pkgs="${_knob_conda_pkgs:-$HOME/.cache/agent-sandbox/conda-pkgs}" _pkgs_dirs
-    [[ "$_pkgs" == /* ]] || _pkgs="$_proj/$_pkgs"
-    _pkgs="$(realpath -m -s -- "$_pkgs")"
-    mkdir -p "$_pkgs" 2>/dev/null \
-      || {
-        _as_msg "cannot create the sandbox conda package cache '$_pkgs' (set AGENT_SANDBOX_CONDA_PKGS)"
-        return 1
-      }
-    _as_conda_mount --bind "$_pkgs"
-    _pkgs_dirs="$_pkgs"
+    # The package judges it, makes it where it is missing, and binds it (_as_mounts).
+    local _pkgs_dirs
+    _conda_cache="${_knob_conda_pkgs:-$HOME/.cache/agent-sandbox/conda-pkgs}"
+    [[ "$_conda_cache" == /* ]] || _conda_cache="$_proj/$_conda_cache"
+    _conda_cache="$(realpath -m -s -- "$_conda_cache")"
+    args+=(--asb-conda-cache)
+    _pkgs_dirs="$_conda_cache"
     [[ -n "$_conda_base" && -d "$_conda_base/pkgs" ]] && _pkgs_dirs+=",$_conda_base/pkgs"
     args+=(--setenv CONDA_PKGS_DIRS "${CONDA_PKGS_DIRS:-$_pkgs_dirs}")
   fi
