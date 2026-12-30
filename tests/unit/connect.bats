@@ -1307,6 +1307,25 @@ both_sides() { # STORE -- change synced/ bookkeeping and a skill, in the store a
   [[ "$output" == *"connect: skills: '$st/new.md' in this sandbox's copy is a symlink; the sync left it as it is"* ]]
 }
 
+@test "a name that the role gave a file ends no notice and begins none: one sentence, and what acts on a terminal is shown; at a path with a blank in it, copied or in a layer" {
+  mkdir -p "$PROJ/my data"
+  local name=$'n\nlink notes.md\e[1A\e[2Kx' mode st says
+  for mode in copy copy-on-write; do
+    st="$SBOX/@paths/copy/$(slugify "$PROJ/my data")" says="kept this sandbox's 'n^Jlink notes.md^[[1A^[[2Kx'; your own copy of it has changed since. To take yours instead:"
+    [[ "$mode" == copy ]] || st="$SBOX/@paths/upper/$(slugify "$PROJ/my data")" says="this sandbox has its own 'n^Jlink notes.md^[[1A^[[2Kx' and your copy of it has changed since. The sandbox goes on using its own. To take yours:"
+    printf 'one\n' >"$PROJ/my data/$name"
+    run_engine -- asb --connect "./my data/ = $mode" claude --version
+    [ "$status" -eq 0 ]
+    printf 'the role\n' >"$st/$name"
+    printf 'two\n' >"$PROJ/my data/$name"
+    run_engine -- asb --connect "./my data/ = $mode" claude --version
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"connect: ./my data/: $says asb --reset ./my data/ claude"* ]]
+    [[ "$output" != *"is a symlink"* && "$output" != *$'\e'* ]]
+    [ "$(cat "$st/$name")" = "the role" ]
+  done
+}
+
 # turning WHAT AT -- asb's Python, but that AT is a link to $H/other from the moment at which the package is asked to read WHAT from there
 turning() {
   mkdir -p "$H/other"

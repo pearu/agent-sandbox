@@ -2458,11 +2458,12 @@ one thing it must record is what the source looked like, which a hash says.
     sync    --kind file|dir --source S --copy C --base M
     shadows --source S --upper U --seen M
 
-`sync` prints one `conflict <path>` line per file it refused to overwrite, for
-the engine to relay as a warning; the paths are relative for a directory channel
-and the channel's own name for a file one. The way back to the source is the
-engine's `--reset`, which discards the copy and its manifest; the next launch's
-`sync` seeds it again.
+The engine calls the functions `sync` and `shadows` (agent_sandbox/launch/reads.py),
+which answer with values, and makes its warnings of them: a file's name may have any
+character in it. Run by hand, as above, it prints a line for each: `conflict <path>`
+for a file it refused to overwrite, relative for a directory channel and the source's
+own name for a file one. The way back to the source is the engine's `--reset`, which
+discards the copy and its manifest; the next launch's `sync` seeds it again.
 
 `shadows` answers the same question for `copy-on-write`, where the kernel hides
 and nothing here copies anything. An overlay's upper layer IS the list of files
@@ -2937,13 +2938,7 @@ def walk_regular(root):
     return out
 
 
-BY_NAME = object()
-
-
-def main(argv, source=BY_NAME):
-    """SOURCE, the opening of what --source names, or None where nothing is there: the
-    engine's, which judged it (agent_sandbox/launch/reads.py). Else it is opened here, by
-    that name."""
+def main(argv):
     if len(argv) < 1 or argv[0] not in ("sync", "shadows"):
         sys.stderr.write("connect-sync.py sync --kind file|dir "
                          "--source S --copy C --base M\n"
@@ -2967,8 +2962,7 @@ def main(argv, source=BY_NAME):
         sys.stderr.write("connect-sync.py: --kind is file or dir\n")
         return 2
 
-    if source is BY_NAME:
-        source = os.open(opts["source"], os.O_RDONLY) if os.path.exists(opts["source"]) else None
+    source = os.open(opts["source"], os.O_RDONLY) if os.path.exists(opts["source"]) else None
     links = []
     if cmd == "shadows":
         rels = shadows(source, opts["upper"], opts["seen"])
@@ -2982,7 +2976,7 @@ def main(argv, source=BY_NAME):
         sys.stdout.write("conflict %s\n" % (rel or os.path.basename(base_name)))
     for kind, path in links:
         # A symlink, or no regular file, in the sandbox's copy where the sync was to
-        # write or remove: not followed, not opened, not replaced; the engine says so.
+        # write or remove: not followed, not opened, not replaced.
         sys.stdout.write("%s %s\n" % (kind, path))
     return 0
 

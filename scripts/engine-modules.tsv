@@ -103,7 +103,6 @@ _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with
 _as_base_refused	connect	33	the base/account (#355) rule for [connect] paths; also used by trust notes
 _as_connect_channels	connect	9	
 _as_channel_source	connect	32	
-_as_channel_vendor_file	connect	13	
 _as_channel_hook	connect	11	
 _as_channel_start	connect	10	
 _as_read	connect	10	to agent_sandbox/launch/reads.py, until the launch's stores are the package's
@@ -122,8 +121,7 @@ _as_sandbox_store	connect	48
 _as_path_depth	connect	8	bind order; also used by --check (_as_check_binds)
 _as_connect_bind_channel	connect	232	
 _as_connect_bind_path	connect	210	
-_as_connect_sync	connect	53	
-_as_connect_shadows	connect	28	
+_as_connect_look	connect	14	
 _as_connect_placeholder	connect	26	appends to _as_placeholder_files/_maybe, which keeper's register/release own
 _as_join_scoped_overlay_ok	connect	7	only the connect binds call it
 _as_join_scoped_bind	connect	40	the launch's side of a join-scoped bind (args, mount points); state _join_scoped, read by keeper's _as_keeper_start/_as_keeper_join

@@ -2,7 +2,6 @@
 
 By its clauses: the opening, part by part; the reading below it; each of the four reads; a store; and what a refusal leaves, which is nothing. How the engine asks: tests/unit/connect.bats and harness.bats."""
 
-import ast
 import hashlib
 import json
 import os
@@ -20,9 +19,11 @@ from agent_sandbox.core import Refused
 from agent_sandbox.launch import reads
 from agent_sandbox.launch.reads import Reads
 from conftest import ROOT
+from odd_names import NAMES, prints
 
 SYNC = ROOT + "/components/connect-sync.py"
 WHATS = ("seed", "sync", "take", "shadows")
+OF = ("skills", "asb --reset skills claude", "synced/", "own-")  # a key, its command, and the vendor's
 
 
 class Host:
@@ -50,7 +51,7 @@ class Host:
         upper = self.role / "upper/x"
         if what == "shadows":
             upper.mkdir(parents=True, exist_ok=True)
-        words = {"seed": [to, kind], "take": [to], "sync": [SYNC, kind, to, self.role / "base/x.json"], "shadows": [SYNC, upper, to]}[what]
+        words = {"seed": [to, kind], "take": [to], "sync": [SYNC, kind, to, self.role / "base/x.json", *OF], "shadows": [SYNC, upper, to, *OF]}[what]
         return reads.main([what, str(self.project), native, str(source), *map(str, words)], self.environ), to
 
     def left(self):
@@ -639,14 +640,141 @@ def test_a_link_in_the_source_is_no_file_for_the_shadow_check(h, capfd):
 
 
 @nonroot
-def test_a_shadow_check_that_cannot_be_recorded_is_said(h, capfd):
-    """Its status is no refusal: the launch says that it could not check, and goes on."""
+def test_a_shadow_check_that_fails_is_said_and_stops_no_launch(h, capfd):
+    """What is said names what failed: here the record of the look, and not the source or the layer."""
     _, seen = h.ask("shadows", h.source)
     os.chmod(seen.parent, 0o500)
     status = h.ask("shadows", h.source)[0]
     os.chmod(seen.parent, 0o700)
-    said = capfd.readouterr().err
-    assert status == 1 and "could not be compared with" in said and said.endswith("Permission denied\n") and "Traceback" not in said
+    assert status == 0 and capfd.readouterr() == ("", "agent-sandbox: connect: could not check 'skills' for shadowed files: ~/%s.tmp.%d: Permission denied\n" % (seen.relative_to(h.home), os.getpid()))
+
+
+# ---- what is said of a file that does not follow the user's ----
+
+MINE = "To take yours instead: asb --reset skills claude"
+IN_THE_WAY = "in this sandbox's copy is %s; the sync left it as it is, so the sandbox's copy there does not follow yours. Remove it, or take yours: asb --reset skills claude"
+
+
+def said(capfd):
+    """Each message, without its beginning; and nothing is on stdout."""
+    out, err = capfd.readouterr()
+    lines = err.split("\n")
+    assert out == "" and lines.pop() == "" and all(x.startswith("agent-sandbox: ") and prints(x) for x in lines), err
+    return [x.removeprefix("agent-sandbox: ") for x in lines]
+
+
+def both_changed(h, what, names):
+    """Of each of NAMES the role has a version of its own, and the user has changed theirs since."""
+    for name in names:
+        (h.source / name).parent.mkdir(exist_ok=True)
+        (h.source / name).write_text("one")
+    _, to = h.ask(what, h.source)
+    store = to if what == "sync" else h.role / "upper/x"
+    for name in names:
+        (store / name).parent.mkdir(parents=True, exist_ok=True)
+        (store / name).write_text("the role's")
+        (h.source / name).write_text("two")
+
+
+def test_a_file_that_both_have_changed_is_said_at_every_launch(h, capfd):
+    both_changed(h, "sync", ["in/g"])
+    for _ in range(2):
+        assert h.ask("sync", h.source)[0] == 0
+        assert said(capfd) == ["connect: skills: kept this sandbox's 'in/g'; your own copy of it has changed since. " + MINE]
+
+
+def test_the_one_file_of_a_path_that_is_one_has_its_sources_name(h, capfd):
+    source = h.source / "f"
+    (h.role / "copy").mkdir()
+    _, at = h.ask("sync", source, kind="file")
+    at.write_text("the role's")
+    source.write_text("two")
+    assert h.ask("sync", source, kind="file")[0] == 0
+    assert said(capfd) == ["connect: skills: kept this sandbox's 'f'; your own copy of it has changed since. " + MINE]
+
+
+@pytest.mark.parametrize("what, is_", [("link", "a symlink"), ("special", "neither a regular file nor a directory (a FIFO, a socket or a device)"), ("dir", "a directory where your copy has a file"), ("file", "a file where your copy has a directory")])
+def test_what_is_in_the_way_is_said_by_what_it_is_and_where(h, what, is_, capfd):
+    _, at = h.ask("sync", h.source)
+    if what == "file":
+        there = at / "in"
+        (there / "g").unlink()
+        there.rmdir()
+        there.write_text("the role's")
+        (h.source / "in/new").write_text("new")
+    else:
+        there = at / "new"
+        (h.source / "new").write_text("new")
+        {"link": lambda: there.symlink_to(h.ext / "f"), "special": lambda: os.mkfifo(there), "dir": there.mkdir}[what]()
+    assert h.ask("sync", h.source)[0] == 0
+    assert said(capfd) == ["connect: skills: '%s' " % there + IN_THE_WAY % is_]
+
+
+@pytest.mark.parametrize("what, is_", [("link", "a symlink"), ("file", "a file where your copy has a directory")])
+def test_what_is_in_the_way_of_many_files_is_said_once(h, what, is_, capfd):
+    _, at = h.ask("sync", h.source)
+    (h.source / "new").mkdir()
+    for name in "abc":
+        (h.source / "new" / name).write_text("new")
+    there = at / "new"
+    there.symlink_to(h.ext) if what == "link" else there.write_text("the role's")
+    assert h.ask("sync", h.source)[0] == 0
+    assert said(capfd) == ["connect: skills: '%s' " % there + IN_THE_WAY % is_]
+
+
+def test_what_is_in_the_way_is_said_of_the_vendors_files_too(h, capfd):
+    """The agent's own writing makes no link of them."""
+    _, at = h.ask("sync", h.source)
+    (h.source / "own-y").write_text("new")
+    (at / "own-y").symlink_to(h.ext / "f")
+    assert h.ask("sync", h.source)[0] == 0
+    assert said(capfd) == ["connect: skills: '%s' " % (at / "own-y") + IN_THE_WAY % "a symlink"]
+
+
+def test_a_file_that_a_layer_hides_is_said(h, capfd):
+    both_changed(h, "shadows", ["f"])
+    for _ in range(2):
+        assert h.ask("shadows", h.source)[0] == 0
+        assert said(capfd) == ["connect: skills: this sandbox has its own 'f' and your copy of it has changed since. The sandbox goes on using its own. To take yours: asb --reset skills claude"]
+
+
+@pytest.mark.parametrize("what", ["sync", "shadows"])
+def test_the_vendors_files_are_not_named(h, what, capfd):
+    """The agent rewrites them on both sides. By what the name begins with, and by that alone."""
+    both_changed(h, what, ["synced/x", "own-y", "not-synced", "in/own-z"])
+    h.ask(what, h.source)
+    lines = said(capfd)
+    assert len(lines) == 2 and "'in/own-z'" in lines[0] and "'not-synced'" in lines[1]
+
+
+@pytest.mark.parametrize("what", ["sync", "shadows"])
+def test_whatever_a_file_is_called_one_sentence_is_said_of_it(h, what, capfd):
+    """The role gives a file its name. A line break in it ends no sentence and begins none, and nothing of it acts on the terminal."""
+    names = [x for x in NAMES if "/" not in x and "\0" not in x and x not in (".", "..")]
+    assert any("\n" in x for x in names) and any("\x1b" in x for x in names)
+    both_changed(h, what, names)
+    assert h.ask(what, h.source)[0] == 0
+    begins, ends = ("kept this sandbox's '", "'; your own copy of it has changed since. " + MINE) if what == "sync" else ("this sandbox has its own '", "' and your copy of it has changed since. The sandbox goes on using its own. To take yours: asb --reset skills claude")
+    lines = said(capfd)
+    assert len(lines) == len(names) and all(x.startswith("connect: skills: " + begins) and x.endswith(ends) for x in lines)
+
+
+def test_whatever_stands_in_the_way_is_called_one_sentence_is_said_of_it(h, capfd):
+    """A name that has a line of the component's own in it, too."""
+    names = ["n\nlink notes.md", "n\nconflict f", "e\x1b[1A\x1b[2Kx", "\udcff"]
+    _, at = h.ask("sync", h.source)
+    for name in names:
+        (h.source / name).write_text("new")
+        (at / name).symlink_to(h.ext / "f")
+    assert h.ask("sync", h.source)[0] == 0
+    lines = said(capfd)
+    assert len(lines) == len(names) and all(x.startswith("connect: skills: '%s/" % at) and x.endswith("' " + IN_THE_WAY % "a symlink") for x in lines)
+
+
+def test_a_component_that_is_not_there_refuses_the_sync(h, capfd):
+    status = reads.main(["sync", str(h.project), "", str(h.source), str(h.top / "none.py"), "dir", str(h.role / "copy/x"), str(h.role / "base/x.json"), *OF], h.environ)
+    assert status == reads.REFUSED and h.left() == []
+    assert said(capfd) == ["connect: cannot find the sync helper at %s/none.py (re-run install.sh, or set AGENT_SANDBOX_CONNECT_SYNC)" % h.top]
 
 
 # ---- the sync's own side of a source that changes ----
@@ -683,12 +811,3 @@ def test_what_is_recorded_is_what_was_copied(h):
     m.copy_file = real
     (h.source / "f").write_text("later still")
     assert m.sync("dir", os.open(h.source, os.O_RDONLY), copy, base) == ([], []) and pathlib.Path(copy, "f").read_text() == "later still"
-
-
-def test_the_component_never_ends_with_the_status_of_a_refusal():
-    """The engine says what it says by that status, as it is: its `return`s and exits have no such number, and its `main` alone gives a status."""
-    tree = ast.parse(pathlib.Path(SYNC).read_text())
-    main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
-    given = [n.value for n in ast.walk(main) if isinstance(n, ast.Return)]
-    assert {n.value for n in given if isinstance(n, ast.Constant)} == {0, 2} and all(isinstance(n, ast.Constant) for n in given)
-    assert [ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) in ("sys.exit", "exit", "os._exit")] == ["sys.exit(main(sys.argv[1:]))"]
