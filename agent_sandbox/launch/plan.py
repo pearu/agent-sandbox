@@ -27,7 +27,7 @@ from ..core.text import awk_fields, realpath_s
 from ..core.values import under
 from ..core.ways import Ways
 from .given import Channels
-from .links import HIDE, OF_ANOTHER, Read, users_own
+from .links import HIDE, OF_ANOTHER, Read
 
 COW, JOINS = "copy-on-write", "join-scoped"
 STAGE, LOWER = "/run/agent-sandbox-stage", "/run/agent-sandbox-lower/"  # inside: where the sessions that join have their stores made, and where the source of each one's layer is
@@ -241,21 +241,52 @@ def project(p: Plan, mode: str, where: str, path: str, role: Role) -> None:
     p.mounts.append(Mount(path, How.LAYER, source, upper=upper, work=work))
 
 
-def conda(p: Plan, path: str, mode: str, guard: Guard, role: Role, project: str, makes: bool = False) -> None:
-    """One of conda's at PATH, as if a line had declared it in MODE: its environment, or its package cache, which asb MAKES where it is missing. A link on its way that is the user's own is followed; for any other the launch asks, or refuses
-    (launch/links.py), and nothing is made through it. Refused: what it leads to is given to no sandbox; or a cache cannot be made. Under `native` it is there already where the home has it, and is judged nowhere."""
-    way, what = p.ways(path), "package cache" if makes else "environment"
-    if not makes and way.kind != DIR:
-        return
-    if way.target and not role.native and (why := guard.source(way.target, mode)):
-        raise Refused(1, "conda's %s: refusing '%s'%s" % (what, tilde(path, role.home), why))
-    own = users_own((s for s in way.links if not under(role.home, s.link) and not under(project, s.link)), (role.home, p.ways(role.home).target))
-    if makes and (own or role.native) and way.target:
+class Conda(NamedTuple):
+    """What a launch has of conda's, each a path, "" for none: its BASE, and the directory of asb's micromamba, the TOOL; the ENVIRONMENT that is active, and the MODE in which it is given; and the package CACHE."""
+
+    base: str
+    tool: str
+    environment: str
+    mode: str
+    cache: str
+
+
+CONFIGURATION = (".condarc", ".mambarc")  # conda's own, in the home
+
+
+def conda(p: Plan, has: Conda, guard: Guard, role: Role, project: str) -> None:
+    """What conda HAS but its cache, in P, each read-only but the environment, which lies in the base as a rule, and so comes after it. asb's own root and its micromamba are asb's, by their place, and not asked about."""
+    asbs = {p.ways(x).target for x in (guard.root, has.tool) if x}
+    if has.base and realpath_s("/", has.base) != realpath_s("/", has.environment or "/"):  # else the environment is the base itself
+        _of_conda(p, "base", has.base, "read-only", DIR, guard, role, project, p.ways(has.base).target in asbs)
+    if has.tool:
+        _of_conda(p, "micromamba", has.tool, "read-only", DIR, guard, role, project, True)
+    if has.environment:
+        _of_conda(p, "environment", has.environment, has.mode, DIR, guard, role, project)
+    for name in CONFIGURATION:
+        _of_conda(p, "configuration", role.home.rstrip("/") + "/" + name, "read-only", FILE, guard, role, project)
+
+
+def cache(p: Plan, path: str, guard: Guard, role: Role, project: str) -> None:
+    """Conda's package cache, at PATH, which is made where it is missing. Refused: it cannot be."""
+    way = p.ways(path)
+    asks = not all(guard.users_alone(os.path.dirname(s.link)) for s in way.links if not under(role.home, s.link) and not under(project, s.link))
+    if way.target and (role.native or not asks):
         try:
             p.make(path, DIR, role.home)
         except Refused:
             raise Refused(1, "cannot create the sandbox conda package cache '%s' (set AGENT_SANDBOX_CONDA_PKGS): something other than a directory is there, or on its way" % path) from None
-        way = p.ways(path)
+    _of_conda(p, "package cache", path, "read-write", "", guard, role, project)
+
+
+def _of_conda(p: Plan, what: str, path: str, mode: str, kind: str, guard: Guard, role: Role, project: str, asbs: bool = False) -> None:
+    """One of conda's at PATH, WHAT it is, as if a line had declared it in MODE; nothing, where it is none of its KIND, "" for any. A link on its way that the user alone can have made is followed; for any other the launch asks, or refuses
+    (launch/links.py), and nothing is made through it. Refused: what it leads to is given to no sandbox, but it is ASB'S own. Under `native` it is there already where the home has it, and is judged nowhere."""
+    way = p.ways(path)
+    if kind and way.kind != kind:
+        return
+    if way.target and not role.native and not asbs and (why := guard.source(way.target, mode)):
+        raise Refused(1, "conda's %s: refusing '%s'%s" % (what, tilde(path, role.home), why))
     at = path
     if role.native and under(path, role.home):
         if under(way.target, role.home):

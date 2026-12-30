@@ -1335,7 +1335,7 @@ _as_mounts() {
     _as_group ro-binds "${profile_ro_binds[@]}"
     _as_group role "$_keeper_sb" "$_acct_name" "$_acct_dir" "$connect_sync" "$_self_cmd"
     _as_group declined "${_links_declined[@]}"
-    _as_group conda "$_conda_env" "$_conda_mode_given" "$_conda_cache" read-write
+    _as_group conda "$_conda_base" "$_conda_tool" "$_conda_env" "$_conda_mode_given" "$_conda_cache"
   } >"$f" || return 1
   _as_package mounts "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
   mapfile -d '' -t got <"$f"
@@ -4785,23 +4785,6 @@ _as_allow_setup() {
   return 0
 }
 
-# _as_conda_mount OPTION PATH -- bind PATH at itself for the conda block (#205). Under
-# `native` the host's $HOME is bound whole, so a path inside it is already there --
-# binding it again is a no-op that can still FAIL, since bwrap refuses to mount onto a
-# symlink (measured: `~/miniconda3 -> /mnt/...` refused every native launch with an
-# active env), and a tmpfs or a read-only bind would hide the host's own, which `none`
-# does not. So under `native` such a path is skipped -- unless it resolves OUTSIDE
-# $HOME, and then its target is bound, so the symlink inside resolves.
-_as_conda_mount() {
-  local opt="$1" p="$2" real
-  if _as_preset_is_native && [[ "$p" == "$HOME"/* ]]; then
-    real="$(readlink -f -- "$p" 2>/dev/null || printf '%s' "$p")"
-    [[ "$real" == "$HOME" || "$real" == "$HOME"/* ]] && return 0
-    p="$real"
-  fi
-  args+=("$opt" "$p" "$p")
-}
-
 # _as_no_proxy -- NO_PROXY (and no_proxy) inside, in the proxy and strict modes (#6): the
 # loopback names, so a client that honours the proxy variables dials a loopback service
 # directly instead of asking the proxy, which refuses every non-public destination. An
@@ -8127,7 +8110,7 @@ agent_sandbox() (
   # Under `[conda] base = sandbox` the "base" is agent-sandbox's conda root, and micromamba's directory is bound read-only
   # beside it: no part of the host's conda is in the sandbox, and MAMBA_ROOT_PREFIX names
   # the root. Not installed (install.sh not run since) is a refusal, not a silent no-conda.
-  local _conda_env="" _conda_mode_given=read-only _conda_cache="" _conda_brief="" _rc
+  local _conda_tool="" _conda_env="" _conda_mode_given=read-only _conda_cache="" _conda_brief=""
   if [[ "$_conda_mode" == sandbox ]]; then
     if [[ ! -x "$_conda_mm/micromamba" ]]; then
       _as_msg "conda base = sandbox ($_conda_mode_src), but agent-sandbox's micromamba is not installed ($_conda_mm/micromamba):" \
@@ -8141,18 +8124,11 @@ agent_sandbox() (
     [[ "${_knob_conda_write:-0}" == "1" ]] && _conda_mode_given=read-write
   fi
   if [[ -n "$_conda_env$_conda_base" ]]; then
-    # Bind the base prefix first, read-only, if it's distinct from $CONDA_PREFIX
-    # (binding the same path twice would make bwrap error). It goes FIRST
-    # because the env usually lives inside it (<base>/envs/<name>): bwrap
-    # applies mounts in order and a later mount hides everything below its
-    # mount point, so the env's own bind must come after the base's.
-    if [[ -n "$_conda_base" && "$_conda_base" != "$_conda_env" &&
-      -d "$_conda_base" ]]; then
-      _as_conda_mount --ro-bind "$_conda_base"
-    fi
-    [[ "$_conda_mode" == sandbox ]] && _as_conda_mount --ro-bind "$_conda_mm"
+    # The base, micromamba's directory, the env and conda's config files: judged and bound by the package (_as_mounts), where the mark stands.
+    [[ "$_conda_mode" != sandbox ]] || _conda_tool="$_conda_mm"
+    args+=(--asb-conda)
     if [[ -n "$_conda_env" ]]; then
-      args+=(--asb-conda-environment --setenv CONDA_PREFIX "$CONDA_PREFIX") # judged and bound by the package (_as_mounts)
+      args+=(--setenv CONDA_PREFIX "$CONDA_PREFIX")
       [[ -n "${CONDA_DEFAULT_ENV:-}" ]] && args+=(--setenv CONDA_DEFAULT_ENV "$CONDA_DEFAULT_ENV")
       [[ -n "${CONDA_SHLVL:-}" ]] && args+=(--setenv CONDA_SHLVL "$CONDA_SHLVL")
     fi
@@ -8167,11 +8143,7 @@ agent_sandbox() (
       _conda_brief="the host's \`conda\` at ${_conda_base:-$_conda_env}"
     fi
 
-    # conda's per-user state: config read-only so channels match the host;
-    # ~/.conda (env registry, fallback envs/pkgs dirs) an ephemeral tmpfs.
-    for _rc in "$HOME/.condarc" "$HOME/.mambarc"; do
-      [[ -f "$_rc" ]] && _as_conda_mount --ro-bind "$_rc"
-    done
+    # conda's per-user state: ~/.conda (env registry, fallback envs/pkgs dirs) an ephemeral tmpfs.
     _as_preset_is_native || args+=(--tmpfs "$HOME/.conda") # under native, the host's own
 
     # A relative cache path is the project's, as a [conda] prefix is: as written it

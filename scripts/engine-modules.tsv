@@ -173,7 +173,6 @@ _as_ssh_setup	net	125
 _as_ssh_sysconfig_copies	net	26	
 _as_deny_takes	net	9	[deny] vs the profile's hosts; also used by trust notes
 _as_allow_setup	net	86	the proxy's per-session files (token, allow, deny, retrieve-only, git)
-_as_conda_mount	net	17	the conda block's bind; called only from agent_sandbox's conda section
 _as_no_proxy	net	9	
 _as_proxy_port_ok	net	7	
 _as_proxy_port	net	22	
@@ -286,7 +285,7 @@ agent_sandbox:# The agent's state directory, or an account's, and the profile's 
 agent_sandbox:# THE AGENT. asb's install of it (#6, profile_bin_dir)	launch	44	The agent binary's bind, /usr/local and resolv.conf targets.
 agent_sandbox:# ---- environment allowlist ----	connect	171	
 agent_sandbox:if ((bind_cwd)); then	connect	6	The working tree's bind by _connect_project_mode, and --chdir.
-agent_sandbox:# Active conda/mamba environment.	net	82	The conda binds and variables; _conda_brief (read by the briefing).
+agent_sandbox:# Active conda/mamba environment.	net	71	The conda binds and variables; _conda_brief (read by the briefing).
 agent_sandbox:# The tools env's slot, read-only, and `current` naming it	install	8	
 agent_sandbox:# The channels, the path declarations and the per-session scratch, by depth	connect	3	the mark of the package's binds; then profile_account_switched(profile, reads _acct_switched).
 agent_sandbox:# ----- per-session state: SSH agent, --allow include -----	net	41	
