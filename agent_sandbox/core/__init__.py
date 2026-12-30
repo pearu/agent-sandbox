@@ -16,6 +16,8 @@ import sys
 from collections.abc import Iterator, Mapping
 from types import FrameType
 
+from .opened import plain
+
 
 # a path, as text or as a pathlib.Path: what open() and os's functions take
 type StrPath = str | os.PathLike[str]
@@ -162,7 +164,8 @@ def sha256_text(text: str) -> str:
 
 def state_dir(env: Mapping[str, str]) -> str:
     """The engine's per-user state directory (_as_state_dir)."""
-    return (env.get("XDG_STATE_HOME") or env.get("HOME", "") + "/.local/state") + "/agent-sandbox"
+    at = (env.get("XDG_STATE_HOME") or env.get("HOME", "") + "/.local/state") + "/agent-sandbox"
+    return plain(at) if at.startswith("/") else at
 
 
 def utf8_locale(env: Mapping[str, str]) -> bool:

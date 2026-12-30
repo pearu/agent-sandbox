@@ -64,6 +64,16 @@ def based(p: Plan, of: Of, account: Account | None, places: Sequence[Asked], nat
     return _entries(p, of, account, way.target, places)
 
 
+def binds(p: Plan, profile: str, writable: Sequence[str], read_only: Sequence[str]) -> None:
+    """The PROFILE's own (docs/profiles.md): each a path, at itself, or behind a tab at another. Refused: it is not there."""
+    for how, what, each in (How.READ_WRITE, "state", writable), (How.READ_ONLY, "read-only", read_only):
+        for source, at in ((a, b or a) for a, _, b in (x.partition("\t") for x in each)):
+            kind = p.ways(source).kind
+            if not kind:
+                raise Refused(1, "profile '%s': %s path '%s' does not exist (create it in profile_prepare)" % (profile, what, source))
+            p.mounts.append(Mount(at, How.FILE if how is How.READ_WRITE and kind != DIR else how, source, directory=kind == DIR))
+
+
 def _sources(p: Plan, base: str, places: Sequence[Asked], starts: Collection[str], home: str) -> None:
     """What a channel has read-write at its own place in the BASE is the base's, and so it is made there, where it is missing, before the entries are looked at: `{}` in a file of JSON. Not one that the profile's template begins: the
     agent makes it, in the account's directory. And nothing is made through a link, which may be a role's."""

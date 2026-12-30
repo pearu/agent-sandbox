@@ -150,45 +150,6 @@ PROBE
   [ ! -e "$IWORK/.asb/coord/file.md.tmp" ] # ...but no temp file beside it
 }
 
-# turning WHAT AT TO -- asb's Python, but that AT is a link to TO from the moment at which the package is asked to read WHAT
-turning() {
-  cat >"$I/bin/turning-py" <<STUB
-#!/usr/bin/env bash
-if [[ "\$* " == *"/__main__.py read $1 "* && ! -L "$2" ]]; then
-  mv "$2" "$2.was"
-  ln -s "$3" "$2"
-fi
-exec "$IHOME/.local/share/agent-sandbox/python-env/current/env/bin/python3" -I -S "\$@"
-STUB
-  chmod +x "$I/bin/turning-py"
-  # shellcheck disable=SC2034 # the harness runs asb with it
-  AGENT_SANDBOX_TEST_PYTHON="$I/bin/turning-py"
-}
-
-@test "seed-only and copy: a source that becomes a symbolic link while a launch starts refuses it, and the launch after gives the source's content" {
-  local mode what W
-  W="$(cd "$IWORK" && pwd -P)"
-  mkdir -p "$I/other"
-  printf 'OTHER\n' >"$I/other/a"
-  for mode in seed-only copy; do
-    what=seed
-    [[ "$mode" != copy ]] || what=sync
-    mkdir -p "$W/data"
-    printf 'DATA\n' >"$W/data/a"
-    turning "$what" "$W/data" "$I/other"
-    run_sandboxed "${ENV[@]}" -- --role "r-$mode" --connect "./data/ = $mode" probe run
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"connect: $W/data became a symbolic link while this launch looked at it. Refusing to launch"* ]]
-    run ! report finished
-    rm "$W/data"
-    mv "$W/data.was" "$W/data"
-    unset AGENT_SANDBOX_TEST_PYTHON
-    run_sandboxed "${ENV[@]}" -- --role "r-$mode" --connect "./data/ = $mode" probe run
-    [ "$status" -eq 0 ]
-    [ "$(report data)" = DATA ]
-  done
-}
-
 @test "join-scoped: a session has a store made new for it, and its directory is gone at its end" {
   local store
   run_sandboxed "${ENV[@]}" PROBE_WRITE=ONE -- --connect './scratch/ = own join-scoped' probe run

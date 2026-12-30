@@ -19,7 +19,7 @@ setup() {
   CFG="$H/home/.config/agent-sandbox"
 }
 
-# The name a channel path gets inside a slot directory: the engine's _as_iso_slug,
+# The name a channel path gets inside a slot directory: the package's `flat` (core/stores.py),
 # which flattens the path and drops the leading separator.
 slugify() {
   local s="${1//\//_}"
@@ -1043,26 +1043,22 @@ DF
   [ ! -e "$PROJ/new.txt" ]
 }
 
-@test "under a read-only project, a dangling link at a missing own path is refused: no mount point is made through it (#220)" {
-  ln -s "$H/created-outside" "$PROJ/new.txt"
-  run_engine -- asb --connect 'project = read-only' --connect './new.txt = own' claude --version
-  [ ! -e "$H/created-outside" ]
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"$PROJ/new.txt is a symlink; the mount point for $PROJ/new.txt is not made through it"* ]]
-  [ ! -s "$H/argv" ]
-}
-
-@test "under a read-only project, a link at a parent of a missing own path is refused: nothing is made in the directory it names (#220)" {
+@test "under a read-only project, a link at a missing own path, or above one, has nothing made where it leads on the host (#220)" {
   mkdir -p "$H/outdir"
+  ln -s "$H/created-outside" "$PROJ/new.txt"
   ln -s "$H/outdir" "$PROJ/a"
   local spec
-  for spec in './a/b/f.txt = own' './a/b/ = own'; do
+  for spec in './new.txt = own' './a/b/f.txt = own' './a/b/ = own'; do
     run_engine -- asb --connect 'project = read-only' --connect "$spec" claude --version
+    [ "$status" -eq 0 ]
+    [ ! -e "$H/created-outside" ]
     [ -z "$(ls -A "$H/outdir")" ]
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"$PROJ/a is a symlink; the mount point for $PROJ/a/b"*" is not made through it"* ]]
-    [ ! -s "$H/argv" ]
   done
+  # where it leads into what the role is given read-only, asb would have to make the place there: refused
+  run_engine -- asb --connect 'project = read-only' --connect "$H/outdir/ = read-only" --connect './a/b/ = own' claude --version
+  [ "$status" -ne 0 ]
+  [ -z "$(ls -A "$H/outdir")" ]
+  [[ "$output" == *"$PROJ/a/b leads through a symbolic link to $H/outdir/b, which is not there"*"Refusing to launch"* ]]
 }
 
 @test "a project's environment under agent-sandbox's conda root is declarable, <root>/envs/<project>-<hash>/<name> and deeper; the rest of the control plane is not" {
@@ -1342,41 +1338,6 @@ STUB
   chmod +x "$H/bin/turning-py"
   # shellcheck disable=SC2034 # the harness runs asb with it
   AGENT_SANDBOX_TEST_PYTHON="$H/bin/turning-py"
-}
-
-@test "a source that becomes a symbolic link while a launch looks at it refuses the launch, for each read" {
-  # shellcheck disable=SC2088 # a `~` in a sentence of asb's
-  local row what mode path at n=0
-  for row in 'seed|seed-only|./data/|data' 'sync|copy|./data/|data' 'sync|copy|./data/in/|data' 'shadows|copy-on-write|./data/|data'; do
-    IFS='|' read -r what mode path at <<<"$row"
-    mkdir -p "$PROJ/$((++n))/data/in"
-    printf 'mine\n' >"$PROJ/$n/data/s.md"
-    turning "$what" "$PROJ/$n/$at"
-    : >"$H/argv"
-    run_engine -- asb --role "r$n" --connect "./$n/${path#./} = $mode" claude --version
-    [ "$status" -eq 1 ]
-    [ ! -s "$H/argv" ]
-    [[ $'\n'"$output"$'\n' == *$'\n'"agent-sandbox: connect: $PROJ/$n/$at became a symbolic link while this launch looked at it"*". Refusing to launch"$'\n'* ]]
-    [[ "$output" != *"could not check"* && "$output" != *"failed (exit"* && "$output" != *Traceback* ]]
-    run ! grep -rlx other "$H/home/.local/state/agent-sandbox/claude"
-  done
-}
-
-@test "a filter reads a copy of its source, by the source's name, and a source that becomes a link refuses the launch" {
-  printf '{"theme": "dark"}\n' >"$H/home/.claude.json"
-  turning none "$H/none"
-  run_engine -- asb --role a --connect 'config = copy' claude --version
-  [ "$status" -eq 0 ]
-  grep -rqF dark "$H"/home/.local/state/agent-sandbox/claude/*/a/config/copy
-  grep -qE " config-view $H/base/[^ ]*/\.claude\.json " "$H/py.log" # in the launch's own directory
-  run ! grep -qF " config-view $H/home/.claude.json " "$H/py.log"
-  turning take "$H/home/.claude.json"
-  : >"$H/argv"
-  run_engine -- asb --role b --connect 'config = copy' claude --version
-  [ "$status" -eq 1 ]
-  [ ! -s "$H/argv" ]
-  # shellcheck disable=SC2088 # a `~` in a sentence of asb's
-  [[ "$output" == *"connect: ~/.claude.json became a symbolic link while this launch looked at it. Refusing to launch"* ]]
 }
 
 @test "under --preset native a source that is a link is copied from where it leads" {

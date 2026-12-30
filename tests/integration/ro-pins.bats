@@ -840,7 +840,7 @@ part_in_place() {
     printf 'MINE\n' >"$IHOME/store/inview/real/s"
     printf 'SECRET\n' >"$IHOME/secret/real/s"
     # shellcheck disable=SC2088 # the declarations' own ~, the engine's to expand
-    local -a D=(--connect '~/store/ = read-write' --connect "./x/d/ = $m join-scoped outside:~/store/sub/real/")
+    local -a D=(--connect '~/store/ = read-write' --connect "extra = $m join-scoped outside:~/store/sub/real/")
     engine_cmd
     (cd "$IWORK" && exec env -i HOME="$IHOME" PATH="$I/bin:/usr/bin:/bin" USER="$(id -un)" TERM=xterm \
       AGENT_SANDBOX_PROFILE_DIR="$IPROFILES" AGENT_SANDBOX_SESSION_BASE="$I/base" AGENT_SANDBOX_KEEPER_GRACE=0 \
@@ -849,7 +849,7 @@ part_in_place() {
     local bg=$!
     wait_until -m "the held command in" in_or_ended "$W/a.in" "$bg"
     [ -e "$W/a.in" ]
-    run_sandboxed "${BASE[@]}" AGENT_SANDBOX_PRESET=shared -- "${D[@]}" --profile probe --exec bash -c 'echo "seen=$(cat x/d/s 2>/dev/null)" >>report'
+    run_sandboxed "${BASE[@]}" AGENT_SANDBOX_PRESET=shared -- "${D[@]}" --profile probe --exec bash -c 'echo "seen=$(cat ~/.probe/extra/s 2>/dev/null)" >>report'
     if [[ "$tgt" == *inview* ]]; then
       [ "$status" -eq 0 ] || {
         printf '%s\n' "$output" | tail -3 >&2
@@ -931,14 +931,17 @@ plant_docs() {
   [ -z "$(report seen)" ]
 }
 
-@test "a join-scoped copy-on-write declaration whose source is missing makes nothing on the host: each join reads an empty stand-in" {
-  # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
-  run_sandboxed "${BASE[@]}" -- --connect './x/d/ = copy-on-write join-scoped outside:~/nowhere/deep/' --profile probe --exec bash -c '
-    echo "seen=$(ls -A x/d | tr "\n" " ")" >>report; echo W >x/d/w && echo wrote=yes >>report'
+@test "a join-scoped copy-on-write channel whose source is missing makes nothing on the host: each join reads an empty stand-in; a declaration is skipped" {
+  run_sandboxed "${BASE[@]}" -- --connect 'extra = copy-on-write join-scoped outside:~/nowhere/deep/' --profile probe --exec bash -c '
+    cd ~/.probe; echo "seen=$(ls -A extra | tr "\n" " ")" >>"$OLDPWD/report"; echo W >extra/w && echo wrote=yes >>"$OLDPWD/report"'
   [ "$status" -eq 0 ]
   [ ! -e "$IHOME/nowhere" ]
   [ -z "$(report seen)" ]
   [ "$(report wrote)" = yes ]
+  run_sandboxed "${BASE[@]}" -- --connect './x/d/ = copy-on-write join-scoped outside:~/nowhere/deep/' --profile probe --exec test ! -e x
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"connect: './x/d/' (outside:$IHOME/nowhere/deep) does not exist, so its declaration is skipped this launch"* ]]
+  [ ! -e "$IHOME/nowhere" ]
 }
 
 # sbx_native SPEC_KEY SOURCE -- a sandbox: source naming a project with no record, so it
@@ -975,7 +978,7 @@ sbx_native() {
 }
 
 @test "directories on the way made for a hide get the mode bwrap gives a tmpfs's (0755); for a bind, 0700" {
-  printf '%s\n' 'profile_base="$HOME/.probe"' 'profile_hide=(missing/a/s)' >>"$IPROFILES/probe/profile.sh"
+  printf '[agent]\nbase = ~/.probe\nhide = missing/a/s\n' >>"$IPROFILES/probe/agent-sandbox"
   mkdir -p "$IHOME/big"
   # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
   run_sandboxed "${BASE[@]}" AGENT_SANDBOX_PRESET=shared -- --connect './n1/n2/key/ = read-only outside:~/big/' --profile probe --exec true
@@ -1156,7 +1159,7 @@ relo_link() {
 
 # hide_link -- the probe profile on a base (~/.probe) with lnk -> real, real/secret/s TOPSECRET.
 hide_link() {
-  printf '%s\n' 'profile_base="$HOME/.probe"' >>"$IPROFILES/probe/profile.sh"
+  printf '[agent]\nbase = ~/.probe\n' >>"$IPROFILES/probe/agent-sandbox"
   mkdir -p "$IHOME/.probe/real/secret" "$IHOME/.probe/other"
   printf 'TOPSECRET\n' >"$IHOME/.probe/real/secret/s"
   ln -s real "$IHOME/.probe/lnk"
@@ -1164,7 +1167,7 @@ hide_link() {
 
 @test "the profile's hide through a link is refused, naming the link and inviting a feature request (N)" {
   hide_link
-  printf '%s\n' 'profile_hide=(lnk/secret)' >>"$IPROFILES/probe/profile.sh"
+  printf '[agent]\nhide = lnk/secret\n' >>"$IPROFILES/probe/agent-sandbox"
   run_sandboxed "${BASE[@]}" AGENT_SANDBOX_PRESET=shared -- --profile probe --exec bash -c '
     echo "seen=$(cat "$HOME/.probe/real/secret/s" "$HOME/.probe/lnk/secret/s" 2>/dev/null)" >>"'"$W"'/report"'
   [ "$status" -ne 0 ]

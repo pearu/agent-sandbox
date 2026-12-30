@@ -19,6 +19,7 @@ from ..core.connect import Store as Another
 from ..core.contract import Contract
 from ..core.links import DIR, FILE
 from ..core.mounts import How, Mount, Place
+from ..core.opened import BELOW
 from ..core.policy import Policy
 from ..core.stores import BASE, COPY, LINKED, NOT_ONE, OWN, SEEDED, SEEN, UPPER, WORK, Store, flat
 from ..core.text import awk_fields, realpath_s
@@ -35,7 +36,8 @@ SKIPPED = "connect: %s does not exist, so its declaration is skipped this launch
 
 class Asked(NamedTuple):
     """What is asked for AT a path: its MODE, `hide` for a blank, and its SCOPE. WHOSE it is, a channel's by its name, "" for a line's. Its KIND, "" where a line does not say. The SOURCE, elsewhere on the host, "" for the path itself;
-    or the store of ANOTHER role. The KEY, as it was written; and is its missing source to be CREATEd?"""
+    or the store of ANOTHER role. The KEY, as it was written; and is its missing source to be CREATEd? Of a path of the profile's: the
+    template that a file of the role's own STARTS as; the script's function that makes the view of it that is read, its FILTER; and what the names of the VENDOR's own files in it begin with."""
 
     at: str
     mode: str
@@ -46,6 +48,9 @@ class Asked(NamedTuple):
     another: Another | None = None
     key: str = ""
     create: bool = False
+    starts: str = ""
+    filter: str = ""
+    vendor: tuple[str, ...] = ()
 
 
 class What(enum.Enum):
@@ -84,11 +89,12 @@ class At(NamedTuple):
 
 
 class Make(NamedTuple):
-    """What asb makes at PATH, a real one: a KIND, with a TEXT if it is a file."""
+    """What asb makes at PATH, a real one: a KIND, and if it is a file with a TEXT, or as the file that it STARTS as."""
 
     path: str
     kind: str
     text: str = ""
+    starts: str = ""
 
 
 class Does(enum.Enum):
@@ -101,7 +107,7 @@ class Does(enum.Enum):
 
 
 class Reading(NamedTuple):
-    """What is done, HOW, for a READ, of what was ASKED: a source of a KIND. BESIDE the store: the hashes that go with it; and of a layer the role's own directory, its UPPER."""
+    """What is done, HOW, for a READ, of what was ASKED: a source of a KIND. BESIDE the store: the hashes that go with it; and of a layer the role's own directory, its UPPER. Is a source that is made for the user ALONE to enter?"""
 
     read: Read
     how: Does
@@ -109,6 +115,7 @@ class Reading(NamedTuple):
     asked: Asked
     beside: str = ""
     upper: str = ""
+    alone: bool = False
 
 
 class Join(NamedTuple):
@@ -152,27 +159,34 @@ class Plan:
         """Of a launch that nothing refuses."""
         return [x.record for x in self.each if x.asked.whose and not x.why]
 
-    def make(self, path: str, kind: str, home: str, text: str = "") -> None:
+    def make(self, path: str, kind: str, home: str, text: str = "", starts: str = "") -> None:
         """PATH is there, one of KIND, before anything is mounted. Refused, with nothing made: something else is, at it or on its way."""
         if self.will_be(path, kind, home):
-            self.makes.append(Make(self.ways(path).target, kind, text))
+            self.makes.append(Make(self.ways(path).target, kind, text, starts))
 
     def will_be(self, path: str, kind: str, home: str) -> bool:
         """PATH is there for what comes after; False: it is already."""
-        way = self.ways(path)
-        at = way.target
-        if way.kind == kind or not at:  # a loop is said by its links (launch/links.py)
+        if not lacks(self.ways, path, kind, home):
             return False
-        while not self.ways(at).kind:
-            at = os.path.dirname(at)
-        found = self.ways(at).kind
-        if at == way.target or found == FILE:
-            raise Refused(1, "connect: %s cannot be made: %s is a %s, where a %s is wanted. Refusing to launch" % (tilde(path, home), tilde(at, home), _NAMED[found], _NAMED[kind if at == way.target else DIR]))
-        self.ways = self.ways.with_made(way.target, kind)
+        self.ways = self.ways.with_made(self.ways(path).target, kind)
         return True
 
 
-_NAMED = {DIR: "directory", FILE: "file"}
+NAMED = {DIR: "directory", FILE: "file"}
+
+
+def lacks(ways: Ways, path: str, kind: str, home: str) -> bool:
+    """Is nothing at PATH, where one of KIND is wanted? Refused: something else is, at it or on its way."""
+    way = ways(path)
+    at = way.target
+    if way.kind == kind or not at:  # a loop is said by its links (launch/links.py)
+        return False
+    while not ways(at).kind:
+        at = os.path.dirname(at)
+    found = ways(at).kind
+    if at == way.target or found == FILE:
+        raise Refused(1, "connect: %s cannot be made: %s is a %s, where a %s is wanted. Refusing to launch" % (tilde(path, home), tilde(at, home), NAMED[found], NAMED[kind if at == way.target else DIR]))
+    return True
 
 
 # ---- what is asked for ----
@@ -197,7 +211,9 @@ def asked(c: Channels, of: Of, sources: Mapping[str, str], hide: Iterable[str]) 
         for p in ch.paths:
             at = filled(p.path, of)
             source = "" if isinstance(g.source, Another) else g.source.path if g.source else sources.get(at, "")
-            found.append((0, Asked(at, g.mode, g.scope, ch.name, p.kind, source if source != at else "", g.source if isinstance(g.source, Another) else None, ch.name, ch.create and p.kind == DIR)))
+            says = dict(p.says)
+            found.append((0, Asked(at, g.mode, g.scope, ch.name, p.kind, source if source != at else "", g.source if isinstance(g.source, Another) else None, ch.name, ch.create and p.kind == DIR, filled(says.get("start", ""), of), says.get("filter", ""),
+                                   tuple(v for q in ch.paths for k, v in q.says if k == "vendor"))))
     for at, g in c.each.items():
         if "/" in at:
             source = g.source.path if isinstance(g.source, Outside) else ""
@@ -247,7 +263,7 @@ def _at(a: Asked, role: Role, p: Plan, covered: bool) -> At:
         p.mounts.append(Mount(a.at, How.NOTHING, ""))
         p.places[a.at] = Place(a.at, "", HIDE)
         return At(a, What.BLANK)
-    asbs = False
+    asbs = ""
     if a.another:
         source, asbs = _of_another(a, a.another, role, p)
         if not source:
@@ -262,8 +278,8 @@ def _at(a: Asked, role: Role, p: Plan, covered: bool) -> At:
     return gives(a, asbs, role, p, covered)
 
 
-def gives(a: Asked, asbs: bool, role: Role, p: Plan, covered: bool) -> At:
-    """What the mode of A gives. ASBS: its source is another role's store."""
+def gives(a: Asked, asbs: str, role: Role, p: Plan, covered: bool) -> At:
+    """What the mode of A gives. ASBS: its source where that is in another role's store, as it is opened (core/opened.py), "" for any other."""
     source, itself, kind = a.source or a.at, not a.source, a.kind or p.ways(a.source or a.at).kind or FILE
     there = p.ways(source).kind != ""
     if not a.whose and a.kind == DIR and p.ways(source).kind == FILE:
@@ -279,7 +295,7 @@ def gives(a: Asked, asbs: bool, role: Role, p: Plan, covered: bool) -> At:
 
     def of_the_host(at: str, path: str) -> Mount:
         way = p.ways(path)
-        return Mount(at, How.READ_ONLY if mode == "read-only" else How.READ_WRITE if way.kind == DIR else How.FILE, way.target or path, directory=way.kind == DIR)
+        return Mount(at, How.READ_ONLY if mode == "read-only" else How.READ_WRITE if way.kind == DIR else How.FILE, asbs or way.target or path, directory=way.kind == DIR)
 
     def instead(name: str) -> str:
         """An empty one of the launch's own."""
@@ -292,7 +308,7 @@ def gives(a: Asked, asbs: bool, role: Role, p: Plan, covered: bool) -> At:
         if not there:
             if not any(not under(role.home, s.link) and not under(role.project, s.link) for s in p.ways(source).links):
                 p.will_be(source, DIR, role.home)
-            p.reads.append(Reading(Read(at, source, source, True), Does.MADE, DIR, a))
+            p.reads.append(Reading(Read(at, source, source, True), Does.MADE, DIR, a, alone=mode == "read-only"))
 
     def slot(of: str) -> str:
         path = role.store.slot(a.whose, of, a.at, a.scope)
@@ -347,12 +363,12 @@ def gives(a: Asked, asbs: bool, role: Role, p: Plan, covered: bool) -> At:
     had = p.ways(store).kind
     if mode == OWN:
         kind = DIR if had == DIR else kind  # what the role has stays a directory, whatever the user's is by now
-        p.make(store, kind, role.home)
+        p.make(store, kind, role.home, starts=a.starts)
     else:
         assert mode in (SEEDED, COPY)  # the six modes
         if a.whose and kind == FILE and p.ways(source).kind == DIR and not (mode == SEEDED and had):
             raise Refused(1, "connect: %s is a directory, where a file is wanted. Refusing to launch" % tilde(source, role.home))
-        p.reads.append(Reading(Read(a.at, source, store), Does.ONCE if mode == SEEDED else Does.SYNCED, kind, a, slot(BASE) if mode == COPY else ""))
+        p.reads.append(Reading(Read(a.at, asbs or source, store), Does.ONCE if mode == SEEDED else Does.SYNCED, kind, a, slot(BASE) if mode == COPY else ""))
         if mode == SEEDED:  # it stays what it was seeded as
             kind = had or p.ways(source).kind or kind
         elif had == DIR:
@@ -367,19 +383,19 @@ def _named(a: Asked) -> str:
     return "'%s'" % a.key + (" (%s)" % a.another.written if a.another else " (outside:%s)" % a.source if a.source else "")
 
 
-def _of_another(a: Asked, of: Another, role: Role, p: Plan) -> tuple[str, bool]:
-    """Where what the other role has at A's path is, "" for nothing, which is said; and is it a store of asb's, and not the user's own path? Refused: it is no one place; or a link is on its way below the store, which that role
+def _of_another(a: Asked, of: Another, role: Role, p: Plan) -> tuple[str, str]:
+    """Where what the other role has at A's path is, "" for nothing, which is said; and where that is in a store of asb's, and not the user's own path, the same as it is opened. Refused: it is no one place; or a link is on its way below the store, which that role
     writes: nobody was asked for what it leads to."""
     store = Store.of(role.state, role.store.profile, stores.slug(of.project), of.role)
-    held = store.held(a.at)
+    held, asbs = store.held(a.at), ""
     if held is None:
         path = role.sources.get(a.at, a.at)
     elif not held.channel:
         p.said.append((True, "connect: '%s' has no store at '%s' (not among the paths its last launch bound); skipped this launch" % (of.written, a.at)))
-        return "", False
+        return "", ""
     elif not held.store:
         p.said.append((False, "connect: '%s' had nothing at '%s' at its last launch; skipped this launch" % (of.written, a.at)))
-        return "", False
+        return "", ""
     elif held.store == NOT_ONE:
         raise Refused(1, "connect: '%s' keeps '%s' at %s, which is not one store to read (an overlay, or a store per join). Refusing rather than reading something else; 'sandbox:' reads a role's own, seed-only, copy, read-only or "
                          "read-write channel (#200)." % (of.written, held.channel, held.mode))
@@ -387,10 +403,11 @@ def _of_another(a: Asked, of: Another, role: Role, p: Plan) -> tuple[str, bool]:
         path = held.store + held.rest
         if under(held.store, role.state):
             _no_link_below(held.store, held.rest, a, of, role, p.ways)
+            asbs = held.store + (BELOW + held.rest.lstrip("/") if held.rest else "")
     if not p.ways(path).kind:
         p.said.append((False, "connect: '%s' has nothing at '%s' yet; skipped this launch" % (of.written, a.at)))
-        return "", False
-    return path, under(path, role.state)
+        return "", ""
+    return path, asbs
 
 
 def _no_link_below(store: str, rest: str, a: Asked, of: Another, role: Role, ways: Ways) -> None:

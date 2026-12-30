@@ -29,7 +29,7 @@ from .core.protected import Guard
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import base, check, given, names, reach, told, who
+from .launch import base, check, given, names, plan, reach, told, who
 from .trust import Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
@@ -284,3 +284,5 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, given_: given.Chan
     yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)
     if given_:
         yield from names.of_kept(given.kept_at(given_, of))
+        hide, said = plan.hidden(c, w.policy, role)
+        yield from names.of_handed(given.Handed(given_, tuple(hide), tuple(said)))

@@ -2,12 +2,17 @@
 
 import os
 import pathlib
+import shutil
+import stat
 
+import agent_sandbox.trust as trust
 from agent_sandbox.core import contract, line, policy, stores
 from agent_sandbox.core.connect import Of
+from agent_sandbox.core.links import Link, Record, followed, kind
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import base, check, given, plan
+from agent_sandbox.launch import base, check, given, mounted, plan
+from conftest import ROOT
 
 PROFILE = """[agent]
 base = ~/.pr
@@ -91,7 +96,7 @@ class World:
         return given.given(x, None, given.Host(self.of, {"HOME": str(self.home)}))
 
     def role(self, c):
-        sources = {self.path("~/.pr/conf.json"): self.path("~/.conf.json"), self.path("~/.pr/far"): self.path("~/far-src")}
+        sources = {p.path: v for ch in self.contract.channels for p in ch.paths for k, v in p.says if k == "outside"}
         return plan.Role(self.store, str(self.state), str(self.home), str(self.project), str(self.top / "session"), c.overlay.value != "off", c.preset.value == "native", sources)
 
     def places(self, c):
@@ -132,6 +137,54 @@ class World:
             out.append((self.said(name), mode, self.said(what.strip())))
             held = ""
         return out, end, said
+
+    def on_disk(self, more="", script=""):
+        """The profile as a launch reads it, with MORE lines, and a SCRIPT."""
+        d = self.top / "profiles/pr"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "agent-sandbox").write_text(PROFILE + more)
+        (d / "profile.sh").write_text("profile_slug() { printf slug; }\n" + script)
+        (d / "conf.json").write_text('{"from": "template"}\n')
+
+    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", **more):
+        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new."""
+        if not (self.top / "profiles").exists():
+            self.on_disk()
+        session = self.top / "session"
+        shutil.rmtree(session, ignore_errors=True)
+        session.mkdir()
+        store = os.path.dirname(self.store.path) + "/" + role
+        sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
+        hide, said = plan.hidden(self.contract, None, role)
+        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), mounted.PLACES, *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
+                  "binds": binds, "ro-binds": ro_binds, "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
+        (session / "mounts").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
+        env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
+        status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", str(session), quiet, inside], env, trust.judge, lambda path: "slug")
+        got = mounted.read(str(session / "mounts")) if status == 0 else {}
+        args = session / "bwrap.args"
+        return status, got, args.read_text(errors="surrogateescape").split("\0")[:-1] if args.exists() else None
+
+    @property
+    def view(self):
+        """The one on record for the review, of the role a."""
+        return Record(str(self.project), str(self.home)).view("pr", "a")
+
+    def approve(self, path, mode):
+        """The user says yes to the link at PATH."""
+        path = self.path(path)
+        Record(str(self.project), str(self.home)).add(Link(path, *followed(path), kind(os.path.realpath(path)), mode))
+
+    def tree_modes(self):
+        """What a launch may not change, by path, mode and text; without the times of directories, the launch's own, and the view."""
+        out = {}
+        for d, ds, fs in os.walk(self.top):
+            for x in (os.path.join(d, x) for x in ds + fs):
+                if not x.startswith((str(self.top / "session"), str(self.home / ".config"))):
+                    s = os.lstat(x)
+                    readable = stat.S_ISREG(s.st_mode) and s.st_mode & 0o400
+                    out[x] = (s.st_mode, os.readlink(x) if stat.S_ISLNK(s.st_mode) else pathlib.Path(x).read_bytes() if readable else "")
+        return out
 
     def tree(self):
         """All that is there: each path, its mode, and its text."""

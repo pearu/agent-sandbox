@@ -10,12 +10,25 @@ import os
 import stat
 
 
+BELOW = "/./"  # between a store and what lies below it: every opening passes over it, and no path of asb's has it by itself, as each is written `plain`, nor has a real path. One of the user's may: of that it is not asked
+
+
 class IsLink(Exception):
     """AT, a part of a path, is a link."""
 
     def __init__(self, at: str) -> None:
         super().__init__(at)
         self.at = at
+
+
+def plain(path: str) -> str:
+    """PATH, one from the root, with no part that is empty or a dot, which a variable of the user's may have; a `..` stays, as what is above a link is another directory than what is written before it."""
+    return "/" + "/".join(x for x in path.split("/") if x not in ("", "."))
+
+
+def asbs(path: str) -> str:
+    """Of PATH, a store of asb's, the directory to which the way is the user's, as no role can write there: the one that the store is in. A path below a store is written STORE/./REST, and no part of the REST is a link either."""
+    return os.path.dirname(plain(path.partition(BELOW)[0]))
 
 
 def opened(path: str, tops: tuple[str, ...] = ()) -> int | None:

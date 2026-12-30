@@ -1,5 +1,5 @@
 """profile_facts.py CHECKOUT NAME KIND -- what the profile NAME of the CHECKOUT says, for the tests' adapters (profile_facts, adapters.bash), as the package reads it: a line for
-each value of KIND, and one, its words with tabs between, for `resume`, `install`, `account-paths` and `account-expiry`; none for what it does not say. A KIND that is a variable of the engine's
+each value of KIND, and one, its words with tabs between, for `resume`, `install`, `account-paths`, `hide` and `account-expiry`; none for what it does not say. A KIND that is a variable of the engine's
 contract, profile_*, is the values that a launch hands it there, for the project it is run in."""
 
 import os
@@ -20,6 +20,7 @@ if "profile_" in kind:
             print(value)
     sys.exit()
 said = {"command": [c.command or c.name], "base": [c.base.path], "resume": ["\t".join(c.resume)], "install": ["\t".join(filter(None, c.recipe))], "account-paths": ["\t".join(c.accounts.files)],
+        "hide": ["\t".join(c.hide)],
         "account-expiry": ["\t".join(c.accounts.expiry or ())], "version": c.versions.known, "pin": [c.versions.pin], "versions-said": c.versions.said, "said": (*c.said, c.refused)}[kind]
 for x in filter(None, said):
     print(x)

@@ -516,9 +516,11 @@ Sections:
   project = read-write
   ```
 
-  bwrap cannot make a mount point in a read-only tree, so a declared path the project
-  does not have yet (an `own` one, or one with a source elsewhere) gets its mount point
-  made on the host before the launch, as bwrap would have made it in a read-write tree.
+  bwrap cannot make a mount point in a read-only tree, so a declared path that is not there
+  yet (an `own` one, or one with a source elsewhere), in the project or in any directory that
+  the role is given read-only, gets its mount point made on the host before the launch, as
+  bwrap would have made it in a read-write tree: a directory, which stays, or an empty file,
+  which goes again when the session ends.
 
   A key that contains **`/`** is a **path declaration** rather than a channel:
   `./scratch/ = own` gives the sandbox a directory of its own at `./scratch`,

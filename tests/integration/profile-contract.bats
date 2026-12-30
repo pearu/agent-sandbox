@@ -91,7 +91,7 @@ printf "inside\\n" >%q/contract-written 2>/dev/null && echo wrote=yes' \
 contract_hide() {
   contract_setup "$1"
   local -a hide=()
-  mapfile -t hide < <(profile_get "$1" profile_hide)
+  IFS=$'\t' read -r -a hide <<<"$(profile_facts "$1" hide)"
   ((${#hide[@]})) || skip "the $1 profile hides nothing"
   local h script="" i=0
   for h in "${hide[@]}"; do

@@ -94,6 +94,13 @@ def test_what_a_path_is_held_by_is_the_longest_of_the_record_and_the_rest_below_
     assert [store.has(p, "/n") for p in held] == ["/s/own", "/s/own/x/y", "/s/copy", "/s/copy/x", "", "", "", ""]
 
 
+def test_the_place_on_record_is_given_plain_whatever_the_state_directory_was_written_with(store):
+    """An asb from before wrote it as a variable of the user's had it; and by that name it would be no store in the state directory. A `..` stays: above a link it is another directory than the text says."""
+    for place, want in (("/x/./state/b/own", "/x/state/b/own"), ("/x//state/b/own/.", "/x/state/b/own"), ("/x/l/../state/b/own", "/x/l/../state/b/own"), (NOT_ONE, NOT_ONE), ("", "")):
+        record(store, "record.tsv", "c\town\t/h/d\t%s\n" % place)
+        assert store.held("/h/d/x") == Held("c", "own", want, "/x")
+
+
 def test_its_project(store):
     assert store.project == ""
     for text, want in (("/p/x\n", "/p/x"), ("/p/x", "/p/x"), ("/a b \nmore\n", "/a b "), ("", ""), (b"/p/\xff\n", "/p/\udcff")):

@@ -533,6 +533,21 @@ def test_b_a_place_whose_launch_would_be_refused_says_the_sentence_and_the_other
     assert ("~/d", "own", "declared; this role's own") in rows
 
 
+@pytest.mark.parametrize("line, what", [("./g/x = own", "%s/g/x cannot be made: %s/g is a file, where a directory is wanted"), ("./g/x/y/ = own", "%s/g/x/y cannot be made: %s/g is a file, where a directory is wanted"),
+                                        ("./sub = copy outside:~/f", "%s/sub cannot be made: %s/sub is a directory, where a file is wanted"), ("./g = own", "%s/g cannot be made: %s/g is a file, where a directory is wanted")])
+@pytest.mark.parametrize("project", ["read-only", "read-write"])
+def test_b_a_place_over_which_nothing_can_be_mounted(w, line, what, project):
+    """A file is on its way, or the other kind is there, as the host shows it: a launch says the same."""
+    if line == "./g = own":  # from when the user's was a directory
+        os.makedirs(w.store.slot("", "own", w.path("./g")))
+    lines = "project = " + project, line
+    rows, end, _ = w.table(*lines)
+    said = "connect: %s. Refusing to launch" % what.replace("%s", ".")
+    assert [r[2] for r in rows if r[0] == line.split()[0].rstrip("/")] == [said] and end.startswith("check: a launch would be refused")
+    assert w.ask(*lines)[0] == 1
+    assert "refused" not in w.table("project = " + project, "~/f/x = own")[1]  # in the home, which is blank, it is a place like any other
+
+
 @pytest.mark.parametrize("more, end", [({"overlay": "off"}, "needs an overlay, and the overlay is turned off; refusing rather than copying the whole project."), ({"preset": "native"}, "is refused under --preset native, which layers nothing.")])
 def test_b_the_project_that_no_launch_gives_so(w, more, end):
     assert has(w, ".", "project = copy-on-write") == ("copy-on-write", "the project")

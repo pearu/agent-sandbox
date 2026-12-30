@@ -188,7 +188,8 @@ def test_for_each_session_an_empty_one_stands_in_and_what_it_begins_from_is_hand
     flat = {k: stores.flat(w.path(k)) for k in ("~/o", "~/f", "~/d", "~/o/f")}
     assert p.joins == [Join(DIR, flat["~/o"], w.path("~/o"), w.path("~/o")), Join(FILE, flat["~/f"], w.path("~/f")), Join(DIR, flat["~/d"], w.path("~/d"), "", "2"), Join(FILE, flat["~/o/f"], w.path("~/o/f"), w.path("~/o/f"))]
     assert [(m.at, m.source) for m in p.mounts if m.at.startswith("/run")] == [(plan.STAGE, w.store.path + "/@join-stage"), (plan.LOWER + "2", w.path("~/d"))]
-    assert all(m.how is How.READ_ONLY and m.source.startswith(str(w.top / "session")) for m in p.mounts if m.at in map(w.path, flat)) and p.reads == []
+    at = {w.path(k): "%s/session/connect/@join/%s" % (w.top, name) for k, name in flat.items()}
+    assert {m.at: (m.how, m.source) for m in p.mounts if m.at in at} == {k: (How.READ_ONLY, x) for k, x in at.items()} and p.reads == []
     assert {m.path for m in p.makes} >= {w.store.path + "/@join-stage", w.store.path + "/@join"}
 
 
@@ -232,7 +233,8 @@ def test_another_roles_store_is_that_of_its_longest_path_and_the_rest_below_it(w
     w.of_b(("docs", "own", "~/.pr/docs", store), ("other", "own", "~/.pr", "/none"), ("later", "own", "~/.pr/docs/s2", "/none"))
     x, [m], p = w.at(key.rstrip("/"), "%s = %s sandbox:@b" % (key, mode))
     assert x.source == store + rest and p.places[m.at].mode == "-" and p.places[m.at].source == ""
-    assert m.source == (store + rest if mode == "read-only" else x.store) and [q.read.source for q in p.reads if q.read.at == m.at] == ([] if mode == "read-only" else [store + rest])
+    opened = store + ("/." + rest if rest else "")  # no part of the rest is followed
+    assert m.source == (opened if mode == "read-only" else x.store) and [q.read.source for q in p.reads if q.read.at == m.at] == ([] if mode == "read-only" else [opened])
 
 
 # where a link stands, by what a line asks for; and what it leads to
@@ -310,6 +312,17 @@ def test_under_native_a_line_has_another_roles_store_and_a_channel_has_not(w):
     for role, what, record_ in (("b", What.ELSEWHERE, ("docs", "read-write", w.path("~/.pr/docs"), store)), ("c", What.HOSTS, ("docs", "read-only", w.path("~/.pr/docs"), w.path("~/.pr/docs")))):
         p = w.plan("docs = read-only sandbox:@" + role, preset="native")
         assert [x.what for x in p.each if x.asked.at == w.path("~/.pr/docs")] == [what] and record_ in p.record
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_under_native_a_channels_own_place_is_bound_where_a_line_binds_above_it(w, there):
+    """What that line shows there is not the channel's; with no such line the home shows it as it is."""
+    at = w.path("~/.pr/docs/in")
+    if there:
+        os.mkdir(at)
+    x, [m], p = next((x, [m for m in p.mounts if m.at == at], p) for p in [w.plan("~/.pr/docs/ = own", "inner = read-write", preset="native")] for x in p.each if x.asked.at == at)
+    assert x.what is What.HOSTS and (m.how, m.source) == (How.READ_WRITE, at) and [q.how for q in p.reads if q.read.at == at] == ([] if there else [plan.Does.MADE])
+    assert [x.what for x in w.plan("inner = read-write", preset="native").each if x.asked.at == at] == [What.SHOWS]
 
 
 def test_under_native_a_store_that_is_a_link_is_followed(w):
@@ -486,7 +499,7 @@ def shows(w, m):
         return "a layer over " + ("an empty one" if m.source.startswith(str(w.top / "session")) else m.source), True
     if m.source.startswith(w.store.path):
         return "the role's", True
-    return m.source, m.how is not How.READ_ONLY
+    return m.source.replace("/./", "/"), m.how is not How.READ_ONLY
 
 
 def test_at_random_what_shows_at_a_place_is_what_its_mode_says(tmp_path):
@@ -513,12 +526,18 @@ def test_at_random_what_shows_at_a_place_is_what_its_mode_says(tmp_path):
 
 
 def test_at_random_the_deeper_line_governs_in_whichever_order_they_were_said(tmp_path):
+    n = 0
     for seed, rng, w, lines, more in each(tmp_path):
         mounts = [w.plan(*ls, **more).mounts for ls in (lines, rng.sample(lines, len(lines)))]
         shown = [{m.at: (m.how, m.source.rsplit("-", 1)[0], m.upper) for m in ms if not m.at.startswith("/run/")} for ms in mounts]
         assert shown[0] == shown[1], (seed, lines)
+        for x in w.plan(*lines, **more).each:
+            if x.what is What.SHOWS:  # the home does, and so nothing is bound above it
+                n += 1
+                assert not any(x.asked.at.startswith(m.at + "/") for m in mounts[0]), (seed, lines, x)
         for ms in mounts:
             assert all(a.at.count("/") <= b.at.count("/") for a, b in itertools.pairwise(m for m in ms if not m.at.startswith("/run/"))), (seed, lines)
+    assert n > 10
 
 
 def test_at_random_deciding_makes_nothing_and_reads_each_link_once(tmp_path, monkeypatch):

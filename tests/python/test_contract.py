@@ -2,7 +2,7 @@
 engine has of it.
 
 THE READER is held to bash's: contract_answers.json has every variable of the contract that the engine still
-has, and three that it has no more (as_it_was), each message and the status, as the last engine that read such files itself left them, of files by hand
+has, and those that it has no more (as_it_was), each message and the status, as the last engine that read such files itself left them, of files by hand
 and generated ones, in the C locale. It started with what a profile's script could have set. A file whose
 reading has changed on purpose since is not there: one that is refused, of which more is read (T110), its base
 too, and one with a channel in several places, whose lines stand together. What holds of every file, whatever
@@ -25,6 +25,7 @@ import pytest
 
 from agent_sandbox.core import ENC, ERRS, Refused, contract, policy
 from agent_sandbox.launch import names
+from agent_sandbox.core.contract import SLUG
 from agent_sandbox.core.values import HOST
 from conftest import ROOT
 from contract_generated import REST, profiles
@@ -115,9 +116,14 @@ def played(c):
 
 
 def as_it_was(c):
-    """The same, with the three that no bash reads any more, a channel's logins, its modes under a preset, and what is left native on purpose, which the record has."""
+    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117)."""
+    def paths(word):
+        return [(SLUG.sub(lambda m: slug(m[1] or ""), p.path), v) for ch in c.channels for p in ch.paths for k, v in p.says if k == word]
     more = {"profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
-            "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes]}
+            "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes],
+            "profile_hide": [*c.hide], "profile_account_paths": [*c.accounts.files], "profile_channel_create": [ch.name for ch in c.channels if ch.create], "profile_channel_links": [at for at, _ in paths("links")], "profile_channel_filters": ["%s\t%s" % x for x in paths("filter")],
+            "profile_channel_start": ["%s\t%s" % (at, SLUG.sub(lambda m: slug(m[1] or ""), v)) for at, v in paths("start")],
+            "profile_channel_vendor": ["%s\t%s" % (ch.name, " ".join(v)) for ch in c.channels if (v := [x for p in ch.paths for k, x in p.says if k == "vendor"])]}
     return played(c) | {k: v for k, v in more.items() if v}
 
 
@@ -236,7 +242,7 @@ def test_what_the_bash_reader_did_otherwise(tmp_path, monkeypatch):
     (tmp_path / "vendor:x").touch()
     monkeypatch.chdir(tmp_path)
     for title, (text, want) in OTHERWISE.items():
-        got = played(the_contract("/dir/NAME", text, None, None))
+        got = as_it_was(the_contract("/dir/NAME", text, None, None))
         assert {k: [x.replace("/dir/NAME", "DIR") for x in v] for k, v in got.items() if k in want or k == "said"} == want, title
 
 

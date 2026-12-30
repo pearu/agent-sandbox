@@ -109,7 +109,7 @@ def main(argv: list[str]) -> int:
 
         trust, profile = (importlib.import_module(_package().__name__ + x) for x in (".trust", ".core.external.profile"))
         try:
-            return int(importlib.import_module(_package().__name__ + ".launch.mounted").main(argv[1:], os.environ, trust.judge, functools.partial(profile.said, os.environ, argv[2] + "/" + argv[4], "profile_slug", argv[1])))
+            return int(importlib.import_module(_package().__name__ + ".launch.mounted").main(argv[1:], os.environ, trust.judge, functools.partial(profile.said, os.environ, argv[2] + "/" + argv[4], "profile_slug")))
         except KeyboardInterrupt:
             _interrupted()
     # `read ...`, what a launch reads into a store (_as_read)

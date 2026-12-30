@@ -117,14 +117,14 @@ STEP
   done
 }
 
-@test "a role's directory of a layer that is another one by then refuses the launch, with nothing left of it" {
+@test "a role's directory of a layer that is a symbolic link refuses the launch, with nothing left of it" {
   inside './d/ = copy-on-write' -- 'cat d/a'
   local u
   u="$(upper d)"
   mv "$u" "$u.was" && mkdir "$W/elsewhere" && ln -s "$W/elsewhere" "$u"
   inside './d/ = copy-on-write' -- 'echo ran'
   [ "$status" -eq 1 ]
-  [[ "$output" == *"became a symbolic link while this launch looked at it. Refusing to launch"* ]]
+  [[ "$output" == *"connect: the store ~/.local/state/agent-sandbox/probe/"*" is a symbolic link, which asb never makes there: remove the link"* ]]
   [ ! -s "$W/out/say" ]
   [ -z "$(ls -A "$W/elsewhere")" ]
   [ -z "$(compgen -G "$IHOME/.local/state/agent-sandbox/probe/*/default/keeper")" ]

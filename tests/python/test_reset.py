@@ -9,7 +9,6 @@ import random
 import re
 import shutil
 import stat
-import subprocess
 
 import pytest
 from test_approval import nonroot
@@ -42,15 +41,6 @@ def test_a_long_name_is_cut_and_no_two_are_one():
     a, b = "/" + "l" * 200 + "/a", "/" + "l" * 200 + "/b"
     assert flat("/" + "l" * 200) == "l" * 200 and flat("/" + "l" * 199 + "/x")[:200] == "l" * 199 + "_"
     assert flat(a) != flat(b) and len(flat(a)) == len(flat(b)) == 217 and flat(a).startswith("l" * 200 + "-")
-
-
-@pytest.mark.parametrize("locale, name", [("C.UTF-8", flat), ("C", flat_by_bytes)])
-def test_the_names_are_those_that_bash_has_for_a_launchs_binds(locale, name):
-    """_as_iso_slug, until the binds are the package's: a store that a launch made is the one that is reset."""
-    paths = [*("/h/" + n.replace("\0", "") for n in NAMES if not n.endswith("\n")), "/h", "/", "//x", "/" + "é" * 201, "/" + "é" * 120, "/x" + "é" * 120, "/" + "l/" * 150 + "x", "/h/\udcff"]
-    ask = 'source "$1"; for p in "${@:2}"; do printf "%s\\0" "$(_as_iso_slug "$p")"; done'
-    got = subprocess.run(["bash", "-c", ask, "_", ENGINE, *paths], stdout=subprocess.PIPE, env={"LC_ALL": locale, "PATH": "/usr/bin:/bin"}, check=True).stdout
-    assert got.decode("utf-8", "surrogateescape").split("\0")[:-1] == [name(p) for p in paths]
 
 
 # ---- where a role has its store of a channel's path ----
