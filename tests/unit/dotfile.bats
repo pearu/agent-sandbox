@@ -242,6 +242,37 @@ trust() {
   [ "$(setenv_value CONDA_PKGS_DIRS)" = "$pkgs,$base/pkgs" ]
 }
 
+@test "[conda] a pkgs that is a protected place refuses the launch and --check, and the sentence names the key" {
+  mkdir -p "$H/home/.gnupg" "$H/conda/envs/e/conda-meta"
+  printf '[conda]\nname = e\npkgs = ~/.gnupg\n' >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  local says="[conda] pkgs = ~/.gnupg: refusing '~/.gnupg' ('$H/home/.gnupg' is the secret store '$H/home/.gnupg')."
+  run_engine MAMBA_ROOT_PREFIX="$H/conda" -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$says"* ]]
+  [ ! -s "$H/argv" ]
+  run_engine MAMBA_ROOT_PREFIX="$H/conda" -- asb --check claude
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$says"* ]]
+}
+
+@test "[conda] a link in the project on the way of pkgs waits for approval; ~/.cache as a link is followed" {
+  mkdir -p "$H/ext/pkgs" "$H/disk" "$H/conda/envs/e/conda-meta"
+  ln -s "$H/ext" "$PROJ/c"
+  printf '[conda]\nname = e\npkgs = c/pkgs\n' >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  run_engine MAMBA_ROOT_PREFIX="$H/conda" -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$PROJ/c/pkgs is reached through a symbolic link ($PROJ/c -> $H/ext)"*"Refusing to launch until it is reviewed"* ]]
+  [ ! -s "$H/argv" ]
+  printf '[conda]\nname = e\n' >"$PROJ/.agent-sandbox"
+  trust "$PROJ"
+  ln -s "$H/disk" "$H/home/.cache"
+  run_engine MAMBA_ROOT_PREFIX="$H/conda" -- asb claude --version
+  [ "$status" -eq 0 ]
+  argv_has --bind "$H/disk/agent-sandbox/conda-pkgs" "$H/home/.cache/agent-sandbox/conda-pkgs"
+}
+
 @test "[conda] prefix not built yet, no env active: the conda base is bound read-only, so it can be created there" {
   # The hostb case: a shell with MAMBA_ROOT_PREFIX and no active env (CONDA_PREFIX
   # empty) launched a role whose prefix was an empty directory -- and found no conda.

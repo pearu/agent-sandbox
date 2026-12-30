@@ -187,6 +187,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 r = reach.reach(x, view, environ, os.getcwd())
                 purpose = None if w.keeper or w.verb else live.content.purpose if live.content else {}
                 given_ = given.given(x, view, given.Host(_of(w, h), environ, asb.invoked, live.there, purpose))
+                reach.judged(r, view, _of(w, h).guard, os.getcwd(), given_.preset.value == "native")
                 told_ = told.told(view, _of(w, h), given_.each, r.briefing.value == "on", turn, starts or x.verb == "--check")
                 if starts and told_.start and told_.start.why:
                     raise told.refusal(told_.start, w.role or "default", asb.invoked)

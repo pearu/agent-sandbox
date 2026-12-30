@@ -146,8 +146,9 @@ class World:
         (d / "profile.sh").write_text("profile_slug() { printf slug; }\n" + script)
         (d / "conf.json").write_text('{"from": "template"}\n')
 
-    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", **more):
-        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own."""
+    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", conda=("", "read-only", ""), **more):
+        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. CONDA: its environment, the mode of that, and its package
+        cache, each "" for none."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         session = self.top / "session"
@@ -156,8 +157,9 @@ class World:
         store = os.path.dirname(self.store.path) + "/" + role
         sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
         hide, said = plan.hidden(self.contract, None, role)
-        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), mounted.PLACES, *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
-                  "binds": binds, "ro-binds": ro_binds, "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
+        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), *([mounted.ENVIRONMENT] if conda[0] else []), *([mounted.CACHE] if conda[2] else []), mounted.PLACES, *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
+                  "binds": binds, "ro-binds": ro_binds, "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined,
+                  "conda": [self.path(conda[0]), conda[1], self.path(conda[2]), "read-write"]}
         (session / "mounts").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
         env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
         status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")

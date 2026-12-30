@@ -6,7 +6,7 @@ has a link on its way: one in a directory of asb's own is covered, any other is 
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from typing import NamedTuple
 
 from ..core import Refused, tilde
@@ -40,6 +40,16 @@ class Read(NamedTuple):
     makes: bool = False
 
 
+def users_own(links: Iterable[Step], homes: Collection[str]) -> bool:
+    """Does each of LINKS stand in the home, by any of its HOMES, or in a directory above it? Nobody but the user can have put it there, as no line gives a role that directory."""
+    return all(any(under(h, os.path.dirname(s.link)) for h in homes) for s in links)
+
+
+def nothing_through(at: str, source: str, links: Iterable[Step], home: str) -> Refused:
+    return Refused(1, "connect: %s: its source %s is missing, and its way goes through a symbolic link (%s); nothing is made through a link. Make the source on the host, or remove the link. Refusing to launch" % (
+        at, tilde(source, home), ", ".join(map(str, links))))
+
+
 class Told(NamedTuple):
     """What a list of mounts is judged beside: the HOME, the PROJECT, and the directories that are ASB'S OWN, its state's first and the session's; each PLACE that was declared, by its path; the profile's CHANNELS, each path's
     name, and their SOURCES elsewhere; those paths THROUGH which a link may lead; the agent's BASE, "" for none; the ACCOUNT, None for the base's own; and MOVED, those of the home and the project that lie elsewhere, by a link."""
@@ -66,6 +76,11 @@ class Told(NamedTuple):
         """The first link on the way of PATH that is none of those, wherever it leads, to itself too, and what of PATH is behind it. None for none."""
         path = next((real + path[len(top):] for real, top in self.moved if under(path, top)), path)
         return next(((Step(p, text), path[len(p):]) for p in (*above(path), path) if (text := ways.text(p)) is not None and not under(self.home, p) and not under(self.project, p)), None)
+
+    def asked(self, p: Place, way: Way) -> tuple[Step, ...]:
+        """Those links on WAY, of the place P, that the user is asked about: all of them, but none for one of conda's, where each is the user's own."""
+        links = self.of_the_way(way)
+        return () if p.conda and users_own(links, (self.home, *(real for real, top in self.moved if top == self.home))) else links
 
     def asbs(self, path: str) -> bool:
         return any(under(path, d) for d in self.own)
@@ -132,7 +147,9 @@ class _Judge:
         there = self.allowed(p, spot) if met and not self.told.asbs(met[0].link) else Way((), "", "")  # one of asb's own is covered (settled)
         if source and m.source and not self.told.asbs(m.source):  # whatever the list has there: what was judged is what is bound
             r = r.put(source=leads.target)
-        if links := self.told.of_the_way(leads):
+        if links := self.told.asked(p, leads):
+            if p.conda and not leads.kind:
+                raise nothing_through(p.at, source, links, self.told.home)
             self.links.append(Link(p.at, links, placed(leads.target, self.told.moved), leads.kind, p.mode))
         return self.moved(r, there)
 
@@ -185,8 +202,7 @@ class _Judge:
         if m is None or m.at != q.at or m.source != self.ways(q.store).target or not _of(q.at, rows):
             return None
         if q.makes and not way.kind and (links := self.told.of_the_way(way)):
-            raise Refused(1, "connect: %s: its source %s is missing, and its way goes through a symbolic link (%s); nothing is made through a link. Make the source on the host, or remove the link. Refusing to launch" % (
-                q.at, tilde(q.source, self.told.home), ", ".join(map(str, links))))
+            raise nothing_through(q.at, q.source, links, self.told.home)
         return way.target
 
     def allowed(self, p: Place, path: str) -> Way:
@@ -282,6 +298,8 @@ def plain(v: Shown, m: Mount, told: Told) -> str:
     if not v.its_own(m) or told.asbs(m.source):
         return ""
     p = told.places.get(m.at)
+    if p and p.conda:  # an environment has links of its own by the hundred, and nothing is brought for one
+        return ""
     if p and p.mode in PLAIN:
         return p.mode
     return word if m.at in (told.project, told.base) or a and os.path.dirname(m.at) == told.base else ""

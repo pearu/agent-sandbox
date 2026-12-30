@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import itertools
 import os
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -33,7 +34,7 @@ from .plan import LOWER, Join, Make, Reading
 from .reads import Reads
 from .words import Row
 
-MARKS = BASE, TREE, PLACES = "--asb-base", "--asb-project", "--asb-places"  # in bash's list; bwrap knows none of them, so one that slips past stops it
+MARKS = BASE, TREE, ENVIRONMENT, CACHE, PLACES = "--asb-base", "--asb-project", "--asb-conda-environment", "--asb-conda-cache", "--asb-places"  # in bash's list; bwrap knows none of them, so one that slips past stops it
 
 
 class Gate(Protocol):
@@ -184,7 +185,7 @@ class Launch:
         each = {j.at for j in self.joins}
         for r in rows:
             p = self.d.places.get(r.line)
-            if r.mount and p and not p.channel and p.mode != links.HIDE:
+            if r.mount and p and not p.channel and not p.conda and p.mode != links.HIDE:
                 if r.line in each:
                     yield r.line, "-"
                 elif r.mount.how is How.LAYER:
@@ -206,8 +207,9 @@ class Launch:
             ms.append(m._replace(mode=links.plain(v, m, self.told) or "-", source="" if m.how is How.NOTHING or m.how is How.LAYER and m.brought else m.source))  # a layer that a link brought shows none of the host's own
             if a and m.source == a.directory and m.at == self.told.base:
                 ms += [Mount(self.told.base + "/" + f.rstrip("/"), How.NOTHING, "") for f in self.of.contract.accounts.files]
+        asked = {x.path for x in left.links}
         with contextlib.suppress(OSError):  # one that cannot be left is not: a review finds less, and nothing is bound for it
-            files.put(self.view, dataclasses.replace(v, mounts=tuple(ms), found={(x.path, x.target): x in left.out for x in left.links}).lines({a.directory: a.base} if a else {}))
+            files.put(self.view, dataclasses.replace(v, mounts=tuple(ms), places=tuple(x for x in v.places if not x.conda or x.at in asked), found={(x.path, x.target): x in left.out for x in left.links}).lines({a.directory: a.base} if a else {}))
 
     def joined(self, rows: Iterable[Row]) -> Iterator[Row]:
         """ROWS, with what each session that joins reads, from where the way of its source led: a layer's, which is bound here for it; and a seed's, on record for it."""
@@ -247,7 +249,7 @@ class Launch:
                 if v.at(r.at) is m:
                     over += [r.at, own, source, *r.words[r.option + 1:r.option + 3]]
             elif m and m.how in HOSTS and name in ("--bind", "--ro-bind") and self.judged(r, m, pinned):
-                out += [*r.words[:r.option], "%s-%s" % (name, own), source, r.at]
+                out += [*r.words[:r.option], "%s-%s" % (name, own), source, r.words[r.option + 2]]
             else:
                 out += r.words
         if over:
@@ -317,6 +319,9 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
     own = frozenset(m.at for m in p.mounts)
     if TREE in said["list"]:
         part(TREE, lambda: plan.project(p, c.each[PROJECT].mode, c.each[PROJECT].where, of.project, who))
+    for mark, (path, mode) in zip((ENVIRONMENT, CACHE), itertools.batched(said["conda"], 2), strict=True):
+        if mark in said["list"]:
+            part(mark, functools.partial(plan.conda, p, path, mode, of.guard, who, of.project, mark == CACHE))
     part(PLACES, lambda: plan.planned(p, places, who, base_ if account else ""))
     if why := next((x.why for x in p.each if x.why), None):
         raise why

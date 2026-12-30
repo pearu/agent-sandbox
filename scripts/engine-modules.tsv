@@ -88,7 +88,7 @@ _as_check_reach/_show	trust	15
 _as_links_below_root	links	11	
 (after _as_links_below_root)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
 _as_ln_root	links	12	
-_as_mounts	links	49	a launch's one question about its mounts; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders
+_as_mounts	links	50	a launch's one question about its mounts; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders
 _as_group	links	1	one group of what _as_mounts says
 (after _as_group)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
 _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
@@ -286,7 +286,7 @@ agent_sandbox:# The agent's state directory, or an account's, and the profile's 
 agent_sandbox:# THE AGENT. asb's install of it (#6, profile_bin_dir)	launch	44	The agent binary's bind, /usr/local and resolv.conf targets.
 agent_sandbox:# ---- environment allowlist ----	connect	171	
 agent_sandbox:if ((bind_cwd)); then	connect	6	The working tree's bind by _connect_project_mode, and --chdir.
-agent_sandbox:# Active conda/mamba environment.	net	90	The conda binds and variables; _conda_brief (read by the briefing).
+agent_sandbox:# Active conda/mamba environment.	net	82	The conda binds and variables; _conda_brief (read by the briefing).
 agent_sandbox:# The tools env's slot, read-only, and `current` naming it	install	8	
 agent_sandbox:# The channels, the path declarations and the per-session scratch, by depth	connect	3	the mark of the package's binds; then profile_account_switched(profile, reads _acct_switched).
 agent_sandbox:# ----- per-session state: SSH agent, --allow include -----	net	41	
