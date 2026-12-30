@@ -260,7 +260,7 @@ _as_keeper_tie	keeper	68
 _as_keeper_tie/start	keeper	11	defined inside the watcher's bash -c string
 _as_keeper_tie/end	keeper	25	defined inside the watcher's bash -c string
 _as_keeper_untie	keeper	8	
-_as_keeper_supervise	keeper	220	
+_as_keeper_supervise	keeper	231	
 _as_keeper_say	keeper	18	
 _as_keeper_count	keeper	19	
 _as_keeper_daemon	keeper	35	reads profile_daemon_argv (profile contract)

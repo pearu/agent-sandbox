@@ -150,7 +150,8 @@ after it since every module calls it, and `launch`, whose `agent_sandbox()` comp
 every feature, last, right above the lines that run the engine. A function's phases and
 nested functions stay inside it, whatever their module. A new function goes in its
 module's section, and its row in the map at the same place: `scripts/check.sh` runs
-`engine-size.py --check-map --check-sections`, which fails on an item outside its section.
+`engine-size.py --check-map --counts --check-sections`, which fails on an item outside its section, and on a
+row whose count of lines is no more so.
 
 **shellcheck's ceiling (transitional: 5a).** Five of shellcheck's checks read a file in
 order (SC2030, SC2031: a variable changed in a subshell and read after it; SC2128, SC2178,
