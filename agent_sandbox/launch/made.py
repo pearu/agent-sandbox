@@ -200,7 +200,7 @@ def read(r: reads.Reads, runs: Sequence[Runs], maker: Maker) -> None:
 
 def _view(r: reads.Reads, q: Reading, where: str, of: Of) -> str:
     """The profile's view of the source, in the launch's own directory. Refused: the filter made none; and it has said why."""
-    to = "%s/connect/%s/view-%s" % (of.session, q.asked.whose, os.path.basename(q.read.store))
+    to = "%s/connect/%s/view-%s" % (os.path.realpath(of.session), q.asked.whose, os.path.basename(q.read.store))
     copy = "%s.of/%s" % (to, os.path.basename(where))
     os.makedirs(os.path.dirname(to), exist_ok=True)
     r.taken(where, copy)

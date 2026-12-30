@@ -128,6 +128,45 @@ def test_a_filter_reads_a_copy_by_the_sources_name_and_its_view_is_what_is_read(
         assert status and args is None and not os.path.exists(store) and "no view of it" in said(capfd)
 
 
+FILTERED = "[channel:conf]\n{base}/other.json = outside:~/.conf.json filter:_view\n"
+
+
+@pytest.mark.parametrize("by", ["l/session", "l/./session", "x/../l/session", "up/l/session"])
+@pytest.mark.parametrize("mode", ["copy", "seed-only"])
+def test_the_view_that_a_filter_makes_is_read_where_the_sessions_directory_is_by_a_link(w, mode, by):
+    """The way to it is the user's, as a variable of theirs may have it; the view is a file of asb's own there."""
+    w.on_disk(FILTERED, '_view() { printf "view of %s" "$(<"$1")" >"$2"; }\n')
+    w.profile(FILTERED)
+    (w.top / "x").mkdir()
+    (w.top / "l").symlink_to(w.top)
+    (w.top / "up").symlink_to(w.top)
+    assert w.ask("conf = " + mode, by="%s/%s" % (w.top, by))[0] == 0 and text(w.store.slot("conf", mode, w.path("~/.pr/other.json"))) == "view of the user's"
+
+
+@pytest.mark.parametrize("by", ["l/session", "/l/session", "x/.././l/session"])
+def test_the_empty_one_where_another_mount_shows_is_made_where_the_sessions_directory_is_by_a_link(w, by):
+    """A channel's place that a declaration takes over, with no store of the channel's yet: the stand-in for it is a file of asb's own there too."""
+    (w.top / "x").mkdir()
+    (w.top / "l").symlink_to(w.top)
+    status, _, args = w.ask("docs = copy", "~/.pr/docs/ = own", by="%s/%s" % (w.top, by))
+    assert status == 0 and str(w.top / "session/connect/@hidden/0") in args and os.listdir(w.top / "session/connect/@hidden") == ["0"]
+
+
+@pytest.mark.parametrize("mode", ["copy", "seed-only"])
+@pytest.mark.parametrize("step", ["opens", "read"])
+def test_a_source_with_a_filter_that_becomes_a_link_gives_nothing_of_where_it_leads(w, mode, step, monkeypatch, capfd):
+    """Before it is opened the launch is refused; after that the filter sees what was judged."""
+    w.on_disk(FILTERED, '_view() { cat "$1" >"$2"; }\n')
+    w.profile(FILTERED)
+    pathlib.Path(w.path("~/o/secret")).write_text("another's")
+    turning(monkeypatch, step, lambda: turn(w, "~/.conf.json", "~/o/secret"))
+    status, store = w.ask("conf = " + mode)[0], w.store.slot("conf", mode, w.path("~/.pr/other.json"))
+    if step == "read":
+        assert status == 0 and text(store) == "the user's"
+    else:
+        assert status and "~/.conf.json became a symbolic link while this launch looked at it" in said(capfd)[-1] and not os.path.lexists(store)
+
+
 def test_what_is_said_of_a_copys_file_names_the_key_the_command_and_not_the_vendors(w, capfd):
     more = "[channel:v]\n{base}/v/ = vendor:synced/\n"
     w.on_disk(more)
