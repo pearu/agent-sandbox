@@ -784,3 +784,16 @@ def test_a_ctrl_c_while_the_question_is_asked_ends_it_and_nothing_is_said(tmp_pa
     assert p.communicate(timeout=60) == (b"", b"") and p.returncode == -signal.SIGINT
     assert end is not None
     os.close(end)
+
+
+def test_a_join_is_refused_with_the_launchs_sentence_where_the_keepers_file_has_a_protected_place_for_condas(place, at, capfd):
+    """The second session goes by the keeper's copy of the file; with none running, a launch by the project's own, approved."""
+    place.runs("default", copy=True)
+    copy = place.state / "fake" / place.slug / "default/keeper/dotfile.copy"
+    copy.write_text("[deny]\nkept.example\n")
+    assert at("--role default fake")[0] == 0
+    for text, says in ("pkgs = ~/.ssh", "pkgs = ~/.ssh: refusing '~/.ssh' ('"), ("prefix = ~/.gnupg/e", "prefix = ~/.gnupg/e: refusing '~/.gnupg/e' ('"):
+        copy.write_text("[conda]\n%s\n" % text)
+        capfd.readouterr()
+        assert at("--role default fake")[:2] == (1, ["ended"])
+        assert capfd.readouterr().err.strip().splitlines()[-1].startswith("agent-sandbox: [conda] " + says)

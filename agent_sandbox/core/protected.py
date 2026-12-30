@@ -62,6 +62,12 @@ class Guard(NamedTuple):
         """Is PATH the root, the home, or above it?"""
         return any(under(h, path) for h in _both(self.home))
 
+    def users_alone(self, directory: str) -> bool:
+        """Is DIRECTORY one that no policy gives a sandbox to write in, so that a link in it is the user's own: one that HOLDS a protected place, as the home does and all that is above it? Not one that is such a place, or in it: asb's
+        state has the roles' stores, and its conda root the environments that they write."""
+        place = self.protected(directory, "read-write")
+        return place is not None and place.how == "contains"
+
     def source(self, path: str, mode: str, declared: bool = True) -> str:
         """Why PATH may be no source of a path that is DECLARED, or of a channel, in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
         for c in (path, os.path.realpath(path)):

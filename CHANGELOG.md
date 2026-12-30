@@ -1388,11 +1388,11 @@ names are gone; there are no aliases for removed names before 1.0.
   link, a sentence says so before anything is made, where some of these ended in `mkdir`'s own words.
 - **A `join-scoped` line is read as the role's would be (T117):** with nothing at its path it is skipped, and said, in every mode but `own`; and one that ends in `/` over a file is refused.
 - **The agent's state directory is refused where a protected place leads to it (T117),** `~/.ssh` as a symbolic link to it or into it, say, and not by its name alone.
-- **Conda's environment and its package cache are judged as a declared path is (T120),** whether `[conda] name`, `prefix` or `pkgs`, `AGENT_SANDBOX_CONDA_PKGS` or your shell names them.
-  - One that is a protected place, in it or above it, by its name or by where a symbolic link leads, refuses the launch, a join and `asb --check`, and the sentence names the key. That takes in a `pkgs` in agent-sandbox's own directory, and an environment right
+- **The base of the host's conda, the environment, the package cache and conda's configuration files are judged as a declared path is (T120),** whether `[conda] name`, `prefix` or `pkgs`, `AGENT_SANDBOX_CONDA_PKGS` or your shell names them.
+  - One that is a protected place, in it or above it, by its name or by where a symbolic link leads, refuses the launch, a join and `asb --check`, and the sentence names the key, or what it is. That takes in a `pkgs` in agent-sandbox's own directory, and an environment right
     below its conda root (`envs/NAME`): a project's environments are in `envs/PROJECT-HASH/NAME` there.
-  - A symbolic link on the way of either is asked about once, as one on a declared path's way is; a launch with nobody at a terminal is refused until `asb --trust` has it. **Not one that stands in your home directory itself or above it:** a `~/.cache` or
-    a `~/miniforge3` that is a link to another disk is followed as before.
+  - A symbolic link on the way of one of them is asked about once, as one on a declared path's way is; a launch with nobody at a terminal is refused until `asb --trust` has it. **Not one that stands in your home directory itself or above it, or in a directory
+    that holds a protected place:** a `~/.cache`, a `~/miniforge3` or a `~/.local/share` that is a link to another disk is followed as before.
   - A package cache that is missing is made once the launch is judged, so a refused launch leaves none.
 - **`[agent] hide` and `account-paths` are read from the profile's `agent-sandbox` file alone (T117):** a `profile_hide` or `profile_account_paths` that a profile's script sets is read no more.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something

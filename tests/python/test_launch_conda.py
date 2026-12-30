@@ -3,6 +3,7 @@
 By clause, by hand: what no sandbox is given; which links are asked about, by where they stand; a cache that is missing; their place in the order; `native`. With a path turned while the launch runs. And over hosts and lines drawn at random."""
 
 import os
+import pathlib
 import random
 import shutil
 
@@ -75,30 +76,34 @@ LINKS = {  # each link, the place through it, where it leads; is it asked about?
     "in the project": ("./l", "~/o", "./l/e", "~/o/e", True),
     "at the place, in the project": ("./l", "~/o/e", "./l", "~/o/e", True),
     "elsewhere": ("../ext/l", "~/o", "../ext/l/e", "~/o/e", True),
+    "in a directory that holds a protected place": ("~/.local/share/l", "~/o", "~/.local/share/l/e", "~/o/e", False),
+    "in the agent's own directory": ("~/.pr/l", "~/o", "~/.pr/l/e", "~/o/e", True),
+    "in a role's store": ("~/.local/state/agent-sandbox/pr/x/l", "~/o", "~/.local/state/agent-sandbox/pr/x/l/e", "~/o/e", True),
+    "in asb's state": ("~/.local/state/agent-sandbox/l", "~/o", "~/.local/state/agent-sandbox/l/e", "~/o/e", True),
 }
 
 
-@pytest.mark.parametrize("what", ["environment", "cache"])
+@pytest.mark.parametrize("what", ["environment", "cache", "base"])
 @pytest.mark.parametrize("where", LINKS)
-def test_a_link_is_the_users_own_in_the_home_and_above_it_and_any_other_is_asked_about(w, where, what, capfd):
+def test_a_link_is_the_users_own_where_no_role_is_given_the_directory_and_any_other_is_asked_about(w, where, what, capfd):
     link, to, place, leads, asks = LINKS[where]
     link, place, leads = at(w, link), at(w, place), at(w, leads)
     os.makedirs(leads, exist_ok=True)
     os.makedirs(os.path.dirname(link), exist_ok=True)
     os.symlink(w.path(to), link)
-    conda = (place, "read-only", "") if what == "environment" else ("", "read-only", place)
+    conda, base = (place, "read-only", "") if what == "environment" else ("", "read-only", place if what == "cache" else ""), place if what == "base" else ""
     was = w.tree_modes()
-    status, _, args = w.ask(conda=conda)
+    status, _, args = w.ask(conda=conda, base=base)
     if asks:
         text = said(capfd)
         assert status == 1 and text[0].startswith("connect: %s is reached through a symbolic link (%s -> " % (place.replace(str(w.home), "~"), link)) and "Refusing to launch until it is reviewed" in text[-1]
         assert w.tree_modes() == was and on_record(w, place)
-        w.approve(place, "read-only" if what == "environment" else "read-write")
-        status, _, args = w.ask(conda=conda)
+        w.approve(place, "read-write" if what == "cache" else "read-only")
+        status, _, args = w.ask(conda=conda, base=base)
     assert status == 0
-    bind = "ro-bind-judged" if what == "environment" else "bind-judged"
+    bind = "bind-judged" if what == "cache" else "ro-bind-judged"
     n = next(n for n, x in enumerate(args) if x == "--" + bind and args[n + 1] == leads)
-    assert args[n + 2] == (leads if place.startswith(str(w.project)) else place)  # where the project shows the link, the mount is where it leads
+    assert args[n + 2] == (leads if place.startswith((str(w.project), w.path("~/.pr"))) else place)  # where the role is shown the link, the mount is where it leads
     if not asks:
         assert not on_record(w, place) and not trust.judge(str(w.project), str(w.top / "profiles"), "asb", "pr", {"HOME": str(w.home)})[1].links.waiting().links
 
@@ -166,6 +171,65 @@ def test_no_review_asks_about_the_links_in_an_environment(w):
     assert w.path("~/envs/e/lib") not in [x.path for x in trust.judge(str(w.project), str(w.top / "profiles"), "asb", "pr", {"HOME": str(w.home)})[1].links.waiting().links]
 
 
+# ---- the base, asb's micromamba, conda's own files ----
+
+@pytest.mark.parametrize("spelled", ["{0}/{1}", *SPELLED])
+def test_the_base_is_bound_read_only_before_the_environment_in_it_however_the_shell_spells_it(w, spelled, capfd):
+    os.makedirs(w.path("~/mm/envs/k"))
+    base = spelled.format(w.path("~"), "mm", os.path.basename(w.home))
+    args = w.ask(base=base, conda=(base + "/envs/k", "read-write", ""))[2]
+    mounts = list(zip(args, args[1:], args[2:], strict=False))
+    assert mounts.index(("--ro-bind-judged", w.path("~/mm"), base)) < mounts.index(("--bind-judged", w.path("~/mm/envs/k"), base + "/envs/k"))
+    w.link("~/dev/mm", "~/mm")
+    base = spelled.format(w.path("~/dev"), "mm", "dev")
+    capfd.readouterr()
+    assert w.ask(base=base)[0] == 1 and "~/dev/mm is reached through a symbolic link (%s -> %s)" % (w.path("~/dev/mm"), w.path("~/mm")) in said(capfd)[0]
+
+
+@pytest.mark.parametrize("env", ["~/mm", "~/mm/", "~//mm"])
+def test_a_base_that_is_the_environment_is_bound_once_as_that(w, env):
+    os.makedirs(w.path("~/mm"))
+    args = w.ask(base="~/mm", conda=(env, "read-write", ""))[2]
+    assert [args[n - 1] for n, x in enumerate(args) if x == w.path("~/mm") and "bind" in args[n - 1]] == ["--bind-judged"]
+
+
+def test_asbs_own_root_and_its_micromamba_are_asbs_wherever_the_home_has_them(w):
+    """Both are in its own directory, which no line may name; and a link that the user has at ~/.local/share is not asked about."""
+    share = "~/.local/share/agent-sandbox"
+    os.makedirs(w.path("~/disk/agent-sandbox/conda/envs/P/e"))
+    os.makedirs(w.path("~/disk/agent-sandbox/micromamba/bin"))
+    w.link("~/.local/share", "~/disk")
+    w.root = share + "/conda"
+    status, _, args = w.ask(base=share + "/conda", tool=share + "/micromamba/bin", conda=(share + "/conda/envs/P/e", "read-only", ""))
+    assert status == 0
+    for x in "conda", "micromamba/bin", "conda/envs/P/e":
+        assert bound(w, args, share + "/" + x) == [("ro-bind-judged", "~/disk/agent-sandbox/" + x)]
+    assert w.ask(base=share + "/conda/envs/P")[0] == 1  # no more than the root itself
+    assert w.ask(base=share + "/other")[0] == 0 and w.ask(base="~/disk/agent-sandbox")[0] == 1  # what is not there is no base; and what is beside the root is asb's control plane
+
+
+def test_condas_own_files_are_read_only_and_one_by_a_link_of_the_home_is_followed(w):
+    pathlib.Path(w.path("~/dotfiles")).mkdir()
+    pathlib.Path(w.path("~/dotfiles/rc")).write_text("channels: []")
+    w.link("~/.condarc", "~/dotfiles/rc")
+    pathlib.Path(w.path("~/.mambarc")).write_text("")
+    args = w.ask(base="~/envs")[2]
+    assert (bound(w, args, "~/.condarc"), bound(w, args, "~/.mambarc")) == ([("ro-bind-judged", "~/dotfiles/rc")], [("ro-bind-judged", "~/.mambarc")])
+    os.unlink(w.path("~/.mambarc"))
+    os.mkdir(w.path("~/.mambarc"))
+    assert not bound(w, w.ask(base="~/envs")[2], "~/.mambarc")  # no file
+
+
+@pytest.mark.parametrize("what", ["base", "configuration"])
+def test_neither_the_base_nor_a_file_of_condas_may_be_a_protected_place(w, what, capfd):
+    os.mkdir(w.path("~/.gnupg"))
+    pathlib.Path(w.path("~/.netrc")).write_text("")
+    w.link("~/kept", "~/.gnupg")
+    w.link("~/.condarc", "~/.netrc") if what == "configuration" else None
+    assert w.ask(base="~/kept" if what == "base" else "~/envs")[0] == 1
+    assert said(capfd)[0].startswith("conda's %s: refusing '%s' ('" % (what, "~/kept" if what == "base" else "~/.condarc"))
+
+
 # ---- a cache that is missing ----
 
 def test_a_missing_cache_is_made_through_the_users_own_link_and_through_no_other(w, capfd):
@@ -215,8 +279,8 @@ def test_the_written_and_the_unwritten_are_judged_at_the_lines_answer(tmp_path):
     guard = Guard(home, home + "/.local/state/agent-sandbox", home + "/.local/share/agent-sandbox/conda")
     old = guard.root + "/envs/old"
 
-    def why(file, native=False, environ=None, **asb):
-        r, view = p.reach(file, environ=environ, **asb), policy.read(file).for_role("a")
+    def why(file, native=False, environ=None, words=(), **asb):
+        r, view = p.reach(file, *words, environ=environ, **asb), policy.read(file).for_role("a")
         try:
             reach.judged(r, view, guard, str(p.project), native)
         except Refused as e:
@@ -240,9 +304,25 @@ def test_the_written_and_the_unwritten_are_judged_at_the_lines_answer(tmp_path):
     playing = {**p.environ("none"), "CONDA_PREFIX": home + "/cb/envs/w"}
     assert why("", environ=playing).startswith("conda's package cache: refusing '~/.cache/agent-sandbox/conda-pkgs' ('~/.ssh/") and why("", True, environ=playing) == "" and why("") == ""
     os.unlink(home + "/.cache")
+    os.makedirs(home + "/.aws/mm")
+    by = {**p.environ("none"), "MAMBA_ROOT_PREFIX": home + "/kept"}  # a link into the secret store
+    for file in "[conda]\nname = gone\n", "[conda]\nprefix = gone\n":
+        assert why(file, environ=by).startswith("conda's base: refusing '~/kept' ('~/.ssh' is the secret store") and why(file, True, environ=by) == ""
+    assert why("", environ=by) == "" and why("", words=("--check",), environ=by) == ""  # not in play: no launch has it, and --check says no other
+    assert why("[conda]\nname = gone\n", environ={**by, "MAMBA_ROOT_PREFIX": guard.root}) == ""  # asb's own, by its place
+    os.symlink(home + "/.netrc", home + "/.condarc")
+    pathlib.Path(home, ".netrc").write_text("")
+    assert why("[conda]\nname = x\n", environ={**by, "MAMBA_ROOT_PREFIX": home + "/cb"}).startswith("conda's configuration: refusing '~/.condarc' (")
+    os.rename(home + "/.condarc", home + "/.mambarc")
+    assert why("[conda]\nname = x\n", environ={**by, "MAMBA_ROOT_PREFIX": home + "/cb"}).startswith("conda's configuration: refusing '~/.mambarc' (")
+    os.unlink(home + "/.mambarc")
+    os.symlink(home + "/.ssh", home + "/.cache")
+    assert why("", words=("--check",), environ={**p.environ("none"), "MAMBA_ROOT_PREFIX": home + "/cb"}) == ""  # nor is the default cache judged, where --check alone looks for a base
+    os.unlink(home + "/.cache")
     shell = {**p.environ("none"), "CONDA_PREFIX": old}
     assert why("", environ=shell).startswith("conda's environment ~/.local/share") and why("", True, environ=shell) == ""
-    assert why("[conda]\nname = gone\n", environ=shell).startswith("conda's environment ~/.local/share")  # the shell's stays, where there is none of the name
+    for name in "gone", "old":  # the shell's stays, where there is none of the name, whatever it is called itself
+        assert why("[conda]\nname = %s\n" % name, environ={**shell, "CONDA_DEFAULT_ENV": "old", "MAMBA_ROOT_PREFIX": home + "/cb"}).startswith("conda's environment ~/.local/share")
 
 
 # ---- their place in the order ----

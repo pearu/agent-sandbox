@@ -12,7 +12,6 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
-import itertools
 import os
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -34,7 +33,7 @@ from .plan import LOWER, Join, Make, Reading
 from .reads import Reads
 from .words import Row
 
-MARKS = BASE, TREE, ENVIRONMENT, CACHE, PLACES = "--asb-base", "--asb-project", "--asb-conda-environment", "--asb-conda-cache", "--asb-places"  # in bash's list; bwrap knows none of them, so one that slips past stops it
+MARKS = BASE, TREE, CONDA, CACHE, PLACES = "--asb-base", "--asb-project", "--asb-conda", "--asb-conda-cache", "--asb-places"  # in bash's list; bwrap knows none of them, so one that slips past stops it
 
 
 class Gate(Protocol):
@@ -102,7 +101,7 @@ class Launch:
         self.view = self.record.view(of.contract.name, os.path.basename(d.role))
         own = [state_dir(environ), session, d.role]
         self.told = Told(environ["HOME"], of.project, tuple(dict.fromkeys([*own, *(self.ways(x).target for x in own)])), d.places, {p.at: p.channel for p in d.places.values() if p.channel}, d.elsewhere, d.through, of.contract.base.path,
-                         d.account, tuple((real, top) for top in (environ["HOME"], of.project) if (real := self.ways(top).target) != top))
+                         d.account, tuple((real, top) for top in (environ["HOME"], of.project) if (real := self.ways(top).target) != top), of.guard.users_alone)
         self.joins: Sequence[Join] = d.joins
         self.stand_ins: list[Make] = []
         self.maker = made.Maker(by((self.told.home, of.project, *self.told.own)))
@@ -319,9 +318,11 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
     own = frozenset(m.at for m in p.mounts)
     if TREE in said["list"]:
         part(TREE, lambda: plan.project(p, c.each[PROJECT].mode, c.each[PROJECT].where, of.project, who))
-    for mark, (path, mode) in zip((ENVIRONMENT, CACHE), itertools.batched(said["conda"], 2), strict=True):
-        if mark in said["list"]:
-            part(mark, functools.partial(plan.conda, p, path, mode, of.guard, who, of.project, mark == CACHE))
+    has = plan.Conda(*said["conda"])
+    if CONDA in said["list"]:
+        part(CONDA, lambda: plan.conda(p, has, of.guard, who, of.project))
+    if CACHE in said["list"]:
+        part(CACHE, lambda: plan.cache(p, has.cache, of.guard, who, of.project))
     part(PLACES, lambda: plan.planned(p, places, who, base_ if account else ""))
     if why := next((x.why for x in p.each if x.why), None):
         raise why

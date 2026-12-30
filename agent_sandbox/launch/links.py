@@ -6,7 +6,7 @@ has a link on its way: one in a directory of asb's own is covered, any other is 
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import NamedTuple
 
 from ..core import Refused, tilde
@@ -40,11 +40,6 @@ class Read(NamedTuple):
     makes: bool = False
 
 
-def users_own(links: Iterable[Step], homes: Collection[str]) -> bool:
-    """Does each of LINKS stand in the home, by any of its HOMES, or in a directory above it? Nobody but the user can have put it there, as no line gives a role that directory."""
-    return all(any(under(h, os.path.dirname(s.link)) for h in homes) for s in links)
-
-
 def nothing_through(at: str, source: str, links: Iterable[Step], home: str) -> Refused:
     return Refused(1, "connect: %s: its source %s is missing, and its way goes through a symbolic link (%s); nothing is made through a link. Make the source on the host, or remove the link. Refusing to launch" % (
         at, tilde(source, home), ", ".join(map(str, links))))
@@ -52,7 +47,8 @@ def nothing_through(at: str, source: str, links: Iterable[Step], home: str) -> R
 
 class Told(NamedTuple):
     """What a list of mounts is judged beside: the HOME, the PROJECT, and the directories that are ASB'S OWN, its state's first and the session's; each PLACE that was declared, by its path; the profile's CHANNELS, each path's
-    name, and their SOURCES elsewhere; those paths THROUGH which a link may lead; the agent's BASE, "" for none; the ACCOUNT, None for the base's own; and MOVED, those of the home and the project that lie elsewhere, by a link."""
+    name, and their SOURCES elsewhere; those paths THROUGH which a link may lead; the agent's BASE, "" for none; the ACCOUNT, None for the base's own; and MOVED, those of the home and the project that lie elsewhere, by a link.
+    And is a directory the USER'S ALONE, one that no policy gives a sandbox to write in (core/protected.py)?"""
 
     home: str
     project: str
@@ -64,6 +60,7 @@ class Told(NamedTuple):
     base: str = ""
     account: Account | None = None
     moved: Moved = ()
+    users_alone: Callable[[str], bool] = lambda directory: False
 
     def shown(self, rows: Iterable[Row]) -> Shown:
         return Shown(tuple(r.mount for r in rows if r.mount), tuple(self.places.values()), self.own[0], self.moved)
@@ -80,7 +77,7 @@ class Told(NamedTuple):
     def asked(self, p: Place, way: Way) -> tuple[Step, ...]:
         """Those links on WAY, of the place P, that the user is asked about: all of them, but none for one of conda's, where each is the user's own."""
         links = self.of_the_way(way)
-        return () if p.conda and users_own(links, (self.home, *(real for real, top in self.moved if top == self.home))) else links
+        return () if p.conda and all(self.users_alone(os.path.dirname(s.link)) for s in links) else links
 
     def asbs(self, path: str) -> bool:
         return any(under(path, d) for d in self.own)

@@ -46,7 +46,7 @@ class Ports(NamedTuple):
 
 class Inside(NamedTuple):
     """What the sandbox is given of conda's. WHOSE it is, or None, where no conda is in play; the BASE that is bound; the environment that is active inside: its prefix, ENV, its NAME and the
-    shell's LEVEL, each "" for none; and the PATH."""
+    shell's LEVEL, each "" for none; and the PATH. And is it in PLAY, so that a launch binds it, and not looked for by --check alone?"""
 
     whose: Conda | None
     base: str
@@ -54,6 +54,7 @@ class Inside(NamedTuple):
     name: str
     level: str
     path: str
+    play: bool = False
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -114,7 +115,7 @@ def reach(x: Line, view: View | None, environ: Mapping[str, str], project: str) 
 
 
 def judged(r: Reach, view: View | None, guard: Guard, project: str, native: bool) -> None:
-    """Refused: conda's environment or its package cache, as R has them, is given to no sandbox, by its name or by where it leads, as a line of [connect] for it is refused. What is written, by a key or the variable, is judged whether conda is in
+    """Refused: conda's base, its environment, its configuration or its package cache, as R has them, is given to no sandbox, by its name or by where it leads, as a line of [connect] for it is refused. What is written, by a key or the variable, is judged whether conda is in
     play or not; what nobody wrote where it is, but not under NATIVE, where the home is there whole. (plan.conda judges where each leads by the launch's own reading.)"""
     write = "read-write" if r.write.value == "1" else "read-only"
     prefix, home = view.one("conda", "prefix") if view else None, guard.home
@@ -126,9 +127,13 @@ def judged(r: Reach, view: View | None, guard: Guard, project: str, native: bool
     if not native:
         if r.conda.env and os.path.isdir(r.conda.env):
             name = view.one("conda", "name") if view else None
-            by = "%s name = %s" % (_at(name), name.value) if name and name.value and name.value == r.conda.name else "conda's environment %s" % tilde(r.conda.env, home)
+            by = "%s name = %s" % (_at(name), name.value) if name and name.value and r.conda.whose and r.conda.env == r.conda.whose.env(name.value, project) else "conda's environment %s" % tilde(r.conda.env, home)
             found.append((by, r.conda.env, write))
-        if r.conda.whose and not r.pkgs.value:
+        if r.conda.play and os.path.isdir(r.conda.base) and os.path.realpath(r.conda.base) != os.path.realpath(guard.root):  # asb's own root is asb's
+            found.append(("conda's base", r.conda.base, "read-only"))
+        if r.conda.play:
+            found += [("conda's configuration", home + "/" + x, "read-only") for x in (".condarc", ".mambarc") if os.path.isfile(home + "/" + x)]
+        if r.conda.play and not r.pkgs.value:
             found.append(("conda's package cache", home + CACHE, "read-write"))
     for what, path, mode in found:
         if why := guard.source(path, mode):
@@ -217,7 +222,7 @@ class _Reader:
         c = conda.whose(env, base)
         for text in (*([conda.passed_over(shell, self.home)] if over and not c.own else []), *c.said):
             self.say(text)
-        given = given._replace(whose=c, base=c.base)
+        given = given._replace(whose=c, base=c.base, play=play)
         dirs = [d for d in path.split(":") if d]
         left = c.own and shell != "" and not shell.startswith(c.root + "/")
         if left:

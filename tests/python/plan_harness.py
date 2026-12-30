@@ -40,6 +40,8 @@ FILES = (".pr/NOTE.md", ".conf.json", "f", "o/f", "../ext/f", "../proj/g")
 
 
 class World:
+    root = "~/conda"  # asb's conda root
+
     def __init__(self, top, dirs=DIRS, files=FILES):
         self.top = pathlib.Path(os.path.realpath(top))
         self.home, self.project = self.top / "home", self.top / "proj"
@@ -63,7 +65,7 @@ class World:
 
     @property
     def of(self):
-        guard = Guard(str(self.home), str(self.state), str(self.home / "conda"), self.contract.base.path, self.contract.accounts.files)
+        guard = Guard(str(self.home), str(self.state), self.path(self.root), self.contract.base.path, self.contract.accounts.files)
         return Of(self.contract, guard, str(self.project), "a", lambda path: "slug")
 
     def path(self, text):
@@ -146,9 +148,9 @@ class World:
         (d / "profile.sh").write_text("profile_slug() { printf slug; }\n" + script)
         (d / "conf.json").write_text('{"from": "template"}\n')
 
-    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", conda=("", "read-only", ""), **more):
+    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", conda=("", "read-only", ""), base="", tool="", **more):
         """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. CONDA: its environment, the mode of that, and its package
-        cache, each "" for none."""
+        cache, each "" for none; and its BASE, and the directory of asb's micromamba, the TOOL."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         session = self.top / "session"
@@ -157,9 +159,9 @@ class World:
         store = os.path.dirname(self.store.path) + "/" + role
         sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
         hide, said = plan.hidden(self.contract, None, role)
-        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), *([mounted.ENVIRONMENT] if conda[0] else []), *([mounted.CACHE] if conda[2] else []), mounted.PLACES, *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
+        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), *([mounted.CONDA] if conda[0] or base else []), *([mounted.CACHE] if conda[2] else []), mounted.PLACES, *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
                   "binds": binds, "ro-binds": ro_binds, "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined,
-                  "conda": [self.path(conda[0]), conda[1], self.path(conda[2]), "read-write"]}
+                  "conda": [self.path(base), self.path(tool), self.path(conda[0]), conda[1], self.path(conda[2])]}
         (session / "mounts").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
         env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
         status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
