@@ -184,6 +184,24 @@ def test_what_is_said_of_a_copys_file_names_the_key_the_command_and_not_the_vend
     assert [x for x in said(capfd) if "kept" in x] == ["connect: %s: kept this sandbox's '%s'; your own copy of it has changed since. To take yours instead: asb --reset %s pr" % (k, f, k) for k, f in (("~/d/", "f"), ("v", "g"))]
 
 
+def test_what_is_said_of_a_layers_file_is_not_of_the_vendors(w, capfd):
+    more = "[channel:v]\n{base}/v/ = vendor:synced/\n"
+    w.on_disk(more)
+    w.profile(more)
+    for f in "synced/f", "g":
+        os.makedirs(os.path.dirname(w.path("~/.pr/v/" + f)), exist_ok=True)
+        pathlib.Path(w.path("~/.pr/v/" + f)).write_text("one")
+    assert w.ask("v = copy-on-write")[0] == 0
+    upper = w.store.slot("v", "upper", w.path("~/.pr/v"))
+    os.mkdir(upper + "/synced")
+    for text_ in "the role's", "two":
+        for f in "synced/f", "g":
+            pathlib.Path(upper if text_ != "two" else w.path("~/.pr/v"), f).write_text(text_)
+        capfd.readouterr()
+        assert w.ask("v = copy-on-write")[0] == 0
+    assert [x for x in said(capfd) if "has its own" in x] == ["connect: v: this sandbox has its own 'g' and your copy of it has changed since. The sandbox goes on using its own. To take yours: asb --reset v pr"]
+
+
 # ---- a place that is missing in what the role is given read-only ----
 
 @pytest.mark.parametrize("where", ["the project", "a line", "an approved link's target"])
@@ -263,7 +281,7 @@ def test_nothing_is_made_in_another_roles_store_and_no_link_of_its_is_taken_away
     store = w.path("@b/docs/own/x")
     os.makedirs(store + ("/no" if key else ""))
     if what != "nothing":
-        os.symlink("/none" if what == "a link to nothing" else w.path("~/o"), store + "/" + below)
+        os.symlink(w.path("~/none" if what == "a link to nothing" else "~/o"), store + "/" + below)
     w.of_b(("docs", "own", "~/.pr/docs", store))
     if below == "no/x":
         os.mkdir(store + "/in")
@@ -382,9 +400,10 @@ def test_a_link_that_nobody_approved_makes_nothing_in_what_is_read_only(w, capfd
     assert not os.path.exists(w.path("~/d/b")) and {k: v for k, v in w.tree().items() if k in before and "/d" in k} == {k: v for k, v in before.items() if "/d" in k}
 
 
-@pytest.mark.parametrize("to", ["/none/x", "~/away"])
+@pytest.mark.parametrize("to", ["none/x", "home/away"])
 def test_a_link_out_of_what_the_role_has_takes_its_own_place_with_it_and_nothing_is_made_on_the_host(w, to):
     """As in a project that is read-write: inside, the store is where the link leads."""
+    to = str(w.top / to)
     w.link("./new", to)
     status, got, args = w.ask("project = read-only", "./new = own")
     assert status == 0 and bound(args, w.path(to))[0] == "--bind-own" and files(got) == [] and not os.path.lexists(w.path(to))
@@ -455,6 +474,17 @@ def test_under_native_the_list_is_what_was_decided_and_nothing_is_judged_or_on_r
     want = ["--unshare-all", "--tmpfs", str(w.home), *(x for m in base.mounts for x in words.of(m)), *tree, *(x for m in p.mounts for x in words.of(m))]
     assert status == 0 and got["list"] == args == want and got["pinned"] == got["fixed"] == [] and not os.path.exists(w.view)
     assert os.path.isdir(w.store.slot("", "copy", w.path("~/d"))) and os.path.isfile(w.store.path + "/record.tsv")
+
+
+@pytest.mark.parametrize("mode", ["copy", "seed-only"])
+def test_under_native_a_source_that_is_a_link_is_copied_from_where_it_leads(w, mode):
+    """A channel's, and a line's: nobody is asked about it."""
+    pathlib.Path(w.path("~/o/f")).write_text("the user's")
+    os.rmdir(w.path("~/.pr/docs"))
+    w.link("~/.pr/docs", "~/o")
+    w.link("~/l", "~/o")
+    assert w.ask("docs = " + mode, "~/l/ = " + mode, preset="native")[0] == 0
+    assert [text(w.store.slot(whose, mode, w.path(at)) + "/f") for whose, at in (("docs", "~/.pr/docs"), ("", "~/l"))] == ["the user's"] * 2
 
 
 # ---- for the briefing ----

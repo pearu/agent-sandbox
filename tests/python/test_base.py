@@ -11,6 +11,7 @@ from agent_sandbox.core.links import DIR, FILE
 from agent_sandbox.core.mounts import How
 from agent_sandbox.launch.base import Account, Again
 from agent_sandbox.launch.plan import Make
+from conftest import ROOT
 from plan_harness import PROFILE, World
 
 
@@ -39,6 +40,10 @@ def mounts(w, p):
 # ---- with no account ----
 
 def test_the_base_is_bound_and_made_where_it_is_missing(w):
+    """And nothing in it is bound by itself, a directory, a file or a link that no channel has."""
+    os.mkdir(w.path("~/.pr/ent"))
+    pathlib.Path(w.path("~/.pr/hook")).write_text("x")
+    w.link("~/.pr/l", "~/o")
     p, again = w.based()
     assert mounts(w, p) == [("~/.pr", "~/.pr", How.READ_WRITE)] and p.makes == [] and again == Again()
     shutil.rmtree(w.path("~/.pr"))
@@ -118,6 +123,14 @@ def test_what_a_channel_has_read_write_in_the_base_is_made_there_before_the_entr
     assert [w.said(m.at) for m in p.mounts[1:]] == ["~/.pr/cache", "~/.pr/sub"] and not os.path.exists(w.path("~/.pr"))
 
 
+def test_of_the_shipped_claude_profile_the_policys_signatures_are_made_and_not_its_bodies(w):
+    """Those begin as the profile's template, and the agent makes them, in the account's directory."""
+    d = ROOT + "/profiles/claude"
+    w.contract = contract.read("claude", d, pathlib.Path(d, "agent-sandbox").read_text(encoding="utf-8"), "", str(w.home), {})
+    made = {os.path.basename(m.path): m.text for m in w.based(account=True)[0].makes}
+    assert [made.get(x) for x in ("CLAUDE.md", "policy-limits.json.signature.json", "remote-settings.json.synced-at", "policy-limits.json", "remote-settings.json")] == ["", "{}\n", "", None, None]
+
+
 def test_nothing_is_made_in_the_base_for_another_mode_a_source_elsewhere_a_template_or_through_a_link(w):
     shutil.rmtree(w.path("~/.pr"))
     os.makedirs(w.path("~/.pr"))
@@ -157,6 +170,16 @@ def test_an_entry_of_another_kind_than_the_accounts_is_refused_by_both_names(w, 
     more = " If an earlier launch made it (a cover for the base's link, before #409's fix), what is in it is the agent's writes through that link, which a launch now never puts there." if (mine, its) == ("directory", "symlink") else ""
     assert refused(w, account=True) == ("the account 'w': '%s' is a %s where the base's '~/.pr/x' is a %s, so the base's cannot be put over it; remove '%s' (the account's) to see the base's there, or '~/.pr/x' (the base's) to keep the "
                                         "account's.%s Nothing was started" % (a, mine, its, a, more))
+
+
+def test_an_entry_of_the_accounts_of_the_same_kind_is_mounted_over_and_stays(w):
+    acct = pathlib.Path(w.account.directory)
+    (acct / "ide").mkdir(parents=True)
+    (acct / "hook").write_text("mine")
+    os.mkdir(w.path("~/.pr/ide"))
+    pathlib.Path(w.path("~/.pr/hook")).write_text("the base's")
+    p, again = w.based(account=True)
+    assert again == Again() and [m for m in mounts(w, p) if m[0] in ("~/.pr/ide", "~/.pr/hook")] == [("~/.pr/hook", "~/.pr/hook", How.FILE), ("~/.pr/ide", "~/.pr/ide", How.READ_WRITE)]
 
 
 def test_an_account_with_no_directory_never_falls_back_to_the_base(w):
