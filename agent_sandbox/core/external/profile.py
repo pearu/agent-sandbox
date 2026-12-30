@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
@@ -47,6 +48,16 @@ def facts(env: Mapping[str, str], directory: str, names: Mapping[str, str]) -> F
     p = _run(["bash", "-c", _FACTS, "_", directory + "/profile.sh", *("%s=%s" % x for x in names.items())], env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     takes, telemetry, notes = [*p.stdout.decode(ENC, ERRS).split("\0", 2), "", ""][:3]
     return Facts(tuple(takes.split()), tuple(telemetry.split()), tuple(x for x in notes.split("\n") if x))
+
+
+_VIEW = r'''_as_msg() { printf 'agent-sandbox: %s\n' "$*" >&2; }; _as_project_dir() { printf %s "$project"; }
+_as_python() { if [[ -n ${AGENT_SANDBOX_TEST_PYTHON:-} ]]; then $AGENT_SANDBOX_TEST_PYTHON "$@"; else "$python" -I -S "$@"; fi; }
+profile_home=$1 project=$2 python=$3; source "$1/profile.sh" >/dev/null && "$4" "$5" "$6"'''
+
+
+def viewed(env: Mapping[str, str], directory: str, function: str, source: str, to: str, project: str) -> bool:
+    """Has the FUNCTION of the profile in DIRECTORY, a `filter`, written its view of SOURCE in TO, for PROJECT? What it says is said. It has the names that docs/profiles.md gives it."""
+    return process.status(_run(["bash", "-c", _VIEW, "_", directory, project, sys.executable, function, source, to], env, stdin=subprocess.DEVNULL)) == 0
 
 
 def is_bash(env: Mapping[str, str], directory: str) -> bool:

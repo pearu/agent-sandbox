@@ -64,7 +64,7 @@ STUB
   grep -q 'join-stub.py ' "$H/rec-py.log" # _as_keeper_join
 }
 
-@test "the sync and the shadow check run in the package's read, by asb's Python, and are the component that AGENT_SANDBOX_CONNECT_SYNC names" {
+@test "the sync and the shadow check run in the launch's one question, by asb's Python, and are the component that AGENT_SANDBOX_CONNECT_SYNC names" {
   make_harness
   recording
   mkdir -p "$H/home/.claude/skills"
@@ -72,12 +72,12 @@ STUB
   # a component that says that it was loaded, and then is the real one
   { cat "$REPO_ROOT/components/connect-sync.py" && printf 'open(%s, "a").write("loaded\\n")\n' "'$H/loaded'"; } | sed '/^if __name__/,/^    sys.exit/d' >"$H/named.py"
   local what
-  for what in sync:copy shadows:copy-on-write; do
+  for what in copy copy-on-write; do
     : >"$H/rec-py.log"
     rm -f "$H/loaded"
-    run_engine AGENT_SANDBOX_CONNECT_SYNC="$H/named.py" -- asb --connect "skills=${what#*:} native" claude --version
+    run_engine AGENT_SANDBOX_CONNECT_SYNC="$H/named.py" -- asb --connect "skills=$what native" claude --version
     [ "$status" -eq 0 ]
-    grep -q "__main__.py read ${what%%:*} " "$H/rec-py.log"
+    grep -q "__main__.py mounts " "$H/rec-py.log"
     grep -qx loaded "$H/loaded"
   done
   grep -qF V1 "$H"/home/.local/state/agent-sandbox/claude/*/default/skills/copy/*/s.md

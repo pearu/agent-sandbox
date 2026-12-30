@@ -130,9 +130,18 @@ def _mount(r: Row, read_only: bool, ways: Ways) -> Mount | None:
     return Mount(r.at, how, way.target, directory=directory)
 
 
+def of(m: Mount) -> tuple[str, ...]:
+    """The words that make M."""
+    if m.how is How.NOTHING:
+        return "--tmpfs", m.at
+    if m.how is How.LAYER:
+        return "--overlay-src", m.source, "--overlay", m.upper, m.work, m.at
+    return "--ro-bind" if m.how is How.READ_ONLY else "--bind", m.source, m.at
+
+
 def bound(m: Mount) -> Row:
     """The row of M, which binds a path of the host's."""
-    return Row(("--ro-bind" if m.how is How.READ_ONLY else "--bind", m.source, m.at), m.at, m)
+    return Row(of(m), m.at, m)
 
 
 def linked(text: str, at: str) -> Row:

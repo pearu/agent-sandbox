@@ -265,9 +265,9 @@ _permission_rules _ssh_hosts _ssh_want _ssh_said _knob_conda_write _knob_conda_p
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
-MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_connect_key", "_connect_isdir", "_channel_at"}
+MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_connect_key", "_channel_at"}
 OF_WHAT_IT_IS_TOLD = {"_context_path", "_context_plan", "_context_rescue", "_asking_path", "_watch_path", "_summary_line", "_start_text", "_channel_at"}  # names.of_told
-OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_connect_project_mode", "_connect_project_where", "_login_lacks", "_join_not_compared", "_purpose_text", "_purpose_as", "_purpose_addenda_as"}
+OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_connect_project_mode", "_given", "_login_lacks", "_join_not_compared", "_purpose_text", "_purpose_as", "_purpose_addenda_as"}
 
 
 def of_the_line(x):
@@ -429,10 +429,10 @@ def test_what_the_engine_is_told_of_what_is_given(asb, capfd):
     x = told(asb(["--role", "a", "--check", "--verbose", "--preset", "shared", "--overlay", "off", "--connect", "~/d/ = copy outside:~/o run-scoped", "--connect", "gh = read-only sandbox:@b", "--connect", "project = read-only", "--connect", "~/e = own", "claude"])[1])
     paths = [str(home / "d"), str(home / "e")]
     of = lambda key: {m: x[m][key] for m in MAPS if key in x[m]}  # noqa: E731
-    assert (x["_preset"], x["_overlay_mode"], x["_connect_paths"], x["_connect_project_mode"], x["_connect_project_where"]) == ("shared", "off", paths, "read-only", "--connect") and "project" not in x["_connect_mode"]
-    assert of(paths[0]) == {"_connect_mode": "copy", "_connect_where": "--connect", "_connect_scope": "run-scoped", "_connect_src": str(home / "o"), "_connect_key": "~/d/", "_connect_isdir": "1"}
+    assert (x["_preset"], x["_overlay_mode"], x["_connect_paths"], x["_connect_project_mode"]) == ("shared", "off", paths, "read-only") and "project" not in x["_connect_mode"]
+    assert of(paths[0]) == {"_connect_mode": "copy", "_connect_where": "--connect", "_connect_scope": "run-scoped", "_connect_src": str(home / "o"), "_connect_key": "~/d/"}
     assert of("gh") == {"_connect_mode": "read-only", "_connect_where": "--connect", "_connect_scope": "", "_connect_sandbox": "%s\tb\tsandbox:@b" % project}
-    assert of("skills") == {"_connect_mode": "read-write", "_connect_where": "preset shared", "_connect_scope": ""} and of(paths[1])["_connect_isdir"] == "0"
+    assert of("skills") == {"_connect_mode": "read-write", "_connect_where": "preset shared", "_connect_scope": ""}
     assert x["_login_lacks"] == ["gh: gh is not logged in: run `gh auth login` on the host; a running role sees it at once"] and "_purpose_text" not in x
     said = capfd.readouterr().err
     assert "agent-sandbox: connect: ~/e = own (--connect)\n" in said and "agent-sandbox: %s\n" % x["_login_lacks"][0] in said

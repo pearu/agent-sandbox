@@ -529,8 +529,12 @@ when nothing is there to look at; where the path exists its kind is the host's, 
 `/` on a file is refused. bwrap still needs a mount point, so an empty directory
 appears at that path outside too — in the project, for `./scratch/` — the same side
 effect a narrowed channel has; an empty file is removed again at the end while it is
-still empty. Under `project = read-only` bwrap cannot make a mount point in the tree, so
-the engine makes it on the host before the launch, the same directory or file.
+still empty. Below what the role is given read-only, a `read-only` project or another
+declared directory, bwrap cannot make a mount point, so asb makes it on the host before the
+launch, the same directory or file. It makes nothing there through a symbolic link that
+nobody approved, nor in another role's store (`sandbox:`, below), and refuses the launch
+instead. Where a file stands on the way of a place, or of a store, the launch is refused, and
+names it.
 
 **What a store is copied from is read once it is judged.** A source of `copy` or `seed-only`
 that becomes a symbolic link while a launch looks at it, or a directory on its way that
@@ -634,7 +638,7 @@ is unchanged.
 bind is made, not on the binds made so far: declarations are bound by depth, so the mount
 that makes a directory read-write, or read-only, can come later in the list than the path
 it concerns. They are made once, for the whole list, before anything is read from a source
-or made for the launch: a launch that is refused leaves on record what it would have bound,
+or made for the launch: a launch that they refuse leaves on record what it would have bound,
 for the review, and nothing else.
 
 **What is bound is what was judged.** Each path is followed once, and what it leads to is
@@ -732,6 +736,17 @@ there:
 - a store that is **not one path** -- an overlay (`copy-on-write`), or a store per join
   -- is refused at the launch rather than read as something else;
 - a path its last launch did not bind is skipped, with a notice.
+
+What lies below that store is reached through no symbolic link: the role that has the store
+writes in it, and nobody was asked about what a link of its would lead to. A link at the path
+that the line names, or above it in the store, refuses the launch wherever it leads, and the
+message names the line and the link; remove the link, or change the line. So a role whose store
+another one reads can stop that one's launches. A link deeper inside what is bound stays a link.
+
+asb reads that store and never writes in it. Where a channel or another line has its place inside
+a `read-only` one, and the store has no such directory or file, or a symbolic link there, the
+launch is refused, and the message names both and the place: make it from that role, or change the
+line.
 
 **Modes.** `read-only`, `seed-only` and `copy` read the store. `read-write` is refused:
 two writers in one role's store is what a role's single launch exists to prevent.

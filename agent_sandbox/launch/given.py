@@ -13,6 +13,7 @@ from __future__ import annotations
 import collections
 import contextlib
 import dataclasses
+import json
 import os
 import re
 from collections.abc import Iterator, Mapping
@@ -77,6 +78,29 @@ class Channels:
     said: tuple[tuple[bool, str], ...]
     lacking: tuple[str, ...]
     compared: str
+
+
+class Handed(NamedTuple):
+    """What the launch itself needs of the line's answer (launch/mounted.py): the CHANNELS, and the paths that are hidden, HIDE, with what is SAID of the names. bash holds it as ONE WORD, of ASCII and on one line, and hands it on unread: the
+    project's file is not read again, as it may have changed since. The seam's, until a launch is one process (Stage 6)."""
+
+    channels: Channels
+    hide: tuple[str, ...] = ()
+    said: tuple[str, ...] = ()
+
+    @property
+    def word(self) -> str:
+        c = self.channels
+        each = {k: [g.mode, None if g.source is None else list(g.source), g.scope, g.where, g.written, g.directory] for k, g in c.each.items()}
+        return json.dumps([c.preset, c.overlay, each, self.hide, self.said])
+
+    @classmethod
+    def read(cls, word: str) -> Handed:
+        preset_, overlay_, each, hide, said = json.loads(word)
+
+        def one(mode: str, source: list[str] | None, scope: str, where: str, written: str, directory: bool) -> Given:
+            return Given(mode, None if source is None else Outside(*source) if len(source) == 1 else Store(*source), scope, where, written, directory)
+        return cls(Channels(Word(*preset_), Word(*overlay_), {k: one(*g) for k, g in each.items()}, None, (), (), ""), tuple(hide), tuple(said))
 
 
 def given(x: Line, view: View | None, h: Host) -> Channels:

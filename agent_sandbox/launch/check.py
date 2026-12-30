@@ -15,7 +15,8 @@ from typing import NamedTuple
 from ..core import Refused, agent, conda, tilde
 from ..core.agent import BASE, LINE, Level
 from ..core.connect import PROJECT, Of, Outside, filled, reading
-from ..core.links import DIR
+from ..core.links import DIR, FILE
+from ..core.mounts import HOSTS, Shown
 from ..core.external.profile import Facts
 from ..core.policy import Header, Policy
 from ..core.stores import Store
@@ -25,7 +26,7 @@ from ..core.values import project_path, published, under
 from ..core.ways import Ways
 from .base import Account, based
 from .given import Channels, Given, source_of
-from .plan import COW, JOINS, At, Plan, Role, What, asked, hidden, planned, project
+from .plan import COW, JOINS, At, Plan, Role, What, asked, hidden, lacks, planned, project
 from .reach import Reach
 from .told import MISSING, NO_PATH, Told, first_turn
 from .who import Who
@@ -254,11 +255,25 @@ def binds(c: Channels, of: Of, file: Policy | None, account: Account | None, sto
     g = c.each[PROJECT]
     row(tilde(of.project, home), g.mode, tried("the project", lambda: project(plan, g.mode, g.where, of.project, role)))
     planned(plan, places, role, base if account else "")
-    for at in plan.each:
+    shown_ = Shown(tuple(plan.mounts), (), of.guard.state)
+    for at in (_placed(x, shown_, plan.ways, home) for x in plan.each):
         refused = refused or at.why is not None
         row(_place_name(at.asked.at, of), "tmpfs" if at.what is What.BLANK else at.asked.mode, " ".join(at.why.messages) if at.why else _given(at, home, verbose))
     end = "check: a launch would be refused, by what is said above" if refused else "check: a launch would apply the above"
     return "%s\n%s\n" % (_section("Binds, outer first:", rows), end), said
+
+
+def _placed(at: At, v: Shown, ways: Ways, home: str) -> At:
+    """AT; refused, where the host shows something at its place, by V, over which it cannot be mounted: a file on its way, or of the other kind (launch/mounted.py's points). Not where a link is on its way."""
+    path = at.asked.at
+    m, over = v.at(path), v.at(os.path.dirname(path))
+    spot = v.hosted(os.path.dirname(path)) + "/" + os.path.basename(path)
+    if m and m.at == path and not at.why and over and over.how in HOSTS and not ways(spot).links:
+        try:
+            lacks(ways, spot, DIR if m.directory else FILE, home)
+        except Refused as e:
+            return at._replace(why=e)
+    return at
 
 
 def _place_name(path: str, of: Of) -> str:

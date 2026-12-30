@@ -1379,6 +1379,16 @@ names are gone; there are no aliases for removed names before 1.0.
 - **`asb --check` says what a launch gives at each place (T117),** in its last table: whose a store is, the role's, one run's or each session's; that a place with nothing at its source is an empty one, read-only, or has nothing; what
   `--preset native` leaves as it is; that a file at `copy-on-write` is a copy. Where a launch would be refused for what a line asks, that place says why, and the last line says so; a
   symbolic link on a path's way is not judged there.
+- **A declared path that is not there yet gets its place below any directory that the role is given read-only (T117),** as in a read-only project: asb makes the empty directory, which stays, or the empty file, which goes when the
+  session ends. Outside the project such a launch ended in bubblewrap's `Can't create file`. Nothing is made there through a symbolic link that nobody approved, nor in
+  another role's store, which a `sandbox:` line shows: such a launch is refused, and names the place.
+- **A `sandbox:` source is read and bound through no symbolic link in the other role's store (T117).** A link at the path that the line names, or above it in the store, refuses the launch, and the message names the line and the link.
+- **A launch that is refused for what a line or a path asks leaves nothing on the host but what the review shows of it (T117):** no store, no mount point, no link in an account's directory. One exception: where a file deep in a source cannot be read,
+  or a place cannot be made as a directory of yours is closed, what was made before it stays, the role's own stores above all, and the next launch uses it. Where a file stands on the way of what a launch has to make, or a store is a symbolic
+  link, a sentence says so before anything is made, where some of these ended in `mkdir`'s own words.
+- **A `join-scoped` line is read as the role's would be (T117):** with nothing at its path it is skipped, and said, in every mode but `own`; and one that ends in `/` over a file is refused.
+- **The agent's state directory is refused where a protected place leads to it (T117),** `~/.ssh` as a symbolic link to it or into it, say, and not by its name alone.
+- **`[agent] hide` and `account-paths` are read from the profile's `agent-sandbox` file alone (T117):** a `profile_hide` or `profile_account_paths` that a profile's script sets is read no more.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.
 - **A `copy` says nothing of a file that is the same in the role's copy and in yours (T119):** such a file was said to be kept over a change of yours at every launch, after a first copy that was cut short, or once you had taken

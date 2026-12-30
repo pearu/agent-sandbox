@@ -16,7 +16,7 @@ setup() {
   SBOX="$H/home/.local/state/agent-sandbox/claude/${PROJ//[^A-Za-z0-9-]/-}/default"
 }
 
-# A store's name: the path with "/" for "_", as the engine's _as_iso_slug.
+# A store's name: the path with "/" for "_", as the package's `flat` (core/stores.py).
 slugify() {
   local s="${1//\//_}"
   printf '%s' "${s#_}"

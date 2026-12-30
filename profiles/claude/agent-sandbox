@@ -18,7 +18,7 @@ command = claude
 # Keys this profile reads from a `[claude]` section of a project's .agent-sandbox.
 # The single source of truth: the review warns on any other [claude] key (a typo
 # must not silently do nothing), and the docs drift-check verifies each is
-# documented. The engine reads `hide` (_as_hide_spec); profile_briefing_args reads
+# documented. The engine reads `hide` (agent_sandbox/launch/plan.py); profile_briefing_args reads
 # `state-background` (on|off, #287). The keys below are not among them: a project's
 # file may not set those.
 project-keys = hide state-background

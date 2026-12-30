@@ -12,7 +12,10 @@ import pytest
 
 import agent_sandbox.trust as trust
 from agent_sandbox.core import Refused, links as core_links
-from agent_sandbox.launch import mounted, start
+from agent_sandbox.core.ways import Ways
+from agent_sandbox.launch import made, mounted, start
+from agent_sandbox.launch.links import Account, Read
+from agent_sandbox.launch.plan import Asked, Does, Join, Plan, Reading
 from conftest import ROOT
 from mounts_harness import Case
 from odd_names import NAMES
@@ -32,23 +35,30 @@ class World(Case):
         self.environ = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
         self.of, self.gate = trust.judge(str(self.project), os.path.join(ROOT, "profiles"), "asb", "claude", self.environ)
         self.record = core_links.Record(str(self.project), str(self.home))
-        self.reads, self.joins, self.account, self.declined = [], [], ["", ""], []
+        self.reads, self.joins, self.account, self.declined = [], [], None, []
 
-    def said(self, words=None):
-        ds = self.declared.values()
-        return {"list": words or self.words(), "modes": [x for p in ds for x in (p.at, p.mode)], "sources": [x for p in ds for x in (p.at, p.source or p.at)], "channels": [x for p in ds if p.channel for x in (p.at, p.channel)], "stores": [], "through": [],
-                "elsewhere": [], "account": self.account, "role": [str(self.state / "claude/p/a")], "reads": [x for r in self.reads for x in r], "joins": [x for r in self.joins for x in r], "declined": self.declined}
+    def decided(self, words=None):
+        """What is decided of the paths that are declared, with WORDS for their mounts. Each store that is read into is there for all that is judged."""
+        p = Plan(Ways())
+        for q in self.reads:
+            p.will_be(q.read.store, q.kind, str(self.home))
+        return mounted.Decided(words or self.words(), self.declared, p.ways, str(self.state / "claude/p/a"), self.reads, joins=self.joins, account=self.account)
 
-    def read(self, at, what="dir", makes=""):
+    def read(self, at, what="dir", how=Does.ONCE):
         """AT's source is read into its store, once the list is judged."""
-        p = self.declared[at]
-        self.reads.append((at, p.source or p.at, self.store(at, what == "dir"), what, makes))
+        p, store = self.declared[at], self.store(at, what == "dir")
+        beside = str(self.state / "base" / (os.path.basename(store) + ".json"))
+        self.reads.append(Reading(Read(at, p.source or p.at, store), how, what, Asked(at, p.mode, key=at), beside))
+        return store
 
-    def launch(self, words=None, inside=False):
+    def by(self, tops):
+        return made.Of(str(self.home), tops, False, str(self.session), ROOT + "/components/connect-sync.py", lambda key: "asb --reset %s claude" % key, lambda f, at, to: False)
+
+    def launch(self, words=None, inside=False, native=False):
         """What the question answers, or its refusal."""
-        self.question = mounted.Launch(self.of, "a", str(self.session), self.said(words), self.gate, self.environ, inside)
+        self.question = mounted.Launch(self.of, str(self.session), self.decided(words), self.gate, self.by, self.environ, self.declined, inside)
         try:
-            return self.question.mounts()
+            return self.question.mounts(native)
         except Refused as e:
             return e
 
@@ -219,7 +229,7 @@ def test_over_trees_at_random_what_a_launch_is_refused_for_the_review_asks_about
             w.record.add(x)
         again = of_a_host_that_stands(w.launch(words), seed)
         if isinstance(again, Refused):  # for good: nothing is asked in a circle
-            assert UNSETTLED in again.messages[0], (seed, again.messages)
+            assert UNSETTLED in again.messages[0] or " cannot be made: " in again.messages[0], (seed, again.messages)
             continue
         seen["asked, then starts"] += 1
     assert seen["asked, then starts"] > 40 and seen["starts"] > 200, seen
@@ -229,7 +239,7 @@ def test_the_view_has_an_accounts_directory_as_the_bases_and_its_own_files_as_no
     base, account = world.home / ".claude", world.state / "claude/accounts/x"
     for d in base, account:
         d.mkdir(parents=True)
-    world.account = [str(account), str(base)]
+    world.account = Account(str(account), str(base))
     world.launch(["--tmpfs", str(world.home), "--bind", str(account), str(base)])
     assert world.view[1:] == [[str(base), "rw", str(base), "read-write"], *([str(base / f.rstrip("/")), "other", "", "-"] for f in world.of.contract.accounts.files)]
 
@@ -274,7 +284,7 @@ def test_what_is_no_longer_as_it_was_judged_refuses_the_launch_and_is_left(world
     os.symlink(str(world.ext / "d"), link)
     world.declare("%J/sub/in/l/x", "own")
 
-    def start(self, cover, lacks, real=mounted.Launch.made):
+    def start(self, cover, ways, real=made.Maker.cover):
         os.rename(store + "/in", store + "/was") if turn == "the directory above a link" else os.unlink(link)
         if turn == "the directory above a link":
             os.symlink("was", store + "/in")
@@ -282,8 +292,8 @@ def test_what_is_no_longer_as_it_was_judged_refuses_the_launch_and_is_left(world
             os.symlink("/usr", link)
         elif turn == "a file":
             open(link, "w").close()
-        return real(self, cover, lacks)
-    monkeypatch.setattr(mounted.Launch, "made", start)
+        return real(self, cover, ways)
+    monkeypatch.setattr(made.Maker, "cover", start)
     got = world.launch()
     assert isinstance(got, Refused) and ("became a symbolic link" if "above" in turn else "is not the symbolic link that this launch looked at") in got.messages[0]
     assert not (world.session / "bwrap.args").exists() and (turn != "another link" or os.readlink(link) == "/usr") and (turn != "a file" or os.path.isfile(link))
@@ -292,11 +302,11 @@ def test_what_is_no_longer_as_it_was_judged_refuses_the_launch_and_is_left(world
 def test_a_directory_that_a_pin_lacks_is_made_below_no_link(world, monkeypatch):
     world.declare("%J/sub/no/x", "own")
 
-    def turned(self, cover, lacks, real=mounted.Launch.made):
+    def turned(self, lacking, real=made.Maker.pins):
         os.rename(world.project / "sub", world.project / "was")
         os.symlink(str(world.ext / "d"), world.project / "sub")
-        return real(self, cover, lacks)
-    monkeypatch.setattr(mounted.Launch, "made", turned)
+        return real(self, lacking)
+    monkeypatch.setattr(made.Maker, "pins", turned)
     assert "became a symbolic link" in world.launch().messages[0] and os.listdir(world.ext / "d") == ["in"]
 
 
@@ -304,13 +314,13 @@ def test_a_directory_is_made_in_the_one_that_was_opened(world, monkeypatch):
     """Whatever its name leads to by then."""
     world.declare("%J/sub/no/x", "own")
 
-    def opens(path, tops, real=mounted.opened):
+    def opens(path, tops, real=made.opened):
         fd = real(path, tops)
         if path == world.path("%J/sub"):
             os.rename(world.project / "sub", world.project / "was")
             os.symlink(str(world.ext / "d"), world.project / "sub")
         return fd
-    monkeypatch.setattr(mounted, "opened", opens)
+    monkeypatch.setattr(made, "opened", opens)
     world.launch()
     assert os.listdir(world.ext / "d") == ["in"] and "no" in os.listdir(world.project / "was")
 
@@ -326,39 +336,39 @@ def test_a_line_below_a_layer_starts_where_the_host_lacks_the_directory_above_it
 @pytest.mark.parametrize("what", ["dir", "file"])
 def test_a_store_that_does_not_show_and_was_never_made_has_an_empty_one_in_its_stead(world, what):
     p = world.declare("%J/sub" if what == "dir" else "%J/f", "copy")
-    world.read(p, what)
-    store = world.reads[0][2]
+    store = world.read(p, what)
     os.rmdir(store) if what == "dir" else os.unlink(store)
-    words = ["--bind", str(world.project), str(world.project), "--bind", store, p, "--tmpfs", p]
+    words = ["--bind", str(world.project), str(world.project), "--bind", store, p, *(["--tmpfs", p] if what == "dir" else ["--ro-bind", world.path("%X/f"), p])]
     got = world.launch(words)
     empty = got["list"][got["list"].index(p) - 1]
-    assert got["reads"] == [""] and empty.startswith(str(world.session)) and (os.path.isdir if what == "dir" else os.path.isfile)(empty) and not os.path.lexists(store)
+    assert empty.startswith(str(world.session)) and (os.path.isdir if what == "dir" else os.path.isfile)(empty) and not os.path.lexists(store)
 
 
-def test_a_pins_directory_in_a_store_that_a_read_has_still_to_make_is_named_for_after_it(world):
-    """Nothing is made there before: the read makes the store, and what it copies may have the directory."""
+@pytest.mark.parametrize("has", [False, True])
+def test_a_pins_directory_in_a_store_that_a_read_makes_is_there_after_it(world, has):
+    """What was copied may have it; where it has not, it is made, by the mode that bwrap would give it."""
     p = world.declare("%J/sub", "copy")
     world.declare("%J/sub/in/deep/x", "own")
     world.declare("%J/no/x", "own")
-    world.read(p)
-    store = world.reads[0][2]
+    if has:
+        os.mkdir(world.path("%J/sub/in/deep"), 0o755)
+        os.chmod(world.path("%J/sub/in/deep"), 0o755)
+    store = world.read(p)
     words = world.words()
     os.rmdir(store)
     got = world.launch(words)
-    assert got["after"] == ["700", store + "/in", "700", store + "/in/deep"] and not os.path.exists(store) and (world.project / "no").is_dir() and store + "/in" in world.started
-    os.makedirs(store)
-    assert world.launch(words)["after"] == [] and os.path.isdir(store + "/in/deep")
+    assert not isinstance(got, Refused) and (world.project / "no").is_dir() and store + "/in" in world.started
+    assert open(store + "/g").read() == "x" and stat.S_IMODE(os.stat(store + "/in/deep").st_mode) == (0o755 if has else 0o700)
 
 
 def test_a_read_goes_where_the_way_of_its_source_led_and_a_store_that_it_will_make_is_there(world):
     link = world.link("%X/l", "d")
     p = world.declare("%J/sub", "copy", link)
-    world.read(p)
-    store = world.reads[0][2]
+    store = world.read(p)
     os.rmdir(store)
     world.record.add(core_links.Link(p, *core_links.followed(link), "dir", "copy"))
     got = world.launch(["--bind", str(world.project), str(world.project), "--bind", store, p])
-    assert got["reads"] == [str(world.ext / "d")] and [p, "rw", store, "-"] in world.view
+    assert not isinstance(got, Refused) and os.listdir(store) == ["in"] and [p, "rw", store, "-"] in world.view
 
 
 # ---- a session that joins ----
@@ -369,7 +379,7 @@ def test_what_a_session_that_joins_reads_is_what_was_judged(world):
     for p, mode in (a, "copy"), (b, "copy-on-write"):
         world.record.add(core_links.Link(p, *core_links.followed(link), "dir", mode))
     lower = mounted.LOWER + "0"
-    world.joins = [("dir", "sub", a, link, ""), ("layer", "w", b, "-", "0"), ("file", "f", c, "-", "")]
+    world.joins = [Join("dir", "sub", a, link), Join("layer", "w", b, "", "0"), Join("file", "f", c)]
     got = world.launch([*world.words(), "--ro-bind", link, lower])
     d = str(world.ext / "d")
     assert got["joins"] == ["dir", "sub", a, d, "", "layer", "w", b, "-", "0", "file", "f", c, "-", ""] and got["list"][-3:] == ["--ro-bind", d, lower]
@@ -403,7 +413,7 @@ def test_the_agents_base_and_what_an_account_shows_of_it_are_opened(world):
     head = ["--tmpfs", str(world.home)]
     world.launch([*head, "--bind", str(base), str(base)])
     assert world.started[2:] == ["--bind-judged", str(base), str(base)]
-    world.account = [str(account), str(base)]
+    world.account = Account(str(account), str(base))
     world.launch([*head, "--bind", str(account), str(base), "--ro-bind", str(base / "skills"), str(base / "skills")])
     assert world.started[2:] == ["--bind-own", str(account), str(base), "--ro-bind-judged", str(base / "skills"), str(base / "skills")]
 
@@ -509,19 +519,3 @@ def test_the_pinned_are_said_as_a_person_has_them(world):
     j, h = str(world.project), str(world.home)
     text = mounted.named([j, j + "/a", h + "/.claude/projects/-p/x", h + "/.claude/-pq", "/ext"], world.question.told, "-p")
     assert text.endswith("): ., ./a, ~/.claude/projects/{slug}/x, ~/.claude/-pq, /ext")
-
-
-@pytest.mark.parametrize("quiet", ["", "1"])
-def test_the_verb_answers_in_the_file_that_it_was_asked_by(world, capsys, quiet):
-    world.declare("%J/sub/in/x", "own")
-    file = world.session / "mounts"
-
-    def ask():
-        with open(file, "w", encoding="utf-8", newline="") as f:
-            f.write(mounted.written(world.said()))
-        return mounted.main([str(world.project), "", "asb", "claude", "a", str(world.session), quiet, ""], world.environ, lambda *_: (world.of, world.gate), lambda: "")
-    assert ask() == 0 and mounted.read(str(file))["pinned"] == [world.path("%J/sub"), world.path("%J/sub/in")]
-    assert ("pinned, on the way to a declared path or its source" in capsys.readouterr().err) == (quiet == "")
-    world.link("%J/l", "l")
-    world.declare("%J/l", "own")
-    assert ask() == 1 and "does not resolve" in capsys.readouterr().err

@@ -569,85 +569,6 @@ argv_count() {
   [ "$(cat "$C/response-hook.py")" = "echo hook" ]
 }
 
-@test "P7 helper: an account named but its directory not resolved refuses rather than bind the base in its place" {
-  source_engine
-  HOME="$H/home"
-  # shellcheck disable=SC2034 # read by _as_base_bind by dynamic scope
-  local profile=claude profile_base="$C" _acct_name=work _acct_dir="" rc=0
-  # shellcheck disable=SC2034
-  local -a args=() profile_channels=() profile_isolate_spec=() _as_placeholder_files=()
-  # shellcheck disable=SC2034
-  local -a profile_account_paths=(.credentials.json .oauth_refresh.lock .oauth_refresh.lock.owner)
-  _as_base_bind 2>"$H/err" || rc=$?
-  [ "$rc" -eq 1 ]
-  [ "${#args[@]}" -eq 0 ]
-  grep -qF "the account 'work': its directory was not resolved; refusing to run the role on the base in its place" "$H/err"
-  # resolved: the account's directory, then the entries; never the login
-  _acct_dir="$ACC/work"
-  _as_base_bind
-  [ "${args[0]} ${args[1]} ${args[2]}" = "--bind $ACC/work $C" ]
-  [[ " ${args[*]} " == *" --bind $C/response-hook.py $C/response-hook.py "* ]]
-  [[ " ${args[*]} " != *"$C/.credentials.json"* ]]
-  [[ " ${args[*]} " != *"$C/.oauth_refresh.lock"* ]]
-  # the base: bound at itself
-  args=() _acct_name="" _acct_dir=""
-  _as_base_bind
-  [ "${args[*]}" = "--bind $C $C" ]
-}
-
-@test "P7 helper: a declaration whose source is repointed at the base, or its login, between the parse and the bind is refused at the bind" {
-  source_engine
-  HOME="$H/home"
-  # shellcheck disable=SC2034 # read by _as_connect_bind_path by dynamic scope
-  local profile=claude profile_base="$C" _overlay_mode=off cwd="$PROJ" p="$H/data"
-  # shellcheck disable=SC2034
-  local -a args=() _as_placeholder_files=()
-  # shellcheck disable=SC2034
-  local -a profile_account_paths=(.credentials.json .oauth_refresh.lock .oauth_refresh.lock.owner)
-  # shellcheck disable=SC2034
-  local -A _connect_key=() _connect_mode=() _connect_src=() _connect_sandbox=() _connect_isdir=() _connect_scope=() _connect_host=()
-  mkdir -p "$H/realdata"
-  ln -s "$H/realdata" "$p"
-  _connect_key[$p]="$p" _connect_mode[$p]=read-only _connect_isdir[$p]=0
-  # as parsed: a plain directory, bound
-  _as_connect_bind_path "$p"
-  [ "${args[*]}" = "--ro-bind $H/realdata $p" ]
-  # repointed at the base
-  args=()
-  ln -sfn "$C" "$p"
-  run _as_connect_bind_path "$p"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"refusing to bind '$p': it resolves to a protected path ('$C')"* ]]
-  # at its login
-  ln -sfn "$C/.credentials.json" "$p"
-  run _as_connect_bind_path "$p"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"('$C/.credentials.json')"* ]]
-  # at another path under the base: a declaration like any other
-  ln -sfn "$C/ide" "$p"
-  _as_connect_bind_path "$p"
-  [ "${args[*]}" = "--ro-bind $C/ide $p" ]
-}
-
-@test "P7 helper: a mount point under a base entry bound from the base is the base's host path; one at the top is the account's" {
-  source_engine
-  HOME="$H/home"
-  # shellcheck disable=SC2034 # read by the helpers by dynamic scope
-  local profile=claude profile_base="$C" _acct_name=work _acct_dir="$ACC/work"
-  # shellcheck disable=SC2034
-  local -a args=() profile_channels=() profile_isolate_spec=() _as_placeholder_files=() _as_base_entries=()
-  # shellcheck disable=SC2034
-  local -a profile_account_paths=(.credentials.json .oauth_refresh.lock .oauth_refresh.lock.owner)
-  local _as_base_real=""
-  rm "$C/cache/changelog.md"
-  _as_base_bind
-  [ "$(_as_host_path_of "$C/cache/changelog.md")" = "$C/cache/changelog.md" ]
-  [ "$(_as_host_path_of "$C/CLAUDE.md")" = "$ACC/work/CLAUDE.md" ]
-  [ "$(_as_host_path_of "$C")" = "$ACC/work" ]
-  # the response hook's own mount point: recorded at the account, removed while empty
-  [[ " ${_as_placeholder_files[*]} " == *" $ACC/work/response-hook.py "* ]]
-}
-
 @test "P7: a symlink an earlier launch made in the account's directory is replaced when the base's entry changed; one still right is kept" {
   ln -s old-target "$ACC/work/link" # the base's link now points at somewhere
   mkdir -p "$H/x"
@@ -718,22 +639,6 @@ argv_count() {
   [ ! -e "$C/policy-limits.json" ]
   [ ! -e "$C/remote-settings.json" ]
   run ! grep -qxF "$C/policy-limits.json" "$H/argv"
-}
-
-@test "P7 helper: the entry listing ignores a GLOBIGNORE in force" {
-  source_engine
-  HOME="$H/home"
-  # shellcheck disable=SC2034 # read by _as_base_bind by dynamic scope
-  local profile=claude profile_base="$C" _acct_name=work _acct_dir="$ACC/work" _as_base_real=""
-  # shellcheck disable=SC2034
-  local -a args=() profile_channels=() profile_isolate_spec=() _as_placeholder_files=() _as_base_entries=()
-  # shellcheck disable=SC2034
-  local -a profile_account_paths=(.credentials.json .oauth_refresh.lock .oauth_refresh.lock.owner)
-  GLOBIGNORE='*:.*:*/*'
-  _as_base_bind
-  unset GLOBIGNORE
-  [[ " ${args[*]} " == *" --bind $C/response-hook.py $C/response-hook.py "* ]]
-  [ "$(readlink "$ACC/work/link")" = somewhere ]
 }
 
 @test "the review's base/login note is for the profile --profile names when it names one, else for each profile with a base" {

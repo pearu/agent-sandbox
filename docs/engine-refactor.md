@@ -292,17 +292,17 @@ profile and an account, and beside a record of what the engine did.
 **What each channel and path is given** (`launch/given.py`, Stage 5a, T112): the preset, how copy-on-write is made, and for each channel of the
 profile's, for the project and for each path declared its mode, source and scope, as one value, by one loop over what is said, in one order: the preset, `[share-memory]`,
 the file's `[connect]` for the role, the variable, the line. The same value has which files the role is briefed from. A line of `[connect]` has one reader, `core/connect.py`, which the
-review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that its binds, `--check`'s tables, the briefing and
-the keeper read (`_as_line_maps`), and keeps a copy of what is protected for the links, the binds, the profile's base and the working directory, each until its Task.
+review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that `--check`'s tables, the briefing and
+the keeper read (`_as_line_maps`), and the whole as one word, which it holds and hands to the launch's question unread (`Handed`); it keeps a copy of what is protected for the working directory, until its Task.
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
 **What is read from a source into a role's store** (`launch/reads.py`, Stage 5a, T116): the seed, the three-way sync, the shadow check, the copy that a profile's filter reads, and what a session that joins has of its own, which is taken away here too.
 Each opens its source once, part by part, as the launch judged it, with no part a symbolic link (`core/opened.py`, a file that stands alone), and reads below that opening. A store is made below an opening of its own directory, beside its name, and has the
-name once it is whole. bash asks for each read by one function (`_as_read`), which goes with the stores; the sync itself stays a component, `components/connect-sync.py`, which the package loads and hands the opening. The component answers with values, and what a launch says of them is made here (`Notices`), a sentence for each file.
+name once it is whole. A launch opens every source before it makes anything, and then reads (`launch/made.py`); a session that joins has its stores made by a question of bash's (`_as_read`), until Stage 6. The sync itself stays a component, `components/connect-sync.py`, which the package loads and hands the opening. The component answers with values, and what a launch says of them is made here (`Notices`), a sentence for each file.
 `tests/python/test_reads.py` and `test_opened.py` hold it by clause.
 
 **What a role keeps for a path** has one name, by whose path it is, what it is, the path and the scope: `Store.slot`, in `core/stores.py` (Stage 5a, T117). `--reset` goes by it (`launch/reset.py`, held by `tests/python/test_reset.py`), and so does what the
-claude profile's script is told of its config channel's store (`_channel_at`). bash has the same names for a launch's binds (`_as_iso_slug`, `_as_channel_store`), until those are the package's.
+claude profile's script is told of its config channel's store (`_channel_at`). A launch's plan goes by it too (`launch/plan.py`), so nothing else names a store.
 
 **What the links and the pins make of a launch's mounts** (`launch/links.py`, `launch/pins.py`, Stage 5a, T116). Each is a function of a list of mounts, the paths that were declared, and
 the host, which is read into one table, each part of each path once (`core/ways.py`). The links: a mount goes to where the links on the way of its place lead, and with it each that lies below, and binds what its declared source leads to; what gives the role something that it has not without the link, in the link's mode, is named, for the gate; and what an approved link
@@ -311,10 +311,15 @@ mount stands at the very place, there is none for the link. So no link changes w
 list as it ends, the way of each place is looked at once more: a link that lies in asb's own, a store, the role's directory of a layer or an account's, is covered, as the role may have left it there; any other refuses the
 launch. The list comes as bwrap's words, which `launch/words.py` reads until the engine makes no mount itself. `tests/python/test_launch_links.py` and `test_pins.py` hold them by clause, and over trees and lists at random beside the kernel's own following; `test_words.py` holds the options to the engine's table.
 
-**A launch's one question about its mounts** (`launch/mounted.py`, Stage 5a, T116). bash makes the list and says what was declared of each path in it, in a file of groups (`_as_mounts`), once, when the list is whole. The package judges the links, leaves
-the view on record, asks what has to be approved, makes the pins, covers a link that lies in asb's own and makes a pin's directory, both below openings of what was judged, and answers: the list, where each read goes, what a session that joins
-reads. bash's reads run after it, each from where its source led. The view (`core/mounts.py`) has what shows at each path, what a link brought, and of each link on a declared path's way where it leads and whether it gives the role something: so
-`asb --trust` asks about the links for which a launch is refused, and no others. The gate is the review's (`trust/__init__.py`), handed in by the entry, as no feature imports another. Under `--preset native` nothing is asked: the list is bound as it is.
+**A launch's one question about its mounts** (`launch/mounted.py`, Stage 5a, T116). bash has the mounts of the system, of conda and of the agent, with a mark where the base, the project and the places go, and hands them down once, in a file of groups
+(`_as_mounts`), with the line's answer and what the profile's script alone says. The package decides what goes at the marks (`launch/plan.py`, `launch/base.py`), judges the links, leaves the view on record, asks what has to be approved, makes the pins, and
+does what is to be done on the host. It answers the list, what a session that joins reads, the mount points that the session's end takes away, and where the role's files are, for the briefing. The view (`core/mounts.py`) has what shows at each path, what a link brought, and of each link on a declared path's way where it leads and whether it gives the role something: so
+`asb --trust` asks about the links for which a launch is refused, and no others. The gate is the review's (`trust/__init__.py`), handed in by the entry, as no feature imports another. Under `--preset native` nothing is asked: what was decided is made, and bound as it is.
+
+**What a launch does on the host** (`launch/made.py`, Stage 5a, T117) is done in one place, once all of it is judged and approved, and nowhere else: each source is opened; a link that lies in asb's own is covered; what is to be there is made, an account's links
+too, and each missing place below what shows the host read-only, where bwrap can make none; the sources are read into their stores; the pins' directories; and last the role's record. So a launch that is refused for what a path is leaves its view on record and
+nothing else. Each thing is made in a directory that was opened part by part. No mode and no owner of a place is known there. A profile's `filter` is called by `core/external/profile.py`, in a bash that has the names that docs/profiles.md gives it.
+`tests/python/test_made.py` holds it by the whole question, with a path turned before each step, and over hosts and lines drawn at random; `tests/integration/places.bats`, under the real bwrap.
 
 **What becomes bwrap** (`launch/start.py`, Stage 5a, T116) is started by its path, with no environment, in bwrap's place, by the keeper and under `strict` by pasta's command. The package's words name the sources that were judged by options of
 its own; it opens each, through no link, by the one function that the reads use (`core/opened.py`), and hands bwrap descriptors, and its words by a file that has no name. An option that nobody turned stops bwrap.
@@ -341,8 +346,8 @@ launch binds and says what it is handed.
 kinds differ only where the source is not there; `planned` goes through the places, the outer ones first, so that the deeper line governs what is below it; and `based` is the agent's state directory, or an account's in its place with the base's
 own entries. A `Plan` is all that comes out: the mounts, what is to be made and to be read for them, what is on record, what is said, and of each place what it is given or why it is refused. The host is asked by one table of ways alone
 (`core/ways.py`), in which what is to be made is there for every place after it; so nothing has to be made in order to be seen, and neither module can make anything. What another role's store has at a path is one lookup in that role's record
-(`core/stores.py`'s `Store.held`), and what lies below that store is reached through no link. `tests/python/test_plan.py` and `test_base.py` hold them by clause, by the table of modes, and over hosts and lines drawn at random. The launch itself goes
-by the plan from the next step on; `--check` does already.
+(`core/stores.py`'s `Store.held`), and what lies below that store is reached through no link. `tests/python/test_plan.py` and `test_base.py` hold them by clause, by the table of modes, and over hosts and lines drawn at random. A launch goes
+by it, and `--check` prints it.
 
 **What `--check` says that a launch binds** (`launch/check.py`'s `binds`, T117) is that plan, printed: a row for each place, in the launch's order, with what the launch gives there, or the sentence by which it is refused. It is of the place as it was
 declared: what a link on its way makes of it is the review's.

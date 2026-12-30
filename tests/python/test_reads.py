@@ -15,9 +15,10 @@ import sys
 import pytest
 from test_approval import nonroot
 
+from agent_sandbox import core
 from agent_sandbox.core import Refused
 from agent_sandbox.launch import reads
-from agent_sandbox.launch.reads import Reads
+from agent_sandbox.launch.reads import Notices, Reads
 from conftest import ROOT
 from odd_names import NAMES, prints
 
@@ -46,13 +47,22 @@ class Host:
         return Reads(str(self.project), native, self.environ)
 
     def ask(self, what, source, native="", kind="dir", capsys=None):
-        """As the engine asks: the status, and where the read went to."""
+        """As a launch does it: the status of what refuses it, and where the read went to."""
         to = {"seed": self.role / "seed-only/x", "sync": self.role / "copy/x", "take": self.home / "session/of/f", "shadows": self.role / "seen/x.json"}[what]
         upper = self.role / "upper/x"
         if what == "shadows":
             upper.mkdir(parents=True, exist_ok=True)
-        words = {"seed": [to, kind], "take": [to], "sync": [SYNC, kind, to, self.role / "base/x.json", *OF], "shadows": [SYNC, upper, to, *OF]}[what]
-        return reads.main([what, str(self.project), native, str(source), *map(str, words)], self.environ), to
+        r, of = self.reads(native != ""), Notices(OF[0], OF[1], OF[2:])
+        try:
+            said = {"seed": lambda: r.seed(str(source), str(to), kind), "take": lambda: r.taken(str(source), str(to)), "sync": lambda: r.synced(str(source), SYNC, kind, str(to), str(self.role / "base/x.json"), of),
+                    "shadows": lambda: r.shadowed(str(source), SYNC, str(upper), str(to), of)}[what]()
+        except Refused as e:
+            for text in e.messages:
+                core.msg(text)
+            return e.status, to
+        for text in said or ():
+            core.msg(text)
+        return 0, to
 
     def left(self):
         """Every path below the state directory and the session's, but the directories that a read may make on its way."""
@@ -315,7 +325,7 @@ KINDS = [("dir", "d", ""), ("file", "f", ""), ("layer", "ov0", ""), ("dir", "s",
 def stage(h, *kinds, session="j7"):
     """As the engine asks: the status."""
     words = [w % h.source if "%s" in w else w for k in kinds or KINDS for w in k]
-    return reads.main(["stage", str(h.project), "", "", str(h.role.parent / "@join-stage"), session, *words], h.environ)
+    return reads.main(["stage", str(h.project), "", str(h.role.parent / "@join-stage"), session, *words], h.environ)
 
 
 def test_each_store_of_a_session_is_made_new(h):
@@ -388,7 +398,7 @@ def test_a_session_whose_source_is_a_directory_where_a_file_is_wanted(h, capfd):
 
 
 def clear(h, session="j7"):
-    return reads.main(["clear", str(h.project), "", "", str(h.role.parent), session], h.environ)
+    return reads.main(["clear", str(h.project), "", str(h.role.parent), session], h.environ)
 
 
 def places(h):
@@ -831,9 +841,10 @@ def test_whatever_stands_in_the_way_is_called_one_sentence_is_said_of_it(h, capf
 
 
 def test_a_component_that_is_not_there_refuses_the_sync(h, capfd):
-    status = reads.main(["sync", str(h.project), "", str(h.source), str(h.top / "none.py"), "dir", str(h.role / "copy/x"), str(h.role / "base/x.json"), *OF], h.environ)
-    assert status == reads.REFUSED and h.left() == []
-    assert said(capfd) == ["connect: cannot find the sync helper at %s/none.py (re-run install.sh, or set AGENT_SANDBOX_CONNECT_SYNC)" % h.top]
+    with pytest.raises(Refused) as e:
+        h.reads().synced(str(h.source), str(h.top / "none.py"), "dir", str(h.role / "copy/x"), str(h.role / "base/x.json"), Notices(*OF[:2]))
+    assert e.value.status == reads.REFUSED and h.left() == []
+    assert [*e.value.messages] == ["connect: cannot find the sync helper at %s/none.py (re-run install.sh, or set AGENT_SANDBOX_CONNECT_SYNC)" % h.top]
 
 
 # ---- the sync's own side of a source that changes ----

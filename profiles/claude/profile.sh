@@ -10,7 +10,7 @@
 # the forwarded variables and the hosts it must reach, and its resume verb
 # (`[agent] resume`, profile_resume: the words `asb --resume` puts after the agent's
 # own arguments, before a `[briefing] start` text; #355), and the files that are an
-# account's (`[agent] account-paths`, profile_account_paths: with an account named, the
+# account's (`[agent] account-paths`: with an account named, the
 # account's directory is bound where the base is; #355), and what starts a login
 # (`[agent] login`, profile_login: the arguments `asb --agent claude --account NAME --login` runs
 # on the account's directory; #355), and where the login's expiry is written

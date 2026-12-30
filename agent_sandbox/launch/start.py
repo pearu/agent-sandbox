@@ -14,7 +14,7 @@ import os
 import sys
 
 WAIT = "--block-pipe"  # its argument is made a named pipe, and bwrap starts the command once something is written there (layers.py)
-JUDGED, OWN = "judged", "own"  # a source of the user's; and a store or a directory of asb's: the way to it is the user's, as no role can write there, and its own name is no link
+JUDGED, OWN = "judged", "own"  # a source of the user's; and a store or a directory of asb's, or what is below a store (core/opened.py's asbs)
 
 
 def options() -> dict[str, tuple[str, str]]:
@@ -25,7 +25,7 @@ def options() -> dict[str, tuple[str, str]]:
 def main(argv: list[str]) -> None:
     bwrap, file, home, project, dashes, *command = argv
     sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core")]
-    from opened import IsLink, opened  # type: ignore[import-not-found]  # core/opened.py, alone
+    from opened import IsLink, asbs, opened  # type: ignore[import-not-found]  # core/opened.py, alone
 
     with open(file, "rb") as fh:
         words = [os.fsdecode(w) for w in fh.read().split(b"\0")[:-1]]
@@ -46,7 +46,7 @@ def main(argv: list[str]) -> None:
             continue
         path = words[n + 1]
         try:
-            fd = opened(path, (home, project, *([os.path.dirname(path)] if ours[w][1] == OWN else [])))
+            fd = opened(path, (home, project, *([asbs(path)] if ours[w][1] == OWN else [])))
         except IsLink as e:
             sys.exit("agent-sandbox: connect: %s became a symbolic link while this launch looked at it%s. Refusing to launch" % (_shown(e.at), "" if e.at == path else ", on the way of " + _shown(path)))
         except OSError as e:

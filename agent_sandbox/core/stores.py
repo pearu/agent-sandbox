@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 from . import ENC, ERRS, files, sha256_text
 from .contract import VERSION
+from .opened import plain
 from .policy import account_name_ok
 from .values import under
 
@@ -79,8 +80,7 @@ class Store:
         return cls(os.path.join(state, profile, slug, role), profile, slug, role)
 
     def slot(self, whose: str, kind: str, path: str, scope: str = "", name: Callable[[str], str] = flat) -> str:
-        """Where the role keeps a KIND of thing for PATH, there or not: WHOSE, a channel's by its name, or "" for a path that a line declares. By the SCOPE it is the role's, or one run's. Nothing else names such a place, but bash
-        for a launch's binds (_as_channel_store and the binds' own), until they are the package's (Stage 5a)."""
+        """Where the role keeps a KIND of thing for PATH, there or not: WHOSE, a channel's by its name, or "" for a path that a line declares. By the SCOPE it is the role's, or one run's. Nothing else names such a place."""
         return "%s%s/%s/%s/%s%s" % (self.path, "/@run" if scope == "run-scoped" else "", whose or "@paths", kind, name(path), ".json" if kind in _HASHES else "")
 
     def _lines(self, record: str) -> list[str]:
@@ -103,7 +103,7 @@ class Store:
             return None
         rows = [x.split("\t") for x in self._lines("record.tsv")]  # CHANNEL, MODE, PATH and where it is
         channel, mode, at, place = max((r for r in rows if len(r) == 4 and r[2] and under(path, r[2])), key=lambda r: len(r[2]), default=("", "", "", ""))
-        return Held(channel, mode, place, path[len(at):] if at else "")
+        return Held(channel, mode, plain(place) if place.startswith("/") else place, path[len(at):] if at else "")
 
     def has(self, path: str, native: str) -> str:
         """Where that is which the role's last launch had at PATH; "": it had nothing there, or no one place, as an overlay. A role that was never launched has the user's own, at NATIVE."""

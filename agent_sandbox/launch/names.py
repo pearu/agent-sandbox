@@ -20,7 +20,7 @@ from ..core.terminal import shown
 from ..core.values import published
 from ..core.which import version_said
 from .file import Live
-from .given import Channels
+from .given import Channels, Handed
 from .reach import Reach
 from .told import Told
 from .who import OF_THE_ROLE, Check, Who
@@ -145,7 +145,6 @@ def of_given(c: Channels) -> Iterator[Name]:
     for key, g in c.each.items():
         if key == PROJECT:
             yield "set", "_connect_project_mode", g.mode
-            yield "set", "_connect_project_where", g.where
             continue
         yield "key", key, ""
         values = {"_connect_mode": g.mode, "_connect_where": g.where, "_connect_scope": g.scope}
@@ -155,7 +154,7 @@ def of_given(c: Channels) -> Iterator[Name]:
             values["_connect_sandbox"] = "\t".join(g.source)
         if "/" in key:
             yield "add", "_connect_paths", key
-            values |= {"_connect_key": g.written, "_connect_isdir": str(int(g.directory))}
+            values |= {"_connect_key": g.written}
         yield from (("of", name, v) for name, v in values.items())
     yield from _each("_login_lacks", c.lacking)
     yield "set", "_join_not_compared", c.compared  # the seam's: only the keeper's phase knows that a session joins (Stage 6)
@@ -163,6 +162,10 @@ def of_given(c: Channels) -> Iterator[Name]:
         yield "set", "_purpose_text", c.briefed.text
         yield "set", "_purpose_as", c.briefed.written
         yield from _each("_purpose_addenda_as", (written for _, written in c.briefed.addenda))
+
+
+def of_handed(h: Handed) -> Iterator[Name]:
+    yield "set", "_given", h.word
 
 
 def of_kept(kept: Iterable[tuple[str, str]]) -> Iterator[Name]:
@@ -211,7 +214,7 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
                         "profile_project_env_set": "1" if c.project_env else ""}.items():
         if value:
             yield "own", "=" + name, value
-    for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later, "profile_account_paths": c.accounts.files, "profile_hide": c.hide,
+    for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later,
                          "profile_dotfile_keys": c.project_keys, "profile_env_pass": c.env.passed, "profile_env_refuse": c.env.refused, "_profile_allow_hosts": c.allow}.items():
         yield from each(name, values)
     yield from each("profile_env_set", ("%s=%s" % (n, filled(v)) for n, v in c.env.set))
@@ -219,19 +222,13 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
         if ch.reach[0]:
             yield "own", "profile_channel_reach", "\t".join((ch.name, *ch.reach))
         yield from each("profile_channel_env", ("%s\t%s" % (ch.name, v) for v in ch.variables))
-        yield from each("profile_channel_create", (ch.name,) if ch.create else ())
         for p in ch.paths:
             path = filled(p.path)
             yield "own", "profile_channel_templates", "%s\t%s" % (path, p.written)
             for k, v in p.says:
-                if k in _SAYS:
-                    yield "own", _SAYS[k], path if k == "links" else "%s\t%s" % (path, v if k == "filter" else filled(v))
+                if k == "outside":
+                    yield "own", "profile_channel_sources", "%s\t%s" % (path, filled(v))
         if ch.paths:
             yield "own", "profile_channels", "\t".join([ch.name, *("%s:%s" % (p.kind, filled(p.path)) for p in ch.paths)])
-        if vendor := [v for p in ch.paths for k, v in p.says if k == "vendor"]:
-            yield "own", "profile_channel_vendor", "%s\t%s" % (ch.name, " ".join(vendor))
     if c.base.path:  # the last: the engine may refuse it, by what moved it, and that takes nothing from the others
         yield "own", "base", c.base.path
-
-
-_SAYS = {"outside": "profile_channel_sources", "filter": "profile_channel_filters", "start": "profile_channel_start", "links": "profile_channel_links"}

@@ -734,7 +734,7 @@ others() { (cd "$I" && find . -name other | sort); }
   ln -s ../elsewhere "$IHOME/.claude/cache" # the changelog channel's cache/changelog.md, read-write under shared
   printf 'echo ran\n' >"$IWORK/probe.sh"
   claude_ --account work
-  [ ! -e "$IHOME/elsewhere/changelog.md" ] # not made through the link (_as_base_rw_sources)
+  [ ! -e "$IHOME/elsewhere/changelog.md" ] # not made through the link (launch/base.py)
 }
 
 @test "an approved scan-found link is resolved again at every launch: a directory on its way that another role replaced by a link leaves it unbound, nothing read or written through it" {

@@ -43,7 +43,6 @@ while IFS= read -r -d "" f && IFS= read -r -d "" p && IFS= read -r -d "" m; do
   case "$f" in
     lists) _as_secret_paths; _as_control_paths; printf '\\0' ;;
     asked) for d in "" decl; do _as_path_protected "$p" "$m" "$d" && printf "%s %s '%s'" "$_prot_how" "$_prot_what" "$_prot_path"; printf '\\0'; done ;;
-    agents) _as_base_refused "$p" "$profile_base" "$3"; printf '\\0' ;;
   esac
 done'''
 
@@ -51,7 +50,7 @@ done'''
 @pytest.fixture(scope="module")
 def engine(guard):
     """engine[WHAT, PATH, MODE]: what the engine's rules say, "" for nothing. It is sourced once, and one bash answers for all."""
-    calls = [("lists", "/", ""), *((f, p, m) for f in ("asked",) for p in (*PATHS, "/") for m in ("", *MODES)), *(("agents", p, "") for p in PATHS)]
+    calls = [("lists", "/", ""), *((f, p, m) for f in ("asked",) for p in (*PATHS, "/") for m in ("", *MODES))]
     asked = "".join("%s\0%s\0%s\0" % (f, at(p, guard), m) for f, p, m in calls)
     got = iter(subprocess.run(["bash", "-c", ASK, "_", os.path.join(ROOT, "agent-sandbox"), guard.base, LOGIN], input=asked, stdout=subprocess.PIPE, text=True, encoding="utf-8",
                               env={"HOME": guard.home, "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True).stdout.split("\0"))
@@ -64,7 +63,12 @@ def test_bash_has_the_same_rules(guard, engine, p):
     for mode in ("", *MODES):
         ours = tuple(str(guard.protected(path, mode, declared) or "") for declared in (False, True))
         assert ours == engine["asked", p, mode], mode
-    assert agents_own(path, guard.base, guard.logins) == engine["agents", p, ""]
+
+
+def test_the_agents_own_paths_are_its_directory_what_holds_it_and_its_login(guard):
+    """By a path's name and by where it leads; and no other of PATHS."""
+    own = {p for p in PATHS if agents_own(at(p, guard), guard.base, guard.logins)}
+    assert own == {"~", "%T", "~/to-home", "~/.claude", "~/link", *(x + "/" + LOGIN for x in ("~/.claude", "~/link")), "~/.claude/" + LOGIN + "/x"}
 
 
 def test_bash_lists_the_same_places(guard, engine):

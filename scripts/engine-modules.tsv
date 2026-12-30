@@ -42,7 +42,6 @@ _as_secret_paths	core	25	the protected-path blocklist; called indirectly (_as_pa
 _as_control_paths	core	5	called indirectly by _as_path_protected
 _as_state_dir	core	7	
 _as_path_protected	core	37	used by connect, profile (_as_contract_play, the base), links, the launch's CWD check
-_as_iso_slug	core	14	
 _as_path_slug	core	18	
 _as_project_dir	core	10	
 _as_sandbox_dir	core	17	the role's state directory key; reads $profile and $_role by dynamic scope
@@ -57,16 +56,14 @@ _as_maybe_inside	core	7
 _as_has_terminal	core	4	
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
-_as_ro_pins_norm	core	11	pure path normaliser, used by connect (_as_connect_bind_all, _as_src_guard)
 _as_query	core	41	the engine's answers to the package's queries (D1 of Stage 3a): keeper-live
 (after _as_query)	dotfile	12	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	15	
 (after _as_dotfile_link_note)	profile	5	the profile section's banner
-_as_hide_spec	profile	46	state: profile_isolate_spec from profile_hide and _df_profile_kv; consumed by connect's _as_connect_bind_all
-_as_session_args	profile	13	wraps the profile hook profile_session_args
-(after _as_session_args)	profile	15	transitional (5a): the comment on a profile's own dot-file and _as_contract_names, the contract's variables an answer may name
+_as_session_args	profile	14	wraps the profile hook profile_session_args
+(after _as_session_args)	profile	14	transitional (5a): the comment on a profile's own dot-file and _as_contract_names, the contract's variables an answer may name
 _as_contract_play	profile	24	transitional (5a): plays what launch/names.py has of the contract (_contract), once the profile's script is sourced; the base held against _as_path_protected. state: the profile_* contract
 _as_account_start	profile	11	the seam's: the account's directory, or why it is none, said where a sandbox starts. state: _acct_name, _acct_from, _acct_dir, _acct_wrong; callers a cold start, --check, _as_install_now
 _as_levels_apply	profile	24	the two hooks that take a role's levels. state: profile_effort_argv, _auto_compact_given; callers the launch and --preset none
@@ -88,55 +85,26 @@ _as_check_reach	trust	88	state: profile_channel_reach, profile_channels, _connec
 _as_check_reach/_rank	trust	1	
 _as_check_reach/_show	trust	15	
 (after _as_check_reach)	links	5	the links section's banner
-_as_links_chain	links	9	
-_as_links_resolve	links	37	
-_as_links_below_root	links	12	
-_as_links_none_on	links	10	
-(after _as_links_none_on)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
+_as_links_below_root	links	11	
+(after _as_links_below_root)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
 _as_ln_root	links	12	
-_as_mounts	links	61	a launch's one question about its mounts; state: _bwrap_opts, _decl_src, _ln_mode, _ln_chan, _ln_store, the queue of the reads, _join_scoped
+_as_mounts	links	49	a launch's one question about its mounts; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders
 _as_group	links	1	one group of what _as_mounts says
 (after _as_group)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
 _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
-_as_base_refused	connect	33	the base/account (#355) rule for [connect] paths; also used by trust notes
-_as_channel_source	connect	32	
-_as_channel_hook	connect	11	
-_as_channel_start	connect	10	
-_as_read	connect	10	to agent_sandbox/launch/reads.py, until the launch's stores are the package's
-_as_connect_view	connect	22	
-_as_src_guard	connect	38	state: _reads/_reads_chk (the locals of _as_connect_bind_all); outside a launch the package says where a source through a link leads (trust.source)
-_as_make_source_dir	connect	6	
-_as_read_copy	connect	11	
-_as_read_seed	connect	14	
-_as_read_dsync	connect	8	
-_as_connect_read	connect	41	what the binds queued (_as_src_guard), once the package has judged the list; state: _reads, _reads_from, _record, _cow_fellback
-_as_connect_bind_all	connect	128	also feeds links (_decl_src, _ln_mode, _ln_chan); what reads a source is queued
-_as_channel_store	connect	14	
-_as_sandbox_record_write	connect	19	
-_as_sandbox_src_engine	connect	13	
-_as_sandbox_store	connect	48	
-_as_path_depth	connect	8	bind order
-_as_connect_bind_channel	connect	232	
-_as_connect_bind_path	connect	210	
-_as_connect_look	connect	14	
-_as_connect_placeholder	connect	26	appends to _as_placeholder_files/_maybe, which keeper's register/release own
-_as_join_scoped_overlay_ok	connect	7	only the connect binds call it
-_as_join_scoped_bind	connect	40	the launch's side of a join-scoped bind (args, mount points); state _join_scoped, read by keeper's _as_keeper_start/_as_keeper_join
-_as_connect_reset	connect	21	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
-_as_host_path_of	connect	31	the host path of a placeholder's mount point; state: _acct_dir, _as_base_entries, _as_base_real set by _as_base_entry_binds; callers _as_connect_placeholder, agent_sandbox
-_as_base_bind	connect	57	the base as the first read-write bind under the channels; state: agent_sandbox's args[], profile_base, _acct_dir
-_as_base_rw_sources	connect	43	reads _connect_mode/_connect_src/_connect_sandbox; callers _as_base_bind, _as_connect_bind_channel
-_as_base_entry_binds	connect	119	account's base entries bound into args[]; sets _as_base_entries/_as_base_links read by _as_host_path_of and _as_mounts
-_as_ro_pins_comps	connect	12	
-(after _as_ro_pins_comps)	briefing	5	the briefing section's banner
+_as_read	connect	10	a joined session's stores, to agent_sandbox/launch/reads.py (Stage 6)
+_as_src_guard	connect	23	a join's read: the package says where a source through a link leads (trust.source); state: kd
+_as_connect_reset	connect	20	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
+(after _as_connect_reset)	briefing	5	the briefing section's banner
 _as_briefing_inside	briefing	38	its 36-line header is the briefing banner
 _as_summary_inside	briefing	2	the briefing's summary dir; also used by agent_sandbox
 _as_json_str	briefing	11	generic, but one caller (_as_briefing_write); core if more appear
-_as_briefing_handing	briefing	69	
+_as_briefing_handing	briefing	33	
+_as_briefing_reached	briefing	41	the list of where the files are on the host; state: _connect_host, _connect_paths, _pup
 _as_purpose_record	briefing	25	
 _as_briefing_agent	briefing	25	briefing section; state: _acct_name, _login_state, _login_day and profile_login_renew (profile state)
-_as_briefing_write	briefing	359	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
-_as_briefing_pins	briefing	42	
+_as_briefing_write	briefing	360	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
+_as_briefing_pins	briefing	44	
 _as_git_ssh_host	briefing	14	ssh-flavoured (net), but its only caller is _as_briefing_write
 (after _as_git_ssh_host)	init	4	the init section's banner
 _as_models_dir	init	21	its header comment is the --init banner (#225)
@@ -233,7 +201,7 @@ _as_session_begin	keeper	29	state: _session_dir (owner.id stamp, the traps)
 _as_session_traps	keeper	9	
 _as_placeholders_in_use	keeper	120	brief lists placeholders under connect; this reads live sessions' records and keepers' mountinfo -- process machinery
 _as_placeholder_list	keeper	14	the <state>/placeholders list, read and written only by register/release under its flock
-_as_placeholder_register	keeper	64	state _as_placeholder_files/_maybe, filled by connect's _as_connect_placeholder, consumed here (from _as_launch) and at session cleanup
+_as_placeholder_register	keeper	64	state _as_placeholder_files/_maybe, filled by _as_mounts' answer, consumed here (from _as_launch) and at session cleanup
 _as_placeholder_release	keeper	50	run by _as_session_cleanup; state _as_placeholder_files
 _as_session_cleanup	keeper	18	
 _as_session_signal	keeper	17	
@@ -270,7 +238,7 @@ _as_run_scoped_clear	keeper	14	removes connect's @run stores at a keeper's cold 
 _as_keeper_binds	keeper	91	the keeper's binds record (written at its start, read by --init #389); reads launch's _as_bwrap_options table
 _as_keeper_start	keeper	102	also writes <sb>/project, agent, account, version that roles' --list/--status read (state: the role store's records)
 _as_join_makes	keeper	4	one row of _as_keeper_join's list for the package (launch/reads.py)
-_as_keeper_join	keeper	90	
+_as_keeper_join	keeper	89	
 _as_keeper_stop_idle	keeper	25	
 _as_holder_legacy_stop	keeper	19	
 _as_proc_ppid	keeper	6	process machinery; callers serve only today
@@ -283,15 +251,15 @@ _as_bwrap_check	launch	33	asked by the launch, roles, login, serve, summarize be
 (after _as_bwrap_check)	launch	78	_as_bwrap_table, the bwrap option table; read by keeper's _as_keeper_binds
 _as_bwrap_options	launch	2	
 _as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_launch only)
-_as_launch	launch	71	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
+_as_launch	launch	66	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
 agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	36	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
-agent_sandbox:# What each channel, by its name, and each path	connect	46	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
+agent_sandbox:# What each channel, by its name, and each path	connect	31	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	22	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
 agent_sandbox:# ---- --check: the same review, asking nothing	trust	29	The review, then the recursive agent_sandbox --profile per profile that the answer names (_check_profiles); sets _check_plan.
-agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	90	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
+agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	80	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# ---- --preset none: no sandbox at all	launch	17	An alternative launch with no sandbox: the levels, the deferred install, exec. Calls profile and install helpers.
 agent_sandbox:local cwd	launch	7	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- the role: which instance of this project	launch	5	says _role, which every later phase reads
@@ -314,14 +282,13 @@ agent_sandbox:# ----- git identity hint -----	launch	45	The git identity hint, t
 agent_sandbox:# The ephemeral view of the writable world	launch	92	_world and the base args[] (system view, unshare, uid, caps).
 agent_sandbox:THE HOST'S GPUs (#gpu)	net	19	
 agent_sandbox:# The proxy's port (#335), for the modes that use the proxy	net	12	_proxy_port, the own proxy of a self-contained profile.
-agent_sandbox:# State isolation: the profile declares which parts	connect	17	_as_hide_spec, _iso_on, _as_base_bind.
-agent_sandbox:# Always-on bindings: the profile's state paths	connect	49	The profile's config and read-only binds; placeholders (_as_placeholder_files/_maybe).
+agent_sandbox:# The agent's state directory, or an account's, and the profile's own binds	connect	3	the mark of the package's binds (_as_mounts)
 agent_sandbox:# THE AGENT. asb's install of it (#6, profile_bin_dir)	launch	44	The agent binary's bind, /usr/local and resolv.conf targets.
-agent_sandbox:# ---- environment allowlist ----	connect	169	
-agent_sandbox:if ((bind_cwd)); then	connect	27	The working tree's bind by _connect_project_mode, and --chdir.
+agent_sandbox:# ---- environment allowlist ----	connect	171	
+agent_sandbox:if ((bind_cwd)); then	connect	6	The working tree's bind by _connect_project_mode, and --chdir.
 agent_sandbox:# Active conda/mamba environment.	net	90	The conda binds and variables; _conda_brief (read by the briefing).
 agent_sandbox:# The tools env's slot, read-only, and `current` naming it	install	8	
-agent_sandbox:# The channels, the path declarations and the per-session scratch, by depth	connect	3	_as_connect_bind_all; then profile_account_switched (profile, reads _acct_switched).
+agent_sandbox:# The channels, the path declarations and the per-session scratch, by depth	connect	3	the mark of the package's binds; then profile_account_switched(profile, reads _acct_switched).
 agent_sandbox:# ----- per-session state: SSH agent, --allow include -----	net	41	
 agent_sandbox:# Lock $HOME itself down	launch	12	
 agent_sandbox:# ----- seccomp (on by default) -----	net	46	
