@@ -2,6 +2,7 @@
 
 By clause, by hand; and over DRAWS hosts, one at a time at one place that is emptied before the next: whatever stands in a store, `--reset KEY` leaves nothing of KEY's and all else as it was."""
 
+import dataclasses
 import os
 import pathlib
 import random
@@ -14,6 +15,7 @@ import pytest
 from test_approval import nonroot
 
 from agent_sandbox.core import Refused, connect, stores
+from agent_sandbox.core.contract import Channel
 from agent_sandbox.core.stores import Store, flat, flat_by_bytes
 from agent_sandbox.launch import given, reset
 from agent_sandbox.launch.reset import Place
@@ -96,6 +98,15 @@ def test_a_key_that_is_neither_is_refused_by_what_there_is(host, key):
     with pytest.raises(Refused) as e:
         list(reset.places(key, host.of()))
     assert e.value.status == 1 and e.value.messages[0].startswith("connect: profile 'claude' has no channel '%s', and it is not a path (a path has a '/'). It carries: instructions, settings, " % key)
+
+
+def test_a_channel_with_no_path_is_no_key(host):
+    """The profile may say something of one, and the role keeps nothing there: it is not among those that a key can name either."""
+    c = host.contracts["claude"]
+    of = host.of(contract=dataclasses.replace(c, channels=(Channel("bare", reach=("never", "")), *c.channels)))
+    with pytest.raises(Refused) as e:
+        list(reset.places("bare", of))
+    assert e.value.messages[0].startswith("connect: profile 'claude' has no channel 'bare', ") and "bare" not in e.value.messages[0].partition("It carries: ")[2]
 
 
 # ---- the taking away ----
@@ -221,6 +232,16 @@ def test_what_cannot_go_is_said_and_never_said_to_have_gone(role, whose):
     said, whole = role.reset("K", Place(whose, "/h/x"))
     assert not whole and stays.exists() and not goes.exists()
     assert said == ["connect: 'K' at /h/x: ~/%s could not be removed: Permission denied" % stays.relative_to(role.top)] + ["connect: reset 'K' at /h/x: " + SAID["copy"]] * (whose != "")
+
+
+@nonroot
+def test_a_reset_is_whole_where_every_path_of_the_key_is(role):
+    """The first of the channel's two cannot go, and the last goes."""
+    stays, goes = role.put("docs", "own", "/h/x"), role.put("docs", "copy", "/h/y")
+    stays.parent.chmod(0o500)
+    said, whole = role.reset("docs", Place("docs", "/h/x"), Place("docs", "/h/y"))
+    assert not whole and stays.exists() and not goes.exists()
+    assert said == ["connect: 'docs' at /h/x: ~/%s could not be removed: Permission denied" % stays.relative_to(role.top), "connect: reset 'docs' at /h/y: " + SAID["copy"]]
 
 
 @nonroot
