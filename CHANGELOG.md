@@ -1378,6 +1378,8 @@ names are gone; there are no aliases for removed names before 1.0.
   status 1, and the rest goes all the same. A name that is no channel of the profile's is refused before an idle keeper is ended.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.
+- **A `copy` says nothing of a file that is the same in the role's copy and in yours (T119):** such a file was said to be kept over a change of yours at every launch, after a first copy that was cut short, or once you had taken
+  the role's version over by hand. It stays the role's file, as before: what you change in yours later does not replace it.
 - **A symbolic link that waits for approval is asked about by a person at a terminal alone (T114).** Without one, `asb --trust` names the links that wait, whatever is on its input, and approves none; the first line of a pipe is the
   `.agent-sandbox`'s answer. To have a link with no question, write the declaration that it stands for in the file, as the question says.
 - **A launch names, or asks about, every link that its declared paths need, in one round (T114),** a path declared inside a declared directory that is a link among them, with its own mode: an approved link covers what lies in it where its
