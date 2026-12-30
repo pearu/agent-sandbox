@@ -66,7 +66,7 @@ python3 -m py_compile agent_sandbox/*.py components/*.py profiles/*/*.py probes/
 rm -rf agent_sandbox/__pycache__ components/__pycache__ profiles/*/__pycache__ probes/__pycache__ probes/*/__pycache__ scripts/__pycache__ tests/python/__pycache__
 
 step "the engine's map, and every item in its module's section (scripts/engine-size.py)"
-scripts/engine-size.py --check-map --check-sections
+scripts/engine-size.py --check-map --counts --check-sections
 
 step "ruff (Python lint, rules pinned in ruff.toml)"
 ruff check --no-cache agent_sandbox/ components/ profiles/ probes/ scripts/ tests/python/
