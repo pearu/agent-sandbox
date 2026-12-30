@@ -487,6 +487,16 @@ def test_under_native_a_source_that_is_a_link_is_copied_from_where_it_leads(w, m
     assert [text(w.store.slot(whose, mode, w.path(at)) + "/f") for whose, at in (("docs", "~/.pr/docs"), ("", "~/l"))] == ["the user's"] * 2
 
 
+def test_under_an_account_a_directory_of_a_channels_that_is_missing_behind_a_link_of_the_bases_refuses_the_launch(w, capfd):
+    """The account's directory lies over the base there, so the place is wanted. With no account the base shows the link as it is, and nothing is bound."""
+    os.rmdir(w.path("~/.pr/docs"))
+    w.link("~/.pr/docs", "~/gone/docs")
+    assert w.ask("docs = read-write")[0] == 0
+    capfd.readouterr()
+    assert w.ask("docs = read-write", account=w.account)[0] == 1 and not os.path.lexists(w.path("~/gone"))
+    assert said(capfd)[0].startswith("connect: ~/.pr/docs (the docs channel) is reached through the symbolic link ~/.pr/docs -> %s, and" % w.path("~/gone/docs"))
+
+
 # ---- for the briefing ----
 
 def test_where_the_role_writes_is_named_by_the_hosts_path(w):
