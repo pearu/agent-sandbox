@@ -230,7 +230,8 @@ def test_a_line_that_ends_in_a_slash_is_no_files_in_any_scope(w, mode, scope):
 def test_with_no_overlay_a_copy_is_made_and_it_is_said_once_for_the_channels_and_of_each_line(w):
     w.profile("[channel:two]\n{base}/one/\n{base}/other/\n")
     p = w.plan("docs = copy-on-write", "two = copy-on-write", "~/d/ = copy-on-write", "~/f = copy-on-write", overlay="off")
-    assert [t for _, t in p.said] == [plan.NO_OVERLAY % "'~/d/'", plan.NO_OVERLAY % "docs two"]
+    says = "connect: %s: copy-on-write is using copy here -- the overlay is turned off. Across launches the two behave the same; a source edit reaches a file this sandbox has not written at the NEXT launch rather than during a running one."
+    assert [t for _, t in p.said] == [says % "'~/d/'", says % "docs two"]
     assert not [m for m in p.mounts if m.how is How.LAYER] and [r[1] for r in p.record if r[0] == "docs"] == ["copy", "copy"]
     assert {q.how for q in p.reads} - {Does.MADE} == {Does.SYNCED}  # as a copy is, and so it follows the source
 
