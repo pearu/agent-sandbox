@@ -866,7 +866,8 @@ foreground/background scope axis and the `<scope>` key segment it planned are wi
   the command starts a session of its own, as bwrap's `--new-session` does, against
   keystroke injection, and the join forwards Ctrl-C to it; there it has no job control
   and no `SIGWINCH` (#165).
-- `--reset` is refused while anything is joined; an idle keeper is ended first.
+- `--reset` is refused while anything is joined; an idle keeper is ended first. What it cannot take
+  away it names, with status 1.
 - Its host side is a supervisor, a background copy of the engine that started it: it
   owns the launch's exit (the session directory, the ssh agent, the mount-point files)
   and writes `<sandbox>/keeper.log`, which a launch that fails to start prints. A

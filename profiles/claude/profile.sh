@@ -318,7 +318,7 @@ profile_before_join() {
   mode="${_connect_mode[config]:-}"
   case "$mode" in own | seed-only | copy | copy-on-write) ;; *) return 0 ;; esac
   proj="$(_as_project_dir)"
-  store="$(_as_channel_store config "$profile_base/.claude.json" "$mode")"
+  store="${_channel_at["$profile_base/.claude.json"]:-}"
   [[ -f "$store" ]] || return 0
   # Recorded already, as at every launch after a role's first: before the approval's
   # digest, which reads the dot-file and every purpose file it names (#411). One call
@@ -362,7 +362,7 @@ profile_account_switched() {
   local mode store
   mode="${_connect_mode[config]:-}"
   case "$mode" in own | seed-only | copy | copy-on-write) ;; *) return 0 ;; esac
-  store="$(_as_channel_store config "$profile_base/.claude.json" "$mode")"
+  store="${_channel_at["$profile_base/.claude.json"]:-}"
   _claude_py forget-profile "$store" \
     || _as_msg "config: could not reset oauthAccount.profileFetchedAt in $store; /status may name the previous account's organisation until Claude Code refetches it"
   return 0

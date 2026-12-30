@@ -1374,6 +1374,8 @@ names are gone; there are no aliases for removed names before 1.0.
   2.1.321)", and a launch says it with `--verbose` alone; one that it does not list is said to be untested with asb. Only an older one is warned of with `asb --install claude`, as before.
 - **A message of asb's Python is one line, and a character in it that does not print is shown as `cat -v` shows it (T113),** a line break and a tab too: a path, a word of the line, what a program printed. Where the locale is not UTF-8
   that is so of every character that is not ASCII, as in the review.
+- **`--reset` takes what the role has as what it is, and says only what went (T117).** A store that is a symbolic link goes as a link, wherever it leads, and nothing there is changed, a mode neither. What cannot be taken away is named, with
+  status 1, and the rest goes all the same. A name that is no channel of the profile's is refused before an idle keeper is ended.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.
 - **A symbolic link that waits for approval is asked about by a person at a terminal alone (T114).** Without one, `asb --trust` names the links that wait, whatever is on its input, and approves none; the first line of a pipe is the

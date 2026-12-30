@@ -239,6 +239,30 @@ agent-sandbox: profiles available in $H/profiles: bad claude other" ]
   [ "$status" -ne 0 ]
 }
 
+@test "--reset takes a store that is a link away as a link, and says what could not go, with status 1" {
+  mkdir -p "$H/keep"
+  printf 'mine\n' >"$H/keep/f"
+  chmod 400 "$H/keep/f"
+  run_engine -- asb --connect './scratch/ = copy' --connect './other/ = own' claude --version
+  [ "$status" -eq 0 ]
+  local own
+  own="$(compgen -G "$H/home/.local/state/agent-sandbox/claude/*/default/@paths/own/*other")"
+  rmdir "$own"
+  ln -s "$H/keep" "$own"
+  run_engine -- asb --reset ./other/ claude
+  [ "$status" -eq 0 ]
+  [ ! -L "$own" ]
+  [ "$(stat -c %a "$H/keep/f")" = 400 ]
+  [ "$(cat "$H/keep/f")" = mine ]
+  mkdir "$own"
+  chmod 500 "${own%/*}"
+  run_engine -- asb --reset ./other/ claude
+  chmod 700 "${own%/*}"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"connect: './other/' at $H/proj/other: ~/${own#"$H/home/"} could not be removed: Permission denied"* ]]
+  [[ "$output" != *"starts it from the source again"* ]]
+}
+
 @test "--reset of a name that is neither a channel nor a path is refused, listing the channels" {
   run_engine -- asb --reset nosuch claude
   [ "$status" -ne 0 ]

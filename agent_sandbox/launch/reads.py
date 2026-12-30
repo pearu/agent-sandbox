@@ -198,6 +198,22 @@ class Reads:
             return ["connect: could not check '%s' for shadowed files: %s%s" % (of.key, tilde(e.filename, self.home) + ": " if isinstance(e.filename, str) else "", e.strerror)]
 
 
+def removed(path: str) -> bool:
+    """What is at PATH, in a directory of asb's, is taken away as what it is: a link as a link, and nothing that it leads to is touched. False: nothing was there. OSError: it cannot be, or not all of it."""
+    into = _way(os.path.dirname(path), make=False)
+    if into is None:
+        return False
+    try:
+        name = os.path.basename(path)
+        os.stat(name, dir_fd=into, follow_symlinks=False)
+        _gone(name, into)
+        return True
+    except FileNotFoundError:
+        return False
+    finally:
+        os.close(into)
+
+
 def empty(kind: str, name: str, into: int) -> None:
     """NAME in the directory INTO, which has none of that name: an empty one of KIND."""
     os.mkdir(name, dir_fd=into) if kind == DIR else os.close(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=into))

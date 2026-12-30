@@ -212,7 +212,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                             core.msg("role '%s': %s; no %s file is written" % (w.role or "default", k.why, what))
                 of_told = [*names.of_told(told_ if starts else told_._replace(start=None), agent.levels_of(w.role or "default", w.policy))]
                 out += [*names.of_reach(r), *names.of_given(given_), *of_told]
-            out += _who(w, x, live, h)
+            out += _who(w, x, live, h, given_)
             if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)
                 seen = check.Seen(w, r, given_, told_, profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told}), of, asb.invoked)
@@ -252,8 +252,8 @@ def _of(w: who.Who, h: who.Host) -> Of:
     return Of(c, guard, os.getcwd(), w.role or "default", functools.cache(functools.partial(profile.said, h.environ, c.directory, "profile_slug")))
 
 
-def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.Name]:
-    """W, and what the file that the line goes by and the profile's own say, for the role that is meant."""
+def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, given_: given.Channels | None) -> Iterator[names.Name]:
+    """W, and what the file that the line goes by and the profile's own say, for the role that is meant; and where that one has the stores of what is GIVEN."""
     c, role, home = w.contract, w.role or "default", h.environ["HOME"]
     running = Store.of(h.state, c.name, h.project, role)
     versions = {os.path.basename(w.binary.directory) if w.binary else "", running.on(True).version if keeper.live(running.path) else ""} - {""}
@@ -264,9 +264,11 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
         yield from bridge.played(w.policy, home, role, c.name)
 
     of = _of(w, h)
-    if x.verb == "--reset" and "/" in (key := x.last("--reset")):
+    if x.verb == "--reset":
+        from .launch import reset
+
         try:
-            yield "set", "_reset_path", connect.placed(key, "own", of)
+            yield from (("add", "_reset_places", word) for p in reset.places(x.last("--reset"), of) for word in p)
         except connect.Bad as e:
             raise core.Refused(1, "connect (--reset): %s" % e) from e
     if x.verb == "--check" and w.policy is not None:
@@ -276,3 +278,5 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host) -> Iterator[names.
         return of.slug(os.path.realpath(home + path[1:] if path[:1] == "~" else path) if path else of.project)
 
     yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)
+    if given_:
+        yield from names.of_kept(given.kept_at(given_, of))
