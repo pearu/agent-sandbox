@@ -6,13 +6,16 @@ from __future__ import annotations
 import dataclasses
 import os
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 from . import ENC, ERRS, files, sha256_text
 from .contract import VERSION
 from .policy import account_name_ok
 from .values import under
 
+# what a role keeps for a path, by its mode: a store that begins empty, one that was seeded, a copy; the hashes of the source as the copy last had it; a layer's two directories, and the hashes of what it lies over
+OWN, SEEDED, COPY, BASE, UPPER, WORK, SEEN = "own", "seed-only", "copy", "base", "upper", "work", "seen"
+_HASHES = (BASE, SEEN)
 _ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 
 
@@ -25,6 +28,18 @@ def slug(project: str) -> str:
     """The name in the state directory of the PROJECT at a path: a long one is cut, and has a part of its digest."""
     plain = re.sub("[^A-Za-z0-9-]", "-", project)
     return plain if len(plain) <= 200 else "%s-%s" % (plain[:200], sha256_text(project)[:16])
+
+
+def flat(path: str) -> str:
+    """The name that what is kept for PATH has, one name of a file: a long one is cut, and has a part of its digest."""
+    name = path.replace("/", "_").removeprefix("_")
+    return name if len(name) <= 200 else "%s-%s" % (name[:200], sha256_text(path)[:16])
+
+
+def flat_by_bytes(path: str) -> str:
+    """The name that bash gave it where the locale is not UTF-8: 200 bytes and not 200 characters of it, which may end within one."""
+    name = path.replace("/", "_").removeprefix("_").encode(ENC, ERRS)
+    return name.decode(ENC, ERRS) if len(name) <= 200 else "%s-%s" % (name[:200].decode(ENC, ERRS), sha256_text(path)[:16])
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -49,6 +64,11 @@ class Store:
     def of(cls, state: str, profile: str, slug: str, role: str) -> Store:
         """Where that is, in the state directory STATE; there or not."""
         return cls(os.path.join(state, profile, slug, role), profile, slug, role)
+
+    def slot(self, whose: str, kind: str, path: str, scope: str = "", name: Callable[[str], str] = flat) -> str:
+        """Where the role keeps a KIND of thing for PATH, there or not: WHOSE, a channel's by its name, or "" for a path that a line declares. By the SCOPE it is the role's, or one run's. Nothing else names such a place, but bash
+        for a launch's binds (_as_channel_store and the binds' own), until they are the package's (Stage 5a)."""
+        return "%s%s/%s/%s/%s%s" % (self.path, "/@run" if scope == "run-scoped" else "", whose or "@paths", kind, name(path), ".json" if kind in _HASHES else "")
 
     def _lines(self, record: str) -> list[str]:
         return files.read_if_regular(self.path + "/" + record, 1 << 16).decode(ENC, ERRS).split("\n")

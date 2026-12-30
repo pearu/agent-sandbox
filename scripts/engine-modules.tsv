@@ -101,7 +101,6 @@ _as_group	links	1	one group of what _as_mounts says
 (after _as_group)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
 _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
 _as_base_refused	connect	33	the base/account (#355) rule for [connect] paths; also used by trust notes
-_as_connect_channels	connect	9	
 _as_channel_source	connect	32	
 _as_channel_hook	connect	11	
 _as_channel_start	connect	10	
@@ -125,7 +124,7 @@ _as_connect_look	connect	14
 _as_connect_placeholder	connect	26	appends to _as_placeholder_files/_maybe, which keeper's register/release own
 _as_join_scoped_overlay_ok	connect	7	only the connect binds call it
 _as_join_scoped_bind	connect	40	the launch's side of a join-scoped bind (args, mount points); state _join_scoped, read by keeper's _as_keeper_start/_as_keeper_join
-_as_connect_reset	connect	103	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
+_as_connect_reset	connect	21	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
 _as_host_path_of	connect	31	the host path of a placeholder's mount point; state: _acct_dir, _as_base_entries, _as_base_real set by _as_base_entry_binds; callers _as_connect_placeholder, agent_sandbox
 _as_base_bind	connect	57	the base as the first read-write bind under the channels; state: agent_sandbox's args[], profile_base, _acct_dir
 _as_base_rw_sources	connect	43	reads _connect_mode/_connect_src/_connect_sandbox; callers _as_base_bind, _as_connect_bind_channel
@@ -289,7 +288,7 @@ _as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_l
 _as_launch	launch	71	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
 agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	36	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
-agent_sandbox:# What each channel, by its name, and each path	connect	44	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
+agent_sandbox:# What each channel, by its name, and each path	connect	46	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	22	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	

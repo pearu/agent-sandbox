@@ -121,6 +121,12 @@ def main(argv: list[str]) -> int:
             return reads(argv[1:], os.environ)
         except KeyboardInterrupt:
             _interrupted()
+    # `reset ...`, what a role keeps at a channel or a path (_as_connect_reset)
+    if argv[:1] == ["reset"]:
+        import os
+
+        reset: Callable[..., int] = importlib.import_module(_package().__name__ + ".launch.reset").main
+        return reset(argv[1:], os.environ)
     # `install ...`, --install
     if argv[:1] == ["install"]:
         import os

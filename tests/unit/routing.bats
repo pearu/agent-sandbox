@@ -363,9 +363,9 @@ has_trust() {
   local store="$H/store.json"
   printf '{}\n' >"$store"
   # shellcheck disable=SC2016 # expanded by the inner bash
-  local hook='source "$1" && source "$2/profile.sh" && profile_home="$2" profile_base="$3" cwd="$4" _role=r t_store="$5"
+  local hook='source "$1" && source "$2/profile.sh" && profile_home="$2" profile_base="$3" cwd="$4" _role=r
     declare -A _connect_mode=([config]=own)
-    _as_channel_store() { printf "%s" "$t_store"; } # not $store: the hook has a local by that name
+    declare -A _channel_at=(["$3/.claude.json"]="$5")
     [[ "$6" == inside ]] && _as_inside_sandbox() { return 0; }
     _lf_sha="$7" # the digest of the file in force
     profile_before_join -p hi'

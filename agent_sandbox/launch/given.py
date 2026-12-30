@@ -244,6 +244,19 @@ def _store(of: Of, project: str, role: str) -> stores.Store:
     return stores.Store.of(of.guard.state, of.contract.name, stores.slug(project), role)
 
 
+def kept_at(c: Channels, of: Of) -> Iterator[tuple[str, str]]:
+    """Of each channel's path of which the role has one store: the path, and where that store is."""
+    store = _store(of, of.project, of.role)
+    for ch in of.contract.channels:
+        if not ch.paths or (g := c.each[ch.name]).scope == "join-scoped":
+            continue
+        for p in ch.paths:
+            mode = stores.COPY if g.mode == "copy-on-write" and (p.kind == "file" or c.overlay.value == "off") else g.mode
+            if mode in (stores.OWN, stores.SEEDED, stores.COPY):
+                at = filled(p.path, of)
+                yield at, store.slot(ch.name, mode, at, g.scope)
+
+
 def _lacking(each: Mapping[str, Given], of: Of) -> Iterator[str]:
     """The profile's sentence for each login that is not where its channel's source has it. A channel at `own` has none."""
     for c in of.contract.channels:

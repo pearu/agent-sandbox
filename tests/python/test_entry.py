@@ -265,8 +265,8 @@ _permission_rules _ssh_hosts _ssh_want _ssh_said _knob_conda_write _knob_conda_p
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
-MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_connect_key", "_connect_isdir"}
-OF_WHAT_IT_IS_TOLD = {"_context_path", "_context_plan", "_context_rescue", "_asking_path", "_watch_path", "_summary_line", "_start_text"}  # names.of_told
+MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_connect_key", "_connect_isdir", "_channel_at"}
+OF_WHAT_IT_IS_TOLD = {"_context_path", "_context_plan", "_context_rescue", "_asking_path", "_watch_path", "_summary_line", "_start_text", "_channel_at"}  # names.of_told
 OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_connect_project_mode", "_connect_project_where", "_login_lacks", "_join_not_compared", "_purpose_text", "_purpose_as", "_purpose_addenda_as"}
 
 
@@ -382,7 +382,7 @@ def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
 
 def test_a_line_with_no_sandbox_to_start_or_join_is_told_nothing_of_the_reach(reached, capfd):
     run, _ = reached
-    for words in ("--status plain", "--shutdown plain", "--delete plain", "--reset skills plain", "--preset none plain"):
+    for words in ("--status plain", "--shutdown plain", "--delete plain", "--reset ./x/ plain", "--preset none plain"):
         x = told(run("--role a --ssh-key /dev/null " + words, AGENT_SANDBOX_NET="none of them")[1])
         assert not {"_knob_net", "_knob_briefing", "_inner_path", "env CONDA_PREFIX"} & x.keys(), words
     told(run("--role a --allow a.example --preset none plain")[1])
@@ -464,7 +464,7 @@ def test_what_a_role_is_started_and_watched_with_by_kind_of_line(place, at, capf
         assert of(words) == kept, words
     assert of("--role a fake", AGENT_SANDBOX_SERVE_TURN="1") == {**kept, "_watch_path": ""} and of("--role a fake", AGENT_SANDBOX_SERVE_TURN="summarize") == {**kept, "_watch_path": "", "_context_path": ""}
     assert of("--role a fake", AGENT_SANDBOX_BRIEFING="off") == {**kept, "_summary_line": ""}
-    for words in ("--role a --status fake", "--role a --shutdown fake", "--role a --delete fake", "--role a --reset skills fake", "--role a --preset none fake"):
+    for words in ("--role a --status fake", "--role a --shutdown fake", "--role a --delete fake", "--role a --reset ./x/ fake", "--role a --preset none fake"):
         assert of(words) == {}, words
     assert capfd.readouterr().err.count("file is written") == 0
 
@@ -493,7 +493,7 @@ def test_why_a_file_is_not_kept_is_said_once(place, at, capfd):
         assert x.get("_context_path", "") == x.get("_asking_path", "") == ""
         return [r for r in capfd.readouterr().err.splitlines() if "file is written" in r]
     assert said("--role a fake") == said("--role a --serve fake") == says
-    for words, environ in (("--role a fake", {"AGENT_SANDBOX_SERVE_TURN": "1"}), ("--role a --profile fake --exec true", {}), ("--role a fake agents", {}), ("--role a --summarize fake", {}), ("--role a --status fake", {}), ("--role a --reset skills fake", {}),
+    for words, environ in (("--role a fake", {"AGENT_SANDBOX_SERVE_TURN": "1"}), ("--role a --profile fake --exec true", {}), ("--role a fake agents", {}), ("--role a --summarize fake", {}), ("--role a --status fake", {}), ("--role a --reset ./x/ fake", {}),
                            ("--role a --check fake", {})):
         assert said(words, **environ) == [], words
 
@@ -522,8 +522,10 @@ def test_a_line_that_the_launch_does_not_take_ends_it_and_a_line_that_looks_at_w
         assert x["_check_said"].startswith("connect (--connect): ") and x["_check_ends"] == "1" and "_connect_mode" not in x
         for verb in "--status", "--shutdown", "--delete", "--reset skills":
             assert "_connect_mode" not in told(asb("--role a %s %s claude" % (verb, line_))[1])
-    assert told(asb("--role a --reset ~/x/../d/ claude")[1])["_reset_path"] == str(asb.home / "d") and "_reset_path" not in told(asb("--role a --reset skills claude")[1])
+    assert told(asb("--role a --reset ~/x/../d/ claude")[1])["_reset_places"] == ["", str(asb.home / "d"), ""]
+    assert told(asb("--role a --reset skills claude")[1])["_reset_places"] == [x for p in ("skills", "commands") for x in ("skills", str(asb.home / ".claude" / p), "")]
     capfd.readouterr()
+    assert asb("--role a --reset nosuch claude")[:2] == (1, ["ended"]) and capfd.readouterr().err.startswith("agent-sandbox: connect: profile 'claude' has no channel 'nosuch', and it is not a path")
     assert asb("--role a --reset ~/.ssh/ claude")[:2] == (1, ["ended"]) and capfd.readouterr().err.startswith("agent-sandbox: connect (--reset): refusing '~/.ssh/'")
 
 
@@ -692,7 +694,7 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
     said = {k for k in said if not k.startswith(("own ", "env ")) and not (k.startswith("_df_") and k not in table)}
     assert said == table | maps and maps == MAPS and not maps & table
     for name in table | maps:
-        assert len(re.findall(r"[^\w-]%s\b" % name, re.sub(r'(?s)\n_as_line_(names|maps)=".*?"', "", text))) > 1 or name in OF_WHAT_IT_IS_TOLD and re.search(r"\$\{%s:" % name, hooks), name
+        assert len(re.findall(r"[^\w-]%s\b" % name, re.sub(r'(?s)\n_as_line_(names|maps)=".*?"', "", text))) > 1 or name in OF_WHAT_IT_IS_TOLD and re.search(r"\$\{%s[:[]" % name, hooks), name
 
 
 # ---- the role of the answer, for every line (the user, 658) ----

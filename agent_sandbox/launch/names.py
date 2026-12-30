@@ -164,6 +164,13 @@ def of_given(c: Channels) -> Iterator[Name]:
         yield from _each("_purpose_addenda_as", (written for _, written in c.briefed.addenda))
 
 
+def of_kept(kept: Iterable[tuple[str, str]]) -> Iterator[Name]:
+    """KEPT: of a channel's path, where the role has its one store, for the profile's script, which reaches into some (until the hooks' own Task, Stage 5a)."""
+    for path, slot in kept:
+        yield "key", path, ""
+        yield "of", "_channel_at", slot
+
+
 def _given(**names: bool) -> Iterator[Name]:
     return (("set", name, "1") for name, on in names.items() if on)
 

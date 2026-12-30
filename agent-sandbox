@@ -58,14 +58,14 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
   _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified
-  _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_path
+  _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _connect_project_where _login_lacks _join_not_compared _reset_places
   _purpose_text _purpose_as _purpose_addenda_as
   _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
   _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
-_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _connect_key _connect_isdir "
+_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _connect_key _connect_isdir _channel_at "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
 _as_file_names=" _df_agent _df_env_set _df_profile_kv _df_role_globs _df_serve _df_share "
 _as_file_names="${_as_file_names//$'\n'/}"
@@ -1725,15 +1725,6 @@ _as_base_refused() {
   return 1
 }
 
-# The channels this profile carries, for a message.
-_as_connect_channels() {
-  local line out=""
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    out="${out:+$out, }${line%%$'\t'*}"
-  done
-  printf '%s' "${out:-none}"
-}
-
 # ----- what a profile may say about one channel path ----------------------------
 # Small hooks, each an array of TAB-separated lines, all optional, filled from the
 # profile's dot-file ([channel:<name>] and [preset:<name>] sections, #190, #191). The first
@@ -2696,107 +2687,25 @@ _as_join_scoped_bind() {
   _join_scoped+=("$kind"$'\t'"$(_as_iso_slug "$path")"$'\t'"$path"$'\t'"${seed:--}"$'\t'"$lid")
 }
 
-# _as_connect_reset CHANNEL|PATH -- discard what this role holds at one channel or
-# one declared path, and take the source's version again (#126).
+# _as_connect_reset CHANNEL|PATH -- discard what this role holds at one channel or one
+# declared path, whatever its mode is now, and take the source's version again (#126):
+# at each of $_reset_places, by the package (agent_sandbox/launch/reset.py), which says
+# what it removed, and fails where something could not be.
 #
-# Destructive of the role's own work there and of nothing else, so it says what it
-# removed rather than working in silence. It resets whatever store is there whatever
-# the current mode: a channel moved back to `read-write` still has its old copy on
-# disk, and leaving it would surprise whoever moves it back again. Every mode's store
-# is discarded, `own` included, whose "source's version" is the empty start.
+# Never while anything is joined into this role's keeper: its overlays' layers are these
+# directories, and removing them under a live mount is the one way this verb can do
+# damage rather than undo it. An IDLE keeper is ended first -- its mounts hold references
+# to the layer directories rather than their paths, so removing them underneath it would
+# leave the old content still being served.
 _as_connect_reset() {
-  local want="$1" line ch entry kind path slot manifest base found=0 upper work seen seeded own _connect_from
-  local -a fields=()
+  local base
   base="$(_as_sandbox_dir)"
-  # Never while anything is joined into this role's keeper: its overlays' layers are
-  # these directories, and removing them under a live mount is the one way this verb
-  # can do damage rather than undo it. An IDLE keeper is ended first -- its mounts hold
-  # references to the layer directories rather than their paths, so removing them
-  # underneath it would leave the old content still being served.
   if ! _as_keeper_stop_idle "$base"; then
     _as_msg "connect: role '${_role:-default}' is running. Resetting would remove the layers it has mounted. End it first ($(_as_self_cmd --role "${_role:-default}" --shutdown)) and run this again."
     return 1
   fi
   _as_holder_legacy_stop "$base"
-  # A PATH DECLARATION: any key with a `/`, resolved as the declaration was.
-  if [[ "$want" == */* ]]; then
-    path="$_reset_path"
-    local pb="$base/@paths" s1 sl
-    sl="$(_as_iso_slug "$path")" || :
-    for s1 in "$pb/own/$sl" "$pb/seed-only/$sl" "$pb/copy/$sl" "$pb/base/$sl.json" \
-      "$pb/upper/$sl" "$pb/work/$sl" "$pb/seen/$sl.json"; do
-      [[ -e "$s1" ]] || continue
-      chmod -R u+rwX -- "$s1" 2>/dev/null
-      rm -rf -- "$s1" || return 1
-      found=1
-    done
-    if ((found)); then
-      _as_msg "connect: reset '$want' ($path); the next launch starts it from the source again"
-    else
-      _as_msg "connect: role '${_role:-default}' holds nothing at '$want' ($path)"
-    fi
-    return 0
-  fi
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    IFS=$'\t' read -r -a fields <<<"$line"
-    ch="${fields[0]}"
-    [[ "$ch" == "$want" ]] || continue
-    found=1
-    for entry in "${fields[@]:1}"; do
-      kind="${entry%%:*}"
-      path="${entry#*:}"
-      slot="$base/$ch/copy/$(_as_iso_slug "$path")"
-      manifest="$base/$ch/base/$(_as_iso_slug "$path").json"
-      upper="$base/$ch/upper/$(_as_iso_slug "$path")"
-      work="$base/$ch/work/$(_as_iso_slug "$path")"
-      seen="$base/$ch/seen/$(_as_iso_slug "$path").json"
-      seeded="$base/$ch/seed-only/$(_as_iso_slug "$path")"
-      own="$base/$ch/own/$(_as_iso_slug "$path")"
-      [[ -e "$slot" || -e "$manifest" || -e "$upper" || -e "$seeded" || -e "$own" ]] || continue
-      # What comes back, said per store: a role can hold more than one at a path.
-      local -a back=()
-      # seed-only and own: discarding the store is the reset; the next launch seeds
-      # again, or starts as the profile's template (`start:`), else empty.
-      if [[ -e "$seeded" ]]; then
-        rm -rf -- "$seeded" 2>/dev/null || true
-        back+=("its seeded copy discarded, the next launch seeds it from yours again")
-      fi
-      if [[ -e "$own" ]]; then
-        rm -rf -- "$own" 2>/dev/null || true
-        if _as_channel_hook profile_channel_start "$path" >/dev/null; then
-          back+=("its own store discarded, the next launch starts it from the profile's template")
-        else
-          back+=("its own store discarded, the next launch starts it empty")
-        fi
-      fi
-      # copy-on-write first: the upper layer holds the shadows AND the whiteouts, so
-      # removing it is what brings a file the sandbox deleted back into view.
-      # CHMOD BEFORE REMOVING -- measured: once anything has been written through
-      # an overlay its workdir keeps a mode-000 directory that `rm -rf` cannot
-      # enter, even as its owner.
-      if [[ -e "$upper" || -e "$work" ]]; then
-        chmod -R u+rwX -- "$upper" "$work" 2>/dev/null || true
-        rm -rf -- "$upper" "$work" "$seen" 2>/dev/null || true
-        back+=("its layer discarded, yours shows through again")
-      fi
-      # copy: the store and its record discarded, as seed-only's is; the next launch
-      # copies the source again, once that launch has checked the source's links. Read
-      # here, outside a launch, the source would be read through a link the role may
-      # have planted, with nothing to check it against (the launch's view).
-      if [[ -e "$slot" || -e "$manifest" ]]; then
-        chmod -R u+rwX -- "$slot" 2>/dev/null || true
-        rm -rf -- "$slot" "$manifest" 2>/dev/null || true
-        back+=("its copy discarded, the next launch copies it from yours again")
-      fi
-      local b
-      for b in "${back[@]}"; do _as_msg "connect: reset '$ch' at $path: $b"; done
-    done
-  done
-  ((found)) || {
-    _as_msg "connect: profile '$profile' has no channel '$want', and it is not a path (a path has a '/'). It carries: $(_as_connect_channels)"
-    return 1
-  }
-  return 0
+  _as_package reset "$base" "${_role:-default}" "$1" "${_reset_places[@]}"
 }
 
 # _as_host_path_of INSIDE -- the host path behind INSIDE, for a mount point bwrap
@@ -8781,7 +8690,9 @@ agent_sandbox() (
   # The working tree (#220): `project = read-only|read-write`, read-write unless a line
   # says otherwise, and where that line was.
   local _connect_project_mode=read-write _connect_project_where=""
-  local _reset_path="" # the place of the path that --reset names
+  local -a _reset_places=() # what --reset names: of each place three words (agent_sandbox/launch/reset.py)
+  # where the role has its store of a channel's path, by the path, for the profile's script
+  local -A _channel_at=()
   # what the role is briefed from (#222), and its addenda (#353), each by its place and as it was written; and the profile's sentence for each login that a channel's source lacks
   local _purpose_text="" _purpose_as="" _join_not_compared="" # the last: for a join, what of the line is not compared with what runs
   local -a _purpose_addenda_as=() _login_lacks=()

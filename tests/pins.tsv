@@ -30,7 +30,6 @@ _as_bwrap_options	tests/unit/init-mounts.bats	3	call,define,text	binds and pins	
 _as_ca_bind	tests/unit/helpers.bats	2	call	leaf	net	last	leaf, until the last stage	
 _as_ca_check	tests/unit/helpers.bats	3	call	leaf	net	last	leaf, until the last stage	
 _as_ca_env	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
-_as_channel_store	tests/unit/routing.bats	1	define	leaf	connect	last	leaf, until the last stage	replaced by the test (define): also in mechanism-pins
 _as_connect_bind_path	tests/unit/accounts.bats	1	call	binds and pins	connect	5a	drive asb	
 _as_contract_play	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the answer's records as bash plays them, dumped for tests/python/test_contract.py; goes with the names of launch/names.py (Stage 5a)
 _as_dotfile_link_note	tests/unit/init-mounts.bats	1	call	leaf	dotfile	last	leaf, until the last stage	also shipped to a remote host by declare -f (_as_remote_*_script): bash while the remote side is
