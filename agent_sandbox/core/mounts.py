@@ -42,7 +42,7 @@ HOSTS = (How.READ_ONLY, How.READ_WRITE, How.FILE)  # the host's own
 
 class Mount(NamedTuple):
     """AT a path, HOW it shows what, and the SOURCE, the host's path, "" for none. The MODE in which a directory was bound plainly, as it is on the host, whose links are looked for; "-" for any other.
-    Known to a launch: is it a DIRECTORY; of a LAYER, whose SOURCE is what it lies over, the role's own directory, its UPPER; and was it BROUGHT by a link, to a place where the role has not that without it?"""
+    Known to a launch: is it a DIRECTORY; of a LAYER, whose SOURCE is what it lies over, the role's own directory, its UPPER, and the one that the kernel WORKs in; and was it BROUGHT by a link, to a place where the role has not that without it?"""
 
     at: str
     how: How
@@ -51,6 +51,7 @@ class Mount(NamedTuple):
     directory: bool = True
     upper: str = ""
     brought: bool = False
+    work: str = ""
 
 
 class Place(NamedTuple):
