@@ -997,8 +997,17 @@ shows of a profile:
   session, an overlay, a declared path (or that it does not exist yet, so a launch skips
   it), another role's store for a `sandbox:` source, an empty one, read-only, where
   native has nothing, or a per-launch blank. Where a launch would be refused for what a
-  line asks, the place has the refusal's sentence, and the last line says that a launch
-  would be refused; a symbolic link on a path's way is not judged there. Paths read in
+  line asks or for a symbolic link on its way, the place has the launch's own sentence;
+  so has one whose link a launch would ask you about, and one that an approved link moves
+  says where it is. What would refuse a launch and is no place's -- no `pasta` for
+  `strict`, no bubblewrap -- stands below them. The last line says what becomes of a
+  launch on this host: it would apply the above; or be refused; or ask first, and be
+  refused where nobody can answer. It is not the exit status, which is the file's (below).
+  Of the links it says the first that refuses, as a launch stops there. **It does not
+  look** at what only the launch itself finds: what the agent's profile prepares on the
+  host; what `ssh` says of a host and its keys, as it runs no `ssh`; what cannot be read,
+  copied or made once it is tried; an agent that is not installed yet; and what a link
+  brings once you have approved it. Paths read in
   the dot-file's own words: `./` in the project, `{slug}` for this project's slug.
   `--verbose` adds the stores' paths;
 - **what crosses the boundary**, in two tables: what another session left that

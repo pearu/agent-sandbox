@@ -81,6 +81,11 @@ class At(NamedTuple):
     layer: bool = False
     why: Refused | None = None
 
+    def stands(self) -> None:
+        """Refused: it does not."""
+        if self.why:
+            raise self.why
+
     @property
     def record(self) -> tuple[str, str, str, str]:
         """Of a channel's: its name, its mode, its path, and the one place that has it, "" for nothing."""
@@ -176,8 +181,8 @@ class Plan:
 NAMED = {DIR: "directory", FILE: "file"}
 
 
-def lacks(ways: Ways, path: str, kind: str, home: str) -> bool:
-    """Is nothing at PATH, where one of KIND is wanted? Refused: something else is, at it or on its way."""
+def lacks(ways: Ways, path: str, kind: str, home: str, place: str = "") -> bool:
+    """Is nothing at PATH, where one of KIND is wanted, for a PLACE of the launch's? Refused: something else is, at it or on its way."""
     way = ways(path)
     at = way.target
     if way.kind == kind or not at:  # a loop is said by its links (launch/links.py)
@@ -186,7 +191,7 @@ def lacks(ways: Ways, path: str, kind: str, home: str) -> bool:
         at = os.path.dirname(at)
     found = ways(at).kind
     if at == way.target or found == FILE:
-        raise Refused(1, "connect: %s cannot be made: %s is a %s, where a %s is wanted. Refusing to launch" % (tilde(path, home), tilde(at, home), NAMED[found], NAMED[kind if at == way.target else DIR]))
+        raise Refused(1, "connect: %s cannot be made: %s is a %s, where a %s is wanted. Refusing to launch" % (tilde(path, home), tilde(at, home), NAMED[found], NAMED[kind if at == way.target else DIR]), place=place)
     return True
 
 

@@ -90,21 +90,28 @@ class Trust(NamedTuple):
     def fault(self, x: Link) -> str:
         return self.links.fault(x)
 
+    def needs(self, leading: Iterable[Link]) -> list[Link]:
+        """Those of LEADING that are neither approved nor covered. Refused: one is, whatever is answered."""
+        need = self.links.judged(leading, self.links.record.lines())
+        if need.said:
+            raise Refused(1, *need.said)
+        return need.links
+
+    def unmet(self, x: Link) -> str:
+        return self.links.unmet(x)
+
     def gate(self, leading: Iterable[Link], declined: Collection[str]) -> None:
         """For a launch, whose links on the way of what was declared give the role what it has not without them, LEADING: each is approved or covered. One that is not is asked about, with all else that waits, but for those DECLINED
         before in this launch, by their lines. Refused: one stays so."""
-        x, no = self.links, "not approved; refusing to launch."
-        need = x.judged(leading, x.record.lines())
-        if need.said:
-            raise Refused(1, *need.said)
-        if need.links and not at_a_terminal():
-            raise Refused(1, *(x.unmet(y) for y in need.links), "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: %s --trust" % self.facts.invoked)
-        if need.links:
-            if {y.line for y in need.links} & set(declined):
+        x, no, need = self.links, "not approved; refusing to launch.", self.needs(leading)
+        if need and not at_a_terminal():
+            raise Refused(1, *(x.unmet(y) for y in need), "Refusing to launch until it is reviewed: launch from a terminal to be asked, or review it with: %s --trust" % self.facts.invoked)
+        if need:
+            if {y.line for y in need} & set(declined):
                 raise Refused(1, no)
-            asked = {*need.links, *x.waiting().links}
+            asked = {*need, *x.waiting().links}
             self.each(Waiting(sorted((y for y in asked if y.line not in declined), key=lambda y: y.line.encode(ENC, ERRS)), []))
-            if x.judged(need.links, x.record.lines()).links:  # what the launch goes on to bind is approved, whatever was answered
+            if x.judged(need, x.record.lines()).links:  # what the launch goes on to bind is approved, whatever was answered
                 raise Refused(1, no)
 
     def source(self, key: str, path: str, view: str) -> str:

@@ -1,6 +1,7 @@
 """A host for the tests of what a launch decides (agent_sandbox/launch/plan.py, base.py, check.py's table): a home and a project, a profile with a channel of each kind, a second role's store, and the plan of a line's words."""
 
 import contextlib
+import dataclasses
 import os
 import pathlib
 import shutil
@@ -59,7 +60,8 @@ class World:
         self.profile()
         self.programs = self.top / "programs"  # a bwrap, which the question looks for and does not run
         self.programs.mkdir()
-        (self.programs / "bwrap").touch(0o755)
+        (self.programs / "bwrap").write_text("#!/bin/sh\necho bubblewrap 0.12.0\n")  # --check asks it for its version
+        (self.programs / "bwrap").chmod(0o755)
         self.ca = self.top / "ca.pem"
         self.ca.write_text("-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n")
         self.store, self.other = (stores.Store.of(str(self.state), "pr", stores.slug(str(self.project)), r) for r in "ab")
@@ -130,23 +132,34 @@ class World:
         p = plan.Plan(Ways())
         return p, base.based(p, self.of, self.account if account else None, self.places(c), c.preset.value == "native")
 
+    def looked(self, *lines, **more):
+        """What a launch would do, as --check finds it (mounted.looked), for the words of `ask`."""
+        groups, env, _ = self.words(*lines, **more)
+        with contextlib.chdir(self.project):
+            of, gate = trust.judge(str(self.project), str(self.top / "profiles"), "asb", "pr", env)
+            return mounted.looked(of._replace(slug=lambda path: "slug", role="a"), str(self.top / "sessions/check"), groups, env, gate)
+
     def table(self, *lines, account=None, file=None, verbose=False, **more):
-        """--check's rows, each a (name, mode, what); the last line; and what is said."""
-        c = self.given(*lines, **more)
-        text, said = check.binds(c, self.of, None if file is None else policy.read(file, ("pr",)), account, self.store, verbose)
+        """--check's rows, each a (name, mode, what); the lines below them; the last line; and what is said of the FILE's hidden names."""
+        c = self.given(*lines, **{k: v for k, v in more.items() if k in ("preset", "overlay")})
+        hide = plan.hidden(self.contract, None if file is None else policy.read(file, ("pr",)), "a")
+        text = check.binds(self.looked(*lines, account=account, hide=hide, **more), c, self.of, account, verbose)
         blank, head, *rows, empty, end, last = text.split("\n")
         assert (blank, head, empty, last) == ("", "Binds, outer first:", "", ""), text
-        out, held = [], ""
+        out, held, self.below = [], "", []
         for r in rows:
             assert r.startswith("  "), r
             name, rest = (held, r[2:]) if held else (r[2:46].rstrip(), r[47:])
+            if not held and " " in r[2:46].strip() and r[46:47] != " ":  # a sentence of no place
+                self.below.append(self.said(r[2:]))
+                continue
             if len(r) > 46 and r[46] != " " and not held or not rest:
                 held = r[2:]
                 continue
             mode, _, what = rest.strip().partition(" ")
             out.append((self.said(name), mode, self.said(what.strip())))
             held = ""
-        return out, end, said
+        return out, end, hide[1]
 
     def on_disk(self, more="", script=""):
         """The profile as a launch reads it, with MORE lines, and a SCRIPT."""
@@ -167,12 +180,24 @@ class World:
                "forward": (), "forward_own": (), "sets": (), "ssh": tuple((h, ()) for h in dict.fromkeys(ssh[4:])), "unrestricted": ssh[:1] == ("1",), "conda": inside, "host_ports": reach.Ports(), "agent_ports": reach.Ports(), "said": ()}
         return reach.Reach(**{**has, **more})
 
-    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), inside="", quiet="", by="", conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", reached=None, tools="", sets=(), passed=(), refuses=(), agent=(TRUE, ""), locale=(), briefing=(), began="",
-            environ=None, **more):
-        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words, but for the VARIABLES, which it leaves by their names. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. What the sandbox may reach is by `reach`, with what REACHED has; with PROGRAMS, a directory of them, before the system's; and the proxy's
+    def words(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", reached=None, tools="", sets=(), passed=(), refuses=(),
+              agent=(TRUE, ""), locale=(), briefing=(), environ=None, hide=None, **more):
+        """What the engine hands a launch for LINES, by its groups; its environment; and whose launch it is. What the sandbox may reach is by `reach`, with what REACHED has; with PROGRAMS, a directory of them, before the system's; and the proxy's
         CA. The TOOLS' environment; what the profile's script SETs, has PASSED and REFUSES; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING; and what the caller's ENVIRONment has beside a home and a PATH."""
         if not (self.top / "profiles").exists():
             self.on_disk()
+        store = os.path.dirname(self.store.path) + "/" + role
+        sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
+        names, said = hide or plan.hidden(self.contract, None, role)
+        r = dataclasses.replace(self.reach(conda, base, tool, ssh, proxy, allow, deny), **(reached or {}))
+        handed = given.Handed(self.given(*lines, **more), r, tuple(names), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools))
+        groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale, "briefing": briefing,
+                  "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
+        env = {"HOME": str(self.home), "PATH": "%s%s:/usr/bin:/bin" % (programs and programs + ":", self.programs), "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
+        return groups, env, role
+
+    def ask(self, *lines, inside="", quiet="", by="", briefing=(), began="", **more):
+        """The launch's one question, as the engine asks it, by `words`: the status, the answer, and bwrap's words, but for the VARIABLES, which it leaves by their names. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own."""
         session = self.top / "session"
         shutil.rmtree(session, ignore_errors=True)
         session.mkdir()
@@ -180,15 +205,8 @@ class World:
             (session / "briefing/summary").mkdir(parents=True)
             for f in "briefing/refused.log", "refused.log":
                 (session / f).touch()
-        store = os.path.dirname(self.store.path) + "/" + role
-        sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
-        hide, said = plan.hidden(self.contract, None, role)
-        r = self.reach(conda, base, tool, ssh, proxy, allow, deny, **(reached or {}))
-        handed = given.Handed(self.given(*lines, **more), r, tuple(hide), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools))
-        groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale, "briefing": briefing,
-                  "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
+        groups, env, _ = self.words(*lines, briefing=briefing, **more)
         (session / "question").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
-        env = {"HOME": str(self.home), "PATH": "%s%s:/usr/bin:/bin" % (programs and programs + ":", self.programs), "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
         with contextlib.chdir(began or self.project):
             status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
         got = mounted.read(str(session / "question")) if status == 0 else {}

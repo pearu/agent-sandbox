@@ -4,21 +4,23 @@ state directory and the profile has no word for; N: a name that was read on the 
 import dataclasses
 import itertools
 import os
+import random
 import re
 import shlex
+import shutil
 
 import pytest
 
-from agent_sandbox.core import agent, contract, policy
+from agent_sandbox.core import Refused, agent, contract, policy
 from agent_sandbox.core.agent import LINE, Named
 from agent_sandbox.core.connect import Of, Store, declared
 from agent_sandbox.core.external import profile
 from agent_sandbox.core.external.profile import Facts
 from agent_sandbox.core.protected import Guard
-from agent_sandbox.launch import check
+from agent_sandbox.launch import check, world
 from agent_sandbox.launch.base import Account as OfBase
 from agent_sandbox.launch.environment import TOOLS
-from agent_sandbox.launch.plan import What
+from agent_sandbox.launch.plan import Conda as Nothing, What
 from agent_sandbox.launch.given import Briefed, Channels, Given, Outside
 from agent_sandbox.launch.reach import Ports, Word
 from agent_sandbox.launch.told import MISSING, NO_PATH, Kept, Start, Told
@@ -416,11 +418,18 @@ def test_the_facts_of_a_script(tmp_path):
     script = tmp_path / "profile.sh"
     script.write_text("echo noise\nprofile_effort_args() { echo never; }\nprofile_telemetry_hosts() { printf '%s\\n' a.example '' .b.example; }\n"
                       "profile_check_notes() { printf 'note: %s\\n\\n' \"$_watch_path\" \"$_context_path\" \"${_asking_path-unset}\"; }\n")
-    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_effort_args",), ("a.example", ".b.example"), ("note: a b", "note: $(x) 'q'=", "note: "))
+    none = dict.fromkeys(("profile_config_binds", "profile_ro_binds", "profile_env_set", "profile_env_pass", "profile_env_refuse"), ())
+    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_effort_args",), ("a.example", ".b.example"), ("note: a b", "note: $(x) 'q'=", "note: "), none)
     script.write_text("profile_auto_compact_args() { :; }\n")
-    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_auto_compact_args",), ())
+    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_auto_compact_args",), (), (), none)
     script.write_text("")
-    assert profile.facts(env, str(tmp_path), names) == Facts()
+    assert profile.facts(env, str(tmp_path), names) == Facts(lists=none)
+    script.write_text("profile_config_binds=(/a $'/b c\\t/d\\n' '')\nprofile_env_set+=(A=1)\nprofile_env_pass=(P Q)\nprofile_prepare() { profile_ro_binds+=(/no); }\nprofile_check_notes() { echo n; }\n")
+    assert profile.facts(env, str(tmp_path), names) == Facts(notes=("n",), lists={**none, "profile_config_binds": ("/a", "/b c\t/d\n", ""), "profile_env_set": ("A=1",), "profile_env_pass": ("P", "Q")})
+    script.write_text("profile_env_set=(A=1)\nprofile_check_notes() { profile_env_set+=(B=2); printf 'a\\0b\\0c'; }\n")  # what a hook prints, or does, is not read for a list
+    assert profile.facts(env, str(tmp_path), names) == Facts(notes=("a",), lists={**none, "profile_env_set": ("A=1",)})
+    script.write_text("exit 3\n")  # it says nothing at all
+    assert profile.facts(env, str(tmp_path), names) == Facts(lists=none)
 
 
 def test_the_tools_that_send_of_their_own_are_the_briefings_too():
@@ -530,7 +539,7 @@ def test_b_a_place_whose_launch_would_be_refused_says_the_sentence_and_the_other
     plan = w.plan(*lines)
     no = [x for x in plan.each if x.what is What.REFUSED]
     assert len(no) == 2 and [r[2] for r in rows if r[0] in ("~/f", "~/.pr/docs/l")] == [w.said(" ".join(x.why.messages)) for x in no] and end == "check: a launch would be refused, by what is said above"
-    assert ("~/d", "own", "declared; this role's own") in rows
+    assert ("~/d", "own", "declared; this role's own") in rows and w.below == []
 
 
 @pytest.mark.parametrize("line, what", [("./g/x = own", "%s/g/x cannot be made: %s/g is a file, where a directory is wanted"), ("./g/x/y/ = own", "%s/g/x/y cannot be made: %s/g is a file, where a directory is wanted"),
@@ -555,7 +564,7 @@ def test_b_the_project_that_no_launch_gives_so(w, more, end):
 
 
 def test_b_the_base_and_the_project_are_named_by_their_paths(w):
-    text = check.binds(w.given("./sub/ = own"), w.of, None, None, w.store, False)[0]
+    text = check.binds(w.looked("./sub/ = own"), w.given("./sub/ = own"), w.of, None, False)
     assert re.search("^  ~/.pr +read-write +the agent's base\n  %s +read-write +the project\n(  .*\n)*  ./sub +own +declared; this role's own$" % re.escape(str(w.project)), text.replace(str(w.project) + "\n" + " " * 46, str(w.project)), re.M)
 
 
@@ -602,11 +611,199 @@ def test_b_a_path_is_named_as_a_line_of_the_file_has_it(w):
 
 @pytest.mark.parametrize("name", [n for n in FILES if n.strip() == n and not set("\t\n=#{") & set(n)][:60])
 def test_b_no_name_reaches_the_terminal_as_it_is(w, name):
-    text = check.binds(w.given("~/%s = own" % name), w.of, None, None, w.store, True)[0]
+    text = check.binds(w.looked("~/%s = own" % name), w.given("~/%s = own" % name), w.of, None, True)
     assert all(prints(x) for x in text.split("\n"))
 
 
 def test_b_the_table_makes_nothing(w):
+    w.on_disk()
     before = w.tree()
     w.table("~/d/ = own", "docs = copy-on-write", "~/o/ = copy join-scoped", account=w.account)
     assert w.tree() == before
+
+
+# ---- L, what a launch of the same words does ----
+
+APPLIES, REFUSED, ASKS = ("check: a launch would " + x for x in ("apply the above", "be refused, by what is said above", "ask about what is said above first, and is refused where nobody can answer"))
+
+
+def test_l_a_link_that_nobody_approved_is_said_at_its_place_and_one_that_is_approved_moves_it(w):
+    w.link("./l", "../ext")
+    for mode in "read-only", "copy":
+        line = "./l/d/ = " + mode
+        mount = "./l/d is reached through a symbolic link ("
+        rows, end, _ = w.table(line, "~/d/ = own")
+        assert next(r[2] for r in rows if r[0] == "./l/d").startswith("connect: " + mount) and end == ASKS and ("~/d", "own", "declared; this role's own") in rows and w.below == []
+        assert w.ask(line)[0] == 1
+        w.approve("./l/d", mode)
+        assert has(w, "./l/d", line) == (mode, "declared; through a symbolic link, at %s/ext/d" % w.top) and w.table(line)[1] == APPLIES and w.ask(line)[0] == 0
+
+
+def test_l_each_link_that_a_launch_would_ask_about(w):
+    for n in "ab":
+        w.link("./" + n, "../ext")
+    rows, end, _ = w.table("./a/d/ = read-only", "./b/d/ = copy", "./sub/ = own")
+    assert [r[0] for r in rows if "reached through a symbolic link" in r[2]] == ["./a/d", "./b/d"] and end == ASKS
+
+
+def test_l_a_link_to_what_the_role_has_asks_nothing(w):
+    w.link("./l", "./sub")
+    w.link("./u", "/usr")
+    rows, end, _ = w.table("./l/ = read-only", "./u/share/ = read-only")
+    assert ("./l", "read-only", "declared; through a symbolic link, at ./sub") in rows and ("./u/share", "read-only", "declared; through a symbolic link, at /usr/share") in rows and end == APPLIES
+
+
+def refused_at(w, key, *lines, **more):
+    """The sentence at the place KEY, by which the launch is refused, as it is itself; the others have what they are given, and nothing is below them."""
+    rows, end, _ = w.table(*lines, "~/d/ = own", **more)
+    said = [r for r in rows if "Refusing to launch" in r[2] or "asb cannot" in r[2] or "refus" in r[2] or "cannot be approved" in r[2]]
+    assert [r[0] for r in said] == [key] and end == REFUSED and w.below == [] and ("~/d", "own", "declared; this role's own") in rows, (said, end, w.below)
+    assert w.ask(*lines, "~/d/ = own", **more)[0] == 1
+    return said[0][2]
+
+
+def test_l_a_link_that_refuses_whatever_is_answered(w):
+    w.link("./loop", "./loop")
+    assert "does not resolve (40 symbolic links: a loop?)" in refused_at(w, "./loop/x", "./loop/x/ = read-only outside:~/o")
+
+
+def test_l_a_link_where_none_may_be(w):
+    shutil.rmtree(w.path("~/.pr/docs/in"), ignore_errors=True)
+    w.link("~/.pr/docs/in", "~/o")
+    assert "this location is not supported through a symbolic link" in refused_at(w, "~/.pr/docs/in")
+
+
+def test_l_a_link_that_stands_for_what_no_line_may_name(w):
+    os.makedirs(w.path("~/.ssh"))
+    os.rename(w.path("~/.pr/NOTE.md"), w.path("~/.ssh/x"))
+    w.link("~/.pr/NOTE.md", "~/.ssh/x")
+    assert "which stands for" in refused_at(w, "~/.pr/NOTE.md", "docs = read-only")
+
+
+def test_l_a_link_that_cannot_be_on_record(w):
+    os.makedirs(w.path("~/ext ; x/d"))
+    w.link("./l", "../home/ext ; x")
+    rows, end, _ = w.table("./l/d/ = read-only")
+    assert end == REFUSED and "so it cannot be approved" in w.below[0]
+    assert w.ask("./l/d/ = read-only")[0] == 1
+
+
+def test_l_a_source_that_would_be_made_through_a_link(w):
+    more = "[channel:z]\ncreate = yes\n~/.z/ = links:yes\n"
+    w.profile(more).on_disk(more)
+    w.link("~/.z", "~/none/x")
+    assert "nothing is made through a link" in refused_at(w, "~/.z", "z = read-only")
+
+
+def test_l_a_place_in_another_roles_store_and_one_through_a_link_in_a_directory_that_is_read_only(w):
+    os.makedirs(w.path("@b/docs/own/s"))
+    w.of_b(("docs", "own", "~/.pr/docs", "@b/docs/own/s"))
+    w.link("./l", "./sub")
+    assert "asb writes nothing in another role's store" in refused_at(w, "~/.pr/docs/in", "docs = read-only sandbox:@b")  # the channel within
+    assert "nothing is made there through a link that nobody approved" in refused_at(w, "./l/new", "project = read-only", "./l/new/ = own")
+
+
+def test_l_a_place_below_a_link_that_is_made_again(w):
+    """The pins find it, once no link is to be asked about."""
+    w.link("./a", "~/m")
+    w.link("~/m", "../ext")
+    assert "this location is not supported through a symbolic link" in refused_at(w, "~/m/z", "./a/p/ = own", "~/m/z/ = own")
+
+
+def test_l_a_place_whose_link_leads_to_nothing_has_no_mount(w):
+    w.link("./l", "../none/deep")
+    line = "./l/ = read-only outside:~/o"
+    assert has(w, "./l", line) == ("read-only", "declared, outside:~/o; not bound: a symbolic link on its way leads to nothing in the sandbox")
+    status, _, args = w.ask(line)
+    assert status == 0 and str(w.home / "o") not in args
+
+
+def test_l_an_agent_that_no_sandbox_is_given(w):
+    os.makedirs(w.path("~/.ssh"))
+    shutil.copy("/bin/true", w.path("~/.ssh/agent"))
+    agent_ = (w.path("~/.ssh/agent"), "")
+    assert w.table(agent=agent_)[1] == REFUSED and w.below[0].startswith("refusing '~/.ssh/agent' as the agent") and w.ask(agent=agent_)[0] == 1
+    assert w.table(agent=("", ""))[1] == APPLIES  # it is not installed
+
+
+def test_l_where_a_launch_is_refused_and_would_ask_it_is_refused(w):
+    w.link("./l", "../ext")
+    rows, end, _ = w.table("./l/d/ = read-only", "~/f/ = own")
+    assert end == REFUSED and [r[0] for r in rows if "Refusing" in r[2]] == ["~/f"] and ("./l/d", "read-only", "declared") in rows  # a launch comes to no link
+
+
+def test_l_what_has_no_row_is_said_below_them(w):
+    strict = {"reached": {"net": Word("strict")}, "environ": {"PATH": str(w.programs)}}
+    assert w.table(**strict)[1] == REFUSED and w.below == ["strict mode needs pasta (the 'passt' package): 'sudo apt install passt', then re-run install.sh so it adds pasta's AppArmor profile."]
+    (w.programs / "bwrap").write_text("#!/bin/sh\necho bubblewrap 0.9.0\n")
+    assert w.table()[1] == REFUSED and len(w.below) == 1 and w.below[0].startswith("bubblewrap 0.9.0 (") and "--rebuild-bwrap" in w.below[0]
+    (w.programs / "bwrap").unlink()
+    assert w.table(environ={"PATH": "/no"})[1] == REFUSED and w.below == ["bwrap not found on PATH"]  # once, though two things ask
+
+
+def test_l_a_refusal_of_a_place_and_one_of_none_each_where_it_belongs(w):
+    rows, end, _ = w.table("~/f/ = own", reached={"net": Word("strict")}, environ={"PATH": str(w.programs)})
+    assert next(r[2] for r in rows if r[0] == "~/f").startswith("connect: '~/f/' ends in '/' but ") and len(w.below) == 1 and w.below[0].startswith("strict mode needs pasta") and end == REFUSED
+
+
+def test_l_a_conda_that_a_launch_has_not_refuses_nothing(w):
+    """--check looks for one whatever is in play, to say whose it is."""
+    r = w.reach(base="~/conda", tool="~/none")
+    has = lambda play: world.conda(dataclasses.replace(r, conda=r.conda._replace(play=play)), str(w.home), str(w.project))  # noqa: E731
+    assert has(False) == Nothing("", "", "", "", "")
+    with pytest.raises(Refused, match="1"):
+        has(True)
+    assert w.table(base="~/conda", tool="~/none")[1] == REFUSED and "agent-sandbox's micromamba is not installed" in w.below[0]
+
+
+def test_l_under_native_no_link_is_judged(w):
+    w.link("./l", "../ext")
+    assert w.table("./l/d/ = read-only", preset="native")[1] == APPLIES and w.ask("./l/d/ = read-only", preset="native")[0] == 0
+
+
+PATHS = ("./sub/", "./sub/n/", "./l/d/", "./l/f", "./l/no/", "./in/", "./loop/x/", "./g", "./g/x/", "./no/", "~/d/", "~/d/in/", "~/f", "~/f/", "~/x/y/", "~/m/d/", "~/.pr/docs/", "~/.pr/docs/in/", "~/.pr/slug/z/", "docs", "conf", "far", "hist")
+WORDS = ("read-only", "read-write", "copy", "seed-only", "copy-on-write", "own", "copy run-scoped", "own join-scoped", "copy outside:~/o", "read-only outside:~/m/d", "read-only outside:~/no", "read-only sandbox:@b")
+
+
+@pytest.mark.parametrize("seed", range(24))
+def test_l_beside_the_launch_of_the_same_words(tmp_path, seed, capfd):
+    """Drawn lines, on hosts with links. Where the launch is refused, each of its sentences is in the text, and the last line is not that it would apply; where it starts, it is. And the host is as before."""
+    rng, ends = random.Random(seed), set()
+    for n in range(8):
+        w = World(tmp_path / str(n))
+        w.on_disk()
+        for at, to in (("./l", "../ext"), ("./in", "./sub"), ("./loop", "./loop"), ("~/m", "../ext")):
+            if rng.random() < 0.6:
+                w.link(at, to)
+        w.of_b(("docs", "own", "~/.pr/docs", "@b/docs/own/s"), ("conf", "copy-on-write", "~/.pr/conf.json", "-"))
+        os.makedirs(w.path("@b/docs/own/s"))
+        lines = ["%s = %s" % (p, rng.choice(WORDS if "/" in p else WORDS[:8])) for p in rng.sample(PATHS, rng.randrange(1, 5))]
+        lines += ["project = " + rng.choice(("read-only", "copy-on-write"))] * (rng.random() < 0.3)
+        more = {"preset": rng.choice(("shared", "inherit", "isolated", "native")), "overlay": rng.choice(("auto", "auto", "off")), "account": rng.choice((None, None, w.account))}
+        if more["account"]:
+            os.makedirs(w.account.directory)
+        try:
+            w.given(*lines, **{k: more[k] for k in ("preset", "overlay")})
+        except Refused:  # by the line's answer, before either
+            continue
+        before = w.tree()
+        rows, end, _ = w.table(*lines, **more)
+        assert w.tree() == before, lines
+        capfd.readouterr()
+        status, _, _ = w.ask(*lines, **more)
+        said = [w.said(x.removeprefix("agent-sandbox: ")) for x in capfd.readouterr().err.splitlines()]
+        assert (end == APPLIES) == (status == 0), (lines, more, end, said)
+        ends.add(end)
+        if status:
+            text = "\n".join([*(r[2] for r in rows), *w.below])
+            why = [x for x in said if "Refusing" in x or "refus" in x or "stands for" in x]
+            assert why and all(x in text or x.startswith("Refusing to launch until it is reviewed") for x in why), (lines, more, why, text)
+            assert (end == ASKS) == any(x.startswith("Refusing to launch until") for x in why), (lines, more, why)
+    SEEN.update(ends)
+
+
+SEEN = set()
+
+
+def test_l_the_draws_have_each_end():
+    assert not SEEN or SEEN == {APPLIES, REFUSED, ASKS}  # none, where this test runs by itself

@@ -247,9 +247,10 @@ unusable='.agent-sandbox: [remote:r1]: unusable as written, for the reasons abov
 @test "--check lists each [remote:ALIAS] after the role's plan, one line each (#344)" {
   full_section
   printf '[remote:r2]\nhost = gpuhost\nport = 2222\n[remote:r3]\nhost = q\n' >>"$PROJ/.agent-sandbox"
+  mkdir -p "$H/home/.ssh" && : >"$H/home/.ssh/known_hosts" # without which no launch with an ssh host starts
   check --role implementer-1
   [ "$status" -eq 0 ]
-  [[ "$output" == *"check: a launch would apply the above"*"remote bench-hosta: hosta.example.org as acct, port 0.0.0.0:2222"$'\n'"remote r2: gpuhost as the ssh user, port 2222"$'\n'"remote r3: unusable as written (the review above says why)"* ]]
+  [[ "$output" == *"check: a launch would ask about what is said above first"*"remote bench-hosta: hosta.example.org as acct, port 0.0.0.0:2222"$'\n'"remote r2: gpuhost as the ssh user, port 2222"$'\n'"remote r3: unusable as written (the review above says why)"* ]]
 }
 
 @test "a dot-file without [remote:ALIAS] gets no remote line at the review or at --check (#344)" {
@@ -259,9 +260,10 @@ unusable='.agent-sandbox: [remote:r1]: unusable as written, for the reasons abov
   [[ "$output" != *"[remote"* ]]
   [[ "$output" != *"is the remote"* ]]
   [[ "$output" != *"no role reaches"* ]]
+  mkdir -p "$H/home/.ssh" && : >"$H/home/.ssh/known_hosts"
   check
   [ "$status" -eq 0 ]
-  [[ "$output" == *"check: a launch would apply the above"* ]]
+  [[ "$output" == *"check: a launch would ask about what is said above first"* ]]
   [[ "$output" != *$'\n'"remote "* ]]
   [[ "$output" != *setup-remote* ]]
 }

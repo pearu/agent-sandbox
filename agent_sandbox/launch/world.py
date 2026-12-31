@@ -64,7 +64,7 @@ def tools(slot: str, ways: Ways) -> Iterator[Mount]:
 def conda(r: Reach, home: str, project: str) -> Conda:
     """What the role has of conda's, by R; nothing of it, where conda is not in play. Refused: it is to be asb's own, and that is not installed."""
     c, active = r.conda, r.conda.env if os.path.isdir(r.conda.env) else ""
-    if not (c.base or active):
+    if not c.play or not (c.base or active):
         return Conda("", "", "", "", "")
     tool = c.whose.tool if c.whose and c.whose.own else ""
     if c.whose and tool and not os.access(tool + "/micromamba", os.X_OK):

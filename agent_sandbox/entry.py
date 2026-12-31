@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, conda, connect, keeper, logins, profiles, proxy, session_base, state_dir
+from .core import agent, approval, conda, connect, keeper, logins, profiles, proxy, session_base, state_dir, which
 from .core.connect import Of
 from .core.external import bwrap, profile
 from .core.links import Record
@@ -30,8 +30,8 @@ from .core.stores import Store
 from .core.ways import Ways
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import base, check, given, names, network, plan, reach, session, ssh_files, told, who
-from .trust import Trust
+from .launch import base, given, names, network, plan, reach, session, ssh_files, told, who
+from .trust import STANDS, Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
 
@@ -233,11 +233,18 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             out += _who(w, x, live, h, handed)
             if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)
-                seen = check.Seen(w, r, given_, told_, profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told}), of, asb.invoked)
-                binds, hides = check.binds(given_, of, w.policy, base.Account(w.account.name, w.account.directory) if w.account.name else None, Store.of(h.state, w.contract.name, h.project, of.role), cli.verbose(x, environ))
-                for text in hides:
+                from .launch import check, mounted
+
+                facts = profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told})
+                account = base.Account(w.account.name, w.account.directory) if w.account.name else None
+                for text in plan.hidden(w.contract, w.policy, of.role)[1]:
                     core.msg(text)
-                out += names.of_looks(check.policy(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of), binds)
+                says = _asks(out, w, account, Store.of(h.state, w.contract.name, h.project, of.role), facts, r.briefing.value != "off", asb, environ)
+                looks = mounted.looked(of, core.session_base(environ) + "/check", says, environ, _trust(x, asb, environ, w.contract.name))
+                if told_.start and told_.start.why:  # a launch ends at it, before it comes to a link
+                    looks = looks._replace(refuses=[("", told.refusal(told_.start, of.role, asb.invoked)), *looks.refuses], asks=())
+                out += names.of_looks(check.policy(check.Seen(w, r, given_, told_, facts, of, asb.invoked)), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of),
+                                      check.binds(looks, given_, of, account, cli.verbose(x, environ), approval.standing(os.getcwd(), environ["HOME"]) not in STANDS))
                 out += (("add", "_idle_lines", text) for text in given.unshared(given_.each, of))
     if x.verb == "--check" and not asb.one:
         named = w.contract.name if isinstance(w, who.Who) and w.named.words and not x.command else ""
@@ -265,6 +272,21 @@ def _unwound() -> Iterator[None]:
 def _trust(x: Line, asb: Asb, environ: Mapping[str, str], named: str = "") -> Trust:
     """The review for X, by the profile that it chose, or the one of the agent that is NAMED."""
     return Trust.of(os.getcwd(), asb.profiles, asb.invoked, named or x.last("--profile"), environ)
+
+
+def _asks(handed: Iterable[names.Name], w: who.Who, account: base.Account | None, store: Store, facts: profile.Facts, briefing: bool, asb: Asb, environ: Mapping[str, str]) -> dict[str, list[str]]:
+    """What the engine would hand a launch of W in the role that has STORE, by its groups (_as_launch_question): of what it was HANDED here, and of the profile's FACTS, whose lists the contract's own add to."""
+    has: dict[str, list[str]] = {}
+    for act, name, value in handed:
+        if act == "own" or name == "_given":
+            has.setdefault(name, []).append(value)
+    lists = {name: [*own, *has.get(name, [])] for name, own in facts.lists.items()}
+    agent_ = which.Agent("", "")
+    with contextlib.suppress(core.Refused):  # it is not installed: --check goes on
+        agent_ = which.binary(w.named.words[0] if w.named.words else w.contract.command, w.contract, w.whose, asb.engine, asb.invoked, environ)
+    return {"given": has["_given"], "sources": has.get("profile_channel_sources", []), "binds": lists["profile_config_binds"], "ro-binds": lists["profile_ro_binds"], "sets": lists["profile_env_set"],
+            "passed": lists["profile_env_pass"], "refuses": lists["profile_env_refuse"], "role": [store.path, *(account or ("", "")), "", ""], "agent": [agent_.path, agent_.directory],
+            "locale": [asb.lc_all] if asb.lc_all else [], "briefing": ["1"] if briefing else []}
 
 
 def _of(w: who.Who, h: who.Host) -> Of:

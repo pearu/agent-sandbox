@@ -29,11 +29,11 @@ ERRS = "surrogateescape"
 class Refused(Exception):
     """A refusal, its messages said by whoever catches it, then its BODY (text said as it
     is: the lines a message introduces), and the status the verb exits with: nothing past
-    it is done."""
+    it is done. Of a launch, the PLACE that it is refused for, "" for none."""
 
-    def __init__(self, status: int, *messages: str, body: str = "") -> None:
+    def __init__(self, status: int, *messages: str, body: str = "", place: str = "") -> None:
         super().__init__(status)
-        self.status, self.messages, self.body = status, messages, body
+        self.status, self.messages, self.body, self.place = status, messages, body, place
 
 
 def streams() -> None:

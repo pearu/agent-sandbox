@@ -31,23 +31,31 @@ def said(env: Mapping[str, str], directory: str, function: str, *args: str) -> s
     return p.stdout.decode(ENC, ERRS).rstrip("\n")
 
 
-_FACTS = r'''_as_msg() { :; }; source "$1" >/dev/null; shift; for _f; do printf -v "${_f%%=*}" %s "${_f#*=}"; done
+_LISTS = ("profile_config_binds", "profile_ro_binds", "profile_env_set", "profile_env_pass", "profile_env_refuse")  # docs/profiles.md
+_FACTS = r'''_as_msg() { :; }; profile_config_binds=() profile_ro_binds=() profile_env_set=() profile_env_pass=() profile_env_refuse=(); source "$1" >/dev/null; shift; for _f; do printf -v "${_f%%=*}" %s "${_f#*=}"; done
+for _f in ''' + " ".join(_LISTS) + r'''; do declare -n _l=$_f; printf '%s\0' ${#_l[@]} "${_l[@]}"; done
 for _f in profile_effort_args profile_auto_compact_args; do declare -F "$_f"; done; printf '\0'; declare -F profile_telemetry_hosts >/dev/null && profile_telemetry_hosts; printf '\0'; declare -F profile_check_notes >/dev/null && profile_check_notes; :'''
 
 
 class Facts(NamedTuple):
-    """Which of the hooks that a level goes to the script has, by their names, the TAKES; and the hosts that the agent reaches on its own, its TELEMETRY; and the profile's NOTES of the role."""
+    """Which of the hooks that a level goes to the script has, by their names, the TAKES; and the hosts that the agent reaches on its own, its TELEMETRY; and the profile's NOTES of the role. And its LISTS, each
+    by its name, as the script has them when it is read: what profile_prepare adds is a launch's."""
 
     takes: tuple[str, ...] = ()
     telemetry: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
+    lists: Mapping[str, tuple[str, ...]] = {}
 
 
 def facts(env: Mapping[str, str], directory: str, names: Mapping[str, str]) -> Facts:
     """Of the profile in DIRECTORY, for --check, which runs nothing of its agent's. The notes are made from NAMES, the variables that docs/profiles.md has for their hook."""
     p = _run(["bash", "-c", _FACTS, "_", directory + "/profile.sh", *("%s=%s" % x for x in names.items())], env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    takes, telemetry, notes = [*p.stdout.decode(ENC, ERRS).split("\0", 2), "", ""][:3]
-    return Facts(tuple(takes.split()), tuple(telemetry.split()), tuple(x for x in notes.split("\n") if x))
+    lists, items = {}, p.stdout.decode(ENC, ERRS).split("\0")
+    for name in _LISTS:
+        n = int(items[0] or 0) if items else 0
+        lists[name], items = tuple(items[1:n + 1]), items[n + 1:]
+    takes, telemetry, notes = [*items, "", "", ""][:3]
+    return Facts(tuple(takes.split()), tuple(telemetry.split()), tuple(x for x in notes.split("\n") if x), lists)
 
 
 _VIEW = r'''_as_msg() { printf 'agent-sandbox: %s\n' "$*" >&2; }; _as_project_dir() { printf %s "$project"; }

@@ -250,6 +250,24 @@ check() {
   [[ "$output" =~ read-write\ +the\ project ]]
 }
 
+@test "--check says of a link that nobody approved what the launch says, at its place, and leaves nothing on record" {
+  mkdir -p "$H/home/ext/d"
+  ln -s "$H/home/ext" "$PROJ/l"
+  printf '[connect]\n./l/d/ = read-only\n' >"$PROJ/.agent-sandbox"
+  approve
+  local before said
+  before="$(find "$H/home" "$PROJ" | sort)"
+  check
+  [ "$status" -eq 0 ] # the file's: nothing in it is refused
+  said="connect: $PROJ/l/d is reached through a symbolic link ($PROJ/l -> $H/home/ext) to ~/ext/d, which is outside the role's view: it stands for '$PROJ/l/d = read-only outside:~/ext/d', new or changed since you approved this project's links."
+  [[ "$output" =~ \./l/d\ +read-only\ +"$said" ]]
+  [[ "$output" == *"check: a launch would ask about what is said above first, and is refused where nobody can answer"* ]]
+  [ "$(find "$H/home" "$PROJ" | sort)" = "$before" ]
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$said"* ]]
+}
+
 # check_role ROLE [VAR=value ...] -- `--check --role ROLE` from the project, in a clean environment.
 check_role() {
   local role="$1"
