@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, conda, connect, keeper, logins, profiles, state_dir
+from .core import agent, conda, connect, keeper, logins, profiles, session_base, state_dir
 from .core.connect import Of
 from .core.external import profile
 from .core.links import Record
@@ -189,6 +189,8 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 purpose = None if w.keeper or w.verb else live.content.purpose if live.content else {}
                 given_ = given.given(x, view, given.Host(_of(w, h), environ, asb.invoked, live.there, purpose))
                 reach.judged(r, view, _of(w, h).guard, os.getcwd(), given_.preset.value == "native")
+                if not w.keeper:
+                    reach.working(os.getcwd(), _of(w, h).guard)
                 if r.broker and not w.keeper:  # a session that joins reads none of them
                     files = ssh_files.judged(ssh_files.Asked(tuple(host for host, _ in r.ssh), r.unrestricted, x.last("--ssh-key"), x.last("--ssh-timeout"), r.net.value), ssh_files.Judge(_of(w, h).guard, os.getcwd(), Ways()))
                     if x.verb == "--check" and (text := ssh_files.not_run(files)):  # a launch says it as it asks ssh
@@ -258,7 +260,7 @@ def _trust(x: Line, asb: Asb, environ: Mapping[str, str], named: str = "") -> Tr
 def _of(w: who.Who, h: who.Host) -> Of:
     """What a line of [connect] is read beside, for W."""
     c, home = w.contract, h.environ["HOME"]
-    guard = Guard(home, h.state, conda.placed(h.environ)[0], c.base.path, c.accounts.files)
+    guard = Guard(home, h.state, conda.placed(h.environ)[0], c.base.path, c.accounts.files, session_base(h.environ))
     return Of(c, guard, os.getcwd(), w.role or "default", functools.cache(functools.partial(profile.said, h.environ, c.directory, "profile_slug")))
 
 

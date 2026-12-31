@@ -52,6 +52,7 @@ class Facts:
     script: Callable[..., str]  # core.external.profile.said, in the user's environment
     invoked: str = "asb"
     chosen: str = ""  # the profile that the line chose
+    sessions: str = ""  # the directory of the user's sessions
 
 
 def notes(p: Policy, facts: Facts) -> list[Note]:
@@ -78,7 +79,7 @@ class _Notes:
         self.entries = [x for x in p.lines if isinstance(x, Entry)]
         self.remotes = {r.name: r for r in remote.read(p)}
         self.channels: list[tuple[str, str, str]] | None = None
-        self.of = {n: Of(c, Guard(facts.home, facts.state, facts.root, c.base.path, c.accounts.files), facts.project, "", functools.cache(functools.partial(facts.script, c.directory, "profile_slug")))
+        self.of = {n: Of(c, Guard(facts.home, facts.state, facts.root, c.base.path, c.accounts.files, facts.sessions), facts.project, "", functools.cache(functools.partial(facts.script, c.directory, "profile_slug")))
                    for n, c in facts.contracts.items()}  # what a line of [connect] is read beside
 
     def all(self) -> Iterator[Note]:

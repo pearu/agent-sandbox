@@ -141,6 +141,16 @@ def judged(r: Reach, view: View | None, guard: Guard, project: str, native: bool
             raise Refused(1, "%s: refusing '%s'%s%s" % (what, tilde(path, home), why, " A project's environments are now in a directory of its own: %s" % conda.own_env(guard.root, os.path.basename(path), project) if old else ""))
 
 
+def working(directory: str, guard: Guard, bound: bool = False) -> None:
+    """Refused: the working DIRECTORY, a real path, is given to no sandbox, by a protected place's name or by where that leads. The home is passed over here by the name that HOME has; it is judged where the directory is BOUND."""
+    if directory == guard.home and not bound:
+        return
+    if guard.whole(directory):
+        raise Refused(1, "refusing to bind '%s' as CWD (it %s $HOME). Run from a project directory." % (directory, "is" if directory == os.path.realpath(guard.home) else "contains"))
+    if place := guard.protected(directory):
+        raise Refused(1, "refusing to bind '%s' as CWD: it %s. Run from a project directory." % (directory, place))
+
+
 class _Reader:
     def __init__(self, x: Line, view: View | None, environ: Mapping[str, str], project: str) -> None:
         self.x, self.view, self.environ, self.project, self.home = x, view, environ, project, environ["HOME"]

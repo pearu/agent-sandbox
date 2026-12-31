@@ -56,18 +56,19 @@ class Waiting(NamedTuple):
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Links:
-    """PROJECT's, under the profiles that are meant: what a line of [connect] is read beside under each, OF. STATE, asb's state directory, and ROOT, its conda root."""
+    """PROJECT's, under the profiles that are meant: what a line of [connect] is read beside under each, OF. STATE, asb's state directory, and ROOT, its conda root; SESSIONS, the directory of the user's sessions."""
 
     project: str
     home: str
     state: str
     root: str
     of: tuple[Of, ...]
+    sessions: str = ""
 
     @property
     def guards(self) -> tuple[Guard, ...]:
         """What no declaration may name, under any of them."""
-        return tuple(o.guard for o in self.of) or (Guard(self.home, self.state, self.root),)
+        return tuple(o.guard for o in self.of) or (Guard(self.home, self.state, self.root, sessions=self.sessions),)
 
     @property
     def moved(self) -> Moved:

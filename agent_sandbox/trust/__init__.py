@@ -31,11 +31,11 @@ class Trust(NamedTuple):
     @classmethod
     def of(cls, project: str, directory: str, invoked: str, chosen: str, environ: Mapping[str, str]) -> Trust:
         """PROJECT's, by the profiles in DIRECTORY; or by the one that is CHOSEN, of those that there are."""
-        home, state, root = environ["HOME"], core.state_dir(environ), conda.placed(environ)[0]
+        home, state, root, sessions = environ["HOME"], core.state_dir(environ), conda.placed(environ)[0], core.session_base(environ)
         contracts = {n: profiles.contract_of(directory, n, environ) for n in profiles.names(directory)}
         meant = [c for n, c in contracts.items() if chosen not in contracts or n == chosen]
-        f = Facts(project, home, state, root, contracts, functools.partial(profile.said, environ), invoked, chosen if chosen in contracts else "")
-        return cls(f, Links(project, home, state, root, tuple(Of(c, Guard(home, state, root, c.base.path, c.accounts.files), project, "", _no_slug) for c in meant)), environ)
+        f = Facts(project, home, state, root, contracts, functools.partial(profile.said, environ), invoked, chosen if chosen in contracts else "", sessions)
+        return cls(f, Links(project, home, state, root, tuple(Of(c, Guard(home, state, root, c.base.path, c.accounts.files, sessions), project, "", _no_slug) for c in meant), sessions), environ)
 
     def asked(self, whole: bool = False, launching: bool = False, yes: bool = False, only: str | None = None, found: Waiting | None = None) -> tuple[int, list[Link]]:
         """The file's review, whole; then each link that waits. 0, or 1: there was nothing to review, or an answer could not be recorded; and the links that were declined. YES: --yes, for the file alone; ONLY, for the one

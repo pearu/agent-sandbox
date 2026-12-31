@@ -61,7 +61,9 @@ for anyone auditing what the sandbox promises. To *use* agent-sandbox, start wit
   there or cannot be written)
   holds the liveness stamp (`owner.id`: the keeper's supervisor's PID and start
   time), the SSH agent socket and PID, the `--allow` hosts and the briefing. One
-  per keeper. `ca-bundle.crt` at the base is shared by sessions. A janitor reaps
+  per keeper. `ca-bundle.crt` at the base is shared by sessions. The directory in which a
+  launch keeps its session is asb's own: no line of its may give it, or what holds it, and it
+  does not start in it or above it. A janitor reaps
   orphans at every launch.
 - **Installer** (`install.sh`, generated from `install.sh.in` and `components/`):
   host setup, per profile. See the repository `README.md`.
