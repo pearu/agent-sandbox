@@ -290,7 +290,6 @@ EOF
   grep -qx "HOME=$H/home" "$H/mitm.env"
   run ! grep -q '^BWRAP_DUMP=' "$H/mitm.env" # nothing else of the launching shell's
   grep -A1 -x HTTPS_PROXY "$H/argv" | tail -1 | grep -qE "^http://[0-9a-f]{32}:x@10\.9\.9\.1:$PORT\$"
-  grep -qx -- "$PORT" "$H/pasta_argv" # the wrapper's port argument, which the nft rule takes
   # its log is the keeper's, and it ended with the keeper
   grep -q "proxy of its own: $H/bin/fake-mitmdump on 127.0.0.1:$PORT" "$(role_dir)/keeper.log"
   wait_until -m "the proxy's port closed" _closed "$PORT"
@@ -366,11 +365,11 @@ s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(600)' "$PORT" &
   policy
   sshd_launch -- --agent-port 40123
   [ "$status" -eq 0 ]
-  argv_has --ro-bind "$(role_dir)/sessions/ca-bundle.crt" /etc/ssl/certs/ca-certificates.crt
+  [[ " ${ARGV[*]} " == *" --ro-bind $(role_dir)/sessions/session."*"/ca-bundle.crt /etc/ssl/certs/ca-certificates.crt "* ]]
   sshd_launch AGENT_SANDBOX_SESSION_BASE="$H/base" -- --agent-port 40123
   [ "$status" -eq 0 ]
   grep -qx "AGENT_SANDBOX_SESSION_BASE=$H/base" "$H/mitm.env"
-  argv_has --ro-bind "$H/base/ca-bundle.crt" /etc/ssl/certs/ca-certificates.crt
+  [[ " ${ARGV[*]} " == *" --ro-bind $H/base/session."*"/ca-bundle.crt /etc/ssl/certs/ca-certificates.crt "* ]]
   # claude is not self-contained: no proxy of its own, the session base as before
   rm -f "$H/mitm.argv"
   mkdir -p "$H/run"
@@ -378,7 +377,7 @@ s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(600)' "$PORT" &
     AGENT_SANDBOX_SESSION_BASE= XDG_RUNTIME_DIR="$H/run" -- asb claude --version
   [ "$status" -eq 0 ]
   [ ! -e "$H/mitm.argv" ]
-  argv_has --ro-bind "$H/run/agent-sandbox.$(id -u)/ca-bundle.crt" /etc/ssl/certs/ca-certificates.crt
+  [[ " ${ARGV[*]} " == *" --ro-bind $H/run/agent-sandbox.$(id -u)/session."*"/ca-bundle.crt /etc/ssl/certs/ca-certificates.crt "* ]]
 }
 
 @test "sshd: a project's [env] NAME = VALUE is set under the profile, per role, never over the profile's own pins; under claude it is still dropped" {

@@ -83,7 +83,7 @@ PURGE_CONFIG=0
 ASSUME_YES=0
 REBUILD_BWRAP=0
 PROXY_PORT_ARG=""
-# A port for the proxy: 1024-65535, no leading zero (as the engine's _as_proxy_port).
+# A port for the proxy: 1024-65535, no leading zero (as agent_sandbox/core/proxy.py).
 proxy_port_ok() { [[ "$1" =~ ^[1-9][0-9]{3,4}$ ]] && (($1 >= 1024 && $1 <= 65535)); }
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do

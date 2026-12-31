@@ -365,15 +365,16 @@ What SSH may do on a host is the remote's rule, not the sandbox's
 
 mitmproxy writes its CA to `~/.mitmproxy/` on first start (`install.sh` does this). It
 is **not** installed into the host's trust store. In the `proxy` and `strict` modes the
-engine builds `(system bundle + proxy CA)` under the session base and bind-mounts it
+launch builds `(system bundle + proxy CA)` in its session's directory and bind-mounts it
 over `/etc/ssl/certs/ca-certificates.crt` inside the sandbox, so everything in there
 trusts the proxy and nothing on the host does. It also points the CA variables of tools
 that ship their own store at that path: `SSL_CERT_FILE`, `SSL_CERT_DIR`,
 `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `CONDA_SSL_VERIFY`, `MAMBA_SSL_VERIFY` (mamba
 2.x and micromamba read only this one), `PIP_CERT`, `GIT_SSL_CAINFO`,
-`NODE_EXTRA_CA_CERTS`, `NPM_CONFIG_CAFILE`, `CARGO_HTTP_CAINFO`, unless you set them
-yourself. A tool with yet another knob needs it forwarded via `AGENT_SANDBOX_FORWARD`.
-`AGENT_SANDBOX_PROXY_CA` overrides the CA's location; a missing CA is a warning at
+`NODE_EXTRA_CA_CERTS`, `NPM_CONFIG_CAFILE`, `CARGO_HTTP_CAINFO`. One that you set
+yourself is forwarded as it is, and changes none of the others. A tool with yet another knob needs it forwarded via `AGENT_SANDBOX_FORWARD`.
+`AGENT_SANDBOX_PROXY_CA` overrides the CA's location, and only the certificates in that
+file are taken; a missing CA is a warning at
 launch.
 
 The bind is over a single file, and the kernel attaches a file bind to that directory

@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, conda, connect, keeper, logins, profiles, session_base, state_dir
+from .core import agent, conda, connect, keeper, logins, profiles, proxy, session_base, state_dir
 from .core.connect import Of
 from .core.external import profile
 from .core.links import Record
@@ -30,7 +30,7 @@ from .core.stores import Store
 from .core.ways import Ways
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import base, check, given, names, plan, reach, ssh_files, told, who
+from .launch import base, check, given, names, plan, reach, session, ssh_files, told, who
 from .trust import Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
@@ -179,7 +179,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             assert not isinstance(w, who.Review)
         if isinstance(w, launch.Ends):
             raise core.Refused(w.status, w.text)
-        r, given_, told_ = None, None, None
+        r, given_, told_, port = None, None, None, None
         starts = isinstance(w, who.Who) and not w.verb and x.verb == LAUNCH  # a session of the agent's
         turn = environ.get("AGENT_SANDBOX_SERVE_TURN", "") if x.verb != "--check" else ""
         if isinstance(w, who.Who) and reach.needed(x):
@@ -191,6 +191,8 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 reach.judged(r, view, _of(w, h).guard, os.getcwd(), given_.preset.value == "native")
                 if not w.keeper:
                     reach.working(os.getcwd(), _of(w, h).guard)
+                    if r.net.value in session.FILTERS:
+                        port = proxy.port(environ)
                 if r.broker and not w.keeper:  # a session that joins reads none of them
                     files = ssh_files.judged(ssh_files.Asked(tuple(host for host, _ in r.ssh), r.unrestricted, x.last("--ssh-key"), x.last("--ssh-timeout"), r.net.value), ssh_files.Judge(_of(w, h).guard, os.getcwd(), Ways()))
                     if x.verb == "--check" and (text := ssh_files.not_run(files)):  # a launch says it as it asks ssh
@@ -219,7 +221,10 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                         if k.why:
                             core.msg("role '%s': %s; no %s file is written" % (w.role or "default", k.why, what))
                 of_told = [*names.of_told(told_ if starts else told_._replace(start=None), agent.levels_of(w.role or "default", w.policy))]
-                out += [*names.of_reach(r), *names.of_given(given_), *of_told]
+                if x.verb != "--check" and not w.keeper:
+                    for text in (*session.unheard(x, r), *([port.said] if port and port.said else [])):
+                        core.msg(text)
+                out += [*names.of_reach(r), *(names.of_proxy(port.number) if port else ()), *names.of_given(given_), *of_told]
             out += _who(w, x, live, h, given_)
             if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)

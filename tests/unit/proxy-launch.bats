@@ -100,6 +100,41 @@ OWN="api.anthropic.com" # one of the profile's own hosts
   done
 }
 
+@test "where no proxy filters, each thing that was asked of it is named as it was said, and so is the mode" {
+  local m="is ignored with AGENT_SANDBOX_NET=none (no egress proxy in that mode)"
+  policy '[allow]\nfile.example\n[deny]\none.example\n[net]\nretrieve-only = on\nhosts = public\ngit = fetch\n'
+  proxied AGENT_SANDBOX_NET=none -- --allow line.example
+  [ "$status" -eq 0 ]
+  for x in "--allow" "[allow]" "[deny]" "[net] retrieve-only" "[net] hosts = public" "[net] git = fetch"; do
+    [ "$(grep -cxF "agent-sandbox: $x $m" <<<"$output")" -eq 1 ]
+  done
+  [ ! -e "$H/held/proxy.token" ]
+  run ! setenv_value HTTPS_PROXY
+  policy '[allow]\nfile.example\n[net]\nmode = open\n'
+  proxied --
+  [ "$status" -eq 0 ]
+  [[ "$output" == *": [allow] is ignored with [net] mode = open (no egress proxy in that mode)"* && "$output" != *"--allow is ignored"* ]]
+  proxied -- --allow file.example
+  [[ "$output" == *": --allow is ignored with [net] mode = open "* && "$output" != *"[allow] is ignored"* ]]
+}
+
+@test "the bundle is the session's own: the system's with the CA's certificate behind it; with a CA that cannot be taken the launch says why, and binds none" {
+  proxied --
+  [ "$status" -eq 0 ]
+  [[ " ${ARGV[*]} " == *" --ro-bind $H/base/session."*"/ca-bundle.crt $BUNDLE "* ]]
+  cat "$BUNDLE" "$H/ca.pem" | cmp - "$H/held/ca-bundle.crt"
+  mkdir "$H/dir"
+  cp "$H/ca.pem.key" "$H/key"
+  for x in "none:not found" "dir:is a directory" "key:has no certificate in it"; do
+    run_engine AGENT_SANDBOX_PROXY_CA="$H/${x%%:*}" -- asb claude --version
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"warning: proxy CA '$H/${x%%:*}' ${x#*:}: HTTPS through the proxy will fail (run install.sh, or set AGENT_SANDBOX_PROXY_CA)"* ]]
+    run ! argv_has "$BUNDLE" "$BUNDLE"
+    [[ " ${ARGV[*]} " != *"ca-bundle.crt"* ]]
+    [ -z "$(ls -A "$H/base")" ]
+  done
+}
+
 @test "the sessions' directory is given to no role: as its working directory, in it or above it, or by a line" {
   local d
   mkdir "$PROJ/base" "$H/home/rt"

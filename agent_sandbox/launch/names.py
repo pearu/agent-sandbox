@@ -115,6 +115,11 @@ def of_file(x: Live) -> Iterator[Name]:
     yield "set", "_lf_unapproved", x.not_in_force
 
 
+def of_proxy(port: str) -> Iterator[Name]:
+    """The port of the host's proxy, for a launch that goes by it."""
+    yield "set", "_proxy_port", port
+
+
 def of_reach(r: Reach) -> Iterator[Name]:
     """What the sandbox may reach. The last three lists are the seam's: what the line and the environment name, on which a join is checked (Stage 6)."""
     c, whose = r.conda, r.conda.whose

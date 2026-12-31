@@ -34,13 +34,13 @@ class Host:
         self.environ = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
         self.children = []
 
-    def words(self, note="", port="8888", digest="-", unapproved=""):
-        return [str(self.profiles), "asb", str(self.project), path_slug(str(self.project)), "plain", "r", note, port, digest, unapproved]
+    def words(self, note="", digest="-", unapproved=""):
+        return [str(self.profiles), "asb", str(self.project), path_slug(str(self.project)), "plain", "r", note, digest, unapproved]
 
     def __call__(self, note="", port="8888", digest="-", unapproved=""):
         """What is said, a line each, its paths neutral; status 0, and nothing on stderr."""
         self.capfd.readouterr()
-        assert status.main(self.words(note, port, digest, unapproved), self.environ) == 0
+        assert status.main(self.words(note, digest, unapproved), {**self.environ, "AGENT_SANDBOX_PROXY_PORT": port}) == 0
         sys.stdout.flush()
         out, err = self.capfd.readouterr()
         assert err == ""

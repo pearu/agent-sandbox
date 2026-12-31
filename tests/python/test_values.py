@@ -24,7 +24,7 @@ def engine(tmp_path_factory):
     """engine(FUNCTION, WORD...): (does the engine's rule take the WORDs, what it prints). The engine is
     sourced once, and one bash answers for all."""
     calls = [("_as_ssh_spec_ok", v) for v in HOSTS] + [("_as_agent_port_norm", "x", v) for v in PORTS]
-    calls += [("_as_serve_path_ok", v) for v in IN_PROJECT] + [("_as_deny_takes", v, h) for v in DENIED for h in OWN]
+    calls += [("_as_serve_path_ok", v) for v in IN_PROJECT]
     script = 'source "$1"; while mapfile -d "" -t -n 1 n && ((${#n[@]})); do mapfile -d "" -t -n "${n[0]}" w; o="$("${w[@]}" 2>/dev/null)"; printf "%s\\0%s\\0" "$?" "$o"; done'
     asked = "".join("%d\0%s" % (len(c), "".join(w + "\0" for w in c)) for c in calls)
     got = subprocess.run(["bash", "-c", script, "_", os.path.join(ROOT, "agent-sandbox")], input=asked, capture_output=True, text=True, encoding="utf-8",
@@ -62,9 +62,24 @@ def test_a_path_in_the_project(engine, v):
     assert values.project_path(v) == engine("_as_serve_path_ok", v)[0]
 
 
-@pytest.mark.parametrize("v", DENIED)
-def test_a_host_that_would_take_a_profiles_own(engine, v):
-    assert [values.denies(v, h) for h in OWN] == [engine("_as_deny_takes", v, h)[0] for h in OWN]
+TAKES = {  # of a profile's hosts, those that a [deny] line would take, or a part of what they allow
+    "api.anthropic.com": ["api.anthropic.com", ".anthropic.com"],
+    "API.Anthropic.com": ["api.anthropic.com", ".anthropic.com"],
+    ".anthropic.com": ["api.anthropic.com", ".anthropic.com"],
+    "anthropic.com": [".anthropic.com"],
+    "x.anthropic.com": [".anthropic.com"],
+    ".api.anthropic.com": ["api.anthropic.com", ".anthropic.com"],
+    "xanthropic.com": [],
+    ".com": ["api.anthropic.com", ".anthropic.com", "statsig.com"],
+    "com": [],
+    "pi.anthropic.com": [".anthropic.com"],
+    "anthropic.co": ["anthropic.co"],
+    ".statsig.com": ["statsig.com"],
+}
+
+
+def test_a_host_that_would_take_a_profiles_own():
+    assert {d: [h for h in OWN if values.denies(d, h)] for d in DENIED} == TAKES
 
 
 def test_no_port_is_none_of_them():
