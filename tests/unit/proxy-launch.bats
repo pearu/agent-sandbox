@@ -1,0 +1,86 @@
+#!/usr/bin/env bats
+# A launch's session at the proxy, by whole launches with a stub bwrap: its token, the lists that the proxy reads, the
+# proxy's address inside, the bundle with the proxy's CA, and what is said of each. The session's files are looked at
+# while it is joined, in $H/held.
+
+setup() {
+  load "$BATS_TEST_DIRNAME/../helpers/common"
+  make_harness
+  PROJ="$(cd "$H/proj" && pwd -P)"
+  make_fake_ca "$H/ca.pem"
+  BUNDLE=/etc/ssl/certs/ca-certificates.crt
+  [ -r "$BUNDLE" ] || skip "this host has its bundle elsewhere"
+  cat >"$H/bin/join-stub.py" <<'X'
+import glob, os, shutil, sys
+h = os.path.dirname(os.environ["JOIN_DUMP"])
+shutil.copytree(glob.glob(h + "/base/session.*")[0], h + "/held", dirs_exist_ok=True)
+open(os.environ["JOIN_DUMP"], "w").writelines(a + "\n" for a in sys.argv[1:])
+X
+}
+
+# proxied [VAR=value ...] -- FLAGS... -- a launch under the proxy, with the CA of the test's
+proxied() {
+  local e=()
+  while [[ "$1" != -- ]]; do e+=("$1") && shift; done
+  shift
+  rm -rf "$H/held"
+  run_engine AGENT_SANDBOX_PROXY_CA="$H/ca.pem" "${e[@]}" -- asb "$@" claude --version
+}
+
+policy() { # LINES -- the project's file, approved
+  printf '%b' "$1" >"$PROJ/.agent-sandbox"
+  mkdir -p "$H/home/.config/agent-sandbox/trust"
+  sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1 >"$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
+}
+
+OWN="api.anthropic.com" # one of the profile's own hosts
+
+@test "the token is in a file that the user alone reads, and in the proxy's address by each of its four names" {
+  local t v
+  proxied --
+  [ "$status" -eq 0 ]
+  t="$(cat "$H/held/proxy.token")"
+  [[ "$t" =~ ^[0-9a-f]{32}$ ]]
+  [ "$(stat -c %a "$H/held/proxy.token")" = 600 ]
+  for v in HTTP_PROXY HTTPS_PROXY http_proxy https_proxy; do
+    [ "$(setenv_value "$v")" = "http://$t:x@127.0.0.1:8888" ]
+  done
+  for v in NO_PROXY no_proxy; do [ "$(setenv_value "$v")" = 127.0.0.1,localhost ]; done
+  proxied --
+  [ "$(cat "$H/held/proxy.token")" != "$t" ]
+}
+
+@test "allow.txt says what it is, then has the line's hosts, the file's and the profile's own" {
+  policy '[allow]\nfile.example\n'
+  proxied -- --allow line.example
+  [ "$status" -eq 0 ]
+  [[ "$(head -n 1 "$H/held/allow.txt")" =~ ^"# agent-sandbox --allow for session."[A-Za-z0-9]+". Honoured by the proxy addon only while"$ ]]
+  [ "$(sed -n 2,3p "$H/held/allow.txt")" = "$(printf '# the process recorded in owner.id is alive. One host per line; a leading\n# dot matches the domain and its subdomains.')" ]
+  run grep -v '^#' "$H/held/allow.txt"
+  [[ " ${lines[*]} " == *" line.example "* && " ${lines[*]} " == *" file.example "* && " ${lines[*]} " == *" $OWN "* ]]
+}
+
+@test "deny.txt has the file's hosts but one that would take the profile's own, which is said" {
+  policy "[deny]\none.example\n$OWN\n.two.example\n"
+  proxied --
+  [ "$status" -eq 0 ]
+  [ "$(cat "$H/held/deny.txt")" = "$(printf 'one.example\n.two.example')" ]
+  [[ "$output" == *"[deny] $OWN would take the profile's own host $OWN; not denied"* ]]
+  [[ "$output" == *"denied this session: one.example .two.example"* ]]
+}
+
+@test "retrieve-only, every public host, and git refused or fetched alone: a file each, and a sentence" {
+  policy '[net]\nretrieve-only = on\nhosts = public\ngit = refuse\n'
+  proxied --
+  [ "$status" -eq 0 ]
+  grep -qxF "$OWN" "$H/held/retrieve-only.txt"
+  [ -e "$H/held/hosts-public.txt" ] && [ -e "$H/held/git-refuse.txt" ] && [ ! -e "$H/held/git-push-refuse.txt" ]
+  [[ "$output" == *"retrieve-only: GET and HEAD only, a GraphQL query, and git's fetch where [net] git allows it, but to the profile's own hosts"* ]]
+  [[ "$output" == *"hosts: every public host (the allowlist does not apply to this session)"* ]]
+  [[ "$output" == *"git transport: refused"* ]]
+  policy '[net]\ngit = fetch\n'
+  proxied --
+  [ "$status" -eq 0 ]
+  [ -e "$H/held/git-push-refuse.txt" ] && [ ! -e "$H/held/git-refuse.txt" ] && [ ! -e "$H/held/hosts-public.txt" ] && [ ! -e "$H/held/retrieve-only.txt" ]
+  [[ "$output" == *"git transport: fetch only"* ]]
+}

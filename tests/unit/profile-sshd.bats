@@ -497,3 +497,24 @@ b" PATH=/usr/bin:/bin bash -c '
   # what sshd sets per session itself, and the agent's own, are not passed
   run ! grep -qE '"(HOME|USER|TERM|SSH_X|AGENT_SANDBOX_SSHD|AGENT_SANDBOX_SSHD_CONFIG)=' "$H/inside/cfg"
 }
+
+@test "sshd: a proxy of its own that cannot be: no program, by the variable or in asb's home, or no addon; each refuses and says what to do" {
+  local c="$H/home/.config/agent-sandbox" e=(PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_PROXY_PORT="$PORT" AGENT_SANDBOX_SESSION_BASE=)
+  policy
+  run_engine "${e[@]}" AGENT_SANDBOX_MITMDUMP="$H/none" -- asb --profile sshd --agent-port 40123
+  [ "$status" -eq 1 ]
+  [[ "${lines[-1]}" == *"profile 'sshd' runs a proxy of its own, and AGENT_SANDBOX_MITMDUMP=$H/none is not an executable file" ]]
+  run_engine "${e[@]}" -- asb --profile sshd --agent-port 40123
+  [ "$status" -eq 1 ]
+  [[ "${lines[-1]}" == *"profile 'sshd' runs a proxy of its own, and there is no mitmdump in $H/home/.local/share/agent-sandbox/proxy-env: run install.sh, which builds it, or set AGENT_SANDBOX_MITMDUMP" ]]
+  mkdir -p "$H/home/.local/share/agent-sandbox/proxy-env/bin"
+  cp "$H/bin/fake-mitmdump" "$H/home/.local/share/agent-sandbox/proxy-env/bin/mitmdump"
+  mv "$c/allowlist_addon.py" "$c/moved"
+  run_engine "${e[@]}" -- asb --profile sshd --agent-port 40123
+  [ "$status" -eq 1 ]
+  [[ "${lines[-1]}" == *"profile 'sshd' runs a proxy of its own, and its addon $c/allowlist_addon.py is missing: run install.sh" ]]
+  mv "$c/moved" "$c/allowlist_addon.py"
+  run_engine "${e[@]}" -- asb --profile sshd --agent-port 40123 # by asb's own
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sshd: proxy of its own at 127.0.0.1:$PORT"* ]]
+}
