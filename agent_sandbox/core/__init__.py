@@ -168,6 +168,14 @@ def state_dir(env: Mapping[str, str]) -> str:
     return plain(at) if at.startswith("/") else at
 
 
+def session_base(env: Mapping[str, str]) -> str:
+    """The directory in which a launch keeps its session, beside the others that have the same environment, as the proxy finds it too: the variable's, else the one of this login's, else /tmp's (_as_session_base)."""
+    if at := env.get("AGENT_SANDBOX_SESSION_BASE", ""):
+        return plain(os.path.join(os.getcwd(), at))
+    top = env.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
+    return "%s/agent-sandbox.%d" % (plain(top) if os.path.isdir(top) and os.access(top, os.W_OK) else "/tmp", os.getuid())
+
+
 def utf8_locale(env: Mapping[str, str]) -> bool:
     for k in ("LC_ALL", "LC_CTYPE", "LANG"):
         v = env.get(k)

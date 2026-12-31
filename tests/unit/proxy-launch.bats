@@ -2,6 +2,7 @@
 # A launch's session at the proxy, by whole launches with a stub bwrap: its token, the lists that the proxy reads, the
 # proxy's address inside, the bundle with the proxy's CA, and what is said of each. The session's files are looked at
 # while it is joined, in $H/held.
+# shellcheck disable=SC2088 # a line of [connect] has its `~` as it is
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
@@ -13,7 +14,7 @@ setup() {
   cat >"$H/bin/join-stub.py" <<'X'
 import glob, os, shutil, sys
 h = os.path.dirname(os.environ["JOIN_DUMP"])
-shutil.copytree(glob.glob(h + "/base/session.*")[0], h + "/held", dirs_exist_ok=True)
+shutil.copytree(glob.glob(os.environ["AGENT_SANDBOX_SESSION_BASE"] + "/session.*")[0], h + "/held", dirs_exist_ok=True)
 open(os.environ["JOIN_DUMP"], "w").writelines(a + "\n" for a in sys.argv[1:])
 X
 }
@@ -83,4 +84,36 @@ OWN="api.anthropic.com" # one of the profile's own hosts
   [ "$status" -eq 0 ]
   [ -e "$H/held/git-push-refuse.txt" ] && [ ! -e "$H/held/git-refuse.txt" ] && [ ! -e "$H/held/hosts-public.txt" ] && [ ! -e "$H/held/retrieve-only.txt" ]
   [[ "$output" == *"git transport: fetch only"* ]]
+}
+
+@test "the home is bound for no role, however it and the working directory are written" {
+  local h="$H/home" x
+  ln -s "$H" "$H/up"
+  RUN_CWD="$h" run_engine -- asb claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"CWD is \$HOME"* && " ${ARGV[*]} " != *"bind $h $h "* ]]
+  for x in PWD="/$h" HOME="$H/up/home" HOME="$H/./home" HOME="/$h"; do
+    RUN_CWD="$h" run_engine "$x" -- asb claude --version
+    [ "$status" -eq 1 ]
+    [[ "${lines[-1]}" == *"refusing to bind '$h' as CWD (it is \$HOME). Run from a project directory." ]]
+    [ ! -s "$H/argv" ]
+  done
+}
+
+@test "the sessions' directory is given to no role: as its working directory, in it or above it, or by a line" {
+  local d
+  mkdir "$PROJ/base" "$H/home/rt"
+  for d in "$PROJ" "$PROJ/base"; do
+    RUN_CWD="$d" run_engine AGENT_SANDBOX_SESSION_BASE="$PROJ/base" -- asb claude --version
+    [ "$status" -eq 1 ]
+    [[ "${lines[-1]}" == *"refusing to bind '$d' as CWD: it "*"the sandbox's own control plane '$PROJ/base'. Run from a project directory." ]]
+    RUN_CWD="$d" run_engine AGENT_SANDBOX_SESSION_BASE="$PROJ/base" -- asb --check claude
+    [ "$status" -eq 1 ]
+    [ -z "$(ls -A "$PROJ/base")" ]
+  done
+  run_engine AGENT_SANDBOX_SESSION_BASE="$H/home/rt/base" -- asb --connect '~/rt/=read-write' claude --version
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the sandbox's own control plane '$H/home/rt/base'"* ]]
+  run_engine AGENT_SANDBOX_SESSION_BASE="$H/home/other/base" -- asb --connect '~/rt/=read-write' claude --version
+  [ "$status" -eq 0 ]
 }

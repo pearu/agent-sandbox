@@ -622,7 +622,7 @@ def resolve(run: Run, g: Given, c: Conda, recorded: str) -> Resolved:
         envpath = p
     editable = editable_sources(run.proj, envpath) if envpath and _built(envpath) else ()
     # beside no profile: what is asked of a line is what it says, whichever agent it is for
-    of = Of(Contract("", ""), Guard(run.home, core.state_dir(run.environ), c.root), str(run.proj), "default", lambda _: "")
+    of = Of(Contract("", ""), Guard(run.home, core.state_dir(run.environ), c.root, sessions=core.session_base(run.environ)), str(run.proj), "default", lambda _: "")
     return Resolved(g, c, recorded, envpath, tuple(s for s in editable if reading(s, of)), tuple(s for s in editable if not reading(s, of)))
 
 

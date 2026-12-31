@@ -26,7 +26,7 @@ from ..core.opened import BELOW, plain
 from ..core.stores import Store
 from ..core.values import under
 from ..core.ways import Ways
-from . import base, broker, layers, links, made, pins, plan, start, words
+from . import base, broker, layers, links, made, pins, plan, reach, start, words
 from .given import Handed
 from .links import OF_ANOTHER, Account, Told
 from .plan import LOWER, Join, Make, Reading
@@ -331,6 +331,7 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
     part(BASE, the_base)
     own = frozenset(m.at for m in p.mounts)
     if TREE in said["list"]:
+        reach.working(p.ways(of.project).target, of.guard, bound=True)
         part(TREE, lambda: plan.project(p, c.each[PROJECT].mode, c.each[PROJECT].where, of.project, who))
     has = plan.Conda(*said["conda"])
     if CONDA in said["list"]:

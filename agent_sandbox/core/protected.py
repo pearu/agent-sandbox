@@ -31,19 +31,21 @@ class Place(NamedTuple):
 
 
 class Guard(NamedTuple):
-    """The user's HOME; asb's STATE directory, and its conda ROOT; the agent's state directory, its BASE, "" for none, and the files of it that are an account's, the LOGINS."""
+    """The user's HOME; asb's STATE directory, and its conda ROOT; the agent's state directory, its BASE, "" for none, and the files of it that are an account's, the LOGINS. And the directory of the user's SESSIONS, "" where that is
+    not known: what the proxy goes by for each, and an ssh agent's socket."""
 
     home: str
     state: str
     root: str
     base: str = ""
     logins: tuple[str, ...] = ()
+    sessions: str = ""
 
     def protected(self, path: str, mode: str = "", declared: bool = False) -> Place | None:
         """The place that PATH, as it stands, would give away in MODE, "" for the working directory; each place by its name and by where it leads. Two are none. `~/.local/bin`, and what is in it, `read-only`: its harm is a write, and so it puts
         the user's commands on the PATH. And, for a path that is DECLARED, an environment of a project's under asb's conda root, ROOT/envs/PROJECT/NAME (core/conda.py), and what is in it."""
         commands = os.path.join(self.home, COMMANDS)
-        control = [*(os.path.join(self.home, x) for x in CONTROL), self.state]
+        control = [*(os.path.join(self.home, x) for x in CONTROL), self.state, *([self.sessions] if self.sessions else [])]
         environment = declared and self._environment(path)
         for what, places in ((STORE, [os.path.join(self.home, x) for x in SECRET]), (PLANE, control)):
             for p in places:
@@ -64,8 +66,8 @@ class Guard(NamedTuple):
 
     def users_alone(self, directory: str) -> bool:
         """Is DIRECTORY one that no policy gives a sandbox to write in, so that a link in it is the user's own: one that HOLDS a protected place, as the home does and all that is above it? Not one that is such a place, or in it: asb's
-        state has the roles' stores, and its conda root the environments that they write."""
-        place = self.protected(directory, "read-write")
+        state has the roles' stores, and its conda root the environments that they write. Nor one that holds the sessions alone: that may be /tmp, where any account of the host makes a link."""
+        place = self._replace(sessions="").protected(directory, "read-write")
         return place is not None and place.how == "contains"
 
     def alone(self, directory: str) -> bool:

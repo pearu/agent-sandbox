@@ -654,6 +654,12 @@ def torch(hs, two):
 SHARED = [x for x in SIX if x != "conda:setup"]
 
 
+def test_no_line_is_written_for_a_source_tree_that_holds_the_sessions(hs, two, torch, pr):
+    st, out = hs.init("roles %s--shared-env torch-dev" % ONE, {**two.vars, "AGENT_SANDBOX_SESSION_BASE": "%s/src/torch/s" % hs.h})
+    text = hs.p(".agent-sandbox").read_text()
+    assert st == 0 and "{editable}" not in text and "%s/src/vision" % hs.h in text and "%s/src/torch" % hs.h not in text, out + text
+
+
 def test_a_shared_environment_is_read_never_cloned_or_built(hs, two, torch, pr):
     """Every role activates it and reads its sources; those that install have a layer over it;
     there is no setup role, no clone's environment, and no line that writes into it."""
