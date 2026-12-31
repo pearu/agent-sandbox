@@ -286,6 +286,55 @@ check_role() {
   [[ "$output" =~ GitHub\ +no\ --\ a\ credential.*but\ no\ GitHub\ host\ is\ reachable ]]
 }
 
+# github <<<OUTPUT -- what "Can act as you at" says of GitHub
+github() { sed -n 's/^  GitHub  *//p'; }
+
+@test "--check, where the role can act as you: whose credential it is, by the channel's source, under native, or by two at once" {
+  mkdir -p "$H/home/.config/gh" "$H/home/.config/agent-sandbox" "$H/home/work"
+  printf 'github.com\n' >"$H/home/.config/agent-sandbox/allowlist.txt"
+  printf '[connect:r]\ngh = read-only\n[connect:w]\ngh = read-only outside:~/work\n' >"$PROJ/.agent-sandbox"
+  check_role r
+  # shellcheck disable=SC2016 # the sentence's own backquotes
+  [ "$(github <<<"$output")" = 'no -- gh is connected but not logged in: run `gh auth login` on the host; a running role sees it at once' ]
+  [[ "$output" =~ your\ agent\'s\ API\ +yes\ --\ your\ login,\ the\ identity\ every\ sandbox\ runs\ as ]]
+  check_role r AGENT_SANDBOX_FORWARD='GH_TOKEN GITHUB_TOKEN MY_KEY MY_KEY' GH_TOKEN=x GITHUB_TOKEN=y
+  [ "$(github <<<"$output")" = 'YES -- GH_TOKEN, forwarded; GITHUB_TOKEN, forwarded, writes included; git transport allowed' ]
+  [ "$(grep -c '^  MY_KEY  *forwarded from your shell when set: acts wherever its service is reachable$' <<<"$output")" -eq 1 ]
+  : >"$H/home/work/hosts.yml"
+  check_role w
+  [ "$(github <<<"$output")" = 'YES -- a gh login (~/work, read-only), writes included; git transport allowed' ]
+  : >"$H/home/.config/gh/hosts.yml"
+  rm "$PROJ/.agent-sandbox"
+  engine_cmd
+  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --preset native --check claude 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(github <<<"$output")" = 'YES -- your gh login (~/.config/gh), native, writes included; git transport allowed' ]
+}
+
+@test "--check, where the role can act as you: by what its network lets it do" {
+  mkdir -p "$H/home/.config/gh" "$H/home/.config/agent-sandbox"
+  : >"$H/home/.config/gh/hosts.yml"
+  : >"$H/home/.config/agent-sandbox/allowlist.txt" # GitHub is on the project's list alone
+  printf '%s\n' '[connect]' 'gh = read-only' '[connect:x]' '[allow:a]' 'github.com' '[allow:s]' '.github.com' '[allow:api]' 'api.github.com' '[net:none]' 'mode = none' '[net:open]' 'mode = open' \
+    '[allow:f-*]' 'github.com' '[net:f-*]' 'git = fetch' '[net:f-strict]' 'mode = strict' >"$PROJ/.agent-sandbox"
+  local login='a gh login (~/.config/gh, read-only)' role
+  check_role x
+  [ "$(github <<<"$output")" = "no -- a credential ($login), but no GitHub host is reachable" ]
+  for role in a s api open; do
+    check_role "$role"
+    [ "$(github <<<"$output")" = "YES -- $login, writes included; git transport allowed" ]
+  done
+  check_role none
+  [ "$(github <<<"$output")" = "no -- a credential ($login), but no GitHub host is reachable" ]
+  [[ "$output" =~ SSH\ +no\ --\ no\ network ]]
+  check_role f-proxy
+  [ "$(github <<<"$output")" = "YES -- $login, writes included; git fetches but cannot push (proxy mode: binds the tools that use the proxy; strict binds every tool)" ]
+  check_role f-strict
+  [ "$(github <<<"$output")" = "YES -- $login, writes included; git fetches but cannot push" ]
+  check_role x AGENT_SANDBOX_FORWARD=GH_TOKEN GH_TOKEN=x
+  [ "$(github <<<"$output")" = "no -- a credential ($login;GH_TOKEN, forwarded), but no GitHub host is reachable" ]
+}
+
 @test "[ssh]: the review names the widening per section, and --check's SSH row the hosts with their source" {
   printf '[ssh:gh-fix-*]\ngithub.com\n[connect:gh-review-*]\n' >"$PROJ/.agent-sandbox"
   run_review
