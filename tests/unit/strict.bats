@@ -285,7 +285,7 @@ STUB
 }
 
 @test "strict: a pasta that knows --hostname is told the host's name, so the namespace is not renamed pasta-<host> as a 2026 passt does by default" {
-  run_engine PASTA_HELP_HOSTNAME=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
+  run_engine PASTA_HELP_2026=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
   local -a P
   mapfile -t P <"$H/pasta_argv"
@@ -294,7 +294,7 @@ STUB
 }
 
 @test "strict: --hostname early in a pasta help written in two writes is still seen: the help is read whole, not stopped at the match" {
-  run_engine PASTA_HELP_HOSTNAME=1 PASTA_HELP_MORE=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
+  run_engine PASTA_HELP_2026=1 PASTA_HELP_MORE=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
   local -a P
   mapfile -t P <"$H/pasta_argv"
@@ -302,10 +302,19 @@ STUB
   [[ "$joined" == *" --hostname $(uname -n) -- "* ]]
 }
 
-@test "strict: a pasta without --hostname (the 2024 passt) is given no such option" {
+@test "strict: a pasta that knows --host-lo-to-ns-lo is told so, so a published port reaches a server at the namespace's loopback" {
+  run_engine PASTA_HELP_2026=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb --agent-port 8000 claude --version
+  [ "$status" -eq 0 ]
+  local -a P
+  mapfile -t P <"$H/pasta_argv"
+  local joined=" ${P[*]} "
+  [[ "$joined" == *" -t 127.0.0.1/8000 "*" --host-lo-to-ns-lo "*" -- "* ]]
+}
+
+@test "strict: a pasta without --hostname and --host-lo-to-ns-lo (the 2024 passt) is given neither" {
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
-  run ! grep -qx -- --hostname "$H/pasta_argv"
+  run ! grep -qxE -- '--hostname|--host-lo-to-ns-lo' "$H/pasta_argv"
 }
 
 # The keeper's watcher (#430, _as_keeper_tie). Here the stub pasta execs the wrapper,
