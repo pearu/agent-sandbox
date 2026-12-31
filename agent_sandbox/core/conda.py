@@ -55,10 +55,14 @@ def own_env(root: str, name: str, project: str) -> str:
     return own(root, project) + "/" + name
 
 
+def home(environ: Mapping[str, str]) -> str:
+    """Where install.sh places what it builds: asb's conda root, its micromamba, the proxy's environment."""
+    return environ.get("AGENT_SANDBOX_HOME") or environ["HOME"] + "/.local/share/agent-sandbox"
+
+
 def placed(environ: Mapping[str, str]) -> tuple[str, str]:
-    """asb's root, and the directory of its micromamba, where install.sh places them."""
-    home = environ.get("AGENT_SANDBOX_HOME") or environ["HOME"] + "/.local/share/agent-sandbox"
-    return home + "/conda", home + "/micromamba/bin"
+    """asb's root, and the directory of its micromamba."""
+    return home(environ) + "/conda", home(environ) + "/micromamba/bin"
 
 
 def active(environ: Mapping[str, str]) -> str:

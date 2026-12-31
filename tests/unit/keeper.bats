@@ -469,7 +469,7 @@ STUB
   engine_bg AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   local bundle
   bundle="$(cut -f1 "$SBOX/keeper/ca")" # the system bundle the bind is over
-  [ "$(grep -A1 -x -- "$H/base/ca-bundle.crt" "$H/argv.bg" | tail -1)" = "$bundle" ]
+  [ "$(grep -A1 -xE -- "$H/base/session\.[A-Za-z0-9]+/ca-bundle.crt" "$H/argv.bg" | tail -1)" = "$bundle" ]
   [ "$(cut -f2 "$SBOX/keeper/ca")" = "$(sha256sum "$bundle" | cut -d' ' -f1)" ]
   # Inside a sandbox -- a role running this suite -- the bundle's path IS a mount, that
   # sandbox's own CA bind, which the stub keeper shares. So the record is pointed at a

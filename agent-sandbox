@@ -60,7 +60,7 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified _check_binds _given
   _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _login_lacks _join_not_compared _reset_places
   _purpose_text _purpose_as _purpose_addenda_as
-  _knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
+  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
   _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
@@ -1336,6 +1336,9 @@ _as_mounts() {
     _as_group role "$_keeper_sb" "$_acct_name" "$_acct_dir" "$connect_sync" "$_self_cmd"
     _as_group declined "${_links_declined[@]}"
     _as_group conda "$_conda_base" "$_conda_tool" "$_conda_env" "$_conda_mode_given" "$_conda_cache"
+    _as_group proxy "${_knob_net:-proxy}" "$_proxy_port" "$_retrieve_only" "$_hosts_public" "$_git_refuse" "$_git_fetch_only"
+    _as_group allow "${_allow_hosts[@]}"
+    _as_group deny "${_deny_hosts[@]}"
     _as_group ssh "$_ssh_unrestricted" "$_ssh_key" "$_ssh_timeout" "${_knob_net:-proxy}" "${_ssh_hosts[@]}"
   } >"$f" || return 1
   _as_package mounts "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
@@ -1361,6 +1364,8 @@ _as_mounts() {
           items=("${items[@]:2}")
         done
         ;;
+      proxy) _own_proxy="${items[0]:-}" _proxy_port="${items[1]:-8888}" ;;
+      ca) _ca_record="${items[0]:-}" ;;
       end) end=1 ;;
       *) return 1 ;;
     esac
@@ -2136,11 +2141,10 @@ _as_role_delete() {
 # transitional: 5a
 # shellcheck disable=SC2154
 _as_role_status() {
-  local sb pp agent _ca_note=""
+  local sb agent _ca_note=""
   sb="$(_as_sandbox_dir)"
   ! _as_keeper_live "$sb" || _as_ca_check "$sb" "/proc/$_keeper_target/mountinfo"
-  pp="$(_as_proxy_port 2>/dev/null)" || pp="(AGENT_SANDBOX_PROXY_PORT is not a port)"
-  _as_package status "$profile_dir" "$invoked" "$_proj" "$(_as_path_slug "$_proj")" "$profile" "${_role:-default}" "$_ca_note" "$pp" "$_lf_sha" "$_lf_unapproved" || return 1
+  _as_package status "$profile_dir" "$invoked" "$_proj" "$(_as_path_slug "$_proj")" "$profile" "${_role:-default}" "$_ca_note" "$_lf_sha" "$_lf_unapproved" || return 1
   _as_keeper_live "$sb" || return 0
   if ! _as_keeper_daemon "$sb/keeper"; then
     printf '  no background daemon\n'
@@ -4525,172 +4529,12 @@ _as_ssh_spec_ok() {
   [[ "$1" =~ ^([A-Za-z0-9._-]+@)?[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$ ]]
 }
 
-# _as_deny_takes DENY HOST -- would the [deny] host DENY take HOST (one of the profile's
-# own)? The same name, or either a `.domain` the other is under, whatever the case, as the
-# proxy compares them.
-_as_deny_takes() {
-  local d="${1,,}" h="${2,,}"
-  local dn="${d#.}" hn="${h#.}"
-  [[ "$hn" == "$dn" || ("$d" == .* && "$hn" == *".$dn") || ("$h" == .* && "$dn" == *".$hn") ]]
-}
-
-# The session's identity at the proxy: mint a per-session token, and write this
-# session's extra hosts, [deny], retrieve-only and git files where the proxy addon
-# reads them. The token goes in the session dir (private, never bound into a
-# sandbox) and, as userinfo, into the sandbox's proxy URL (_proxy_auth, used by
-# the network arms); the sandbox sends it in Proxy-Authorization, and the addon
-# grants the global allowlist plus only the matching session's --allow, minus its
-# subtractions. So one session's --allow is not reachable from another. A request
-# without a live session's token is refused (407), so dropping the token from the
-# proxy URL reaches nothing rather than escaping the subtractions. Nothing but the
-# token value is exposed inside the sandbox. Called for every proxied launch.
-_as_allow_setup() {
-  _as_session_begin || return 1
-  local _token
-  _token="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  if [[ -n "$_token" ]]; then
-    (
-      umask 077
-      printf '%s\n' "$_token" >"$_session_dir/proxy.token"
-    )
-    # Userinfo is TOKEN:x, not TOKEN, on purpose: with an empty proxy password
-    # (TOKEN@host) Node's HTTP stack hangs instead of connecting, so the agent
-    # itself could not reach the API whenever --allow was in effect. The addon
-    # reads the token from the username half and ignores the password (and strips
-    # Proxy-Authorization before going upstream), so the value 'x' never matters.
-    _proxy_auth="$_token:x"
-  else
-    _as_msg "could not mint a session proxy token; the proxy serves sessions by their token only, so this one could reach nothing. Refusing to launch."
-    return 1
-  fi
-  {
-    printf '# agent-sandbox --allow for %s. Honoured by the proxy addon only while\n' "$(basename -- "$_session_dir")"
-    printf '# the process recorded in owner.id is alive. One host per line; a leading\n'
-    printf '# dot matches the domain and its subdomains.\n'
-    printf '%s\n' ${_allow_hosts[@]+"${_allow_hosts[@]}"} ${_profile_allow_hosts[@]+"${_profile_allow_hosts[@]}"}
-  } >"$_session_dir/allow.txt"
-  # [deny] (#221): hosts taken out of the global allowlist and this session's grant.
-  # Never the profile's own: a line that would take one is left out, and said, since
-  # the agent cannot work without them.
-  local _d _p _hit
-  local -a _deny=()
-  for _d in ${_deny_hosts[@]+"${_deny_hosts[@]}"}; do
-    _hit=""
-    for _p in ${_profile_allow_hosts[@]+"${_profile_allow_hosts[@]}"}; do
-      if _as_deny_takes "$_d" "$_p"; then
-        _hit="$_p"
-        break
-      fi
-    done
-    if [[ -n "$_hit" ]]; then
-      _as_msg "[deny] $_d would take the profile's own host $_hit; not denied"
-    else
-      _deny+=("$_d")
-    fi
-  done
-  printf '%s\n' ${_deny[@]+"${_deny[@]}"} >"$_session_dir/deny.txt"
-  ((${#_deny[@]})) && _as_info "denied this session: ${_deny[*]}"
-  # [net] retrieve-only (#223): the file's presence turns it on for this session's token;
-  # its lines are the hosts it does not apply to, the profile's own.
-  if ((${_retrieve_only:-0})); then
-    printf '%s\n' ${_profile_allow_hosts[@]+"${_profile_allow_hosts[@]}"} >"$_session_dir/retrieve-only.txt"
-    _as_info "retrieve-only: GET and HEAD only, a GraphQL query, and git's fetch where [net] git allows it, but to the profile's own hosts"
-  fi
-  # [net] hosts = public: the file's presence lets this session's token reach every
-  # host the allowlist would refuse; [deny] and the non-public refusal still apply.
-  if ((${_hosts_public:-0})); then
-    : >"$_session_dir/hosts-public.txt"
-    _as_info "hosts: every public host (the allowlist does not apply to this session)"
-  fi
-  # [net] git = refuse (#224): the file's presence refuses git's HTTPS transport;
-  # git = fetch: its push only.
-  if ((${_git_refuse:-0})); then
-    : >"$_session_dir/git-refuse.txt"
-    _as_info "git transport: refused"
-  elif ((${_git_fetch_only:-0})); then
-    : >"$_session_dir/git-push-refuse.txt"
-    _as_info "git transport: fetch only"
-  fi
-  ((${#_allow_hosts[@]})) \
-    && _as_info "session allowlist: ${_allow_hosts[*]} (this session only, on top of the global allowlist)"
-  ((${#_profile_allow_hosts[@]})) \
-    && _as_info "profile '$profile' allows: ${_profile_allow_hosts[*]} (its dot-file's [allow], every launch)"
-  [[ "${_proxy_port:-8888}" == 8888 ]] \
-    || _as_info "proxy: port $_proxy_port (install.sh's choice in ~/.config/agent-sandbox/proxy-port, or AGENT_SANDBOX_PROXY_PORT)"
-  return 0
-}
-
-# _as_no_proxy -- NO_PROXY (and no_proxy) inside, in the proxy and strict modes (#6): the
-# loopback names, so a client that honours the proxy variables dials a loopback service
-# directly instead of asking the proxy, which refuses every non-public destination. An
-# agent's own local server needs it (measured, codex 0.167: its TUI's MCP server on
-# 127.0.0.1 failed its handshake with a 502 from the proxy while NO_PROXY was empty).
-# In strict the loopback is the namespace's own, and the host's stays unreachable; in
-# proxy mode it is the host's, which a raw socket reached already (docs/design.md).
-_as_no_proxy() { printf '127.0.0.1,localhost'; }
-
-# _as_proxy_port -- the port of the host's proxy on 127.0.0.1 (#335):
-# AGENT_SANDBOX_PROXY_PORT, else the number install.sh recorded in
-# ~/.config/agent-sandbox/proxy-port (8888, or the next free one when another account's
-# proxy holds 8888, or its --proxy-port N), else 8888. A port is 1024-65535. A bad knob
-# refuses (return 2), as every knob does; a bad file is said and passed over, since the
-# knob or a re-run of install.sh mends it.
-_as_proxy_port_ok() { [[ "$1" =~ ^[1-9][0-9]{3,4}$ ]] && (($1 >= 1024 && $1 <= 65535)); }
-_as_proxy_port() {
-  local v f
-  if [[ -n "${AGENT_SANDBOX_PROXY_PORT:-}" ]]; then
-    v="$AGENT_SANDBOX_PROXY_PORT"
-    if ! _as_proxy_port_ok "$v"; then
-      _as_msg "AGENT_SANDBOX_PROXY_PORT=$v: expected a port, 1024-65535"
-      return 2
-    fi
-    printf '%s' "$v"
-    return 0
-  fi
-  f="$(_as_config_dir)/proxy-port"
-  if [[ -f "$f" ]]; then
-    v="$(tr -d '[:space:]' <"$f" || true)"
-    if _as_proxy_port_ok "$v"; then
-      printf '%s' "$v"
-      return 0
-    fi
-    _as_msg "$f: '$v' is not a port (1024-65535); using 8888 (re-run install.sh to record one)"
-  fi
-  printf '8888'
-}
 # ----- a proxy of its own (#335): a self-contained profile's -----
 # Under a profile that is self-contained ([agent] self-contained: sshd), every launch runs its own
 # proxy, a child of the keeper's supervisor for the sandbox's lifetime, rather than
 # relying on the account's unit: a user manager and its units stop at the account's last
 # logout (pam_systemd(8)) unless linger is on, and such a launch outlives its owner's
 # login. It is the installed mitmdump with the installed addon and the unit's options.
-
-# _as_mitmdump -- the mitmdump a proxy of its own runs: AGENT_SANDBOX_MITMDUMP, else the
-# proxy environment install.sh built, proxy-env (an older proxy-venv, on the host's
-# python3, is no longer used: install.sh replaces it, #504). Prints nothing and fails
-# without one.
-_as_mitmdump() {
-  local c
-  if [[ -n "${AGENT_SANDBOX_MITMDUMP:-}" ]]; then
-    [[ -f "$AGENT_SANDBOX_MITMDUMP" && -x "$AGENT_SANDBOX_MITMDUMP" ]] || return 1
-    printf '%s' "$AGENT_SANDBOX_MITMDUMP"
-    return 0
-  fi
-  local ch
-  ch="$(_as_conda_home)" || :
-  c="$ch/proxy-env/bin/mitmdump"
-  [[ -f "$c" && -x "$c" ]] && printf '%s' "$c" && return 0
-  return 1
-}
-
-# _as_port_listening PORT -- does a TCP socket listen on PORT here, at any address? As
-# install.sh judges the proxy's port: a listener on 0.0.0.0 or :: holds 127.0.0.1 too.
-_as_port_listening() {
-  local hex
-  printf -v hex '%04X' "$1"
-  awk -v h="$hex" '$4 == "0A" { n = split($2, a, ":"); if (a[n] == h) { f = 1; exit } } END { exit !f }' \
-    /proc/net/tcp /proc/net/tcp6 2>/dev/null
-}
 
 # _as_port_owned PID PORT -- does PID, or a process below it, listen on 127.0.0.1:PORT?
 # What tells the proxy's readiness apart from another program's listener on that port.
@@ -4716,48 +4560,6 @@ _as_port_owned() {
     done
   done
   return 1
-}
-
-# _as_own_proxy_plan -- for a launch under a self-contained profile in a proxied mode:
-# set _own_proxy (the mitmdump) and _proxy_port, which the strict chain and the proxy URL
-# then use: the account's port (_as_proxy_port, in _proxy_port on entry) when nothing
-# listens there, else the next one above it that is free. Says the launch line. Refuses
-# without a mitmdump, the installed addon or the link to the CA (without which mitmproxy
-# makes one that no sandbox trusts). Reads and sets the engine's locals.
-# shellcheck disable=SC2154
-_as_own_proxy_plan() {
-  local acct="$_proxy_port" p="$_proxy_port" note="" addon ca
-  _own_proxy="$(_as_mitmdump)" || {
-    if [[ -n "${AGENT_SANDBOX_MITMDUMP:-}" ]]; then
-      _as_msg "profile '$profile' runs a proxy of its own, and AGENT_SANDBOX_MITMDUMP=$AGENT_SANDBOX_MITMDUMP is not an executable file"
-    else
-      _as_msg "profile '$profile' runs a proxy of its own, and there is no mitmdump in $(_as_conda_home)/proxy-env: run install.sh, which builds it, or set AGENT_SANDBOX_MITMDUMP"
-    fi
-    return 1
-  }
-  addon="$(_as_config_dir)/allowlist_addon.py"
-  [[ -r "$addon" ]] || {
-    _as_msg "profile '$profile' runs a proxy of its own, and its addon $addon is missing: run install.sh"
-    return 1
-  }
-  ca="$(_as_config_dir)/mitmproxy/mitmproxy-ca.pem"
-  [[ -r "$ca" ]] || {
-    _as_msg "profile '$profile' runs a proxy of its own, and $ca, the link to the proxy's CA, is missing or leads nowhere: run install.sh"
-    return 1
-  }
-  if _as_port_listening "$p"; then
-    while _as_port_listening "$p"; do
-      ((p < 65535)) || {
-        _as_msg "profile '$profile' runs a proxy of its own, and no port above $acct is free for it"
-        return 1
-      }
-      p=$((p + 1))
-    done
-    note=" (the account's port, $acct, is in use)"
-  fi
-  _proxy_port="$p"
-  _as_msg "$profile: proxy of its own at 127.0.0.1:$p$note"
-  return 0
 }
 
 # _as_own_proxy_start SANDBOXDIR -- in the keeper's supervisor, before the sandbox: start
@@ -4856,58 +4658,6 @@ _as_agent_port_norm() { # $1 = label for messages, $2 = token
 }
 
 _as_conda_root() { printf '%s/conda' "$(_as_conda_home)"; }
-# The system CA bundle (Debian/Ubuntu/Arch, Fedora/RHEL, openSUSE), or fail.
-_as_system_ca_bundle() {
-  local cand
-  for cand in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem; do
-    [[ -r "$cand" ]] && {
-      printf '%s' "$cand"
-      return 0
-    }
-  done
-  return 1
-}
-
-# Trust the egress proxy's CA inside the sandbox only. The proxy terminates TLS
-# with a CA mitmproxy generates on first start (~/.mitmproxy/mitmproxy-ca-cert.pem,
-# or AGENT_SANDBOX_PROXY_CA). Rather than installing it into the host's trust
-# store (root, and every host process would trust it), bind a bundle made of the
-# system bundle plus that CA over the system bundle's path inside the sandbox.
-# Everything in there trusts the proxy; nothing on the host does. The bundle is
-# kept under the per-user session base and rebuilt from its inputs every launch.
-_as_ca_bind() {
-  local bundle ca base combined tmp
-  ca="${AGENT_SANDBOX_PROXY_CA:-$HOME/.mitmproxy/mitmproxy-ca-cert.pem}"
-  bundle="$(_as_system_ca_bundle)" || {
-    _as_msg "warning — no system CA bundle found; the proxy CA cannot be trusted inside the sandbox"
-    return 0
-  }
-  [[ -r "$ca" ]] || {
-    _as_msg "warning — proxy CA '$ca' not found: HTTPS through the proxy will fail (run install.sh, or set AGENT_SANDBOX_PROXY_CA)"
-    return 0
-  }
-  base="$(_as_session_base)"
-  { mkdir -p "$base" 2>/dev/null && chmod 700 "$base"; } || {
-    _as_msg "warning — cannot create $base; proxy CA not bound"
-    return 0
-  }
-  combined="$base/ca-bundle.crt"
-  # Rebuild every launch rather than caching on mtime. An mtime check cannot tell
-  # that a cached bundle's proxy CA no longer matches the CA the egress proxy now
-  # presents: a rotated CA whose file mtime is not newer than the cache would be
-  # served stale, and every agent that verifies the proxy leaf then fails TLS
-  # ("SSL certificate verification failed"). The inputs are small and the mv is
-  # atomic, so an unconditional rebuild is cheap and closes that staleness hole.
-  # The system bundle's hash is taken from the copy in the bundle, so it is what this
-  # launch got, whatever the host does to its file meanwhile (see _as_ca_check).
-  local sum
-  tmp="$(mktemp "$base/ca-bundle.XXXXXX")" || return 0
-  cat "$bundle" >"$tmp" && sum="$(_as_sha256_file "$tmp")" && cat "$ca" >>"$tmp" \
-    && chmod 644 "$tmp" && mv -f "$tmp" "$combined"
-  args+=(--ro-bind "$combined" "$bundle")
-  _ca_record="$bundle"$'\t'"$sum"
-  return 0
-}
 
 # _as_ca_check SANDBOXDIR MOUNTINFO -- set _ca_note to what a running role's CA bind
 # needs said, or to nothing. MOUNTINFO is the keeper payload's (/proc/PID/mountinfo),
@@ -4955,30 +4705,6 @@ _as_ca_check() {
   return 0
 }
 
-# Tools that ship their own CA bundle (conda/mamba, pip, a conda git, node, npm,
-# cargo, anything honouring SSL_CERT_FILE) never read the system bundle, so in
-# the modes that go through the proxy point every well-known override at it --
-# inside the sandbox that path holds the bundle _as_ca_bind prepared. Names the
-# caller set were forwarded already and are left alone. mamba 2.x and micromamba
-# (libmamba, the engine's own conda base too) read neither SSL_CERT_FILE nor
-# CONDA_SSL_VERIFY, only MAMBA_SSL_VERIFY -- measured on Ubuntu 26.04, where mamba
-# failed TLS through the proxy until it was set. It takes a bundle path, like
-# CONDA_SSL_VERIFY.
-_as_ca_env() {
-  local bundle="${SSL_CERT_FILE:-}" var
-  [[ -n "$bundle" ]] || bundle="$(_as_system_ca_bundle)" || {
-    _as_msg "warning — no system CA bundle found; tools with a private CA store will not trust the proxy"
-    return 0
-  }
-  for var in SSL_CERT_FILE REQUESTS_CA_BUNDLE CURL_CA_BUNDLE CONDA_SSL_VERIFY MAMBA_SSL_VERIFY \
-    PIP_CERT GIT_SSL_CAINFO NODE_EXTRA_CA_CERTS NPM_CONFIG_CAFILE CARGO_HTTP_CAINFO; do
-    [[ -n "${!var+x}" ]] && continue
-    args+=(--setenv "$var" "$bundle")
-  done
-  [[ -n "${SSL_CERT_DIR+x}" ]] || args+=(--setenv SSL_CERT_DIR "$(dirname -- "$bundle")")
-  return 0
-}
-
 # Launch for strict mode. pasta owns the network namespace and forwards it to
 # the host in userspace, so the sandbox has no direct route out; an nftables
 # rule installed in that netns drops everything except the proxy on the gateway.
@@ -5007,12 +4733,12 @@ _as_ca_env() {
 # $1 = nft binary path, $2 = extra nft chain lines (the replies on ports published at an
 # address, or empty; the --ssh hosts' are in the session's ssh.nft), $3 = -T spec, $4 = -t specs
 # separated by spaces (one per address; `none`), $5 = seccomp filter path (or empty),
-# $6 = the proxy's port on the host (_as_proxy_port), which the gateway forwards to,
-# $7.. = "bwrap -- agent": its options are in the session directory's bwrap.args
-# (_as_launch), and the per-session proxy token in its proxy.token.
+# $6.. = "bwrap -- agent": its options are in the session directory's bwrap.args
+# (_as_launch), the per-session proxy token in its proxy.token, and in its proxy.port
+# the proxy's port on the host, which the gateway forwards to.
 _as_launch_pasta() {
-  local nftbin="$1" rules="$2" tcp_ns="$3" tcp_host="$4" seccomp_bpf="$5" pport="$6"
-  shift 6
+  local nftbin="$1" rules="$2" tcp_ns="$3" tcp_host="$4" seccomp_bpf="$5"
+  shift 5
   # One -t per published address (pasta takes it repeated).
   local -a tspecs=() topts=()
   local ts
@@ -5039,8 +4765,9 @@ _as_launch_pasta() {
   _as_py_dir
   # shellcheck disable=SC2016
   _launch=(pasta --config-net --quiet -T "$tcp_ns" -U none "${topts[@]}" -u none ${hopts[@]+"${hopts[@]}"} -- bash -c '
-    nftbin=$1 rules=$2 sd=$3 bpf=$4 pport=$5 py=$6 start=$7 home=$8 proj=$9
-    shift 9
+    nftbin=$1 rules=$2 sd=$3 bpf=$4 py=$5 start=$6 home=$7 proj=$8
+    shift 8
+    pport=$(cat "$sd/proxy.port")
     # The per-session proxy token, from the file the proxy addon reads too: not on
     # this command line, which the host shows to anyone who lists processes.
     auth=""
@@ -5074,7 +4801,7 @@ $rules"
       --setenv http_proxy "$pxy" --setenv https_proxy "$pxy" >>"$sd/bwrap.args" || exit 1
     # what becomes bwrap, with no environment (_as_keeper_exec); the filter is fd 10
     exec -c "$py" -I -S "$start" "$bwrapbin" "$sd/bwrap.args" "$home" "$proj" "$@" 10<"${bpf:-/dev/null}"
-  ' agent-sandbox-strict "$nftbin" "$rules" "$_session_dir" "$seccomp_bpf" "$pport" "$_as_py_cur/env/bin/python3" "${engine%/*}/agent_sandbox/launch/start.py" "$HOME" "$_proj" "$@")
+  ' agent-sandbox-strict "$nftbin" "$rules" "$_session_dir" "$seccomp_bpf" "$_as_py_cur/env/bin/python3" "${engine%/*}/agent_sandbox/launch/start.py" "$HOME" "$_proj" "$@")
 }
 
 # ===== MODULE keeper ====================================================================
@@ -5563,7 +5290,7 @@ _as_handover_resume() {
 #   <sandbox>/keeper/seccomp    its syscall filter file, seccomp.bpf, or empty
 #   <sandbox>/keeper/seccomp.bpf  its own copy of the installed filter, taken at its start
 #   <sandbox>/keeper/ca         the system CA bundle's path and SHA-256 as the proxy
-#                               modes bound it (_as_ca_bind), absent otherwise
+#                               modes bound it (agent_sandbox/launch/session.py), absent otherwise
 #   <sandbox>/keeper/joined/N   one per join: the joining engine's PID and start time
 
 # The payload's marker: argv[0] of the process that holds the namespaces.
@@ -6961,7 +6688,7 @@ agent_sandbox() (
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
   local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_from="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
-  local _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_mode_src="" _conda_base="" _conda_root="" _conda_mm="" _inner_path=""
+  local _proxy_port=8888 _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_mode_src="" _conda_base="" _conda_root="" _conda_mm="" _inner_path=""
   # the GPUs' nodes on this host; and what a launch says of a node that is not there, and of a port at an address
   local -a _gpu_nodes=() _gpu_lacks=() _ports_said=()
   local -a _permission_rules=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
@@ -7646,17 +7373,8 @@ agent_sandbox() (
   # Read-only; it shows the host's hardware, not its files.
   ((${#_gpu_nodes[@]})) && args+=(--ro-bind /sys /sys)
 
-  # The proxy's port (#335), for the modes that use the proxy: install.sh's choice, or
-  # AGENT_SANDBOX_PROXY_PORT. Resolved here, before anything is set up, so a bad knob
-  # refuses the launch as a bad AGENT_SANDBOX_GPU does.
-  local _proxy_port=8888 _own_proxy="" _own_proxy_pid=""
-  if [[ "${_knob_net:-proxy}" == proxy || "${_knob_net:-proxy}" == strict ]]; then
-    _proxy_port="$(_as_proxy_port)" || return 2
-    # A self-contained profile's launch runs a proxy of its own (#335): this port is its.
-    if ((profile_self_contained)); then
-      _as_own_proxy_plan || return 1
-    fi
-  fi
+  # The port of the host's proxy, or of one of this launch's own, and that one's program: the package's (_as_mounts), for the keeper.
+  local _own_proxy="" _own_proxy_pid=""
 
   # The agent's state directory, or an account's, and the profile's own binds: decided and made by the package at the launch
   # (_as_mounts), which puts them where the mark stands. bwrap knows no such option.
@@ -7967,29 +7685,8 @@ agent_sandbox() (
   # ssh: the session's agent and what is shown of it are the package's as well (agent_sandbox/launch/broker.py; docs/ssh.md).
   if ((${#_ssh_hosts[@]} || _ssh_unrestricted)); then args+=(--asb-ssh); fi
   # ----- per-session state: --allow include, on the HOST, before the sandbox exists. See docs/network.md.
-  local _proxy_auth="" _seccomp_bpf="" _seccomp_src=""
-  # The session's token and files: --allow and the dot-file's hosts, the profile's own
-  # (#181), [deny], retrieve-only. EVERY PROXIED LAUNCH GETS A TOKEN: the proxy serves
-  # live sessions only and refuses an anonymous client, so a session without one could
-  # reach nothing. Where no proxy filters, the note is for what someone asked for.
-  case "${_knob_net:-proxy}" in
-    open | none)
-      ((${#_allow_hosts[@]} > 0)) \
-        && _as_msg "--allow is ignored with AGENT_SANDBOX_NET=${_knob_net} (no egress proxy in that mode)"
-      ((${#_deny_hosts[@]} > 0)) \
-        && _as_msg "[deny] is ignored with AGENT_SANDBOX_NET=${_knob_net} (no egress proxy in that mode)"
-      ((_retrieve_only)) \
-        && _as_msg "[net] retrieve-only is ignored with AGENT_SANDBOX_NET=${_knob_net} (no egress proxy in that mode)"
-      ((_hosts_public)) \
-        && _as_msg "[net] hosts = public is ignored with AGENT_SANDBOX_NET=${_knob_net} (no egress proxy in that mode)"
-      ((_git_refuse || _git_fetch_only)) && [[ "${_knob_net}" == open ]] \
-        && _as_msg "[net] git = $( ((_git_refuse)) && echo refuse || echo fetch) is ignored with AGENT_SANDBOX_NET=open (no egress proxy in that mode)"
-      ;;
-    *) _as_allow_setup || {
-      _as_session_cleanup
-      return 1
-    } ;;
-  esac
+  # The session at the proxy, its token and its files, is the package's (agent_sandbox/launch/session.py): --asb-proxy, below.
+  local _seccomp_bpf="" _seccomp_src=""
 
   # Lock $HOME itself down: the tmpfs is read-only, so the agent cannot create
   # files directly in $HOME. The sub-binds above (profile state, the conda
@@ -8116,14 +7813,14 @@ agent_sandbox() (
   # ----- Network mode -----
   # proxy  : (default) --share-net plus HTTPS_PROXY pointing at the host-side
   #          mitmproxy (agent-sandbox-mitmproxy.service on 127.0.0.1; its port
-  #          is _as_proxy_port's: AGENT_SANDBOX_PROXY_PORT, else the one install.sh
+  #          is agent_sandbox/core/proxy.py's: AGENT_SANDBOX_PROXY_PORT, else the one install.sh
   #          recorded in ~/.config/agent-sandbox/proxy-port, else 8888). All
   #          HTTPS_PROXY-aware tools (the agent, curl, git, pip, npm, conda,
   #          ...) go through the allowlist at
   #          ~/.config/agent-sandbox/allowlist.txt. Limitation: tools that
   #          bypass HTTPS_PROXY by opening raw sockets (or talking to
   #          localhost directly) are NOT filtered. NO_PROXY is
-  #          127.0.0.1,localhost (_as_no_proxy), so a proxy-honouring client
+  #          127.0.0.1,localhost, so a proxy-honouring client
   #          reaches the host's loopback directly too, as a raw socket can.
   # strict : pasta owns an isolated network namespace and forwards it to the
   #          host in userspace; an nftables rule in that netns drops everything
@@ -8151,20 +7848,7 @@ agent_sandbox() (
       _as_launch -- "${_run_argv[@]}"
       ;;
     proxy)
-      local _pxy="http://${_proxy_auth:+$_proxy_auth@}127.0.0.1:$_proxy_port"
-      local _noprx
-      _noprx="$(_as_no_proxy)"
-      args+=(
-        --share-net
-        --setenv HTTP_PROXY "$_pxy"
-        --setenv HTTPS_PROXY "$_pxy"
-        --setenv http_proxy "$_pxy"
-        --setenv https_proxy "$_pxy"
-        --setenv NO_PROXY "$_noprx"
-        --setenv no_proxy "$_noprx"
-      )
-      _as_ca_bind
-      _as_ca_env
+      args+=(--share-net --asb-proxy)
       _launch=(bwrap) _bwrap_opts=("${args[@]}")
       _as_launch -- "${_run_argv[@]}"
       ;;
@@ -8230,20 +7914,11 @@ agent_sandbox() (
       # The proxy is reached at the netns gateway (pasta maps it to the host);
       # _as_launch_pasta reads that address inside the netns and points the proxy
       # variables at it. bwrap shares pasta's netns and makes its own user
-      # namespace (via --unshare-all in args). NO_PROXY is set here (it does not
-      # depend on the gateway; _as_no_proxy); the proxy URLs are set inside.
-      local _noprx
-      _noprx="$(_as_no_proxy)"
-      args+=(
-        --share-net
-        --setenv NO_PROXY "$_noprx"
-        --setenv no_proxy "$_noprx"
-      )
-      _as_ca_bind
-      _as_ca_env
+      # namespace (via --unshare-all in args).
+      args+=(--share-net --asb-proxy)
       _bwrap_opts=("${args[@]}")
       _as_session_begin || return 1 # the wrapper is given its path now
-      _as_launch_pasta "$_nftbin" "$_reply_nftrule" "$_tcp_ns" "$_tcp_host" "$_seccomp_bpf" "$_proxy_port" bwrap
+      _as_launch_pasta "$_nftbin" "$_reply_nftrule" "$_tcp_ns" "$_tcp_host" "$_seccomp_bpf" bwrap
       _as_launch -- "${_run_argv[@]}"
       ;;
   esac

@@ -10,7 +10,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import BinaryIO
 
 from .. import core
-from ..core import accounts, files, keeper, logins, profiles
+from ..core import Refused, accounts, files, keeper, logins, profiles, proxy
 from ..core.contract import Contract
 from ..core.external import disk
 from ..core.stores import On, Store
@@ -89,10 +89,9 @@ def _since(s: Store) -> str:
 
 
 def main(argv: Sequence[str], environ: Mapping[str, str]) -> int:
-    """`status PROFILES INVOKED PROJECT SLUG PROFILE ROLE NOTE PORT DIGEST UNAPPROVED`: SLUG, the project's, by the engine that made the stores; NOTE, what is to be said of the proxy's CA in the sandbox, or ""; PORT, the
-    proxy's, that a launch now would use; DIGEST, of the project's file that is in force, `-` for none, and
+    """`status PROFILES INVOKED PROJECT SLUG PROFILE ROLE NOTE DIGEST UNAPPROVED`: SLUG, the project's, by the engine that made the stores; NOTE, what is to be said of the proxy's CA in the sandbox, or ""; DIGEST, of the project's file that is in force, `-` for none, and
     UNAPPROVED, that it is not, by the engine's first question (launch/file.py); both "" where that had no answer."""
-    directory, invoked, project, slug, name, role, note, port, digest, unapproved = argv
+    directory, invoked, project, slug, name, role, note, digest, unapproved = argv
     home, state = environ["HOME"], core.state_dir(environ)
     c = profiles.contract_of(directory, name, environ)
     s = Store.of(state, name, slug, role)
@@ -110,6 +109,10 @@ def main(argv: Sequence[str], environ: Mapping[str, str]) -> int:
     _say(*agent(s), *runs_on(s.on(True), c, state, home, invoked), approved_since(s, digest, unapproved, invoked))
     if note:
         print("  " + note)  # asb's own words, whole in every locale
+    try:
+        port = proxy.port(environ).number  # that a launch now would use
+    except Refused:
+        port = "(%s is not a port)" % proxy.KNOB
     _say(*(["proxy: its own, at 127.0.0.1:" + own] if own else ["proxy: 127.0.0.1:" + port] if port != "8888" else []),
          *served(s, project), "processes:", *processes(*k[1:]))
     return 0

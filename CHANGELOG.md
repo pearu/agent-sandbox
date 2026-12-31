@@ -1412,6 +1412,12 @@ names are gone; there are no aliases for removed names before 1.0.
   launch from there. An agent started in `/tmp` itself is one such, on a host that keeps the sessions there.
 - **The working directory is judged as a path of `[connect]` is, by a protected place's name and by where it leads (T120):** a project that holds the directory to which your `~/.ssh` is a link, say, is refused, by a launch and by `asb --check`.
   Your home itself is never bound as the working directory, however it is written: a launch from it starts with the home not bound where `HOME` has the directory's own name, and is refused where it has another, a link's say, or where you entered it as `//home/you`.
+- **A launch's session at the proxy, and the proxy's CA inside, are the package's (T120).** What changes:
+  - **The bundle with the proxy's CA is each session's own,** made whole or not at all. A CA that is not there, is a directory, cannot be read or has no certificate in it is said in one sentence, and the launch goes on with the system's bundle as it is.
+  - **Of the file that `AGENT_SANDBOX_PROXY_CA` names, only the certificates go in.**
+  - **A CA variable that you set, `SSL_CERT_FILE` say, is yours alone:** the others name the bundle with the proxy's CA. They took your file, which the sandbox may not have.
+  - What is asked of the proxy where none filters, `[net] mode = open` or `none`, is named as it was said, `--allow` or `[allow]`, and so is the mode. `[net] git` is named under `none` too.
+  - A port of the proxy's that is none, `AGENT_SANDBOX_PROXY_PORT=80`, is refused by `asb --check` too.
 - **`[agent] hide` and `account-paths` are read from the profile's `agent-sandbox` file alone (T117):** a `profile_hide` or `profile_account_paths` that a profile's script sets is read no more.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.

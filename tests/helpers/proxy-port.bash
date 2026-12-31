@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The proxy's port as the engine resolves it (_as_proxy_port, #335), for the suites that
+# The proxy's port as a launch finds it (agent_sandbox/core/proxy.py, #335), for the suites that
 # reach a proxy: a test probes the port its environment actually has, not a constant.
 # Loaded by common.bash; a suite that does not load that loads this alone:
 #   load "$BATS_TEST_DIRNAME/../helpers/proxy-port"

@@ -88,7 +88,7 @@ _as_check_reach/_show	trust	15
 _as_links_below_root	links	11	
 (after _as_links_below_root)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
 _as_ln_root	links	12	
-_as_mounts	links	51	a launch's one question about its mounts; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders
+_as_mounts	links	56	a launch's one question about its mounts; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders
 _as_group	links	1	one group of what _as_mounts says
 (after _as_group)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
 _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
@@ -111,7 +111,7 @@ _as_models_dir	init	21	its header comment is the --init banner (#225)
 (after _as_models_dir)	roles	4	the roles section's banner
 _as_role_name_ok	roles	6	the role-name rule, as core/stores.py has it (tests/python/test_stores.py); callers launch, remote, roles; until 5a
 _as_role_delete	roles	11	the hand-over of --delete (agent_sandbox/roles/deletion.py); until 5a
-_as_role_status	roles	27	the hand-over of --status (agent_sandbox/roles/status.py), and the join for the daemon's sessions; until 5a
+_as_role_status	roles	26	the hand-over of --status (agent_sandbox/roles/status.py), and the join for the daemon's sessions; until 5a
 _as_roles_open	roles	17	the reviews of --roles, and its hand-over to the package (agent_sandbox/roles/opening.py); until 5a. state: agent_sandbox's _roles, _roles_flags, _agent_flag, _account_flag, _preset_flag
 (after _as_roles_open)	serve	4	the serve section's banner
 _as_role_has_conversation	serve	21	only caller _as_role_summarize, despite its header naming --list
@@ -167,30 +167,19 @@ _as_login_scratch	install	7	also handed to --list, which leaves the login's proj
 _as_install_now	install	21	
 _as_version_said	install	12	
 (after _as_version_said)	net	5	the net section's banner
-_as_ssh_spec_ok	net	9	the [ssh] line's shape; used by trust notes, remote (_as_setup_remote) and the launch
-_as_deny_takes	net	9	[deny] vs the profile's hosts; also used by trust notes
-_as_allow_setup	net	86	the proxy's per-session files (token, allow, deny, retrieve-only, git)
-_as_no_proxy	net	9	
-_as_proxy_port_ok	net	7	
-_as_proxy_port	net	22	
-(after _as_proxy_port)	net	7	the proxy-of-its-own banner
-_as_mitmdump	net	18	
-_as_port_listening	net	9	
+_as_ssh_spec_ok	net	8	the [ssh] line's shape; used by trust notes, remote (_as_setup_remote) and the launch
+(after _as_ssh_spec_ok)	net	8	the proxy-of-its-own banner
 _as_port_owned	net	26	
-_as_own_proxy_plan	net	42	
 _as_own_proxy_start	net	28	runs in _as_keeper_supervise; state: _own_proxy, _proxy_port
 _as_own_proxy_stop	net	12	called by _as_keeper_supervise
 _as_seccomp_dir	net	2	
 _as_port_ok	net	18	
 _as_agent_port_norm	net	35	
-_as_conda_root	net	1	
-_as_system_ca_bundle	net	12	
-_as_ca_bind	net	41	state: launch's args[], _ca_record (the keeper records it as keeper/ca)
+_as_conda_root	net	2	
 _as_ca_check	net	46	callers are --status and a join (roles, launch), but the state is the CA bind's keeper/ca record and its message is the CA's
-_as_ca_env	net	24	state: launch's args[]
-_as_launch_pasta	net	97	strict mode's pasta wrapper; state: sets the launch's _launch[] and _launch_tie
+_as_launch_pasta	net	98	strict mode's pasta wrapper; state: sets the launch's _launch[] and _launch_tie
 (after _as_launch_pasta)	keeper	5	the keeper section's banner
-_as_session_base	keeper	16	also read by net (_as_own_proxy_start, _as_ca_bind); state: the session base the proxy addon shares
+_as_session_base	keeper	16	also read by net (_as_own_proxy_start); state: the session base the proxy addon shares
 _as_session_sweep	keeper	32	
 _as_session_begin	keeper	29	state: _session_dir (owner.id stamp, the traps)
 _as_session_traps	keeper	9	
@@ -276,7 +265,7 @@ agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepa
 agent_sandbox:# ----- git identity hint -----	launch	45	The git identity hint, then the CWD refusals and bind_cwd.
 agent_sandbox:# The ephemeral view of the writable world	launch	92	_world and the base args[] (system view, unshare, uid, caps).
 agent_sandbox:THE HOST'S GPUs (#gpu)	net	19	
-agent_sandbox:# The proxy's port (#335), for the modes that use the proxy	net	12	_proxy_port, the own proxy of a self-contained profile.
+agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	3	_proxy_port, the own proxy of a self-contained profile.
 agent_sandbox:# The agent's state directory, or an account's, and the profile's own binds	connect	3	the mark of the package's binds (_as_mounts)
 agent_sandbox:# THE AGENT. asb's install of it (#6, profile_bin_dir)	launch	44	The agent binary's bind, /usr/local and resolv.conf targets.
 agent_sandbox:# ---- environment allowlist ----	connect	171	
@@ -284,10 +273,10 @@ agent_sandbox:if ((bind_cwd)); then	connect	6	The working tree's bind by _connec
 agent_sandbox:# Active conda/mamba environment.	net	71	The conda binds and variables; _conda_brief (read by the briefing).
 agent_sandbox:# The tools env's slot, read-only, and `current` naming it	install	8	
 agent_sandbox:# The channels, the path declarations and the per-session scratch, by depth	connect	5	the mark of the package's binds; then profile_account_switched(profile, reads _acct_switched).
-agent_sandbox:# ----- per-session state: --allow include, on the HOST	net	25	
+agent_sandbox:# ----- per-session state: --allow include, on the HOST	net	4	
 agent_sandbox:# Lock $HOME itself down	launch	12	
 agent_sandbox:# ----- seccomp (on by default) -----	net	46	
 agent_sandbox:# ----- briefing -----	briefing	41	_as_briefing_write and the profile's briefing hook.
 agent_sandbox:# What the sandbox actually runs:	launch	23	_run_argv, the order of the profile's words.
-agent_sandbox:# ----- Network mode -----	net	135	The four modes; each ends in _as_launch (launch's execute step).
+agent_sandbox:# ----- Network mode -----	net	113	The four modes; each ends in _as_launch (launch's execute step).
 (after agent_sandbox)	cli	8	The entry point: run agent_sandbox with the caller's args when executed, not sourced.

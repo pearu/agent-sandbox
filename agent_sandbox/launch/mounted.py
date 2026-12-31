@@ -26,14 +26,14 @@ from ..core.opened import BELOW, plain
 from ..core.stores import Store
 from ..core.values import under
 from ..core.ways import Ways
-from . import base, broker, layers, links, made, pins, plan, reach, start, words
+from . import base, broker, layers, links, made, pins, plan, reach, session as at_proxy, start, words
 from .given import Handed
 from .links import OF_ANOTHER, Account, Told
 from .plan import LOWER, Join, Make, Reading
 from .reads import Reads
 from .words import Row
 
-MARKS = BASE, TREE, CONDA, CACHE, PLACES, SSH = "--asb-base", "--asb-project", "--asb-conda", "--asb-conda-cache", "--asb-places", "--asb-ssh"  # in bash's list; bwrap knows none of them, so one that slips past stops it
+MARKS = BASE, TREE, CONDA, CACHE, PLACES, SSH, PROXY = "--asb-base", "--asb-project", "--asb-conda", "--asb-conda-cache", "--asb-places", "--asb-ssh", "--asb-proxy"  # in bash's list; bwrap knows none of them, so one that slips past stops it
 
 
 class Gate(Protocol):
@@ -65,7 +65,7 @@ def written(groups: Mapping[str, Sequence[str]]) -> str:
 
 class Decided(NamedTuple):
     """What a launch is judged by: its LIST, bwrap's words; the PLACES declared, and those of the profile's paths, each a channel's by its name; and once it stands, what is to be MADE, in an account's directory AGAIN, READ, and on RECORD;
-    the JOINS. The profile's sources ELSEWHERE, and its paths THROUGH which a link may lead. The ACCOUNT. The role's directory, at ROLE. By WAYS. The profile's OWN binds, at these places. And its SSH."""
+    the JOINS. The profile's sources ELSEWHERE, and its paths THROUGH which a link may lead. The ACCOUNT. The role's directory, at ROLE. By WAYS. The profile's OWN binds, at these places. Its SSH; and its session at the PROXY."""
 
     list: Sequence[str]
     places: Mapping[str, Place]
@@ -81,6 +81,7 @@ class Decided(NamedTuple):
     account: Account | None = None
     own: frozenset[str] = frozenset()
     ssh: broker.Broker | None = None
+    proxy: at_proxy.Session | None = None
 
 
 class Points(NamedTuple):
@@ -142,10 +143,12 @@ class Launch:
         points = self.points(rows, cover, p.ways if p else self.ways)
         with contextlib.closing(Reads(self.of.project, p is None, self.environ)) as r:
             made.opens(r, runs)
+            if self.d.proxy:
+                self.d.proxy.makes()
             with self.d.ssh.running(r) if self.d.ssh else contextlib.nullcontext():  # before anything of the role's is made: a wrong passphrase leaves nothing
                 self.makes(rows, runs, p, points, r)
         return {"list": words.said(rows), "joins": [x for j in self.joins for x in (j.kind, j.name, j.at, j.seed or "-", j.number)], "pinned": p.pinned if p else [], "fixed": ["1"] * (p is not None and p.fixed),
-                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "hosts": [x for at in self.hosts(rows) for x in at], "end": []}
+                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "hosts": [x for at in self.hosts(rows) for x in at], "proxy": [self.d.proxy.program, self.d.proxy.port] if self.d.proxy else [], "ca": [self.d.proxy.record] if self.d.proxy else [], "end": []}
 
     def makes(self, rows: list[Row], runs: list[made.Runs], p: pins.Pinned | None, points: Points, r: Reads) -> None:
         """What the role is given, once every source is open, in R; and bwrap's words."""
@@ -308,6 +311,7 @@ def named(pinned: Iterable[str], told: Told, slug: str) -> str:
 def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud: bool) -> tuple[Decided, bool]:
     """What bash SAID of a launch, with what its role is given, at each mark; is it NATIVE? What is said of it is said, LOUD or not. Refused: a place is refused, or the base, or the project."""
     ssh = broker.Broker(broker.read(said["ssh"]), of.guard, of.project, session, environ, broker.aloud(loud)) if SSH in said["list"] else None  # the first: no program of ssh's runs before its files are judged
+    proxy = at_proxy.Session(at_proxy.read(said["proxy"], said["allow"], said["deny"]), of.contract, session, environ, broker.aloud(loud), Ways()) if PROXY in said["list"] else None
     home, (handed,), (role, name, directory, *_) = environ["HOME"], said["given"], said["role"]
     given = Handed.read(handed)
     if taken := next((m for m in MARKS if said["list"].count(m) > 1), ""):
@@ -342,6 +346,9 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
     if ssh:
         part(SSH, lambda: p.mounts.extend(ssh.mounts()))
         parts[SSH] += ssh.variable
+    if proxy:
+        part(PROXY, lambda: p.mounts.extend(proxy.mounts()))
+        parts[PROXY] += [w for name, value in proxy.variables().items() for w in ("--setenv", name, value)]
     if why := next((x.why for x in p.each if x.why), None):
         raise why
     for always, text in (*((True, x) for x in given.said), *p.said):
@@ -349,7 +356,7 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
             msg(text)
     links_ = frozenset(at for ch in of.contract.channels for x in ch.paths if any(k == "links" for k, _ in x.says) for at in [filled(x.path, of)])
     return Decided([y for w in said["list"] for y in (parts[w] if w in MARKS else [w])], p.places, p.ways, role, p.reads, p.makes, again, p.record, p.joins, frozenset(sources.values()), links_,
-                   Account(directory, p.ways(base_).target, again.names) if account else None, own, ssh), native
+                   Account(directory, p.ways(base_).target, again.names) if account else None, own, ssh, proxy), native
 
 
 def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple[Of, Gate]], slug: Callable[[str], str]) -> int:

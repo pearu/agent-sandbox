@@ -261,7 +261,7 @@ _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split
 
 # what the sandbox may reach (names.of_reach)
 OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing _knob_forward
-_permission_rules _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _ports_said _host_none _agent_none
+_permission_rules _proxy_port _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _ports_said _host_none _agent_none
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
@@ -589,6 +589,17 @@ def test_a_join_goes_by_the_lines_of_the_keepers_file_and_is_told_that_the_live_
     assert (x["_deny_hosts"], x["_lf_text"], x["_lf_sha"]) == (["kept.example"], "", "-") and "is not approved as it is now" in x["_lf_unapproved"]
 
 
+def test_what_is_asked_of_a_proxy_where_none_filters_is_said_to_a_launch_alone(place, at, capfd):
+    """Its check says the policy; and a session that joins has the network of what runs."""
+    said = "--allow is ignored with AGENT_SANDBOX_NET=none"
+    words = "--role x --allow one.example %s"
+    assert at(words % "fake", AGENT_SANDBOX_NET="none")[0] == 0 and capfd.readouterr().err.count(said) == 1
+    assert at(words % "--check fake", AGENT_SANDBOX_NET="none")[0] == 0 and said not in capfd.readouterr().err
+    place.runs("x", copy=True)
+    status, answer, _ = at(words % "fake", AGENT_SANDBOX_NET="none")
+    assert status == 0 and told(answer)["_df_from_keeper"] == "1" and said not in capfd.readouterr().err
+
+
 @pytest.fixture
 def linked(place):
     """The user's ssh configuration is a link into a directory of dotfiles; and what is said of it."""
@@ -606,6 +617,22 @@ def test_sshs_files_are_judged_for_a_launch_with_an_ssh_host_and_for_its_check(a
     assert linked in x["_check_said"] and x["_check_ends"] == "1"
     x = told(at("--role x --check fake")[1])
     assert at("--role x fake")[0] == 0 and "_check_ends" not in x and linked not in capfd.readouterr().err
+
+
+def test_the_working_directory_and_the_proxys_port_are_judged_for_a_launch_and_its_check_and_not_for_a_join(place, at, capfd):
+    here = {"AGENT_SANDBOX_SESSION_BASE": str(place.project / "s")}
+    says = "refusing to bind '%s' as CWD: it contains the sandbox's own control plane '%s/s'" % (place.project, place.project)
+    assert at("--role x fake", **here)[:2] == (1, ["ended"]) and says in capfd.readouterr().err
+    assert says in told(at("--role x --check fake", **here)[1])["_check_said"]
+    assert at("--role x fake", AGENT_SANDBOX_PROXY_PORT="80")[:2] == (2, ["ended"]) and "expected a port" in capfd.readouterr().err
+    assert at("--role x fake", AGENT_SANDBOX_PROXY_PORT="80", AGENT_SANDBOX_NET="none")[0] == 0
+    assert told(at("--role x fake", AGENT_SANDBOX_PROXY_PORT="8890")[1])["_proxy_port"] == "8890"
+    (place.home / ".config/agent-sandbox").mkdir(parents=True, exist_ok=True)
+    (place.home / ".config/agent-sandbox/proxy-port").write_text("x")
+    capfd.readouterr()
+    assert told(at("--role x fake")[1])["_proxy_port"] == "8888" and capfd.readouterr().err.count("proxy-port: 'x' is not a port (1024-65535); using 8888") == 1
+    place.runs("x", copy=True)
+    assert at("--role x fake", AGENT_SANDBOX_PROXY_PORT="80", **here)[0] == 0
 
 
 def test_sshs_files_are_not_judged_for_a_session_that_joins(place, at, capfd, linked):

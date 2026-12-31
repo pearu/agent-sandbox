@@ -153,8 +153,10 @@ setup() {
   run_engine PIP_CERT=/my/ca SSL_CERT_FILE=/my/bundle -- asb claude --version
   [ "$(setenv_value PIP_CERT)" = "/my/ca" ]
   [ "$(setenv_value SSL_CERT_FILE)" = "/my/bundle" ]
-  [ "$(setenv_value CONDA_SSL_VERIFY)" = "/my/bundle" ]
-  [ "$(setenv_value MAMBA_SSL_VERIFY)" = "/my/bundle" ]
+  # each other tool's names the bundle that asb binds, and not a file that is the caller's
+  [ "$(setenv_value CONDA_SSL_VERIFY)" = /etc/ssl/certs/ca-certificates.crt ]
+  [ "$(setenv_value MAMBA_SSL_VERIFY)" = /etc/ssl/certs/ca-certificates.crt ]
+  [ "$(setenv_value SSL_CERT_DIR)" = /etc/ssl/certs ]
   [ "$(grep -c '^PIP_CERT$' "$H/argv")" -eq 1 ]
 }
 

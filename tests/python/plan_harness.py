@@ -148,9 +148,9 @@ class World:
         (d / "profile.sh").write_text("profile_slug() { printf slug; }\n" + script)
         (d / "conf.json").write_text('{"from": "template"}\n')
 
-    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", **more):
+    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", **more):
         """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. CONDA: its environment, the mode of that, and its package
-        cache, each "" for none; and its BASE, and the directory of asb's micromamba, the TOOL. SSH: what the engine says of it, () for no ssh host; with PROGRAMS, a directory of them, before the system's."""
+        cache, each "" for none; and its BASE, and the directory of asb's micromamba, the TOOL. SSH: what the engine says of it, () for no ssh host; with PROGRAMS, a directory of them, before the system's. PROXY: what it says of the session there, () for none, with the hosts that it is to ALLOW and to DENY; and the proxy's CA."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         session = self.top / "session"
@@ -159,11 +159,11 @@ class World:
         store = os.path.dirname(self.store.path) + "/" + role
         sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
         hide, said = plan.hidden(self.contract, None, role)
-        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), *([mounted.CONDA] if conda[0] or base else []), *([mounted.CACHE] if conda[2] else []), mounted.PLACES, *([mounted.SSH] if ssh else []), *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
+        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), *([mounted.CONDA] if conda[0] or base else []), *([mounted.CACHE] if conda[2] else []), mounted.PLACES, *([mounted.SSH] if ssh else []), *([mounted.PROXY] if proxy else []), *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
                   "binds": binds, "ro-binds": ro_binds, "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined,
-                  "conda": [self.path(base), self.path(tool), self.path(conda[0]), conda[1], self.path(conda[2])], "ssh": ssh}
+                  "conda": [self.path(base), self.path(tool), self.path(conda[0]), conda[1], self.path(conda[2])], "ssh": ssh, "proxy": proxy, "allow": allow, "deny": deny}
         (session / "mounts").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
-        env = {"HOME": str(self.home), "PATH": programs + ":/usr/bin:/bin" if programs else "/usr/bin:/bin"}
+        env = {"HOME": str(self.home), "PATH": programs + ":/usr/bin:/bin" if programs else "/usr/bin:/bin", **({"AGENT_SANDBOX_PROXY_CA": ca} if ca else {})}
         status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
         got = mounted.read(str(session / "mounts")) if status == 0 else {}
         args = session / "bwrap.args"
