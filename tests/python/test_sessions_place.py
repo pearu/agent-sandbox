@@ -20,6 +20,8 @@ def test_the_directory_of_the_sessions(tmp_path, monkeypatch):
     monkeypatch.setattr(os.path, "isdir", lambda d: d == "/run/user/%d" % me)  # a login's, where no variable names it
     monkeypatch.setattr(os, "access", lambda d, mode: True)
     assert session_base({}) == "/run/user/%d/agent-sandbox.%d" % (me, me)
+    monkeypatch.setattr(os, "access", lambda d, mode: mode != os.W_OK)  # one that is there and cannot be written, as the engine has it (_as_session_base)
+    assert session_base({}) == "/tmp/agent-sandbox.%d" % me
 
 
 def guarded(tmp_path):

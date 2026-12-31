@@ -525,6 +525,43 @@ join_has() {
   return 1
 }
 
+# setenv_last NAME, setenv_count NAME -- the value that bwrap gives NAME, the last of its --setenv pairs in ARGV, "" for none;
+# and how many there are
+setenv_last() {
+  local i v=""
+  for ((i = 0; i + 2 < ${#ARGV[@]}; i++)); do [[ "${ARGV[i]}" == --setenv && "${ARGV[i + 1]}" == "$1" ]] && v="${ARGV[i + 2]}"; done
+  printf '%s' "$v"
+}
+setenv_count() {
+  local i n=0
+  for ((i = 0; i + 2 < ${#ARGV[@]}; i++)); do [[ "${ARGV[i]}" == --setenv && "${ARGV[i + 1]}" == "$1" ]] && n=$((n + 1)); done
+  printf '%s' "$n"
+}
+
+# mount_index PLACE -- where in ARGV the last mount at PLACE stands; fail if there is none
+mount_index() {
+  local i at=""
+  for ((i = 0; i + 1 < ${#ARGV[@]}; i++)); do
+    case "${ARGV[i]}" in
+      --bind | --ro-bind | --dev-bind | --bind-try | --ro-bind-try) [[ "${ARGV[i + 2]:-}" == "$1" ]] && at=$i ;;
+      --tmpfs | --proc | --dev) [[ "${ARGV[i + 1]}" == "$1" ]] && at=$i ;;
+      --overlay-src) [[ "${ARGV[i + 5]:-}" == "$1" ]] && at=$i ;;
+    esac
+  done
+  printf '%s' "$at"
+  [[ -n "$at" ]]
+}
+
+# mount_at PLACE -- what the last mount at PLACE gives: its option, and where its source leads; fail if there is none
+mount_at() {
+  local i
+  i="$(mount_index "$1")" || return 1
+  case "${ARGV[i]}" in
+    *bind*) printf '%s %s' "${ARGV[i]%-try}" "$(readlink -m -- "${ARGV[i + 1]}")" ;;
+    *) printf '%s' "${ARGV[i]}" ;;
+  esac
+}
+
 # Print the value of `--setenv NAME` in ARGV; fail if absent.
 setenv_value() {
   local i

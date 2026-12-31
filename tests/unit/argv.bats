@@ -162,16 +162,6 @@ setup() {
 
 @test "the tools' telemetry is off in every sandbox but native (#304): GH_TELEMETRY=false and DO_NOT_TRACK=1 pinned, a value the user forwards wins, and under native the shell's values or none" {
   # the last --setenv of a name is the one bwrap leaves
-  setenv_last() {
-    local i v=""
-    for ((i = 0; i + 2 < ${#ARGV[@]}; i++)); do [[ "${ARGV[i]}" == --setenv && "${ARGV[i + 1]}" == "$1" ]] && v="${ARGV[i + 2]}"; done
-    printf '%s' "$v"
-  }
-  setenv_count() {
-    local i n=0
-    for ((i = 0; i + 2 < ${#ARGV[@]}; i++)); do [[ "${ARGV[i]}" == --setenv && "${ARGV[i + 1]}" == "$1" ]] && n=$((n + 1)); done
-    printf '%s' "$n"
-  }
   run_engine -- asb claude --version
   [ "$status" -eq 0 ]
   [ "$(setenv_value GH_TELEMETRY)" = false ]
