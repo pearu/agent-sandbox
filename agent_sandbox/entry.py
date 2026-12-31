@@ -29,7 +29,7 @@ from .core.protected import Guard
 from .core.stores import Store
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import base, check, given, names, plan, reach, told, who
+from .launch import base, check, given, names, plan, reach, ssh_files, told, who
 from .trust import Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
@@ -188,6 +188,8 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 purpose = None if w.keeper or w.verb else live.content.purpose if live.content else {}
                 given_ = given.given(x, view, given.Host(_of(w, h), environ, asb.invoked, live.there, purpose))
                 reach.judged(r, view, _of(w, h).guard, os.getcwd(), given_.preset.value == "native")
+                if r.broker and not w.keeper:  # a session that joins reads none of them
+                    ssh_files.judged(ssh_files.Asked(tuple(host for host, _ in r.ssh), r.unrestricted, x.last("--ssh-key"), x.last("--ssh-timeout"), r.net.value), _of(w, h).guard, os.getcwd())
                 told_ = told.told(view, _of(w, h), given_.each, r.briefing.value == "on", turn, starts or x.verb == "--check")
                 if starts and told_.start and told_.start.why:
                     raise told.refusal(told_.start, w.role or "default", asb.invoked)

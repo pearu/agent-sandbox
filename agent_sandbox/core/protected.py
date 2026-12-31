@@ -68,6 +68,17 @@ class Guard(NamedTuple):
         place = self.protected(directory, "read-write")
         return place is not None and place.how == "contains"
 
+    def alone(self, directory: str) -> bool:
+        """Is DIRECTORY, a real path, one in which no sandbox can be given to write, so that what stands in it is as the user left it: it holds a protected place, or `stays`? Each place is taken by its own name, and
+        not by where it leads."""
+        home = os.path.realpath(self.home)
+        return self.stays(directory) or any(under(os.path.join(home, x), directory) for x in (*SECRET, *CONTROL))
+
+    def stays(self, path: str) -> bool:
+        """Is PATH, a real one, a file or a directory that no line can give a sandbox to write: a secret store of the user's, or in one; or the system's? A file that only lies beside a protected place can be given by its own name."""
+        home = os.path.realpath(self.home)
+        return any(under(path, os.path.join(home, x)) for x in SECRET) or _systems(path)
+
     def source(self, path: str, mode: str, declared: bool = True) -> str:
         """Why PATH may be no source of a path that is DECLARED, or of a channel, in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
         for c in (path, os.path.realpath(path)):
@@ -77,6 +88,18 @@ class Guard(NamedTuple):
                 return " ('%s' %s)." % (c, place)
         why = agents_own(path, self.base, self.logins)
         return why and ": %s." % why
+
+
+def _systems(path: str) -> bool:
+    """Can the user write neither PATH, a real one, nor any directory above it, whatever their modes are now? Whoever owns one can change its mode, but where it is mounted read-only."""
+    while path != "/":
+        try:
+            if os.access(path, os.W_OK) or os.stat(path).st_uid == os.getuid() and not os.statvfs(path).f_flag & os.ST_RDONLY:
+                return False
+        except OSError:
+            return False
+        path = os.path.dirname(path)
+    return True
 
 
 def _both(path: str) -> tuple[str, ...]:
