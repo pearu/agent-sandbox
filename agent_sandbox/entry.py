@@ -243,7 +243,8 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 looks = mounted.looked(of, core.session_base(environ) + "/check", says, environ, _trust(x, asb, environ, w.contract.name))
                 if told_.start and told_.start.why:  # a launch ends at it, before it comes to a link
                     looks = looks._replace(refuses=[("", told.refusal(told_.start, of.role, asb.invoked)), *looks.refuses], asks=())
-                out += names.of_looks(check.policy(check.Seen(w, r, given_, told_, facts, of, asb.invoked)), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.unclassified(w.policy, of),
+                seen = check.Seen(w, r, given_, told_, facts, of, asb.invoked)
+                out += names.of_looks(check.policy(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.acts(seen, looks, environ), check.unclassified(w.policy, of),
                                       check.binds(looks, given_, of, account, cli.verbose(x, environ), approval.standing(os.getcwd(), environ["HOME"]) not in STANDS))
                 out += (("add", "_idle_lines", text) for text in given.unshared(given_.each, of))
     if x.verb == "--check" and not asb.one:

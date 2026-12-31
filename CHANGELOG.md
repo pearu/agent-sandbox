@@ -1381,6 +1381,8 @@ names are gone; there are no aliases for removed names before 1.0.
 - **`asb --check` judges what a launch judges (T120).** A place whose way has a symbolic link that stops a launch, or that a launch would ask you about, says so in the launch's own sentence; one that an approved link moves says where it is.
   Below the places stands what else would refuse a launch on this host: no `pasta` for `strict`, no `known_hosts` for an `[ssh]` host, a bubblewrap that is too old. The last line has a third form, "a launch would ask about what is said
   above first, and is refused where nobody can answer". The exit status is the file's, as before.
+- **`asb --check` says rightly where a role can act as you at GitHub (T120).** It looked for the `gh` login in your own directory where a line gives the role another role's store, or where the role has a login in its own; it called GitHub not
+  reachable under `[net] hosts = public`; and it passed over a token that the role has under `--preset native`.
 - **A declared path that is not there yet gets its place below any directory that the role is given read-only (T117),** as in a read-only project: asb makes the empty directory, which stays, or the empty file, which goes when the
   session ends. Outside the project such a launch ended in bubblewrap's `Can't create file`. Nothing is made there through a symbolic link that nobody approved, nor in
   another role's store, which a `sandbox:` line shows: such a launch is refused, and names the place.

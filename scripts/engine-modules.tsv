@@ -76,9 +76,7 @@ _as_nested_bin	profile	35	the same inside a sandbox, where asb's Python is not; 
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
 _as_dotfile_trusted	trust	5	transitional (5a)
 _as_check_name	trust	21	--check's path names; reads cwd and profile_slug
-_as_check_plan	trust	14	--check's lines in their order: the package's texts (launch/check.py) and bash's sections
-_as_check_actas	trust	74	--check's 'Can act as you at'; repeats the proxy allowlist/deny match (net) in _reach
-_as_check_actas/_reach	trust	19	re-implements net's allowlist+[deny] host match (allowlist.txt, _allow_hosts, _deny_hosts) for display; a net helper could serve both
+_as_check_plan	trust	13	--check's lines in their order: the package's texts (launch/check.py) and bash's sections
 _as_check_noeffect	trust	29	reads _idle_lines and _df_agent; --check's report
 _as_check_source	trust	12	
 _as_check_reach	trust	88	state: profile_channel_reach, profile_channels, _connect_*

@@ -99,10 +99,11 @@ def of_told(t: Told, levels: Levels) -> Iterator[Name]:
         yield "set", name, value
 
 
-def of_looks(policy: str, unread: str, unclassified: str, binds: str) -> Iterator[Name]:
+def of_looks(policy: str, unread: str, acts: str, unclassified: str, binds: str) -> Iterator[Name]:
     """The sections of --check that the package makes (launch/check.py)."""
     yield "set", "_check_policy", policy
     yield "set", "_check_unread", unread
+    yield "set", "_check_actas", acts
     yield "set", "_check_unclassified", unclassified
     yield "set", "_check_binds", binds
 
@@ -140,7 +141,7 @@ def of_reach(r: Reach) -> Iterator[Name]:
         yield "set", "_conda_mode", "sandbox" if whose.own else "host"
         yield "set", "_conda_root", whose.root
     yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
-    for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
+    for name, values in {"_allow_hosts": r.allow, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
                          "_gpu_nodes": r.nodes,
                          "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
         yield from _each(name, values)

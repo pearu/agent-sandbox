@@ -112,6 +112,16 @@ HERE = {
 }
 
 
+def sets(x):
+    """What the file gives the variables inside, as the launch is handed it."""
+    return Handed.read(x["_given"]).reach.sets
+
+
+def denied(x):
+    """The hosts that are, the same."""
+    return list(Handed.read(x["_given"]).reach.deny)
+
+
 @pytest.mark.parametrize("words", HERE)
 def test_a_verb_that_needs_nothing_of_the_engines_is_done_with_its_words_and_its_status_after_the_answer_says_so(asb, words):
     assert asb(words) == (OURS, ["ended"], [w.replace("PROFILES", os.path.join(ROOT, "profiles")).replace("PROJECT", os.getcwd()) for w in HERE[words]])
@@ -208,7 +218,7 @@ def test_the_review_comes_first_where_it_is_due_and_the_line_goes_by_the_file_as
         status, fields, _ = asb(words, terminal=True)
         assert asked == [(named, {"launching": True})]
         if yes:
-            assert status == 0 and told(fields)["_deny_hosts"] == ["x.example"] and told(fields)["_links_declined"] == [declined[0].line]
+            assert status == 0 and denied(told(fields)) == ["x.example"] and told(fields)["_links_declined"] == [declined[0].line]
         elif words != "--delete claude":
             assert (status, fields) == (1, ["ended"]) and "has never been approved" in capfd.readouterr().err
     yes = False
@@ -261,7 +271,7 @@ _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split
 
 
 # what the sandbox may reach (names.of_reach)
-OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing _knob_forward
+OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing _knob_forward
 _permission_rules _proxy_port _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_ports _agent_ports _host_none _agent_none
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
@@ -367,12 +377,12 @@ def reached(place, at, tmp_path):
 def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
     run, base = reached
     x = told(run("--role a --allow a.example --ssh hosta --host-port 05432 --agent-port 8000 --agent-port 0.0.0.0:2222 plain", AGENT_SANDBOX_FORWARD="BAR:BAZ", AGENT_SANDBOX_NET="strict", CONDA_PREFIX="/gone", CONDA_SHLVL="2")[1])
-    want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_src": "",
+    want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_knob_seccomp": "off", "_seccomp_src": "",
             "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
             "_ssh_hosts": ["hosta", "hostb"], "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
             "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_brief": "the host's `conda` at " + base, "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
             "env CONDA_PREFIX": base + "/envs/x", "env CONDA_DEFAULT_ENV": "x", "env CONDA_SHLVL": "2"}
-    assert {k: x.get(k) for k in want} == want and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
+    assert {k: x.get(k) for k in want} == want and denied(x) == ["c.example"] and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
     # what a word of the file's gives way to is said, and what is used with --verbose alone
     assert capfd.readouterr().err == "agent-sandbox: AGENT_SANDBOX_NET=strict is used, and not [net] mode = none of .agent-sandbox\n"
     run("--role a --verbose plain")
@@ -569,27 +579,22 @@ def test_an_install_that_is_to_be_offered_is_said_with_whose_agent_it_is(tmp_pat
         assert not {"_install_pending", "profile_bin"} & told(run(words, terminal=True)[1]).keys()
 
 
-def sets(x):
-    """What the file gives the variables inside, as the launch is handed it."""
-    return Handed.read(x["_given"]).reach.sets
-
-
 def test_the_lines_of_the_file_are_those_for_the_role_and_the_profile_and_a_roles_own_come_last(place, at):
     text = "[connect:*]\n[deny:a]\na.example\n[env:a]\nX = a\n[env]\nX = all\n[deny]\nall.example\n[deny:b]\nb.example\n[net:a]\nmode = strict\n[net]\nmode = proxy\n[fake]\nk = v\n[other]\nk = w\n"
     x = told(at("--role a fake")[1])
     assert x["_lf_sha"] == "-" and not [k for k in x if k.startswith("_df_")]
     place.file(text)
     x = told(at("--role a fake")[1])
-    assert (sets(x), x["_deny_hosts"], x["_knob_net"], x["_df_profile_kv"], x["_lf_text"]) == ((("X", "all"), ("X", "a")), ["all.example", "a.example"], "strict", ["k=v"], text)
+    assert (sets(x), denied(x), x["_knob_net"], x["_df_profile_kv"], x["_lf_text"]) == ((("X", "all"), ("X", "a")), ["all.example", "a.example"], "strict", ["k=v"], text)
     x = told(at("--role c fake")[1])
-    assert (sets(x), x["_deny_hosts"], x["_knob_net"]) == ((("X", "all"),), ["all.example"], "proxy")
+    assert (sets(x), denied(x), x["_knob_net"]) == ((("X", "all"),), ["all.example"], "proxy")
 
 
 def test_a_join_goes_by_the_lines_of_the_keepers_file_and_is_told_that_the_live_one_is_not_in_force(place, at):
     place.runs("default", copy=True).file("[deny]\nlive.example\n", "changed")
     (place.state / "fake" / place.slug / "default/keeper/dotfile.copy").write_text("[deny]\nkept.example\n")
     x = told(at("--role default fake")[1])
-    assert (x["_deny_hosts"], x["_lf_text"], x["_lf_sha"]) == (["kept.example"], "", "-") and "is not approved as it is now" in x["_lf_unapproved"]
+    assert (denied(x), x["_lf_text"], x["_lf_sha"]) == (["kept.example"], "", "-") and "is not approved as it is now" in x["_lf_unapproved"]
 
 
 def test_what_is_asked_of_a_proxy_where_none_filters_is_said_to_a_launch_alone(place, at, capfd):

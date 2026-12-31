@@ -388,8 +388,7 @@ class Goes(NamedTuple):
         refusals.of(lambda: world.filtered(r, environ, of.project, say), None)
         asked = Asked(tuple(host for host, _ in r.ssh), r.unrestricted, handed.key, handed.timeout, r.net.value)
         ssh = refusals.of(lambda: broker.Broker(asked, of.guard, of.project, session, environ, say), None) if r.broker else None
-        its = at_proxy.Asked(r.net.value, handed.port, r.allow, r.deny, r.retrieve_only, r.public, r.git)
-        proxy = refusals.of(lambda: at_proxy.Session(its, of.contract, session, environ, say, Ways()), None) if r.net.value in at_proxy.FILTERS else None
+        proxy = refusals.of(lambda: at_proxy.Session(at_proxy.Asked.of(r, handed.port), of.contract, session, environ, say, Ways()), None) if r.net.value in at_proxy.FILTERS else None
         net = refusals.of(lambda: network.Network(r, session, proxy.port if proxy else "", environ, say), None)
         has = refusals.of(lambda: world.conda(r, home, of.project), plan.Conda("", "", "", "", ""))
         return cls(of, session, said, handed, environment.exported(environ, said["locale"]), role, base.Account(name, directory) if name else None, has, ssh, proxy, net, say, refusals)

@@ -1025,8 +1025,11 @@ shows of a profile:
   is by default (#82). Listed as loudly as `UNMEASURED`, so it gets decided. A name is
   shown on one line, and a character in it that does not print as `cat -v` shows it;
 - **where the role can act as you** (#226), per outside service: your agent's API (your
-  login, always); GitHub -- no, when there is no credential (the `gh` channel is the
-  role's own and no `GH_TOKEN` is forwarded) or no GitHub host is reachable; read only,
+  login, always); GitHub -- no, when there is no credential or no GitHub host is
+  reachable. A credential is a `gh` login in what the role is given for the `gh` channel --
+  yours, another role's, or its own store's -- or one of `gh`'s token variables that the
+  role's environment has, by a forward, under `--preset native`, or from the file. A host
+  is reachable as the proxy would have it, by the lists or by `hosts = public`; read only,
   under `retrieve-only`; yes, writes included, otherwise -- with whether git's transport
   is refused, and under `proxy` a note that those lines bind only the tools that use the
   proxy; SSH -- the file's `[ssh]` hosts for the role, each with its section, plus any a

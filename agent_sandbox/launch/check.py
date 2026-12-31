@@ -1,5 +1,5 @@
 """WHAT `--check` SAYS, of the lines that the package makes and the engine prints at their place (#504, Stage 5a): the policy, what a launch of the role would go by, and a row for each channel and path of
-it; then two sections, of what is on the host and has a name that asb did not choose; and last what a launch binds, a row for each of its places, from what a launch itself would decide (launch/mounted.py).
+it; then two sections, of what is on the host and has a name that asb did not choose; one of where the role can act as the user; and last what a launch binds, a row for each of its places, from what a launch itself would decide (launch/mounted.py).
 
 EACH IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py, told.py). A NAME IS SHOWN, NEVER SENT:
 whoever may write in the agent's state directory or in a conda environment chooses the names there, so of a character in one that does not print, a tab and a line break among them, its bytes are shown."""
@@ -7,12 +7,14 @@ whoever may write in the agent's state directory or in a conda environment choos
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from typing import NamedTuple
 
-from ..core import agent, conda, tilde
+from ..core import agent, conda, files, tilde
 from ..core.agent import BASE, LINE, Level
 from ..core.connect import PROJECT, Of, Outside, filled, reading
 from ..core.links import DIR
@@ -27,6 +29,7 @@ from .given import Channels, Given, source_of
 from .mounted import Looked
 from .plan import COW, JOINS, At, What
 from .reach import Reach
+from .session import FILTERS, Asked, lets
 from .told import MISSING, NO_PATH, Told, first_turn
 from .who import Who
 
@@ -216,6 +219,76 @@ def _levels(s: Seen) -> str:
     plan = "never" if x.context_plan.value == BASE else "at %s of the stop" % x.context_plan.value
     rescue = "never" if x.context_rescue.value == BASE else "at %s tokens left" % x.context_rescue.value
     return " (and %s.level); levels: plan %s (%s), rescue %s (%s)" % (s.told.context.written, plan, x.context_plan.whence, rescue, x.context_rescue.whence)
+
+
+# ---- where the role can act as the user ----
+
+TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN")  # gh's own names
+_SECRETS = re.compile("TOKEN|KEY|SECRET|PASSWORD|CREDENTIAL")
+
+
+def acts(s: Seen, x: Looked, environ: Mapping[str, str]) -> str:
+    """Each service outside that the role can reach, with a credential for it that it has, by X, the launch that it would have (#226). The agent's own login is always there: it is the identity that a sandbox runs as."""
+    others = dict.fromkeys(n for n in s.reach.forward if n not in TOKENS and _SECRETS.search(n))
+    rows = [("your agent's API", "yes -- your login, the identity every sandbox runs as"), ("GitHub", _github(s, x, environ)), ("SSH", _ssh(s)), *((n, "forwarded from your shell when set: acts wherever its service is reachable") for n in others)]
+    return _section("Can act as you at  (an outside service this role can reach, and a credential for it)", ("%-20s %s" % r for r in rows))
+
+
+def _github(s: Seen, x: Looked, environ: Mapping[str, str]) -> str:
+    """By the credentials that the role has: a login of gh's, and a token in a variable; by what the proxy lets through; and by what it lets it do."""
+    r, mode = s.reach, s.reach.net.value
+    login, lacks = _login(s, x)
+    has = "; ".join([*([login] if login else []), *("%s, %s" % (n, "forwarded" if n in r.forward else "from your shell" if n in environ else "set by [env]") for n in TOKENS if x.variables.get(n))])
+    if not has:
+        return "no -- " + lacks
+    listed = mode in FILTERS
+    if mode == "none" or listed and not any(lets(h, Asked.of(r, ""), s.of.contract, environ) for h in ("github.com", "api.github.com")):
+        return "no -- a credential (%s), but no GitHub host is reachable" % has
+    said = "read only -- %s; retrieve-only refuses every write and GraphQL mutation" % has if listed and r.retrieve_only else "YES -- %s, writes included" % has
+    git = r.git if listed else ""
+    said += {"refuse": "; git transport refused", "fetch": "; git fetches but cannot push"}.get(git, "; git transport allowed")
+    return said + (" (proxy mode: binds the tools that use the proxy; strict binds every tool)" if mode == "proxy" and (r.retrieve_only or git) else "")
+
+
+def _login(s: Seen, x: Looked) -> tuple[str, str]:
+    """Of gh's: where the role has one, in words, "" for none; and then why it has not. It is in what the role is given at the channel's path: its own store, once that is begun, or what is read there; and, of a copy or a layer, what the role itself left in it."""
+    at = next((y for y in x.plan.each if y.asked.whose == "gh"), None)
+    none = "no GitHub credential here (gh is this role's own; no GH_TOKEN forwarded)"
+    if at is None:
+        return "", none
+    a, native = at.asked, s.given.preset.value == "native"
+    kept = at.store if at.what in (What.STORE, What.LAYER) and not a.scope and os.path.isdir(at.store) else ""
+    its = bool(kept) and a.mode in ("own", "seed-only")
+    where = "" if its or a.mode == "own" else at.source
+    if not (where and os.path.isfile(where + "/hosts.yml")) and kept and _left(kept, at.since):
+        where, its = kept, True
+    if where and os.path.isfile(where + "/hosts.yml"):
+        named = "this role's own store" if its else a.another.written if a.another else tilde(where, s.of.guard.home)
+        return "your gh login (%s), native" % named if native and not a.another else "a gh login (%s, %s)" % (named, a.mode), ""
+    if a.mode == "own" or native:
+        return "", none
+    if its or a.another:
+        return "", "gh is connected to %s, which is not logged in" % ("this role's own store, seeded once" if its else a.another.written if a.another else "")
+    return "", "gh is connected but not logged in: run `gh auth login` on the host; %s" % ("a running role sees it at once" if at.what in (What.HOSTS, What.LAYER) or at.layer else "the next launch has it")
+
+
+def _left(store: str, since: str) -> bool:
+    """Is a login in the role's STORE that the next launch leaves there? A copy's is taken away again where it is the one that the source had, by the record SINCE."""
+    if not os.path.isfile(store + "/hosts.yml"):
+        return False
+    had = None
+    with contextlib.suppress(ValueError, AttributeError):  # none, or none that can be read, as the sync has it
+        had = json.loads(files.read_if_regular(since)).get("hosts.yml") if since else None
+    return had is None or had != hashlib.sha256(files.read_if_regular(store + "/hosts.yml")).hexdigest()
+
+
+def _ssh(s: Seen) -> str:
+    """[net] git and retrieve-only are lines for HTTPS: a host by ssh is open in full (#293)."""
+    if s.reach.net.value == "none":
+        return "no -- no network"
+    hosts = ", ".join("%s (%s)" % (h, ", ".join(by)) for h, by in s.reach.ssh)
+    return hosts + (" -- through the broker; plus any host a launch names with --ssh; [net] git and retrieve-only do not reach into them: a push over SSH to a remote on them is possible where the account allows") if hosts else (
+        "only the hosts a launch names with --ssh, through the broker")
 
 
 # ---- what a launch binds ----
