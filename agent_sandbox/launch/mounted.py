@@ -26,14 +26,14 @@ from ..core.opened import BELOW, plain
 from ..core.stores import Store
 from ..core.values import under
 from ..core.ways import Ways
-from . import base, layers, links, made, pins, plan, start, words
+from . import base, broker, layers, links, made, pins, plan, start, words
 from .given import Handed
 from .links import OF_ANOTHER, Account, Told
 from .plan import LOWER, Join, Make, Reading
 from .reads import Reads
 from .words import Row
 
-MARKS = BASE, TREE, CONDA, CACHE, PLACES = "--asb-base", "--asb-project", "--asb-conda", "--asb-conda-cache", "--asb-places"  # in bash's list; bwrap knows none of them, so one that slips past stops it
+MARKS = BASE, TREE, CONDA, CACHE, PLACES, SSH = "--asb-base", "--asb-project", "--asb-conda", "--asb-conda-cache", "--asb-places", "--asb-ssh"  # in bash's list; bwrap knows none of them, so one that slips past stops it
 
 
 class Gate(Protocol):
@@ -65,7 +65,7 @@ def written(groups: Mapping[str, Sequence[str]]) -> str:
 
 class Decided(NamedTuple):
     """What a launch is judged by: its LIST, bwrap's words; the PLACES declared, and those of the profile's paths, each a channel's by its name; and once it stands, what is to be MADE, in an account's directory AGAIN, READ, and on RECORD;
-    the JOINS. The profile's sources ELSEWHERE, and its paths THROUGH which a link may lead. The ACCOUNT. The role's directory, at ROLE. By WAYS. And the profile's OWN binds, at these places."""
+    the JOINS. The profile's sources ELSEWHERE, and its paths THROUGH which a link may lead. The ACCOUNT. The role's directory, at ROLE. By WAYS. The profile's OWN binds, at these places. And its SSH."""
 
     list: Sequence[str]
     places: Mapping[str, Place]
@@ -80,6 +80,7 @@ class Decided(NamedTuple):
     through: frozenset[str] = frozenset()
     account: Account | None = None
     own: frozenset[str] = frozenset()
+    ssh: broker.Broker | None = None
 
 
 class Points(NamedTuple):
@@ -110,7 +111,7 @@ class Launch:
         """The answer; and bwrap's words, in the session's directory. Refused: why there is no launch."""
         rows = words.rows(self.d.list, self.ways)
         if native:
-            return self.done(rows, [made.Runs(q, q.read.source) for q in self.d.reads], None)
+            return self.done(self.with_keys(rows), [made.Runs(q, q.read.source) for q in self.d.reads], None)
         t, w = self.told, self.ways
         no_word_of_the_starts(rows)
         left = links.linked(rows, t, w, self.gate.fault, [q.read for q in self.d.reads])
@@ -121,33 +122,45 @@ class Launch:
             if (after := self.whole(rows, left.rows)) != whole:
                 whole = after
                 self.leave(whole, left)
-        whole = [self.stood_in(r, left.reads) for r in self.joined(whole)]
+        whole = [self.stood_in(r, left.reads) for r in self.joined(self.with_keys(whole))]
         p = pins.pinned(whole, t, w)
         no_word_of_the_starts(p.rows)  # a link's text, say, that is made again
         for text in pins.names_of_one(t.shown(p.rows)):
             msg(text)
         return self.done(p.rows, [made.Runs(q, q.read.source if self.marked(q.read.source) else at) for q, at in zip(self.d.reads, left.reads, strict=True) if at is not None], p)
 
+    def with_keys(self, rows: list[Row]) -> list[Row]:
+        """ROWS, with the public half of each key that the session's agent is to hold, now that nothing is left to be asked: ssh says which key is for which host."""
+        if self.d.ssh is None:
+            return rows
+        n = next(n for n, r in enumerate(rows) if r.words == self.d.ssh.variable) + 1
+        return [*rows[:n], *map(words.bound, self.d.ssh.resolves(self.d.places)), *rows[n:]]
+
     def done(self, rows: list[Row], runs: list[made.Runs], p: pins.Pinned | None) -> Groups:
         """All that the launch makes on the host, for ROWS as they are in the end; and the answer. P: with their pins; None: none is judged."""
-        cover, lacking = (p.cover, p.made) if p else ({}, [])
+        cover = p.cover if p else {}
         points = self.points(rows, cover, p.ways if p else self.ways)
         with contextlib.closing(Reads(self.of.project, p is None, self.environ)) as r:
             made.opens(r, runs)
-            self.maker.cover(cover, self.ways)
-            self.maker.again(self.d.again.stale, self.d.again.links)
-            for m in (*self.d.makes, *self.stand_ins):
-                self.maker.make(m)
-            made.read(r, runs, self.maker)
+            with self.d.ssh.running(r) if self.d.ssh else contextlib.nullcontext():  # before anything of the role's is made: a wrong passphrase leaves nothing
+                self.makes(rows, runs, p, points, r)
+        return {"list": words.said(rows), "joins": [x for j in self.joins for x in (j.kind, j.name, j.at, j.seed or "-", j.number)], "pinned": p.pinned if p else [], "fixed": ["1"] * (p is not None and p.fixed),
+                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "hosts": [x for at in self.hosts(rows) for x in at], "end": []}
+
+    def makes(self, rows: list[Row], runs: list[made.Runs], p: pins.Pinned | None, points: Points, r: Reads) -> None:
+        """What the role is given, once every source is open, in R; and bwrap's words."""
+        self.maker.cover(p.cover if p else {}, self.ways)
+        self.maker.again(self.d.again.stale, self.d.again.links)
+        for m in (*self.d.makes, *self.stand_ins):
+            self.maker.make(m)
+        made.read(r, runs, self.maker)
         with self.maker.places(points.makes):  # in directories of the user's: once nothing is left to be read that could refuse
-            self.maker.pins(lacking)
+            self.maker.pins(p.made if p else [])
             made.recorded(self.d.role, self.d.record)
             if p:
                 self.start(rows, {x.at for x in rows if x.mount and x.at in p.pinned})
             else:
                 self.file("bwrap.args", words.said(rows))
-        return {"list": words.said(rows), "joins": [x for j in self.joins for x in (j.kind, j.name, j.at, j.seed or "-", j.number)], "pinned": p.pinned if p else [], "fixed": ["1"] * (p is not None and p.fixed),
-                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "hosts": [x for at in self.hosts(rows) for x in at], "end": []}
 
     def points(self, rows: Sequence[Row], cover: Collection[str], ways: Ways) -> Points:
         """The places on the host at which bwrap mounts, by ROWS. One that is missing it makes itself, where the mount above shows the host read-write; where that shows it read-only it cannot, and so asb does. Refused: something else
@@ -272,7 +285,7 @@ class Launch:
     def judged(self, r: Row, m: Mount, pinned: Collection[str]) -> bool:
         """Is what R binds the launch's, and not of the lines that have the world of the sandbox: the system, conda, the agent?"""
         t = self.told
-        return (m.brought or r.at in pinned or r.line in t.places or r.at in (t.project, t.base) or t.asbs(r.source) or r.at.startswith(LOWER) or t.account is not None and os.path.dirname(r.at) == t.base)
+        return (m.brought or self.d.ssh is not None and r.at in self.d.ssh.opened or r.at in pinned or r.line in t.places or r.at in (t.project, t.base) or t.asbs(r.source) or r.at.startswith(LOWER) or t.account is not None and os.path.dirname(r.at) == t.base)
 
 
 def no_word_of_the_starts(rows: Iterable[Row]) -> None:
@@ -294,6 +307,7 @@ def named(pinned: Iterable[str], told: Told, slug: str) -> str:
 
 def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud: bool) -> tuple[Decided, bool]:
     """What bash SAID of a launch, with what its role is given, at each mark; is it NATIVE? What is said of it is said, LOUD or not. Refused: a place is refused, or the base, or the project."""
+    ssh = broker.Broker(broker.read(said["ssh"]), of.guard, of.project, session, environ, broker.aloud(loud)) if SSH in said["list"] else None  # the first: no program of ssh's runs before its files are judged
     home, (handed,), (role, name, directory, *_) = environ["HOME"], said["given"], said["role"]
     given = Handed.read(handed)
     if taken := next((m for m in MARKS if said["list"].count(m) > 1), ""):
@@ -324,6 +338,9 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
     if CACHE in said["list"]:
         part(CACHE, lambda: plan.cache(p, has.cache, of.guard, who, of.project))
     part(PLACES, lambda: plan.planned(p, places, who, base_ if account else ""))
+    if ssh:
+        part(SSH, lambda: p.mounts.extend(ssh.mounts()))
+        parts[SSH] += ssh.variable
     if why := next((x.why for x in p.each if x.why), None):
         raise why
     for always, text in (*((True, x) for x in given.said), *p.said):
@@ -331,7 +348,7 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
             msg(text)
     links_ = frozenset(at for ch in of.contract.channels for x in ch.paths if any(k == "links" for k, _ in x.says) for at in [filled(x.path, of)])
     return Decided([y for w in said["list"] for y in (parts[w] if w in MARKS else [w])], p.places, p.ways, role, p.reads, p.makes, again, p.record, p.joins, frozenset(sources.values()), links_,
-                   Account(directory, p.ways(base_).target, again.names) if account else None, own), native
+                   Account(directory, p.ways(base_).target, again.names) if account else None, own, ssh), native
 
 
 def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple[Of, Gate]], slug: Callable[[str], str]) -> int:

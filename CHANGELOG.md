@@ -1399,6 +1399,15 @@ names are gone; there are no aliases for removed names before 1.0.
     dotfiles is one:** keep the file in `~/.ssh`. So is an `Include` whose name has a token, a variable or another user's home in it.
   - A key that `--ssh-key` names may lie anywhere, but no symbolic link on its way, or on that of its `KEY.pub`, may stand in a directory that a sandbox can be given.
   - `asb --check` refuses `--ssh-unrestricted` under `strict` as a launch does.
+- **The session's ssh agent, its keys and what the role is shown of ssh are the package's (T120).** What changes for a launch with an ssh host:
+  - Each limit of a key goes to `ssh-add` as it is written, that of a host with another port than 22, `[HOST]:PORT`, too.
+  - **A key whose path has a blank in it is found,** where ssh's configuration names one: such a launch was refused.
+  - A key that lies where a sandbox can be given to write, the project say, is loaded from what was judged, and a certificate beside it, `KEY-cert.pub`, is not; both are said. A key in `~/.ssh` is loaded with its certificate, as before.
+  - Where a line of `[connect]` gives the place of a `KEY.pub`, or a directory above it, the line says what shows there.
+  - ssh is asked about a host, and a passphrase is asked for, once the launch has nothing left to ask about its links. A launch that is refused for a host, a key or a passphrase has made nothing of the role's.
+  - **The command of a `Match exec` in ssh's configuration is not run on the host when a launch asks ssh about a host:** ssh goes on as if it had failed, and the launch and `asb --check` name the line. Where such a line of yours decides the address, the port, the
+    user or the key of a host that a launch names, write a `Host` block that says them, above that line and under a name of its own, and name that one: inside the sandbox ssh reads `~/.ssh/config` as before, and runs the command there.
+  - Where `ssh-agent` does not start, the launch says so. The two lines about a host with no key on record are one.
 - **`[agent] hide` and `account-paths` are read from the profile's `agent-sandbox` file alone (T117):** a `profile_hide` or `profile_account_paths` that a profile's script sets is read no more.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.

@@ -51,7 +51,7 @@ _as_engine_help_footer() {
 # What an answer may set, beside the file's lines (_as_file_names) and the contract's names (_as_contract_names): what a later phase reads of the line, then who runs,
 # the file in force, and what the sandbox may reach (agent_sandbox/launch/names.py). A name that is not here is no answer.
 _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose
-  _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted _ssh_key _ssh_timeout _ssh_want
+  _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted _ssh_key _ssh_timeout
   _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _agent_flag _account_flag
   _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
@@ -1336,6 +1336,7 @@ _as_mounts() {
     _as_group role "$_keeper_sb" "$_acct_name" "$_acct_dir" "$connect_sync" "$_self_cmd"
     _as_group declined "${_links_declined[@]}"
     _as_group conda "$_conda_base" "$_conda_tool" "$_conda_env" "$_conda_mode_given" "$_conda_cache"
+    _as_group ssh "$_ssh_unrestricted" "$_ssh_key" "$_ssh_timeout" "${_knob_net:-proxy}" "${_ssh_hosts[@]}"
   } >"$f" || return 1
   _as_package mounts "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
   mapfile -d '' -t got <"$f"
@@ -4515,21 +4516,6 @@ _as_version_said() {
 # The network and the host's devices: the proxy, ports, ssh, gpu, conda, the CA,
 # seccomp. Python: Stage 5a.
 
-_as_ssh_pick_key() {
-  # $1 = `ssh -G` output. Print the first readable IdentityFile ssh itself
-  # would try (config-aware). FIDO *_sk keys need a provider; skip them.
-  local cand
-  while read -r cand; do
-    cand="${cand/#\~/$HOME}"
-    [[ "$cand" == *_sk ]] && continue
-    [[ -r "$cand" ]] && {
-      printf '%s\n' "$cand"
-      return 0
-    }
-  done < <(awk '$1=="identityfile"{print $2}' <<<"$1")
-  return 1
-}
-
 # _as_ssh_spec_ok SPEC -- is SPEC a host an .agent-sandbox [ssh] line may name: a
 # hostname, user@host, or a ~/.ssh/config alias, in the characters those take. The
 # file is text someone else may have written, so nothing that ssh or ssh-add could read
@@ -4537,157 +4523,6 @@ _as_ssh_pick_key() {
 # at the launch, as they check --ssh.
 _as_ssh_spec_ok() {
   [[ "$1" =~ ^([A-Za-z0-9._-]+@)?[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$ ]]
-}
-
-_as_ssh_setup() {
-  # See docs/ssh.md. Runs on the HOST, before the sandbox
-  # exists: resolves each --ssh spec through ~/.ssh/config, checks the host
-  # key is already trusted, starts a fresh agent, loads the key(s) with
-  # destination constraints, and binds only the agent socket (plus the
-  # public known_hosts/config files and each loaded key's KEY.pub) into the sandbox.
-  local kh="$HOME/.ssh/known_hosts" cfg="$HOME/.ssh/config"
-  { command -v ssh-agent && command -v ssh-add && command -v ssh-keygen; } >/dev/null \
-    || {
-      _as_msg "ssh-agent/ssh-add/ssh-keygen not found (install openssh-client)"
-      return 1
-    }
-  [[ -r "$kh" ]] || {
-    _as_msg "$kh not readable; --ssh needs pre-trusted host keys there"
-    return 1
-  }
-
-  declare -A _by_key=() # key file -> space-separated constraints
-  local spec g host user port khname key localuser
-  localuser="$(id -un)"
-  for spec in "${_ssh_hosts[@]}"; do
-    [[ "$spec" != -* ]] || {
-      _as_msg "bad --ssh host '$spec'"
-      return 1
-    }
-    g="$(ssh -G "$spec" 2>/dev/null)" || {
-      _as_msg "cannot resolve '$spec' (ssh -G failed)"
-      return 1
-    }
-    host="$(awk '$1=="hostname"{print $2; exit}' <<<"$g")"
-    user="$(awk '$1=="user"    {print $2; exit}' <<<"$g")"
-    port="$(awk '$1=="port"    {print $2; exit}' <<<"$g")"
-    # Pin the user only when asked for: user@ in the spec, or set by config.
-    [[ "$spec" != *@* && "$user" == "$localuser" ]] && user=""
-    khname="$host"
-    [[ "$port" != 22 ]] && khname="[$host]:$port"
-    if ! ssh-keygen -F "$khname" -f "$kh" >/dev/null 2>&1; then
-      _as_msg "no trusted host key for '$khname' (--ssh $spec) in $kh."
-      echo "               Connect once from a HOST shell to record it:   ssh $spec" >&2
-      return 1
-    fi
-    key="$_ssh_key"
-    [[ -n "$key" ]] || key="$(_as_ssh_pick_key "$g")" \
-      || {
-        _as_msg "no readable private key for '$spec'; pass --ssh-key PATH"
-        return 1
-      }
-    _by_key[$key]+=" ${user:+$user@}$khname"
-    _ssh_endpoints+=("$host $port") # for strict mode: firewall pinholes + /etc/hosts
-  done
-  if ((_ssh_unrestricted)); then
-    key="$_ssh_key"
-    [[ -n "$key" ]] || key="$(_as_ssh_pick_key "$(ssh -G agent-sandbox.invalid 2>/dev/null)")" \
-      || {
-        _as_msg "no readable private key found under ~/.ssh; pass --ssh-key PATH"
-        return 1
-      }
-    _by_key[$key]=""
-  fi
-
-  _as_session_begin || return 1
-
-  # A fresh agent for this session only. Its socket is the one secret-
-  # bearing thing bound in; the key files themselves never are.
-  local sock="$_session_dir/agent.sock"
-  # 9>&-: the agent outlives this process, and fd 9 is the keeper lock.
-  eval "$(ssh-agent -s -a "$sock" 9>&-)" >/dev/null \
-    || {
-      _as_msg "ssh-agent failed to start"
-      return 1
-    }
-  _ssh_agent_pid="$SSH_AGENT_PID"
-  printf '%s\n' "$_ssh_agent_pid" >"$_session_dir/agent.pid"
-
-  local c pub
-  local -a add
-  for key in "${!_by_key[@]}"; do
-    add=()
-    [[ -n "$_ssh_timeout" ]] && add+=(-t "$_ssh_timeout")
-    if [[ -n "${_by_key[$key]}" ]]; then
-      for c in ${_by_key[$key]}; do add+=(-h "$c"); done # no spaces in constraints
-      add+=(-H "$kh")
-      _as_info "session agent: $key constrained to:${_by_key[$key]}${_ssh_timeout:+  (lifetime $_ssh_timeout)}"
-    else
-      _as_msg "session agent: $key UNRESTRICTED${_ssh_timeout:+  (lifetime $_ssh_timeout)}"
-    fi
-    SSH_AUTH_SOCK="$sock" ssh-add "${add[@]}" "$key" \
-      || {
-        _as_msg "ssh-add failed for $key"
-        return 1
-      }
-    # The key's public half, at its own path: with `IdentitiesOnly yes` ssh offers only
-    # the identities the config names, and for an IdentityFile whose private file it
-    # cannot read it finds the agent's key by KEY.pub. Public data, like known_hosts;
-    # the private file is never bound.
-    pub="$key.pub"
-    [[ "$pub" == /* ]] || pub="$PWD/$pub"
-    if [[ -f "$pub" && -r "$pub" ]]; then
-      args+=(--ro-bind "$pub" "$pub")
-    else
-      _as_info "session agent: no readable $key.pub; inside the sandbox ssh offers this key only where the config does not say IdentitiesOnly yes"
-    fi
-  done
-
-  args+=(
-    --bind "$sock" "$sock"
-    --setenv SSH_AUTH_SOCK "$sock"
-    --ro-bind "$kh" "$kh"
-  )
-  [[ -r "$cfg" ]] && args+=(--ro-bind "$cfg" "$cfg")
-  _as_ssh_sysconfig_copies || return 1
-  # Strict mode once ran the agent as uid 0 (pasta maps the one uid to root), and ssh
-  # then resolved ~ through getpwuid(0) to root's home rather than $HOME, missing the
-  # binds above. Since #63 the sandbox runs as your uid in every network mode (measured
-  # by tests/live/ssh.bats), so this copy at uid 0's home is a fallback only: harmless,
-  # and kept for a strict launch that ever maps root again.
-  local _root_home
-  _root_home="$(getent passwd 0 2>/dev/null | cut -d: -f6)"
-  if [[ -n "$_root_home" && "$_root_home" != "$HOME" ]]; then
-    args+=(--ro-bind "$kh" "$_root_home/.ssh/known_hosts")
-    [[ -r "$cfg" ]] && args+=(--ro-bind "$cfg" "$_root_home/.ssh/config")
-  fi
-  return 0
-}
-
-# _as_ssh_sysconfig_copies [DIR] -- the system ssh config's includes, DIR (default
-# /etc/ssh/ssh_config.d), as copies owned by you, bound over the originals. They are
-# owned by root, which the sandbox's user namespace does not map, so inside they belong
-# to "nobody", and OpenSSH refuses an included file whose owner is neither root nor you:
-# every ssh then exits 255 ("Bad owner or permissions", measured with OpenSSH 10.2 on
-# Ubuntu 26.04, whose systemd puts 20-systemd-ssh-proxy.conf there). The copy is the
-# host's content, made at each launch into the session dir, so an edit on the host
-# arrives at the next launch. A file there that is a symlink is bound at its target:
-# bubblewrap 0.12 refuses a mount on a symlink, and ssh follows the link to the copy.
-_as_ssh_sysconfig_copies() {
-  local d="${1:-/etc/ssh/ssh_config.d}" f out dst
-  [[ -d "$d" ]] || return 0
-  for f in "$d"/*; do
-    [[ -f "$f" && -r "$f" ]] || continue # -f follows a symlink to its file
-    mkdir -p "$_session_dir/ssh_config.d" || return 1
-    out="$_session_dir/ssh_config.d/${f##*/}"
-    dst="$(readlink -f -- "$f")"
-    if ! cp -L -- "$f" "$out" || ! chmod 644 "$out"; then
-      _as_msg "cannot copy $f for the sandbox's ssh"
-      return 1
-    fi
-    args+=(--ro-bind "$out" "$dst")
-  done
-  return 0
 }
 
 # _as_deny_takes DENY HOST -- would the [deny] host DENY take HOST (one of the profile's
@@ -5144,51 +4979,6 @@ _as_ca_env() {
   return 0
 }
 
-# For AGENT_SANDBOX_NET=strict: turn the --ssh endpoints (_ssh_endpoints, "host
-# port" pairs captured by _as_ssh_setup) into nft accept rules and an /etc/hosts
-# the sandbox can resolve without DNS. Runs on the HOST. Each host is resolved
-# to its IPv4 address(es) and ALL are pinned (so a round-robin rotation within
-# the session still lands on an allowed address); IPv6 is not supported yet.
-# Sets the caller's _ssh_nftrules (nft chain lines) and binds a combined
-# /etc/hosts. The socket, known_hosts and the destination constraint are already
-# handled by _as_ssh_setup; this only opens the firewall to the named hosts and
-# lets their names resolve.
-_as_strict_ssh_rules() {
-  _ssh_nftrules=""
-  ((${#_ssh_endpoints[@]})) || return 0
-  command -v getent >/dev/null || {
-    _as_msg "strict --ssh needs 'getent' to resolve hosts and pin the firewall; not found."
-    return 1
-  }
-  local ep host port ips ip hosts_extra=""
-  for ep in "${_ssh_endpoints[@]}"; do
-    host="${ep% *}" port="${ep#* }"
-    ips="$(getent ahostsv4 "$host" 2>/dev/null | awk '{print $1}' | sort -u)"
-    [[ -n "$ips" ]] || {
-      _as_msg "strict --ssh: cannot resolve '$host' to an IPv4 address to pin the firewall (IPv6-only is not supported yet)."
-      return 1
-    }
-    while IFS= read -r ip; do
-      [[ -z "$ip" ]] && continue
-      printf -v _ssh_nftrules '%s  ip daddr %s tcp dport %s accept\n' "$_ssh_nftrules" "$ip" "$port"
-      hosts_extra+="$ip $host"$'\n'
-    done <<<"$ips"
-    _as_msg "strict --ssh: $host reachable at $(tr '\n' ' ' <<<"$ips")on port $port (direct, outside the proxy)"
-  done
-  # Names cannot be resolved by DNS in strict mode (the firewall drops it), so
-  # bind the host's /etc/hosts plus these mappings over /etc/hosts inside.
-  local hostsfile="$_session_dir/etc-hosts"
-  {
-    [[ -r /etc/hosts ]] && cat /etc/hosts
-    printf '%s' "$hosts_extra"
-  } >"$hostsfile" || {
-    _as_msg "strict --ssh: cannot write $hostsfile"
-    return 1
-  }
-  args+=(--ro-bind "$hostsfile" /etc/hosts)
-  return 0
-}
-
 # Launch for strict mode. pasta owns the network namespace and forwards it to
 # the host in userspace, so the sandbox has no direct route out; an nftables
 # rule installed in that netns drops everything except the proxy on the gateway.
@@ -5214,14 +5004,14 @@ _as_strict_ssh_rules() {
 # Verified on Ubuntu 24.04 (passt 2024-02-20): with the defaults a host-only
 # 127.0.0.1 listener was reachable from inside and a sandbox listener appeared
 # on the host; with none, neither.
-# $1 = nft binary path, $2 = extra nft chain lines (strict --ssh host pinholes, the
-# replies on ports published at an address, or empty), $3 = -T spec, $4 = -t specs
+# $1 = nft binary path, $2 = extra nft chain lines (the replies on ports published at an
+# address, or empty; the --ssh hosts' are in the session's ssh.nft), $3 = -T spec, $4 = -t specs
 # separated by spaces (one per address; `none`), $5 = seccomp filter path (or empty),
 # $6 = the proxy's port on the host (_as_proxy_port), which the gateway forwards to,
 # $7.. = "bwrap -- agent": its options are in the session directory's bwrap.args
 # (_as_launch), and the per-session proxy token in its proxy.token.
 _as_launch_pasta() {
-  local nftbin="$1" sshrules="$2" tcp_ns="$3" tcp_host="$4" seccomp_bpf="$5" pport="$6"
+  local nftbin="$1" rules="$2" tcp_ns="$3" tcp_host="$4" seccomp_bpf="$5" pport="$6"
   shift 6
   # One -t per published address (pasta takes it repeated).
   local -a tspecs=() topts=()
@@ -5229,9 +5019,8 @@ _as_launch_pasta() {
   read -ra tspecs <<<"$tcp_host"
   for ts in "${tspecs[@]}"; do topts+=(-t "$ts"); done
   # The bash -c body runs inside pasta's netns, before bwrap; its $vars expand
-  # there, not here. $sshrules (built on the host from --ssh, already resolved to
-  # IPs, and the replies on ports published at an address) is spliced into the
-  # chain after the proxy rule.
+  # there, not here. $rules (the addresses of the --ssh hosts, and the replies on ports
+  # published at an address) is spliced into the chain after the proxy rule.
   # The namespace keeps the host's name: a 2026 passt (git20260120, Ubuntu 26.04) names
   # the namespace it makes `pasta-<host>` unless told otherwise with --hostname, while
   # the 2024 one (git20240220, 24.04) has no such option and leaves the name alone
@@ -5250,12 +5039,15 @@ _as_launch_pasta() {
   _as_py_dir
   # shellcheck disable=SC2016
   _launch=(pasta --config-net --quiet -T "$tcp_ns" -U none "${topts[@]}" -u none ${hopts[@]+"${hopts[@]}"} -- bash -c '
-    nftbin=$1 sshrules=$2 sd=$3 bpf=$4 pport=$5 py=$6 start=$7 home=$8 proj=$9
+    nftbin=$1 rules=$2 sd=$3 bpf=$4 pport=$5 py=$6 start=$7 home=$8 proj=$9
     shift 9
     # The per-session proxy token, from the file the proxy addon reads too: not on
     # this command line, which the host shows to anyone who lists processes.
     auth=""
     [ -s "$sd/proxy.token" ] && auth="$(cat "$sd/proxy.token"):x"
+    # The addresses of the --ssh hosts, one rule a line (agent_sandbox/launch/broker.py).
+    [ ! -s "$sd/ssh.nft" ] || rules="$(cat "$sd/ssh.nft")
+$rules"
     ipbin=$(command -v ip 2>/dev/null || true)
     [ -n "$ipbin" ] || for c in /usr/sbin/ip /sbin/ip; do [ -x "$c" ] && ipbin=$c && break; done
     gw=$([ -n "$ipbin" ] && "$ipbin" -4 route show default 2>/dev/null | sed -n "s/.*via \([0-9.]*\).*/\1/p" | head -1)
@@ -5263,7 +5055,7 @@ _as_launch_pasta() {
       echo "agent-sandbox: strict mode found no IPv4 gateway inside the network namespace, so there is no route to the proxy; refusing to launch." >&2
       exit 1
     fi
-    printf "table inet agent_sandbox {\n chain output {\n  type filter hook output priority 0; policy drop\n  oifname \"lo\" accept\n  ip daddr %s tcp dport %s accept\n%s }\n}\n" "$gw" "$pport" "$sshrules" | "$nftbin" -f - || {
+    printf "table inet agent_sandbox {\n chain output {\n  type filter hook output priority 0; policy drop\n  oifname \"lo\" accept\n  ip daddr %s tcp dport %s accept\n%s }\n}\n" "$gw" "$pport" "$rules" | "$nftbin" -f - || {
       echo "agent-sandbox: strict-mode egress firewall failed to load; refusing to launch" >&2
       exit 1
     }
@@ -5282,7 +5074,7 @@ _as_launch_pasta() {
       --setenv http_proxy "$pxy" --setenv https_proxy "$pxy" >>"$sd/bwrap.args" || exit 1
     # what becomes bwrap, with no environment (_as_keeper_exec); the filter is fd 10
     exec -c "$py" -I -S "$start" "$bwrapbin" "$sd/bwrap.args" "$home" "$proj" "$@" 10<"${bpf:-/dev/null}"
-  ' agent-sandbox-strict "$nftbin" "$sshrules" "$_session_dir" "$seccomp_bpf" "$pport" "$_as_py_cur/env/bin/python3" "${engine%/*}/agent_sandbox/launch/start.py" "$HOME" "$_proj" "$@")
+  ' agent-sandbox-strict "$nftbin" "$rules" "$_session_dir" "$seccomp_bpf" "$pport" "$_as_py_cur/env/bin/python3" "${engine%/*}/agent_sandbox/launch/start.py" "$HOME" "$_proj" "$@")
 }
 
 # ===== MODULE keeper ====================================================================
@@ -5626,9 +5418,10 @@ _as_placeholder_release() {
 _as_session_cleanup() {
   # Kill only if the recorded PID is still an ssh-agent -- guards against a
   # PID that was already reaped and recycled to an unrelated process.
-  if [[ -n "${_ssh_agent_pid:-}" &&
-    "$(cat "/proc/${_ssh_agent_pid}/comm" 2>/dev/null)" == ssh-agent ]]; then
-    kill "$_ssh_agent_pid" 2>/dev/null
+  local pid=""
+  if [[ -n "${_session_dir:-}" ]] && read -r pid 2>/dev/null <"$_session_dir/agent.pid" \
+    && [[ -n "$pid" && "$(cat "/proc/$pid/comm" 2>/dev/null)" == ssh-agent ]]; then
+    kill "$pid" 2>/dev/null
   fi
   if [[ -n "${_session_dir:-}" ]]; then
     rm -rf -- "$_session_dir"
@@ -5637,7 +5430,7 @@ _as_session_cleanup() {
   # state-bind loop and _as_placeholder_register).
   _as_placeholder_release
   _as_placeholder_files=() _as_placeholder_maybe=()
-  _ssh_agent_pid="" _session_dir=""
+  _session_dir=""
   return 0
 }
 
@@ -7081,7 +6874,7 @@ _as_launch() {
   # The launch's exit is the supervisor's now: it removes the session directory, stops
   # the ssh agent and removes the mount-point files once the keeper ends.
   trap - EXIT INT TERM HUP
-  _session_dir="" _ssh_agent_pid="" _as_placeholder_files=() _as_placeholder_maybe=()
+  _session_dir="" _as_placeholder_files=() _as_placeholder_maybe=()
   # A signal during the start, recorded (_as_handover_defer), checked once the handlers are
   # reset, so that none falls between: the launch does not join, and the keeper it
   # started, with nothing joined, ends at once, with its cleanup. The launch ends after
@@ -7172,7 +6965,7 @@ agent_sandbox() (
   # the GPUs' nodes on this host; and what a launch says of a node that is not there, and of a port at an address
   local -a _gpu_nodes=() _gpu_lacks=() _ports_said=()
   local -a _permission_rules=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
-  local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _ssh_want=0 _preset_flag="" _overlay_flag=""
+  local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
   # What each channel, by its name, and each path, by its place, is given (agent_sandbox/launch/given.py): its mode, its scope, and where that was said.
   local -A _connect_mode=() _connect_where=() _connect_scope=()
@@ -8171,24 +7964,10 @@ agent_sandbox() (
   # The channels, the path declarations and the per-session scratch, by depth: here,
   # after the working-tree bind, or the project would cover every declaration inside it.
   args+=(--asb-places) # by the package, too
-  # ----- per-session state: SSH agent, --allow include -----
-  # Both run on the HOST, before the sandbox exists. See docs/ssh.md and
-  # docs/network.md.
-  local _ssh_agent_pid="" _proxy_auth="" _seccomp_bpf="" _seccomp_src=""
-  local -a _ssh_endpoints=()
-  # In strict mode --ssh opens a firewall pinhole to each NAMED host (resolved
-  # and pinned below); --ssh-unrestricted has no host to pin, so refuse it here,
-  # before any agent is started.
-  if [[ "${_knob_net:-proxy}" == strict ]] && ((_ssh_unrestricted)); then
-    _as_msg "--ssh-unrestricted is not supported in strict mode (the egress firewall pins named hosts); use --ssh HOST."
-    return 2
-  fi
-  if ((_ssh_want)); then
-    _as_ssh_setup || {
-      _as_session_cleanup
-      return 1
-    }
-  fi
+  # ssh: the session's agent and what is shown of it are the package's as well (agent_sandbox/launch/broker.py; docs/ssh.md).
+  if ((${#_ssh_hosts[@]} || _ssh_unrestricted)); then args+=(--asb-ssh); fi
+  # ----- per-session state: --allow include, on the HOST, before the sandbox exists. See docs/network.md.
+  local _proxy_auth="" _seccomp_bpf="" _seccomp_src=""
   # The session's token and files: --allow and the dot-file's hosts, the profile's own
   # (#181), [deny], retrieve-only. EVERY PROXIED LAUNCH GETS A TOKEN: the proxy serves
   # live sessions only and refuses an anonymous client, so a session without one could
@@ -8462,18 +8241,9 @@ agent_sandbox() (
       )
       _as_ca_bind
       _as_ca_env
-      # --ssh in strict: open the firewall to the named hosts (resolved to IPs on
-      # the host) and let their names resolve without DNS. See _as_strict_ssh_rules.
-      local _ssh_nftrules=""
-      if ((_ssh_want)); then
-        _as_strict_ssh_rules || {
-          _as_session_cleanup
-          return 1
-        }
-      fi
       _bwrap_opts=("${args[@]}")
       _as_session_begin || return 1 # the wrapper is given its path now
-      _as_launch_pasta "$_nftbin" "$_ssh_nftrules$_reply_nftrule" "$_tcp_ns" "$_tcp_host" "$_seccomp_bpf" "$_proxy_port" bwrap
+      _as_launch_pasta "$_nftbin" "$_reply_nftrule" "$_tcp_ns" "$_tcp_host" "$_seccomp_bpf" "$_proxy_port" bwrap
       _as_launch -- "${_run_argv[@]}"
       ;;
   esac

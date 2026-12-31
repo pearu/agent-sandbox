@@ -127,7 +127,7 @@ def of_reach(r: Reach) -> Iterator[Name]:
         yield "set", "_conda_mode_src", whose.why
         yield "set", "_conda_root", whose.root
         yield "set", "_conda_mm", whose.tool
-    yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _ssh_want=r.broker, _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
+    yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
     for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
                          "_gpu_nodes": r.nodes, "_gpu_lacks": ["gpu: %s is not on this host; not passed in" % g for g in r.absent],
                          "_ports_said": ["strict: agent port %s published at %s" % (p.rpartition(":")[2], published(p)) for p in r.agent_ports.each if ":" in p],

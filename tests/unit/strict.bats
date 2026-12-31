@@ -46,7 +46,8 @@ set +x
 [ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"
 exit 0
 S
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$H/bin/nft"
+  # an nft that keeps the ruleset it is given
+  printf '#!/usr/bin/env bash\ncat >"%s/nft.rules"\n' "$H" >"$H/bin/nft"
   chmod +x "$H/bin/pasta" "$H/bin/nft" "$H/bin/ip"
   make_fake_ca "$H/ca.pem"
   PROJ="$(cd "$H/proj" && pwd -P)"
@@ -160,7 +161,7 @@ pasta_argv() {
 }
 
 @test "strict: --ssh HOST opens a firewall pinhole to the host's resolved IPv4(s) and binds an /etc/hosts mapping" {
-  # Stub the ssh toolchain and name resolution so _as_ssh_setup succeeds without
+  # Stub the ssh toolchain and name resolution so the ssh broker succeeds without
   # a real agent or a trusted key; the engine's pasta argv is the contract.
   cat >"$H/bin/ssh" <<'X'
 #!/usr/bin/env bash
@@ -203,9 +204,9 @@ X
   # bwrap's options reach it through a file, not pasta's command line
   mapfile -t P <"$H/argv"
   JOINED=" ${P[*]} "
-  # both resolved IPs pinned on port 22, spliced into the ruleset
-  grep -q 'ip daddr 10.20.30.40 tcp dport 22 accept' "$H/pasta_argv"
-  grep -q 'ip daddr 10.20.30.41 tcp dport 22 accept' "$H/pasta_argv"
+  # both resolved IPs pinned on port 22, in the ruleset that nft is given
+  grep -q 'ip daddr 10.20.30.40 tcp dport 22 accept' "$H/nft.rules"
+  grep -q 'ip daddr 10.20.30.41 tcp dport 22 accept' "$H/nft.rules"
   [[ "$JOINED" == *" --ro-bind "*"/etc-hosts /etc/hosts "* ]] # /etc/hosts injected
   [[ "$JOINED" == *" SSH_AUTH_SOCK "* ]]                      # the agent socket is still bound
   # known_hosts is bound both at $HOME/.ssh and at uid 0's home, because in strict
@@ -232,7 +233,7 @@ X
   run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_SESSION_BASE="$H/base" -- asb claude --version
   [ "$status" -eq 0 ]
-  grep -q 'ip daddr 10.20.30.40 tcp dport 22 accept' "$H/pasta_argv"
+  grep -q 'ip daddr 10.20.30.40 tcp dport 22 accept' "$H/nft.rules"
   mapfile -t P <"$H/argv"
   [[ " ${P[*]} " == *" --ro-bind "*"/etc-hosts /etc/hosts "* ]]
   [[ "$output" == *"git.example reachable at 10.20.30.40 on port 22"* ]]
@@ -318,8 +319,6 @@ S
 }
 
 @test "strict: the nft rule and the proxy URL carry the proxy's port: 8888, install.sh's recorded one, the knob's (#335)" {
-  # an nft that keeps the ruleset it is given
-  printf '#!/usr/bin/env bash\ncat >"%s/nft.rules"\n' "$H" >"$H/bin/nft"
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
   grep -qx '  ip daddr 10.9.9.1 tcp dport 8888 accept' "$H/nft.rules"

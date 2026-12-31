@@ -602,7 +602,7 @@ bash52() {
   BASH52="$b"
 }
 
-# make_ssh_stubs -- an ssh toolchain that lets _as_ssh_setup run without a real agent or
+# make_ssh_stubs -- an ssh toolchain that lets the ssh broker run without a real agent or
 # a trusted key: `ssh -G` resolves any spec (user@host pins the user; else it is yours,
 # which the engine does not pin), every host key is "found", ~/.ssh/id_ed25519 is the
 # key picked, the agent only creates its socket path, and ssh-add appends its arguments,

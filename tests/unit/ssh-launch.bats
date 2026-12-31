@@ -101,15 +101,13 @@ refused() {
   [ "$(cat "$LOG")" = "-h you@[two.example]:2222 -H $S/known_hosts $S/id_ed25519" ]
   echo '[two.example]:2222' >"$SAY/unknown"
   run_engine -- asb --ssh two.example claude --version
-  refused "ssh two.example"
-  [[ "$output" == *"no trusted host key for '[two.example]:2222' (--ssh two.example) in $S/known_hosts."* ]]
+  refused "no trusted host key for '[two.example]:2222' (--ssh two.example) in $S/known_hosts. Connect once from a HOST shell to record it: ssh two.example"
 }
 
 @test "a host with no key on record refuses the launch, with the command that records one" {
   echo one.example >"$SAY/unknown"
   run_engine -- asb --ssh one.example claude --version
-  refused "Connect once from a HOST shell to record it:   ssh one.example"
-  [[ "$output" == *"no trusted host key for 'one.example' (--ssh one.example) in $S/known_hosts."* ]]
+  refused "no trusted host key for 'one.example' (--ssh one.example) in $S/known_hosts. Connect once from a HOST shell to record it: ssh one.example"
 }
 
 @test "with no key that can be read the launch is refused, for a host and for --ssh-unrestricted" {
@@ -265,4 +263,17 @@ refused() {
   [ "$status" -eq 0 ]
   [ -s "$H/join" ]
   [ ! -e "$H/ssh.log" ]
+}
+
+@test "a Match exec of ssh's configuration: the launch and --check each say once that its command is not run, and ssh has a shell that fails" {
+  local says="agent-sandbox: ssh: a Match exec (~/.ssh/config, line 1): asb does not run its command on this host, and takes each host as if it had failed"
+  printf '#!/usr/bin/env bash\nset +x\necho "$SHELL" >>"%s/shells"\ncat "%s/${2:-}"\n' "$H" "$SAY" >"$H/bin/ssh"
+  echo 'Match exec "true"' >"$S/config"
+  run_engine AGENT_SANDBOX_VERBOSE=off SHELL=/bin/bash -- asb --ssh one.example claude --version
+  [ "$status" -eq 0 ]
+  [ "$(grep -cxF -- "$says" <<<"$output")" -eq 1 ]
+  [[ "$(cat "$H/shells")" == */false ]]
+  run_engine -- asb --ssh one.example --check claude
+  [ "$status" -eq 0 ]
+  [ "$(grep -cxF -- "$says" <<<"$output")" -eq 1 ]
 }

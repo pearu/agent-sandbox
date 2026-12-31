@@ -321,6 +321,11 @@ too, and each missing place below what shows the host read-only, where bwrap can
 nothing else. Each thing is made in a directory that was opened part by part. No mode and no owner of a place is known there. A profile's `filter` is called by `core/external/profile.py`, in a bash that has the names that docs/profiles.md gives it.
 `tests/python/test_made.py` holds it by the whole question, with a path turned before each step, and over hosts and lines drawn at random; `tests/integration/places.bats`, under the real bwrap.
 
+**A launch's ssh** (`launch/ssh_files.py`, `launch/broker.py`, `core/external/ssh.py`, Stage 5a, T120). ssh's configuration, with every file that an `Include` names, and `known_hosts` are judged before any program of ssh's runs: by the line's answer, for a launch and
+`--check`, and first in the launch's question. The guard has two answers for them (`core/protected.py`): a file `stays` where no line can give it, and a directory is one in which the user's links stand `alone`. The mounts that are known by then stand at a mark of their own; each host is
+resolved behind the gate, and with it which key is for it. The agent runs before anything of the role's is made. Until the network's mode is the package's, the firewall's lines for the hosts are a file of the session's, `ssh.nft`, which the wrapper of `strict` reads; and the session's end goes
+by `agent.pid`, whoever ends it. `tests/python/test_ssh_files.py` holds the judgement, its reader of `Include` beside the real `ssh -G`; `test_broker.py` the rest, by the whole question; `tests/unit/ssh-launch.bats` has it by whole launches.
+
 **What becomes bwrap** (`launch/start.py`, Stage 5a, T116) is started by its path, with no environment, in bwrap's place, by the keeper and under `strict` by pasta's command. The package's words name the sources that were judged by options of
 its own; it opens each, through no link, by the one function that the reads use (`core/opened.py`), and hands bwrap descriptors, and its words by a file that has no name. An option that nobody turned stops bwrap.
 `tests/python/test_mounted.py` and `test_start.py` hold them, and `tests/unit/ro-pins.bats` whole launches.
