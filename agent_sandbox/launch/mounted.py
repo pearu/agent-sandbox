@@ -369,7 +369,7 @@ def _is_here(project: str) -> bool:
 
 
 def _turned(project: str, home: str) -> Refused:
-    return Refused(1, "'%s' is not the directory any more in which this launch began. Refusing to launch" % tilde(project, home))
+    return Refused(1, "the directory in which this launch began was moved or replaced while it started: what is at '%s' is not it. Refusing to launch" % tilde(project, home))
 
 
 def _given(p: plan.Plan, g: Goes, tree: bool) -> base.Again:

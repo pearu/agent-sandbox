@@ -214,16 +214,10 @@ twin() {
   mkdir -p "$H/conda/envs/dev/conda-meta" "$H/home/.mitmproxy"
   make_fake_ca "$H/home/.mitmproxy/mitmproxy-ca-cert.pem"
   # The roles and market models' [net] mode = strict: their launch runs bwrap behind
-  # pasta. Stubbed as tests/unit/strict.bats does -- pasta runs its command, `ip` gives the
-  # wrapper a gateway, nft accepts the rule -- so bwrap is the stub, reached with the
-  # launch's environment. Real pasta would run there: in a sandbox it cannot make its user
-  # namespace, and on the host the stub bwrap behind it finds no BWRAP_DUMP.
-  # shellcheck disable=SC2016 # the stub's own variables
-  printf '#!/usr/bin/env bash\n[ "$1" = --help ] && exit 0\nwhile [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n' >"$H/bin/pasta"
-  # shellcheck disable=SC2016 # the stub's own variables
-  printf '#!/usr/bin/env bash\n[ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"\nexit 0\n' >"$H/bin/ip"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$H/bin/nft"
-  chmod +x "$H/bin/pasta" "$H/bin/ip" "$H/bin/nft"
+  # pasta. Stubbed, so bwrap is the stub, reached with the launch's environment. Real pasta
+  # would run there: in a sandbox it cannot make its user namespace, and on the host the stub
+  # bwrap behind it finds no BWRAP_DUMP.
+  strict_stubs
   cp -a "$H/home" "$BATS_TEST_TMPDIR/home0"
   sed "s#/H/#$H/#g" "$PROJ/.agent-sandbox" >"$BATS_TEST_TMPDIR/lf"
   cp "$BATS_TEST_TMPDIR/lf" "$PROJ/.agent-sandbox"

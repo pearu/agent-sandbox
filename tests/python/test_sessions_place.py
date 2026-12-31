@@ -101,7 +101,7 @@ def test_a_working_directory_at_whose_place_something_else_is_since_refuses_the_
         monkeypatch.setattr(mounted, "_is_here", lambda project: True)
     for preset in "shared", "native":
         capfd.readouterr()
-        assert w.ask(preset=preset, began=str(w.top))[0] == 1 and "'~/in/p' is not the directory any more in which this launch began. Refusing to launch" in capfd.readouterr().err
+        assert w.ask(preset=preset, began=str(w.top))[0] == 1 and "what is at '~/in/p' is not it. Refusing to launch" in capfd.readouterr().err
 
 
 def test_a_launch_goes_by_the_directory_that_it_stands_in_and_by_no_other_name_for_it(tmp_path, capfd):
@@ -112,4 +112,4 @@ def test_a_launch_goes_by_the_directory_that_it_stands_in_and_by_no_other_name_f
         assert w.ask(began=began)[0] == 0, w.project
     for w.project, preset in ((w.home / x, p) for x in ("o", "none") for p in ("shared", "native")):
         capfd.readouterr()
-        assert w.ask(preset=preset, began=began)[0] == 1 and "'~/%s' is not the directory any more in which this launch began. Refusing to launch" % w.project.name in capfd.readouterr().err
+        assert w.ask(preset=preset, began=began)[0] == 1 and "the directory in which this launch began was moved or replaced while it started: what is at '~/%s' is not it. Refusing to launch" % w.project.name in capfd.readouterr().err

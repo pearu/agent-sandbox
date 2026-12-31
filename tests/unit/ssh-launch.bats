@@ -43,19 +43,9 @@ trust() {
   sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1 >"$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
 }
 
-# without PROGRAM -- a PATH with the harness's programs and the system's, but for this one
-without() {
-  mkdir -p "$H/sys"
-  ln -s /usr/bin/* "$H/sys/"
-  rm -f "$H/sys/$1" "$H/bin/$1"
-  LACKS="PATH=$H/bin:$H/sys"
-}
-
-# strict_stubs -- pasta, ip and nft for strict, the ruleset in $H/nft.rules; and getent: each name at the addresses in $SAY/addresses, one to a line
-strict_stubs() {
-  printf '#!/usr/bin/env bash\nset +x\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' >"$H/bin/pasta"
-  printf '#!/usr/bin/env bash\necho "default via 192.0.2.1 dev eth0"\n' >"$H/bin/ip"
-  printf '#!/usr/bin/env bash\ncat >"%s/nft.rules"\n' "$H" >"$H/bin/nft"
+# strict_host -- strict_stubs; and a getent that has each name at the addresses in $SAY/addresses, one to a line
+strict_host() {
+  strict_stubs
   cat >"$H/bin/getent" <<X
 #!/usr/bin/env bash
 set +x
@@ -63,7 +53,7 @@ set +x
 [[ "\$1" == ahostsv4 && -s "$SAY/addresses" ]] || exit 2
 while read -r a; do printf '%s STREAM %s\n%s DGRAM\n' "\$a" "\$2" "\$a"; done <"$SAY/addresses"
 X
-  chmod +x "$H/bin/pasta" "$H/bin/ip" "$H/bin/nft" "$H/bin/getent"
+  chmod +x "$H/bin/getent"
   make_fake_ca "$H/ca.pem"
   STRICT=(AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem")
 }
@@ -200,7 +190,7 @@ refused() {
 }
 
 @test "strict: each address of a host is opened on its port, and its name stands in the hosts' file behind the host's own lines" {
-  strict_stubs
+  strict_host
   held
   says two.example you 2222 '~/.ssh/id_ed25519'
   printf '192.0.2.8\n192.0.2.7\n' >"$SAY/addresses"
@@ -214,7 +204,7 @@ refused() {
 }
 
 @test "strict: a host with no IPv4 address refuses the launch, and so does a host that lacks getent" {
-  strict_stubs
+  strict_host
   run_engine "${STRICT[@]}" -- asb --ssh one.example claude --version
   refused "strict --ssh: cannot resolve 'one.example' to an IPv4 address to pin the firewall (IPv6-only is not supported yet)."
   without getent

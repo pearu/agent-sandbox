@@ -11,44 +11,7 @@
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
   make_harness
-  # A stub pasta that records what it was given and then runs the wrapper, as pasta
-  # does: the launch is a keeper, which has to come up behind it for the engine to
-  # join. A stub `ip` feeds the wrapper the gateway it reads inside the netns.
-  cat >"$H/bin/pasta" <<'S'
-#!/usr/bin/env bash
-set +x
-# `pasta --help`: the engine reads it for --hostname, which a 2026 passt has
-# (PASTA_HELP_HOSTNAME=1 says this stub does) and a 2024 one does not.
-if [ "$1" = --help ]; then
-  echo "Usage: pasta [OPTION]... [COMMAND] [ARGS]..."
-  [ -n "${PASTA_HELP_HOSTNAME:-}" ] && echo "  -H, --hostname NAME 	Hostname to configure client with"
-  # PASTA_HELP_MORE: the rest of the help in later writes, as a long help goes out in
-  # more than one; a reader that stops at the match has gone before they are all in, and
-  # they die of SIGPIPE. 4 MiB is more than a pipe holds (64 KiB, 1 MiB on 64 KiB pages)
-  # plus what a reader takes in its reads up to the match, so that race is lost every
-  # time, however slow the host: no pause.
-  if [ -n "${PASTA_HELP_MORE:-}" ]; then
-    printf '%065536d\n' {1..64}
-  fi
-  exit 0
-fi
-if [ -n "${PASTA_DUMP:-}" ]; then
-  : >"$PASTA_DUMP"
-  for a in "$@"; do printf '%s\n' "$a" >>"$PASTA_DUMP"; done
-fi
-while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
-shift
-exec "$@"
-S
-  cat >"$H/bin/ip" <<'S'
-#!/usr/bin/env bash
-set +x
-[ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"
-exit 0
-S
-  # an nft that keeps the ruleset it is given
-  printf '#!/usr/bin/env bash\ncat >"%s/nft.rules"\n' "$H" >"$H/bin/nft"
-  chmod +x "$H/bin/pasta" "$H/bin/nft" "$H/bin/ip"
+  strict_stubs
   make_fake_ca "$H/ca.pem"
   PROJ="$(cd "$H/proj" && pwd -P)"
 }
@@ -240,26 +203,6 @@ X
 }
 
 @test "strict: the proxy env survives --clearenv (set after it), so the agent gets HTTPS_PROXY" {
-  # The stubs above only record pasta's argv; here pasta actually runs the wrapper
-  # body so we see the argv bwrap really receives. A stub 'ip' feeds the gateway
-  # the wrapper reads inside the netns; the harness stub bwrap records that argv.
-  cat >"$H/bin/pasta" <<'S'
-#!/usr/bin/env bash
-set +x
-# Skip pasta's own options up to the first '--', then run the wrapper it was given.
-while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
-shift
-exec "$@"
-S
-  cat >"$H/bin/ip" <<'S'
-#!/usr/bin/env bash
-set +x
-# Enough for the wrapper's `ip -4 route show default`.
-[ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"
-exit 0
-S
-  chmod +x "$H/bin/pasta" "$H/bin/ip"
-
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
   local -a ARGV
@@ -279,19 +222,6 @@ S
 }
 
 @test "strict: the wrapper opens the seccomp filter on fd 10 for bwrap when AGENT_SANDBOX_SECCOMP=on" {
-  cat >"$H/bin/pasta" <<'S'
-#!/usr/bin/env bash
-set +x
-while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
-shift
-exec "$@"
-S
-  cat >"$H/bin/ip" <<'S'
-#!/usr/bin/env bash
-set +x
-[ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"
-exit 0
-S
   cat >"$H/bin/bwrap" <<'S'
 #!/usr/bin/env bash
 . "${0%/*}/stub-env"
@@ -302,7 +232,7 @@ readlink /proc/self/fd/10 >"$BWRAP_DUMP.fd10" 2>/dev/null || echo "(no fd 10)" >
 cat <&10 >"$BWRAP_DUMP.fd10.bytes" 2>/dev/null || :
 . "${0%/*}/keeper-tail"
 S
-  chmod +x "$H/bin/pasta" "$H/bin/ip" "$H/bin/bwrap"
+  chmod +x "$H/bin/bwrap"
   mkdir -p "$H/seccomp"
   printf 'not-a-real-bpf' >"$H/seccomp/$(uname -m).bpf"
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
@@ -340,8 +270,6 @@ S
 }
 
 @test "strict: --agent-port ADDR:PORT publishes at that address, one pasta -t per address; the chain lets out replies on those ports only; said per port (#335)" {
-  # an nft that keeps the ruleset it is given
-  printf '#!/usr/bin/env bash\ncat >"%s/nft.rules"\n' "$H" >"$H/bin/nft"
   printf '[net]\nagent-port = 0.0.0.0:2222\n' >"$PROJ/.agent-sandbox"
   trust
   run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
