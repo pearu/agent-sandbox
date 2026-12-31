@@ -1394,6 +1394,11 @@ names are gone; there are no aliases for removed names before 1.0.
   - A symbolic link on the way of one of them is asked about once, as one on a declared path's way is; a launch with nobody at a terminal is refused until `asb --trust` has it. **Not one that stands in your home directory itself or above it, or in a directory
     that holds a protected place:** a `~/.cache`, a `~/miniforge3` or a `~/.local/share` that is a link to another disk is followed as before.
   - A package cache that is missing is made once the launch is judged, so a refused launch leaves none.
+- **A launch with an ssh host takes ssh's files only from where no sandbox can be given to write (T120):** `~/.ssh/config`, `/etc/ssh/ssh_config`, each file that an `Include` in them names, and `~/.ssh/known_hosts`.
+  - One that lies elsewhere, or is reached by a symbolic link that stands elsewhere, refuses the launch and `asb --check`, before `ssh` is asked anything; the sentence names the file and where it is. **A `~/.ssh/config` that is a link into a directory of
+    dotfiles is one:** keep the file in `~/.ssh`. So is an `Include` whose name has a token, a variable or another user's home in it.
+  - A key that `--ssh-key` names may lie anywhere, but no symbolic link on its way, or on that of its `KEY.pub`, may stand in a directory that a sandbox can be given.
+  - `asb --check` refuses `--ssh-unrestricted` under `strict` as a launch does.
 - **`[agent] hide` and `account-paths` are read from the profile's `agent-sandbox` file alone (T117):** a `profile_hide` or `profile_account_paths` that a profile's script sets is read no more.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.

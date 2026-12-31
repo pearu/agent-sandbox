@@ -589,6 +589,31 @@ def test_a_join_goes_by_the_lines_of_the_keepers_file_and_is_told_that_the_live_
     assert (x["_deny_hosts"], x["_lf_text"], x["_lf_sha"]) == (["kept.example"], "", "-") and "is not approved as it is now" in x["_lf_unapproved"]
 
 
+@pytest.fixture
+def linked(place):
+    """The user's ssh configuration is a link into a directory of dotfiles; and what is said of it."""
+    for d in ".ssh", "dotfiles":
+        (place.home / d).mkdir()
+    (place.home / "dotfiles/config").touch()
+    (place.home / ".ssh/config").symlink_to(place.home / "dotfiles/config")
+    return "ssh: ~/.ssh/config is read from ~/dotfiles/config"
+
+
+@pytest.mark.parametrize("asks", ["--ssh one.example", "--ssh-unrestricted"])
+def test_sshs_files_are_judged_for_a_launch_with_an_ssh_host_and_for_its_check(at, capfd, linked, asks):
+    assert at("--role x %s fake" % asks)[:2] == (1, ["ended"]) and linked in capfd.readouterr().err
+    x = told(at("--role x %s --check fake" % asks)[1])
+    assert linked in x["_check_said"] and x["_check_ends"] == "1"
+    x = told(at("--role x --check fake")[1])
+    assert at("--role x fake")[0] == 0 and "_check_ends" not in x and linked not in capfd.readouterr().err
+
+
+def test_sshs_files_are_not_judged_for_a_session_that_joins(place, at, capfd, linked):
+    place.runs("x", copy=True)
+    status, answer, _ = at("--role x --ssh one.example fake")
+    assert status == 0 and told(answer)["_df_from_keeper"] == "1" and linked not in capfd.readouterr().err
+
+
 def test_a_keepers_file_that_gives_no_policy_stops_what_would_join_and_not_what_looks_or_stops(place, at, capfd):
     place.runs("default", copy=True)
     copy = place.state / "fake" / place.slug / "default/keeper/dotfile.copy"

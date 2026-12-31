@@ -11,7 +11,7 @@ setup() {
   PROJ="$(cd "$H/proj" && pwd -P)"
   S="$H/home/.ssh" SAY="$H/say" LOG="$H/ssh-add.log"
   mkdir -p "$SAY"
-  printf '#!/usr/bin/env bash\nset +x\ncat "%s/${2:-}" 2>/dev/null\n' "$SAY" >"$H/bin/ssh"
+  printf '#!/usr/bin/env bash\nset +x\necho "$*" >>"%s/ssh.log"\ncat "%s/${2:-}" 2>/dev/null\n' "$H" "$SAY" >"$H/bin/ssh"
   # each ssh-add on one line of the log, and which host keys are on record: all, but for a name in $SAY/unknown
   printf '#!/usr/bin/env bash\nset +x\necho "$*" >>"%s"\n[[ ! -e "%s/no-add" ]]\n' "$LOG" "$SAY" >"$H/bin/ssh-add"
   printf '#!/usr/bin/env bash\nset +x\n! grep -qsxF -- "$2" "%s/unknown"\n' "$SAY" >"$H/bin/ssh-keygen"
@@ -36,6 +36,11 @@ h = os.path.dirname(os.environ["JOIN_DUMP"])
 shutil.copytree(glob.glob(h + "/base/session.*")[0], h + "/held", dirs_exist_ok=True)
 open(os.environ["JOIN_DUMP"], "w").writelines(a + "\n" for a in sys.argv[1:])
 X
+}
+
+trust() {
+  mkdir -p "$H/home/.config/agent-sandbox/trust"
+  sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1 >"$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
 }
 
 # without PROGRAM -- a PATH with the harness's programs and the system's, but for this one
@@ -217,4 +222,47 @@ refused() {
   without getent
   run_engine "${STRICT[@]}" "$LACKS" -- asb --ssh one.example claude --version
   refused "strict --ssh needs 'getent' to resolve hosts and pin the firewall; not found."
+}
+
+@test "ssh's configuration is taken from where no sandbox can be given to write; else a launch and --check say so, and no program of ssh's has run" {
+  local says="ssh: ~/dot/more (included by ~/.ssh/config, line 1) is read from ~/dot/more, which a sandbox can be given to write, and a launch with an ssh host goes by no such file. Keep it in ~/.ssh. Refusing to launch" how
+  mkdir "$H/home/dot"
+  : >"$H/home/dot/more"
+  echo 'Include ~/dot/more' >"$S/config"
+  cp "$SAY/one.example" "$SAY/agent-sandbox.invalid"
+  for how in "--ssh one.example" --ssh-unrestricted; do
+    # shellcheck disable=SC2086 # the words of the line
+    run_engine -- asb $how claude --version
+    refused "$says"
+  done
+  run_engine -- asb claude --version # which asks for no ssh host
+  [ "$status" -eq 0 ]
+  printf '[ssh]\none.example\n' >"$PROJ/.agent-sandbox"
+  trust
+  run_engine -- asb claude --version
+  refused "$says"
+  run_engine -- asb --check claude
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$says"* ]]
+  [ ! -e "$H/ssh.log" ]
+  [ ! -s "$LOG" ]
+  # in ~/.ssh it is taken
+  mv "$H/home/dot/more" "$S/more"
+  echo 'Include more' >"$S/config"
+  run_engine -- asb claude --version
+  [ "$status" -eq 0 ]
+  [ -s "$H/ssh.log" ]
+}
+
+@test "a session that joins a running role reads nothing of ssh's, and is not refused for it" {
+  engine_bg -- asb --ssh one.example claude --version
+  rm "$H/ssh.log"
+  mkdir "$H/home/dot"
+  : >"$H/home/dot/config"
+  ln -s "$H/home/dot/config" "$S/config"
+  run_engine -- asb --ssh one.example claude --version
+  release_bg
+  [ "$status" -eq 0 ]
+  [ -s "$H/join" ]
+  [ ! -e "$H/ssh.log" ]
 }

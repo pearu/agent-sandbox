@@ -105,6 +105,21 @@ broker's host constraint and the server's host key check, both on the host.
   agent's key. Without a `KEY.pub` beside the key, drop `IdentitiesOnly` for that host
   (the engine says so with `--verbose`). `Include` files referenced from `config` are
   not bound; keep aliases in the main file.
+- **ssh's own files have to lie where no sandbox can be given to write.** asb asks `ssh`
+  on the host what a host's name stands for, so before it does, it looks where ssh's
+  configuration really is: `~/.ssh/config`, `/etc/ssh/ssh_config`, every file that an
+  `Include` in one of them names, and `~/.ssh/known_hosts`. Each has to be in `~/.ssh`
+  (a directory of its own, not a link to another) or in another secret store, or be the
+  system's, and a symbolic link on its way has to stand there too, or in a directory that
+  holds one of those, your home say. Otherwise a launch with an ssh host is refused, and
+  `asb --check` says the same: it names the file and where it is, and the way out is to
+  keep the file in `~/.ssh`. A configuration kept among dotfiles and linked from `~/.ssh`
+  is such a case. An `Include` whose name has a token (`%h`), a variable (`${NAME}`) or
+  another user's home (`~name`) is refused too, with its line, as asb cannot tell which
+  file it is.
+- A key named by `--ssh-key` may lie anywhere, in the project say, but a symbolic link on
+  its way, or on that of its `KEY.pub`, has to stand in such a directory as well: name the
+  key by the place where it really is.
 - The system config's includes, `/etc/ssh/ssh_config.d/*`, are bound as copies owned
   by you, made at each launch: the originals are root's, which the sandbox's user
   namespace does not map, and OpenSSH refuses an included file owned by neither root
