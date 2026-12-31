@@ -118,7 +118,7 @@ ask() {
   ln -s "$H/home/out" "$PROJ/l"
   local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
   # shellcheck disable=SC2016 # the stub's own
-  printf '#!/bin/bash\n[[ "$2" != mounts ]] || echo asked >>%q\nexec %q -I -S "$@"\n' "$H/asked" "$py" >"$H/counts"
+  printf '#!/bin/bash\n[[ "$2" != launch ]] || echo asked >>%q\nexec %q -I -S "$@"\n' "$H/asked" "$py" >"$H/counts"
   chmod +x "$H/counts"
   # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
   AGENT_SANDBOX_TEST_PYTHON="$H/counts"

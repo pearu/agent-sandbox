@@ -525,7 +525,7 @@ bwrap_fixed() {
   minor="${minor%%.*}"
   ((10#$major > 0 || 10#$minor >= 12))
 }
-# bwrap_version -- the installed bwrap's version as the engine reads it (_as_bwrap_check):
+# bwrap_version -- the installed bwrap's version as a launch reads it (agent_sandbox/core/external/bwrap.py):
 # the last word of the first line of `bwrap --version`, empty when it says nothing or
 # fails. Read whole, never piped.
 bwrap_version() {
@@ -1967,7 +1967,7 @@ strict_smoke() {
     info "is /etc/apparmor.d/pasta loaded? (re-run this installer) or relax kernel.apparmor_restrict_unprivileged_userns"
     return 0
   fi
-  # Inside pasta's netns, exactly as the engine's _as_launch_pasta does: read the
+  # Inside pasta's netns, as a launch does (agent_sandbox/launch/strict.py): read the
   # gateway pasta configured there, load the rule allowing only its proxy port,
   # then TCP-connect (via /dev/tcp, bounded) to the proxy at the gateway (must
   # reach), the same port on loopback (must NOT -- host loopback is not

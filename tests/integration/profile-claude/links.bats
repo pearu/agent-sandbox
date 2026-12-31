@@ -782,7 +782,7 @@ others() { (cd "$I" && find . -name other | sort); }
   printf 'DATA\n' >"$IHOME/data/f"
   printf 'SECRET\n' >"$IHOME/secret/f"
   # the package's Python: once it has answered for the mounts, the link leads to the secret
-  printf '#!/bin/bash\n%q -I -S "$@" || exit\n[[ "$2" != mounts ]] || { ln -sfn %q %q && : >%q; }\n' \
+  printf '#!/bin/bash\n%q -I -S "$@" || exit\n[[ "$2" != launch ]] || { ln -sfn %q %q && : >%q; }\n' \
     "$(readlink -f "$IHOME/.local/share/agent-sandbox/python-env/current/env/bin/python3")" "$IHOME/secret" "$IWORK/lnk" "$IWORK/lnk.flipped" >"$I/turns"
   chmod +x "$I/turns"
   printf '%s\n' 'cat view/f' >"$IWORK/probe.sh"

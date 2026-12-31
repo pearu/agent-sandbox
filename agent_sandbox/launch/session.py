@@ -12,17 +12,17 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple
 
-from ..core import ENC, ERRS, Refused, proxy
+from ..core import ENC, ERRS, Refused, files, proxy
 from ..core.conda import home as asbs_home
 from ..core.contract import Contract
 from ..core.line import Line
 from ..core.mounts import How, Mount
 from ..core.values import denies
 from ..core.ways import Ways
+from . import strict
 from .reach import Reach
 
 BUNDLES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem")  # the system's own, by distribution
-ADDRESS = ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")
 # what each tool with a store of its own reads its bundle from; libmamba reads the one of its own name alone
 OF_A_BUNDLE = ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "CONDA_SSL_VERIFY", "MAMBA_SSL_VERIFY", "PIP_CERT", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS", "NPM_CONFIG_CAFILE", "CARGO_HTTP_CAINFO")
 FILTERS = ("proxy", "strict")  # the modes in which a proxy does
@@ -52,8 +52,7 @@ def unheard(x: Line, r: Reach) -> list[str]:
         return []
     line = x.each("--allow")
     said = [("--allow", bool(line)), ("[allow]", any(h not in line for h in r.allow)), ("[deny]", bool(r.deny)), ("[net] retrieve-only", r.retrieve_only), ("[net] hosts = public", r.public), ("[net] git = " + r.git, r.git != "")]
-    mode = ("%s=%s" if r.net.where.startswith("AGENT_SANDBOX_") else "%s = %s") % r.net[::-1]
-    return ["%s is ignored with %s (no egress proxy in that mode)" % (what, mode) for what, asked in said if asked]
+    return ["%s is ignored with %s (no egress proxy in that mode)" % (what, r.net.said()) for what, asked in said if asked]
 
 
 class Session:
@@ -63,7 +62,7 @@ class Session:
         self.asked, self.directory, self.environ, self.ways = asked, directory, environ, ways
         self.program, self.port = own_proxy(c, asked.port, environ, say) if c.self_contained else ("", asked.port)
         self.token = os.urandom(16).hex()
-        self.files: dict[str, bytes] = {"proxy.port": self.port.encode() + b"\n", **self._lists(c, say)}
+        self.files: dict[str, bytes] = self._lists(c, say)
         self.system = next((x for x in BUNDLES if os.access(x, os.R_OK)), "")
         self.record = ""  # where the bundle is bound, and the hash of the system's part of it, for a look at the running role
         self._trusts(say)
@@ -113,8 +112,8 @@ class Session:
         return [Mount(self.ways(self.system).target, How.READ_ONLY, self.directory + "/ca-bundle.crt", directory=False)] if "ca-bundle.crt" in self.files else []
 
     def variables(self) -> dict[str, str]:
-        """Those that the role has for it. What the caller set of a bundle's is the caller's, and forwarded as it is. Under `strict` the proxy's address is known inside the network's namespace alone, and set there (_as_launch_pasta)."""
-        out = dict.fromkeys(ADDRESS, "http://%s:x@127.0.0.1:%s" % (self.token, self.port)) if self.asked.mode == "proxy" else {}  # `x`: Node's client waits for ever on an empty password
+        """Those that the role has for it. What the caller set of a bundle's is the caller's, and forwarded as it is. Under `strict` the proxy's address is known inside the network's namespace alone, and set there (strict.py)."""
+        out = strict.address(self.token, "127.0.0.1", self.port) if self.asked.mode == "proxy" else {}
         out |= dict.fromkeys(("NO_PROXY", "no_proxy"), "127.0.0.1,localhost")
         if self.system:
             out |= {**dict.fromkeys(OF_A_BUNDLE, self.system), "SSL_CERT_DIR": os.path.dirname(self.system)}
@@ -123,8 +122,7 @@ class Session:
     def makes(self) -> None:
         """Its files, each the user's alone; the token last, by which the proxy takes the session for one."""
         for name, content in {**self.files, "proxy.token": self.token.encode() + b"\n"}.items():
-            with open(os.open(self.directory + "/" + name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as fh:
-                fh.write(content)
+            files.own(self.directory + "/" + name, content)
 
 
 def _lines(xs: Sequence[str]) -> str:

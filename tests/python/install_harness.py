@@ -15,6 +15,7 @@ import textwrap
 from conftest import ROOT
 
 from agent_sandbox import install
+from system_path import a_bwrap
 
 PLATFORM = os.uname().machine + "-gnu"
 BINARY = b"#!/bin/sh\necho v\n"
@@ -41,6 +42,7 @@ class Host:
         self.state = self.home / ".local/state/agent-sandbox"
         self.root = self.state / "fake/install"
         self.environ = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.bin, "AGENT_SANDBOX_INSTALL_BASE": str(self.source)}
+        a_bwrap(self.bin)
         self.profile("fake", "command = fakeagent\ninstall = file\n", "1.0.0\n1.1.0 pinned\n")
         self.tools = ""
         self.answer = None  # what a person says to the question; None: --install, which asks nothing

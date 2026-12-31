@@ -261,8 +261,8 @@ _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split
 
 
 # what the sandbox may reach (names.of_reach)
-OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing _knob_forward
-_permission_rules _proxy_port _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_ports _agent_ports _ports_said _host_none _agent_none
+OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing _knob_forward
+_permission_rules _proxy_port _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_ports _agent_ports _host_none _agent_none
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
@@ -367,11 +367,10 @@ def reached(place, at, tmp_path):
 def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
     run, base = reached
     x = told(run("--role a --allow a.example --ssh hosta --host-port 05432 --agent-port 8000 --agent-port 0.0.0.0:2222 plain", AGENT_SANDBOX_FORWARD="BAR:BAZ", AGENT_SANDBOX_NET="strict", CONDA_PREFIX="/gone", CONDA_SHLVL="2")[1])
-    want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_from": "[seccomp] mode",
+    want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_src": "",
             "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
             "_ssh_hosts": ["hosta", "hostb"], "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
-            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_brief": "the host's `conda` at " + base, "_ports_said": ["strict: agent port 2222 published at 0.0.0.0:2222 -- every address of this host, reachable from the network (the host's firewall is yours)"],
-            "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
+            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_brief": "the host's `conda` at " + base, "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
             "env CONDA_PREFIX": base + "/envs/x", "env CONDA_DEFAULT_ENV": "x", "env CONDA_SHLVL": "2"}
     assert {k: x.get(k) for k in want} == want and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
     # what a word of the file's gives way to is said, and what is used with --verbose alone
@@ -744,6 +743,10 @@ def test_every_name_of_an_answer_is_in_the_engines_table_and_each_of_the_table_i
     said |= told(run("--role a-1 --check claude")[1]).keys()
     place.file(None)
     said |= told(run("--role a-1 --reset ~/d/ claude")[1]).keys()
+    (tmp_path / "no-bwrap").mkdir()
+    for name in set(os.listdir(SYSTEM)) - {"bwrap"}:
+        (tmp_path / "no-bwrap" / name).symlink_to(os.path.join(SYSTEM, name))
+    said |= told(run("--role a claude", terminal=True, PATH=str(tmp_path / "no-bwrap"))[1]).keys()
     place.file("[connect:*]\n", state="new")  # a launch that is asked about it, and about a link, first
     monkeypatch.setattr(trust.Trust, "asked", lambda self, **how: place.file("[connect:*]\n") and (0, [Link("/p", (), "/t", "dir", "copy")]))
     said |= told(run("--role a --preset isolated claude", terminal=True)[1]).keys()

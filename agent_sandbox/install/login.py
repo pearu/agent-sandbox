@@ -20,7 +20,7 @@ from .. import core
 from ..core import Engine, Refused, agent, files, profiles, tilde
 from ..core.accounts import OWN, place
 from ..core.contract import Contract
-from ..core.external import process
+from ..core.external import bwrap, process
 from ..core.runnable import broken, runnable
 from ..core.text import quote
 from ..core.which import NotInstalled, installed
@@ -31,12 +31,11 @@ ROLE = "account-login"
 
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
     """`login ENGINE INVOKED PROFILES TOOLS SELF SCRATCH SLUG LC_ALL FORM...`: SELF, asb as it was started; SCRATCH, the scratch project's place; SLUG, its
-    name in the state directory, by the engine, which makes the stores; LC_ALL, as asb was called with it, where the package may have another (_as_package); each FORM, `--agent=X` or `--account=X`, of the line. The login's status; 1, there is no login after it; 2, refused, with nothing made."""
+    name in the state directory, by the engine, which makes the stores; LC_ALL, as asb was called with it, where the package may have another (_as_package); each FORM, `--agent=X` or `--account=X`, of the line. The login's status; 1, there is no login after it, or no bubblewrap for it, which is 127 where this host has none; 2, refused, with nothing made."""
     path, invoked, directory, tools, self, scratch, slug, lc_all, *forms = argv
     engine = Engine(path, invoked, environ)
-    if engine.ask("bwrap")[0]:  # said; the login's own launch would be refused, with the account's directory made
-        return 1
     try:
+        bwrap.checked(environ)  # the login's own launch would be refused, with the account's directory made
         return Login(engine, directory, tools, self, os.path.abspath(scratch), slug, lc_all, environ).run(forms)
     except Refused as e:
         for m in e.messages:

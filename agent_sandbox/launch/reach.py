@@ -26,6 +26,7 @@ from ..core.text import awk_fields, realpath_s
 
 DEVICES = "/dev/nvidia* /dev/kfd /dev/dri"  # the GPUs' nodes where nobody names them: NVIDIA's, AMD's ROCm, the render nodes
 CACHE = "/.cache/agent-sandbox/conda-pkgs"  # conda's packages where nobody says, below the home: every sandbox's
+PORTS = (("--host-port", "AGENT_SANDBOX_HOST_PORTS", "host-port"), ("--agent-port", "AGENT_SANDBOX_AGENT_PORTS", "agent-port"))  # each direction: its flag, its variable and its key of [net]
 _NEEDS_NONE = ("--status", "--shutdown", "--delete", "--reset")
 
 
@@ -34,6 +35,10 @@ class Word(NamedTuple):
 
     value: str
     where: str = ""
+
+    def said(self, key: str = "") -> str:
+        """As it was said; by the KEY of the file's, where nobody did."""
+        return "%s = %s, the default" % (key, self.value) if not self.where else ("%s=%s" if self.where.startswith("AGENT_SANDBOX_") else "%s = %s") % (self.where, self.value)
 
 
 class Ports(NamedTuple):
@@ -61,6 +66,7 @@ class Inside(NamedTuple):
 class Reach:
     net: Word
     seccomp: Word
+    filter: str  # of system calls, the one that install.sh compiled for this host; "" where there is none, or none is wanted
     gpu: Word
     briefing: Word
     devices: Word  # which nodes are the GPUs', as globs
@@ -122,11 +128,17 @@ def reach(x: Line, view: View | None, environ: Mapping[str, str], project: str) 
         r.say("not forwarded, as it is no variable's name: " + " ".join(none))
     inside = r.conda()
     ssh, unrestricted = r.ssh()
-    host_ports, agent_ports = r.ports("--host-port", "AGENT_SANDBOX_HOST_PORTS", "host-port"), r.ports("--agent-port", "AGENT_SANDBOX_AGENT_PORTS", "agent-port")
+    host_ports, agent_ports = (r.ports(*x) for x in PORTS)
+    calls = filter_at(environ, project) if seccomp.value == "on" else ""
     nodes = {g: _nodes(g) for g in awk_fields(devices.value)} if gpu.value == "on" else {}
-    return Reach(net, seccomp, gpu, briefing, devices, tuple(n for each in nodes.values() for n in each), tuple(g for g, each in nodes.items() if not each and devices.where), write, pkgs, r.flag("retrieve-only") == "on", r.flag("hosts") == "public", {"allow": ""}.get(git := r.flag("git"), git),
+    return Reach(net, seccomp, calls if os.access(calls, os.R_OK) else "", gpu, briefing, devices, tuple(n for each in nodes.values() for n in each), tuple(g for g, each in nodes.items() if not each and devices.where), write, pkgs, r.flag("retrieve-only") == "on", r.flag("hosts") == "public", {"allow": ""}.get(git := r.flag("git"), git),
                  _once([*x.each("--allow"), *(e.value for e in r.many("allow"))]), _once(e.value for e in r.many("deny")),
                  tuple(Word(v, next(_at(e) for e in r.many("permissions") if e.value == v)) for v in _once(e.value for e in r.many("permissions"))), forward, _split(own)[0], tuple((n.strip(), v.strip()) for n, _, v in (e.value.partition("=") for e in r.many("env", "set"))), ssh, unrestricted, inside, host_ports, agent_ports, tuple(r.said))
+
+
+def filter_at(environ: Mapping[str, str], project: str) -> str:
+    """Where install.sh puts the filter of system calls for this machine."""
+    return "%s/%s.bpf" % (realpath_s(project, environ.get("AGENT_SANDBOX_SECCOMP_DIR") or environ["HOME"] + "/.local/share/agent-sandbox/seccomp"), os.uname().machine)
 
 
 def judged(r: Reach, view: View | None, guard: Guard, project: str, native: bool) -> None:

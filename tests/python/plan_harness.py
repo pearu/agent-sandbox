@@ -57,6 +57,9 @@ class World:
             (self.home / f).parent.mkdir(parents=True, exist_ok=True)
             (self.home / f).write_text("the user's")
         self.profile()
+        self.programs = self.top / "programs"  # a bwrap, which the question looks for and does not run
+        self.programs.mkdir()
+        (self.programs / "bwrap").touch(0o755)
         self.ca = self.top / "ca.pem"
         self.ca.write_text("-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n")
         self.store, self.other = (stores.Store.of(str(self.state), "pr", stores.slug(str(self.project)), r) for r in "ab")
@@ -159,7 +162,7 @@ class World:
         word, env = reach.Word, self.path(conda[0])
         base = self.path(base) or ("/no/base" if conda[2] and not env else "")  # a cache by itself: conda is in play, and there is no base to bind
         inside = reach.Inside(Conda(bool(tool), "[conda] base", "", base, self.path(tool)), base, env, env and "e", env and "1", "/usr/bin:/bin", True)
-        has = {"net": word((proxy or (*ssh[3:4], ""))[0].replace("proxy", "proxy" if proxy else "open") or "none"), "seccomp": word("on"), "gpu": word("on"), "briefing": word("on"), "devices": word(""), "nodes": (), "absent": (), "write": word("1" if conda[1] == "read-write" else ""),
+        has = {"net": word((proxy or (*ssh[3:4], ""))[0].replace("proxy", "proxy" if proxy else "open") or "none"), "seccomp": word("off"), "filter": "", "gpu": word("on"), "briefing": word("on"), "devices": word(""), "nodes": (), "absent": (), "write": word("1" if conda[1] == "read-write" else ""),
                "pkgs": word(self.path(conda[2] or "~/.pkgs")), "retrieve_only": proxy[2:3] == ("1",), "public": proxy[3:4] == ("1",), "git": "refuse" if proxy[4:5] == ("1",) else "fetch" if proxy[5:] == ("1",) else "", "allow": tuple(allow), "deny": tuple(deny), "rules": (),
                "forward": (), "forward_own": (), "sets": (), "ssh": tuple((h, ()) for h in dict.fromkeys(ssh[4:])), "unrestricted": ssh[:1] == ("1",), "conda": inside, "host_ports": reach.Ports(), "agent_ports": reach.Ports(), "said": ()}
         return reach.Reach(**{**has, **more})
@@ -182,13 +185,13 @@ class World:
         hide, said = plan.hidden(self.contract, None, role)
         r = self.reach(conda, base, tool, ssh, proxy, allow, deny, **(reached or {}))
         handed = given.Handed(self.given(*lines, **more), r, tuple(hide), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools))
-        groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale, "briefing": briefing, "filter": (),
+        groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale, "briefing": briefing,
                   "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
-        (session / "mounts").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
-        env = {"HOME": str(self.home), "PATH": programs + ":/usr/bin:/bin" if programs else "/usr/bin:/bin", "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
+        (session / "question").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
+        env = {"HOME": str(self.home), "PATH": "%s%s:/usr/bin:/bin" % (programs and programs + ":", self.programs), "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
         with contextlib.chdir(began or self.project):
             status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
-        got = mounted.read(str(session / "mounts")) if status == 0 else {}
+        got = mounted.read(str(session / "question")) if status == 0 else {}
         args = (session / "bwrap.args").read_text(errors="surrogateescape").split("\0")[:-1] if (session / "bwrap.args").exists() else None
         self.variables = {}
         while args and "--setenv" in args:

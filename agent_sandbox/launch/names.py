@@ -17,7 +17,6 @@ from ..core.contract import SLUG, Contract
 from ..core.line import LAUNCH, Line
 from ..core.logins import Login
 from ..core.terminal import shown
-from ..core.values import published
 from ..core.which import version_said
 from .file import Live
 from .given import Channels, Handed
@@ -28,7 +27,7 @@ from .who import OF_THE_ROLE, Check, Who
 type Name = tuple[str, str, str]
 
 # what the engine says as it is handed: a sentence, or a part of one
-SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_ports_said", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_ssh_said")
+SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_bwrap_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_ssh_said")
 
 
 def handed(records: Iterable[Name]) -> Iterator[Name]:
@@ -120,10 +119,20 @@ def of_proxy(port: str) -> Iterator[Name]:
     yield "set", "_proxy_port", port
 
 
+def of_bwrap(e: Refused, w: Who) -> Iterator[Name]:
+    """Why this host's bubblewrap starts no sandbox, which the engine says where one is to be started, as it alone knows when (Stage 6). Where there is none, with the way to the agent W has: asb never touches it, and nothing shadows it (#151). No flag of asb's
+    leads there: the way out is written down, and is no habit."""
+    yield "set", "_bwrap_ends", str(e.status)
+    yield from _each("_bwrap_lacks", e.messages)
+    if e.status == 127:
+        yield from _each("_bwrap_lacks", ("the sandbox did not start, so '%s' cannot run in it. The agent itself is not affected; to run it without the sandbox -- to fix this, for instance:" % w.contract.command,
+                                          "  %s%s" % (w.contract.command, "    (%s)" % w.binary.path if w.binary else ""), "See docs/troubleshooting.md, section 'The sandbox will not start'."))
+
+
 def of_reach(r: Reach) -> Iterator[Name]:
     """What the sandbox may reach. The last three lists are the seam's: what the line and the environment name, on which a join is checked (Stage 6)."""
     c, whose = r.conda, r.conda.whose
-    for name, value in {"_knob_net": r.net.value, "_knob_seccomp": r.seccomp.value, "_seccomp_from": r.seccomp.where, "_knob_gpu": r.gpu.value, "_knob_gpu_devices": r.devices.value, "_gpu_devices_from": r.devices.where,
+    for name, value in {"_knob_net": r.net.value, "_knob_seccomp": r.seccomp.value, "_seccomp_src": r.filter, "_knob_gpu": r.gpu.value, "_knob_gpu_devices": r.devices.value, "_gpu_devices_from": r.devices.where,
                         "_knob_briefing": r.briefing.value, "_knob_forward": " ".join(r.forward), "_knob_conda_write": r.write.value, "_knob_conda_pkgs": r.pkgs.value, "_conda_brief": _brief(r),
                         "_ssh_said": ", ".join("%s (%s)" % (h, ", ".join(by)) for h, by in r.ssh)}.items():
         yield "set", name, value
@@ -133,7 +142,6 @@ def of_reach(r: Reach) -> Iterator[Name]:
     yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
     for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
                          "_gpu_nodes": r.nodes,
-                         "_ports_said": ["strict: agent port %s published at %s" % (p.rpartition(":")[2], published(p)) for p in r.agent_ports.each if ":" in p],
                          "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
         yield from _each(name, values)
     # the engine's own environment, which every later phase reads, and --preset native forwards whole: one with no value is unset

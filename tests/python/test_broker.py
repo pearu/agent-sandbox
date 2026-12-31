@@ -30,11 +30,13 @@ STUBS = {  # $T is the host's top; each writes down its words
 class Host(World):
     def __init__(self, top):
         super().__init__(top)
-        self.programs = str(self.top / "bin")
-        for d in (self.programs, str(self.top / "says"), self.path("~/.ssh")):
+        self.programs = str(self.programs)  # the harness's, with its bwrap
+        for d in (str(self.top / "says"), self.path("~/.ssh")):
             os.makedirs(d)
         for name, does in STUBS.items():
             self.program(name, "{ printf %%s %s; printf ' [%%s]' \"$@\"; echo; } >>\"$T/log\"; %s" % (name, does))
+        for name in "pasta", "nft":  # what `strict` looks for on this host
+            self.program(name, "")
         for f in ("known_hosts", "id", "id.pub"):
             self.put("~/.ssh/" + f, f + "\n")
         self.says("one.example")
@@ -161,7 +163,7 @@ def test_a_match_exec_is_said_once_with_verbose_or_not(w, capfd):
 # ---- what is refused, and what it leaves ----
 
 def left(w):
-    return [x for x in os.listdir(w.top / "session") if x != "mounts"]
+    return [x for x in os.listdir(w.top / "session") if x != "question"]
 
 
 def test_nothing_of_sshs_runs_before_its_files_are_judged(w, capfd):
@@ -307,7 +309,7 @@ def test_the_systems_own_files_are_copies_of_the_sessions(w, monkeypatch):
 def test_the_files_of_the_session_are_the_users_alone(w):
     w.put(str(w.top / "says/addresses"), "192.0.2.1 STREAM x\n")
     assert w.ssh("one.example", mode="strict")[0] == 0
-    for name in ("agent.pid", "etc-hosts", "ssh.nft"):
+    for name in ("agent.pid", "etc-hosts", "firewall"):
         assert os.stat(w.top / "session" / name).st_mode & 0o777 == 0o600
 
 
@@ -346,10 +348,17 @@ def test_strict_opens_each_address_of_each_host_once(w, capfd):
     w.says("alias", host="one.example")
     status, args = w.ssh("one.example", "two.example", "one.example", "alias", mode="strict", quiet="1")
     assert status == 0 and args[args.index("/etc/hosts") - 1] == str(w.top / "session/etc-hosts")
-    assert (w.top / "session/ssh.nft").read_text() == "".join("  ip daddr %s tcp dport %s accept\n" % (a, p) for p in ("22", "2222") for a in ("192.0.2.7", "192.0.2.8"))
+    assert "".join(x for x in (w.top / "session/firewall").read_text().splitlines(True) if "$gateway" not in x and "daddr" in x) == "".join("  ip daddr %s tcp dport %s accept\n" % (a, p) for p in ("22", "2222") for a in ("192.0.2.7", "192.0.2.8"))
     with open("/etc/hosts", encoding="utf-8") as fh:
         assert (w.top / "session/etc-hosts").read_text() == fh.read() + "192.0.2.7 one.example\n192.0.2.8 one.example\n"
     assert said(capfd) == ["strict --ssh: one.example reachable at 192.0.2.7 192.0.2.8 on port %s (direct, outside the proxy)" % p for p in ("22", "2222", "22")]
+
+
+def test_strict_gives_each_host_its_name(w):
+    w.says("two.example", host="two.example")
+    w.put(str(w.top / "says/addresses"), "192.0.2.7 STREAM x\n")
+    assert w.ssh("one.example", "two.example", mode="strict", quiet="1")[0] == 0
+    assert (w.top / "session/etc-hosts").read_text().endswith("192.0.2.7 one.example\n192.0.2.7 two.example\n") and (w.top / "session/firewall").read_text().count("192.0.2.7") == 1
 
 
 def test_the_hosts_file_of_a_host_that_has_it_by_a_link_is_read(w, monkeypatch):
@@ -371,7 +380,7 @@ def test_a_host_that_strict_cannot_open_refuses_before_an_agent_is_started(w, la
 @pytest.mark.parametrize("name, says", [("ssh_config.d/a", "cannot copy /etc/ssh/ssh_config.d/a for the sandbox's ssh: No space left on device"), ("etc-hosts", "strict --ssh: cannot write in /s: No space left on device")])
 def test_what_is_said_where_a_file_of_the_session_cannot_be_written(name, says, monkeypatch):
     b = broker.Broker.__new__(broker.Broker)
-    b.session, b.copies, b.names, b.firewall, b.asked = "/s", {"a": "/dev/null"} if "/" in name else {}, [], [], broker.Asked(("x",), False, "", "", "strict")
+    b.session, b.copies, b.names, b.asked = "/s", {"a": "/dev/null"} if "/" in name else {}, {}, broker.Asked(("x",), False, "", "", "strict")
     monkeypatch.setattr(broker.os, "mkdir", lambda *_: None)
     monkeypatch.setattr(b, "_put", lambda *_: (_ for _ in ()).throw(OSError(28, "No space left on device")))
     with pytest.raises(Refused) as e:

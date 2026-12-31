@@ -22,7 +22,7 @@ from typing import NamedTuple
 from . import cli, core
 from .core import agent, conda, connect, keeper, logins, profiles, proxy, session_base, state_dir
 from .core.connect import Of
-from .core.external import profile
+from .core.external import bwrap, profile
 from .core.links import Record
 from .core.line import LAUNCH, USAGE, Host, Line, read
 from .core.protected import Guard
@@ -30,7 +30,7 @@ from .core.stores import Store
 from .core.ways import Ways
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import base, check, given, names, plan, reach, session, ssh_files, told, who
+from .launch import base, check, given, names, network, plan, reach, session, ssh_files, told, who
 from .trust import Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
@@ -223,8 +223,12 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                             core.msg("role '%s': %s; no %s file is written" % (w.role or "default", k.why, what))
                 of_told = [*names.of_told(told_ if starts else told_._replace(start=None), agent.levels_of(w.role or "default", w.policy))]
                 if x.verb != "--check" and not w.keeper:
-                    for text in (*session.unheard(x, r), *([port.said] if port and port.said else [])):
+                    for text in (*session.unheard(x, r), *network.unheard(x, view, r, environ), *([port.said] if port and port.said else [])):
                         core.msg(text)
+                    try:
+                        bwrap.checked(environ)
+                    except core.Refused as e:
+                        out += names.of_bwrap(e, w)
                 out += [*names.of_reach(r), *(names.of_proxy(port.number) if port else ()), *names.of_given(given_), *of_told]
             out += _who(w, x, live, h, handed)
             if x.verb == "--check" and r and given_ and told_:

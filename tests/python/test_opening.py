@@ -1,7 +1,6 @@
 """asb --roles (agent_sandbox/roles/opening.py; #317, #320, #355, #401, T106): each reason to open nothing, in the order that a user meets them and with tmux never asked to
 open; which roles it opens, or that it runs the setup in their place; and what tmux and the watcher get. The engine and tmux are stand-ins. As a user runs it: tests/unit/roles-tmux.bats."""
 
-import json
 import os
 import pty
 import subprocess
@@ -12,26 +11,15 @@ import pytest
 from agent_sandbox.core.conda import own_env
 from agent_sandbox.roles import opening, watcher
 from conftest import ROOT
+from system_path import a_bwrap
 from roles_harness import PLAIN, Host
-
-# the engine: what it was asked, and its answers, by the query, from HOME/answers
-ENGINE = r"""#!%s -I
-import json, os, sys
-home = os.environ["HOME"]
-with open(home + "/engine.said", "a") as f:
-    f.write(json.dumps([sys.argv[1:], os.environ.get("LC_ALL")]) + "\n")
-status, fields = json.load(open(home + "/answers"))[sys.argv[3]]
-sys.stdout.write("".join(x + "\0" for x in fields))
-sys.exit(status)
-""" % sys.executable
 
 
 class Roles:
     def __init__(self, tmp, capfd, monkeypatch):
         self.h, self.capfd = Host(tmp), capfd
         monkeypatch.chdir(self.h.project)
-        self.engine, self.asb = self.h.program(tmp / "engine", ENGINE), self.h.program(tmp / "asb", "#!/bin/sh\n")
-        self.answers(bwrap=[0, []])
+        self.engine, self.asb = self.h.program(tmp / "engine", "#!/bin/sh\n"), self.h.program(tmp / "asb", "#!/bin/sh\n")
         self.h.stand_in()
         self.h.file("[agent]\ncommand = plain\n")
         self.lc_all, self.tools, self.started = "", "", []
@@ -40,14 +28,6 @@ class Roles:
     def start(self, s, t, state, env):
         self.started.append((s, t, state, env, bool(self.h.said)))
         return "LOG"
-
-    def answers(self, **kw):
-        (self.h.home / "answers").write_text(json.dumps(kw))
-
-    @property
-    def asked(self):
-        f = self.h.home / "engine.said"
-        return [json.loads(x) for x in f.read_text().splitlines()] if f.exists() else []
 
     def argv(self, *roles, forms=(), words=(), preset=""):
         return [str(self.h.profiles), "asb", str(self.engine), str(self.asb), self.h.slug, self.tools, self.lc_all, preset, *roles, "--", *forms, "--", *words]
@@ -96,7 +76,7 @@ def test_each_reason_in_the_order_that_a_user_meets_them(x):
     (h.bin / "plain").unlink()
     (h.bin / "tmux").rename(h.bin / "no-tmux")
     h.env["PATH"] = str(h.bin)
-    x.answers(bwrap=[1, []])
+    a_bwrap(h.bin, "bubblewrap 0.11.1")
     kw = dict(roles=("b",), forms=["--agent=z=plain", "--agent=other", "--account=a=.x"], words=["--resume"], preset="none")
     x.refused(1, ".agent-sandbox is not approved as it is now", "not approved; --roles opens no panes.", **kw)
     h.file(file)
@@ -128,9 +108,9 @@ def test_each_reason_in_the_order_that_a_user_meets_them(x):
     kw["preset"] = ""
     x.refused(2, "the account 'work' (.agent-sandbox [agent] account): there is no T/home/.local/state/agent-sandbox/plain/accounts/work for the agent plain: log it in with asb --agent plain --account work --login", NOT, **kw)
     h.account("work")
-    x.refused(1, "--roles: a would start a sandbox; nothing was opened", **kw)
-    assert x.asked[-1][0] == ["__query", "asb", "bwrap"]
-    x.answers(bwrap=[0, []])
+    status, said = x("a", **{k: v for k, v in kw.items() if k != "roles"})
+    assert status == 1 and said[0].startswith("bubblewrap 0.11.1 (") and said[1].startswith("  On Ubuntu: ") and said[2:] == ["--roles: a would start a sandbox; nothing was opened"]
+    a_bwrap(h.bin)
     x.refused(1, opening.NO_TMUX, **kw)
     (h.bin / "no-tmux").rename(h.bin / "tmux")
     (h.home / "session").touch()
@@ -155,13 +135,11 @@ def test_the_example_is_the_default_agent(x):
     assert x("a")[1][0].endswith("'command = plain'; nothing was opened")
 
 
-@pytest.mark.parametrize("answer", [[1, []], [127, []], [2, ["x"]]])
-def test_only_roles_that_run_need_no_bubblewrap(x, answer):
-    x.answers(bwrap=answer)
+def test_only_roles_that_run_need_no_bubblewrap(x):
+    a_bwrap(x.h.bin, "bubblewrap 0.11.1")
     x.h.runs("a")
-    x.refused(1, "--roles: b c would start a sandbox; nothing was opened", roles=("b", "a", "c"))
-    n = len(x.asked)
-    assert x("a")[0] == 0 and len(x.asked) == n
+    assert x("b", "a", "c")[1][-1] == "--roles: b c would start a sandbox; nothing was opened"
+    assert x("a")[0] == 0
     x.h.runs("b", "other")  # that is another agent's
     assert x("b")[0] == 1
 
@@ -283,6 +261,7 @@ def test_a_tmux_of_the_tools_env_is_the_second_choice(x):
     (x.h.tmp / "tools/bin").mkdir(parents=True)
     x.h.program(x.h.tmp / "tools/bin/tmux", '#!/bin/sh\necho theirs >>"$HOME/theirs"\nexit 1\n')
     assert x("a")[0] == 0 and not (x.h.home / "theirs").exists()
+    a_bwrap(x.h.bin)
     (x.h.bin / "tmux").unlink()
     x.h.env["PATH"] = str(x.h.bin)
     assert x("a")[0] == 1 and (x.h.home / "theirs").exists()
@@ -297,7 +276,7 @@ def test_a_tmux_that_fails_ends_it_with_its_status(x):
 def test_all_that_is_run_has_the_locale_that_asb_was_called_in(x, lc_all):
     x.h.env["LC_ALL"], x.lc_all = "C", lc_all  # as _as_package has it for this process
     x.h.program(x.h.bin / "tmux", '#!/bin/sh\necho "$1 ${LC_ALL-none}" >>"$HOME/env"\n[ "$1" != has-session ]\n')
-    assert x("a")[0] == 0 and x.asked[0][1] == (lc_all or None)
+    assert x("a")[0] == 0
     assert (x.h.home / "env").read_text() == "has-session %s\nnew-session %s\n" % ((lc_all or "none",) * 2)
 
 

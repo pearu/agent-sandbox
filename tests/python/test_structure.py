@@ -225,7 +225,7 @@ def test_one_place_starts_a_program_and_says_where_it_is():
         for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
             if isinstance(n, ast.Call) and STARTS.match(ast.unparse(n.func)):
                 found.append((str(p.relative_to(PKG)), ast.unparse(n.func), ast.unparse(n.args[0])))
-    assert found == [("core/external/process.py", "subprocess.run", "argv"), ("launch/start.py", "os.execve", "bwrap"), ("roles/opening.py", "os.execve", "self.asb")]
+    assert found == [("core/external/process.py", "subprocess.run", "argv"), ("launch/start.py", "os.execve", "bwrap"), ("launch/strict.py", "subprocess.run", "[nft, '-f', '-']"), ("roles/opening.py", "os.execve", "self.asb")]
 
 
 # ---- the notions of "a header line" ---------------------------------------------------

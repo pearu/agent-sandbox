@@ -559,7 +559,7 @@ no_host_conda() {
   trust "$PROJ"
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
-  argv_has --seccomp 10
+  argv_has --seccomp
   [[ "$output" == *"using [seccomp] mode = on from .agent-sandbox"* ]]
   # an explicit knob in the launching shell wins, as it does for [net] mode
   run_engine AGENT_SANDBOX_SECCOMP=off AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
@@ -597,20 +597,20 @@ no_host_conda() {
   # "ignored" means the built-in default stands, and that default is ON. A
   # malformed line must not read as `off` -- that would be a project file
   # switching the filter off by being wrong, the one outcome nobody asked for.
-  argv_has --seccomp 10
+  argv_has --seccomp
   run_review
   [[ "$output" == *"[seccomp] mode 'default' unknown (on|off)"* ]]
   printf '[seccomp]\non\n' >"$PROJ/.agent-sandbox" # a list line, not key = value
   trust "$PROJ"
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
-  argv_has --seccomp 10
+  argv_has --seccomp
   run_review
   [[ "$output" == *"[seccomp] expects 'key = value'"* ]]
   printf '[seccomp]\nprofile = paranoid\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-  argv_has --seccomp 10
+  argv_has --seccomp
   run_review
   [[ "$output" == *"unknown [seccomp] key 'profile'"* ]]
 }

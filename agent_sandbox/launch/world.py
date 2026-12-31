@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from ..core import Refused, msg, say
 from ..core.external import git
@@ -13,8 +13,9 @@ from ..core.text import quote, realpath_s
 from ..core.values import under
 from ..core.which import Agent
 from ..core.ways import Ways
+from . import start
 from .plan import Conda
-from .reach import CACHE, Reach
+from .reach import CACHE, Reach, filter_at
 from .rows import Row
 
 SYSTEM = ("/usr", "/etc", "/opt", "/lib", "/lib64", "/bin", "/sbin")
@@ -80,9 +81,24 @@ def names(*directories: str) -> Iterator[Row]:
 APART = ("--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv")
 
 
-def told(directory: str, network: bool, filtered: bool) -> list[str]:
-    """Those words, for a sandbox that starts in DIRECTORY, shares the host's NETWORK, or pasta's, and has its system calls FILTERED."""
-    return [*APART, "--uid", str(os.getuid()), "--gid", str(os.getgid()), "--chdir", directory, *(["--share-net"] if network else []), *(["--seccomp", "10"] if filtered else [])]
+def told(directory: str, network: bool, calls: str) -> list[str]:
+    """Those words, for a sandbox that starts in DIRECTORY, shares the host's NETWORK, or pasta's, and has its system calls filtered by the file CALLS, "" for none."""
+    return [*APART, "--uid", str(os.getuid()), "--gid", str(os.getgid()), "--chdir", directory, *(["--share-net"] if network else []), *([start.FILTER, calls] if calls else [])]
+
+
+def filtered(r: Reach, environ: Mapping[str, str], project: str, tell: Callable[[bool, str], None]) -> None:
+    """What is said of R's filter of system calls. Refused: somebody asked for one, and this host has none; by default a launch goes on without it, and says so each time."""
+    if r.seccomp.value != "on":
+        return
+    if r.filter:
+        tell(False, "seccomp: default-deny syscall filter on (%s)" % r.filter)
+        return
+    lacks = "no seccomp filter for %s at %s" % (os.uname().machine, filter_at(environ, project))
+    if r.seccomp.where:
+        raise Refused(1, "%s: %s; re-run install.sh (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off." % (r.seccomp.said(), lacks))
+    tell(True, "WARNING: %s, so this session runs WITHOUT one." % lacks)
+    tell(True, "  Re-run install.sh to compile it (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off to stop asking.")
+    tell(True, "  It matters here: the AppArmor profile install.sh installs for bwrap permits user namespaces to everything under it, so seccomp is what stops the agent making one and regaining capabilities.")
 
 
 def no_author(project: str, environ: Mapping[str, str]) -> None:

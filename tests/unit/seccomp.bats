@@ -1,27 +1,16 @@
 #!/usr/bin/env bats
-# AGENT_SANDBOX_SECCOMP=on: bwrap gets --seccomp 10 with fd 10 open on the
-# compiled filter for this arch; off by default; refuses when the filter is
-# missing or the value is unknown. The stub bwrap here also records what fd 10
-# points at, and its bytes, so the fd plumbing (not just the flag) is under test.
+# The filter of system calls: bwrap gets --seccomp with a descriptor open on the
+# compiled filter for this arch, on by default; a launch refuses when one was asked for
+# and is missing, or the value is unknown. The stub bwrap has the path that the
+# descriptor leads to in its dump, and the bytes it reads there beside it.
 #
 # A SANDBOX RUNS ON ITS OWN COPY OF THE FILTER: its keeper copies the installed one into
-# the keeper's directory before the exec, and fd 10 and every join read that copy, so no
+# the keeper's directory before the exec, and bwrap and every join read that copy, so no
 # install.sh run changes what a running sandbox's joins get.
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
   make_harness
-  cat >"$H/bin/bwrap" <<'S'
-#!/usr/bin/env bash
-. "${0%/*}/stub-env"
-set +x
-: >"${BWRAP_DUMP:?}"
-for a in "$@"; do printf '%s\n' "$a" >>"$BWRAP_DUMP"; done
-readlink /proc/self/fd/10 >"$BWRAP_DUMP.fd10" 2>/dev/null || echo "(no fd 10)" >"$BWRAP_DUMP.fd10"
-cat <&10 >"$BWRAP_DUMP.fd10.bytes" 2>/dev/null || :
-. "${0%/*}/keeper-tail"
-S
-  chmod +x "$H/bin/bwrap"
   SC="$H/seccomp"
   mkdir -p "$SC"
   printf 'not-a-real-bpf' >"$SC/$(uname -m).bpf"
@@ -36,13 +25,11 @@ teardown() {
   return 0
 }
 
-@test "ON by default: no knob needed, --seccomp 10 with the arch's filter" {
+@test "ON by default: no knob needed, --seccomp with the arch's filter" {
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
-  argv_has --seccomp 10
-  # the keeper's copy of the arch's filter
-  [ "$(cat "$H/argv.fd10")" = "$COPY" ]
-  [ "$(cat "$H/argv.fd10.bytes")" = not-a-real-bpf ]
+  argv_has --seccomp "$COPY" # the keeper's copy of the arch's filter
+  [ "$(cat "$H/argv.filter")" = not-a-real-bpf ]
 }
 
 @test "on by default with no filter compiled: warns, runs anyway, no --seccomp" {
@@ -52,7 +39,6 @@ teardown() {
   rm -f "$SC/$(uname -m).bpf"
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
-  [ "$(cat "$H/argv.fd10")" = /dev/null ] # and the launcher still opens fd 10
   [[ "$output" == *"runs WITHOUT one"* ]]
   [[ "$output" == *"re-run install.sh"* || "$output" == *"Re-run install.sh"* ]]
   # ...and why it is not merely defence in depth on an installed host
@@ -67,21 +53,20 @@ teardown() {
   [ ! -s "$H/argv" ]
 }
 
-@test "on: --seccomp 10 is passed and fd 10 is the keeper's copy of the arch's compiled filter" {
+@test "on: bwrap reads the keeper's copy of the arch's compiled filter" {
   run_engine AGENT_SANDBOX_SECCOMP=on AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
-  argv_has --seccomp 10
   # not the installed file: the sandbox's own copy, in its keeper's directory, its bytes
   # the installed filter's at launch
-  [ "$(cat "$H/argv.fd10")" = "$COPY" ]
-  [ "$(cat "$H/argv.fd10.bytes")" = not-a-real-bpf ]
+  argv_has --seccomp "$COPY"
+  [ "$(cat "$H/argv.filter")" = not-a-real-bpf ]
   # and the line names the installed filter, the one the user knows
   [[ "$output" == *"seccomp: default-deny syscall filter on ($SC/$(uname -m).bpf)"* ]]
 }
 
 @test "the keeper keeps its copy while it runs, records it as the filter its joins get, and its end removes it" {
   engine_bg AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-  [ "$(cat "$H/argv.bg.fd10")" = "$COPY" ]
+  [ "$(grep -A1 -x -- --seccomp "$H/argv.bg" | tail -1)" = "$COPY" ]
   [ "$(cat "$SBOX/keeper/seccomp")" = "$COPY" ]
   [ "$(cat "$COPY")" = not-a-real-bpf ]
   # the launch's own join is handed the copy
@@ -112,7 +97,7 @@ gets_launch_copy() {
   # and the next launch takes the new one
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
   [ "$status" -eq 0 ]
-  [ "$(cat "$H/argv.fd10.bytes")" = a-newer-filter ]
+  [ "$(cat "$H/argv.filter")" = a-newer-filter ]
 }
 
 @test "install.sh REMOVED the filter under a running sandbox: a join gets the launch's copy" {
@@ -152,7 +137,7 @@ S
   for p in shared inherit isolated ""; do
     TEST_PRESET="$p" run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
     [ "$status" -eq 0 ]
-    [ "$(cat "$H/argv.fd10")" = "$COPY" ]
+    argv_has --seccomp "$COPY"
     # neither the copy nor a directory above it
     run bound_over "$COPY"
     [ "$output" = "" ]
@@ -161,7 +146,7 @@ S
   # writable as the installed filter is there -- and through nothing else
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb --preset native claude --version
   [ "$status" -eq 0 ]
-  [ "$(cat "$H/argv.fd10")" = "$COPY" ]
+  argv_has --seccomp "$COPY"
   run bound_over "$COPY"
   local l home=0
   for l in "${lines[@]}"; do
@@ -189,13 +174,12 @@ S
   for v in 1 ""; do
     run_engine AGENT_SANDBOX_SECCOMP="$v" AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
     [ "$status" -eq 0 ]
-    argv_has --seccomp 10
+    argv_has --seccomp
   done
   for v in off 0; do
     run_engine AGENT_SANDBOX_SECCOMP="$v" AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
     [ "$status" -eq 0 ]
     run ! argv_has --seccomp
-    [ "$(cat "$H/argv.fd10")" = /dev/null ]
   done
 }
 

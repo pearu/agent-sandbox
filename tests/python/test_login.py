@@ -20,6 +20,7 @@ from path_slug import path_slug
 from agent_sandbox.core import Refused, accounts, profiles, state_dir
 from agent_sandbox.core.contract import read
 from agent_sandbox.install import login
+from system_path import a_bwrap
 
 # asb as --login starts it: its words, directory, environment and signals recorded, then by LOGIN what the login does; and the engine's
 # answer to the one question that is asked of it
@@ -29,7 +30,7 @@ home = os.environ["HOME"]
 if sys.argv[1] == "__query":
     with open(home + "/asked", "a") as f:
         f.write(" ".join(sys.argv[2:]) + "\n")
-    no = {"keeper-stop-idle": "/busy", "bwrap": "/old-bwrap"}[sys.argv[3]]
+    no = {"keeper-stop-idle": "/busy"}[sys.argv[3]]
     sys.exit(int(open(home + no).read()) if os.path.exists(home + no) else 0)
 status = signal.pthread_sigmask(signal.SIG_BLOCK, [])
 json.dump({"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ), "group": os.getpgrp(), "tty": os.isatty(0),
@@ -279,7 +280,7 @@ def test_what_a_killed_run_left_goes_first_and_after_however_the_login_ends(h, d
     h.does("assert not os.path.exists(stores + '/left')\n" + does)
     status, said = h.login()
     assert status != 2 and "Traceback" not in said and not h.stores.parent.exists()
-    assert (h.home / "asked").read_text().splitlines() == ["asb bwrap"] + ["asb keeper-stop-idle %s daemon run" % h.stores] * 2  # with what marks a daemon, which holds the keeper too
+    assert (h.home / "asked").read_text().splitlines() == ["asb keeper-stop-idle %s daemon run" % h.stores] * 2  # with what marks a daemon, which holds the keeper too
 
 
 @pytest.mark.parametrize("does, why", [
@@ -328,8 +329,9 @@ def test_the_projects_directory_stays_where_another_role_is_in_it(h):
 
 
 def test_a_bubblewrap_that_no_login_could_start_under_refuses_before_anything_is_made(h):
-    (h.home / "old-bwrap").write_text("1")  # the engine has said why
-    assert h.login() == (1, "") and h.nothing() and (h.home / "asked").read_text() == "asb bwrap\n"
+    a_bwrap(h.bin, "bubblewrap 0.11.1")
+    status, said = h.login()
+    assert status == 1 and said.startswith("| bubblewrap 0.11.1 (T/bin/bwrap) is below 0.12.0") and h.nothing() and not (h.home / "asked").exists()
 
 
 def test_a_login_that_runs_already_is_not_ended(h):

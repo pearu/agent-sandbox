@@ -37,7 +37,7 @@ def place(tmp_path):
 
 def run(top, *words, command=("sh", "-c", "a  b")):
     (top / "s/bwrap.args").write_bytes(b"".join(os.fsencode(str(w)) + b"\0" for w in words))
-    return subprocess.run([sys.executable, "-I", "-S", str(FILE), str(top / "bwrap"), str(top / "s/bwrap.args"), str(top / "home"), str(top / "home/proj"), "--", *command], capture_output=True, text=True, timeout=30,
+    return subprocess.run([sys.executable, "-I", "-S", str(FILE), str(top / "bwrap"), str(top / "s/bwrap.args"), str(top / "home"), "--", *command], capture_output=True, text=True, timeout=30,
                           env={"SECRET": "x"}, stdin=subprocess.DEVNULL)
 
 
@@ -103,7 +103,7 @@ def test_where_a_file_must_have_a_name_nothing_is_started(place):
     """The filesystem of the session's directory may have no such file."""
     code = "import os, runpy, sys\nreal = os.open\ndef opens(p, flags, *a, **k):\n    if flags & os.O_TMPFILE == os.O_TMPFILE: raise OSError(95, 'Operation not supported')\n    return real(p, flags, *a, **k)\nos.open = opens\nsys.argv = ['start', *%r]\nrunpy.run_path(%r, run_name='__main__')"
     (place / "s/w").write_bytes(b"--unshare-all\0")
-    r = subprocess.run([sys.executable, "-I", "-S", "-c", code % ([str(place / "bwrap"), str(place / "s/w"), "/", "/", "--", "sh"], str(FILE))], capture_output=True, text=True, timeout=30)
+    r = subprocess.run([sys.executable, "-I", "-S", "-c", code % ([str(place / "bwrap"), str(place / "s/w"), "/", "--", "sh"], str(FILE))], capture_output=True, text=True, timeout=30)
     assert (r.returncode, r.stdout) == (1, "") and r.stderr == "agent-sandbox: what bwrap is told could not be written to a file with no name in %s: Operation not supported. Refusing to launch\n" % (place / "s")
 
 
@@ -136,7 +136,7 @@ def test_it_loads_the_packages_own_opening_and_nothing_else_of_it(place):
     tree = ast.parse(FILE.read_text(encoding="utf-8"))
     names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert names == {"__future__", "os", "sys", "opened"}
-    code = "import runpy, sys\nsys.argv = ['start', '/none', %r, '/', '/', '--']\ntry:\n    runpy.run_path(%r, run_name='__main__')\nexcept OSError:\n    print(sys.modules['opened'].__file__, [m for m in sys.modules if m.startswith('agent_sandbox')])"
+    code = "import runpy, sys\nsys.argv = ['start', '/none', %r, '/', '--']\ntry:\n    runpy.run_path(%r, run_name='__main__')\nexcept OSError:\n    print(sys.modules['opened'].__file__, [m for m in sys.modules if m.startswith('agent_sandbox')])"
     (place / "s/w").write_bytes(b"")
     r = subprocess.run([sys.executable, "-I", "-S", "-c", code % (str(place / "s/w"), str(FILE))], capture_output=True, text=True, timeout=30)
     assert r.stdout == "%s []\n" % (FILE.parents[1] / "core/opened.py"), r.stderr

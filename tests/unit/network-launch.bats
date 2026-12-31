@@ -8,7 +8,7 @@ setup() {
   make_harness
   strict_stubs
   make_fake_ca "$H/ca.pem"
-  STRICT=(PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem")
+  STRICT=(AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem")
 }
 
 # nothing_ran -- no sandbox was started, and no session is left
@@ -46,13 +46,14 @@ nothing_ran() { [ ! -s "$H/argv" ] && [ ! -s "$H/join" ] && [ -z "$(find "$H/bas
 }
 
 @test "strict: a namespace with no gateway, and a firewall that does not load, refuse the launch before bwrap is started" {
-  : >"$H/no-gateway"
+  cp "$H/routes" "$H/all"
+  sed -i 2d "$H/routes"
   run_engine "${STRICT[@]}" -- asb claude --version
   [ "$status" -eq 1 ]
   [[ "$output" == *"agent-sandbox: strict mode found no IPv4 gateway inside the network namespace, so there is no route to the proxy; refusing to launch."* ]]
   [ ! -e "$H/nft.rules" ]
   nothing_ran
-  rm "$H/no-gateway"
+  mv "$H/all" "$H/routes"
   : >"$H/nft-fails"
   run_engine "${STRICT[@]}" -- asb claude --version
   [ "$status" -eq 1 ]

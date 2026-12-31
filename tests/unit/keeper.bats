@@ -57,7 +57,7 @@ trust() {
   printf '\0\0\0\0\0\0\0\0' >"$H/sc/$(uname -m).bpf"
   run_engine AGENT_SANDBOX_SECCOMP_DIR="$H/sc" -- asb claude --version
   [ "$status" -eq 0 ]
-  argv_has --seccomp 10
+  argv_has --seccomp
   # the keeper's own copy of the installed filter (tests/unit/seccomp.bats)
   grep -A1 -x -- --seccomp "$H/join" | tail -1 | grep -qx "$SBOX/keeper/seccomp.bpf"
 }

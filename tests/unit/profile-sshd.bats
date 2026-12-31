@@ -122,7 +122,7 @@ sshd_launch() {
     shift
   done
   [[ "${1:-}" == "--" ]] && shift
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_MITMDUMP="$H/bin/fake-mitmdump" \
+  run_engine AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_MITMDUMP="$H/bin/fake-mitmdump" \
     AGENT_SANDBOX_PROXY_PORT="$PORT" AGENT_SANDBOX_SESSION_BASE= ${envs[@]+"${envs[@]}"} -- asb --profile sshd "$@"
 }
 
@@ -245,7 +245,7 @@ EOF
   sshd_launch -- --agent-port 40123 /usr/sbin/sshd
   [ "$status" -ne 0 ]
   [[ "$output" == *"profile sshd runs sshd itself, with no command and no arguments"* ]]
-  engine_bg PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_MITMDUMP="$H/bin/fake-mitmdump" \
+  engine_bg AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_MITMDUMP="$H/bin/fake-mitmdump" \
     AGENT_SANDBOX_PROXY_PORT="$PORT" -- asb --profile sshd --agent-port 40123
   run_engine AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_MITMDUMP="$H/bin/fake-mitmdump" \
     AGENT_SANDBOX_PROXY_PORT="$PORT" -- asb --profile sshd --agent-port 40123
@@ -479,7 +479,7 @@ b" PATH=/usr/bin:/bin bash -c '
 }
 
 @test "sshd: a proxy of its own that cannot be: no program, by the variable or in asb's home, or no addon; each refuses and says what to do" {
-  local c="$H/home/.config/agent-sandbox" e=(PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_PROXY_PORT="$PORT" AGENT_SANDBOX_SESSION_BASE=)
+  local c="$H/home/.config/agent-sandbox" e=(AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_PROXY_PORT="$PORT" AGENT_SANDBOX_SESSION_BASE=)
   policy
   run_engine "${e[@]}" AGENT_SANDBOX_MITMDUMP="$H/none" -- asb --profile sshd --agent-port 40123
   [ "$status" -eq 1 ]

@@ -918,7 +918,9 @@ packages_step() {
     fi
     chmod +x "$T/bin/bwrap"
     e=0 i=0
-    PATH="$T/bin:$PATH" bash -c 'source "$1" && _as_bwrap_check' _ "$ENGINE" >/dev/null 2>&1 || e=$?
+    python3 -I -c 'import os, sys; sys.path.insert(0, sys.argv[1]); from agent_sandbox.core import Refused; from agent_sandbox.core.external import bwrap
+try: bwrap.checked({**os.environ, "PATH": sys.argv[2]})
+except Refused as r: sys.exit(r.status)' "$REPO_ROOT" "$T/bin:$PATH" >/dev/null 2>&1 || e=$?
     PATH="$T/bin:$PATH" bash -c "$defs"$'\n'"$call" >/dev/null 2>&1 || i=$?
     [ "$e" -eq "$i" ] || {
       echo "'$o': engine $e, install.sh $i"

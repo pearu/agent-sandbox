@@ -342,6 +342,8 @@ for d, _, files in os.walk(root):
                 n += 1
                 if name == "opened" and path.endswith(("/launch/start.py", "/launch/layers.py")):
                     continue  # the package's own core/opened.py, by its path: each is started alone
+                if name == "start" and path.endswith("/launch/strict.py"):
+                    continue  # which becomes it
                 if name.split(".")[0] not in sys.stdlib_module_names:
                     bad.append(f"{path}: {name}")
 print(n)

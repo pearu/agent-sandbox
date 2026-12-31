@@ -77,10 +77,15 @@ STUB
     rm -f "$H/loaded"
     run_engine AGENT_SANDBOX_CONNECT_SYNC="$H/named.py" -- asb --connect "skills=$what native" claude --version
     [ "$status" -eq 0 ]
-    grep -q "__main__.py mounts " "$H/rec-py.log"
+    grep -q "__main__.py launch " "$H/rec-py.log"
     grep -qx loaded "$H/loaded"
   done
   grep -qF V1 "$H"/home/.local/state/agent-sandbox/claude/*/default/skills/copy/*/s.md
+  # one that is not there refuses the launch, with the status of any refusal
+  run_engine AGENT_SANDBOX_CONNECT_SYNC="$H/none.py" -- asb --connect "skills=copy native" claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot find the sync helper at $H/none.py"* ]]
+  [ ! -s "$H/argv" ]
 }
 
 @test "coverage_run.py runs a program given on stdin, as the engine's inline blocks give theirs (_as_python -)" {
