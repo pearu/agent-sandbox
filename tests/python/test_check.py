@@ -2,12 +2,16 @@
 state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand; R: its rows; B: what a launch binds."""
 
 import dataclasses
+import hashlib
+import importlib.util
 import itertools
 import os
 import random
 import re
 import shlex
 import shutil
+import sys
+import types
 
 import pytest
 
@@ -23,6 +27,7 @@ from agent_sandbox.launch.environment import TOOLS
 from agent_sandbox.launch.plan import Conda as Nothing, What
 from agent_sandbox.launch.given import Briefed, Channels, Given, Outside
 from agent_sandbox.launch.reach import Ports, Word
+from agent_sandbox.launch.session import Asked, lets, lists
 from agent_sandbox.launch.told import MISSING, NO_PATH, Kept, Start, Told
 from agent_sandbox.launch.who import Account, Who
 from conftest import ROOT
@@ -807,3 +812,159 @@ SEEN = set()
 
 def test_l_the_draws_have_each_end():
     assert not SEEN or SEEN == {APPLIES, REFUSED, ASKS}  # none, where this test runs by itself
+
+
+# ---- A, where the role can act as the user ----
+
+NO = "no -- no GitHub credential here (gh is this role's own; no GH_TOKEN forwarded)"
+GH = "[agent]\nproject-env-set = yes\n[channel:gh]\n~/.config/gh/\n"
+
+
+@pytest.fixture
+def act(tmp_path):
+    """What the section says of each service, by its name, for LINES of [connect], and for a role that reaches by R, in an ENVIRONment."""
+    w = World(tmp_path).profile(GH)
+    w.on_disk(GH)
+    (w.home / ".config/agent-sandbox").mkdir(parents=True)
+    (w.home / ".config/gh").mkdir()
+
+    def said(*lines, account="github.com\n", environ=None, r=None, looks=None, preset="shared"):
+        (w.home / ".config/agent-sandbox/allowlist.txt").write_text(account)
+        has = {"net": Word("proxy"), **(r or {})}
+        g, reached = w.given(*lines, preset=preset), dataclasses.replace(w.reach(), **has)
+        x = w.looked(*lines, reached=has, environ=environ, preset=preset, **(looks or {}))
+        s = check.Seen(Who(w.contract), reached, g, Told(), Facts(), w.of, "asb")
+        first, head, *rows, last = check.acts(s, x, {"HOME": str(w.home), **(environ or {})}).split("\n")
+        assert (first, last) == ("", "") and head == "Can act as you at  (an outside service this role can reach, and a credential for it)"
+        return {r[2:22].strip(): w.said(r[23:]) for r in rows}
+    said.w = w
+    return said
+
+
+def test_a_the_login_is_the_one_in_what_the_role_is_given(act):
+    w, user = act.w, act.w.home / ".config/gh/hosts.yml"
+    other, own = w.path("@b/gh/own/s"), w.store.slot("gh", "own", w.path("~/.config/gh"))
+    w.of_b(("gh", "own", "~/.config/gh", other))
+    os.makedirs(other)
+    yes = "YES -- a gh login (%s), writes included; git transport allowed"
+    read = "gh = read-only sandbox:@b"
+    assert act(read)["GitHub"] == "no -- gh is connected to sandbox:@b, which is not logged in" and act("gh = own")["GitHub"] == NO
+    live, later = ("no -- gh is connected but not logged in: run `gh auth login` on the host; " + x for x in ("a running role sees it at once", "the next launch has it"))
+    assert [act("gh = " + m)["GitHub"] for m in ("read-only", "read-write", "copy-on-write", "copy", "seed-only")] == [live, live, live, later, later]
+    user.touch()
+    assert act(read)["GitHub"] == "no -- gh is connected to sandbox:@b, which is not logged in" and act("gh = own")["GitHub"] == NO  # the user's is none of theirs
+    assert [act("gh = " + m)["GitHub"] for m in ("read-only", "copy")] == [yes % "~/.config/gh, read-only", yes % "~/.config/gh, copy"]
+    open(other + "/hosts.yml", "w").close()
+    user.unlink()
+    assert act(read)["GitHub"] == yes % "sandbox:@b, read-only"
+    os.makedirs(own)
+    assert act("gh = own")["GitHub"] == NO
+    open(own + "/hosts.yml", "w").close()
+    assert act("gh = own")["GitHub"] == yes % "this role's own store, own"
+    run = w.store.slot("gh", "own", w.path("~/.config/gh"), "run-scoped")
+    os.makedirs(run)
+    open(run + "/hosts.yml", "w").close()
+    assert act("gh = own run-scoped")["GitHub"] == NO  # each run begins with an empty one
+
+
+def test_a_a_store_that_was_seeded_is_the_roles_from_then_on(act):
+    w, seeded = act.w, act.w.store.slot("gh", "seed-only", act.w.path("~/.config/gh"))
+    os.makedirs(seeded)
+    (w.home / ".config/gh/hosts.yml").touch()
+    assert act("gh = seed-only")["GitHub"] == "no -- gh is connected to this role's own store, seeded once, which is not logged in"
+    open(seeded + "/hosts.yml", "w").close()
+    assert act("gh = seed-only")["GitHub"].startswith("YES -- a gh login (this role's own store, seed-only), ")
+
+
+def test_a_a_login_of_the_roles_own_in_a_copy_or_a_layer(act):
+    """The next launch leaves it there: but for one that a copy had from the source, which has none by now."""
+    w, at = act.w, act.w.path("~/.config/gh")
+    for mode, kind in ("copy", "copy"), ("copy-on-write", "upper"):
+        store = w.store.slot("gh", kind, at)
+        os.makedirs(store)
+        assert act("gh = " + mode)["GitHub"].startswith("no -- gh is connected but not logged in")
+        with open(store + "/hosts.yml", "w") as fh:
+            fh.write("mine")
+        assert act("gh = " + mode)["GitHub"] == "YES -- a gh login (this role's own store, %s), writes included; git transport allowed" % mode
+    had = w.store.slot("gh", "base", at)
+    os.makedirs(os.path.dirname(had))
+    for text, stays in ('{"hosts.yml": "%s"}' % hashlib.sha256(b"mine").hexdigest(), False), ('{"hosts.yml": "another"}', True), ("{", True), ("[]", True):
+        with open(had, "w") as fh:
+            fh.write(text)
+        assert act("gh = copy")["GitHub"].startswith("YES" if stays else "no -- gh is connected but not logged in"), text
+
+
+def test_a_a_token_that_the_role_has(act):
+    """By the rules of the launch: forwarded; the caller's, under native; or set by the file."""
+    yes = "YES -- %s, writes included; git transport allowed"
+    have = {"environ": {"GH_TOKEN": "x", "GITHUB_TOKEN": ""}}
+    assert act("gh = own", **have)["GitHub"] == NO and act(preset="native", **have)["GitHub"] == yes % "GH_TOKEN, from your shell"
+    forward = {"forward": ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN")}
+    assert act("gh = own", r=forward, **have)["GitHub"] == yes % "GH_TOKEN, forwarded" and act("gh = own", r=forward)["GitHub"] == NO
+    assert act("gh = own", r=forward, looks={"refuses": ("GH_TOKEN",)}, **have)["GitHub"] == NO  # the profile keeps it back
+    assert act("gh = own", r={"sets": (("GH_TOKEN", "z"),)})["GitHub"] == yes % "GH_TOKEN, set by [env]"
+    both = {"GH_TOKEN": "x", "GITHUB_TOKEN": "y"}
+    assert act("gh = own", r=forward, environ=both)["GitHub"] == yes % "GH_TOKEN, forwarded; GITHUB_TOKEN, forwarded"
+
+
+def test_a_the_users_own_login_under_native(act):
+    assert act(preset="native")["GitHub"] == NO
+    (act.w.home / ".config/gh/hosts.yml").touch()
+    assert act(preset="native")["GitHub"] == "YES -- your gh login (~/.config/gh), native, writes included; git transport allowed"
+
+
+def test_a_what_the_network_lets_it_do(act):
+    (act.w.home / ".config/gh/hosts.yml").touch()
+    login = "a gh login (~/.config/gh, read-only)"
+    git = lambda **r: act("gh = read-only", r=r)["GitHub"]  # noqa: E731
+    yes, no = "YES -- %s, writes included; " % login, "no -- a credential (%s), but no GitHub host is reachable" % login
+    note = " (proxy mode: binds the tools that use the proxy; strict binds every tool)"
+    assert git() == git(net=Word("open")) == git(net=Word("open"), git="refuse", retrieve_only=True) == yes + "git transport allowed" and git(net=Word("none")) == no
+    for mode, more in ("proxy", note), ("strict", ""):
+        net = Word(mode)
+        assert git(net=net, git="fetch") == yes + "git fetches but cannot push" + more and git(net=net, git="refuse") == yes + "git transport refused" + more
+        assert git(net=net, retrieve_only=True) == "read only -- %s; retrieve-only refuses every write and GraphQL mutation; git transport allowed%s" % (login, more)
+        assert git(net=net, deny=("github.com",)) == no and git(net=net, deny=("github.com",), allow=("api.github.com",)) == yes + "git transport allowed"
+    lists = lambda account, **r: act("gh = read-only", account=account, r=r)["GitHub"] != no  # noqa: E731
+    assert not lists("# github.com\n") and lists("", public=True) and lists("", allow=(".github.com",)) and lists(" .GitHub.com # x\n") and not lists("", public=True, deny=(".github.com",))
+
+
+def test_a_ssh_and_the_variables_that_are_named_like_a_credential(act):
+    assert act()["SSH"] == "only the hosts a launch names with --ssh, through the broker" and act(r={"net": Word("none")})["SSH"] == "no -- no network"
+    s = act(r={"ssh": (("a.example", ("[ssh]", "--ssh")), ("b.example", ("[ssh:a]",))), "forward": ("MY_KEY", "EDITOR", "DB_PASSWORD", "GH_TOKEN")})
+    assert s["SSH"].startswith("a.example ([ssh], --ssh), b.example ([ssh:a]) -- through the broker; plus any host a launch names with --ssh; ")
+    assert list(s) == ["your agent's API", "GitHub", "SSH", "MY_KEY", "DB_PASSWORD"] and s["MY_KEY"] == "forwarded from your shell when set: acts wherever its service is reachable"
+
+
+def test_a_what_the_proxy_lets_through_is_the_proxys_own_word(tmp_path, monkeypatch):
+    """Over lists at random, beside the functions of components/allowlist_addon.py."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name, path in ("mitmproxy.http", "tests/helpers/mitmproxy_stub.py"), ("allowlist_addon", "components/allowlist_addon.py"):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, path))
+        addon = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(addon)
+        if name == "mitmproxy.http":
+            package = types.ModuleType("mitmproxy")
+            package.http, package.ctx = addon, None
+            monkeypatch.setitem(sys.modules, "mitmproxy", package)
+            monkeypatch.setitem(sys.modules, name, addon)
+    w = World(tmp_path / "w").profile("[allow]\nown.example\n")
+    account = w.home / ".config/agent-sandbox/allowlist.txt"
+    account.parent.mkdir(parents=True)
+    monkeypatch.setattr(addon, "ALLOWLIST_PATH", account)
+    rng, hosts, seen = random.Random(7), ("github.com", "api.github.com", "x.api.github.com", "own.example", "com"), set()
+    lines = [*hosts, *("." + h for h in hosts), "GitHub.com", "hub.com", ".hub.com"]
+    odd = ("GitHub.com.", ".api.github.com.", "\uff47ithub.com", "github..com", "*.github.com", "github.com:443")  # the account's own list has whatever the user wrote
+    for n in range(300):
+        pick = lambda most: tuple(rng.sample(lines, rng.randrange(most)))  # noqa: E731
+        a = Asked("proxy", "", pick(3), pick(3), False, rng.random() < 0.2, "")
+        account.write_text("".join("%s%s\n" % (x, rng.choice(("", " # c", "  "))) for x in (*pick(4), *rng.sample(odd, rng.randrange(2)))) + "# api.github.com\n\n", encoding="utf-8")
+        session = tmp_path / str(n)
+        session.mkdir()
+        for name, text in lists(a, w.contract, "s", lambda *_: None).items():
+            (session / name).write_text(text)
+        for h in hosts:
+            want = not addon._is_denied(h, session) and (addon._is_allowed(h, *addon._load_allowlist(session)) or addon._session_has(session, "hosts-public.txt"))
+            assert lets(h, a, w.contract, {"HOME": str(w.home)}) == want, (h, a, account.read_text())
+            seen.add((h, want))
+    assert len(seen) >= 2 * len(hosts) - 1  # the profile's own is never denied by its name

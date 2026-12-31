@@ -57,10 +57,10 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
-  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified _check_binds _given
+  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_actas _check_unclassified _check_binds _given
   _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _login_lacks _join_not_compared _reset_places
   _purpose_text _purpose_as _purpose_addenda_as
-  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing
+  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing
   _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_none _agent_none _bwrap_ends _bwrap_lacks
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
@@ -1023,105 +1023,11 @@ _as_check_name() {
 # launch makes them, outer first, each with what is seen there, from the package's own
 # launch. Nothing is created or bound, and no sandbox is started. --verbose adds the store paths.
 _as_check_plan() {
-  printf '%s' "$_check_policy" >&2 # agent_sandbox/launch/check.py, as the next and the last two
+  printf '%s' "$_check_policy" >&2 # agent_sandbox/launch/check.py, as the next and the last three
   printf '%s' "$_check_unread" >&2
   _as_check_noeffect
   _as_check_reach
-  _as_check_actas
-  printf '%s' "$_check_unclassified" "$_check_binds" >&2
-}
-
-# _as_check_actas -- `--check`'s "Can act as you at" (#226): per outside service this
-# role can reach, whether it holds a credential there and what the role's network lines
-# leave it able to do with it. Derived, like the rest of --check, from the policy: the
-# gh channel (or a declaration at its path), forwarded credentials, [net] retrieve-only
-# and git, [deny], the allowlists and the network mode. The agent's own login is
-# always there: it is the identity a sandbox runs as.
-_as_check_actas() {
-  local net="${_knob_net:-proxy}" line ghp="" ghmode="" ghsrc="" cred="" verdict n v
-  local -a creds=() other=()
-  # Is HOST reachable through this launch's proxy? The global allowlist, this file's
-  # [allow] and the profile's, minus [deny]; every host under `open`, none under `none`.
-  _reach() {
-    local h="$1" l e
-    case "$net" in none) return 1 ;; open) return 0 ;; esac
-    for l in ${_deny_hosts[@]+"${_deny_hosts[@]}"}; do
-      [[ "$h" == "${l#.}" || ("$l" == .* && "$h" == *"$l") ]] && return 1
-    done
-    # Read whole, then matched: a pipeline that stops at the first match would end its
-    # writer early, and pipefail would read that SIGPIPE as "not reachable" (it did, on CI).
-    local -a hosts=()
-    mapfile -t hosts < <(grep -vE '^[[:space:]]*(#|$)' "$(_as_config_dir)/allowlist.txt" 2>/dev/null | sed 's/#.*//; s/[[:space:]]//g')
-    hosts+=(${_allow_hosts[@]+"${_allow_hosts[@]}"} ${_profile_allow_hosts[@]+"${_profile_allow_hosts[@]}"})
-    for e in ${hosts[@]+"${hosts[@]}"}; do
-      [[ -n "$e" ]] || continue
-      [[ "$h" == "${e#.}" || ("$e" == .* && "$h" == *"$e") ]] && return 0
-    done
-    return 1
-  }
-  # The GitHub credential: the gh channel's directory, or what a declaration puts there.
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    [[ "${line%%$'\t'*}" == gh ]] || continue
-    ghp="${line#*$'\t'}" ghp="${ghp%%$'\t'*}" ghp="${ghp#*:}"
-    ghmode="${_connect_mode[gh]:-}" ghsrc="${_connect_src[gh]:-$ghp}"
-  done
-  if [[ -n "$ghp" && -n "${_connect_key[$ghp]:-}" ]]; then
-    ghmode="${_connect_mode[$ghp]}" ghsrc="${_connect_src[$ghp]:-$ghp}"
-  fi
-  if _as_preset_is_native; then
-    [[ -f "$HOME/.config/gh/hosts.yml" ]] && creds+=("your gh login (~/.config/gh), native")
-  elif [[ -n "$ghmode" && "$ghmode" != own && -f "$ghsrc/hosts.yml" ]]; then
-    creds+=("a gh login ($(_as_tilde "$ghsrc"), $ghmode)")
-  fi
-  # What this project forwards; the profile's own (the agent's API key) is the first row.
-  for n in ${_knob_forward:-}; do
-    case "$n" in
-      GH_TOKEN | GITHUB_TOKEN | GH_ENTERPRISE_TOKEN) [[ -n "${!n:-}" ]] && creds+=("$n, forwarded") ;;
-      *TOKEN* | *KEY* | *SECRET* | *PASSWORD* | *CREDENTIAL*) [[ " ${other[*]-} " == *" $n "* ]] || other+=("$n") ;;
-    esac
-  done
-  if ((${#creds[@]} == 0)) && [[ -n "$ghmode" && "$ghmode" != own ]] && ! _as_preset_is_native; then
-    verdict="no -- gh is connected but not logged in: run \`gh auth login\` on the host; a running role sees it at once"
-  elif ((${#creds[@]} == 0)); then
-    verdict="no -- no GitHub credential here (gh is this role's own; no GH_TOKEN forwarded)"
-  elif ! _reach github.com && ! _reach api.github.com; then
-    verdict="no -- a credential ($(IFS=';' && printf '%s' "${creds[*]}")), but no GitHub host is reachable"
-  else
-    cred="$(printf '%s; ' "${creds[@]}")" cred="${cred%; }"
-    if ((${_retrieve_only:-0})) && [[ "$net" == proxy || "$net" == strict ]]; then
-      verdict="read only -- $cred; retrieve-only refuses every write and GraphQL mutation"
-    else
-      verdict="YES -- $cred, writes included"
-    fi
-    if ((${_git_refuse:-0})) && [[ "$net" == proxy || "$net" == strict ]]; then
-      verdict+="; git transport refused"
-    elif ((${_git_fetch_only:-0})) && [[ "$net" == proxy || "$net" == strict ]]; then
-      verdict+="; git fetches but cannot push"
-    else
-      verdict+="; git transport allowed"
-    fi
-    if [[ "$net" == proxy ]] && ((${_retrieve_only:-0} || ${_git_refuse:-0} || ${_git_fetch_only:-0})); then
-      verdict+=" (proxy mode: binds the tools that use the proxy; strict binds every tool)"
-    fi
-  fi
-  {
-    printf '\nCan act as you at  (an outside service this role can reach, and a credential for it)\n'
-    printf '  %-20s %s\n' "your agent's API" "yes -- your login, the identity every sandbox runs as"
-    printf '  %-20s %s\n' GitHub "$verdict"
-    # [net] git and retrieve-only are HTTPS lines; an SSH host is open in full (#293).
-    if [[ "$net" == none ]]; then
-      v="no -- no network"
-    elif ((${#_ssh_hosts[@]})); then
-      v="$_ssh_said -- through the broker; plus any host a launch names with --ssh; [net] git and retrieve-only do not reach into them: a push over SSH to a remote on them is possible where the account allows"
-    else
-      v="only the hosts a launch names with --ssh, through the broker"
-    fi
-    printf '  %-20s %s\n' SSH "$v"
-    for n in ${other[@]+"${other[@]}"}; do
-      printf '  %-20s %s\n' "$n" "forwarded from your shell when set: acts wherever its service is reachable"
-    done
-  } >&2
-  return 0
+  printf '%s' "$_check_actas" "$_check_unclassified" "$_check_binds" >&2
 }
 
 # _as_check_noeffect -- the file's lines that change nothing for this role, for `--check`:
@@ -6479,7 +6385,7 @@ agent_sandbox() (
   local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
-  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_unclassified="" _check_binds=""
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_actas="" _check_unclassified="" _check_binds=""
   local -a _versions_said=()
   # the levels, each with the sentence for a profile that has no hook for it
   local _effort="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_lacks=""
@@ -6494,7 +6400,7 @@ agent_sandbox() (
   local _roles_set=0 _reset_connection=""
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _summ_flags=() _serve_flags=() _serve_given=()
   local _do_exec=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0
-  local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
+  local -a _ssh_hosts=() _allow_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
   local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_src="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
   local _proxy_port=8888 _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_root="" _conda_brief=""

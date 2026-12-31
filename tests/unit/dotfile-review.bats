@@ -350,7 +350,7 @@ github() { sed -n 's/^  GitHub  *//p'; }
   check_role f-strict
   [ "$(github <<<"$output")" = "YES -- $login, writes included; git fetches but cannot push" ]
   check_role x AGENT_SANDBOX_FORWARD=GH_TOKEN GH_TOKEN=x
-  [ "$(github <<<"$output")" = "no -- a credential ($login;GH_TOKEN, forwarded), but no GitHub host is reachable" ]
+  [ "$(github <<<"$output")" = "no -- a credential ($login; GH_TOKEN, forwarded), but no GitHub host is reachable" ]
 }
 
 @test "[ssh]: the review names the widening per section, and --check's SSH row the hosts with their source" {

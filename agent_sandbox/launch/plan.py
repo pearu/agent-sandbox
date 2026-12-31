@@ -71,7 +71,7 @@ class What(enum.Enum):
 
 
 class At(NamedTuple):
-    """Of what was ASKED at a place, WHAT is given; the host's path that it is of, its SOURCE, "" for none; is that THERE; the role's STORE; is it a LAYER, the role's or each session's; and WHY it is refused."""
+    """Of what was ASKED at a place, WHAT is given; the host's path that it is of, its SOURCE, "" for none; is that THERE; the role's STORE; is it a LAYER, the role's or each session's; WHY it is refused; and of a copy, the record of what the source had, SINCE."""
 
     asked: Asked
     what: What
@@ -80,6 +80,7 @@ class At(NamedTuple):
     store: str = ""
     layer: bool = False
     why: Refused | None = None
+    since: str = ""
 
     def stands(self) -> None:
         """Refused: it does not."""
@@ -422,7 +423,7 @@ def gives(a: Asked, asbs: str, role: Role, p: Plan, covered: bool) -> At:
             p.make(x, DIR, role.home)
         p.reads.append(Reading(Read(a.at, source, lower), Does.LOOKED, DIR, a, seen, upper))
         bind(Mount(a.at, How.LAYER, p.ways(lower).target or lower, upper=upper, work=work), mode)
-        return At(a, What.LAYER, source, there, layer=True)
+        return At(a, What.LAYER, source, there, upper, layer=True)
     if a.mode == COW and kind == DIR and not a.whose:
         p.said.append((True, NO_OVERLAY % ("'%s'" % a.key)))
     store = slot(mode)
@@ -441,7 +442,7 @@ def gives(a: Asked, asbs: str, role: Role, p: Plan, covered: bool) -> At:
             kind = DIR
         p.will_be(store, kind, role.home)
     bind(Mount(a.at, How.READ_WRITE if kind == DIR else How.FILE, store, directory=kind == DIR), mode)
-    return At(a, What.STORE, source, there, store)
+    return At(a, What.STORE, source, there, store, since=slot(BASE) if mode == COPY else "")
 
 
 def _named(a: Asked) -> str:

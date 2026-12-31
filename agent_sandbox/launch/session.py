@@ -6,13 +6,14 @@ the names that components/allowlist_addon.py has, and only while the session liv
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple
 
-from ..core import ENC, ERRS, Refused, files, proxy
+from ..core import ENC, ERRS, Refused, files, proxy, read_text
 from ..core.conda import home as asbs_home
 from ..core.contract import Contract
 from ..core.line import Line
@@ -45,6 +46,10 @@ class Asked(NamedTuple):
     public: bool
     git: str
 
+    @classmethod
+    def of(cls, r: Reach, port: str) -> Asked:
+        return cls(r.net.value, port, r.allow, r.deny, r.retrieve_only, r.public, r.git)
+
 
 def unheard(x: Line, r: Reach) -> list[str]:
     """A sentence for each thing that somebody asked of the proxy, for the line X or by the file, where none filters; each as it was said."""
@@ -62,37 +67,12 @@ class Session:
         self.asked, self.directory, self.environ, self.ways = asked, directory, environ, ways
         self.program, self.port = own_proxy(c, asked.port, environ, say) if c.self_contained else ("", asked.port)
         self.token = os.urandom(16).hex()
-        self.files: dict[str, bytes] = self._lists(c, say)
+        self.files: dict[str, bytes] = {name: text.encode(ENC, ERRS) for name, text in lists(asked, c, os.path.basename(directory), say).items()}
+        if self.port != proxy.USUAL:
+            say(False, "proxy: port %s (install.sh's choice in ~/.config/agent-sandbox/proxy-port, or %s)" % (self.port, proxy.KNOB))
         self.system = next((x for x in BUNDLES if os.access(x, os.R_OK)), "")
         self.record = ""  # where the bundle is bound, and the hash of the system's part of it, for a look at the running role
         self._trusts(say)
-
-    def _lists(self, c: Contract, say: Callable[[bool, str], None]) -> dict[str, bytes]:
-        a, denied = self.asked, []
-        for d in a.deny:
-            if own := next((h for h in c.allow if denies(d, h)), ""):  # without which the agent cannot work
-                say(True, "[deny] %s would take the profile's own host %s; not denied" % (d, own))
-            else:
-                denied.append(d)
-        out = {"allow.txt": _HEAD % os.path.basename(self.directory) + _lines([*a.allow, *c.allow]), "deny.txt": _lines(denied)}
-        if denied:
-            say(False, "denied this session: %s" % " ".join(denied))
-        if a.retrieve_only:
-            out["retrieve-only.txt"] = _lines(c.allow)
-            say(False, "retrieve-only: GET and HEAD only, a GraphQL query, and git's fetch where [net] git allows it, but to the profile's own hosts")
-        if a.public:
-            out["hosts-public.txt"] = ""
-            say(False, "hosts: every public host (the allowlist does not apply to this session)")
-        if a.git:
-            out["git-refuse.txt" if a.git == "refuse" else "git-push-refuse.txt"] = ""
-            say(False, "git transport: %s" % ("refused" if a.git == "refuse" else "fetch only"))
-        if a.allow:
-            say(False, "session allowlist: %s (this session only, on top of the global allowlist)" % " ".join(a.allow))
-        if c.allow:
-            say(False, "profile '%s' allows: %s (its dot-file's [allow], every launch)" % (c.name, " ".join(c.allow)))
-        if self.port != proxy.USUAL:
-            say(False, "proxy: port %s (install.sh's choice in ~/.config/agent-sandbox/proxy-port, or %s)" % (self.port, proxy.KNOB))
-        return {name: text.encode(ENC, ERRS) for name, text in out.items()}
 
     def _trusts(self, say: Callable[[bool, str], None]) -> None:
         if not self.system:
@@ -123,6 +103,47 @@ class Session:
         """Its files, each the user's alone; the token last, by which the proxy takes the session for one."""
         for name, content in {**self.files, "proxy.token": self.token.encode() + b"\n"}.items():
             files.own(self.directory + "/" + name, content)
+
+
+def lists(a: Asked, c: Contract, session: str, say: Callable[[bool, str], None]) -> dict[str, str]:
+    """What the proxy reads of a SESSION, by its name, for what A asks under the profile C: each file's text."""
+    denied = []
+    for d in a.deny:
+        if own := next((h for h in c.allow if denies(d, h)), ""):  # without which the agent cannot work
+            say(True, "[deny] %s would take the profile's own host %s; not denied" % (d, own))
+        else:
+            denied.append(d)
+    out = {"allow.txt": _HEAD % session + _lines([*a.allow, *c.allow]), "deny.txt": _lines(denied)}
+    if denied:
+        say(False, "denied this session: %s" % " ".join(denied))
+    if a.retrieve_only:
+        out["retrieve-only.txt"] = _lines(c.allow)
+        say(False, "retrieve-only: GET and HEAD only, a GraphQL query, and git's fetch where [net] git allows it, but to the profile's own hosts")
+    if a.public:
+        out["hosts-public.txt"] = ""
+        say(False, "hosts: every public host (the allowlist does not apply to this session)")
+    if a.git:
+        out["git-refuse.txt" if a.git == "refuse" else "git-push-refuse.txt"] = ""
+        say(False, "git transport: %s" % ("refused" if a.git == "refuse" else "fetch only"))
+    if a.allow:
+        say(False, "session allowlist: %s (this session only, on top of the global allowlist)" % " ".join(a.allow))
+    if c.allow:
+        say(False, "profile '%s' allows: %s (its dot-file's [allow], every launch)" % (c.name, " ".join(c.allow)))
+    return out
+
+
+def lets(host: str, a: Asked, c: Contract, environ: Mapping[str, str]) -> bool:
+    """Does the proxy let HOST through to a session that asks for A under C? By the session's lists and the account's own, as components/allowlist_addon.py goes by them, for a host by its plain name."""
+    has, account = lists(a, c, "", lambda *_: None), environ["HOME"] + "/.config/agent-sandbox/allowlist.txt"
+
+    def folded(name: str) -> str:
+        with contextlib.suppress(UnicodeError):
+            name = name[:name.startswith(".")] + name.removeprefix(".").encode("idna").decode("ascii")
+        return name.lower().removesuffix(".")
+
+    def on(text: str) -> bool:
+        return any(x.removeprefix(".") == host or x[:1] == "." and host.endswith(x) for x in (folded(y.partition("#")[0].strip()) for y in text.splitlines()))
+    return not on(has["deny.txt"]) and (a.public or on(has["allow.txt"]) or on(read_text(account) if os.access(account, os.R_OK) else ""))
 
 
 def _lines(xs: Sequence[str]) -> str:
