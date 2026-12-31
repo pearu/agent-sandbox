@@ -151,6 +151,6 @@ policy() { # LINES -- the project's file, approved
   AGENT_SANDBOX_TEST_PYTHON="$H/turns"
   run_engine -- asb claude --version
   [ "$status" -eq 1 ]
-  [[ "$output" == *"'$H/other' is not the directory any more in which this launch began. Refusing to launch"* ]]
+  [[ "$output" == *"the directory in which this launch began was moved or replaced while it started: what is at '$H/other' is not it. Refusing to launch"* ]]
   [ ! -s "$H/argv" ]
 }

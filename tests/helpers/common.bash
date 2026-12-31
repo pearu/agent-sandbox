@@ -242,6 +242,41 @@ STUB
   export H STUB_AGENT_DIR
 }
 
+# strict_stubs -- what a launch under `strict` starts, on PATH: a pasta that runs its command, as pasta does, its words
+# in the file PASTA_DUMP, one a line, where that is set; the gateway inside, 10.9.9.1, or none while $H/no-gateway is
+# there; and an nft that leaves the rules it is given in $H/nft.rules, and fails while $H/nft-fails is there. Its --help
+# has --hostname where PASTA_HELP_HOSTNAME is set, as a passt of 2026, and goes on in later writes where PASTA_HELP_MORE
+# is: 4 MiB, more than a pipe holds, so that a reader that stops at the match has always gone before the last one.
+# shellcheck disable=SC2016 # the stubs' own variables
+strict_stubs() {
+  cat >"$H/bin/pasta" <<'S'
+#!/usr/bin/env bash
+set +x
+if [ "${1:-}" = --help ]; then
+  echo "Usage: pasta [OPTION]... [COMMAND] [ARGS]..."
+  [ -n "${PASTA_HELP_HOSTNAME:-}" ] && echo "  -H, --hostname NAME 	Hostname to configure client with"
+  [ -n "${PASTA_HELP_MORE:-}" ] && printf '%065536d\n' {1..64}
+  exit 0
+fi
+[ -z "${PASTA_DUMP:-}" ] || printf '%s\n' "$@" >"$PASTA_DUMP"
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+shift
+exec "$@"
+S
+  printf '#!/usr/bin/env bash\nset +x\n[ "$1 $2 $3 $4" != "-4 route show default" ] || [ -e "%s/no-gateway" ] || echo "default via 10.9.9.1 dev eth0"\n' "$H" >"$H/bin/ip"
+  printf '#!/usr/bin/env bash\nset +x\ncat >"%s/nft.rules"\n[ ! -e "%s/nft-fails" ]\n' "$H" "$H" >"$H/bin/nft"
+  chmod +x "$H/bin/pasta" "$H/bin/ip" "$H/bin/nft"
+}
+
+# without PROGRAM -- LACKS is a PATH with the harness's programs and the system's, but for this one
+without() {
+  mkdir -p "$H/sys"
+  ln -s /usr/bin/* "$H/sys/"
+  rm -f "$H/sys/$1" "$H/bin/$1"
+  # shellcheck disable=SC2034 # read by the suites
+  LACKS="PATH=$H/bin:$H/sys"
+}
+
 # install_stub_as NAME -- the harness's installed stub agent installed for profile NAME
 # too (a copy of claude's, whose command it shares): <state>/NAME/install/2.1.300/claude.
 install_stub_as() {

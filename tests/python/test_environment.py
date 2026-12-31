@@ -76,9 +76,9 @@ def test_what_is_forwarded_and_what_is_not_which_is_said(w):
 
 
 def test_under_native_all_that_the_caller_exports_is_there_but_what_each_shell_says_for_itself(w):
-    environ = {"EDITOR": "vi", "NO": "n", "SET": "mine", "BASH_FUNC_f%%": "() { :; }", **dict.fromkeys(A_SHELLS, "a shell's"), "HOME": "/x", "PATH": "/mine", "AGENT_SANDBOX": "7"}
+    environ = {"EDITOR": "vi", "NO": "n", "SET": "mine", "BASH_FUNC_f%%": "() { :; }", **dict.fromkeys(("PWD", "OLDPWD", "SHLVL", "_"), "a shell's"), "HOME": "/x", "PATH": "/mine", "AGENT_SANDBOX": "7"}
     got, said = inside(w, environ, sets=("SET=1",), refuses=("NO",), native=True)
-    assert (got["EDITOR"], got["NO"], got["SET"], got["BASH_FUNC_f%%"], got["PATH"], got["HOME"], got["AGENT_SANDBOX"]) == ("vi", "n", "1", "() { :; }", "/in", str(w.home), "1") and not set(A_SHELLS) & got.keys() and said == []
+    assert (got["EDITOR"], got["NO"], got["SET"], got["BASH_FUNC_f%%"], got["PATH"], got["HOME"], got["AGENT_SANDBOX"]) == ("vi", "n", "1", "() { :; }", "/in", str(w.home), "1") and not {"PWD", "OLDPWD", "SHLVL", "_"} & got.keys() and said == []
     assert inside(w, environ, sets=("SET=1",), forward=("SET",), native=True)[1] == ["not forwarding SET: profile 'pr' sets or refuses it inside the sandbox"]
 
 

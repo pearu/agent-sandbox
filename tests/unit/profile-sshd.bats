@@ -9,26 +9,7 @@
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
   make_harness
-  # pasta, ip and nft as tests/unit/strict.bats has them: pasta runs its wrapper, which
-  # reads the gateway from `ip` and loads the rule with a stub nft.
-  cat >"$H/bin/pasta" <<'S'
-#!/usr/bin/env bash
-set +x
-if [ -n "${PASTA_DUMP:-}" ]; then
-  : >"$PASTA_DUMP"
-  for a in "$@"; do printf '%s\n' "$a" >>"$PASTA_DUMP"; done
-fi
-while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
-shift
-exec "$@"
-S
-  cat >"$H/bin/ip" <<'S'
-#!/usr/bin/env bash
-set +x
-[ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"
-exit 0
-S
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$H/bin/nft"
+  strict_stubs
   # sshd: `-t -f CFG` checks a configuration; the stub accepts it (the real one is
   # asked below, where there is one).
   # shellcheck disable=SC2016 # the stub's own $1
@@ -72,7 +53,7 @@ while True:
     c, _ = s.accept(); c.close()
 ' "$port"
 S
-  chmod +x "$H/bin/pasta" "$H/bin/nft" "$H/bin/ip" "$H/bin/sshd" "$H/bin/ssh-keygen" "$H/bin/fake-mitmdump"
+  chmod +x "$H/bin/sshd" "$H/bin/ssh-keygen" "$H/bin/fake-mitmdump"
   make_fake_ca "$H/ca.pem"
   mkdir -p "$H/home/.config/agent-sandbox/mitmproxy" "$H/home/.mitmproxy"
   : >"$H/home/.config/agent-sandbox/allowlist_addon.py"

@@ -1558,11 +1558,7 @@ login_file() {
   chmod +x "$H/counts"
   # shellcheck disable=SC2034 # read by engine_cmd (common.bash), in the place of coverage's
   AGENT_SANDBOX_TEST_PYTHON="$H/counts"
-  # strict's tools, stubbed as tests/unit/strict.bats does: pasta runs its command
-  printf '#!/usr/bin/env bash\n[ "$1" = --help ] && exit 0\nwhile [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n' >"$H/bin/pasta"
-  printf '#!/usr/bin/env bash\n[ "$1 $2 $3 $4" = "-4 route show default" ] && echo "default via 10.9.9.1 dev eth0"\nexit 0\n' >"$H/bin/ip"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$H/bin/nft"
-  chmod +x "$H/bin/pasta" "$H/bin/ip" "$H/bin/nft"
+  strict_stubs
   make_fake_ca "$H/ca.pem"
   mkdir -p "$PROJ/a/b"
   touch "$PROJ/a/b/f.md"
