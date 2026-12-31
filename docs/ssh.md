@@ -103,7 +103,8 @@ broker's host constraint and the server's host key check, both on the host.
   (public data). Nothing else under `~/.ssh` is, except the public half, `KEY.pub`, of
   each key the broker loads, so a config with `IdentitiesOnly yes` still selects the
   agent's key. Without a `KEY.pub` beside the key, drop `IdentitiesOnly` for that host
-  (the engine says so with `--verbose`). `Include` files referenced from `config` are
+  (the engine says so with `--verbose`). Where a line of `[connect]` gives the place of a
+  `KEY.pub`, or a directory above it, what the line says is what shows there. `Include` files referenced from `config` are
   not bound; keep aliases in the main file.
 - **ssh's own files have to lie where no sandbox can be given to write.** asb asks `ssh`
   on the host what a host's name stands for, so before it does, it looks where ssh's
@@ -117,16 +118,31 @@ broker's host constraint and the server's host key check, both on the host.
   is such a case. An `Include` whose name has a token (`%h`), a variable (`${NAME}`) or
   another user's home (`~name`) is refused too, with its line, as asb cannot tell which
   file it is.
+- **A `Match exec` of your configuration is not run on the host.** When a launch asks `ssh`
+  what a host stands for, no command that the configuration names is started: ssh goes on
+  as if it had failed, so a block under `Match exec` does not apply, and one under
+  `Match !exec` does. The launch says so, and `asb --check` too, with the file and the line.
+  Inside the sandbox ssh reads `~/.ssh/config` by itself and runs the command there, and
+  where it then goes to another address, port or user, the key is not for that one: it is
+  loaded for the host as asb found it. So where such a line decides one of these, or the
+  key, for a host that you give a sandbox, write a `Host` block that says them, above the
+  `Match` and under a name of its own, and name that one. Your own `ssh` on the host is as
+  it was.
 - A key named by `--ssh-key` may lie anywhere, in the project say, but a symbolic link on
   its way, or on that of its `KEY.pub`, has to stand in such a directory as well: name the
-  key by the place where it really is.
+  key by the place where it really is. A key that lies where a sandbox can be given to
+  write, the project say, is opened once it is judged, and `ssh-add` is handed the opening:
+  its prompt then names `/proc/self/fd/N`, so the launch names the key in a line before it,
+  and a certificate beside the key, `KEY-cert.pub`, is not loaded, which is said. Beside a
+  key in `~/.ssh` it is.
 - The system config's includes, `/etc/ssh/ssh_config.d/*`, are bound as copies owned
   by you, made at each launch: the originals are root's, which the sandbox's user
   namespace does not map, and OpenSSH refuses an included file owned by neither root
   nor you (10.2 on Ubuntu 26.04, whose systemd puts `20-systemd-ssh-proxy.conf` there:
   every ssh exited 255 with "Bad owner or permissions"). An edit on the host reaches
   the next launch.
-- An encrypted key prompts for its passphrase once, on the host tty, at launch.
+- An encrypted key prompts for its passphrase once, on the host tty, at launch, after any
+  question about a link and before anything of the role's is made.
   A non-tty launch cannot prompt.
 - Constraints are host-level, not operation-level: within a permitted host the
   tunnel is opaque, so a force-push cannot be blocked.

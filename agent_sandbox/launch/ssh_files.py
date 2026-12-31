@@ -2,6 +2,7 @@
 
 ssh reads them on this host, with the user's rights. So each lies where no sandbox can be given to write (core/protected.py), and every link on its way stands there too; else the launch is refused, and nobody is asked, as a yes would be
 to a file that may be another by the time ssh reads it. As nothing on the way of one can change in between, ssh may read it by its name.
+What is judged is where a file lies, and not who wrote it: one that the user has filled from another place is heard. No command that it names is run on this host (core/external/ssh.py).
 
 A KEY may lie in the project, or in another directory that a sandbox writes in: of its way the links alone are judged, and what is loaded, and shown of it, is what was judged, by its opening (launch/broker.py)."""
 
@@ -45,19 +46,22 @@ class Key(NamedTuple):
 
 
 class Files(NamedTuple):
-    """Where each really is, by the home that asb goes by, "" for none that can be read: the HOSTS' keys on record, and the user's CONFIGuration; and the KEY that the line names."""
+    """Where each really is, by the home that asb goes by, "" for none that can be read: the HOSTS' keys on record, and the user's CONFIGuration; and the KEY that the line names. And where the configuration has a COMMAND that decides whether a
+    block applies, a `Match exec`: each file and line."""
 
     hosts: str
     config: str
     key: Key | None
+    commands: tuple[str, ...] = ()
 
 
 class Judge:
     """Of ssh's files, by the GUARD and where paths lead, WAYS. ssh takes the home of the ACCOUNT, and asb goes by $HOME: where they are two, the files of both count."""
 
-    def __init__(self, guard: Guard, project: str, account: str, ways: Ways) -> None:
+    def __init__(self, guard: Guard, project: str, ways: Ways, account: str = "") -> None:
         self.home, self.project, self.ways = guard.home, project, ways
-        self.guards = tuple(dict.fromkeys(guard._replace(home=h) for h in (guard.home, account)))
+        self.guards = tuple(dict.fromkeys(guard._replace(home=h) for h in (guard.home, account or account_home(guard.home))))
+        self.commands: list[str] = []
         self._heard: set[tuple[str, tuple[str, ...]]] = set()
 
     def configuration(self) -> None:
@@ -98,7 +102,7 @@ class Judge:
         to = followed(path, text)
         target = to[1] if to else ""
         for at in met:
-            if not (target and under(target, at)) and not under(self.home, at) and not under(self.project, at) and not any(g.alone(os.path.dirname(at)) for g in self.guards):
+            if not (target and under(target, at)) and not any(g.alone(os.path.dirname(at)) for g in self.guards):
                 raise self._no(what, at, instead)
         return target
 
@@ -112,6 +116,8 @@ class Judge:
             return
         self._heard.add((where, beside))
         for n, line in enumerate(files.read_if_regular(where).decode(ENC, ERRS).split("\n"), 1):  # what the user cannot read ssh cannot either
+            if has_command(line):
+                self.commands.append("%s, line %d" % (tilde(path, self.home), n))
             for word in included(line):
                 if word is None or "%" in word or "${" in word or word[:1] == "~" and word[1:2] not in ("", "/"):
                     raise Refused(1, "ssh: %s, line %d: asb cannot tell which file this Include names (%s). Name the file by its path, or under ~/. Refusing to launch" % (tilde(path, self.home), n, line.strip()))
@@ -125,11 +131,30 @@ _PATTERN = re.compile(r"[*?[\\]")
 
 
 def included(line: str) -> list[str | None]:
-    """The words of LINE, one of ssh's configuration, if it is an Include; None for what is no word, as a quote is open. ssh takes its first word in a way of its own, and what follows as a shell would."""
+    """The words of LINE, one of ssh's configuration, if it is an Include; None for what is no word, as a quote is open."""
+    keyword, words = _read(line)
+    return words if keyword == "include" else []
+
+
+def has_command(line: str) -> bool:
+    """Is LINE a Match with an `exec` among what it asks? Each but the first three words here has a value behind it."""
+    keyword, words = _read(line)
+    asked = iter(words if keyword == "match" else [])
+    for x in asked:
+        name, given, _ = (x or "").lower().removeprefix("!").partition("=")
+        if name == "exec":
+            return True
+        if name not in ("all", "canonical", "final") and not given:
+            next(asked, None)
+    return False
+
+
+def _read(line: str) -> tuple[str, list[str | None]]:
+    """LINE's keyword, in small letters, and the words behind it. ssh takes the first in a way of its own, and what follows as a shell would."""
     word, rest = _first(line.partition("\0")[0].rstrip(_BLANK + "\f"))
     if not word:  # what is blank before it
         word, rest = _first(rest)
-    return _words(rest.lstrip(_BLANK)) if word.lower() == "include" else []
+    return word.lower(), _words(rest.lstrip(_BLANK))
 
 
 def _first(text: str) -> tuple[str, str]:
@@ -193,14 +218,18 @@ def _matches(at: str, parts: list[str]) -> Iterator[str]:
     yield at
 
 
-def judged(asked: Asked, guard: Guard, project: str, ways: Ways | None = None, account: str = "") -> Files:
-    """What a launch goes by for what is ASKED, with nothing run and nothing made. Refused: why it does not start."""
+def judged(asked: Asked, judge: Judge) -> Files:
+    """What a launch goes by for what is ASKED, as JUDGE has it, with nothing run and nothing made. Refused: why it does not start."""
     if asked.mode == "strict" and asked.unrestricted:
         raise Refused(2, "--ssh-unrestricted is not supported in strict mode (the egress firewall pins named hosts); use --ssh HOST.")
-    judge = Judge(guard, project, account or account_home(guard.home), ways or Ways())
     judge.configuration()
-    hosts, config = (x if x and os.access(x, os.R_OK) else "" for x in (judge.place(guard.home + "/.ssh/" + name) for name in ("known_hosts", "config")))
-    return Files(hosts, config, judge.key(asked.key) if asked.key else None)
+    hosts, config = (x if x and os.access(x, os.R_OK) else "" for x in (judge.place(judge.home + "/.ssh/" + name) for name in ("known_hosts", "config")))
+    return Files(hosts, config, judge.key(asked.key) if asked.key else None, tuple(judge.commands))
+
+
+def not_run(files_: Files) -> str:
+    """The sentence for FILES_' commands; "" where there is none."""
+    return "ssh: a Match exec (%s): asb does not run its command on this host, and takes each host as if it had failed" % "; ".join(files_.commands) if files_.commands else ""
 
 
 def account_home(other: str) -> str:

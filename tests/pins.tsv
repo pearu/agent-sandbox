@@ -77,8 +77,6 @@ _as_session_exit	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays
 _as_session_signal	tests/unit/traps.bats	1	call	process machinery	keeper	6	stays	
 _as_session_sweep	tests/unit/helpers.bats	1	call	process machinery	keeper	6	stays	
 _as_split	tests/unit/helpers.bats	1	call	leaf	core	last	leaf, until the last stage	
-_as_ssh_pick_key	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
-_as_ssh_sysconfig_copies	tests/unit/helpers.bats	1	call	leaf	net	last	leaf, until the last stage	
 _as_state_dir	tests/unit/placeholders.bats	6	define	leaf	core	last	leaf, until the last stage	replaced by the test (define)
 _as_summarize_forget	tests/unit/role-verbs.bats	1	call	process machinery	serve	6	stays	runs an inline python3 block: Stage 1 moves that block to asb's environment, not the function
 _as_system_ca_bundle	tests/unit/helpers.bats	4	call	leaf	net	last	leaf, until the last stage	

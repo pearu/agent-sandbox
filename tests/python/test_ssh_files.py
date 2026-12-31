@@ -5,10 +5,11 @@ Homes and links are made on the disk. Nothing is run but `ssh -G`, on configurat
 import os
 import shutil
 import subprocess
+import types
 
 import pytest
 
-from agent_sandbox.core import Refused
+from agent_sandbox.core import Refused, protected
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.core.ways import Ways
 from agent_sandbox.launch import ssh_files
@@ -44,7 +45,7 @@ class World:
         return Guard(home, home + "/.local/state/agent-sandbox", home + "/conda")
 
     def judged(self, asked=HOST, account=None, home=None):
-        return judged(asked, self.guard(home), self.project, account=account or self.home)
+        return judged(asked, Judge(self.guard(home), self.project, Ways(), account or self.home))
 
     def refused(self, *args, **kw):
         with pytest.raises(Refused) as e:
@@ -108,7 +109,7 @@ def filled(w):
 
 def read(w):
     """The files of ~/.ssh that are read beside its config."""
-    j = Judge(w.guard(), w.project, w.home, Ways())
+    j = Judge(w.guard(), w.project, Ways(), w.home)
     j.configuration()
     return sorted(os.path.relpath(x, w.home + "/.ssh") for x, _ in j._heard if not x.endswith("/config"))
 
@@ -148,7 +149,7 @@ def test_a_pattern_with_a_bracket_or_a_backslash_is_taken_for_no_less_than_ssh_t
 
 
 def test_a_line_that_is_no_include_has_no_words():
-    assert [included(x) for x in ("", "Include", "Host include a", "Port 22", "Inc lude a", "\0Include a")] == [[], [], [], [], [], []]
+    assert [included(x) for x in ("", "Include", "Host include a", "Port 22", "Inc lude a", "\0Include a", "Include a\0b")] == [[], [], [], [], [], [], ["a"]]
 
 
 def test_the_systems_own_file_takes_a_bare_name_from_its_own_directory(w):
@@ -156,6 +157,26 @@ def test_the_systems_own_file_takes_a_bare_name_from_its_own_directory(w):
     w.put("~/.aws/etc/more", "Include %h\n")
     w.put("~/.ssh/more", "")
     assert "~/.aws/etc/more, line 1" in w.refused()
+
+
+COMMANDS = {  # a line, and is it a Match with an exec?
+    'Match exec "test -e x"': True, "match host a exec x": True, "Match !exec x": True, "MATCH user a EXEC x": True, "Match final exec x": True, "Match=exec x": True, 'Match exec="a b"': True, "Match all": False, "Match host exec": False,
+    "Match user=a exec x": True, "Match canonical host exec": False, "Host exec": False, "ProxyCommand exec x": False, "# Match exec x": False, "Match": False, "Match host a # exec x": False,
+}
+
+
+def test_which_lines_name_a_command_that_decides():
+    assert {x: ssh_files.has_command(x) for x in COMMANDS} == COMMANDS
+
+
+def test_each_command_of_the_configuration_is_named_once_by_its_file_and_line(w):
+    w.put("~/.ssh/config", "Host a\nMatch exec x\nInclude more more\nMatch !exec y\n")
+    w.put("~/.ssh/more", "Match host b exec z\n")
+    got = w.judged()
+    assert got.commands == ("~/.ssh/config, line 2", "~/.ssh/more, line 1", "~/.ssh/config, line 4")
+    assert ssh_files.not_run(got) == "ssh: a Match exec (~/.ssh/config, line 2; ~/.ssh/more, line 1; ~/.ssh/config, line 4): asb does not run its command on this host, and takes each host as if it had failed"
+    os.unlink(w.path("~/.ssh/config"))
+    assert ssh_files.not_run(w.judged()) == ""
 
 
 # ---- where a file may lie ----
@@ -223,6 +244,33 @@ def test_one_that_is_not_there_is_none_and_refuses_nothing(w):
     assert w.judged() == ssh_files.Files(w.path("~/.ssh/known_hosts"), "", None)
     os.unlink(w.path("~/.ssh/known_hosts"))
     assert w.judged() == ssh_files.Files("", "", None)
+
+
+def test_one_that_the_user_cannot_read_is_none(w):
+    for path in ("~/.ssh/config", "./k", "./k.pub"):
+        w.put(path, "", 0)
+    got = w.judged(keyed("k"))
+    assert (got.config, got.key.public) == ("", "")
+
+
+HOSTS = {  # who owns each directory above /s/d/f, and that; may the user write it by its mode; is it mounted read-only?
+    "the system's": ({}, True),
+    "the user's file in the system's directory": ({"/s/d/f": (1, 0, 0)}, False),
+    "the user's, with no right to write": ({"/s/d": (1, 0, 0)}, False),
+    "the system's file below a directory of the user's": ({"/s": (1, 0, 0)}, False),
+    "one that a group of the user's writes in": ({"/s/d": (0, 1, 0)}, False),
+    "the user's, on a mount that is read-only": ({"/s/d/f": (1, 0, 1)}, True),
+}
+
+
+@pytest.mark.parametrize("host, systems", HOSTS.values(), ids=HOSTS)
+def test_the_systems_place_is_one_whose_modes_the_user_cannot_change(host, systems, monkeypatch):
+    def of(path):
+        return host.get(path, (0, 0, 0))
+    host_os = types.SimpleNamespace(path=os.path, getuid=os.getuid, W_OK=os.W_OK, ST_RDONLY=os.ST_RDONLY, access=lambda p, how: bool(of(p)[1]), stat=lambda p: types.SimpleNamespace(st_uid=os.getuid() + (not of(p)[0])),
+                                    statvfs=lambda p: types.SimpleNamespace(f_flag=os.ST_RDONLY if of(p)[2] else 0))
+    monkeypatch.setattr(protected, "os", host_os)  # the module's own alone
+    assert Guard("/home/u", "/home/u/s", "/home/u/c").stays("/s/d/f") is systems
 
 
 def test_where_the_accounts_home_is_another_the_files_of_both_count(w, tmp_path):

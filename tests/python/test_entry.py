@@ -261,7 +261,7 @@ _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split
 
 # what the sandbox may reach (names.of_reach)
 OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing _knob_forward
-_permission_rules _ssh_hosts _ssh_want _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _ports_said _host_none _agent_none
+_permission_rules _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _ports_said _host_none _agent_none
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
@@ -368,7 +368,7 @@ def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
     x = told(run("--role a --allow a.example --ssh hosta --host-port 05432 --agent-port 8000 --agent-port 0.0.0.0:2222 plain", AGENT_SANDBOX_FORWARD="BAR:BAZ", AGENT_SANDBOX_NET="strict", CONDA_PREFIX="/gone", CONDA_SHLVL="2")[1])
     want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_from": "[seccomp] mode",
             "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
-            "_ssh_hosts": ["hosta", "hostb"], "_ssh_want": "1", "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
+            "_ssh_hosts": ["hosta", "hostb"], "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
             "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_mode_src": "[conda] base", "_conda_base": base, "_inner_path": "%s/envs/x/bin:%s:%s" % (base, place.bin, SYSTEM),
             "_gpu_lacks": ["gpu: /dev/a is not on this host; not passed in"], "_ports_said": ["strict: agent port 2222 published at 0.0.0.0:2222 -- every address of this host, reachable from the network (the host's firewall is yours)"],
             "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
