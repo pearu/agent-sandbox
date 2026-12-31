@@ -644,7 +644,7 @@ for the review, and nothing else.
 **What is bound is what was judged.** Each path is followed once, and what it leads to is
 judged, asked about, bound and read. bwrap is started by a program that opens each source it
 binds for a declaration, a channel, an approved link, a store and a pin, part by part and
-through no link but the user's own above the home and the project, and binds what it opened.
+through no link but the user's own that places the home, and binds what it opened.
 A path that is another one by then refuses the launch, which says so. The role's own
 `copy-on-write` layers are mounted so too, before anything runs in the sandbox: bwrap waits
 while a program beside it opens what each layer lies over and the role's directories of it,

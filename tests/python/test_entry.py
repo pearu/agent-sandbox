@@ -19,6 +19,7 @@ from agent_sandbox.core import approval, line, profiles
 from agent_sandbox.core.external import profile
 from agent_sandbox.core.links import Link, Record
 from agent_sandbox.core.logins import Login
+from agent_sandbox.launch.given import Handed
 from conftest import ROOT
 from system_path import SYSTEM
 from who_harness import PROFILES, Place
@@ -260,8 +261,8 @@ _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split
 
 
 # what the sandbox may reach (names.of_reach)
-OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing _knob_forward
-_permission_rules _proxy_port _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_ports _agent_ports _ports_said _host_none _agent_none
+OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing _knob_forward
+_permission_rules _proxy_port _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_ports _agent_ports _ports_said _host_none _agent_none
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
@@ -369,8 +370,7 @@ def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
     want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_deny_hosts": ["c.example"], "_knob_seccomp": "off", "_seccomp_from": "[seccomp] mode",
             "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
             "_ssh_hosts": ["hosta", "hostb"], "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
-            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_mode_src": "[conda] base", "_conda_base": base, "_inner_path": "%s/envs/x/bin:%s:%s" % (base, place.bin, SYSTEM),
-            "_gpu_lacks": ["gpu: /dev/a is not on this host; not passed in"], "_ports_said": ["strict: agent port 2222 published at 0.0.0.0:2222 -- every address of this host, reachable from the network (the host's firewall is yours)"],
+            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_brief": "the host's `conda` at " + base, "_ports_said": ["strict: agent port 2222 published at 0.0.0.0:2222 -- every address of this host, reachable from the network (the host's firewall is yours)"],
             "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
             "env CONDA_PREFIX": base + "/envs/x", "env CONDA_DEFAULT_ENV": "x", "env CONDA_SHLVL": "2"}
     assert {k: x.get(k) for k in want} == want and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
@@ -384,7 +384,7 @@ def test_a_line_with_no_sandbox_to_start_or_join_is_told_nothing_of_the_reach(re
     run, _ = reached
     for words in ("--status plain", "--shutdown plain", "--delete plain", "--reset ./x/ plain", "--preset none plain"):
         x = told(run("--role a --ssh-key /dev/null " + words, AGENT_SANDBOX_NET="none of them")[1])
-        assert not {"_knob_net", "_knob_briefing", "_inner_path", "env CONDA_PREFIX"} & x.keys(), words
+        assert not {"_knob_net", "_knob_briefing", "_conda_brief", "env CONDA_PREFIX"} & x.keys(), words
     told(run("--role a --allow a.example --preset none plain")[1])
     assert "agent-sandbox: --ssh*/--allow do nothing under --preset none: there is no sandbox to open\n" in capfd.readouterr().err
 
@@ -511,7 +511,6 @@ def test_a_sentence_of_the_answer_is_shown(asb):
     asb.dotfile.write_text("[connect:*]\n[connect]\n~/d\u202e/ = own\n~/d\u202e/ = copy\n", encoding="utf-8")
     assert told(asb("--role a --check claude")[1])["_idle_lines"] == ["[connect] ~/dM-bM-^@M-./: set twice; the earlier '~/dM-bM-^@M-./ = own' never applies"]
     asb.dotfile.unlink()
-    assert told(asb("--role a claude", AGENT_SANDBOX_GPU_DEVICES="/dev/a\x1b")[1])["_gpu_lacks"] == ["gpu: /dev/a^[ is not on this host; not passed in"]
 
 
 def test_a_line_that_the_launch_does_not_take_ends_it_and_a_line_that_looks_at_what_runs_goes_on(asb, capfd):
@@ -571,15 +570,20 @@ def test_an_install_that_is_to_be_offered_is_said_with_whose_agent_it_is(tmp_pat
         assert not {"_install_pending", "profile_bin"} & told(run(words, terminal=True)[1]).keys()
 
 
+def sets(x):
+    """What the file gives the variables inside, as the launch is handed it."""
+    return Handed.read(x["_given"]).reach.sets
+
+
 def test_the_lines_of_the_file_are_those_for_the_role_and_the_profile_and_a_roles_own_come_last(place, at):
     text = "[connect:*]\n[deny:a]\na.example\n[env:a]\nX = a\n[env]\nX = all\n[deny]\nall.example\n[deny:b]\nb.example\n[net:a]\nmode = strict\n[net]\nmode = proxy\n[fake]\nk = v\n[other]\nk = w\n"
     x = told(at("--role a fake")[1])
     assert x["_lf_sha"] == "-" and not [k for k in x if k.startswith("_df_")]
     place.file(text)
     x = told(at("--role a fake")[1])
-    assert (x["_df_env_set"], x["_deny_hosts"], x["_knob_net"], x["_df_profile_kv"], x["_lf_text"]) == (["X=all", "X=a"], ["all.example", "a.example"], "strict", ["k=v"], text)
+    assert (sets(x), x["_deny_hosts"], x["_knob_net"], x["_df_profile_kv"], x["_lf_text"]) == ((("X", "all"), ("X", "a")), ["all.example", "a.example"], "strict", ["k=v"], text)
     x = told(at("--role c fake")[1])
-    assert (x["_df_env_set"], x["_deny_hosts"], x["_knob_net"]) == (["X=all"], ["all.example"], "proxy")
+    assert (sets(x), x["_deny_hosts"], x["_knob_net"]) == ((("X", "all"),), ["all.example"], "proxy")
 
 
 def test_a_join_goes_by_the_lines_of_the_keepers_file_and_is_told_that_the_live_one_is_not_in_force(place, at):

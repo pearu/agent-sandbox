@@ -1411,13 +1411,23 @@ names are gone; there are no aliases for removed names before 1.0.
 - **The directory in which a launch keeps its session is asb's own (T120):** `$XDG_RUNTIME_DIR/agent-sandbox.UID`, `/tmp/agent-sandbox.UID` where there is no such place, or what `AGENT_SANDBOX_SESSION_BASE` names. A line that gives it, something in it or a directory that holds it is refused, and so is a
   launch from there. An agent started in `/tmp` itself is one such, on a host that keeps the sessions there.
 - **The working directory is judged as a path of `[connect]` is, by a protected place's name and by where it leads (T120):** a project that holds the directory to which your `~/.ssh` is a link, say, is refused, by a launch and by `asb --check`.
-  Your home itself is never bound as the working directory, however it is written: a launch from it starts with the home not bound where `HOME` has the directory's own name, and is refused where it has another, a link's say, or where you entered it as `//home/you`.
+  Your home itself is never bound as the working directory, whatever name `HOME` has for it and however you entered it: a launch from it starts there, with the home not bound.
 - **A launch's session at the proxy, and the proxy's CA inside, are the package's (T120).** What changes:
   - **The bundle with the proxy's CA is each session's own,** made whole or not at all. A CA that is not there, is a directory, cannot be read or has no certificate in it is said in one sentence, and the launch goes on with the system's bundle as it is.
   - **Of the file that `AGENT_SANDBOX_PROXY_CA` names, only the certificates go in.**
   - **A CA variable that you set, `SSL_CERT_FILE` say, is yours alone:** the others name the bundle with the proxy's CA. They took your file, which the sandbox may not have.
   - What is asked of the proxy where none filters, `[net] mode = open` or `none`, is named as it was said, `--allow` or `[allow]`, and so is the mode. `[net] git` is named under `none` too.
   - A port of the proxy's that is none, `AGENT_SANDBOX_PROXY_PORT=80`, is refused by `asb --check` too.
+- **All that a sandbox has beside what a line gives, and every variable in it, are the package's (T120).** What changes:
+  - **A launch goes by the directory in which it began:** it is refused where another one, or a symbolic link, is at that place by then.
+  - The agent's program where a launch names it by its path, asb's tools, and what a profile's script has bound are taken as the launch judged them: one that is made a link meanwhile refuses the launch.
+  - An agent that is named by its path is taken where that leads, and refused where that is a secret store or asb's own machinery.
+  - **What a profile's script has bound is judged too:** a path that gives your home whole, a secret store or asb's own machinery is refused, and so is one that is reached through a symbolic link in a directory that a sandbox can be given to write.
+  - `AGENT_SANDBOX_FORWARD` and `[env]` pass what your shell exports. A name that only asb's own shell has, `HOSTNAME` say, is not passed, nor a variable that a profile's script sets, does not export, and names in `profile_env_pass`.
+  - An empty `TERM` is `dumb` inside, as one that is not set.
+  - Under `--preset native` the agent has the functions that your shell exports too, and none of asb's own `SHLVL` and `PWD`.
+  - A launch from the home says what the sandbox has of it, and names no knob that is gone. Under `--preset native`, which has your home and your `~/.gitconfig`, neither that nor the hint about git's identity is said.
+  - The path in the hint about git's identity is quoted for a shell where it needs it.
 - **`[agent] hide` and `account-paths` are read from the profile's `agent-sandbox` file alone (T117):** a `profile_hide` or `profile_account_paths` that a profile's script sets is read no more.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.

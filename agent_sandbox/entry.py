@@ -179,7 +179,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             assert not isinstance(w, who.Review)
         if isinstance(w, launch.Ends):
             raise core.Refused(w.status, w.text)
-        r, given_, told_, port = None, None, None, None
+        r, given_, told_, port, handed = None, None, None, None, None
         starts = isinstance(w, who.Who) and not w.verb and x.verb == LAUNCH  # a session of the agent's
         turn = environ.get("AGENT_SANDBOX_SERVE_TURN", "") if x.verb != "--check" else ""
         if isinstance(w, who.Who) and reach.needed(x):
@@ -197,6 +197,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                     files = ssh_files.judged(ssh_files.Asked(tuple(host for host, _ in r.ssh), r.unrestricted, x.last("--ssh-key"), x.last("--ssh-timeout"), r.net.value), ssh_files.Judge(_of(w, h).guard, os.getcwd(), Ways()))
                     if x.verb == "--check" and (text := ssh_files.not_run(files)):  # a launch says it as it asks ssh
                         core.msg(text)
+                handed = given.Handed(given_, r, key=x.last("--ssh-key"), timeout=x.last("--ssh-timeout"), port=port.number if port else "", tools=asb.tools)
                 told_ = told.told(view, _of(w, h), given_.each, r.briefing.value == "on", turn, starts or x.verb == "--check")
                 if starts and told_.start and told_.start.why:
                     raise told.refusal(told_.start, w.role or "default", asb.invoked)
@@ -225,7 +226,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                     for text in (*session.unheard(x, r), *([port.said] if port and port.said else [])):
                         core.msg(text)
                 out += [*names.of_reach(r), *(names.of_proxy(port.number) if port else ()), *names.of_given(given_), *of_told]
-            out += _who(w, x, live, h, given_)
+            out += _who(w, x, live, h, handed)
             if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)
                 seen = check.Seen(w, r, given_, told_, profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told}), of, asb.invoked)
@@ -269,8 +270,8 @@ def _of(w: who.Who, h: who.Host) -> Of:
     return Of(c, guard, os.getcwd(), w.role or "default", functools.cache(functools.partial(profile.said, h.environ, c.directory, "profile_slug")))
 
 
-def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, given_: given.Channels | None) -> Iterator[names.Name]:
-    """W, and what the file that the line goes by and the profile's own say, for the role that is meant; and where that one has the stores of what is GIVEN."""
+def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Handed | None) -> Iterator[names.Name]:
+    """W, and what the file that the line goes by and the profile's own say, for the role that is meant; and what is HANDED to its launch, with where that role has its stores."""
     c, role, home = w.contract, w.role or "default", h.environ["HOME"]
     running = Store.of(h.state, c.name, h.project, role)
     versions = {os.path.basename(w.binary.directory) if w.binary else "", running.on(True).version if keeper.live(running.path) else ""} - {""}
@@ -295,7 +296,7 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, given_: given.Chan
         return of.slug(os.path.realpath(home + path[1:] if path[:1] == "~" else path) if path else of.project)
 
     yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)
-    if given_:
-        yield from names.of_kept(given.kept_at(given_, of))
+    if handed:
+        yield from names.of_kept(given.kept_at(handed.channels, of))
         hide, said = plan.hidden(c, w.policy, role)
-        yield from names.of_handed(given.Handed(given_, tuple(hide), tuple(said)))
+        yield from names.of_handed(handed._replace(hide=tuple(hide), said=tuple(said)))

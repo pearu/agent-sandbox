@@ -365,6 +365,7 @@ SENTINELS = {
     ("agent_sandbox/core/values.py", "agent_port_fault"): "none: '' for a port, or `none` (T109)",
     ("agent_sandbox/core/values.py", "not_a_node"): "none: a device node (T104)",
     ("agent_sandbox/core/protected.py", "protected"): "none: the path gives nothing away that is protected (T112)",
+    ("agent_sandbox/core/protected.py", "shown"): "none: '' for a path that gives away neither the home nor a protected place (T120)",
     ("agent_sandbox/core/protected.py", "agents_own"): "none: '' for a path that may be one of [connect]'s (T104)",
     ("agent_sandbox/core/policy.py", "aside"): "none: a line bash applies as it parses (T95; until Stage 5a)",
     ("agent_sandbox/core/profiles.py", "named"): "none: the word names no installed profile (T105)",

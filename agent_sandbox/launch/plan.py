@@ -257,6 +257,8 @@ CONFIGURATION = (".condarc", ".mambarc")  # conda's own, in the home
 def conda(p: Plan, has: Conda, guard: Guard, role: Role, project: str) -> None:
     """What conda HAS but its cache, in P, each read-only but the environment, which lies in the base as a rule, and so comes after it. asb's own root and its micromamba are asb's, by their place, and not asked about."""
     asbs = {p.ways(x).target for x in (guard.root, has.tool) if x}
+    if has.tool:
+        p.make(has.base, DIR, role.home)
     if has.base and realpath_s("/", has.base) != realpath_s("/", has.environment or "/"):  # else the environment is the base itself
         _of_conda(p, "base", has.base, "read-only", DIR, guard, role, project, p.ways(has.base).target in asbs)
     if has.tool:
@@ -265,6 +267,8 @@ def conda(p: Plan, has: Conda, guard: Guard, role: Role, project: str) -> None:
         _of_conda(p, "environment", has.environment, has.mode, DIR, guard, role, project)
     for name in CONFIGURATION:
         _of_conda(p, "configuration", role.home.rstrip("/") + "/" + name, "read-only", FILE, guard, role, project)
+    if not role.native:
+        p.mounts.append(Mount(role.home + "/.conda", How.NOTHING, ""))  # where conda keeps what it knows of its environments
 
 
 def cache(p: Plan, path: str, guard: Guard, role: Role, project: str) -> None:

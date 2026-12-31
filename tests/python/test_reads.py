@@ -44,7 +44,7 @@ class Host:
         self.environ = {"HOME": str(self.home)}
 
     def reads(self, native=False):
-        return Reads(str(self.project), native, self.environ)
+        return Reads(native, self.environ)
 
     def ask(self, what, source, native="", kind="dir", capsys=None):
         """As a launch does it: the status of what refuses it, and where the read went to."""
@@ -87,14 +87,16 @@ def turn(at, to):
 
 # ---- the user's own links ----
 
-@pytest.mark.parametrize("top", ["home", "home/proj"])
-def test_the_home_or_the_project_may_be_a_link_and_nothing_below_them(h, top):
-    turn(h.top / top, str(h.top / top) + ".was")
+def test_the_home_may_be_a_link_and_nothing_below_it_nor_the_project(h):
+    turn(h.top / "home", str(h.top / "home") + ".was")
     assert h.reads().source(str(h.project / "s")) is not None
     os.rename(h.project / "s", h.project / "t")
     os.symlink("t", h.project / "s")
     with pytest.raises(Refused):
         h.reads().source(str(h.project / "s"))
+    turn(h.project, str(h.project) + ".was")
+    with pytest.raises(Refused):
+        h.reads().source(str(h.project / "t"))
 
 
 def test_a_link_above_the_home_places_what_is_there(tmp_path):

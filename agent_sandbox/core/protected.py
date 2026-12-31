@@ -81,13 +81,24 @@ class Guard(NamedTuple):
         home = os.path.realpath(self.home)
         return any(under(path, os.path.join(home, x)) for x in SECRET) or _systems(path)
 
-    def source(self, path: str, mode: str, declared: bool = True) -> str:
-        """Why PATH may be no source of a path that is DECLARED, or of a channel, in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
-        for c in (path, os.path.realpath(path)):
+    def users_own(self, link: str) -> bool:
+        """Is LINK, a symbolic link on a path's way, the user's own or the system's: can no sandbox be given to write in its directory?"""
+        directory = os.path.dirname(link)
+        return self.users_alone(directory) or self.stays(directory)
+
+    def shown(self, path: str, mode: str, declared: bool = False) -> str:
+        """Why PATH is shown to no sandbox in MODE, whoever asks: it gives the home whole or a protected place, by its name or by where it leads. In the form of `source`."""
+        for c in _both(path):
             if self.whole(c):
                 return " (it would show all of '%s': / , $HOME or a parent of it)." % c
             if place := self.protected(c, mode, declared):
                 return " ('%s' %s)." % (c, place)
+        return ""
+
+    def source(self, path: str, mode: str, declared: bool = True) -> str:
+        """Why PATH may be no source of a path that is DECLARED, or of a channel, in MODE, by its name and by where it leads: what follows the source in the sentence; "" where it may."""
+        if why := self.shown(path, mode, declared):
+            return why
         why = agents_own(path, self.base, self.logins)
         return why and ": %s." % why
 

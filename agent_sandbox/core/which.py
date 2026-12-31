@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from . import Refused, msg, state_dir, tilde
 from .contract import VERSION, Contract
 from .external import process
+from .values import under
 
 EVERY_ROLE = "*"  # WHOSE a word is, where no role is named: the launch's one
 
@@ -119,6 +120,12 @@ def installed(c: Contract, invoked: str, environ: Mapping[str, str]) -> Agent:
     if not runs(directory, place(c)):
         raise NotInstalled(c.name, invoked, "%s has no executable %s" % (tilde(directory, home), place(c)))
     return Agent(os.path.join(directory, place(c)), directory)
+
+
+def in_an_install(path: str, state: str) -> bool:
+    """Is PATH, a real one, in what asb installed for some profile, below its STATE directory? No line gives a sandbox to write there."""
+    top = os.path.realpath(state)
+    return under(path, top) and path[len(top):].split("/")[2:3] == ["install"]
 
 
 def place(c: Contract) -> str:

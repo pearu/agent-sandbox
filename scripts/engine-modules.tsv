@@ -103,7 +103,7 @@ _as_briefing_handing	briefing	33
 _as_briefing_reached	briefing	41	the list of where the files are on the host; state: _connect_host, _connect_paths, _pup
 _as_purpose_record	briefing	25	
 _as_briefing_agent	briefing	25	briefing section; state: _acct_name, _login_state, _login_day and profile_login_renew (profile state)
-_as_briefing_write	briefing	360	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
+_as_briefing_write	briefing	358	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
 _as_briefing_pins	briefing	44	
 _as_git_ssh_host	briefing	14	ssh-flavoured (net), but its only caller is _as_briefing_write
 (after _as_git_ssh_host)	init	4	the init section's banner
@@ -159,9 +159,6 @@ _as_remote_same_host_roles	remote	36	reads _rm_ssh, _rm_host_ports (_as_remote_e
 _as_remote_checks	remote	118	state: _as_remote_account's locals (acct, dallow, gids)
 (after _as_remote_checks)	install	4	the install section's banner
 _as_tools_slot	install	16	the tools env install.sh builds; callers launch, --install, --roles
-_as_tools_telemetry	install	17	the tools env's table; read by the briefing, --check and the launch's env
-_as_path_tools	install	21	places the tools slot on launch's _inner_path; could be launch
-(after _as_path_tools)	install	1	the --login section banner
 _as_login_scratch	install	7	also handed to --list, which leaves the login's project out
 (after _as_login_scratch)	install	8	the --install banner
 _as_install_now	install	21	
@@ -243,13 +240,12 @@ agent_sandbox:# ---- the line: what it says, who runs	cli	22	Inside a sandbox a 
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
 agent_sandbox:# ---- --check: the same review, asking nothing	trust	29	The review, then the recursive agent_sandbox --profile per profile that the answer names (_check_profiles); sets _check_plan.
-agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	80	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
+agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	77	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# ---- --preset none: no sandbox at all	launch	17	An alternative launch with no sandbox: the levels, the deferred install, exec. Calls profile and install helpers.
 agent_sandbox:local cwd	launch	7	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- the role: which instance of this project	launch	5	says _role, which every later phase reads
 agent_sandbox:# ---- the role's effort level and auto-compact value	profile	4	
 agent_sandbox:A SELF-CONTAINED PROFILE'S SESSIONS LIVE IN THE ROLE'S STORE	keeper	8	AGENT_SANDBOX_SESSION_BASE for a self-contained profile.
-agent_sandbox:# The tools env (install.sh's; _as_tools_slot)	install	12	_tools_slot and _inner_path.
 agent_sandbox:# ---- --check: what the file means, then exit	trust	16	
 agent_sandbox:# ---- --shutdown: end the role's launch	roles	6	Role verb (calls _as_keeper_shutdown).
 agent_sandbox:# ---- --status and --delete: the role's own verbs	roles	10	
@@ -261,22 +257,10 @@ agent_sandbox:# ---- the keeper: join this role's running launch	keeper	13	The b
 agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	5	
 agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	148	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
 agent_sandbox:A COLD START: no keeper is live	keeper	37	Account check, the version said, _acct_switched, the run/join-scoped stores cleared.
-agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	6	profile_role_dir, profile_prepare.
-agent_sandbox:# ----- git identity hint -----	launch	45	The git identity hint, then the CWD refusals and bind_cwd.
-agent_sandbox:# The ephemeral view of the writable world	launch	92	_world and the base args[] (system view, unshare, uid, caps).
-agent_sandbox:THE HOST'S GPUs (#gpu)	net	19	
-agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	3	_proxy_port, the own proxy of a self-contained profile.
-agent_sandbox:# The agent's state directory, or an account's, and the profile's own binds	connect	3	the mark of the package's binds (_as_mounts)
-agent_sandbox:# THE AGENT. asb's install of it (#6, profile_bin_dir)	launch	44	The agent binary's bind, /usr/local and resolv.conf targets.
-agent_sandbox:# ---- environment allowlist ----	connect	171	
-agent_sandbox:if ((bind_cwd)); then	connect	6	The working tree's bind by _connect_project_mode, and --chdir.
-agent_sandbox:# Active conda/mamba environment.	net	71	The conda binds and variables; _conda_brief (read by the briefing).
-agent_sandbox:# The tools env's slot, read-only, and `current` naming it	install	8	
-agent_sandbox:# The channels, the path declarations and the per-session scratch, by depth	connect	5	the mark of the package's binds; then profile_account_switched(profile, reads _acct_switched).
-agent_sandbox:# ----- per-session state: --allow include, on the HOST	net	4	
-agent_sandbox:# Lock $HOME itself down	launch	12	
-agent_sandbox:# ----- seccomp (on by default) -----	net	46	
-agent_sandbox:# ----- briefing -----	briefing	41	_as_briefing_write and the profile's briefing hook.
+agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	7	profile_role_dir, profile_prepare.
+agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	6	_proxy_port, the own proxy of a self-contained profile.
+agent_sandbox:# ----- seccomp (on by default) -----	net	45	
+agent_sandbox:# ----- briefing -----	briefing	42	_as_briefing_write and the profile's briefing hook.
 agent_sandbox:# What the sandbox actually runs:	launch	23	_run_argv, the order of the profile's words.
-agent_sandbox:# ----- Network mode -----	net	113	The four modes; each ends in _as_launch (launch's execute step).
+agent_sandbox:# ----- Network mode -----	net	101	The four modes; each ends in _as_launch (launch's execute step).
 (after agent_sandbox)	cli	8	The entry point: run agent_sandbox with the caller's args when executed, not sourced.

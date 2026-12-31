@@ -32,8 +32,8 @@ def asbs(path: str) -> str:
 
 
 def opened(path: str, tops: tuple[str, ...] = ()) -> int | None:
-    """What is at PATH, as a place alone (O_PATH), or None for nothing. Each part of it is opened from the one before. IsLink: a part is one, and is neither one of TOPS, which are the user's home and the project,
-    nor above one: a link there places what is below it, for a path beside it too."""
+    """What is at PATH, as a place alone (O_PATH), or None for nothing. Each part of it is opened from the one before. IsLink: a part is one, and is neither one of TOPS, the user's home say, nor above one: a link there places
+    what is below it, for a path beside it too. The project is no such: a launch begins in a real path."""
     at, fd = "", os.open("/", os.O_PATH)
     for part in path.split("/"):
         if part in ("", "."):

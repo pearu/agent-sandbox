@@ -32,7 +32,7 @@ NAMES: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("allow", LIST): (),
     ("deny", LIST): (),
     ("env", "forward"): (),
-    ("env", "set"): (("_df_env_set", _PLAIN),),
+    ("env", "set"): (),
     ("env", "refuse"): (),
     ("conda", "name"): (),
     ("conda", "prefix"): (),

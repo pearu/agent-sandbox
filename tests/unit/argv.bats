@@ -12,7 +12,7 @@ setup() {
   run_engine LEAKED=secret -- asb claude --version --foo bar
   [ "$status" -eq 0 ]
   argv_has --ro-bind /usr /usr
-  argv_has --ro-bind-try /etc /etc
+  argv_has --ro-bind "$(readlink -f /etc)" /etc
   argv_has --proc /proc
   argv_has --dev /dev
   argv_has --tmpfs /tmp
@@ -60,10 +60,10 @@ setup() {
   [ "$(setenv_value MAMBA_SSL_VERIFY)" = "/etc/ssl/certs/ca-certificates.crt" ]
   run ! setenv_value LEAKED
   # HOME's binds come before the final remount-ro; the HOME tmpfs before them
-  [ "$(argv_index --remount-ro)" -gt "$(argv_index "$H/home/.claude")" ]
-  [ "$(argv_index "$H/home/.claude")" -gt "$(argv_index --tmpfs)" ]
+  [ "$(argv_index --remount-ro)" -gt "$(mount_index "$H/home/.claude")" ]
+  [ "$(mount_index "$H/home/.claude")" -gt "$(mount_index "$H/home")" ]
   # the file bind layers on the directory bind, so it must come after it
-  [ "$(argv_index "$H/home/.claude/.claude.json")" -gt "$(argv_index "$H/home/.claude")" ]
+  [ "$(mount_index "$H/home/.claude/.claude.json")" -gt "$(mount_index "$H/home/.claude")" ]
   # the launch runs the keeper's payload, and the agent is joined into it: its own
   # arguments passed through untouched and in order; the briefing's --settings goes
   # before them (a subcommand refuses it after it), which the harness splits off
@@ -215,7 +215,7 @@ setup() {
   argv_has --ro-bind "$base" "$base"
   argv_has --ro-bind "$env" "$env"
   run ! argv_has --bind "$env" "$env"
-  [ "$(argv_index "$base")" -lt "$(argv_index "$env")" ]
+  [ "$(mount_index "$base")" -lt "$(mount_index "$env")" ]
   argv_has --tmpfs "$H/home/.conda"
   argv_has --ro-bind "$H/home/.condarc" "$H/home/.condarc"
   [ "$(setenv_value CONDA_PREFIX)" = "$env" ]
@@ -228,7 +228,7 @@ setup() {
   argv_has --bind "$env" "$env"
   argv_has --bind "$H/pkgs" "$H/pkgs"
   [ "$(setenv_value CONDA_PKGS_DIRS)" = "$H/pkgs,$base/pkgs" ]
-  [ "$(argv_index --ro-bind)" -lt "$(argv_index "$env")" ]
+  [ "$(mount_index "$base")" -lt "$(mount_index "$env")" ]
 }
 
 @test "conda under native: what is inside HOME is already there and not bound again; a symlink out of HOME is bound at its target (#205)" {

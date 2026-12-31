@@ -72,3 +72,9 @@ def described(path: str, env: Mapping[str, str]) -> str:
     except OSError:
         return ""
     return p.stdout.decode(ENC, ERRS).rstrip("\n") if p.returncode == 0 else ""
+
+
+def identity(path: str, env: Mapping[str, str]) -> bool:
+    """Does the repository at PATH name an author by itself, both parts of one (`git config --local`)?"""
+    p = process.run(["git", "-C", path, "config", "--local", "-z", "--get-regexp", "^user[.](name|email)$"], env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return {name for name, _, value in (x.partition("\n") for x in p.stdout.decode(ENC, ERRS).split("\0")) if value} == {"user.name", "user.email"}

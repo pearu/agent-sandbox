@@ -169,13 +169,13 @@ binds_of() {
 #!/usr/bin/env bash
 source "$ENGINE"
 eval "_as_bwrap_options_real() \$(declare -f _as_bwrap_options | tail -n +2)"
-_as_bwrap_options() { _as_bwrap_options_real | grep -v '^--unshare-all '; }
+_as_bwrap_options() { _as_bwrap_options_real | grep -v '^--proc '; }
 agent_sandbox "\$@"
 EOF
   chmod +x "$H/bin/asb-short-table"
   local kd="$H/home/.local/state/agent-sandbox/claude/${PROJ//[^A-Za-z0-9-]/-}/supervisor/keeper"
   engine_bg AGENT_SANDBOX_NET=none -- "$H/bin/asb-short-table" --role supervisor claude
-  grep -qF "bwrap option '--unshare-all' is not in the engine's table (_as_bwrap_options): this launch's single-file mounts are not recorded" "$H/bg.out"
+  grep -qF "bwrap option '--proc' is not in the engine's table (_as_bwrap_options): this launch's single-file mounts are not recorded" "$H/bg.out"
   [ ! -e "$kd/binds" ]
   [ -e "$kd/binds.unread" ]
   # what --init reads in its place: the declarations, the role's purpose file among them

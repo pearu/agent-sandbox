@@ -95,16 +95,3 @@ fake_tools() {
   argv_has --ro-bind "$TOOLS/a" "$TOOLS/a"
   run ! argv_has --symlink a "$TOOLS/current" # the host's $HOME, its own current with it, is bound whole
 }
-
-@test "_as_path_tools: before the first system directory, at the end when there is none, one copy" {
-  source_engine
-  local _inner_path=""
-  PATH="/a:/b" run _as_path_tools /t
-  [ "$output" = "/a:/b:/t" ]
-  _inner_path="/t:/a:/snap/bin:/usr/bin"
-  run _as_path_tools /t
-  [ "$output" = "/a:/t:/snap/bin:/usr/bin" ]
-  _inner_path="/a:/bin:/usr/sbin"
-  run _as_path_tools /t
-  [ "$output" = "/a:/t:/bin:/usr/sbin" ]
-}

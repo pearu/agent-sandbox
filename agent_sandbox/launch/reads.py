@@ -1,7 +1,7 @@
 """What a session reads from a source on the host into a role's store (#504, Stage 5a): from one opening of what was judged, and through no link.
 
 A source was judged as a path with no link on its way, or as the place to which its approved links lead. It is opened part by part, and a part that is a link by then is a refusal: it changed while the launch looked at it. All
-that is read is read below that opening. A link that is the user's home, or the project, or above one of them, places what is there, and is followed. And WHAT IS READ IS OPENED BEFORE ANYTHING IS MADE, all of it (`opens`): so a source that cannot be read refuses the launch while the host is as it was. A STORE is asb's: a directory or a file, never a link; the way to it is the user's, as no role can write there. Under `--preset
+that is read is read below that opening. A link that is the user's home, or above it, places what is there, and is followed. And WHAT IS READ IS OPENED BEFORE ANYTHING IS MADE, all of it (`opens`): so a source that cannot be read refuses the launch while the host is as it was. A STORE is asb's: a directory or a file, never a link; the way to it is the user's, as no role can write there. Under `--preset
 native` nothing is judged, and a source is read where it leads. What a session that joins has of its own is made in the STAGE, which the role can write in: all of it new, and below openings too.
 
 A launch does its reads in the process that judged them (launch/made.py). A session that joins has its stores made by a question of the engine's, `main`."""
@@ -77,11 +77,11 @@ class Notices(NamedTuple):
 
 
 class Reads:
-    """Those of a session in PROJECT, by the user's ENVIRONment; is it NATIVE?"""
+    """Those of a session, by the user's ENVIRONment; is it NATIVE?"""
 
-    def __init__(self, project: str, native: bool, environ: Mapping[str, str]) -> None:
+    def __init__(self, native: bool, environ: Mapping[str, str]) -> None:
         self.home, self.native = environ["HOME"], native
-        self.tops = (self.home, project)
+        self.tops = (self.home,)
         self.ahead: dict[tuple[str, str], list[int | None]] = {}
 
     def _no(self, why: str) -> Refused:
@@ -379,8 +379,8 @@ def _module(path: str) -> Any:
 def main(argv: list[str], environ: Mapping[str, str]) -> int:
     """`stage PROJECT NATIVE STAGE SESSION WORD...`, what a session that joins has of its own, three words for each; and `clear PROJECT NATIVE STORE SESSION`: the engine's question (_as_read), until the keeper is the package's (Stage 6).
     NATIVE is a word, or empty."""
-    what, project, native, *words = argv
-    r = Reads(project, native != "", environ)
+    what, _, native, *words = argv
+    r = Reads(native != "", environ)
     try:
         r.staged(*words) if what == "stage" else r.cleared(*words)
     except Refused as e:

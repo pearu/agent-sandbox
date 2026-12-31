@@ -13,7 +13,7 @@ import dataclasses
 import os
 import re
 from collections.abc import Iterable, Mapping
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from ..core import Refused, conda, tilde, values
 from ..core.conda import Conda
@@ -76,6 +76,7 @@ class Reach:
     rules: tuple[Word, ...]  # permission rules, for the agent's settings
     forward: tuple[str, ...]
     forward_own: tuple[str, ...]  # the environment's own: a join is checked on them (until Stage 6)
+    sets: tuple[tuple[str, str], ...]  # what the file gives a variable, for a profile that lets it
     ssh: tuple[tuple[str, tuple[str, ...]], ...]  # each host, with every place that names it
     unrestricted: bool  # the key goes to every host
     conda: Inside
@@ -86,6 +87,20 @@ class Reach:
     @property
     def broker(self) -> bool:
         return bool(self.ssh) or self.unrestricted
+
+    @property
+    def fields(self) -> dict[str, object]:
+        """What it has but what is SAID, for the launch itself (given.Handed); `read` makes it of what json made of them."""
+        return {f.name: getattr(self, f.name) for f in dataclasses.fields(self) if f.name != "said"}
+
+    @classmethod
+    def read(cls, fields: Mapping[str, Any]) -> Reach:
+        def fixed(x: Any) -> Any:
+            return tuple(map(fixed, x)) if isinstance(x, list) else x
+        x = {name: fixed(value) for name, value in fields.items()}
+        whose, *inside = x["conda"]
+        made = {name: Word(*x[name]) for name in ("net", "seccomp", "gpu", "briefing", "devices", "write", "pkgs")}
+        return cls(**{**x, **made, "rules": tuple(Word(*w) for w in x["rules"]), "conda": Inside(whose and Conda(*whose), *inside), "host_ports": Ports(*x["host_ports"]), "agent_ports": Ports(*x["agent_ports"])}, said=())
 
 
 def needed(x: Line) -> bool:
@@ -111,7 +126,7 @@ def reach(x: Line, view: View | None, environ: Mapping[str, str], project: str) 
     nodes = {g: _nodes(g) for g in awk_fields(devices.value)} if gpu.value == "on" else {}
     return Reach(net, seccomp, gpu, briefing, devices, tuple(n for each in nodes.values() for n in each), tuple(g for g, each in nodes.items() if not each and devices.where), write, pkgs, r.flag("retrieve-only") == "on", r.flag("hosts") == "public", {"allow": ""}.get(git := r.flag("git"), git),
                  _once([*x.each("--allow"), *(e.value for e in r.many("allow"))]), _once(e.value for e in r.many("deny")),
-                 tuple(Word(v, next(_at(e) for e in r.many("permissions") if e.value == v)) for v in _once(e.value for e in r.many("permissions"))), forward, _split(own)[0], ssh, unrestricted, inside, host_ports, agent_ports, tuple(r.said))
+                 tuple(Word(v, next(_at(e) for e in r.many("permissions") if e.value == v)) for v in _once(e.value for e in r.many("permissions"))), forward, _split(own)[0], tuple((n.strip(), v.strip()) for n, _, v in (e.value.partition("=") for e in r.many("env", "set"))), ssh, unrestricted, inside, host_ports, agent_ports, tuple(r.said))
 
 
 def judged(r: Reach, view: View | None, guard: Guard, project: str, native: bool) -> None:
@@ -141,14 +156,15 @@ def judged(r: Reach, view: View | None, guard: Guard, project: str, native: bool
             raise Refused(1, "%s: refusing '%s'%s%s" % (what, tilde(path, home), why, " A project's environments are now in a directory of its own: %s" % conda.own_env(guard.root, os.path.basename(path), project) if old else ""))
 
 
-def working(directory: str, guard: Guard, bound: bool = False) -> None:
-    """Refused: the working DIRECTORY, a real path, is given to no sandbox, by a protected place's name or by where that leads. The home is passed over here by the name that HOME has; it is judged where the directory is BOUND."""
-    if directory == guard.home and not bound:
-        return
+def working(directory: str, guard: Guard) -> bool:
+    """Is the working DIRECTORY, a real path, bound as the project? The home is not, whatever name HOME has for it. Refused: it is given to no sandbox, by a protected place's name or by where that leads."""
+    if directory == os.path.realpath(guard.home):
+        return False
     if guard.whole(directory):
-        raise Refused(1, "refusing to bind '%s' as CWD (it %s $HOME). Run from a project directory." % (directory, "is" if directory == os.path.realpath(guard.home) else "contains"))
+        raise Refused(1, "refusing to bind '%s' as CWD (it contains $HOME). Run from a project directory." % directory)
     if place := guard.protected(directory):
         raise Refused(1, "refusing to bind '%s' as CWD: it %s. Run from a project directory." % (directory, place))
+    return True
 
 
 class _Reader:

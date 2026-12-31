@@ -123,8 +123,8 @@ WAS_READ = {("env", "set"): (ADD, "_df_env_set_by", "{glob}\t{value}"), ("env", 
             ("sandbox", "preset"): (ADD, "_df_preset_by", "{glob}\t{value}"), ("connect", LIST): (ADD, "_df_connect", "{glob}\t{value}"), ("briefing", "file"): (ADD, "_df_briefing_files", "{glob}\t{value}"),
             **{("briefing", k): (ADD, "_df_briefing_" + k, "{glob}\t{value}") for k in ("start", "context", "asking")}}
 HEADERS = {"share-memory": lambda glob: (SET, "_df_share_set", "1"), "briefing": lambda glob: (ADD, "_df_briefing_globs", glob)}  # the same, of a section's header alone
-NO_ROW = WAS_READ.keys() - {("env", "set")}  # which bash has too, without its role
-NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
+NO_ROW = WAS_READ.keys()
+NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_env_set", "_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
 
 
 def played(steps):
@@ -167,6 +167,8 @@ def python_reads(text, view_name, launching=PROFILES):
             steps += [(ADD, *step) for step in bridge.of_entry(x, HOME)]
             if (x.section, x.key) in WAS_READ:
                 steps += [(SET, WAS_READ[x.section, k][1], "") for k in SECTIONS[x.section].keys[x.key].clears]
+                if (x.section, x.key) == ("env", "set"):  # bash had it without its role, too
+                    steps.append((ADD, "_df_env_set", x.value))
                 do, name, form = WAS_READ[x.section, x.key]
                 steps.append((do, name, form.format(glob=x.glob, value=policy.resolved(x, HOME))))
     out = played(steps)
@@ -302,15 +304,16 @@ def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc)
     data = {name: text if isinstance(text, bytes) else text.encode() for name, (text, _) in READINGS.items()}
     assert differ(tmp_path, data, loc=loc) == []
     got = bash_reads(tmp_path, data, ["=p"], loc)
-    keys = {"_df_share", "_df_agent", "_df_env_set"}
-    assert {n: {k: v for k, v in got[n, "=p"].items() if k in keys} for n in READINGS} == {n: says for n, (_, says) in READINGS.items()}
+    keys = {"_df_share", "_df_agent"}
+    assert {n: {k: v for k, v in got[n, "=p"].items() if k in keys} for n in READINGS} == {n: {k: v for k, v in says.items() if k in keys} for n, (_, says) in READINGS.items()}
+    assert all(python_reads(text_of(data[n]), "=p").get("_df_env_set") == says.get("_df_env_set") for n, (_, says) in READINGS.items())
     assert not [r for n in READINGS for r in python_reads(text_of(data[n]), "review").get("_df_remote", [])]
 
 
 def test_a_class_in_a_role_glob_is_ascii():
     text = "[env:[[:alpha:]]]\nX = 1\n"
     for role, held in (("a", True), ("\u00e9", False)):
-        assert ("_df_env_set" in python_reads(text, "=" + role)) == held == (("add", "_df_env_set", "X=1") in bridge.played(policy.read(text), HOME, role, "claude"))
+        assert ("_df_env_set" in python_reads(text, "=" + role)) == held
 
 
 @pytest.mark.parametrize("glob", ["!(impl-*)", "@(p|q)", "impl-+([0-9])", "a?(b)", "*(a|b)"])
@@ -336,7 +339,7 @@ def test_a_line_that_ends_inside_a_character_ends_there(tmp_path, loc, cut):
     got = python_reads(text_of(data), "review")
     assert (got["_df_env_set"], got["_df_share"]) == (["A=1"], ["b.org"])
     was = bash_reads(tmp_path, {"f": data}, ["=p"], loc)["f", "=p"]
-    assert (was["_df_env_set"], was["_df_share"]) == (["A=1"], ["b.org"])
+    assert was["_df_share"] == ["b.org"]
 
 
 def test_a_home_with_an_ampersand_is_that_home(tmp_path):

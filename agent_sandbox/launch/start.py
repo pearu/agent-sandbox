@@ -23,7 +23,7 @@ def options() -> dict[str, tuple[str, str]]:
 
 
 def main(argv: list[str]) -> None:
-    bwrap, file, home, project, dashes, *command = argv
+    bwrap, file, home, _, dashes, *command = argv
     sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core")]
     from opened import IsLink, asbs, opened  # type: ignore[import-not-found]  # core/opened.py, alone
 
@@ -46,7 +46,7 @@ def main(argv: list[str]) -> None:
             continue
         path = words[n + 1]
         try:
-            fd = opened(path, (home, project, *([asbs(path)] if ours[w][1] == OWN else [])))
+            fd = opened(path, (home, *([asbs(path)] if ours[w][1] == OWN else [])))
         except IsLink as e:
             sys.exit("agent-sandbox: connect: %s became a symbolic link while this launch looked at it%s. Refusing to launch" % (_shown(e.at), "" if e.at == path else ", on the way of " + _shown(path)))
         except OSError as e:

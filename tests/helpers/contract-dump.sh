@@ -19,7 +19,7 @@ _as_path_protected() { [[ "$1" == "$HOME"/.ssh ]]; } # connect's own rule, short
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 
 read -r -a NAMES <<<"$_as_contract_names"
-SCALARS=" profile_command profile_login_renew profile_base_env profile_base_from profile_self_contained profile_project_env_set "
+SCALARS=" profile_command profile_login_renew profile_base_from profile_self_contained "
 
 contract() { # NAME VALUE...
   local profile="${1##*/}" profile_home="$1" profile_base="" v

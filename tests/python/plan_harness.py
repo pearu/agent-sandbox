@@ -1,5 +1,6 @@
 """A host for the tests of what a launch decides (agent_sandbox/launch/plan.py, base.py, check.py's table): a home and a project, a profile with a channel of each kind, a second role's store, and the plan of a line's words."""
 
+import contextlib
 import os
 import pathlib
 import shutil
@@ -7,11 +8,12 @@ import stat
 
 import agent_sandbox.trust as trust
 from agent_sandbox.core import contract, line, policy, stores
+from agent_sandbox.core.conda import Conda
 from agent_sandbox.core.connect import Of
 from agent_sandbox.core.links import Link, Record, followed, kind
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import base, check, given, mounted, plan
+from agent_sandbox.launch import base, check, given, mounted, plan, reach
 from conftest import ROOT
 
 PROFILE = """[agent]
@@ -36,6 +38,7 @@ create = yes
 ~/.made/
 """
 DIRS = (".pr/docs", "d/in", "o/in", "far-src", "../proj/sub", "../ext/d")
+TRUE = os.path.realpath("/bin/true")  # an agent, where it leads, as a launch has it
 FILES = (".pr/NOTE.md", ".conf.json", "f", "o/f", "../ext/f", "../proj/g")
 
 
@@ -54,6 +57,8 @@ class World:
             (self.home / f).parent.mkdir(parents=True, exist_ok=True)
             (self.home / f).write_text("the user's")
         self.profile()
+        self.ca = self.top / "ca.pem"
+        self.ca.write_text("-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n")
         self.store, self.other = (stores.Store.of(str(self.state), "pr", stores.slug(str(self.project)), r) for r in "ab")
         self.account = base.Account("w", str(self.state / "pr/accounts/w"))
 
@@ -148,26 +153,49 @@ class World:
         (d / "profile.sh").write_text("profile_slug() { printf slug; }\n" + script)
         (d / "conf.json").write_text('{"from": "template"}\n')
 
-    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), project=True, inside="", words=(), quiet="", by="", conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", **more):
-        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. CONDA: its environment, the mode of that, and its package
-        cache, each "" for none; and its BASE, and the directory of asb's micromamba, the TOOL. SSH: what the engine says of it, () for no ssh host; with PROGRAMS, a directory of them, before the system's. PROXY: what it says of the session there, () for none, with the hosts that it is to ALLOW and to DENY; and the proxy's CA."""
+    def reach(self, conda=("", "read-only", ""), base="", tool="", ssh=(), proxy=(), allow=(), deny=(), **more):
+        """What the line's answer has for the sandbox to reach: nothing, but what is said. CONDA: its environment, the mode of that, and its package cache, each "" for none; its BASE, and the directory of asb's micromamba, the TOOL. SSH: is its key
+        unrestricted, the key, how long it is held, the network's mode, and the hosts. PROXY: that mode, the port, and `1` for each of retrieve-only, public, git refused, git's fetch alone; with the hosts to ALLOW and to DENY."""
+        word, env = reach.Word, self.path(conda[0])
+        base = self.path(base) or ("/no/base" if conda[2] and not env else "")  # a cache by itself: conda is in play, and there is no base to bind
+        inside = reach.Inside(Conda(bool(tool), "[conda] base", "", base, self.path(tool)), base, env, env and "e", env and "1", "/usr/bin:/bin", True)
+        has = {"net": word((proxy or (*ssh[3:4], ""))[0].replace("proxy", "proxy" if proxy else "open") or "none"), "seccomp": word("on"), "gpu": word("on"), "briefing": word("on"), "devices": word(""), "nodes": (), "absent": (), "write": word("1" if conda[1] == "read-write" else ""),
+               "pkgs": word(self.path(conda[2] or "~/.pkgs")), "retrieve_only": proxy[2:3] == ("1",), "public": proxy[3:4] == ("1",), "git": "refuse" if proxy[4:5] == ("1",) else "fetch" if proxy[5:] == ("1",) else "", "allow": tuple(allow), "deny": tuple(deny), "rules": (),
+               "forward": (), "forward_own": (), "sets": (), "ssh": tuple((h, ()) for h in dict.fromkeys(ssh[4:])), "unrestricted": ssh[:1] == ("1",), "conda": inside, "host_ports": reach.Ports(), "agent_ports": reach.Ports(), "said": ()}
+        return reach.Reach(**{**has, **more})
+
+    def ask(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), inside="", quiet="", by="", conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", reached=None, tools="", sets=(), passed=(), refuses=(), agent=(TRUE, ""), locale=(), briefing=(), began="",
+            environ=None, **more):
+        """The launch's one question, as the engine asks it: the status, the answer, and bwrap's words, but for the VARIABLES, which it leaves by their names. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. What the sandbox may reach is by `reach`, with what REACHED has; with PROGRAMS, a directory of them, before the system's; and the proxy's
+        CA. The TOOLS' environment; what the profile's script SETs, has PASSED and REFUSES; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING; and what the caller's ENVIRONment has beside a home and a PATH."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         session = self.top / "session"
         shutil.rmtree(session, ignore_errors=True)
         session.mkdir()
+        if briefing:
+            (session / "briefing/summary").mkdir(parents=True)
+            for f in "briefing/refused.log", "refused.log":
+                (session / f).touch()
         store = os.path.dirname(self.store.path) + "/" + role
         sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
         hide, said = plan.hidden(self.contract, None, role)
-        groups = {"list": ["--unshare-all", "--tmpfs", str(self.home), mounted.BASE, *([mounted.TREE] if project else []), *([mounted.CONDA] if conda[0] or base else []), *([mounted.CACHE] if conda[2] else []), mounted.PLACES, *([mounted.SSH] if ssh else []), *([mounted.PROXY] if proxy else []), *words], "given": [given.Handed(self.given(*lines, **more), tuple(hide), tuple(said)).word], "sources": sources,
-                  "binds": binds, "ro-binds": ro_binds, "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined,
-                  "conda": [self.path(base), self.path(tool), self.path(conda[0]), conda[1], self.path(conda[2])], "ssh": ssh, "proxy": proxy, "allow": allow, "deny": deny}
+        r = self.reach(conda, base, tool, ssh, proxy, allow, deny, **(reached or {}))
+        handed = given.Handed(self.given(*lines, **more), r, tuple(hide), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools))
+        groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale, "briefing": briefing, "filter": (),
+                  "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
         (session / "mounts").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
-        env = {"HOME": str(self.home), "PATH": programs + ":/usr/bin:/bin" if programs else "/usr/bin:/bin", **({"AGENT_SANDBOX_PROXY_CA": ca} if ca else {})}
-        status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
+        env = {"HOME": str(self.home), "PATH": programs + ":/usr/bin:/bin" if programs else "/usr/bin:/bin", "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
+        with contextlib.chdir(began or self.project):
+            status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
         got = mounted.read(str(session / "mounts")) if status == 0 else {}
-        args = session / "bwrap.args"
-        return status, got, args.read_text(errors="surrogateescape").split("\0")[:-1] if args.exists() else None
+        args = (session / "bwrap.args").read_text(errors="surrogateescape").split("\0")[:-1] if (session / "bwrap.args").exists() else None
+        self.variables = {}
+        while args and "--setenv" in args:
+            n = args.index("--setenv")
+            self.variables[args[n + 1]] = args[n + 2]
+            del args[n:n + 3]
+        return status, got, args
 
     @property
     def view(self):

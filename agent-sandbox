@@ -60,14 +60,14 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified _check_binds _given
   _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _login_lacks _join_not_compared _reset_places
   _purpose_text _purpose_as _purpose_addenda_as
-  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _gpu_lacks _knob_briefing
-  _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_mode_src _conda_base _conda_root _conda_mm _inner_path _host_none _agent_none _ports_said
+  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing
+  _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_none _agent_none _ports_said
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
 _as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _connect_key _channel_at "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
-_as_file_names=" _df_agent _df_env_set _df_profile_kv _df_role_globs _df_serve _df_share "
+_as_file_names=" _df_agent _df_profile_kv _df_role_globs _df_serve _df_share "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line ONE WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -757,9 +757,9 @@ _as_session_args() {
 # The contract's variables, one by one: what an answer may name. Never the agent's binary
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
-  profile_login_renew profile_base_env profile_base_from profile_env_pass profile_env_set profile_env_refuse
-  _profile_allow_hosts profile_channels profile_channel_sources profile_channel_templates profile_channel_reach profile_channel_env
-  profile_self_contained profile_project_env_set profile_dotfile_keys "
+  profile_login_renew profile_base_from profile_env_pass profile_env_set profile_env_refuse
+  _profile_allow_hosts profile_channels profile_channel_sources profile_channel_templates profile_channel_reach
+  profile_self_contained profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
 # end transitional
@@ -1316,30 +1316,30 @@ _as_ln_root() {
   return 1
 }
 
-# _as_mounts -- a launch's one question about its mounts (agent_sandbox/launch/mounted.py):
-# _bwrap_opts, and what was said of each path in it, go to the package in a file of the
-# session's, in groups: a name, a count, the items, a NUL behind each. The package judges
-# the links, leaves the view on record, asks what has to be approved, fixes what was given
-# (the pins), and writes bwrap's words for the program that starts it (bwrap.args). The
-# answer comes in the same file, as groups; one that is not known here, or no end, is no
-# answer. 1: the launch is refused, which is said.
+# _as_mounts -- a launch's one question (agent_sandbox/launch/mounted.py): the line's answer, and what
+# the profile's script and this launch add to it, go to the package in a file of the session's, in groups: a
+# name, a count, the items, a NUL behind each. The package decides all that the sandbox has, judges the links,
+# leaves the view on record, asks what has to be approved, makes what is to be there, and writes bwrap's words
+# for the program that starts it (bwrap.args). The answer comes in the same file, as groups; one that is not
+# known here, or no end, is no answer. 1: the launch is refused, which is said.
 # transitional: 5a
 _as_mounts() {
   local f="$_session_dir/mounts" k i n end="" native=""
   local -a items=() got=()
   {
-    _as_group list "${_bwrap_opts[@]}"
     _as_group given "$_given"
     _as_group sources "${profile_channel_sources[@]}"
     _as_group binds "${profile_config_binds[@]}"
     _as_group ro-binds "${profile_ro_binds[@]}"
+    _as_group sets "${profile_env_set[@]}"
+    _as_group passed "${profile_env_pass[@]}"
+    _as_group refuses "${profile_env_refuse[@]}"
     _as_group role "$_keeper_sb" "$_acct_name" "$_acct_dir" "$connect_sync" "$_self_cmd"
+    _as_group agent "$profile_bin" "$profile_bin_dir"
     _as_group declined "${_links_declined[@]}"
-    _as_group conda "$_conda_base" "$_conda_tool" "$_conda_env" "$_conda_mode_given" "$_conda_cache"
-    _as_group proxy "${_knob_net:-proxy}" "$_proxy_port" "$_retrieve_only" "$_hosts_public" "$_git_refuse" "$_git_fetch_only"
-    _as_group allow "${_allow_hosts[@]}"
-    _as_group deny "${_deny_hosts[@]}"
-    _as_group ssh "$_ssh_unrestricted" "$_ssh_key" "$_ssh_timeout" "${_knob_net:-proxy}" "${_ssh_hosts[@]}"
+    _as_group locale ${LC_ALL+"$LC_ALL"} # the package has its own (_as_package)
+    _as_group briefing ${_briefing_md:+1}
+    _as_group filter ${_seccomp_bpf:+1}
   } >"$f" || return 1
   _as_package mounts "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
   mapfile -d '' -t got <"$f"
@@ -1982,8 +1982,9 @@ _as_briefing_write() {
   if declare -F profile_telemetry_hosts >/dev/null; then
     profile_telemetry_hosts >"$bdir/telemetry-hosts" || return 1
   fi
-  # and the tools env's (#304), the engine's own table
-  _as_tools_telemetry | cut -f2 >>"$bdir/telemetry-hosts" || return 1
+  # and gh's (#304), a tool of the tools env's: refused in a role's gh calls, every one of which succeeded, so the
+  # refusal hook leaves it out of its note. The variable that turns it off is agent_sandbox/launch/environment.py's.
+  printf 'cafe.github.com\n' >>"$bdir/telemetry-hosts" || return 1
   # The proxy's per-session refusals: created here, empty, so the addon (which runs
   # as this user) only ever appends to a file the engine made; bound read-only over
   # a placeholder in the briefing directory, which is itself bound read-only.
@@ -2024,9 +2025,6 @@ _as_briefing_write() {
       "$ev" "$(_as_json_str "$ctx")" >"$bdir/hook-$ev.json" || return 1
   done
 
-  args+=(--ro-bind "$bdir" "$inside" --ro-bind "$_session_dir/refused.log" "$inside/refused.log")
-  # The role's summary directory, read-write, over its placeholder (made at keeper start).
-  args+=(--bind "$_keeper_sb/summary" "$(_as_summary_inside)")
   return 0
 }
 
@@ -4428,45 +4426,6 @@ _as_tools_slot() {
   return 0
 }
 
-# _as_tools_telemetry -- the tools env's tools that send usage telemetry on their own (#304),
-# one "TOOL<TAB>HOST<TAB>NAME=VALUE" line each: the host it goes to, in the allowlist's
-# syntax, and the variable that turns it off. The proxy refuses the host like any unlisted
-# one; the engine adds it to the briefing directory's telemetry-hosts, so the refusal hook
-# leaves it out of its note (under every preset), and pins the variable in every sandbox but
-# `native`, where it is the user's state, with DO_NOT_TRACK=1 for every tool that honours
-# that convention. Always, whether the tool is installed or not: an entry for an absent tool
-# costs nothing. A host goes here only when its tool works without it. A user who wants the
-# telemetry opts in with an [allow] line and the variable forwarded.
-#   gh  cafe.github.com, refused in a role's gh calls, every one of which succeeded (#304);
-#       `gh help environment` (2.103.3): GH_TELEMETRY "Set to `false` or `0` to disable
-#       telemetry. Takes precedence over `DO_NOT_TRACK`."
-# transitional: 5a
-_as_tools_telemetry() {
-  printf '%s\t%s\t%s\n' gh cafe.github.com GH_TELEMETRY=false
-}
-
-# _as_path_tools DIR -- the inner PATH being built with DIR right before its first system
-# directory (/usr..., /bin, /sbin, /snap/bin), or at its end when it has none; any copy of
-# DIR already on it (a nested launch) is dropped.
-# transitional: 5a
-_as_path_tools() {
-  local out="" p put=0
-  local -a parts=()
-  _as_split parts ':' "${_inner_path:-$PATH}"
-  for p in "${parts[@]}"; do
-    [[ -z "$p" || "$p" == "$1" ]] && continue
-    case "$p" in
-      /usr | /usr/* | /bin | /sbin | /snap/bin)
-        ((put)) || out="${out:+$out:}$1"
-        put=1
-        ;;
-    esac
-    out="${out:+$out:}$p"
-  done
-  ((put)) || out="${out:+$out:}$1"
-  printf '%s' "$out"
-}
-
 # ---- asb [--agent AGENT] --account NAME --login (#355): an account's login, sandboxed ----
 # _as_login_scratch -- the scratch project a login runs from, as named (not made): --login is told it, and
 # --list leaves it out.
@@ -6476,8 +6435,8 @@ _as_bwrap_check() {
 # host path bound there), `mount` (something else mounted there, which covers what is
 # under it), `remount` (--remount-ro), `qualify` (nothing; it applies to the option after
 # it, which bwrap reads with it as one: --overlay-src, --perms, --size), `-` (nothing
-# mounted). _as_keeper_binds reads the launch's options by it; the package has a table of
-# its own (agent_sandbox/launch/words.py), held to this one by its tests.
+# mounted). _as_keeper_binds reads the launch's mounts by it, in the words that the package
+# answers (agent_sandbox/launch/rows.py).
 # tests/unit/init-mounts.bats checks it against `bwrap --help`, names and argument counts, so an
 # option bwrap adds or the table misreads is caught.
 _as_bwrap_table='--help 0 -
@@ -6679,7 +6638,7 @@ agent_sandbox() (
   local _context_path="" _context_plan="" _context_rescue="" _asking_path="" _watch_path="" _summary_line="" _start_text=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
-  local -a _df_share=() _df_env_set=() _df_serve=() _df_agent=() _df_role_globs=()
+  local -a _df_share=() _df_serve=() _df_agent=() _df_role_globs=()
   local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
@@ -6688,9 +6647,9 @@ agent_sandbox() (
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
   local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_from="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
-  local _proxy_port=8888 _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_mode_src="" _conda_base="" _conda_root="" _conda_mm="" _inner_path=""
-  # the GPUs' nodes on this host; and what a launch says of a node that is not there, and of a port at an address
-  local -a _gpu_nodes=() _gpu_lacks=() _ports_said=()
+  local _proxy_port=8888 _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_root="" _conda_brief=""
+  # the GPUs' nodes on this host; and what a launch says of a port at an address
+  local -a _gpu_nodes=() _ports_said=()
   local -a _permission_rules=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
@@ -6801,16 +6760,15 @@ agent_sandbox() (
   local profile_command="$profile" profile_allowlist_seed="" profile_version=""
   local -a profile_config_binds=() profile_env_pass=() profile_env_set=() profile_env_refuse=()
   # Read-only binds (#335), SRC<TAB>DEST as profile_config_binds; a self-contained profile
-  # (a proxy of its own per launch, its sessions under the role's store); a project's
-  # [env] NAME = VALUE honoured; a profile never chosen but by --profile. See profiles.md.
+  # (a proxy of its own per launch, its sessions under the role's store). See profiles.md.
   # Its own dot-file's to say, as the keys a project's [NAME] section may have.
   local -a profile_ro_binds=() profile_dotfile_keys=()
-  local profile_self_contained=0 profile_project_env_set=0
+  local profile_self_contained=0
   # What the profile's own dot-file alone says, and asb's Python alone reads: here so that a script that sets one is told where to write it (_as_profile_declares).
   # shellcheck disable=SC2034 # by name, there
-  local profile_by_name_only=0 profile_clear=""
+  local profile_by_name_only=0 profile_clear="" profile_project_env_set=0
   # shellcheck disable=SC2034 # by name, there
-  local -a profile_verbs=() profile_verbs_observe=() profile_resume=() profile_login=() profile_install=() profile_account_expiry=()
+  local -a profile_verbs=() profile_verbs_observe=() profile_resume=() profile_login=() profile_install=() profile_account_expiry=() profile_channel_env=()
   # The role's store on the host, never bound (#335): set before profile_prepare.
   local profile_role_dir=""
   # Background service (#123): the argv tokens that mark the daemon, which holds the role's keeper while it runs.
@@ -6820,9 +6778,7 @@ agent_sandbox() (
   # shellcheck disable=SC2034 # by name (_as_contract_play)
   local -a _profile_allow_hosts=() profile_channel_templates=()
   local -a profile_channel_reach=() # [channel:<name>] reach: "CHANNEL<TAB>HOW<TAB>NOTE" (--check)
-  local -a profile_channel_env=()   # [channel:<name>] env: "CHANNEL<TAB>NAME" (#88)
   local profile_base=""             # [agent] base: the agent's state directory (#175)
-  local profile_base_env=""         # [agent] base-env: the variable the agent reads it from
   local profile_base_from=""        # the variable that moved it, when one did (#190)
   # What --status joins to list the daemon's sessions (claude: `agents`).
   local -a profile_status_argv=()
@@ -6911,18 +6867,6 @@ agent_sandbox() (
   # AGENT_SANDBOX_SESSION_BASE still wins.
   if ((profile_self_contained)) && [[ -z "${AGENT_SANDBOX_SESSION_BASE:-}" ]]; then
     AGENT_SANDBOX_SESSION_BASE="$(_as_sandbox_dir)/sessions"
-  fi
-  # The tools env (install.sh's; _as_tools_slot): after whatever conda put first (decided
-  # above), before the system directories. Under every preset, `native` included: which
-  # executables are on PATH is not state isolation, so it is the one PATH difference
-  # between `native` and `none` (which runs outside the sandbox).
-  local _tools_slot=""
-  _tools_slot="$(_as_tools_slot)"
-  # An env with no tools of the user's (install.sh keeps it for its own engine-bin/) puts
-  # nothing on PATH.
-  if [[ -n "$_tools_slot" && -n "$(find "$_tools_slot/bin" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
-    _inner_path="$(_as_path_tools "$_tools_slot/bin")"
-    _as_info "tools env $_tools_slot on PATH before the system directories: $(cd -- "$_tools_slot/bin" && printf '%s ' * | sed 's/ $//')"
   fi
   # ---- --check: what the file means, then exit, before anything is started ----
   if ((_check_plan)); then
@@ -7217,489 +7161,13 @@ agent_sandbox() (
     profile_prepare || return 1
   fi
 
-  # ----- git identity hint -----
-  # ~/.gitconfig is not bound into the sandbox, so a *global* git identity is
-  # invisible inside it and commits fail with "Author identity unknown". The
-  # supported fix is a repo-local identity: .git/config travels with the repo
-  # (bound read-write as CWD), so a [user] section there is enough on its own
-  # -- git reads local before global and needs nothing else. If this repo has
-  # none, say so. Setting it must happen from a HOST shell to copy the values
-  # out of ~/.gitconfig, which is not visible in here either.
-  if command -v git >/dev/null \
-    && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    # shellcheck disable=SC2233 # the subshell: one substitution per simple command (#423)
-    if ([[ -z "$(git -C "$cwd" config --local user.name 2>/dev/null)" ||
-    -z "$(git -C "$cwd" config --local user.email 2>/dev/null)" ]]); then
-      local _gitroot
-      _gitroot="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || echo "$cwd")"
-      _as_msg "no repo-local git identity; commits inside the sandbox will fail"
-      echo "               (~/.gitconfig is not bound in). Set it once, from a HOST shell:" >&2
-      echo "                 git -C \"$_gitroot\" config user.name  \"\$(git config --global user.name)\"" >&2
-      echo "                 git -C \"$_gitroot\" config user.email \"\$(git config --global user.email)\"" >&2
-    fi
-  fi
-
-  # A CWD of / or of a parent of $HOME would be bound read-write and expose
-  # everything under it, $HOME included. Refuse; run from a project directory.
-  if [[ "$cwd" == / || "$HOME" == "$cwd"/* ]]; then
-    _as_msg "refusing to bind '$cwd' as CWD (it contains \$HOME). Run from a project directory."
-    return 1
-  fi
-
-  # When CWD is $HOME we deliberately do *not* bind it: that would expose
-  # the entire home directory. Only the explicit bindings below apply.
-  local bind_cwd=1
-  if [[ "$cwd" == "$HOME" ]]; then
-    bind_cwd=0
-    _as_msg "CWD is \$HOME — not binding it. Only the profile's state paths," \
-      "the active conda env, and AGENT_SANDBOX_R{O,W} paths will be visible."
-  fi
-  # CWD is bound read-write: refuse a secret store or the sandbox's own control
-  # plane, and any directory containing one (see _as_secret_paths).
-  local _prot_what _prot_path _prot_how
-  if ((bind_cwd)) && _as_path_protected "$cwd"; then
-    _as_msg "refusing to bind '$cwd' as CWD: it $_prot_how $_prot_what '$_prot_path'. Run from a project directory."
-    return 1
-  fi
-
-  # The ephemeral view of the writable world: a blank $HOME and private /tmp,
-  # /var/tmp, /run, which is most of what "sandbox" means here.
-  #
-  # `native` replaces all of it with the host's own directories. Under
-  # `--preset none` the agent reads ~/.gitconfig, ~/.npmrc, ~/.ssh/config,
-  # whatever a tool it shells out to keeps in $HOME, and $XDG_RUNTIME_DIR --
-  # none of which any channel declares, because channels cover the state the
-  # profile knows about and this is everything else. MEASURED: with the tmpfs in
-  # place, $HOME inside `native` held two entries where the host had three and a
-  # different two, which is the whole class of difference this preset exists to
-  # surface. Leaving it would make `native` a weaker claim than it advertises,
-  # and every such gap reads as an agent-sandbox bug to whoever hits it.
-  # $HOME LAST, in both branches. It can live under /tmp -- every test tree's
-  # does -- and a --tmpfs /tmp mounted after one on $HOME buries it, so the
-  # remount-ro below then fails on a path whose tmpfs is no longer there. Caught
-  # by native-parity.bats the moment this block was first reordered.
-  local -a _world=(
-    --tmpfs /tmp
-    --tmpfs /var/tmp
-    --tmpfs /run
-    --tmpfs "$HOME"
-    --tmpfs "$HOME/.cache"
-  )
-  if _as_preset_is_native; then
-    # /run stays a tmpfs with only $XDG_RUNTIME_DIR punched through, which is the
-    # one place `native` knowingly stops short. It is root-owned, so binding it
-    # whole leaves nowhere to create /run/agent-sandbox and the launch dies on
-    # the briefing -- measured. The user runtime dir is the part a user-level
-    # agent actually reaches; the rest of /run is system sockets it does not.
-    local _ruid
-    _ruid="/run/user/$(id -u)"
-    _world=(
-      --bind /tmp /tmp
-      --bind-try /var/tmp /var/tmp
-      --tmpfs /run
-      --bind "$HOME" "$HOME"
-    )
-    [[ -d "$_ruid" ]] && _world+=(--bind "$_ruid" "$_ruid")
-  fi
-
-  # One substitution per command (#423): the ids before the array that names them.
-  local _as_uid _as_gid
-  _as_uid="$(id -u)" || :
-  _as_gid="$(id -g)" || :
-  local -a args=(
-    # Minimal system view (all read-only). Note: anything under /usr (incl.
-    # /usr/local when it's a real directory) is already covered by the /usr
-    # bind. When /usr/local is a symlink elsewhere we expose its real target
-    # below so the symlink resolves inside the sandbox (needed for CUDA).
-    --ro-bind /usr /usr
-    --ro-bind-try /etc /etc
-    --ro-bind-try /opt /opt
-    --ro-bind-try /lib /lib
-    --ro-bind-try /lib64 /lib64
-    --ro-bind-try /bin /bin
-    --ro-bind-try /sbin /sbin
-
-    # Ephemeral pseudo-filesystems.
-    --proc /proc
-    --dev /dev
-
-    # Blank $HOME — we punch through only what's needed below. ~/.cache is a
-    # fresh, writable, session-private tmpfs so tools that expect a cache dir
-    # (pip, uv, npm, conda's notices, model downloaders) just work; it vanishes
-    # with the session and never touches the host's ~/.cache. Under `native`,
-    # the host's own $HOME, /tmp, /var/tmp and /run instead: see _world above.
-    "${_world[@]}"
-
-    # Isolation. Network is left unshared here; we re-introduce it below
-    # according to AGENT_SANDBOX_NET (default: through a host-side mitmproxy
-    # allowlist).
-    --unshare-all
-    --die-with-parent
-    --new-session
-    # Identity inside: the invoking user, in every network mode. In strict, bwrap
-    # runs inside pasta's user namespace where the caller is already mapped to
-    # root, so without this the SAME sandbox reports uid 0 there and the real uid
-    # everywhere else -- inherited from pasta, never chosen, and at odds with
-    # $USER (set below), which says the real user in both. Writes land on the host
-    # as the real user either way; what changes is what the payload sees, and what
-    # tools that branch on being root then do.
-    --uid "$_as_uid" --gid "$_as_gid"
-    # Drop all capabilities. A no-op in proxy/open/none, where bwrap is
-    # unprivileged and the agent already has none; it matters in strict, where
-    # bwrap runs inside pasta's root-owned user namespace and its child userns
-    # would otherwise start the agent as uid 0 with the full capability set.
-    # bwrap still holds the caps it needs during setup; this is the payload's set.
-    --cap-drop ALL
-
-    # Drop the parent environment; we re-export an explicit allowlist below.
-    --clearenv
-  )
-  # THE HOST'S GPUs (#gpu), passed in unless `[gpu] mode = off` or AGENT_SANDBOX_GPU=off:
-  # `--dev /dev` above is a minimal device directory, and CUDA needs the driver's
-  # nodes -- /dev/nvidia* (and nvidia-caps/ for MIG), /dev/dri for the others. The
-  # driver's libraries are in /usr, already read-only inside. Measured on this
-  # project's development host: two GPUs visible and a CUDA matmul under bubblewrap,
-  # with the default syscall filter on; without the nodes, "no CUDA GPUs".
-  # Which nodes they are, and what is said of one that a list named for the launch has and this
-  # host lacks, is agent_sandbox/launch/reach.py's to say. Measured (#335): with only nvidiactl,
-  # nvidia-uvm, nvidia-uvm-tools and one /dev/nvidiaN, nvidia-smi and torch see that
-  # card alone, as device 0.
-  local _gn
-  for _gn in ${_gpu_lacks[@]+"${_gpu_lacks[@]}"}; do _as_msg "$_gn"; done
-  for _gn in ${_gpu_nodes[@]+"${_gpu_nodes[@]}"}; do args+=(--dev-bind "$_gn" "$_gn"); done
-  # The driver's management library (NVML: nvidia-smi, torch's device queries)
-  # reads the devices' PCI records under /sys, which is otherwise not in the
-  # sandbox: without it, measured, "GPU access blocked by the operating system".
-  # Read-only; it shows the host's hardware, not its files.
-  ((${#_gpu_nodes[@]})) && args+=(--ro-bind /sys /sys)
-
-  # The port of the host's proxy, or of one of this launch's own, and that one's program: the package's (_as_mounts), for the keeper.
+  # All that the sandbox has, its world, its variables and its mounts: the package's (_as_mounts). What follows is what else a launch needs.
+  # The port of the host's proxy, or of one of this launch's own, and that one's program: for the keeper.
   local _own_proxy="" _own_proxy_pid=""
-
-  # The agent's state directory, or an account's, and the profile's own binds: decided and made by the package at the launch
-  # (_as_mounts), which puts them where the mark stands. bwrap knows no such option.
-  args+=(--asb-base)
-  # THE AGENT. asb's install of it (#6, profile_bin_dir): the version's directory, read-only,
-  # at its own path -- that one version, never the install/ beside it, so the binary
-  # runs with whatever it ships next to it and nothing else of the state directory, a
-  # control path, is there; outside `native` the directories above it are empty mount
-  # points on the blank $HOME. Under every preset, `native` included: $HOME is bound
-  # read-write there, and the version must not be writable from inside under any. The
-  # path is resolved (core/which.py), so no symlink is bound over. Outside `native`,
-  # `current` naming it, so an `asb` run inside resolves the same binary (#197), as the
-  # tools env's slot has (below); under `native` the real one is there.
-  if [[ -n "$profile_bin_dir" ]]; then
-    args+=(--ro-bind "$profile_bin_dir" "$profile_bin_dir")
-    _as_preset_is_native || args+=(--symlink "${profile_bin_dir##*/}" "${profile_bin_dir%/*}/current")
-  # A binary by path, or from PATH: its file. Under `native` the host's $HOME is bound
-  # whole, so a binary living in it is already inside; binding it again is a no-op that
-  # can still FAIL, because bwrap refuses to mount over a symlink and a versioned install
-  # may well be one. Measured. A binary outside $HOME still needs its bind.
-  elif _as_preset_is_native && [[ "$profile_bin" == "$HOME"/* ]]; then
-    :
-  else
-    args+=(--ro-bind "$profile_bin" "$profile_bin")
-  fi
-
-  # If /usr/local is a symlink off /usr (e.g. to a separate filesystem),
-  # expose its real target read-only so the symlink resolves inside the
-  # sandbox. Needed for things like CUDA installed under /usr/local.
-  if [[ -L /usr/local ]]; then
-    local _usrlocal_real
-    _usrlocal_real="$(readlink -f /usr/local 2>/dev/null || true)"
-    if [[ -n "$_usrlocal_real" && -d "$_usrlocal_real" ]]; then
-      args+=(--ro-bind "$_usrlocal_real" "$_usrlocal_real")
-    fi
-  fi
-
-  # On systemd-resolved systems (Ubuntu default), /etc/resolv.conf is a
-  # symlink into /run/systemd/resolve/, and we tmpfs'd /run. Bind the real
-  # target through the tmpfs so DNS works inside the sandbox.
-  if [[ -L /etc/resolv.conf ]]; then
-    local _resolv_real
-    _resolv_real="$(readlink -f /etc/resolv.conf 2>/dev/null || true)"
-    if [[ -n "$_resolv_real" && -e "$_resolv_real" && "$_resolv_real" != /etc/* ]]; then
-      args+=(--ro-bind "$_resolv_real" "$_resolv_real")
-    fi
-  fi
-
-  # ---- environment allowlist ----
-  # Always-set basics, then whatever the profile always sets.
-  # AGENT_SANDBOX=1 marks the inside of a sandbox: a launcher invoked in here
-  # (e.g. the agent runs `claude` again) can see it and default to not
-  # re-sandboxing. It is a UX default, not a security signal -- the enclosing
-  # sandbox is enforced regardless of what any inner process believes.
-  args+=(
-    --setenv HOME "$HOME"
-    --setenv USER "${USER:-$(id -un)}"
-    --setenv PATH "${_inner_path:-$PATH}"
-    --setenv TERM "${TERM:-xterm-256color}"
-    --setenv AGENT_SANDBOX 1
-  )
-  # The tools' telemetry is off (#304): each tool's own variable (_as_tools_telemetry) and
-  # DO_NOT_TRACK=1 for every tool that honours it, under every preset but `native`. An
-  # opt-out protects nothing in the mechanism: it is state, a preference, and `native` is
-  # parity of the sandbox's state with `none` (the environment is every exported
-  # variable), so nothing is set there and the shell's values pass with the rest. The host
-  # is still refused there by the network mode, and still in telemetry-hosts. Set here,
-  # before everything forwarded, so a value the user forwards ([env] NAME) wins: that,
-  # with an [allow] line for the host, is the opt-in.
-  if ! _as_preset_is_native; then
-    local _tt
-    while IFS=$'\t' read -r _ _ _tt; do
-      args+=(--setenv "${_tt%%=*}" "${_tt#*=}")
-    done < <(_as_tools_telemetry)
-    args+=(--setenv DO_NOT_TRACK 1)
-  fi
-  # THE PROFILE'S ENVIRONMENT UNDER `native` (#173). A pin is policy, like the network
-  # mode and the syscall filter: it applies under every preset -- a pin that protects the
-  # mechanism, that is, as DISABLE_AUTOUPDATER does (an updater writing into the app
-  # breaks the sandbox). A pin that protects nothing in the mechanism, a tool's telemetry
-  # opt-out (#304), is state, and is not set under `native`. A refusal guards the
-  # isolation (a variable that would move state out from under it), and `native` has no
-  # isolation to guard and forwards the whole environment, as `none` does: there it
-  # does not apply. And the variable the agent reads its base from (`base-env`) is set
-  # to the base the engine built, so the agent uses that state -- by the engine, under
-  # every preset but `native`, which builds none and leaves the user's value as it is.
-  # A channel's variable (#88) is the same kind of pin: it points a tool at the path the
-  # channel binds, whatever mode that is, so under `own` the tool finds the role's empty
-  # store rather than your native one.
-  local -A _chenv=()
-  if _as_preset_is_native; then
-    profile_env_refuse=()
-  else
-    if [[ -n "$profile_base_env" && -n "$profile_base" ]]; then
-      profile_env_set+=("$profile_base_env=$profile_base")
-    fi
-    local _ce _cl _cp
-    for _ce in ${profile_channel_env[@]+"${profile_channel_env[@]}"}; do
-      for _cl in ${profile_channels[@]+"${profile_channels[@]}"}; do
-        [[ "${_cl%%$'\t'*}" == "${_ce%%$'\t'*}" ]] || continue
-        _cp="${_cl#*$'\t'}" _cp="${_cp%%$'\t'*}" _cp="${_cp#*:}"
-        profile_env_set+=("${_ce#*$'\t'}=$_cp")
-        _chenv["${_ce#*$'\t'}"]="${_ce%%$'\t'*}"
-      done
-    done
-  fi
-  local _kv
-  for _kv in "${profile_env_set[@]}"; do
-    [[ "$_kv" == *=* ]] \
-      || {
-        _as_msg "profile '$profile': profile_env_set entry '$_kv' is not NAME=VALUE"
-        return 1
-      }
-    args+=(--setenv "${_kv%%=*}" "${_kv#*=}")
-  done
-  # Variables that are safe-to-forward IF set in the caller's environment:
-  # locale + display niceties, the profile's own (e.g. ANTHROPIC_* for
-  # claude), standard proxy vars, TLS CA overrides, CUDA. Note: secret tokens
-  # for *other* services (AWS, GitHub, K8s, npm, ...) are NOT in this list
-  # and stay outside the sandbox.
-  local -a _locale_passenv=(
-    LANG LC_ALL LC_CTYPE LC_MESSAGES LC_NUMERIC LC_TIME LC_COLLATE
-    TZ COLORTERM NO_COLOR FORCE_COLOR
-  )
-  local -a _network_passenv=(
-    HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY
-    http_proxy https_proxy no_proxy all_proxy
-    SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE
-    CONDA_SSL_VERIFY MAMBA_SSL_VERIFY PIP_CERT GIT_SSL_CAINFO NODE_EXTRA_CA_CERTS NPM_CONFIG_CAFILE
-    CARGO_HTTP_CAINFO
-    CUDA_HOME CUDAToolkit_ROOT LD_LIBRARY_PATH
-  )
-  # Extra names the user explicitly opts in via AGENT_SANDBOX_FORWARD
-  # (space- or colon-separated).
-  local -a _extra_passenv=()
-  [[ -n "$_knob_forward" ]] && _as_split _extra_passenv $': \t\n' "$_knob_forward"
-  # `native` forwards the WHOLE exported environment, because `--preset none`
-  # execs the agent with it and the preset's promise is that a difference is a
-  # bug. No allowlist can predict what an agent reads -- a proxy, a locale, an
-  # EDITOR, some tool's token or knob -- and a dropped name changes what it does
-  # without ever saying so. MEASURED while building the parity test: the probe's
-  # own REPORT_NAME never arrived inside, which is exactly the shape a real
-  # variable going missing takes.
-  #
-  # Not the five the engine pins just above: HOME/USER/TERM are the same value
-  # anyway, PATH must stay the one computed for inside or the agent may not find
-  # its own binary, and AGENT_SANDBOX=1 is the marker saying a sandbox is here --
-  # which is still true under `native`, bwrap runs either way.
-  local _explicit=${#_extra_passenv[@]} _swept
-  if _as_preset_is_native; then
-    while IFS= read -r _swept; do
-      case "$_swept" in HOME | USER | PATH | TERM | AGENT_SANDBOX) continue ;; esac
-      _extra_passenv+=("$_swept")
-    done < <(compgen -e)
-  fi
-  # ...except names the profile pins. A name in profile_env_set is set inside
-  # for a reason, and a later --setenv of the same name would win; a name in
-  # profile_env_refuse is one the profile knows to be unsafe inside (the claude
-  # profile lists CLAUDE_CODE_PROJECT_DIR_NAME: once CLAUDE_CONFIG_DIR is set
-  # it moves memory and transcripts out from under the scoping). Said, not
-  # silently dropped.
-  local -a _fwd=() _refuse=()
-  local _var _kv2 _r _hit
-  for _kv2 in "${profile_env_set[@]}"; do _refuse+=("${_kv2%%=*}"); done
-  _refuse+=(${profile_env_refuse[@]+"${profile_env_refuse[@]}"})
-  local _ei
-  for ((_ei = 0; _ei < ${#_extra_passenv[@]}; _ei++)); do
-    _var="${_extra_passenv[_ei]}"
-    [[ -z "$_var" ]] && continue
-    _hit=0
-    for _r in ${_refuse[@]+"${_refuse[@]}"}; do
-      [[ "$_r" == "$_var" ]] && {
-        _hit=1
-        break
-      }
-    done
-    if ((_hit)); then
-      # Said for a name the user asked for by name; silent for one the `native`
-      # sweep picked up, where a line per pinned variable is noise about a
-      # request nobody made.
-      if ((_ei < _explicit)) && [[ -n "${_chenv[$_var]:-}" ]]; then
-        _as_msg "not forwarding $_var: profile '$profile' points it at its '${_chenv[$_var]}' channel; to use yours, connect it: '${_chenv[$_var]} = read-only' in [connect]"
-      elif ((_ei < _explicit)); then
-        _as_msg "not forwarding $_var: profile '$profile' sets or refuses it inside the sandbox"
-      fi
-      continue
-    fi
-    _fwd+=("$_var")
-  done
-  for _var in "${_locale_passenv[@]}" "${profile_env_pass[@]}" "${_network_passenv[@]}" ${_fwd[@]+"${_fwd[@]}"}; do
-    [[ -z "$_var" ]] && continue
-    # Indirect lookup; skip if unset (vs. set-empty).
-    if [[ -n "${!_var+x}" ]]; then
-      args+=(--setenv "$_var" "${!_var}")
-    fi
-  done
-  # A PROJECT'S [env] NAME = VALUE (#335), under a profile that allows it
-  # ([agent] project-env-set): the role's lines, set after everything forwarded, so they
-  # win over a forward. Never a name the profile pins or refuses, nor one the engine
-  # pins here (HOME, USER, AGENT_SANDBOX): said, and left as it is. The proxy and CA
-  # variables are set after this, by the network mode, and win. A leading `~` is $HOME,
-  # as in a profile's file. Elsewhere the review says such a line is ignored.
-  if ((profile_project_env_set)); then
-    local _ev
-    for _kv2 in ${_df_env_set[@]+"${_df_env_set[@]}"}; do
-      _var="${_kv2%%=*}" _ev="${_kv2#*=}" _hit=0
-      for _r in HOME USER AGENT_SANDBOX ${_refuse[@]+"${_refuse[@]}"}; do
-        [[ "$_r" == "$_var" ]] && _hit=1 && break
-      done
-      if ((_hit)); then
-        _as_msg "not setting $_var from .agent-sandbox [env]: profile '$profile' or the engine sets it inside the sandbox"
-        continue
-      fi
-      [[ "$_ev" == \~ || "$_ev" == \~/* ]] && _ev="$HOME${_ev#\~}"
-      args+=(--setenv "$_var" "$_ev")
-    done
-  fi
-  # The working tree, by its mode: the package's (_as_mounts), as the base is; of a layer, where it is on the host (the briefing).
-  local _pup=""
-  if ((bind_cwd)); then
-    args+=(--asb-project)
-    [[ "$_connect_project_mode" != copy-on-write ]] || _pup="$_keeper_sb/@project/upper"
-  fi
-  args+=(--chdir "$cwd")
-
-  # Active conda/mamba environment. The active env is read-only by default;
-  # AGENT_SANDBOX_CONDA_WRITE=1 makes it read-write so the agent can
-  # `mamba install`/`pip install` into it. The base conda install (conda's own
-  # code, the shell hook host logins source, other envs, the host package
-  # cache) is ALWAYS bound read-only: a compromised agent may then reshape the
-  # one env you handed it -- which you will run on the host -- but nothing
-  # else. Downloads go to a sandbox-owned package cache that is searched before
-  # the host's read-only one, so packages already extracted on the host are
-  # still reused and the host cache can never be poisoned. It is bound in every
-  # mode, not only in write mode: an env the agent may write by path (a clone in
-  # the project, `conda install -p`) downloads too, and the cache outlives the
-  # launch, where ~/.conda/pkgs, conda's fallback, is the tmpfs below (#219).
-  #
-  # Which env, whose base and which PATH: agent_sandbox/launch/reach.py. With NO env active,
-  # a dot-file that names an env which is not there (yet) gets the base half of this alone:
-  # the base read-only, conda's config, the package cache -- so conda runs, and an empty
-  # prefix the role may write can be created.
-  #
-  # Under `[conda] base = sandbox` the "base" is agent-sandbox's conda root, and micromamba's directory is bound read-only
-  # beside it: no part of the host's conda is in the sandbox, and MAMBA_ROOT_PREFIX names
-  # the root. Not installed (install.sh not run since) is a refusal, not a silent no-conda.
-  local _conda_tool="" _conda_env="" _conda_mode_given=read-only _conda_cache="" _conda_brief=""
-  if [[ "$_conda_mode" == sandbox ]]; then
-    if [[ ! -x "$_conda_mm/micromamba" ]]; then
-      _as_msg "conda base = sandbox ($_conda_mode_src), but agent-sandbox's micromamba is not installed ($_conda_mm/micromamba):" \
-        "run install.sh, which installs it -- or set [conda] base = host to use the host's conda"
-      return 1
-    fi
-    mkdir -p -- "$_conda_root" || return 1
-  fi
-  if [[ -n "${CONDA_PREFIX:-}" && -d "$CONDA_PREFIX" ]]; then
-    _conda_env="$CONDA_PREFIX"
-    [[ "${_knob_conda_write:-0}" == "1" ]] && _conda_mode_given=read-write
-  fi
-  if [[ -n "$_conda_env$_conda_base" ]]; then
-    # The base, micromamba's directory, the env and conda's config files: judged and bound by the package (_as_mounts), where the mark stands.
-    [[ "$_conda_mode" != sandbox ]] || _conda_tool="$_conda_mm"
-    args+=(--asb-conda)
-    if [[ -n "$_conda_env" ]]; then
-      args+=(--setenv CONDA_PREFIX "$CONDA_PREFIX")
-      [[ -n "${CONDA_DEFAULT_ENV:-}" ]] && args+=(--setenv CONDA_DEFAULT_ENV "$CONDA_DEFAULT_ENV")
-      [[ -n "${CONDA_SHLVL:-}" ]] && args+=(--setenv CONDA_SHLVL "$CONDA_SHLVL")
-    fi
-    if [[ "$_conda_mode" == sandbox ]]; then
-      # the host's root-prefix variables name the host's conda: not these
-      args+=(--setenv MAMBA_ROOT_PREFIX "$_conda_root")
-      _conda_brief="\`micromamba\`, root $_conda_root (the sandbox's own)"
-    else
-      [[ -n "${MAMBA_ROOT_PREFIX:-}" ]] && args+=(--setenv MAMBA_ROOT_PREFIX "$MAMBA_ROOT_PREFIX")
-      [[ -n "${CONDA_ROOT_PREFIX:-}" ]] && args+=(--setenv CONDA_ROOT_PREFIX "$CONDA_ROOT_PREFIX")
-      [[ -n "${CONDA_PYTHON_EXE:-}" ]] && args+=(--setenv CONDA_PYTHON_EXE "$CONDA_PYTHON_EXE")
-      _conda_brief="the host's \`conda\` at ${_conda_base:-$_conda_env}"
-    fi
-
-    # conda's per-user state: ~/.conda (env registry, fallback envs/pkgs dirs) an ephemeral tmpfs.
-    _as_preset_is_native || args+=(--tmpfs "$HOME/.conda") # under native, the host's own
-
-    # A relative cache path is the project's, as a [conda] prefix is: as written it
-    # would reach CONDA_PKGS_DIRS relative, and conda resolves that against its own
-    # cwd (a role's clone), not the engine's.
-    # The package judges it, makes it where it is missing, and binds it (_as_mounts).
-    local _pkgs_dirs
-    _conda_cache="${_knob_conda_pkgs:-$HOME/.cache/agent-sandbox/conda-pkgs}"
-    [[ "$_conda_cache" == /* ]] || _conda_cache="$_proj/$_conda_cache"
-    _conda_cache="$(realpath -m -s -- "$_conda_cache")"
-    args+=(--asb-conda-cache)
-    _pkgs_dirs="$_conda_cache"
-    [[ -n "$_conda_base" && -d "$_conda_base/pkgs" ]] && _pkgs_dirs+=",$_conda_base/pkgs"
-    args+=(--setenv CONDA_PKGS_DIRS "${CONDA_PKGS_DIRS:-$_pkgs_dirs}")
-  fi
-
-  # The tools env's slot, read-only, and `current` naming it, so a launch from inside
-  # finds the same slot (_as_tools_slot) and keeps it on its PATH. Under `native` the
-  # host's $HOME is bound whole, the real `current` with it.
-  if [[ -n "$_tools_slot" ]]; then
-    args+=(--ro-bind "$_tools_slot" "$_tools_slot")
-    _as_preset_is_native || args+=(--symlink "${_tools_slot##*/}" "${_tools_slot%/*}/current")
-  fi
-
-  # The channels, the path declarations and the per-session scratch, by depth: here,
-  # after the working-tree bind, or the project would cover every declaration inside it.
-  args+=(--asb-places) # by the package, too
-  # ssh: the session's agent and what is shown of it are the package's as well (agent_sandbox/launch/broker.py; docs/ssh.md).
-  if ((${#_ssh_hosts[@]} || _ssh_unrestricted)); then args+=(--asb-ssh); fi
-  # ----- per-session state: --allow include, on the HOST, before the sandbox exists. See docs/network.md.
-  # The session at the proxy, its token and its files, is the package's (agent_sandbox/launch/session.py): --asb-proxy, below.
+  local _pup="" # of a layer over the project, where it is on the host (the briefing)
+  [[ "$_connect_project_mode" != copy-on-write || "$cwd" -ef "$HOME" ]] || _pup="$_keeper_sb/@project/upper"
   local _seccomp_bpf="" _seccomp_src=""
 
-  # Lock $HOME itself down: the tmpfs is read-only, so the agent cannot create
-  # files directly in $HOME. The sub-binds above (profile state, the conda
-  # env, $CWD, RW knobs, known_hosts) keep their own rw/ro semantics, so this
-  # only blocks writes to $HOME proper — not to anything we intentionally
-  # exposed. Must come AFTER every bind whose target is under $HOME, since
-  # bwrap may need to create intermediate directories on the tmpfs.
-  # ...except under `native`, where $HOME is the host's own and writable, as it
-  # is under `--preset none`. This lock is why the engine sets CLAUDE_CONFIG_DIR
-  # at all (#91: a lock and a rename beside a read-only ~/.claude.json are lost),
-  # so a `native` that kept it would have to keep that workaround too, and both
-  # would show up as differences.
-  _as_preset_is_native || args+=(--remount-ro "$HOME")
   # ----- seccomp (on by default) -----
   # AGENT_SANDBOX_SECCOMP: a default-deny syscall filter (Docker's default
   # profile as for a container with no capabilities; components/seccomp/README.md),
@@ -7727,7 +7195,6 @@ agent_sandbox() (
       if [[ -r "$_sc_cand" ]]; then
         _seccomp_src="$_sc_cand"
         _seccomp_bpf="$_keeper_sb/keeper/seccomp.bpf"
-        args+=(--seccomp 10)
         _as_info "seccomp: default-deny syscall filter on ($_seccomp_src)"
       elif [[ -n "$_seccomp_from" ]]; then
         # Asked for explicitly and not available: refuse, rather than run
@@ -7781,6 +7248,7 @@ agent_sandbox() (
           _as_auto_compact_unapplied "${_role:-default}" "it has no briefing hook"
         fi
       else
+        _briefing_md="" # nor bound
         _as_msg "briefing: could not be written; continuing without it"
         _as_auto_compact_unapplied "${_role:-default}" "the briefing could not be written"
       fi
@@ -7838,18 +7306,8 @@ agent_sandbox() (
     _as_msg "--host-port/--agent-port are ignored with AGENT_SANDBOX_NET=${_knob_net:-proxy}: only strict separates the sandbox's network from the host's"
   fi
   case "${_knob_net:-proxy}" in
-    open)
-      args+=(--share-net)
-      _launch=(bwrap) _bwrap_opts=("${args[@]}")
-      _as_launch -- "${_run_argv[@]}"
-      ;;
-    none)
-      _launch=(bwrap) _bwrap_opts=("${args[@]}")
-      _as_launch -- "${_run_argv[@]}"
-      ;;
-    proxy)
-      args+=(--share-net --asb-proxy)
-      _launch=(bwrap) _bwrap_opts=("${args[@]}")
+    open | none | proxy)
+      _launch=(bwrap)
       _as_launch -- "${_run_argv[@]}"
       ;;
     strict)
@@ -7915,8 +7373,6 @@ agent_sandbox() (
       # _as_launch_pasta reads that address inside the netns and points the proxy
       # variables at it. bwrap shares pasta's netns and makes its own user
       # namespace (via --unshare-all in args).
-      args+=(--share-net --asb-proxy)
-      _bwrap_opts=("${args[@]}")
       _as_session_begin || return 1 # the wrapper is given its path now
       _as_launch_pasta "$_nftbin" "$_reply_nftrule" "$_tcp_ns" "$_tcp_host" "$_seccomp_bpf" bwrap
       _as_launch -- "${_run_argv[@]}"
