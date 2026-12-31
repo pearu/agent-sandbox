@@ -41,7 +41,7 @@ class Read(NamedTuple):
 
 def nothing_through(at: str, source: str, links: Iterable[Step], home: str) -> Refused:
     return Refused(1, "connect: %s: its source %s is missing, and its way goes through a symbolic link (%s); nothing is made through a link. Make the source on the host, or remove the link. Refusing to launch" % (
-        at, tilde(source, home), ", ".join(map(str, links))))
+        at, tilde(source, home), ", ".join(map(str, links))), place=at)
 
 
 class Told(NamedTuple):
@@ -180,7 +180,7 @@ class _Judge:
             r = _of(x.path, rows)
             if r and x.kind and x.target != x.path and not self.has(x, r, lines, self.told.shown(y for y in rows if y is not r)):
                 if why := self.fault(x):
-                    raise Refused(1, why)
+                    raise Refused(1, why, place=x.path)
                 out[x.line] = x
         return list(out.values())
 
@@ -206,9 +206,9 @@ class _Judge:
         t, way = self.told, self.ways(path)
         links = t.of_the_way(way)
         if not way.target:
-            raise Refused(1, "connect: %s: %s does not resolve (40 symbolic links: a loop?), so it cannot be bound. Refusing to launch" % (p.at, path))
+            raise Refused(1, "connect: %s: %s does not resolve (40 symbolic links: a loop?), so it cannot be bound. Refusing to launch" % (p.at, path), place=p.at)
         if links and (what := self._no_link_at(p, links[0].link)):
-            raise _unsupported(what, links[0], t)
+            raise _unsupported(what, links[0], t, p.at)
         return way
 
     def _no_link_at(self, p: Place, first: str) -> str:
@@ -221,9 +221,9 @@ class _Judge:
         return "%s (a hidden path)" % at if p.mode == HIDE else "%s (the project's dot-file)" % at if p.at == t.project + "/.agent-sandbox" else ""
 
 
-def _unsupported(what: str, link: Step, told: Told) -> Refused:
+def _unsupported(what: str, link: Step, told: Told, place: str) -> Refused:
     return Refused(1, "connect: %s is reached through the symbolic link %s -> %s, and this location is not supported through a symbolic link. Refusing to launch. Replace the link with what it points to, or ask for the feature at "
-                      "https://github.com/pearu/agent-sandbox/issues" % (what, tilde(link.link, told.home), link.text))
+                      "https://github.com/pearu/agent-sandbox/issues" % (what, tilde(link.link, told.home), link.text), place=place)
 
 
 def settled(rows: Sequence[Row], told: Told, ways: Ways) -> dict[str, str]:
@@ -243,7 +243,7 @@ def settled(rows: Sequence[Row], told: Told, ways: Ways) -> dict[str, str]:
                 if told.asbs(link.link):
                     cover[link.link] = DIR if r.mount.directory or behind else FILE
                 elif r.line in told.places or r.mount.brought:
-                    raise _unsupported(tilde(r.line, told.home), link, told)
+                    raise _unsupported(tilde(r.line, told.home), link, told, r.line)
     return cover
 
 

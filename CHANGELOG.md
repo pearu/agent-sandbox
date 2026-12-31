@@ -1377,8 +1377,10 @@ names are gone; there are no aliases for removed names before 1.0.
 - **`--reset` takes what the role has as what it is, and says only what went (T117).** A store that is a symbolic link goes as a link, wherever it leads, and nothing there is changed, a mode neither. What cannot be taken away is named, with
   status 1, and the rest goes all the same. A name that is no channel of the profile's is refused before an idle keeper is ended.
 - **`asb --check` says what a launch gives at each place (T117),** in its last table: whose a store is, the role's, one run's or each session's; that a place with nothing at its source is an empty one, read-only, or has nothing; what
-  `--preset native` leaves as it is; that a file at `copy-on-write` is a copy. Where a launch would be refused for what a line asks, that place says why, and the last line says so; a
-  symbolic link on a path's way is not judged there.
+  `--preset native` leaves as it is; that a file at `copy-on-write` is a copy. Where a launch would be refused for what a line asks, that place says why, and the last line says so.
+- **`asb --check` judges what a launch judges (T120).** A place whose way has a symbolic link that stops a launch, or that a launch would ask you about, says so in the launch's own sentence; one that an approved link moves says where it is.
+  Below the places stands what else would refuse a launch on this host: no `pasta` for `strict`, no `known_hosts` for an `[ssh]` host, a bubblewrap that is too old. The last line has a third form, "a launch would ask about what is said
+  above first, and is refused where nobody can answer". The exit status is the file's, as before.
 - **A declared path that is not there yet gets its place below any directory that the role is given read-only (T117),** as in a read-only project: asb makes the empty directory, which stays, or the empty file, which goes when the
   session ends. Outside the project such a launch ended in bubblewrap's `Can't create file`. Nothing is made there through a symbolic link that nobody approved, nor in
   another role's store, which a `sandbox:` line shows: such a launch is refused, and names the place.

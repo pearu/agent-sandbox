@@ -1021,7 +1021,7 @@ _as_check_name() {
 # a launch would apply it, and where each path comes from. Two tables: the POLICY (every
 # channel and declaration: mode, source, and what set it), and the BINDS in the order a
 # launch makes them, outer first, each with what is seen there, from the package's own
-# plan of a launch. Nothing is created, bound or started. --verbose adds the store paths.
+# launch. Nothing is created or bound, and no sandbox is started. --verbose adds the store paths.
 _as_check_plan() {
   printf '%s' "$_check_policy" >&2 # agent_sandbox/launch/check.py, as the next and the last two
   printf '%s' "$_check_unread" >&2

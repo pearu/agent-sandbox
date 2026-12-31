@@ -96,7 +96,7 @@ setup() {
   done
 }
 
-@test "what never runs bwrap is not refused on an old bubblewrap: engine help, --check, --preset none, a verb with no role running" {
+@test "what never runs bwrap is not refused on an old bubblewrap: engine help, --preset none, a verb with no role running; and --check says that a launch is" {
   local old=AGENT_SANDBOX_TEST_BWRAP_VERSION=0.11.1
   run_engine "$old" -- agent-sandbox --help
   [ "$status" -eq 0 ]
@@ -106,7 +106,7 @@ setup() {
   [[ "$output" != *"below 0.12.0"* ]]
   run_engine "$old" -- asb --check claude
   [ "$status" -eq 0 ]
-  [[ "$output" != *"below 0.12.0"* ]]
+  [[ "$output" == *"below 0.12.0"*"check: a launch would be refused, by what is said above"* ]]
   [ ! -s "$H/argv" ]
   run_engine "$old" -- asb --preset none claude --version
   [ "$status" -eq 0 ]

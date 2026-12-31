@@ -5,7 +5,9 @@ the view on record, which a refusal leaves for the review that it names; then th
 refused before the gate leaves nothing, and one that is refused after it its view alone. UNDER NATIVE nothing is judged, asked, pinned, or on record for a review: what was decided is made.
 
 IT IS ASKED AND ANSWERS BY A FILE of groups, each a NAME, a number, and that many items, a NUL behind each, so that no character of a path parts it. bwrap's words go to a file of their own, for the program that becomes bwrap
-(start.py)."""
+(start.py).
+
+`--check` ASKS THE SAME (`looked`): what a launch would decide, by the same functions, as far as the first link that it would ask about, with nothing asked, made or on record."""
 
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ from typing import NamedTuple, Protocol
 
 from ..core import ENC, ERRS, Refused, files, msg, state_dir, tilde
 from ..core.connect import PROJECT, Of, filled
-from ..core.external import profile
+from ..core.external import bwrap, profile
 from ..core.links import DIR, FILE, Link, Record
 from ..core.mounts import HOSTS, How, Mount, Place
 from ..core.opened import BELOW, plain
@@ -44,10 +46,30 @@ class Gate(Protocol):
     """What of the review a launch asks (trust.Trust)."""
 
     def fault(self, x: Link) -> str: ...
+    def needs(self, leading: Iterable[Link]) -> list[Link]: ...
+    def unmet(self, x: Link) -> str: ...
     def gate(self, leading: Iterable[Link], declined: Collection[str]) -> None: ...
 
 
 Groups = dict[str, list[str]]
+
+
+class Refusals:
+    """What refuses a launch. A launch ends at the first, which is raised; --check GOES ON, and has EACH, with its place, "" for none."""
+
+    def __init__(self, goes_on: bool = False) -> None:
+        self.goes_on = goes_on
+        self.each: list[tuple[str, Refused]] = []
+
+    def of[T](self, take: Callable[[], T], instead: T, place: str = "") -> T:
+        """What TAKE gives; INSTEAD, where it refuses and this goes on."""
+        try:
+            return take()
+        except Refused as e:
+            if not self.goes_on:
+                raise
+            self.each.append((e.place or place, e))
+            return instead
 
 
 def read(path: str) -> Groups:
@@ -102,19 +124,111 @@ class Points(NamedTuple):
     there: list[str]
 
 
-class Launch:
-    """Of the role that OF has, in SESSION, the session's directory: D is what was decided. GATE is the review's. MAKER does it on the host. INSIDE a sandbox there is no review, so nothing is on record for one and nobody is asked: a
-    launch there only narrows what the outer one has."""
+class Judged:
+    """Of the role that OF has, in SESSION, the session's directory: D, what was decided, as the links leave it, the pins fix it and bwrap makes its places. GATE is the review's. Nothing is made here, nobody is asked, and nothing is on record."""
 
-    def __init__(self, of: Of, session: str, d: Decided, gate: Gate, by: Callable[[tuple[str, ...]], made.Of], environ: Mapping[str, str], declined: Collection[str] = (), inside: bool = False) -> None:
-        self.of, self.session, self.d, self.gate, self.declined, self.inside, self.environ = of, session, d, gate, declined, inside, environ
+    def __init__(self, of: Of, session: str, d: Decided, gate: Gate, environ: Mapping[str, str]) -> None:
+        self.of, self.session, self.d, self.gate, self.environ = of, session, d, gate, environ
         self.record, self.ways = Record(of.project, environ["HOME"]), d.ways
-        self.view = self.record.view(of.contract.name, os.path.basename(d.role))
         own = [state_dir(environ), session, d.role]
         self.told = Told(environ["HOME"], of.project, tuple(dict.fromkeys([*own, *(self.ways(x).target for x in own)])), d.places, {p.at: p.channel for p in d.places.values() if p.channel}, d.elsewhere, d.through, of.contract.base.path,
                          d.account, tuple((real, top) for top in (environ["HOME"], of.project) if (real := self.ways(top).target) != top), of.guard.users_alone)
         self.joins: Sequence[Join] = d.joins
         self.stand_ins: list[Make] = []
+        self.moved: Mapping[str, str] = {}  # once asked: each place whose mount a link moved, and where it is; "" for one that has none for it
+
+    def linked(self) -> links.Linked:
+        """What the links make of the list. Refused: one may not be there."""
+        rows = list(self.d.list)
+        no_word_of_the_starts(rows, self.d.variables)
+        return links.linked(rows, self.told, self.ways, self.gate.fault, [q.read for q in self.d.reads])
+
+    def fixed(self, rows: Iterable[Row], left: links.Linked) -> pins.Pinned:
+        """ROWS, once every link of LEFT is approved, with what stands in for a store, and the pins."""
+        p = pins.pinned([self.stood_in(r, left.reads) for r in self.joined(rows)], self.told, self.ways)
+        no_word_of_the_starts(p.rows, {})  # a link's text, say, that is made again
+        return p
+
+    def asks(self) -> list[Link]:
+        """The links that a launch would ask about, where it goes no further. Refused: it would be."""
+        if not self.d.locked:  # under `native` none is judged
+            self.points(self.d.list, {}, self.ways)
+            return []
+        left = self.linked()
+        self.moved = {**dict.fromkeys({r.line for r in self.d.list} - {r.line for r in left.rows}, ""), **{r.line: r.at for r in left.rows if r.at != r.line}}
+        if need := self.gate.needs(left.out):
+            return need
+        p = self.fixed(self.whole(self.d.list, left.rows), left)
+        self.points(p.rows, p.cover, p.ways)
+        return []
+
+    def points(self, rows: Sequence[Row], cover: Collection[str], ways: Ways) -> Points:
+        """The places on the host at which bwrap mounts, by ROWS. One that is missing it makes itself, where the mount above shows the host read-write; where that shows it read-only it cannot, and so asb does. Refused: something else
+        stands on its way; it would be made for a link that nobody approved, which another role may have put there; or in another role's store, where nothing is written, nor a link of that role's covered. None is made for what is bound
+        onto itself, nor for what is there in the system's own, and what lies in the session's directory goes with that."""
+        v = self.told.shown(rows)
+        out = Points([], [], [])
+        for r in rows:
+            m, over = r.mount, v.at(os.path.dirname(r.at))
+            if m is None or v.at(r.at) is not m or over is None or over.how not in HOSTS:
+                continue
+            spot, kind = self.told.spot(v, r.at), DIR if m.directory else FILE
+            way = ways(spot)
+            shows = next((self.d.places[x.line] for x in rows if x.mount is over and x.line in self.d.places), None)
+            if over.how is How.READ_ONLY and shows and shows.mode == OF_ANOTHER and (spot in cover or way.target and plan.lacks(ways, spot, kind, self.told.home)):
+                home = self.told.home
+                raise Refused(1, "connect: %s has its place in %s, which shows another role's store, and that store has %s at %s. asb writes nothing in another role's store. Make the %s there from that role, or change the line. Refusing to launch" % (
+                    tilde(r.line, home), tilde(shows.at, home), "a symbolic link" if spot in cover else "no such %s" % plan.NAMED[kind], tilde(spot, home), plan.NAMED[kind]), place=r.line)
+            if spot in cover or not way.target or m.source == way.target or under(way.target, self.ways(self.session).target) or way.kind and over.how is How.READ_ONLY and over.source in self.d.world:
+                continue
+            if way.kind == FILE == kind:
+                out.there.append(spot)
+            elif plan.lacks(ways, spot, kind, self.told.home, r.line):
+                if over.how is How.READ_ONLY:
+                    if r.at != r.line and not over.brought:
+                        raise Refused(1, "connect: %s leads through a symbolic link to %s, which is not there, in a directory that this role is given read-only; nothing is made there through a link that nobody approved. Remove the link, or make "
+                                         "the place. Refusing to launch" % (tilde(r.line, self.told.home), tilde(way.target, self.told.home)), place=r.line)
+                    out.makes.append(Make(way.target, kind))
+                if kind == FILE:
+                    out.files.append(spot)
+        return out
+
+    def whole(self, rows: Sequence[Row], new: Sequence[Row]) -> list[Row]:
+        """NEW, what the links make of ROWS, with what those that are approved now bring."""
+        return links.put_in(new, links.brought(rows, self.told, self.ways, self.gate.fault, self.record.lines()))
+
+    def joined(self, rows: Iterable[Row]) -> Iterator[Row]:
+        """ROWS, with what each session that joins reads, from where the way of its source led: a layer's, which is bound here for it; and a seed's, on record for it."""
+        lower: dict[str, str] = {}
+        joins: list[Join] = []
+        for j in self.d.joins:
+            p = self.told.places.get(j.at)
+            led = self.ways(p.source or j.at).target if p and p.mode != OF_ANOTHER else ""
+            if j.number:
+                lower[LOWER + j.number] = led
+            joins.append(j._replace(seed=led) if j.seed and led else j)
+        self.joins = joins
+        for r in rows:
+            to = lower.get(r.at, "")
+            yield r.put(source=to) if to and r.mount and not self.told.asbs(r.source) else r
+
+    def stood_in(self, r: Row, ran: Sequence[str | None]) -> Row:
+        """R; where it binds a store whose read does not run, as another mount shows there, and which was never made: with an empty one of the session's for it."""
+        for q, where in zip(self.d.reads, ran, strict=True):
+            if where is None and r.mount and r.at == q.read.at and r.source == q.read.store and not os.path.lexists(q.read.store):
+                path = "%s/connect/@hidden/%d" % (os.path.realpath(self.session), len(self.stand_ins))
+                self.stand_ins.append(Make(path, q.kind))
+                return r.put(source=path)
+        return r
+
+
+class Launch(Judged):
+    """The launch itself. MAKER does it on the host. DECLINED: the links that were, before in this launch. INSIDE a sandbox there is no review, so nothing is on record for one and nobody is asked: a launch there only narrows what the outer one has."""
+
+    def __init__(self, of: Of, session: str, d: Decided, gate: Gate, by: Callable[[tuple[str, ...]], made.Of], environ: Mapping[str, str], declined: Collection[str] = (), inside: bool = False) -> None:
+        super().__init__(of, session, d, gate, environ)
+        self.declined, self.inside = declined, inside
+        self.view = self.record.view(of.contract.name, os.path.basename(d.role))
         self.maker = made.Maker(by((self.told.home, *self.told.own)))
 
     def mounts(self, native: bool = False) -> Groups:
@@ -122,9 +236,7 @@ class Launch:
         rows = list(self.d.list)
         if native:
             return self.done(self.with_keys(rows), [made.Runs(q, q.read.source) for q in self.d.reads], None)
-        t, w = self.told, self.ways
-        no_word_of_the_starts(rows, self.d.variables)
-        left = links.linked(rows, t, w, self.gate.fault, [q.read for q in self.d.reads])
+        left = self.linked()
         whole = self.whole(rows, left.rows)
         self.leave(whole, left)
         if left.out and not self.inside:
@@ -132,10 +244,8 @@ class Launch:
             if (after := self.whole(rows, left.rows)) != whole:
                 whole = after
                 self.leave(whole, left)
-        whole = [self.stood_in(r, left.reads) for r in self.joined(self.with_keys(whole))]
-        p = pins.pinned(whole, t, w)
-        no_word_of_the_starts(p.rows, {})  # a link's text, say, that is made again
-        for text in pins.names_of_one(t.shown(p.rows)):
+        p = self.fixed(self.with_keys(whole), left)
+        for text in pins.names_of_one(self.told.shown(p.rows)):
             msg(text)
         return self.done(p.rows, [made.Runs(q, q.read.source if self.marked(q.read.source) else at) for q, at in zip(self.d.reads, left.reads, strict=True) if at is not None], p)
 
@@ -170,37 +280,6 @@ class Launch:
             made.recorded(self.d.role, self.d.record)
             self.start(rows, judged=p is not None)
 
-    def points(self, rows: Sequence[Row], cover: Collection[str], ways: Ways) -> Points:
-        """The places on the host at which bwrap mounts, by ROWS. One that is missing it makes itself, where the mount above shows the host read-write; where that shows it read-only it cannot, and so asb does. Refused: something else
-        stands on its way; it would be made for a link that nobody approved, which another role may have put there; or in another role's store, where nothing is written, nor a link of that role's covered. None is made for what is bound
-        onto itself, nor for what is there in the system's own, and what lies in the session's directory goes with that."""
-        v = self.told.shown(rows)
-        out = Points([], [], [])
-        for r in rows:
-            m, over = r.mount, v.at(os.path.dirname(r.at))
-            if m is None or v.at(r.at) is not m or over is None or over.how not in HOSTS:
-                continue
-            spot, kind = self.told.spot(v, r.at), DIR if m.directory else FILE
-            way = ways(spot)
-            shows = next((self.d.places[x.line] for x in rows if x.mount is over and x.line in self.d.places), None)
-            if over.how is How.READ_ONLY and shows and shows.mode == OF_ANOTHER and (spot in cover or way.target and plan.lacks(ways, spot, kind, self.told.home)):
-                home = self.told.home
-                raise Refused(1, "connect: %s has its place in %s, which shows another role's store, and that store has %s at %s. asb writes nothing in another role's store. Make the %s there from that role, or change the line. Refusing to launch" % (
-                    tilde(r.line, home), tilde(shows.at, home), "a symbolic link" if spot in cover else "no such %s" % plan.NAMED[kind], tilde(spot, home), plan.NAMED[kind]))
-            if spot in cover or not way.target or m.source == way.target or under(way.target, self.ways(self.session).target) or way.kind and over.how is How.READ_ONLY and over.source in self.d.world:
-                continue
-            if way.kind == FILE == kind:
-                out.there.append(spot)
-            elif plan.lacks(ways, spot, kind, self.told.home):
-                if over.how is How.READ_ONLY:
-                    if r.at != r.line and not over.brought:
-                        raise Refused(1, "connect: %s leads through a symbolic link to %s, which is not there, in a directory that this role is given read-only; nothing is made there through a link that nobody approved. Remove the link, or make "
-                                         "the place. Refusing to launch" % (tilde(r.line, self.told.home), tilde(way.target, self.told.home)))
-                    out.makes.append(Make(way.target, kind))
-                if kind == FILE:
-                    out.files.append(spot)
-        return out
-
     def hosts(self, rows: Sequence[Row]) -> Iterator[tuple[str, str]]:
         """Of each line's place at which the role can write: where that is on the host, by ROWS; `layer:` and the role's own directory of a layer; `-` for a store for each session."""
         each = {j.at for j in self.joins}
@@ -213,10 +292,6 @@ class Launch:
                     yield r.line, "layer:" + r.mount.upper
                 elif r.mount.how is not How.READ_ONLY:
                     yield r.line, r.source
-
-    def whole(self, rows: Sequence[Row], new: Sequence[Row]) -> list[Row]:
-        """NEW, what the links make of ROWS, with what those that are approved now bring."""
-        return links.put_in(new, links.brought(rows, self.told, self.ways, self.gate.fault, self.record.lines()))
 
     def leave(self, rows: Sequence[Row], left: links.Linked) -> None:
         """What ROWS show is on record, and what the links of LEFT give, for the review: under an account its directory as the base, whose links the account shows, and each of the account's own files as nobody's."""
@@ -231,30 +306,6 @@ class Launch:
         asked = {x.path for x in left.links}
         with contextlib.suppress(OSError):  # one that cannot be left is not: a review finds less, and nothing is bound for it
             files.put(self.view, dataclasses.replace(v, mounts=tuple(ms), places=tuple(x for x in v.places if not x.conda or x.at in asked), found={(x.path, x.target): x in left.out for x in left.links}).lines({a.directory: a.base} if a else {}))
-
-    def joined(self, rows: Iterable[Row]) -> Iterator[Row]:
-        """ROWS, with what each session that joins reads, from where the way of its source led: a layer's, which is bound here for it; and a seed's, on record for it."""
-        lower: dict[str, str] = {}
-        joins: list[Join] = []
-        for j in self.d.joins:
-            p = self.told.places.get(j.at)
-            led = self.ways(p.source or j.at).target if p and p.mode != OF_ANOTHER else ""
-            if j.number:
-                lower[LOWER + j.number] = led
-            joins.append(j._replace(seed=led) if j.seed and led else j)
-        self.joins = joins
-        for r in rows:
-            to = lower.get(r.at, "")
-            yield r.put(source=to) if to and r.mount and not self.told.asbs(r.source) else r
-
-    def stood_in(self, r: Row, ran: Sequence[str | None]) -> Row:
-        """R; where it binds a store whose read does not run, as another mount shows there, and which was never made: with an empty one of the session's for it."""
-        for q, where in zip(self.d.reads, ran, strict=True):
-            if where is None and r.mount and r.at == q.read.at and r.source == q.read.store and not os.path.lexists(q.read.store):
-                path = "%s/connect/@hidden/%d" % (os.path.realpath(self.session), len(self.stand_ins))
-                self.stand_ins.append(Make(path, q.kind))
-                return r.put(source=path)
-        return r
 
     def start(self, rows: Sequence[Row], judged: bool) -> None:
         """All that bwrap is told, in a file for the program that becomes it. What was JUDGED here is said by that program's options: every source but the world's."""
@@ -312,7 +363,7 @@ def named(pinned: Iterable[str], told: Told, slug: str) -> str:
 
 class Goes(NamedTuple):
     """What a launch goes by: what its lines are read beside, OF; its SESSION's directory; what bash SAID; what is HANDED on of the line's answer; the caller's ENVIRONment; whose launch it is, the ROLE, and its ACCOUNT; what it has of CONDA's; its SSH and its session at the PROXY, each None
-    for none; its NETWORK; and what SAYs a sentence: always, or with --verbose alone."""
+    for none; its NETWORK, None where that was refused; what SAYs a sentence: always, or with --verbose alone; and its REFUSALS."""
 
     of: Of
     session: str
@@ -324,46 +375,77 @@ class Goes(NamedTuple):
     conda: plan.Conda
     ssh: broker.Broker | None
     proxy: at_proxy.Session | None
-    network: network.Network
+    network: network.Network | None
     say: Callable[[bool, str], None]
+    refusals: Refusals
 
     @classmethod
-    def read(cls, of: Of, session: str, said: Groups, environ: Mapping[str, str], say: Callable[[bool, str], None]) -> Goes:
+    def read(cls, of: Of, session: str, said: Groups, environ: Mapping[str, str], say: Callable[[bool, str], None], refusals: Refusals) -> Goes:
         """Refused, with nothing made and no program run: a program that the network's mode needs is not here, nor a filter that was asked for; ssh's files are not to be gone by; or its proxy or its conda cannot be."""
         handed, (store, name, directory, *_), home = Handed.read(said["given"][0]), said["role"], of.guard.home
         r, c, sources = handed.reach, handed.channels, dict((a, b) for a, _, b in (x.partition("\t") for x in said["sources"]))
         role = plan.Role(Store.of(state_dir(environ), of.contract.name, os.path.basename(os.path.dirname(store)), os.path.basename(store)), state_dir(environ), home, of.project, session, c.overlay.value != "off", c.preset.value == "native", sources)
-        world.filtered(r, environ, of.project, say)
-        ssh = broker.Broker(Asked(tuple(host for host, _ in r.ssh), r.unrestricted, handed.key, handed.timeout, r.net.value), of.guard, of.project, session, environ, say) if r.broker else None
-        proxy = at_proxy.Session(at_proxy.Asked(r.net.value, handed.port, r.allow, r.deny, r.retrieve_only, r.public, r.git), of.contract, session, environ, say, Ways()) if r.net.value in at_proxy.FILTERS else None
-        net = network.Network(r, session, proxy.port if proxy else "", environ, say)
-        return cls(of, session, said, handed, environment.exported(environ, said["locale"]), role, base.Account(name, directory) if name else None, world.conda(r, home, of.project), ssh, proxy, net, say)
+        refusals.of(lambda: world.filtered(r, environ, of.project, say), None)
+        asked = Asked(tuple(host for host, _ in r.ssh), r.unrestricted, handed.key, handed.timeout, r.net.value)
+        ssh = refusals.of(lambda: broker.Broker(asked, of.guard, of.project, session, environ, say), None) if r.broker else None
+        its = at_proxy.Asked(r.net.value, handed.port, r.allow, r.deny, r.retrieve_only, r.public, r.git)
+        proxy = refusals.of(lambda: at_proxy.Session(its, of.contract, session, environ, say, Ways()), None) if r.net.value in at_proxy.FILTERS else None
+        net = refusals.of(lambda: network.Network(r, session, proxy.port if proxy else "", environ, say), None)
+        has = refusals.of(lambda: world.conda(r, home, of.project), plan.Conda("", "", "", "", ""))
+        return cls(of, session, said, handed, environment.exported(environ, said["locale"]), role, base.Account(name, directory) if name else None, has, ssh, proxy, net, say, refusals)
 
 
-def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud: bool) -> tuple[Decided, bool]:
-    """All that a launch gives its role, of what bash SAID; is it NATIVE? What is said of it is said, LOUD or not. Refused: the project, the base, or a place."""
-    g = Goes.read(of, session, said, environ, broker.aloud(loud))
-    p, native, home, r = plan.Plan(Ways()), g.role.native, of.guard.home, g.handed.reach
+def decided(g: Goes) -> tuple[plan.Plan, Mapping[str, str], Decided | None]:
+    """All that a launch gives its role by G: what its places are given, its variables, and what it is judged by, None where it is refused already. What is said of it is said."""
+    of, no, native, home, r = g.of, g.refusals, g.role.native, g.of.guard.home, g.handed.reach
+    p = plan.Plan(Ways())
     if p.ways(of.project).links:  # it was a real path when the launch began
         raise _turned(of.project, home)
     tree = reach.working(p.ways(of.project).target, of.guard)
     p.mounts += world.world(p.ways, home, r.nodes, native)
     worlds = frozenset(m.source for m in p.mounts if m.source)
     again = _given(p, g, tree)
-    variables = _variables(g)
+    none: dict[str, str] = {}
+    variables = no.of(lambda: _variables(g), none)
     for x in r.absent:
         g.say(True, "gpu: %s is not on this host; not passed in" % x)
     if not tree and not native:
         g.say(True, "CWD is $HOME, which is not bound: of the home the sandbox has the agent's own state, what [connect] declares and the active conda environment")
     for always, text in (*((True, x) for x in g.handed.said), *p.said):
         g.say(always, text)
-    if not native:
-        world.no_author(of.project, environ)
-    rows = [*(row(m, p.ways) for m in p.mounts), *(() if native else world.names(said["agent"][1], g.handed.tools))]
+    if no.each or not g.network:
+        return p, variables, None
+    rows = [*(row(m, p.ways) for m in p.mounts), *(() if native else world.names(g.said["agent"][1], g.handed.tools))]
     through = frozenset(at for ch in of.contract.channels for x in ch.paths if any(k == "links" for k, _ in x.says) for at in [filled(x.path, of)])
     account = Account(g.account.directory, p.ways(of.contract.base.path).target, again.names) if g.account else None
-    return Decided(rows, p.places, p.ways, said["role"][0], g.network, p.reads, p.makes, again, p.record, p.joins, frozenset(g.role.sources.values()), through, account, g.ssh, g.proxy, worlds,
-                   world.told(of.project if tree else home, r.net.value != "none", r.filter and said["role"][0] + KEPT), variables, "" if native else home), native
+    return p, variables, Decided(rows, p.places, p.ways, g.said["role"][0], g.network, p.reads, p.makes, again, p.record, p.joins, frozenset(g.role.sources.values()), through, account, g.ssh, g.proxy, worlds,
+                                 world.told(of.project if tree else home, r.net.value != "none", r.filter and g.said["role"][0] + KEPT), variables, "" if native else home)
+
+
+class Looked(NamedTuple):
+    """What a launch would do: its PLAN and the VARIABLES inside; what REFUSES it, each with its place, "" for none; and what it would ASK about first, each a place and the sentence of its link. Each place
+    whose mount a link MOVED, and where it is, "" where nothing is mounted for it."""
+
+    plan: plan.Plan
+    variables: Mapping[str, str]
+    refuses: Sequence[tuple[str, Refused]]
+    asks: Sequence[tuple[str, str]]
+    moved: Mapping[str, str]
+
+
+def looked(of: Of, session: str, said: Groups, environ: Mapping[str, str], gate: Gate) -> Looked:
+    """For --check: that of the launch for which bash would have SAID so. SESSION is a name for the directory that it would have. What stops it at a place of the plan is there (plan.At); of its links, its pins and its places on the host the first is
+    found, at which a launch stops."""
+    no = Refusals(goes_on=True)
+    no.of(lambda: bwrap.checked(environ), "")
+    g = Goes.read(of, session, said, environ, lambda always, text: None, no)
+    p, variables, d = decided(g)
+    if d is None:
+        return Looked(p, variables, no.each, (), {})
+    none_: list[Link] = []
+    judged = Judged(of, session, d, gate, environ)
+    asks = no.of(judged.asks, none_)
+    return Looked(p, variables, no.each, [(x.path, gate.unmet(x)) for x in asks], judged.moved)
 
 
 def _is_here(project: str) -> bool:
@@ -380,30 +462,36 @@ def _turned(project: str, home: str) -> Refused:
 
 def _given(p: plan.Plan, g: Goes, tree: bool) -> base.Again:
     """In P, over the world, what the role is given, from the outer to the inner, as what comes later covers; is the TREE it works in bound? Refused: a place is, or the base, or the project."""
-    of, role, home, c = g.of, g.role, g.of.guard.home, g.handed.channels
+    of, no, role, home, c = g.of, g.refusals, g.role, g.of.guard.home, g.handed.channels
     places = plan.asked(c, of, role.sources, g.handed.hide)
-    again = base.based(p, of, g.account, places, role.native)
-    base.binds(p, of, role, g.said["binds"], g.said["ro-binds"])
-    agent = Agent(*g.said["agent"])
-    if not (role.native or in_an_install(agent.path, role.state)) and (why := of.guard.source(agent.path, "read-only")):  # it was named by its path, and is where that led
-        raise Refused(1, "refusing '%s' as the agent%s" % (tilde(agent.path, home), why))
-    p.mounts += world.agent(agent, home, role.native)
+    again = no.of(lambda: base.based(p, of, g.account, places, role.native), base.Again(), of.contract.base.path)
+    no.of(lambda: base.binds(p, of, role, g.said["binds"], g.said["ro-binds"]), None)
+    if g.said["agent"][0]:
+        p.mounts += no.of(lambda: _agent(g), [])
     if tree:
-        plan.project(p, c.each[PROJECT].mode, c.each[PROJECT].where, of.project, role)
+        no.of(lambda: plan.project(p, c.each[PROJECT].mode, c.each[PROJECT].where, of.project, role), None, of.project)
     if g.conda.cache:
-        plan.conda(p, g.conda, of.guard, role, of.project)
-        plan.cache(p, g.conda.cache, of.guard, role, of.project)
+        no.of(lambda: plan.conda(p, g.conda, of.guard, role, of.project), None)
+        no.of(lambda: plan.cache(p, g.conda.cache, of.guard, role, of.project), None)
     p.mounts += world.tools(g.handed.tools, p.ways)
     plan.planned(p, places, role, of.contract.base.path if g.account else "")
     p.mounts += g.ssh.mounts() if g.ssh else []
     if g.said["briefing"]:
         summary = g.said["role"][0] + "/summary"
-        p.make(summary, DIR, home)
+        no.of(lambda: p.make(summary, DIR, home), None)
         p.mounts += [Mount(INSIDE, How.READ_ONLY, g.session + "/briefing"), Mount(INSIDE + "/refused.log", How.READ_ONLY, g.session + "/refused.log"), Mount(INSIDE + "/summary", How.READ_WRITE, summary)]
     p.mounts += g.proxy.mounts() if g.proxy else []
-    if why := next((x.why for x in p.each if x.why), None):
-        raise why
+    for x in p.each:
+        no.of(x.stands, None, x.asked.at)
     return again
+
+
+def _agent(g: Goes) -> list[Mount]:
+    """The mounts of the agent. Refused: it was named by its path, and is where that led."""
+    a, home, native = Agent(*g.said["agent"]), g.of.guard.home, g.role.native
+    if not (native or in_an_install(a.path, g.role.state)) and (why := g.of.guard.source(a.path, "read-only")):
+        raise Refused(1, "refusing '%s' as the agent%s" % (tilde(a.path, home), why))
+    return list(world.agent(a, home, native))
 
 
 def _variables(g: Goes) -> dict[str, str]:
@@ -426,7 +514,12 @@ def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple
     try:
         if not _is_here(project):
             raise _turned(project, environ["HOME"])
-        d, native = decided(of, session, said, environ, quiet != "1")
+        g = Goes.read(of, session, said, environ, broker.aloud(quiet != "1"), Refusals())
+        _, _, d = decided(g)
+        assert d  # else it was refused
+        native = g.role.native
+        if not native:
+            world.no_author(project, environ)
         launch = Launch(of, session, d, gate, by, environ, said["declined"], inside != "")
         got = launch.mounts(native)
     except Refused as e:

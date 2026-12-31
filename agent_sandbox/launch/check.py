@@ -1,5 +1,5 @@
 """WHAT `--check` SAYS, of the lines that the package makes and the engine prints at their place (#504, Stage 5a): the policy, what a launch of the role would go by, and a row for each channel and path of
-it; then two sections, of what is on the host and has a name that asb did not choose; and last what a launch binds, a row for each of its places, from the launch's own plan (launch/plan.py).
+it; then two sections, of what is on the host and has a name that asb did not choose; and last what a launch binds, a row for each of its places, from what a launch itself would decide (launch/mounted.py).
 
 EACH IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py, told.py). A NAME IS SHOWN, NEVER SENT:
 whoever may write in the agent's state directory or in a conda environment chooses the names there, so of a character in one that does not print, a tab and a line break among them, its bytes are shown."""
@@ -9,25 +9,23 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import NamedTuple
 
-from ..core import Refused, agent, conda, tilde
+from ..core import agent, conda, tilde
 from ..core.agent import BASE, LINE, Level
 from ..core.connect import PROJECT, Of, Outside, filled, reading
-from ..core.links import DIR, FILE
-from ..core.mounts import HOSTS, Shown
+from ..core.links import DIR
 from ..core.external.profile import Facts
 from ..core.policy import Header, Policy
-from ..core.stores import Store
 from ..core.terminal import shown
 from ..core.text import awk_fields, quote, realpath_s
 from ..core.values import project_path, published, under
-from ..core.ways import Ways
-from .base import Account, based
+from .base import Account
 from .environment import TOOLS
 from .given import Channels, Given, source_of
-from .plan import COW, JOINS, At, Plan, Role, What, asked, hidden, lacks, planned, project
+from .mounted import Looked
+from .plan import COW, JOINS, At, What
 from .reach import Reach
 from .told import MISSING, NO_PATH, Told, first_turn
 from .who import Who
@@ -222,56 +220,37 @@ def _levels(s: Seen) -> str:
 
 # ---- what a launch binds ----
 
-def binds(c: Channels, of: Of, file: Policy | None, account: Account | None, store: Store, verbose: bool) -> tuple[str, list[str]]:
-    """A row for each place of a launch that STORE's role would have, the outer ones first, with what it is given there, or the sentence by which the launch is refused; and what is said of the profile's hidden names. An ACCOUNT, by its
-    name and its directory, None for the base. A row is of the place as it was declared: what a link on its way makes of it is the review's."""
-    home, native = of.guard.home, c.preset.value == "native"
-    sources = {filled(p.path, of): filled(v, of) for ch in of.contract.channels for p in ch.paths for k, v in p.says if k == "outside"}
-    hide, said = hidden(of.contract, file, of.role)
-    places, plan = asked(c, of, sources, hide), Plan(Ways())
-    role = Role(store, of.guard.state, home, of.project, "", c.overlay.value != "off", native, sources)
+def binds(x: Looked, c: Channels, of: Of, account: Account | None, verbose: bool, waits: bool = False) -> str:
+    """A row for each place of X, the launch that the role would have by C, the outer ones first, with what it is given there, or the sentence by which the launch is refused or by which it asks about a link; then each refusal of no place that has a
+    row; and what becomes of the launch. An ACCOUNT, None for the base. WAITS: a launch asks about the project's file first."""
+    home = of.guard.home
     rows: list[str] = []
-    refused = False
+    said = {place: " ".join(e.messages) for place, e in x.refuses if place} | dict(x.asks)
 
-    def row(name: str, mode: str, what: str) -> None:
+    def row(at: str, name: str, mode: str, what: str) -> None:
+        what = said.pop(at, what)
         rows.extend([name, "%-44s %-15s %s" % ("", mode, what)] if len(name) > 44 else ["%-44s %-15s %s" % (name, mode, what)])
-
-    def tried(what: str, take: Callable[[], object]) -> str:
-        """WHAT, or why TAKE refuses."""
-        nonlocal refused
-        try:
-            take()
-        except Refused as e:
-            refused = True
-            return " ".join(e.messages)
-        return what
 
     if base := of.contract.base.path:
         what = "the agent's base" if not account else "account %s: %s (its state directory)" % (account.name, tilde(account.directory, home)) if account.directory else "account %s: not usable, a launch refuses" % account.name
-        why = tried(what, lambda: based(plan, of, account, places, native))
-        row(tilde(base, home), "read-write", what if account and not account.directory else why)
+        if account and not account.directory:
+            said.pop(base, "")
+        row(base, tilde(base, home), "read-write", what)
     g = c.each[PROJECT]
-    row(tilde(of.project, home), g.mode, tried("the project", lambda: project(plan, g.mode, g.where, of.project, role)))
-    planned(plan, places, role, base if account else "")
-    shown_ = Shown(tuple(plan.mounts), (), of.guard.state)
-    for at in (_placed(x, shown_, plan.ways, home) for x in plan.each):
-        refused = refused or at.why is not None
-        row(_place_name(at.asked.at, of), "tmpfs" if at.what is What.BLANK else at.asked.mode, " ".join(at.why.messages) if at.why else _given(at, home, verbose))
-    end = "check: a launch would be refused, by what is said above" if refused else "check: a launch would apply the above"
-    return "%s\n%s\n" % (_section("Binds, outer first:", rows), end), said
+    row(of.project, tilde(of.project, home), g.mode, "the project")
+    for at in x.plan.each:
+        refused = " ".join(at.why.messages) if at.why else ""
+        row("" if refused else at.asked.at, _place_name(at.asked.at, of), "tmpfs" if at.what is What.BLANK else at.asked.mode, refused or _given(at, home, verbose) + _moved(x.moved.get(at.asked.at), home))
+    in_a_row = {at.asked.at for at in x.plan.each if at.why}
+    rows += dict.fromkeys([*(" ".join(e.messages) for place, e in x.refuses if place not in in_a_row and (not place or place in said)), *(what for place, what in x.asks if place in said)])
+    end = ("a launch would be refused, by what is said above" if x.refuses else "a launch would ask about what is said above first, and is refused where nobody can answer" if x.asks or waits
+           else "a launch would apply the above")
+    return "%s\ncheck: %s\n" % (_section("Binds, outer first:", rows), end)
 
 
-def _placed(at: At, v: Shown, ways: Ways, home: str) -> At:
-    """AT; refused, where the host shows something at its place, by V, over which it cannot be mounted: a file on its way, or of the other kind (launch/mounted.py's points). Not where a link is on its way."""
-    path = at.asked.at
-    m, over = v.at(path), v.at(os.path.dirname(path))
-    spot = v.hosted(os.path.dirname(path)) + "/" + os.path.basename(path)
-    if m and m.at == path and not at.why and over and over.how in HOSTS and not ways(spot).links:
-        try:
-            lacks(ways, spot, DIR if m.directory else FILE, home)
-        except Refused as e:
-            return at._replace(why=e)
-    return at
+def _moved(to: str | None, home: str) -> str:
+    """Of a place with a link on its way, whose mount is where that leads, TO; "" for none that is mounted, None for any other place."""
+    return "" if to is None else "; through a symbolic link, at %s" % tilde(to, home) if to else "; not bound: a symbolic link on its way leads to nothing in the sandbox"
 
 
 def _place_name(path: str, of: Of) -> str:
