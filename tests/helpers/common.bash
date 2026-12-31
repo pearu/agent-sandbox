@@ -189,6 +189,13 @@ if [[ "${1:-}" == --args ]]; then
         _stub_p="$(readlink -n "/proc/self/fd/${_stub_opts[_kv + 1]}" && printf .)"
         _stub_opts[_kv + 1]="${_stub_p%.}"
         ;;
+      # the filter of system calls, an opening too: its path, and its bytes in $BWRAP_DUMP.filter
+      --seccomp)
+        [[ "${_stub_opts[_kv + 1]:-}" =~ ^[0-9]+$ ]] || continue
+        [[ -z "${BWRAP_DUMP:-}" ]] || cat <&"${_stub_opts[_kv + 1]}" >"$BWRAP_DUMP.filter"
+        _stub_p="$(readlink -n "/proc/self/fd/${_stub_opts[_kv + 1]}" && printf .)"
+        _stub_opts[_kv + 1]="${_stub_p%.}"
+        ;;
     esac
   done
   # A layer is a blank until it is mounted (agent_sandbox/launch/layers.py), which nobody does here, as nobody joins: the dump
@@ -243,11 +250,11 @@ STUB
 }
 
 # strict_stubs -- what a launch under `strict` starts, on PATH: a pasta that runs its command, as pasta does, its words
-# in the file PASTA_DUMP, one a line, where that is set; the gateway inside, 10.9.9.1, or none while $H/no-gateway is
-# there; and an nft that leaves the rules it is given in $H/nft.rules, and fails while $H/nft-fails is there. Its --help
-# has --hostname where PASTA_HELP_HOSTNAME is set, as a passt of 2026, and goes on in later writes where PASTA_HELP_MORE
-# is: 4 MiB, more than a pipe holds, so that a reader that stops at the match has always gone before the last one.
-# shellcheck disable=SC2016 # the stubs' own variables
+# in $H/pasta_argv, one a line, and the names of its environment in $H/pasta_env, where the program inside (agent_sandbox/launch/strict.py) reads the routes in $H/routes
+# for the kernel's: a gateway, 10.9.9.1; and an nft that leaves the rules it is given in $H/nft.rules, and fails while
+# $H/nft-fails is there. pasta's --help has --hostname where PASTA_HELP_HOSTNAME is set, as a passt of 2026, and goes on
+# in later writes where PASTA_HELP_MORE is: 4 MiB, more than a pipe holds, so that a reader that stops at the match has
+# always gone before the last one.
 strict_stubs() {
   cat >"$H/bin/pasta" <<'S'
 #!/usr/bin/env bash
@@ -258,14 +265,31 @@ if [ "${1:-}" = --help ]; then
   [ -n "${PASTA_HELP_MORE:-}" ] && printf '%065536d\n' {1..64}
   exit 0
 fi
-[ -z "${PASTA_DUMP:-}" ] || printf '%s\n' "$@" >"$PASTA_DUMP"
+printf '%s\n' "$@" >"${0%/*}/../pasta_argv"
+tr '\0' '\n' <"/proc/$$/environ" | cut -d= -f1 >"${0%/*}/../pasta_env"
 while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
 shift
-exec "$@"
+words=()
+for a in "$@"; do
+  [[ "$a" != */launch/strict.py ]] || words+=("${0%/*}/strict-here.py")
+  words+=("$a")
+done
+exec "${words[@]}"
 S
-  printf '#!/usr/bin/env bash\nset +x\n[ "$1 $2 $3 $4" != "-4 route show default" ] || [ -e "%s/no-gateway" ] || echo "default via 10.9.9.1 dev eth0"\n' "$H" >"$H/bin/ip"
+  cat >"$H/bin/strict-here.py" <<'S'
+import importlib.util
+import os
+import sys
+
+spec = importlib.util.spec_from_file_location("strict", sys.argv[1])
+strict = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(strict)
+strict.ROUTES = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/routes"
+strict.main(sys.argv[2:])
+S
+  printf 'Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\neth0\t00000000\t0109090A\t0003\t0\t0\t100\t00000000\t0\t0\t0\n' >"$H/routes"
   printf '#!/usr/bin/env bash\nset +x\ncat >"%s/nft.rules"\n[ ! -e "%s/nft-fails" ]\n' "$H" "$H" >"$H/bin/nft"
-  chmod +x "$H/bin/pasta" "$H/bin/ip" "$H/bin/nft"
+  chmod +x "$H/bin/pasta" "$H/bin/nft"
 }
 
 # without PROGRAM -- LACKS is a PATH with the harness's programs and the system's, but for this one

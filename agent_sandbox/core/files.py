@@ -206,6 +206,12 @@ def put(path: str, data: str) -> bool:
     return True
 
 
+def own(path: str, data: bytes) -> None:
+    """PATH, a new file of a session's, the user's alone, with DATA. OSError: something is there."""
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as fh:
+        fh.write(data)
+
+
 def append(path: str, line: str) -> None:
     """LINE as the last of PATH, a regular file or one that is not there; the line before it is ended if
     it was not. A link there is not followed (OSError ELOOP), a FIFO does not hang the open."""

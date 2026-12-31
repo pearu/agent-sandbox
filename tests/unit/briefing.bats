@@ -1554,7 +1554,7 @@ login_file() {
 # shellcheck disable=SC2016 # stub scripts, literal
 @test "the mounts are asked about once per launch, on its final list, in every network mode, and the briefing names the pins" {
   local mode n py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
-  printf '#!/bin/bash\n[[ "$2" != mounts ]] || echo asked >>"$MOUNTS_COUNT"\nexec %q -I -S "$@"\n' "$py" >"$H/counts"
+  printf '#!/bin/bash\n[[ "$2" != launch ]] || echo asked >>"$MOUNTS_COUNT"\nexec %q -I -S "$@"\n' "$py" >"$H/counts"
   chmod +x "$H/counts"
   # shellcheck disable=SC2034 # read by engine_cmd (common.bash), in the place of coverage's
   AGENT_SANDBOX_TEST_PYTHON="$H/counts"

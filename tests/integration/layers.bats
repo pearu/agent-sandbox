@@ -130,11 +130,11 @@ STEP
   [ -z "$(compgen -G "$IHOME/.local/state/agent-sandbox/probe/*/default/keeper")" ]
 }
 
-@test "a bwrap that could not run is said to be that, with the way back to the agent, for a launch with a layer too" {
+@test "a bwrap that ends by itself is said with its status, for a launch with a layer too" {
   printf '#!/bin/sh\n[ "$1" != --version ] || exec %q --version\nexit 126\n' "$(command -v bwrap)" >"$I/bin/bwrap"
   chmod +x "$I/bin/bwrap"
   inside './d/ = copy-on-write' -- 'echo ran'
   [ "$status" -eq 126 ]
-  [[ "$output" == *"to run it without the sandbox"* ]]
+  [[ "$output" == *"the sandbox did not start (exit 126)"* ]]
   [ ! -s "$W/out/say" ]
 }

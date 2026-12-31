@@ -1,12 +1,10 @@
 #!/usr/bin/env bats
-# strict net mode wiring. The engine drives pasta (isolated netns + userspace
-# forward) with an nftables rule allowing only the proxy on the gateway, and
-# bwrap shares that netns. A stub pasta on PATH captures what the engine invokes;
-# real pasta is never run, so the gateway (which the wrapper reads INSIDE the
-# netns) is never resolved here -- the tests assert on the wrapper script the
-# engine hands pasta, not a concrete gateway. The missing-tool error paths are
-# not unit-tested, since a host with passt installed cannot hide the real
-# binaries; docs/network.md and the integration test cover the rest.
+# strict net mode, by whole launches: what pasta is given (an isolated network namespace, forwarded in userspace), what
+# the firewall lets out there, and that bwrap shares that namespace with the proxy at its gateway. pasta, nft and bwrap
+# are stand-ins (strict_stubs), so nothing here shows that the real ones do as they are told:
+# tests/integration/strict.bats does. What refuses such a launch is in network-launch.bats.
+
+# shellcheck disable=SC2016 # $gateway is a name in the firewall's own text
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
@@ -28,32 +26,30 @@ pasta_argv() {
   JOINED=" ${P[*]} "
 }
 
-@test "strict: pasta owns the netns, the wrapper derives the gateway inside it and builds the nft rule + proxy env there, bwrap shares the net, CA bound, port forwarding off both ways" {
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
+@test "strict: pasta owns the netns and forwards no port either way; the firewall inside drops all but the proxy at the gateway; bwrap shares the net, with the proxy's address there and its CA" {
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
-  local -a P
-  mapfile -t P <"$H/pasta_argv"
-  has() { printf '%s\n' "${P[@]}" | grep -qxF -- "$1"; }
-  grepd() { printf '%s\n' "${P[@]}" | grep -q -- "$1"; }
-  has --config-net # pasta owns the netns
-  local joined=" ${P[*]} "
-  [[ "$joined" == *" -T none "* && "$joined" == *" -U none "* ]] # no host port is mirrored into the netns
-  [[ "$joined" == *" -t none "* && "$joined" == *" -u none "* ]] # no sandbox listener is published on the host
-  has bwrap                                                      # bwrap is the command pasta execs
-  run ! has --share-net                                          # but its options are not on pasta's command line:
-  run ! has /etc/ssl/certs/ca-certificates.crt                   # they reach bwrap through a file (--args)
+  pasta_argv
+  [[ "$JOINED" == " --config-net --quiet -T none -U none -t none -u none -- /bin/sh -c exec \"\$@\" sh "* ]]
+  # bwrap's options are not on pasta's command line, which the host lists: they reach it through a file
+  [[ "$JOINED" != *" --share-net "* && "$JOINED" != *ca-certificates.crt* ]]
   grep -qx args-fd "$H/argv.via"
   grep -qx -- --share-net "$H/argv"                     # bwrap shares pasta's netns (not the host's)
   grep -qx /etc/ssl/certs/ca-certificates.crt "$H/argv" # CA bound as in proxy mode
-  grepd -- '-4 route show default'                      # the gateway is read INSIDE the netns
-  grepd 'policy drop'                                   # the firewall drops by default
-  grepd 'ip daddr %s tcp dport %s accept'               # allows only the gateway proxy (filled in from $gw, $pport)
-  # shellcheck disable=SC2016 # literal \$: these are patterns for the wrapper's own text
-  grepd 'pxy="http://\${auth:+\$auth@}\$gw:\$pport"' # proxy URL built inside, gateway + optional per-session token
-  # shellcheck disable=SC2016
-  grepd 'setenv HTTPS_PROXY "\$pxy"' # proxy env points at that URL
-  run ! grepd '10\.9\.9\.1'          # no gateway is baked in on the host side
-  run ! grepd '10.0.2.2'             # not the old slirp gateway
+  # no gateway is baked in on the host side: it is the namespace's
+  [[ "$JOINED" != *10.9.9.1* ]]
+  diff - "$H/nft.rules" <<'R'
+define gateway = 10.9.9.1
+table inet agent_sandbox {
+ chain output {
+  type filter hook output priority 0; policy drop
+  oifname "lo" accept
+  ip daddr $gateway tcp dport 8888 accept
+ }
+}
+R
+  local v
+  for v in HTTP_PROXY HTTPS_PROXY http_proxy https_proxy; do [[ "$(setenv_value $v)" =~ ^http://[0-9a-f]{32}:x@10\.9\.9\.1:8888$ ]]; done
   # the CA variables point at the bound bundle as in proxy mode, libmamba's too
   [ "$(setenv_value MAMBA_SSL_VERIFY)" = /etc/ssl/certs/ca-certificates.crt ]
   # loopback is dialled directly, the namespace's own (#6): the proxy refuses it
@@ -61,16 +57,17 @@ pasta_argv() {
   [ "$(setenv_value no_proxy)" = "127.0.0.1,localhost" ]
 }
 
-@test "strict: bwrap runs with no environment of its own, though pasta and the wrapper keep theirs" {
+@test "strict: neither pasta nor bwrap has anything of the caller's environment" {
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" SECRETISH=1 -- asb claude --version
   [ "$status" -eq 0 ]
   [ -f "$H/argv.env" ]
   [ ! -s "$H/argv.env" ]
-  grep -A1 -x HTTPS_PROXY "$H/argv" | grep -qE '^http://([^@]*@)?10.9.9.1:8888$' # the wrapper's own work still reaches it
+  run ! grep -vxE 'PWD|SHLVL|_' "$H/pasta_env"
+  grep -A1 -x HTTPS_PROXY "$H/argv" | grep -qE '^http://([^@]*@)?10.9.9.1:8888$'
 }
 
 @test "strict: the --allow token reaches bwrap's proxy URL but never pasta's command line, which the host lists" {
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     -- asb --allow pypi.org claude --version
   [ "$status" -eq 0 ]
   local url
@@ -84,7 +81,7 @@ pasta_argv() {
 @test "strict: --host-port/--agent-port, the knobs and a trusted [net] section open exactly those TCP ports in pasta; none closes a direction" {
   printf '[net]\nhost-port = 11434\nagent-port = 3000   # vite\n' >"$PROJ/.agent-sandbox"
   trust
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_HOST_PORTS="5432, 11434" -- asb --host-port 5432 --agent-port 8000 claude --version
   [ "$status" -eq 0 ]
   pasta_argv
@@ -94,7 +91,7 @@ pasta_argv() {
   [[ "$output" == *"host ports the sandbox may reach at 127.0.0.1: 5432 11434"* ]]
   [[ "$output" == *"agent ports published at the host's 127.0.0.1: 8000 3000"* ]]
   # none anywhere closes that direction for the session, whatever the others list
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_AGENT_PORTS=none -- asb --host-port none --agent-port 8000 claude --version
   [ "$status" -eq 0 ]
   pasta_argv
@@ -103,19 +100,8 @@ pasta_argv() {
   [[ "$output" == *"agent ports: none this session"* ]]
 }
 
-@test "strict: the host's routes no longer gate the launch; the gateway is resolved inside the netns (with an in-netns refusal if none)" {
-  # No `ip` on the host at all: the engine must still reach pasta (it used to
-  # refuse here on a host-side gateway guess). The refusal for a gateway-less
-  # netns now lives in the wrapper the engine hands pasta.
-  rm -f "$H/bin/ip"
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ -s "$H/pasta_argv" ]                                                 # pasta WAS invoked
-  grep -q 'no IPv4 gateway inside the network namespace' "$H/pasta_argv" # the wrapper refuses if the netns has none
-}
-
 @test "strict: --ssh-unrestricted is refused (the firewall must pin named hosts), before any agent starts" {
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_SESSION_BASE="$H/base" -- asb --ssh-unrestricted claude --version
   [ "$status" -eq 2 ]
   [[ "$output" == *"--ssh-unrestricted is not supported in strict mode"* ]]
@@ -161,7 +147,7 @@ X
   mkdir -p "$H/home/.ssh"
   : >"$H/home/.ssh/known_hosts"
   : >"$H/key"
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_SESSION_BASE="$H/base" -- asb --ssh git.example --ssh-key "$H/key" claude --version
   [ "$status" -eq 0 ]
   # bwrap's options reach it through a file, not pasta's command line
@@ -193,7 +179,7 @@ X
   chmod +x "$H/bin/getent"
   printf '[ssh]\ngit.example\n' >"$PROJ/.agent-sandbox"
   trust
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_SESSION_BASE="$H/base" -- asb claude --version
   [ "$status" -eq 0 ]
   grep -q 'ip daddr 10.20.30.40 tcp dport 22 accept' "$H/nft.rules"
@@ -221,48 +207,31 @@ X
   [[ "${ARGV[hi + 1]}" == http://*10.9.9.1:8888 ]] # points at the gateway proxy
 }
 
-@test "strict: the wrapper opens the seccomp filter on fd 10 for bwrap when AGENT_SANDBOX_SECCOMP=on" {
-  cat >"$H/bin/bwrap" <<'S'
-#!/usr/bin/env bash
-. "${0%/*}/stub-env"
-set +x
-: >"${BWRAP_DUMP:?}"
-for a in "$@"; do printf '%s\n' "$a" >>"$BWRAP_DUMP"; done
-readlink /proc/self/fd/10 >"$BWRAP_DUMP.fd10" 2>/dev/null || echo "(no fd 10)" >"$BWRAP_DUMP.fd10"
-cat <&10 >"$BWRAP_DUMP.fd10.bytes" 2>/dev/null || :
-. "${0%/*}/keeper-tail"
-S
-  chmod +x "$H/bin/bwrap"
+@test "strict: bwrap reads the keeper's copy of the seccomp filter, through pasta" {
   mkdir -p "$H/seccomp"
   printf 'not-a-real-bpf' >"$H/seccomp/$(uname -m).bpf"
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_SECCOMP=on AGENT_SANDBOX_SECCOMP_DIR="$H/seccomp" -- asb claude --version
   [ "$status" -eq 0 ]
-  local -a ARGV
-  mapfile -t ARGV <"$H/argv"
-  argv_has --seccomp 10 # the flag reached bwrap through pasta
-  # and the wrapper opened the filter on fd 10: the keeper's copy of it (seccomp.bats)
-  local proj
-  proj="$(cd "$H/proj" && pwd -P)"
-  [ "$(cat "$H/argv.fd10")" = "$H/home/.local/state/agent-sandbox/claude/${proj//[^A-Za-z0-9-]/-}/default/keeper/seccomp.bpf" ]
-  [ "$(cat "$H/argv.fd10.bytes")" = not-a-real-bpf ]
+  argv_has --seccomp "$H/home/.local/state/agent-sandbox/claude/${PROJ//[^A-Za-z0-9-]/-}/default/keeper/seccomp.bpf"
+  [ "$(cat "$H/argv.filter")" = not-a-real-bpf ]
 }
 
 @test "strict: the nft rule and the proxy URL carry the proxy's port: 8888, install.sh's recorded one, the knob's (#335)" {
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
-  grep -qx '  ip daddr 10.9.9.1 tcp dport 8888 accept' "$H/nft.rules"
+  grep -qx '  ip daddr $gateway tcp dport 8888 accept' "$H/nft.rules"
   [[ "$(grep -A1 -x HTTPS_PROXY "$H/argv" | tail -1)" =~ ^http://[0-9a-f]{32}:x@10\.9\.9\.1:8888$ ]]
   mkdir -p "$H/home/.config/agent-sandbox"
   printf '8890\n' >"$H/home/.config/agent-sandbox/proxy-port"
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
-  grep -qx '  ip daddr 10.9.9.1 tcp dport 8890 accept' "$H/nft.rules"
+  grep -qx '  ip daddr $gateway tcp dport 8890 accept' "$H/nft.rules"
   run ! grep -q 8888 "$H/nft.rules"
   [[ "$(grep -A1 -x HTTPS_PROXY "$H/argv" | tail -1)" =~ ^http://[0-9a-f]{32}:x@10\.9\.9\.1:8890$ ]]
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_PROXY_PORT=9123 -- asb claude --version
   [ "$status" -eq 0 ]
-  grep -qx '  ip daddr 10.9.9.1 tcp dport 9123 accept' "$H/nft.rules"
+  grep -qx '  ip daddr $gateway tcp dport 9123 accept' "$H/nft.rules"
   [[ "$(grep -A1 -x HTTPS_PROXY "$H/argv" | tail -1)" =~ ^http://[0-9a-f]{32}:x@10\.9\.9\.1:9123$ ]]
   run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_PROXY_PORT=x -- asb claude --version
   [ "$status" -eq 2 ]
@@ -272,7 +241,7 @@ S
 @test "strict: --agent-port ADDR:PORT publishes at that address, one pasta -t per address; the chain lets out replies on those ports only; said per port (#335)" {
   printf '[net]\nagent-port = 0.0.0.0:2222\n' >"$PROJ/.agent-sandbox"
   trust
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     AGENT_SANDBOX_AGENT_PORTS="192.168.7.9:4000" -- asb --agent-port 8000 --agent-port 127.0.0.1:3000 --agent-port 0.0.0.0:2223 claude --version
   [ "$status" -eq 0 ]
   mapfile -t P <"$H/pasta_argv"
@@ -287,7 +256,7 @@ S
   # bare ports only: the chain and the -t spec are today's
   printf '[net]\nagent-port = 8000\n' >"$PROJ/.agent-sandbox"
   trust
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" \
     -- asb --agent-port 8000 claude --version
   [ "$status" -eq 0 ]
   mapfile -t P <"$H/pasta_argv"
@@ -316,7 +285,7 @@ STUB
 }
 
 @test "strict: a pasta that knows --hostname is told the host's name, so the namespace is not renamed pasta-<host> as a 2026 passt does by default" {
-  run_engine PASTA_DUMP="$H/pasta_argv" PASTA_HELP_HOSTNAME=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
+  run_engine PASTA_HELP_HOSTNAME=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
   local -a P
   mapfile -t P <"$H/pasta_argv"
@@ -325,7 +294,7 @@ STUB
 }
 
 @test "strict: --hostname early in a pasta help written in two writes is still seen: the help is read whole, not stopped at the match" {
-  run_engine PASTA_DUMP="$H/pasta_argv" PASTA_HELP_HOSTNAME=1 PASTA_HELP_MORE=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
+  run_engine PASTA_HELP_HOSTNAME=1 PASTA_HELP_MORE=1 AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
   local -a P
   mapfile -t P <"$H/pasta_argv"
@@ -334,7 +303,7 @@ STUB
 }
 
 @test "strict: a pasta without --hostname (the 2024 passt) is given no such option" {
-  run_engine PASTA_DUMP="$H/pasta_argv" AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
+  run_engine AGENT_SANDBOX_NET=strict AGENT_SANDBOX_PROXY_CA="$H/ca.pem" -- asb claude --version
   [ "$status" -eq 0 ]
   run ! grep -qx -- --hostname "$H/pasta_argv"
 }

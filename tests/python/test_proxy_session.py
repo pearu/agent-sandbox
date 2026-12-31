@@ -10,7 +10,7 @@ import pytest
 from agent_sandbox.core import Refused, proxy
 from agent_sandbox.core.contract import Contract
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import session
+from agent_sandbox.launch import session, strict
 from agent_sandbox.launch.session import Asked, Session
 from plan_harness import World
 
@@ -42,7 +42,7 @@ def test_the_lists_and_what_is_said_of_them(host):
     s = of(host, said, allow=("a.example",), deny=("b.example", "OWN.example", ".example", "c.example"), retrieve_only=True, public=True, git="refuse", port="8890")
     text = {name: x.decode() for name, x in s.files.items()}
     assert text["allow.txt"].splitlines()[3:] == ["a.example", "own.example"] and text["allow.txt"].startswith("# agent-sandbox --allow for s. ")
-    assert (text["deny.txt"], text["retrieve-only.txt"], text["hosts-public.txt"], text["git-refuse.txt"], text["proxy.port"]) == ("b.example\nc.example\n", "own.example\n", "", "", "8890\n")
+    assert (text["deny.txt"], text["retrieve-only.txt"], text["hosts-public.txt"], text["git-refuse.txt"]) == ("b.example\nc.example\n", "own.example\n", "", "")
     assert [t for always, t in said if always] == ["[deny] %s would take the profile's own host own.example; not denied" % x for x in ("OWN.example", ".example")]
     assert [t.partition(":")[0] for always, t in said if not always] == ["denied this session", "retrieve-only", "hosts", "git transport", "session allowlist", "profile 'pr' allows", "proxy"]
 
@@ -50,14 +50,14 @@ def test_the_lists_and_what_is_said_of_them(host):
 def test_a_session_that_asks_for_nothing_has_the_profiles_hosts_alone(host):
     said = []
     s = of(host, said)
-    assert sorted(s.files) == ["allow.txt", "ca-bundle.crt", "deny.txt", "proxy.port"] and s.files["deny.txt"] == b"" and len(said) == 1
+    assert sorted(s.files) == ["allow.txt", "ca-bundle.crt", "deny.txt"] and s.files["deny.txt"] == b"" and len(said) == 1
     assert "git-push-refuse.txt" in of(host, git="fetch").files and "git-refuse.txt" not in of(host, git="fetch").files
 
 
 def test_the_files_are_the_users_alone_and_the_token_is_new_each_time(host):
     s, other = of(host), of(host)
     s.makes()
-    assert {f: os.stat(host / "s" / f).st_mode & 0o777 for f in os.listdir(host / "s")} == dict.fromkeys(("allow.txt", "ca-bundle.crt", "deny.txt", "proxy.port", "proxy.token"), 0o600)
+    assert {f: os.stat(host / "s" / f).st_mode & 0o777 for f in os.listdir(host / "s")} == dict.fromkeys(("allow.txt", "ca-bundle.crt", "deny.txt", "proxy.token"), 0o600)
     assert (host / "s/proxy.token").read_text() == s.token + "\n" and len(s.token) == 32 and int(s.token, 16) and s.token != other.token
 
 
@@ -137,12 +137,12 @@ def test_with_no_bundle_of_the_systems_one_sentence_and_no_names(host, monkeypat
 def test_the_variables(host):
     s = of(host, port="8890")
     got = s.variables()
-    assert {got[x] for x in session.ADDRESS} == {"http://%s:x@127.0.0.1:8890" % s.token} and got["NO_PROXY"] == got["no_proxy"] == "127.0.0.1,localhost"
+    assert {got[x] for x in strict.ADDRESS} == {"http://%s:x@127.0.0.1:8890" % s.token} and got["NO_PROXY"] == got["no_proxy"] == "127.0.0.1,localhost"
     assert {got[x] for x in session.OF_A_BUNDLE} == {str(host / "system.crt")} and got["SSL_CERT_DIR"] == str(host)
     s = of(host, more={"HTTPS_PROXY": "http://mine:1", "no_proxy": "*"})
     assert s.variables()["HTTPS_PROXY"] == "http://%s:x@127.0.0.1:8888" % s.token and s.variables()["no_proxy"] == "127.0.0.1,localhost"  # the caller's own is none
     got = of(host, mode="strict", more={"SSL_CERT_FILE": "/mine.pem", "PIP_CERT": ""}).variables()
-    assert not set(got) & {*session.ADDRESS, "SSL_CERT_FILE", "PIP_CERT"} and got["CURL_CA_BUNDLE"] == str(host / "system.crt") and got["SSL_CERT_DIR"] == str(host)
+    assert not set(got) & {*strict.ADDRESS, "SSL_CERT_FILE", "PIP_CERT"} and got["CURL_CA_BUNDLE"] == str(host / "system.crt") and got["SSL_CERT_DIR"] == str(host)
 
 
 def test_the_launch_binds_what_it_made_and_tells_the_keeper(tmp_path, monkeypatch):
@@ -177,7 +177,7 @@ def test_a_proxy_of_its_own_takes_the_accounts_port_or_the_next_that_is_free(hos
     monkeypatch.setattr(session, "listening", lambda: {8888, 8889})
     said = []
     s = own(said)
-    assert (s.program, s.port, s.files["proxy.port"]) == (str(host / "mitmdump"), "8890", b"8890\n") and said[0] == (True, "pr: proxy of its own at 127.0.0.1:8890 (the account's port, 8888, is in use)")
+    assert (s.program, s.port) == (str(host / "mitmdump"), "8890") and said[0] == (True, "pr: proxy of its own at 127.0.0.1:8890 (the account's port, 8888, is in use)")
     said = []
     assert own(said, port="9000").port == "9000" and said[0] == (True, "pr: proxy of its own at 127.0.0.1:9000")
     monkeypatch.setattr(session, "listening", lambda: {65535})

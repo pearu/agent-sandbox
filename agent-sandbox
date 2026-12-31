@@ -60,8 +60,8 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_unclassified _check_binds _given
   _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _login_lacks _join_not_compared _reset_places
   _purpose_text _purpose_as _purpose_addenda_as
-  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_from _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing
-  _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_none _agent_none _ports_said
+  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _deny_hosts _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing
+  _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_none _agent_none _bwrap_ends _bwrap_lacks
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
@@ -574,10 +574,6 @@ _as_query() {
         _as_keeper_live "$sb" && printf '%s\0' "$sb"
       done
       return 0
-      ;;
-    bwrap)
-      # _as_bwrap_check: may bubblewrap start a sandbox here?
-      _as_bwrap_check
       ;;
     keeper-stop-idle)
       # SANDBOXDIR WORD... -- _as_keeper_stop_idle: its keeper ended, where nothing is joined and no daemon runs, which the
@@ -1316,15 +1312,16 @@ _as_ln_root() {
   return 1
 }
 
-# _as_mounts -- a launch's one question (agent_sandbox/launch/mounted.py): the line's answer, and what
+# _as_launch_question -- a launch's one question (agent_sandbox/launch/mounted.py): the line's answer, and what
 # the profile's script and this launch add to it, go to the package in a file of the session's, in groups: a
 # name, a count, the items, a NUL behind each. The package decides all that the sandbox has, judges the links,
 # leaves the view on record, asks what has to be approved, makes what is to be there, and writes bwrap's words
-# for the program that starts it (bwrap.args). The answer comes in the same file, as groups; one that is not
-# known here, or no end, is no answer. 1: the launch is refused, which is said.
+# for the program that starts it (bwrap.args). The answer comes in the same file, as groups, with the command
+# that the keeper starts, which is run unread; one that is not known here, or no end, is no answer.
+# 1: the launch is refused, which is said.
 # transitional: 5a
-_as_mounts() {
-  local f="$_session_dir/mounts" k i n end="" native=""
+_as_launch_question() {
+  local f="$_session_dir/question" k i n end="" native=""
   local -a items=() got=()
   {
     _as_group given "$_given"
@@ -1339,9 +1336,8 @@ _as_mounts() {
     _as_group declined "${_links_declined[@]}"
     _as_group locale ${LC_ALL+"$LC_ALL"} # the package has its own (_as_package)
     _as_group briefing ${_briefing_md:+1}
-    _as_group filter ${_seccomp_bpf:+1}
   } >"$f" || return 1
-  _as_package mounts "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
+  _as_package launch "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
   mapfile -d '' -t got <"$f"
   for ((i = 0; i < ${#got[@]}; i += n + 2)); do
     k="${got[i]}" n="${got[i + 1]}"
@@ -1366,6 +1362,8 @@ _as_mounts() {
         ;;
       proxy) _own_proxy="${items[0]:-}" _proxy_port="${items[1]:-8888}" ;;
       ca) _ca_record="${items[0]:-}" ;;
+      launch) _launch=("${items[@]}") ;;
+      tied) _launch_tie="${items[0]:-}" ;;
       end) end=1 ;;
       *) return 1 ;;
     esac
@@ -2032,7 +2030,7 @@ _as_briefing_write() {
 # briefing.md (_briefing_md), and where its files are on the host (_as_briefing_reached), each in place of its marker line (_briefing_mark, this launch's
 # own token), that line only, every other byte as it was: the pinned directories DIR, or,
 # with none but FIXED 1 (a declared path the role has a read-write directory around,
-# _as_mounts), the declared paths themselves; no line where neither. Nothing where no
+# _as_launch_question), the declared paths themselves; no line where neither. Nothing where no
 # briefing was written.
 _as_briefing_pins() {
   local _bp_fixed="${1:-0}"
@@ -4561,8 +4559,6 @@ _as_own_proxy_stop() {
   return 0
 }
 
-# Where install.sh puts the compiled seccomp filter for this machine.
-_as_seccomp_dir() { printf '%s' "${AGENT_SANDBOX_SECCOMP_DIR:-$HOME/.local/share/agent-sandbox/seccomp}"; }
 # A strict-mode port opt-in token (--host-port / --agent-port, the knobs, the
 # dot-file): a TCP port 1024-65535, or `none`. Ports below 1024 are refused:
 # pasta cannot bind system ports unprivileged, and nothing the agent runs
@@ -4662,105 +4658,6 @@ _as_ca_check() {
   [[ -n "$now" && "$now" != "$sum" ]] || return 0
   _ca_note="note: role '$r': the host's $path has changed${when:+ (at $when)} since the role started; it keeps the bundle it started with, the proxy's CA included, so HTTPS works -- the host's new one applies at its next launch"
   return 0
-}
-
-# Launch for strict mode. pasta owns the network namespace and forwards it to
-# the host in userspace, so the sandbox has no direct route out; an nftables
-# rule installed in that netns drops everything except the proxy on the gateway.
-# bwrap then makes its OWN child user namespace (via --unshare-all in args) and
-# shares pasta's netns, so the agent -- root only in bwrap's userns -- has no
-# authority over the netns (owned by pasta's parent userns) and cannot alter the
-# firewall. The rule is installed before bwrap execs, so there is no window with
-# open egress; a failed rule refuses the launch. See docs/network.md and issue #1.
-#
-# The gateway is read INSIDE the netns (ip route in the wrapper), not guessed
-# from the host's routes: pasta configures the netns's own default route and maps
-# that gateway to the host, and it can differ from the host's (a VPN default via
-# a point-to-point interface, or an IPv6-only default route). The wrapper builds
-# the nft rule and the agent's proxy variables from the address pasta actually
-# used, and refuses if the netns has no IPv4 gateway.
-#
-# pasta's port forwarding is off in both directions unless the user opened
-# ports: $3 is the -T spec (host TCP ports the sandbox may reach at 127.0.0.1,
-# or none) and $4 the -t spec (agent TCP ports published at the host's
-# 127.0.0.1, or none); UDP stays off. pasta's defaults ("auto") would bind
-# every port listening on the host inside the netns, which the lo accept rule
-# below lets the agent reach, and publish every sandbox listener on the host.
-# Verified on Ubuntu 24.04 (passt 2024-02-20): with the defaults a host-only
-# 127.0.0.1 listener was reachable from inside and a sandbox listener appeared
-# on the host; with none, neither.
-# $1 = nft binary path, $2 = extra nft chain lines (the replies on ports published at an
-# address, or empty; the --ssh hosts' are in the session's ssh.nft), $3 = -T spec, $4 = -t specs
-# separated by spaces (one per address; `none`), $5 = seccomp filter path (or empty),
-# $6.. = "bwrap -- agent": its options are in the session directory's bwrap.args
-# (_as_launch), the per-session proxy token in its proxy.token, and in its proxy.port
-# the proxy's port on the host, which the gateway forwards to.
-_as_launch_pasta() {
-  local nftbin="$1" rules="$2" tcp_ns="$3" tcp_host="$4" seccomp_bpf="$5"
-  shift 5
-  # One -t per published address (pasta takes it repeated).
-  local -a tspecs=() topts=()
-  local ts
-  read -ra tspecs <<<"$tcp_host"
-  for ts in "${tspecs[@]}"; do topts+=(-t "$ts"); done
-  # The bash -c body runs inside pasta's netns, before bwrap; its $vars expand
-  # there, not here. $rules (the addresses of the --ssh hosts, and the replies on ports
-  # published at an address) is spliced into the chain after the proxy rule.
-  # The namespace keeps the host's name: a 2026 passt (git20260120, Ubuntu 26.04) names
-  # the namespace it makes `pasta-<host>` unless told otherwise with --hostname, while
-  # the 2024 one (git20240220, 24.04) has no such option and leaves the name alone
-  # (measured 2026-11-01). A tool inside that records the host's name would otherwise
-  # record pasta-<host>.
-  # The help is read whole, never piped into `grep -q`: a match in its first write would
-  # let grep exit before the next, pasta die of SIGPIPE, and pipefail drop --hostname.
-  local -a hopts=()
-  local phelp
-  phelp="$(pasta --help 2>&1 || true)"
-  [[ "$phelp" != *--hostname* ]] || hopts=(--hostname "$(uname -n)")
-  # pasta is the supervisor's child and bwrap pasta's, and on a SIGKILL of the supervisor
-  # neither is ended by a parent-death signal (_as_keeper_tie, #430): it gets a watcher.
-  _launch_tie=1
-  local _as_py_cur
-  _as_py_dir
-  # shellcheck disable=SC2016
-  _launch=(pasta --config-net --quiet -T "$tcp_ns" -U none "${topts[@]}" -u none ${hopts[@]+"${hopts[@]}"} -- bash -c '
-    nftbin=$1 rules=$2 sd=$3 bpf=$4 py=$5 start=$6 home=$7 proj=$8
-    shift 8
-    pport=$(cat "$sd/proxy.port")
-    # The per-session proxy token, from the file the proxy addon reads too: not on
-    # this command line, which the host shows to anyone who lists processes.
-    auth=""
-    [ -s "$sd/proxy.token" ] && auth="$(cat "$sd/proxy.token"):x"
-    # The addresses of the --ssh hosts, one rule a line (agent_sandbox/launch/broker.py).
-    [ ! -s "$sd/ssh.nft" ] || rules="$(cat "$sd/ssh.nft")
-$rules"
-    ipbin=$(command -v ip 2>/dev/null || true)
-    [ -n "$ipbin" ] || for c in /usr/sbin/ip /sbin/ip; do [ -x "$c" ] && ipbin=$c && break; done
-    gw=$([ -n "$ipbin" ] && "$ipbin" -4 route show default 2>/dev/null | sed -n "s/.*via \([0-9.]*\).*/\1/p" | head -1)
-    if [ -z "$gw" ]; then
-      echo "agent-sandbox: strict mode found no IPv4 gateway inside the network namespace, so there is no route to the proxy; refusing to launch." >&2
-      exit 1
-    fi
-    printf "table inet agent_sandbox {\n chain output {\n  type filter hook output priority 0; policy drop\n  oifname \"lo\" accept\n  ip daddr %s tcp dport %s accept\n%s }\n}\n" "$gw" "$pport" "$rules" | "$nftbin" -f - || {
-      echo "agent-sandbox: strict-mode egress firewall failed to load; refusing to launch" >&2
-      exit 1
-    }
-    bwrapbin=$(command -v "$1") || {
-      echo "agent-sandbox: bwrap not found on PATH" >&2
-      exit 127
-    }
-    shift
-    pxy="http://${auth:+$auth@}$gw:$pport"
-    # The proxy env must be set AFTER the base args reach their --clearenv, or
-    # bwrap clears it and the agent launches with no proxy -- it then resolves
-    # api.anthropic.com directly, which strict mode has no DNS route for, and
-    # fails with ENOTFOUND. So it goes at the END of the options file (see
-    # _as_launch), past --clearenv; what is left here is "-- command".
-    printf "%s\0" --setenv HTTP_PROXY "$pxy" --setenv HTTPS_PROXY "$pxy" \
-      --setenv http_proxy "$pxy" --setenv https_proxy "$pxy" >>"$sd/bwrap.args" || exit 1
-    # what becomes bwrap, with no environment (_as_keeper_exec); the filter is fd 10
-    exec -c "$py" -I -S "$start" "$bwrapbin" "$sd/bwrap.args" "$home" "$proj" "$@" 10<"${bpf:-/dev/null}"
-  ' agent-sandbox-strict "$nftbin" "$rules" "$_session_dir" "$seccomp_bpf" "$_as_py_cur/env/bin/python3" "${engine%/*}/agent_sandbox/launch/start.py" "$HOME" "$_proj" "$@")
 }
 
 # ===== MODULE keeper ====================================================================
@@ -4975,7 +4872,7 @@ _as_placeholders_in_use() {
 
 # THE ENGINE'S LIST OF MOUNT-POINT FILES. bwrap creates an empty file on the host for a
 # file bound at a path that does not exist yet, inside a directory bound read-write
-# (_as_mounts' answer). Two roles on one base or one account
+# (_as_launch_question's answer). Two roles on one base or one account
 # share those files: the first launch creates them, the next binds over the same ones.
 # Whichever exits LAST must remove them, and it may not be the one that created them --
 # while an empty file at such a path that the engine did NOT create is the user's and
@@ -6130,9 +6027,9 @@ _as_keeper_start() {
   printf '%s\n' "${_session_dir:-}" >"$kd/session"
   # A proxy of its own (#335): its port, for --status.
   [[ -z "${_own_proxy:-}" ]] || printf '%s\n' "$_proxy_port" >"$kd/own-proxy"
-  # Its own copy of the syscall filter, the one _seccomp_bpf names (in $kd: see the
-  # seccomp section of agent_sandbox): taken here, once, before the exec, so bwrap's fd 10
-  # and every join read it, and no install.sh run changes it. One that cannot be taken
+  # Its own copy of the syscall filter, the one _seccomp_bpf names (in $kd: see
+  # agent_sandbox()): taken here, once, before the exec, so bwrap and every join read
+  # it, and no install.sh run changes it. One that cannot be taken
   # refuses the launch: never a sandbox without the filter it was asked to have.
   if [[ -n "${_seccomp_bpf:-}" ]] && ! cp -- "$_seccomp_src" "$_seccomp_bpf"; then
     _as_msg "role '${_role:-default}': could not copy the seccomp filter $_seccomp_src to $_seccomp_bpf; refusing to launch"
@@ -6143,7 +6040,7 @@ _as_keeper_start() {
   [[ -z "${_ca_record:-}" ]] || printf '%s\n' "$_ca_record" >"$kd/ca"
   # The join-scoped paths, for each join to make its own stores for.
   ((${#_join_scoped[@]})) && printf '%s\n' "${_join_scoped[@]}" >"$kd/join-scoped"
-  # The launch's view (_as_mounts), for a join to tell a link to what the role
+  # The launch's view (_as_launch_question), for a join to tell a link to what the role
   # sees already from one that hands it something new (_as_src_guard, #401).
   cp -- "$_links_view" "$kd/links.view" 2>/dev/null || :
   # Its single-file binds, for --init to tell what a host write would do to it (#389).
@@ -6353,40 +6250,25 @@ _as_proc_descends() {
 }
 
 # _as_keeper_exec LAUNCH... -- the keeper's launch, as the supervisor runs it: in a
-# session of its own, so nothing the terminal sends reaches it, with the syscall
-# filter on fd 10 where bwrap (or the strict wrapper) reads it.
+# session of its own, so nothing the terminal sends reaches it.
 #
-# BWRAP RUNS WITH NO ENVIRONMENT OF ITS OWN. Its --clearenv clears the command's, not
-# bwrap's, and bwrap is pid 1 inside, where /proc/1/environ is readable: the launching
-# shell's whole environment would reach the agent whatever [env] says. It needs
-# nothing from it -- the command's environment is all --setenv -- so it gets none, and
-# its path is resolved here, since with no PATH nothing would find it. The strict
-# wrapper does the same at its own exec of bwrap; pasta keeps its environment, outside.
-_as_keeper_exec() {
-  if [[ "$1" == bwrap ]]; then
-    local bin _as_py_cur
-    bin="$(command -v bwrap)" || {
-      _as_msg "bwrap not found on PATH"
-      return 127
-    }
-    shift
-    _as_py_dir
-    exec -c setsid "$_as_py_cur/env/bin/python3" -I -S "${engine%/*}/agent_sandbox/launch/start.py" "$bin" "$_session_dir/bwrap.args" "$HOME" "$_proj" "$@" 10<"${_seccomp_bpf:-/dev/null}"
-  fi
-  exec setsid "$@" 10<"${_seccomp_bpf:-/dev/null}"
-}
+# IT HAS NO ENVIRONMENT. bwrap's --clearenv clears the command's, not bwrap's, and bwrap
+# is pid 1 inside, where /proc/1/environ is readable: the launching shell's whole
+# environment would reach the agent whatever [env] says. Nothing of the launch needs any:
+# the command's environment is all --setenv, and each program is named by its path.
+_as_keeper_exec() { exec -c setsid "$@"; }
 
 # ===== MODULE launch ====================================================================
 # A launch's order and which role it is: agent_sandbox(), whose phases the map gives to
 # the modules they serve. Python: its decide half in Stage 5a.
 
-# _as_bwrap_fixed VERSION -- is VERSION 0.12.0 or newer? The one comparison, for a
-# launch (_as_bwrap_check) and for a remote host's preflight. 0.12.0 is the floor: it
+# _as_bwrap_fixed VERSION -- is VERSION 0.12.0 or newer? For a remote host's preflight;
+# this host's is judged by the package (agent_sandbox/core/external/bwrap.py), by the
+# same rule. 0.12.0 is the floor: it
 # fixes CVE-2026-87766 (the sandbox makes mount points inside the agent's writable
 # state directory, the shape that CVE describes), and the engine has one code path,
 # for it. VERSION is dotted numbers (`0.12.0`); anything else -- empty, a word, a
-# suffix -- is not a version this can vouch for, so it is not new enough. No fork: a
-# launch asks it.
+# suffix -- is not a version this can vouch for, so it is not new enough.
 _as_bwrap_fixed() {
   local vre='^[0-9]+(\.[0-9]+)*$' major minor
   [[ "$1" =~ $vre ]] || return 1
@@ -6396,38 +6278,18 @@ _as_bwrap_fixed() {
   ((10#$major > 0 || 10#$minor >= 12))
 }
 
-# _as_bwrap_check -- refuse a launch whose bubblewrap is below 0.12.0 (_as_bwrap_fixed),
-# naming the version found and the way to 0.12.0. Asked by what can only start a keeper
-# -- the one place bwrap runs -- BEFORE it changes or asks anything: a launch with no
+# _as_bwrap_check -- refuse what would start a sandbox on a host whose bubblewrap can make
+# none, there being none or one below 0.12.0, by what the line's answer found
+# (_bwrap_ends, its status; _bwrap_lacks, its sentences). Asked by what can only start a
+# keeper -- the one place bwrap runs -- BEFORE it changes or asks anything: a launch with no
 # live keeper to join (before its install offer, its lock, its role store), one that
-# would replace an idle keeper (before stopping it), --login, --serve and --summarize
-# with no live keeper, --roles with a listed role not running. A join, a verb, --check
-# and --preset none never ask. Asked once per invocation (the answer is kept in
-# _as_bwrap_verdict), so a launch runs `bwrap --version` at most once, and a join into a
-# busy keeper never. A missing bwrap passes, for the launch to say so (_as_keeper_exec)
-# with the way back to the agent itself. The output is read whole, never piped (see
-# _as_launch_pasta).
+# would replace an idle keeper (before stopping it), --serve and --summarize with no live
+# keeper. The answer looks for none where something holds the role's keeper, as such a line
+# joins it.
 _as_bwrap_check() {
-  local v bin
-  if [[ -z "${_as_bwrap_verdict:-}" ]]; then
-    _as_bwrap_verdict=ok _as_bwrap_found=""
-    if command -v bwrap >/dev/null; then
-      v="$(bwrap --version 2>/dev/null </dev/null || true)"
-      v="${v%%$'\n'*}"
-      v="${v##* }"
-      _as_bwrap_fixed "$v" || _as_bwrap_verdict=old _as_bwrap_found="$v"
-    fi
-  fi
-  [[ "$_as_bwrap_verdict" == old ]] || return 0
-  v="$_as_bwrap_found"
-  bin="$(command -v bwrap)"
-  if [[ -n "$v" ]]; then
-    _as_msg "bubblewrap $v ($bin) is below 0.12.0, which agent-sandbox needs (it fixes CVE-2026-87766); refusing to launch."
-  else
-    _as_msg "bwrap --version ($bin) names no version; agent-sandbox needs bubblewrap 0.12.0 or newer (it fixes CVE-2026-87766); refusing to launch."
-  fi
-  _as_msg "  On Ubuntu: ./install.sh --rebuild-bwrap (Ubuntu's own 0.12.0-1 source, rebuilt locally); elsewhere see docs/troubleshooting.md, 'bubblewrap older than 0.12.0'."
-  return 1
+  local x
+  for x in "${_bwrap_lacks[@]}"; do _as_msg "$x"; done
+  return "$_bwrap_ends"
 }
 
 # _as_bwrap_options -- every option of bubblewrap 0.12's, one `NAME ARGS KIND` line each:
@@ -6509,17 +6371,6 @@ _as_bwrap_table='--help 0 -
 --not-a-security-boundary 0 -'
 _as_bwrap_options() { printf '%s\n' "$_as_bwrap_table"; }
 
-# If the sandbox itself cannot start, say so, and name the way to a working agent:
-# the agent itself, which agent-sandbox never touches and nothing shadows (#151), run
-# directly. Deliberately not a `--no-sandbox` flag: the way out should be documented
-# and discoverable, not ergonomic, or it becomes the habit rather than the last
-# resort.
-_as_fallback_hint() {
-  _as_msg "the sandbox did not start, so '$profile_command' cannot run in it. The agent itself is not affected; to run it without the sandbox -- to fix this, for instance:"
-  _as_msg "  $profile_command    ($profile_bin)"
-  _as_msg "See docs/troubleshooting.md, section 'The sandbox will not start'."
-}
-
 # _as_launch -- -- CMD... -- start the keeper that ${_launch[@]} names and join CMD
 # into it; return CMD's status. Every launch is a keeper (see the keeper section).
 # shellcheck disable=SC2154
@@ -6529,15 +6380,15 @@ _as_launch() {
   # BWRAP'S OPTIONS GO THROUGH A FILE, NOT ITS COMMAND LINE: bwrap is pid 1 inside, and
   # its argv -- every bind, the proxy URL -- is readable there. They are written here,
   # NUL-separated, to the session directory, which is never bound into the sandbox (by
-  # the package, _as_mounts, which judges them; under native as they are). What becomes
-  # bwrap (agent_sandbox/launch/start.py) reads the file, removes it, opens what was
-  # judged and runs `bwrap --args FD` with only the payload left on the command line
+  # the package, _as_launch_question, which judges them; under native as they are). What
+  # becomes bwrap (agent_sandbox/launch/start.py) reads the file, removes it, opens what
+  # was judged and runs `bwrap --args FD` with only the payload left on the command line
   # (bwrap takes the command from argv, never from the file). A path rather than a pipe,
-  # because it has to survive setsid and pasta, as the seccomp filter's does.
+  # because it has to survive setsid and pasta.
   _as_session_begin || return 1
   local -a _pinned=()
   local _pins_fixed=0 # is a declared path fixed that the role could otherwise move?
-  _as_mounts || return 1
+  _as_launch_question || return 1
   _as_placeholder_register
   # Another account than the stores last ran on: the profile forgets what the
   # agent cached of the old one, in its own stores, now that a first seed exists.
@@ -6554,7 +6405,6 @@ _as_launch() {
     bash -c 'unset PWD OLDPWD; exec -a "$0" sleep infinity' "$_as_keeper_marker" || rc=$?
   if ((rc)); then
     _as_keeper_unlock
-    ((rc == 126 || rc == 127)) && _as_fallback_hint
     return "$rc"
   fi
   # The launch's exit is the supervisor's now: it removes the session directory, stops
@@ -6646,13 +6496,13 @@ agent_sandbox() (
   local _do_exec=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0
   local -a _ssh_hosts=() _allow_hosts=() _deny_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
-  local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_from="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
+  local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_src="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
   local _proxy_port=8888 _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_root="" _conda_brief=""
   # the GPUs' nodes on this host; and what a launch says of a port at an address
-  local -a _gpu_nodes=() _ports_said=()
+  local -a _gpu_nodes=() _bwrap_lacks=()
   local -a _permission_rules=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _preset_flag="" _overlay_flag=""
-  local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0
+  local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0 _bwrap_ends=0
   # What each channel, by its name, and each path, by its place, is given (agent_sandbox/launch/given.py): its mode, its scope, and where that was said.
   local -A _connect_mode=() _connect_where=() _connect_scope=()
   # Path declarations, in the order declared: the resolved path, what the user
@@ -6662,7 +6512,7 @@ agent_sandbox() (
   # A `sandbox:` source (#200), per channel or path: "PROJECT<TAB>ROLE<TAB>as written".
   local -A _connect_sandbox=()
   # Where each declaration this launch bound writably is on the host
-  # (_as_mounts), for the briefing: a store, the path itself, `layer:UPPER`
+  # (_as_launch_question), for the briefing: a store, the path itself, `layer:UPPER`
   # for an overlay, `-` for a store per join.
   local -A _connect_host=()
   # The working tree (#220): `project = read-only|read-write`, read-write unless a line
@@ -6674,7 +6524,7 @@ agent_sandbox() (
   # what the role is briefed from (#222), and its addenda (#353), each by its place and as it was written; and the profile's sentence for each login that a channel's source lacks
   local _purpose_text="" _purpose_as="" _join_not_compared="" # the last: for a join, what of the line is not compared with what runs
   local -a _purpose_addenda_as=() _login_lacks=()
-  # The command line that runs the sandbox: bwrap, or pasta running bwrap. Set by the
+  # The command line that runs the sandbox: what becomes bwrap, or pasta running that. The package's, by the
   # network mode, run by _as_launch. bwrap's options are not on it: they are in
   # _bwrap_opts, which reach bwrap through a file (see _as_launch).
   local -a _launch=() _bwrap_opts=()
@@ -6683,7 +6533,7 @@ agent_sandbox() (
   # The join-scoped paths the launch declares (#147): `kind<TAB>name<TAB>path`.
   local -a _join_scoped=()
   local _overlay_mode=auto _preset=inherit
-  local _given="" # what the line gives each channel and path, as the package has it: held, and handed on unread (_as_mounts)
+  local _given="" # what the line gives each channel and path, as the package has it: held, and handed on unread (_as_launch_question)
   # ---- the line: what it says, who runs, and by the project's file what it goes by, in one answer (agent_sandbox/entry.py) ----
   if _as_inside_sandbox; then
     _as_inside "$@"
@@ -6909,7 +6759,7 @@ agent_sandbox() (
   # ---- --summarize: one headless turn in the stopped role's sandbox, then exit (#314) ----
   if ((_do_summarize)); then
     # Its turn is a launch of the stopped role (a running one is refused there).
-    _as_keeper_live "$(_as_sandbox_dir)" || _as_bwrap_check || return 1
+    _as_keeper_live "$(_as_sandbox_dir)" || _as_bwrap_check || return $?
     _as_role_summarize "$@"
     return $?
   fi
@@ -6921,7 +6771,7 @@ agent_sandbox() (
     if ((! _serve_holder)); then
       # With no live keeper its holder starts one: refused here, before the loop writes
       # anything, on a bubblewrap below 0.12.0 (_as_bwrap_check).
-      _as_keeper_live "$(_as_sandbox_dir)" || _as_bwrap_check || return 1
+      _as_keeper_live "$(_as_sandbox_dir)" || _as_bwrap_check || return $?
       _as_serve "$@"
       return $?
     fi
@@ -6963,7 +6813,7 @@ agent_sandbox() (
   # role store, so a refused launch asks nothing and leaves nothing (_as_bwrap_check). A
   # verb with no keeper starts none, and says so below.
   if ((! _do_verb)) && ! _as_keeper_live "$(_as_sandbox_dir)"; then
-    _as_bwrap_check || return 1
+    _as_bwrap_check || return $?
   fi
   # The install a launch at a terminal is offered (#6, D9), now that its own
   # preconditions hold: the dot-file reviewed and applied, the account resolved.
@@ -6998,7 +6848,7 @@ agent_sandbox() (
         # stopped, on a bubblewrap below 0.12.0.
         _as_bwrap_check || {
           _as_keeper_unlock
-          return 1
+          return "$_bwrap_ends"
         }
         : >"$_keeper_sb/keeper/stop"
         kill -USR1 "$_keeper_spid" 2>/dev/null
@@ -7124,7 +6974,7 @@ agent_sandbox() (
     # that will run it is checked first: below 0.12.0 nothing starts (_as_bwrap_check).
     _as_bwrap_check || {
       _as_keeper_unlock
-      return 1
+      return "$_bwrap_ends"
     }
     _as_account_start || {
       _as_keeper_unlock
@@ -7161,57 +7011,16 @@ agent_sandbox() (
     profile_prepare || return 1
   fi
 
-  # All that the sandbox has, its world, its variables and its mounts: the package's (_as_mounts). What follows is what else a launch needs.
+  # All that the sandbox has, its world, its variables and its mounts: the package's (_as_launch_question). What follows is what else a launch needs.
   # The port of the host's proxy, or of one of this launch's own, and that one's program: for the keeper.
   local _own_proxy="" _own_proxy_pid=""
   local _pup="" # of a layer over the project, where it is on the host (the briefing)
   [[ "$_connect_project_mode" != copy-on-write || "$cwd" -ef "$HOME" ]] || _pup="$_keeper_sb/@project/upper"
-  local _seccomp_bpf="" _seccomp_src=""
-
-  # ----- seccomp (on by default) -----
-  # AGENT_SANDBOX_SECCOMP: a default-deny syscall filter (Docker's default
-  # profile as for a container with no capabilities; components/seccomp/README.md),
-  # compiled by install.sh for this machine into $(_as_seccomp_dir). bwrap reads it
-  # from fd 10, which _as_launch / the strict wrapper open at exec time.
-  # THE SANDBOX RUNS ON ITS OWN COPY. The keeper copies the installed filter into its
-  # directory once, before the exec (_as_keeper_start), and _seccomp_bpf names that
-  # copy: bwrap's fd 10, the strict wrapper's and the keeper's record, which every join
-  # hands join.py, all read the same bytes, the ones the sandbox was launched with. An
-  # install.sh run, failed or successful, changes what new launches get, never what a
-  # running sandbox's joins get. The keeper's directory is under the state directory,
-  # bound into no sandbox but native's, whose $HOME is the host's whole.
-  # The value says on or off, never which profile: there is one, and if a second
-  # ever ships it can be named by a value that is not a boolean. It deliberately
-  # does not spell the state as `default`, which would say nothing about whether
-  # the filter is wanted and would contradict itself if the default ever flips.
-  case "${_knob_seccomp:-on}" in
-    off | 0) ;;
-    on | 1)
-      # Assigned only when the filter is really used: _seccomp_bpf is what the
-      # launcher opens on fd 10, and pointing it at a missing file fails the
-      # exec itself rather than falling back.
-      local _sc_cand
-      _sc_cand="$(_as_one "$(_as_seccomp_dir)/$(uname -m).bpf")"
-      if [[ -r "$_sc_cand" ]]; then
-        _seccomp_src="$_sc_cand"
-        _seccomp_bpf="$_keeper_sb/keeper/seccomp.bpf"
-        _as_info "seccomp: default-deny syscall filter on ($_seccomp_src)"
-      elif [[ -n "$_seccomp_from" ]]; then
-        # Asked for explicitly and not available: refuse, rather than run
-        # something weaker than what was requested.
-        _as_msg "AGENT_SANDBOX_SECCOMP=on: no seccomp filter for $(uname -m) at $_sc_cand; re-run install.sh (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off."
-        return 1
-      else
-        # On by default, but this machine has no compiled filter -- install.sh
-        # only warns when it cannot build one. Refusing here would break a tool
-        # the user never asked to change, for no gain over the previous
-        # default; so run, and say so every launch rather than quietly.
-        _as_msg "WARNING: no seccomp filter for $(uname -m) at $_sc_cand, so this session runs WITHOUT one."
-        _as_msg "  Re-run install.sh to compile it (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off to stop asking."
-        _as_msg "  It matters here: the AppArmor profile install.sh installs for bwrap permits user namespaces to everything under it, so seccomp is what stops the agent making one and regaining capabilities."
-      fi
-      ;;
-  esac
+  # THE SANDBOX RUNS ON ITS OWN COPY OF THE SYSCALL FILTER, which install.sh compiled for this machine (_seccomp_src, "" where there is none or none is wanted).
+  # The keeper copies it into its directory once, before the exec (_as_keeper_start), and _seccomp_bpf names that copy: the filter that bwrap reads and the keeper's
+  # record, which every join hands join.py, have the same bytes, those that the sandbox was launched with. An install.sh run, failed or successful, changes what new
+  # launches get, never what a running sandbox's joins get. The keeper's directory is under the state directory, bound into no sandbox but native's, whose $HOME is the host's whole.
+  local _seccomp_bpf="${_seccomp_src:+$_keeper_sb/keeper/seccomp.bpf}"
 
   # ----- briefing -----
   # Default on (opt-out): the sessions that most need to know they are sandboxed
@@ -7278,106 +7087,7 @@ agent_sandbox() (
     _run_argv=("$profile_bin" ${profile_session_argv[@]+"${profile_session_argv[@]}"} ${profile_briefing_argv[@]+"${profile_briefing_argv[@]}"} ${profile_effort_argv[@]+"${profile_effort_argv[@]}"} ${profile_agent_argv[@]+"${profile_agent_argv[@]}"} ${profile_start_argv[@]+"${profile_start_argv[@]}"})
   fi
 
-  # ----- Network mode -----
-  # proxy  : (default) --share-net plus HTTPS_PROXY pointing at the host-side
-  #          mitmproxy (agent-sandbox-mitmproxy.service on 127.0.0.1; its port
-  #          is agent_sandbox/core/proxy.py's: AGENT_SANDBOX_PROXY_PORT, else the one install.sh
-  #          recorded in ~/.config/agent-sandbox/proxy-port, else 8888). All
-  #          HTTPS_PROXY-aware tools (the agent, curl, git, pip, npm, conda,
-  #          ...) go through the allowlist at
-  #          ~/.config/agent-sandbox/allowlist.txt. Limitation: tools that
-  #          bypass HTTPS_PROXY by opening raw sockets (or talking to
-  #          localhost directly) are NOT filtered. NO_PROXY is
-  #          127.0.0.1,localhost, so a proxy-honouring client
-  #          reaches the host's loopback directly too, as a raw socket can.
-  # strict : pasta owns an isolated network namespace and forwards it to the
-  #          host in userspace; an nftables rule in that netns drops everything
-  #          except the proxy on the default gateway. Closes the raw-socket
-  #          loophole (a tool that ignores HTTPS_PROXY has no route out) and
-  #          blocks localhost/LAN; pasta's port forwarding is off both ways
-  #          (see _as_launch_pasta). --ssh HOST is supported (a firewall pinhole
-  #          to the host's resolved IPv4, plus an /etc/hosts entry);
-  #          --ssh-unrestricted is refused. Needs the 'passt' package and its
-  #          AppArmor profile (install.sh adds it) plus nftables. See
-  #          docs/network.md and issue #1.
-  # open   : --share-net with no proxy. Use only for debugging.
-  # none   : net fully unshared. Useful for offline work.
-  if [[ "${_knob_net:-proxy}" != strict ]] && ((${#_host_ports[@]} + ${#_agent_ports[@]} + _host_none + _agent_none > 0)); then
-    _as_msg "--host-port/--agent-port are ignored with AGENT_SANDBOX_NET=${_knob_net:-proxy}: only strict separates the sandbox's network from the host's"
-  fi
-  case "${_knob_net:-proxy}" in
-    open | none | proxy)
-      _launch=(bwrap)
-      _as_launch -- "${_run_argv[@]}"
-      ;;
-    strict)
-      # pasta owns an isolated netns; nftables inside it allows only the proxy.
-      # See _as_launch_pasta and docs/network.md.
-      local _nftbin _c
-      command -v pasta >/dev/null || {
-        _as_msg "strict mode needs pasta (the 'passt' package): 'sudo apt install passt', then re-run install.sh so it adds pasta's AppArmor profile."
-        return 1
-      }
-      # nft (and ip, below) usually live in /usr/sbin, which is often absent from
-      # a launcher's PATH; look there too.
-      _nftbin="$(command -v nft 2>/dev/null || true)"
-      [[ -n "$_nftbin" ]] || for _c in /usr/sbin/nft /sbin/nft; do
-        [[ -x "$_c" ]] && {
-          _nftbin="$_c"
-          break
-        }
-      done
-      [[ -n "$_nftbin" ]] || {
-        _as_msg "strict mode needs nft ('sudo apt install nftables'); not on PATH or in /usr/sbin, /sbin."
-        return 1
-      }
-      # Port opt-ins (see _as_launch_pasta): pasta -T/-t specs, or none.
-      local _tcp_ns=none _tcp_host=none _reply_nftrule=""
-      if ((${#_host_ports[@]})); then
-        _tcp_ns="$(
-          IFS=,
-          printf '%s' "${_host_ports[*]}"
-        )"
-        _as_msg "strict: host ports the sandbox may reach at 127.0.0.1: ${_host_ports[*]}"
-      elif ((_host_none)); then
-        _as_msg "strict: host ports: none this session"
-      fi
-      # A bare port is published on the host's loopback; ADDR:PORT on ADDR (#335): one
-      # pasta -t spec per address. A client on ADDR is not on the netns's loopback, so
-      # the replies to it leave by the netns's own interface, which the output chain
-      # drops (measured): a rule lets out what is established on those ports only --
-      # not `tcp sport PORT` alone, which would let the agent open a connection from
-      # that port to anywhere (measured too).
-      local _ap _ap_lo="" _ap_addrs="" _ap_spec _reply_ports=""
-      local -A _ap_by=()
-      for _ap in ${_agent_ports[@]+"${_agent_ports[@]}"}; do
-        if [[ "$_ap" == *:* ]]; then
-          [[ -n "${_ap_by[${_ap%:*}]:-}" ]] || _ap_addrs+=" ${_ap%:*}"
-          _ap_by[${_ap%:*}]+="${_ap_by[${_ap%:*}]:+,}${_ap##*:}"
-          _reply_ports+="${_reply_ports:+, }${_ap##*:}"
-        else
-          _ap_lo+="${_ap_lo:+,}$_ap"
-        fi
-      done
-      for _ap in ${_ports_said[@]+"${_ports_said[@]}"}; do _as_msg "$_ap"; done
-      if ((${#_agent_ports[@]})); then
-        _tcp_host=""
-        [[ -n "$_ap_lo" ]] && _tcp_host="127.0.0.1/$_ap_lo"
-        for _ap_spec in $_ap_addrs; do _tcp_host+="${_tcp_host:+ }$_ap_spec/${_ap_by[$_ap_spec]}"; done
-        [[ -n "$_ap_lo" ]] && _as_msg "strict: agent ports published at the host's 127.0.0.1: ${_ap_lo//,/ }"
-        [[ -n "$_reply_ports" ]] && printf -v _reply_nftrule '  tcp sport { %s } ct state established accept\n' "$_reply_ports"
-      elif ((_agent_none)); then
-        _as_msg "strict: agent ports: none this session"
-      fi
-      # The proxy is reached at the netns gateway (pasta maps it to the host);
-      # _as_launch_pasta reads that address inside the netns and points the proxy
-      # variables at it. bwrap shares pasta's netns and makes its own user
-      # namespace (via --unshare-all in args).
-      _as_session_begin || return 1 # the wrapper is given its path now
-      _as_launch_pasta "$_nftbin" "$_reply_nftrule" "$_tcp_ns" "$_tcp_host" "$_seccomp_bpf" bwrap
-      _as_launch -- "${_run_argv[@]}"
-      ;;
-  esac
+  _as_launch -- "${_run_argv[@]}"
 )
 
 # When this file is executed (directly, or through a profile symlink in

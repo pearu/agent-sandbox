@@ -68,10 +68,11 @@ a `claude` that is not a symlink to the engine, for instance, is never rewritten
 
 `asb claude` fails, but `claude` itself is not affected: nothing shadows it
 (#151), so typing `claude` runs Claude Code natively, as it would without
-agent-sandbox installed. The engine names it, resolved, when it detects that
-`bwrap` could not be run:
+agent-sandbox installed. The engine names it, resolved, when this
+host has no `bwrap`:
 
 ```
+agent-sandbox: bwrap not found on PATH
 agent-sandbox: the sandbox did not start, so 'claude' cannot run in it. The agent itself is not affected; ...
 agent-sandbox:   claude    (/home/you/.local/share/claude/versions/2.1.284)
 ```
@@ -158,7 +159,7 @@ agent-sandbox-mitmproxy`, and `journalctl --user -u agent-sandbox-mitmproxy -f`.
 A `--allow` host that is refused means the addon does not see this session as
 alive; relaunch, and if it persists report it: it is a bug.
 
-**`strict mode needs pasta` / `needs nft` / `needs a default-route gateway`**
+**`strict mode needs pasta` / `needs nft` / `found no IPv4 gateway inside the network namespace`**
 `AGENT_SANDBOX_NET=strict` needs the `passt` package (`sudo apt install passt`),
 `nftables`, and a default route (pasta maps its gateway to the host proxy).
 Install passt, then re-run `install.sh` so it adds pasta's AppArmor profile;

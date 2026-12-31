@@ -7,6 +7,7 @@ import random
 import re
 import stat
 import sys
+import types
 
 import pytest
 
@@ -22,6 +23,8 @@ from odd_names import NAMES
 from test_launch_links import DIRS, MODES, UNSETTLED, counting, drawn
 
 STATE = "home/.local/state/agent-sandbox"
+
+NONE = types.SimpleNamespace(makes=lambda hosts: None, command=lambda home: [], strict=False)  # of the network: test_network.py
 
 
 class World(Case):
@@ -44,7 +47,7 @@ class World(Case):
             p.will_be(q.read.store, q.kind, str(self.home))
         w = words or self.words()
         self.variables = {w[n + 1]: w[n + 2] for n, x in enumerate(w) if x == "--setenv"}
-        return mounted.Decided(rows(w, p.ways), self.declared, p.ways, str(self.state / "claude/p/a"), self.reads, joins=self.joins, account=self.account, world=frozenset(["/usr"]), apart=["--unshare-all"], variables=self.variables)
+        return mounted.Decided(rows(w, p.ways), self.declared, p.ways, str(self.state / "claude/p/a"), NONE, self.reads, joins=self.joins, account=self.account, world=frozenset(["/usr"]), apart=["--unshare-all"], variables=self.variables)
 
     def read(self, at, what="dir", how=Does.ONCE):
         """AT's source is read into its store, once the list is judged."""
@@ -58,6 +61,8 @@ class World(Case):
 
     def launch(self, words=None, inside=False, native=False):
         """What the question answers, or its refusal."""
+        for f in "bwrap.args", "layers":  # each launch has a session of its own
+            (self.session / f).unlink(missing_ok=True)
         self.question = mounted.Launch(self.of, str(self.session), self.decided(words), self.gate, self.by, self.environ, self.declined, inside)
         try:
             return self.question.mounts(native)

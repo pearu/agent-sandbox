@@ -1428,6 +1428,12 @@ names are gone; there are no aliases for removed names before 1.0.
   - Under `--preset native` the agent has the functions that your shell exports too, and none of asb's own `SHLVL` and `PWD`.
   - A launch from the home says what the sandbox has of it, and names no knob that is gone. Under `--preset native`, which has your home and your `~/.gitconfig`, neither that nor the hint about git's identity is said.
   - The path in the hint about git's identity is quoted for a shell where it needs it.
+- **The network's mode is carried out, and the sandbox started, by the package (T120).** What changes:
+  - `AGENT_SANDBOX_NET=strict` does not need `ip` (iproute2) any more: the gateway inside the namespace is read from the kernel's own table.
+  - asb looks for `bwrap`, `pasta` and `nft` in the entries of `PATH` that are absolute, and for `nft` in `/usr/sbin` and `/sbin` too.
+  - **A host with no `bwrap` is refused at once,** as one with a version that is too old is: before an agent's install is offered, and with nothing made. A launch ends with 127 and says the way to the agent itself, as before, and `--serve`, which ended with 0, with 127 too; `--login` and `--roles` stop there too.
+  - `--host-port`, `--agent-port`, their variables and their keys of `[net]` are each said to be ignored where the mode is not `strict`, as they were asked for; and where a filter of system calls was asked for and this host has none, the refusal names where: `[seccomp] mode = on`, say.
+  - `pasta` runs with no environment of its own, as `bwrap` does.
 - **`[agent] hide` and `account-paths` are read from the profile's `agent-sandbox` file alone (T117):** a `profile_hide` or `profile_account_paths` that a profile's script sets is read no more.
 - **What a launch says of a file in a role's copy, or in its layer, is one sentence for each file, whatever the file is called (T117):** that the role and you have both changed it, or that something
   stands where yours would go. A character in its name that does not print, a line break too, is shown as `cat -v` shows it. A look at a layer that could not be made is said in one line, and the launch goes on, as before.

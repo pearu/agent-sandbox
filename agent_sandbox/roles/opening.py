@@ -10,9 +10,9 @@ import sys
 from collections.abc import Mapping, Sequence
 
 from .. import core
-from ..core import Engine, Refused, accounts, agent, approval, conda, keeper, profiles
+from ..core import Refused, accounts, agent, approval, conda, keeper, profiles
 from ..core.agent import LINE, Named
-from ..core.external import process
+from ..core.external import bwrap, process
 from ..core.external.tmux import Tmux
 from ..core.policy import Policy
 from ..core.runnable import runnable
@@ -51,7 +51,7 @@ class Opening:
         self.forms, self.words = [agent.form(*x.split("=", 1)) for x in rest[:cut]], tuple(rest[cut + 1:])
         # what the panes have, and all that is run here: the environment that asb was called in
         self.env = {k: v for k, v in environ.items() if k != "LC_ALL"} | ({"LC_ALL": lc_all} if lc_all else {})
-        self.engine, self.home = Engine(engine, self.invoked, self.env), environ["HOME"]
+        self.engine, self.home = engine, environ["HOME"]
         self.project, self.state = os.getcwd(), core.state_dir(environ)
 
     def run(self) -> int:
@@ -71,8 +71,11 @@ class Opening:
                 raise Refused(2, "%s %s: '%s' matches none of the roles --roles opens (%s); %s" % (f.flag, f.text, f.glob, " ".join(roles), NOTHING))
         s = Session(self.project, self.slug, self.asb, self.invoked, self.words, self.preset, tuple(self._pane(r, p) for r in roles))
         cold = [x.role for x in s.panes if not keeper.live(Store.of(self.state, x.c.name, self.slug, x.role).path)]
-        if cold and self.engine.ask("bwrap")[0]:  # which says why
-            raise Refused(1, "--roles: %s would start a sandbox; %s" % (" ".join(cold), NOTHING))
+        if cold:
+            try:
+                bwrap.checked(self.env)
+            except Refused as e:
+                raise Refused(1, *e.messages, "--roles: %s would start a sandbox; %s" % (" ".join(cold), NOTHING)) from e
         t = self._tmux()
         status = t.open(self.project, [(x.role, s.line(x, x.account)) for x in s.panes])
         if status:
@@ -118,7 +121,7 @@ class Opening:
         """That of ROLE, as its launch will have it. Refused: why that could not start."""
         a, lead = agent.of_role(role, agent.forms_for(role, self.forms), p), "--roles: role '%s': " % role
         if not a.agent.words:
-            example = runnable(self.directory, self.engine.path, self.env).default or "AGENT"
+            example = runnable(self.directory, self.engine, self.env).default or "AGENT"
             raise Refused(2, "--roles: no agent for role '%s'. Name it on the line, --agent %s=AGENT (or --agent AGENT for every role), or in .agent-sandbox, [agent:%s] command = AGENT, "
                           "or for every role: %s --apply '[agent]' 'command = %s'; %s" % (role, role, role, self.invoked, example, NOTHING))
         word = a.agent.words[0]
@@ -131,7 +134,7 @@ class Opening:
         if c.refused:
             raise Refused(2, c.refused, cannot)
         try:
-            binary(word, c, role, self.engine.path, self.invoked, self.env)
+            binary(word, c, role, self.engine, self.invoked, self.env)
         except Refused as e:
             raise Refused(1, *e.messages, cannot) from e
         if "--resume" in self.words and not c.resume:

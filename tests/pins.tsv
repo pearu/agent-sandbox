@@ -24,7 +24,6 @@
 #
 # FUNCTION	FILE	TESTS	USE	KIND	MODULE	STAGE	ROUTE	NOTE
 _as_briefing_pins	tests/unit/briefing.bats	1	call	binds and pins	briefing	5a	drive asb	
-_as_bwrap_check	tests/unit/installer.bats	1	call	leaf	launch	5a	leaf, until the last stage	asks bwrap its version: execute side
 _as_bwrap_options	tests/unit/init-mounts.bats	3	call,define,text	binds and pins	launch	5a	drive asb	replaced by init-mounts.bats (define, declare -f) to see each option the launch passes: also in mechanism-pins
 _as_ca_check	tests/unit/helpers.bats	3	call	leaf	net	last	leaf, until the last stage	
 _as_contract_play	tests/helpers/contract-dump.sh	0	call	pure logic	profile	5a	Python at once	the answer's records as bash plays them, dumped for tests/python/test_contract.py; goes with the names of launch/names.py (Stage 5a)

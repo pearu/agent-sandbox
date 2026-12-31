@@ -82,9 +82,9 @@ def test_the_tools_are_shown_from_where_they_lie():
 
 
 def test_bwraps_other_words():
-    w = world.told("/p", True, True)
-    assert w[:6] == ["--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv"] and w[6:] == ["--uid", str(os.getuid()), "--gid", str(os.getgid()), "--chdir", "/p", "--share-net", "--seccomp", "10"]
-    assert world.told("/p", False, False)[10:] == ["--chdir", "/p"]
+    w = world.told("/p", True, "/r/f.bpf")
+    assert w[:6] == ["--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv"] and w[6:] == ["--uid", str(os.getuid()), "--gid", str(os.getgid()), "--chdir", "/p", "--share-net", "--seccomp-file", "/r/f.bpf"]
+    assert world.told("/p", False, "")[10:] == ["--chdir", "/p"]
 
 
 def test_what_a_launch_has_of_condas(tmp_path):

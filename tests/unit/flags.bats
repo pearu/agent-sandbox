@@ -22,26 +22,21 @@ setup() {
   [[ "$output" == *"'-r' is not an option"* ]]
 }
 
-@test "when bwrap itself cannot run, the engine names the unsandboxed way back in" {
-  # The agent itself is not affected, and the message names it, resolved. 127 is
-  # what a shell returns when the
-  # command does not exist; a stub that exits 127 exercises OUR handling of it
-  # without depending on PATH resolution (making the stub unexecutable does not
-  # work: the lookup then finds the real bwrap further along PATH).
-  cat >"$H/bin/bwrap" <<'STUB'
-#!/usr/bin/env bash
-. "${0%/*}/stub-env"
-set +x
-: >"${BWRAP_DUMP:?}"; exit 127
-STUB
-  chmod +x "$H/bin/bwrap"
-  RUN_EXPECT=127 run_engine -- asb claude --version
+@test "with no bwrap on the host a launch is refused, names the unsandboxed way back in, and leaves nothing behind" {
+  # The agent itself is not affected, and the message names it, resolved: the actual
+  # binary, not just the idea of one.
+  local before
+  without bwrap
+  before="$(cd "$H/home" && find . | sort)"
+  RUN_EXPECT=127 run_engine "$LACKS" -- asb claude --version
   [ "$status" -eq 127 ]
-  [[ "$output" == *"the sandbox did not start"* ]]
-  [[ "$output" == *"without the sandbox"* ]]
-  # the actual binary, not just the idea of one
+  [[ "$output" == *"agent-sandbox: bwrap not found on PATH"*"the sandbox did not start"*"without the sandbox"* ]]
   [[ "$output" == *"claude    ($H/home/.local/state/agent-sandbox/claude/install/2.1.300/claude)"* ]]
   [[ "$output" == *"troubleshooting.md"* ]]
+  [ "$(cd "$H/home" && find . | sort)" = "$before" ]
+  # what needs none goes on
+  run_engine "$LACKS" -- asb --check claude
+  [ "$status" -eq 0 ]
 }
 
 @test "a bubblewrap below 0.12.0 refuses the launch, naming its version and --rebuild-bwrap; nothing is started" {
@@ -422,9 +417,10 @@ STUB
   [ ! -s "$H/argv" ]
   run_engine -- asb --host-port 5432 --agent-port=8000 claude --version # proxy mode
   [ "$status" -eq 0 ]
-  [[ "$output" == *"--host-port/--agent-port are ignored with AGENT_SANDBOX_NET=proxy"* ]]
+  local why=": only strict separates the sandbox's network from the host's" flag
+  for flag in --host-port --agent-port; do [[ "$output" == *"$flag is ignored with [net] mode = proxy, the default$why"* ]]; done
   run_engine AGENT_SANDBOX_NET=none -- asb --agent-port none claude --version
-  [ "$status" -eq 0 ] && [[ "$output" == *"are ignored with AGENT_SANDBOX_NET=none"* ]]
+  [ "$status" -eq 0 ] && [[ "$output" == *"--agent-port is ignored with AGENT_SANDBOX_NET=none$why"* ]]
   run_engine AGENT_SANDBOX_HOST_PORTS=80 -- asb claude --version # a bad knob value is a config error
   [ "$status" -eq 1 ] && [[ "$output" == *"below 1024"* ]]
 }

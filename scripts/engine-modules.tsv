@@ -56,7 +56,7 @@ _as_maybe_inside	core	7
 _as_has_terminal	core	4	
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
-_as_query	core	41	the engine's answers to the package's queries (D1 of Stage 3a): keeper-live
+_as_query	core	37	the engine's answers to the package's queries (D1 of Stage 3a): keeper-live
 (after _as_query)	dotfile	12	the dotfile section's banner; transitional (5a): the file in force, _lf_*, as the line's answer has it
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
@@ -88,8 +88,8 @@ _as_check_reach/_show	trust	15
 _as_links_below_root	links	11	
 (after _as_links_below_root)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
 _as_ln_root	links	12	
-_as_mounts	links	56	a launch's one question about its mounts; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders
-_as_group	links	1	one group of what _as_mounts says
+_as_launch_question	links	58	a launch's one question; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders, _launch, _launch_tie
+_as_group	links	1	one group of what _as_launch_question says
 (after _as_group)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
 _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
 _as_read	connect	10	a joined session's stores, to agent_sandbox/launch/reads.py (Stage 6)
@@ -169,20 +169,18 @@ _as_ssh_spec_ok	net	8	the [ssh] line's shape; used by trust notes, remote (_as_s
 _as_port_owned	net	26	
 _as_own_proxy_start	net	28	runs in _as_keeper_supervise; state: _own_proxy, _proxy_port
 _as_own_proxy_stop	net	12	called by _as_keeper_supervise
-_as_seccomp_dir	net	2	
 _as_port_ok	net	18	
 _as_agent_port_norm	net	35	
 _as_conda_root	net	2	
-_as_ca_check	net	46	callers are --status and a join (roles, launch), but the state is the CA bind's keeper/ca record and its message is the CA's
-_as_launch_pasta	net	98	strict mode's pasta wrapper; state: sets the launch's _launch[] and _launch_tie
-(after _as_launch_pasta)	keeper	5	the keeper section's banner
+_as_ca_check	net	45	callers are --status and a join (roles, launch), but the state is the CA bind's keeper/ca record and its message is the CA's
+(after _as_ca_check)	keeper	5	the keeper section's banner
 _as_session_base	keeper	16	also read by net (_as_own_proxy_start); state: the session base the proxy addon shares
 _as_session_sweep	keeper	32	
 _as_session_begin	keeper	29	state: _session_dir (owner.id stamp, the traps)
 _as_session_traps	keeper	9	
 _as_placeholders_in_use	keeper	120	brief lists placeholders under connect; this reads live sessions' records and keepers' mountinfo -- process machinery
 _as_placeholder_list	keeper	14	the <state>/placeholders list, read and written only by register/release under its flock
-_as_placeholder_register	keeper	64	state _as_placeholder_files/_maybe, filled by _as_mounts' answer, consumed here (from _as_launch) and at session cleanup
+_as_placeholder_register	keeper	64	state _as_placeholder_files/_maybe, filled by _as_launch_question's answer, consumed here (from _as_launch) and at session cleanup
 _as_placeholder_release	keeper	50	run by _as_session_cleanup; state _as_placeholder_files
 _as_session_cleanup	keeper	19	
 _as_session_signal	keeper	17	
@@ -225,14 +223,13 @@ _as_holder_legacy_stop	keeper	19
 _as_proc_ppid	keeper	6	process machinery; callers serve only today
 _as_proc_parent	keeper	10	process machinery
 _as_proc_descends	keeper	10	process machinery
-_as_keeper_exec	keeper	23	the supervisor's exec of the launch; state: _session_dir/bwrap.args, _seccomp_bpf
+_as_keeper_exec	keeper	8	the supervisor's exec of the launch, the package's command (_launch)
 (after _as_keeper_exec)	launch	5	the launch section's banner
-_as_bwrap_fixed	launch	16	the bubblewrap floor; also used by remote's preflight (_as_setup_remote_alias)
-_as_bwrap_check	launch	33	asked by the launch, roles, login, serve, summarize before a keeper starts
+_as_bwrap_fixed	launch	16	the bubblewrap floor, for remote's preflight (_as_setup_remote_alias)
+_as_bwrap_check	launch	13	says what the line's answer found of this host's bubblewrap; asked by the launch, serve, summarize before a keeper starts
 (after _as_bwrap_check)	launch	78	_as_bwrap_table, the bwrap option table; read by keeper's _as_keeper_binds
 _as_bwrap_options	launch	2	
-_as_fallback_hint	launch	11	the refusal when bwrap cannot start (called by _as_launch only)
-_as_launch	launch	66	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
+_as_launch	launch	65	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
 agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	36	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
 agent_sandbox:# What each channel, by its name, and each path	connect	31	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
@@ -258,9 +255,7 @@ agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	5
 agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	148	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
 agent_sandbox:A COLD START: no keeper is live	keeper	37	Account check, the version said, _acct_switched, the run/join-scoped stores cleared.
 agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	7	profile_role_dir, profile_prepare.
-agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	6	_proxy_port, the own proxy of a self-contained profile.
-agent_sandbox:# ----- seccomp (on by default) -----	net	45	
+agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	10	_proxy_port, the own proxy of a self-contained profile; _seccomp_bpf, the keeper's copy of the filter.
 agent_sandbox:# ----- briefing -----	briefing	42	_as_briefing_write and the profile's briefing hook.
-agent_sandbox:# What the sandbox actually runs:	launch	23	_run_argv, the order of the profile's words.
-agent_sandbox:# ----- Network mode -----	net	101	The four modes; each ends in _as_launch (launch's execute step).
+agent_sandbox:# What the sandbox actually runs:	launch	25	_run_argv, the order of the profile's words; ends in _as_launch (launch's execute step).
 (after agent_sandbox)	cli	8	The entry point: run agent_sandbox with the caller's args when executed, not sourced.

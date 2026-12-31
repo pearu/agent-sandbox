@@ -27,7 +27,7 @@ from ..core.stores import Store
 from ..core.values import under
 from ..core.ways import Ways
 from ..core.which import Agent, in_an_install
-from . import base, broker, environment, layers, links, made, pins, plan, reach, session as at_proxy, start, world
+from . import base, broker, environment, layers, links, made, network, pins, plan, reach, session as at_proxy, start, world
 from .environment import Script
 from .given import Handed
 from .links import OF_ANOTHER, Account, Told
@@ -36,6 +36,7 @@ from .reads import Reads
 from .rows import Row, row, said as words_of
 from .ssh_files import Asked
 
+KEPT = "/keeper/seccomp.bpf"  # in the role's directory, the keeper's copy of the filter, which the sandbox runs on (_as_keeper_start)
 INSIDE = "/run/agent-sandbox"  # where the role has its briefing, and the directory of its summary line
 
 
@@ -68,13 +69,14 @@ def written(groups: Mapping[str, Sequence[str]]) -> str:
 
 class Decided(NamedTuple):
     """What a launch is judged by: its LIST; the PLACES declared, and those of the profile's paths, each a channel's by its name; and once it stands, what is to be MADE, in an account's directory AGAIN, READ, and on RECORD;
-    the JOINS. The profile's sources ELSEWHERE, and its paths THROUGH which a link may lead. The ACCOUNT. The role's directory, at ROLE. By WAYS. Its SSH; and its session at the PROXY. The paths of the host's that are the WORLD's, each bound
+    the JOINS. The profile's sources ELSEWHERE, and its paths THROUGH which a link may lead. The ACCOUNT. The role's directory, at ROLE; and its NETWORK, by which it is started. By WAYS. Its SSH; and its session at the PROXY. The paths of the host's that are the WORLD's, each bound
     by its name, as no role and no user writes on its way. bwrap's words that are no mount, APART; the VARIABLES inside; and the home that is made read-only once all is mounted in it, the LOCKED, "" for none."""
 
     list: Sequence[Row]
     places: Mapping[str, Place]
     ways: Ways
     role: str
+    network: network.Network
     reads: Sequence[Reading] = ()
     makes: Sequence[Make] = ()
     again: base.Again = base.Again()
@@ -149,10 +151,12 @@ class Launch:
             made.opens(r, runs)
             if self.d.proxy:
                 self.d.proxy.makes()
+            self.d.network.makes(self.d.ssh.opens if self.d.ssh else ())
             with self.d.ssh.running(r) if self.d.ssh else contextlib.nullcontext():  # before anything of the role's is made: a wrong passphrase leaves nothing
                 self.makes(rows, runs, p, points, r)
         return {"list": words_of(rows), "joins": [x for j in self.joins for x in (j.kind, j.name, j.at, j.seed or "-", j.number)], "pinned": p.pinned if p else [], "fixed": ["1"] * (p is not None and p.fixed),
-                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "hosts": [x for at in self.hosts(rows) for x in at], "proxy": [self.d.proxy.program, self.d.proxy.port] if self.d.proxy else [], "ca": [self.d.proxy.record] if self.d.proxy else [], "end": []}
+                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "hosts": [x for at in self.hosts(rows) for x in at], "proxy": [self.d.proxy.program, self.d.proxy.port] if self.d.proxy else [], "ca": [self.d.proxy.record] if self.d.proxy else [],
+                "launch": self.d.network.command(self.told.home), "tied": ["1"] * self.d.network.strict, "end": []}
 
     def makes(self, rows: list[Row], runs: list[made.Runs], p: pins.Pinned | None, points: Points, r: Reads) -> None:
         """What the role is given, once every source is open, in R; and bwrap's words."""
@@ -286,13 +290,12 @@ class Launch:
 
     def file(self, name: str, items: Iterable[str]) -> None:
         """ITEMS in the file NAME of the session's, a NUL behind each."""
-        with open(os.open(self.session + "/" + name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding=ENC, errors=ERRS, newline="") as fh:
-            fh.write("".join(x + "\0" for x in items))
+        files.own(self.session + "/" + name, "".join(x + "\0" for x in items).encode(ENC, ERRS))
 
 
 def no_word_of_the_starts(rows: Iterable[Row], variables: Mapping[str, str]) -> None:
     """Refused: a link's text of ROWS, or one of VARIABLES, reads as an option of the program that becomes bwrap, which would take it for that."""
-    ours = {*start.options(), start.WAIT}
+    ours = start.ours()
     for option, value in (*(("--symlink", r.text) for r in rows), *(("--setenv", name) for name in variables), *(("--setenv " + name, value) for name, value in variables.items())):
         if value in ours:
             raise Refused(1, "bwrap's %s is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch" % (option, value))
@@ -309,7 +312,7 @@ def named(pinned: Iterable[str], told: Told, slug: str) -> str:
 
 class Goes(NamedTuple):
     """What a launch goes by: what its lines are read beside, OF; its SESSION's directory; what bash SAID; what is HANDED on of the line's answer; the caller's ENVIRONment; whose launch it is, the ROLE, and its ACCOUNT; what it has of CONDA's; its SSH and its session at the PROXY, each None
-    for none; and what SAYs a sentence: always, or with --verbose alone."""
+    for none; its NETWORK; and what SAYs a sentence: always, or with --verbose alone."""
 
     of: Of
     session: str
@@ -321,17 +324,20 @@ class Goes(NamedTuple):
     conda: plan.Conda
     ssh: broker.Broker | None
     proxy: at_proxy.Session | None
+    network: network.Network
     say: Callable[[bool, str], None]
 
     @classmethod
     def read(cls, of: Of, session: str, said: Groups, environ: Mapping[str, str], say: Callable[[bool, str], None]) -> Goes:
-        """Refused, with nothing made and no program run: ssh's files are not to be gone by, or its proxy or its conda cannot be."""
+        """Refused, with nothing made and no program run: a program that the network's mode needs is not here, nor a filter that was asked for; ssh's files are not to be gone by; or its proxy or its conda cannot be."""
         handed, (store, name, directory, *_), home = Handed.read(said["given"][0]), said["role"], of.guard.home
         r, c, sources = handed.reach, handed.channels, dict((a, b) for a, _, b in (x.partition("\t") for x in said["sources"]))
         role = plan.Role(Store.of(state_dir(environ), of.contract.name, os.path.basename(os.path.dirname(store)), os.path.basename(store)), state_dir(environ), home, of.project, session, c.overlay.value != "off", c.preset.value == "native", sources)
+        world.filtered(r, environ, of.project, say)
         ssh = broker.Broker(Asked(tuple(host for host, _ in r.ssh), r.unrestricted, handed.key, handed.timeout, r.net.value), of.guard, of.project, session, environ, say) if r.broker else None
         proxy = at_proxy.Session(at_proxy.Asked(r.net.value, handed.port, r.allow, r.deny, r.retrieve_only, r.public, r.git), of.contract, session, environ, say, Ways()) if r.net.value in at_proxy.FILTERS else None
-        return cls(of, session, said, handed, environment.exported(environ, said["locale"]), role, base.Account(name, directory) if name else None, world.conda(r, home, of.project), ssh, proxy, say)
+        net = network.Network(r, session, proxy.port if proxy else "", environ, say)
+        return cls(of, session, said, handed, environment.exported(environ, said["locale"]), role, base.Account(name, directory) if name else None, world.conda(r, home, of.project), ssh, proxy, net, say)
 
 
 def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud: bool) -> tuple[Decided, bool]:
@@ -356,8 +362,8 @@ def decided(of: Of, session: str, said: Groups, environ: Mapping[str, str], loud
     rows = [*(row(m, p.ways) for m in p.mounts), *(() if native else world.names(said["agent"][1], g.handed.tools))]
     through = frozenset(at for ch in of.contract.channels for x in ch.paths if any(k == "links" for k, _ in x.says) for at in [filled(x.path, of)])
     account = Account(g.account.directory, p.ways(of.contract.base.path).target, again.names) if g.account else None
-    return Decided(rows, p.places, p.ways, said["role"][0], p.reads, p.makes, again, p.record, p.joins, frozenset(g.role.sources.values()), through, account, g.ssh, g.proxy, worlds,
-                   world.told(of.project if tree else home, r.net.value != "none", said["filter"] != []), variables, "" if native else home), native
+    return Decided(rows, p.places, p.ways, said["role"][0], g.network, p.reads, p.makes, again, p.record, p.joins, frozenset(g.role.sources.values()), through, account, g.ssh, g.proxy, worlds,
+                   world.told(of.project if tree else home, r.net.value != "none", r.filter and said["role"][0] + KEPT), variables, "" if native else home), native
 
 
 def _is_here(project: str) -> bool:
@@ -408,9 +414,9 @@ def _variables(g: Goes) -> dict[str, str]:
 
 
 def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple[Of, Gate]], slug: Callable[[str], str]) -> int:
-    """`mounts PROJECT PROFILES INVOKED PROFILE SESSION QUIET INSIDE`, a launch's (_as_mounts): what bash said is in SESSION/mounts, and the answer goes there."""
+    """`launch PROJECT PROFILES INVOKED PROFILE SESSION QUIET INSIDE`, a launch's (_as_launch_question): what bash said is in SESSION/question, and the answer goes there."""
     project, directory, invoked, name, session, quiet, inside = argv
-    project, said = plain(project), read(session + "/mounts")  # a shell keeps the two slashes of `cd //home/me`
+    project, said = plain(project), read(session + "/question")  # a shell keeps the two slashes of `cd //home/me`
     _, _, _, component, itself = said["role"]
     of, gate = judge(project, directory, invoked, name, environ)
     of = of._replace(slug=functools.cache(slug))
@@ -427,7 +433,7 @@ def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple
         for text in e.messages:
             msg(text)
         return e.status
-    with open(session + "/mounts", "w", encoding=ENC, errors=ERRS, newline="") as fh:
+    with open(session + "/question", "w", encoding=ENC, errors=ERRS, newline="") as fh:
         fh.write(written(got))
     if got["pinned"] and quiet != "1":
         msg(named(got["pinned"], launch.told, of.slug(project)))

@@ -102,8 +102,8 @@ def main(argv: list[str]) -> int:
             return int({"review": trust.main, "source": trust.source}[argv[0]](argv[1:], os.environ))
         except KeyboardInterrupt:
             _interrupted()
-    # `mounts ...`, a launch's mounts, judged (_as_mounts): by the review's links, which no other feature imports
-    if argv[:1] == ["mounts"]:
+    # `launch ...`, a launch's one question (_as_launch_question): by the review's links, which no other feature imports
+    if argv[:1] == ["launch"]:
         import functools
         import os
 

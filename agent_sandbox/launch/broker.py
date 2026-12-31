@@ -58,8 +58,8 @@ class Broker:
         d = SYSTEMS + "/ssh_config.d"
         self.copies = {name: path for name in (files.listed(d) if os.path.isdir(d) else []) if (path := self.judge.place(d + "/" + name)) and ways(path).kind == FILE and os.access(path, os.R_OK)}
         self.loads: dict[str, Load] = {}  # by where each key really is
-        self.firewall: list[str] = []
-        self.names: list[str] = []
+        self.opens: dict[tuple[str, int], None] = {}  # under `strict`: each address and port that the firewall lets out for a host
+        self.names: dict[str, None] = {}  # and each line of the hosts' file for one
 
     @property
     def pinned(self) -> bool:
@@ -113,17 +113,14 @@ class Broker:
         return os.path.isfile(path) and os.access(path, os.R_OK)
 
     def _opens(self, h: ssh.Host) -> None:
-        """The firewall lets the role reach H on its port, and it has its name there. Nothing but addresses and numbers goes into the firewall's text."""
+        """The firewall lets the role reach H on its port, and it has its name there."""
         at = ssh.addresses(h.name, self.environ)
         if at is None:
             raise Refused(1, "strict --ssh needs 'getent' to resolve hosts and pin the firewall; not found.")
         if not at:
             raise Refused(1, "strict --ssh: cannot resolve '%s' to an IPv4 address to pin the firewall (IPv6-only is not supported yet)." % h.name)
-        rules, names = (["  ip daddr %s tcp dport %d accept" % (x, int(h.port)) for x in at], ["%s %s" % (x, h.name) for x in at])
-        if rules[0] not in self.firewall:
-            self.firewall += rules
-        if names[0] not in self.names:
-            self.names += names
+        self.opens |= dict.fromkeys((x, int(h.port)) for x in at)
+        self.names |= dict.fromkeys("%s %s" % (x, h.name) for x in at)
         self.say(True, "strict --ssh: %s reachable at %s on port %s (direct, outside the proxy)" % (h.name, " ".join(at), h.port))
 
     @contextlib.contextmanager
@@ -162,7 +159,7 @@ class Broker:
                 os.close(opening)
 
     def _writes(self) -> None:
-        """The session's own: the copies of the system's files; and under `strict` the hosts' file, the host's own with the names behind it, and the firewall's lines (_as_launch_pasta)."""
+        """The session's own: the copies of the system's files; and under `strict` the hosts' file, the host's own with the names behind it."""
         if self.copies:
             os.mkdir(self.session + "/ssh_config.d", 0o700)
         for name, path in self.copies.items():
@@ -173,18 +170,12 @@ class Broker:
                 raise Refused(1, "cannot copy %s/ssh_config.d/%s for the sandbox's ssh: %s" % (SYSTEMS, name, e.strerror)) from e
         if self.pinned:
             try:
-                self._put("etc-hosts", files.read_if_regular(os.path.realpath(HOSTS)) + _lines(self.names))
-                self._put("ssh.nft", _lines(self.firewall))
+                self._put("etc-hosts", files.read_if_regular(os.path.realpath(HOSTS)) + "".join(x + "\n" for x in self.names).encode(ENC, ERRS))
             except OSError as e:
                 raise Refused(1, "strict --ssh: cannot write in %s: %s" % (self.session, e.strerror)) from e
 
     def _put(self, name: str, content: bytes) -> None:
-        with open(os.open(self.session + "/" + name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as fh:
-            fh.write(content)
-
-
-def _lines(xs: list[str]) -> bytes:
-    return "".join(x + "\n" for x in xs).encode(ENC, ERRS)
+        files.own(self.session + "/" + name, content)
 
 
 def aloud(loud: bool) -> Callable[[bool, str], None]:
