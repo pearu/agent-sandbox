@@ -6,7 +6,7 @@
 # a host-only listener sits on 8899. A probe
 # inside the sandbox checks the proxy at the gateway, the same
 # two ports at 127.0.0.1, and raw egress; meanwhile the test checks from the host
-# whether a listener the probe starts inside (8877) is published. Two scenarios:
+# whether a listener the probe starts inside (8877) is published, and answers. Two scenarios:
 # the closed default (nothing but the proxy), and --host-port/--agent-port
 # opening exactly the two probe ports. Skips unless pasta can create a namespace
 # here (needs passt + its AppArmor profile, or the userns sysctl relaxed) and
@@ -44,6 +44,11 @@ try:
     s=socket.create_connection((sys.argv[1], int(sys.argv[2])), 4); s.close(); print("REACHED")
 except Exception as e:
     print("blocked")' "$1" "$2"; }
+word() { python3 -c 'import socket,sys
+try:
+    print(socket.create_connection((sys.argv[1], int(sys.argv[2])), 4).recv(20).decode() or "none")
+except Exception as e:
+    print("none")' "$1" "$2"; }
 # pasta's default -T auto (the regression guarded against) rescans the host's
 # listening ports every second; give it time to show. Nothing marks a rescan, so this is
 # a counted fallback: quiet_for's quiet period, scaled on the host (launch_strict's
@@ -56,6 +61,7 @@ say https_proxy "${HTTPS_PROXY:-<unset>}"   # must be set, or the agent has no r
 say proxy_via_gw "$(conn "$GW" "$PP")"
 say proxy_via_lo "$(conn 127.0.0.1 "$PP")"
 say host_loopback "$(conn 127.0.0.1 8899)"
+say host_word "$(word 127.0.0.1 8899)"
 say raw_external "$(conn 1.1.1.1 443)"
 say net_ifaces "$(ip -brief addr show 2>/dev/null | awk '{printf "%s ", $1}')"
 # Listen inside (on PROBE_BIND), tell the test, and hold the sandbox open while
@@ -87,7 +93,7 @@ socketserver.ThreadingTCPServer(("127.0.0.1",int(sys.argv[1])),H).serve_forever(
   fi
   python3 -c 'import socketserver
 class H(socketserver.BaseRequestHandler):
-    def handle(self): pass
+    def handle(self): self.request.sendall(b"host-only")
 socketserver.ThreadingTCPServer.allow_reuse_address=True
 socketserver.ThreadingTCPServer(("127.0.0.1",8899),H).serve_forever()' &
   HOSTONLY_PID=$!
@@ -117,8 +123,8 @@ except Exception:
 }
 
 # http_host HOST PORT: an HTTP GET from the host side -> the status code | blocked. A
-# TCP connect is not enough for a port published at an address: pasta accepts on the
-# host before the sandbox answers, so only an answer shows that the replies got out.
+# TCP connect is not enough for a published port: pasta accepts on the host by itself,
+# whether or not anything inside is reached, so only an answer shows that it is.
 http_host() {
   python3 -c 'import sys,urllib.request
 try:
@@ -130,7 +136,8 @@ except Exception:
 # launch_strict [ENGINE FLAGS...]: run the engine in strict mode with the probe,
 # in the background rather than with bats' run so the host side can look for
 # the published port while the sandbox is alive. Sets RC (engine exit code),
-# PUBLISHED (host 127.0.0.1:8877 -> REACHED | blocked) and REPORT. fd 3 is
+# PUBLISHED (host 127.0.0.1:8877 -> REACHED | blocked), ANSWERED (an HTTP GET of the
+# same, http_host) and REPORT. fd 3 is
 # closed so a stray pasta cannot hold bats open; the engine's output is echoed
 # (bats shows it only when the test fails). PROBE_BIND (default 0.0.0.0) is the
 # address the probe's server binds inside. With HTTP_ADDR set, HTTP_PUBLISHED is an
@@ -161,6 +168,7 @@ launch_strict() {
   # pasta's start. Nothing marks a pasta scan, so a counted fallback.
   [[ " $* " == *" --agent-port "* ]] || quiet_for 1.5
   PUBLISHED=$(conn_host 127.0.0.1 8877)
+  ANSWERED=$(http_host 127.0.0.1 8877)
   # shellcheck disable=SC2034 # read by the test that sets HTTP_ADDR
   [ -n "${HTTP_ADDR:-}" ] && HTTP_PUBLISHED=$(http_host "$HTTP_ADDR" 8877)
   : >"$IWORK/done"
@@ -186,7 +194,8 @@ launch_strict() {
   [ "$(report raw_external)" = blocked ]          # 1.1.1.1:443 dropped by the firewall
   [ "$(report inside_listener)" = REACHED ]       # the sandbox's own loopback works
   [ "$PUBLISHED" = blocked ]                      # the sandbox's 8877 is not published on the host
-  [[ "$(report net_ifaces)" != "lo " ]]           # pasta gave the netns a real interface
+  [ "$ANSWERED" = blocked ]
+  [[ "$(report net_ifaces)" != "lo " ]] # pasta gave the netns a real interface
 }
 
 @test "strict: --host-port and --agent-port open exactly those ports; everything else stays blocked" {
@@ -196,10 +205,19 @@ launch_strict() {
   [[ "$(cat "$I/engine.out")" == *"host ports the sandbox may reach at 127.0.0.1: 8899"* ]]
   [[ "$(cat "$I/engine.out")" == *"agent ports published at the host's 127.0.0.1: 8877"* ]]
   [ "$(report host_loopback)" = REACHED ] # the opened host port
+  [ "$(report host_word)" = host-only ]   # and it is the host's listener that speaks
   [ "$PUBLISHED" = REACHED ]              # the opened agent port, from the host
+  [ "$ANSWERED" = 200 ]                   # and it is the server inside that answers
   [ "$(report proxy_via_gw)" = REACHED ]
   [ "$(report proxy_via_lo)" = blocked ] # the proxy's port was not opened
   [ "$(report raw_external)" = blocked ]
+}
+
+@test "strict: --agent-port PORT is answered by a server that listens at every address inside, too" {
+  PROBE_BIND=0.0.0.0 launch_strict --agent-port 8877
+  [ "$RC" -eq 0 ]
+  [ "$ANSWERED" = 200 ]
+  [ "$(report host_loopback)" = blocked ]
 }
 
 @test "strict: --agent-port 0.0.0.0:PORT is reached at the host's own non-loopback address, its answer let out by the chain (#335)" {
@@ -210,7 +228,7 @@ launch_strict() {
   [ "$RC" -eq 0 ]
   [[ "$(cat "$I/engine.out")" == *"agent port 8877 published at 0.0.0.0:8877 -- every address of this host"* ]]
   [ "$HTTP_PUBLISHED" = 200 ]            # an answer from inside, through the host's $addr
-  [ "$PUBLISHED" = REACHED ]             # 0.0.0.0 covers the loopback too
+  [ "$ANSWERED" = 200 ]                  # 0.0.0.0 covers the loopback too
   [ "$(report raw_external)" = blocked ] # the reply rule opens nothing outward
   [ "$(report host_loopback)" = blocked ]
 }
