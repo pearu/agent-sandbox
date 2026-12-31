@@ -371,7 +371,7 @@ no_host_conda() {
   argv_has --ro-bind "$MM" "$MM"
   argv_has --ro-bind "$env" "$env" # read-only: write is off
   # the root before the env inside it, or the root's bind would hide the env's
-  [ "$(argv_index "$ROOT")" -lt "$(argv_index "$env")" ]
+  [ "$(mount_index "$ROOT")" -lt "$(mount_index "$env")" ]
   [ "$(setenv_value CONDA_PREFIX)" = "$env" ]
   [ "$(setenv_value CONDA_DEFAULT_ENV)" = proj-env ]
   [ "$(setenv_value MAMBA_ROOT_PREFIX)" = "$ROOT" ]

@@ -240,8 +240,10 @@ def test_the_layer_is_made_outside_of_openings_and_put_whole_and_then_bwrap_goes
     assert lines[:inside[0] - 16] == ["setns uts", "setns net"] and len(inside) == 1  # the outermost first, and not ours
 
 
-@pytest.mark.parametrize("n, turned", [(2, "ext/low"), (2, "ext"), (3, "state/up"), (4, "state/wk")])
+@pytest.mark.parametrize("n, turned", [(2, "ext/low"), (2, "ext"), (3, "state/up"), (4, "state/wk"), (2, "home/proj")])
 def test_a_path_that_is_a_link_by_then_is_no_layer_and_bwrap_waits(session, n, turned):
+    """The project as any other: a launch begins in a real path."""
+    session.fields[2] = str(session.top / "home/proj") if turned == "home/proj" else session.fields[2]
     os.rename(session.top / turned, session.top / "was")
     (session.top / turned).symlink_to(session.top / "was")
     r = session.run()

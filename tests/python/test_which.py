@@ -319,3 +319,10 @@ def test_how_a_version_is_said_and_why_always(table, version, said):
 def test_the_shipped_profile(p):
     c = profiles.contract_of(os.path.join(ROOT, "profiles"), "claude", p.environ)
     assert which.place(c) == "claude" and which.version_said(c, c.versions.pin) == ("claude " + c.versions.pin, "")
+
+
+def test_what_asb_installed_is_known_by_its_path_wherever_its_state_is(tmp_path):
+    (tmp_path / "disk").mkdir()
+    (tmp_path / "state").symlink_to(tmp_path / "disk")
+    top = str(tmp_path / "disk")
+    assert [which.in_an_install(top + x, str(tmp_path / "state")) for x in ("/p/install/1/a", "/p/run/install/a", "/install/a", "")] == [True, False, False, False] and not which.in_an_install("/p/install/1/a", top)

@@ -28,7 +28,7 @@ from .who import OF_THE_ROLE, Check, Who
 type Name = tuple[str, str, str]
 
 # what the engine says as it is handed: a sentence, or a part of one
-SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_gpu_lacks", "_ports_said", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_ssh_said")
+SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_ports_said", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_ssh_said")
 
 
 def handed(records: Iterable[Name]) -> Iterator[Name]:
@@ -124,23 +124,28 @@ def of_reach(r: Reach) -> Iterator[Name]:
     """What the sandbox may reach. The last three lists are the seam's: what the line and the environment name, on which a join is checked (Stage 6)."""
     c, whose = r.conda, r.conda.whose
     for name, value in {"_knob_net": r.net.value, "_knob_seccomp": r.seccomp.value, "_seccomp_from": r.seccomp.where, "_knob_gpu": r.gpu.value, "_knob_gpu_devices": r.devices.value, "_gpu_devices_from": r.devices.where,
-                        "_knob_briefing": r.briefing.value, "_knob_forward": " ".join(r.forward), "_knob_conda_write": r.write.value, "_knob_conda_pkgs": r.pkgs.value, "_inner_path": c.path, "_conda_base": c.base,
+                        "_knob_briefing": r.briefing.value, "_knob_forward": " ".join(r.forward), "_knob_conda_write": r.write.value, "_knob_conda_pkgs": r.pkgs.value, "_conda_brief": _brief(r),
                         "_ssh_said": ", ".join("%s (%s)" % (h, ", ".join(by)) for h, by in r.ssh)}.items():
         yield "set", name, value
     if whose:
         yield "set", "_conda_mode", "sandbox" if whose.own else "host"
-        yield "set", "_conda_mode_src", whose.why
         yield "set", "_conda_root", whose.root
-        yield "set", "_conda_mm", whose.tool
     yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
     for name, values in {"_allow_hosts": r.allow, "_deny_hosts": r.deny, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
-                         "_gpu_nodes": r.nodes, "_gpu_lacks": ["gpu: %s is not on this host; not passed in" % g for g in r.absent],
+                         "_gpu_nodes": r.nodes,
                          "_ports_said": ["strict: agent port %s published at %s" % (p.rpartition(":")[2], published(p)) for p in r.agent_ports.each if ":" in p],
                          "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
         yield from _each(name, values)
     # the engine's own environment, which every later phase reads, and --preset native forwards whole: one with no value is unset
     for name, value in {"CONDA_PREFIX": c.env, "CONDA_DEFAULT_ENV": c.name, "CONDA_SHLVL": c.level}.items():
         yield "env", name, value
+
+
+def _brief(r: Reach) -> str:
+    """What the briefing says of conda, "" where the role has none of it."""
+    c = r.conda
+    at = c.base or (c.env if os.path.isdir(c.env) else "")
+    return at and ("`micromamba`, root %s (the sandbox's own)" if c.whose and c.whose.own else "the host's `conda` at %s") % at
 
 
 def of_given(c: Channels) -> Iterator[Name]:
@@ -215,8 +220,7 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
         return (("own", name, v) for v in values)
 
     yield "own", "=profile_command", c.command
-    for name, value in {"profile_login_renew": c.renew, "profile_base_env": c.base.variable, "profile_base_from": c.base.variable if c.base.moved else "", "profile_self_contained": "1" if c.self_contained else "",
-                        "profile_project_env_set": "1" if c.project_env else ""}.items():
+    for name, value in {"profile_login_renew": c.renew, "profile_base_from": c.base.variable if c.base.moved else "", "profile_self_contained": "1" if c.self_contained else ""}.items():
         if value:
             yield "own", "=" + name, value
     for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later,
@@ -226,7 +230,6 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
     for ch in c.channels:
         if ch.reach[0]:
             yield "own", "profile_channel_reach", "\t".join((ch.name, *ch.reach))
-        yield from each("profile_channel_env", ("%s\t%s" % (ch.name, v) for v in ch.variables))
         for p in ch.paths:
             path = filled(p.path)
             yield "own", "profile_channel_templates", "%s\t%s" % (path, p.written)

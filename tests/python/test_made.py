@@ -16,10 +16,10 @@ from test_plan import drawn
 
 from agent_sandbox.core import Refused, state_dir, stores
 from agent_sandbox.core.links import DIR, FILE, Link, Record, followed
-from agent_sandbox.core.mounts import How
 from agent_sandbox.core.opened import BELOW, IsLink, asbs, opened
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import given, made, mounted, pins, plan, start, words
+from agent_sandbox.launch.rows import row
+from agent_sandbox.launch import given, made, mounted, pins, plan, reach, start
 from agent_sandbox.launch.links import Told
 from agent_sandbox.launch.plan import Make
 from odd_names import NAMES
@@ -382,10 +382,6 @@ def test_no_opening_is_left_whether_the_launch_starts_or_is_refused(w, refused):
         os.chmod(w.path("~/o/in/f"), 0o600)
 
 
-def test_a_value_that_is_one_of_the_marks_is_refused_in_a_sentence(w, capfd):
-    assert w.ask("~/d/ = own", words=("--setenv", "X", mounted.PLACES))[0] == 1 and "is --asb-places, a word that asb keeps for itself there" in said(capfd)[-1]
-
-
 def test_nothing_is_made_where_bwrap_can(w):
     status, got, _ = w.ask("./no/deep/x = own", "~/new/y = own")
     assert status == 0 and files(got) == [w.path("./no/deep/x")] and os.listdir(w.path("./no/deep")) == []  # a pin's directory, and the file is bwrap's to make
@@ -458,9 +454,61 @@ def test_a_profiles_own_binds_come_with_the_base(w, capfd):
     for f in "s", "t":
         pathlib.Path(w.path("~/" + f)).write_text("x")
     status, got, args = w.ask(binds=[w.path("~/d"), "%s\t%s" % (w.path("~/s"), w.path("~/.pr/s"))], ro_binds=[w.path("~/t")])
-    n = [args.index(x) for x in (w.path("~/.pr"), w.path("~/d"), w.path("~/.pr/s"), w.path("~/t"), str(w.project))]
-    assert status == 0 and n == sorted(n) and args[args.index(w.path("~/t")) - 1] == "--ro-bind" and w.path("~/.pr/s") in got["files"]
+    n = [[r[2] for r in zip(args, args[1:], args[2:]) if "bind" in r[0]].index(x) for x in (w.path("~/.pr"), w.path("~/d"), w.path("~/.pr/s"), w.path("~/t"), str(w.project))]
+    assert status == 0 and n == sorted(n) and bound(args, w.path("~/t"))[0] == "--ro-bind-judged" and w.path("~/.pr/s") in got["files"]
     assert w.ask(binds=[w.path("~/none")])[0] == 1 and said(capfd)[-1] == "profile 'pr': state path '%s' does not exist (create it in profile_prepare)" % w.path("~/none")
+
+
+def test_what_a_profile_binds_is_bound_from_where_it_leads(w):
+    w.link("~/s", "~/d")
+    status, _, args = w.ask(binds=[w.path("~/s")])
+    assert status == 0 and bound(args, w.path("~/s")) == ("--bind-judged", w.path("~/d"))
+
+
+def test_a_profiles_bind_through_a_link_that_a_role_can_have_made_is_refused(w, capfd):
+    """One that stood there before the launch: no line shows it to a person who could be asked. One of the user's own is followed, in the home or above it."""
+    w.link("~/o/l", "~/d")
+    w.link("~/d/in/up", "~/o")
+    for how in "binds", "ro_binds":
+        what = {"binds": "state", "ro_binds": "read-only"}[how]
+        for path, link in ("~/o/l", "~/o/l"), ("~/o/l/in", "~/o/l"), ("~/d/in/up/in", "~/d/in/up"):
+            assert w.ask(**{how: ["%s\t%s" % (w.path(path), w.path("~/put"))]})[0] == 1
+            assert "profile 'pr': %s path '%s' is reached through a symbolic link that a sandbox may have made (%s -> " % (what, w.path(path), w.path(link)) in said(capfd)[-1]
+    assert w.ask(binds=[w.path("~/o/l")], preset="native")[0] == 0
+    systems = next(x.path for x in os.scandir("/usr/bin") if x.is_symlink() and x.is_file())
+    assert w.ask(ro_binds=[systems + "\t/put"])[0] == 0
+
+
+def test_a_profile_binds_nothing_that_no_sandbox_is_given_but_the_roles_own(w, capfd):
+    (w.home / ".ssh").mkdir()
+    for path in "~/.ssh", "~/.local/state", "~", "@b":
+        os.makedirs(w.path(path), exist_ok=True)
+        assert w.ask(ro_binds=["%s\t/put" % w.path(path)])[0] == 1 and "profile 'pr': refusing the read-only path '%s' (" % w.path(path) in said(capfd)[-1], path
+    w.link("~/key", "~/.ssh")
+    assert w.ask(binds=[w.path("~/key")])[0] == 1 and "refusing the state path" in said(capfd)[-1]
+    os.makedirs(w.path("~/.local/bin"))  # what is read there is no harm, and what is written is a command of the user's
+    assert (w.ask(ro_binds=[w.path("~/.local/bin")])[0], w.ask(binds=[w.path("~/.local/bin")])[0]) == (0, 1)
+    os.makedirs(w.path("@a/own"))
+    assert bound(w.ask(ro_binds=[w.path("@a/own")])[2], w.path("@a/own"))[0] == "--ro-bind-own"
+    assert w.ask(binds=[w.path("~/key")], preset="native")[0] == 0
+
+
+def test_an_agent_that_is_named_by_its_path_is_judged_where_it_led(w, capfd):
+    for f in ".ssh/run", ".local/bin/tool", "o/tool", ".local/state/agent-sandbox/other/install/1/tool", ".local/state/agent-sandbox/other/run/tool":
+        pathlib.Path(w.path("~/" + f)).parent.mkdir(parents=True, exist_ok=True)
+        pathlib.Path(w.path("~/" + f)).touch(0o755)
+    for f, status in (".ssh/run", 1), (".local/state/agent-sandbox/other/run/tool", 1), (".local/bin/tool", 0), ("o/tool", 0), (".local/state/agent-sandbox/other/install/1/tool", 0):
+        path = w.path("~/" + f)
+        got, _, args = w.ask(agent=(path, ""))
+        out = said(capfd)
+        assert got == status and (bound(args, path)[0].startswith("--ro-bind-") if not status else "refusing '~/%s' as the agent (" % f in out[-1]), f
+    assert w.ask(agent=(w.path("~/.ssh/run"), ""), preset="native")[0] == 0
+
+
+def test_no_file_of_the_systems_is_a_place_that_a_sessions_end_takes_away(w):
+    """The bundle's, say, which is there and has the session's own over it."""
+    _, got, args = w.ask(proxy=("proxy", "8888", "0", "0", "0", "0"))
+    assert any(x.endswith("/ca-bundle.crt") for x in args) and not [x for x in (*got["files"], *got["maybe"]) if x.startswith(("/etc", "/usr"))]
 
 
 # ---- native ----
@@ -471,8 +519,9 @@ def test_under_native_the_list_is_what_was_decided_and_nothing_is_judged_or_on_r
     base = w.based(preset="native")[0]
     status, got, args = w.ask("~/l/ = read-write", "~/d/ = copy", preset="native")
     tree = ["--bind", str(w.project), str(w.project)]
-    want = ["--unshare-all", "--tmpfs", str(w.home), *(x for m in base.mounts for x in words.of(m)), *tree, *(x for m in p.mounts for x in words.of(m))]
-    assert status == 0 and got["list"] == args == want and got["pinned"] == got["fixed"] == [] and not os.path.exists(w.view)
+    true = os.path.realpath("/bin/true")
+    want = [*(x for m in base.mounts for x in row(m, p.ways).words), "--ro-bind", true, true, *tree, *(x for m in p.mounts for x in row(m, p.ways).words)]
+    assert status == 0 and args[-len(want):] == got["list"][-len(want):] == want and got["pinned"] == got["fixed"] == [] and not os.path.exists(w.view)
     assert os.path.isdir(w.store.slot("", "copy", w.path("~/d"))) and os.path.isfile(w.store.path + "/record.tsv")
 
 
@@ -657,12 +706,13 @@ def test_a_place_that_is_refused_refuses_the_launch_and_leaves_the_host_as_it_wa
     assert status == 1 and args is None and why.replace("%s", w.path("./g")) in said(capfd)[-1] and w.tree_modes() == before
 
 
-def test_a_mount_of_asbs_own_that_bash_has_in_its_list_is_no_place_to_judge(w):
-    """The role's summary, say, whose directory is made as the keeper starts, over its place in the briefing's."""
-    brief = w.top / "brief"
-    (brief / "summary").mkdir(parents=True)
-    status, _, args = w.ask("./sub/ = own", words=["--tmpfs", "/run", "--ro-bind", str(brief), "/run/agent-sandbox", "--bind", w.store.path + "/summary", "/run/agent-sandbox/summary"])
-    assert status == 0 and bound(args, "/run/agent-sandbox/summary") == ("--bind-own", w.store.path + "/summary")
+def test_the_briefing_is_read_only_and_the_roles_summary_is_written_in_it(w):
+    """Whose directory is made with the launch. Nothing of the session's is left for its end to take away."""
+    status, got, args = w.ask("./sub/ = own", briefing=("1",))
+    session = str(w.top / "session")
+    assert status == 0 and os.path.isdir(w.store.path + "/summary") and not [x for x in (*got["files"], *got["maybe"]) if x.startswith(session)]
+    assert [bound(args, "/run/agent-sandbox" + x) for x in ("", "/refused.log", "/summary")] == [("--ro-bind-own", session + "/briefing"), ("--ro-bind-own", session + "/refused.log"), ("--bind-own", w.store.path + "/summary")]
+    assert "/run/agent-sandbox" not in w.ask()[2]
 
 
 def test_a_store_that_is_a_directory_where_the_host_shows_a_file_is_refused_and_where_it_shows_nothing_is_given(w, capfd):
@@ -740,7 +790,8 @@ def test_the_word_that_bash_holds_comes_back_as_it_was_and_is_one_line_of_ascii(
     c = w.given("~/d/ = copy outside:~/o run-scoped", "docs = read-only sandbox:@b", "./sub/ = own", overlay="off")
     odd = {"/h/" + n: given.Given("own", None, "", "x" + n, n, True) for n in NAMES}
     c = given.Channels(c.preset, c.overlay, {**c.each, **odd}, None, (), (), "")
-    h = given.Handed(c, tuple(NAMES), ("x\ny",))
+    r = w.reach(conda=("./e", "read-write", "~/c"), base="~/b", tool="~/m", allow=NAMES, sets=tuple((n, n) for n in NAMES), ssh=("0", "", "", "open", "h"), rules=(reach.Word("x", "y"),))
+    h = given.Handed(c, r, tuple(NAMES), ("x\ny",), "~/k", "30m", "8890", "/t")
     assert given.Handed.read(h.word) == h and h.word.isascii() and h.word.isprintable()
 
 
@@ -755,7 +806,6 @@ def test_a_thing_that_is_made_is_as_it_was_asked_for(tmp_path):
     finally:
         os.umask(old)
     assert (tmp_path / "a/f").read_bytes() == b"\xc3\xa9\xff" and text(tmp_path / "a/s") == "template" and text(tmp_path / "a/n") == "" and stat.S_IMODE(os.stat(tmp_path / "a/b").st_mode) == 0o755
-    assert How.LAYER in How and mounted.MARKS[0] not in words.OPTIONS
 
 
 @pytest.mark.parametrize("quiet", ["", "1"])

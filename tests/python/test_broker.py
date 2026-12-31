@@ -92,7 +92,7 @@ def test_each_program_and_its_words_in_their_order(w):
     assert status == 0
     assert w.file("log") == ["ssh [-G] [one.example]", "ssh-keygen [-F] [one.example] [-f] [~/.ssh/known_hosts]", "ssh [-G] [two.example]", "ssh-keygen [-F] [[two.example]:2222] [-f] [~/.ssh/known_hosts]", "ssh-agent [-s] [-a] [/session/agent.sock]",
                              "ssh-add [-t] [30m] [-h] [one.example] [-h] [you@[two.example]:2222] [-H] [~/.ssh/known_hosts] [~/.ssh/id]"]
-    assert args[args.index("SSH_AUTH_SOCK") + 1] == str(w.top / "session/agent.sock")
+    assert w.variables["SSH_AUTH_SOCK"] == str(w.top / "session/agent.sock")
 
 
 def test_a_limit_is_the_word_that_was_made_whatever_files_the_project_has(w, monkeypatch):
@@ -281,7 +281,7 @@ def test_what_is_shown_is_bound_from_what_was_judged(w):
 def test_under_native_the_role_has_the_same(w):
     args = w.ssh("one.example", preset="native")[1]
     n = args.index(w.path("~/.ssh/id.pub"))
-    assert args[n - 1:n + 2] == ["--ro-bind", w.path("~/.ssh/id.pub"), w.path("~/.ssh/id.pub")] and w.file("log")[-1].startswith("ssh-add [-h] [one.example]") and args[args.index("SSH_AUTH_SOCK") + 1] == str(w.top / "session/agent.sock")
+    assert args[n - 1:n + 2] == ["--ro-bind", w.path("~/.ssh/id.pub"), w.path("~/.ssh/id.pub")] and w.file("log")[-1].startswith("ssh-add [-h] [one.example]") and w.variables["SSH_AUTH_SOCK"] == str(w.top / "session/agent.sock")
 
 
 @pytest.mark.parametrize("spelled", ["%s//", "%s/.", "%s/../home"])
@@ -289,7 +289,7 @@ def test_the_places_in_the_home_are_plain_however_the_home_is_spelled(w, spelled
     monkeypatch.setenv("PATH", w.programs + ":/usr/bin:/bin")
     b = broker.Broker(broker.Asked(("x",), False, "", "", "proxy"), w.of.guard._replace(home=spelled % w.home), str(w.project), str(w.top / "session"), os.environ, broker.aloud(False))
     at = [m.at for m in b.mounts() if m.source.startswith(w.path("~/.ssh"))]
-    assert at == [w.path("~/.ssh/known_hosts"), ROOTS + "known_hosts"] and set(at) == b.opened
+    assert at == [w.path("~/.ssh/known_hosts"), ROOTS + "known_hosts"]
 
 
 def test_the_systems_own_files_are_copies_of_the_sessions(w, monkeypatch):

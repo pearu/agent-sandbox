@@ -14,8 +14,7 @@ from ..core.links import DIR, FILE, Link, Step
 from ..core.mounts import HOSTS, How, Mount, Moved, Place, Shown, placed
 from ..core.values import under
 from ..core.ways import Way, Ways
-from . import words
-from .words import Row
+from .rows import Row
 
 HIDE, OF_ANOTHER = "hide", "-"  # the modes of a place that is a blank, and of one that has another role's store
 PLAIN = ("read-only", "read-write")
@@ -232,7 +231,7 @@ def settled(rows: Sequence[Row], told: Told, ways: Ways) -> dict[str, str]:
     account's: the role may have left it there, for any place to which a mount goes. Refused, for the mount of a line or of a link: any other. Another link's mount, or another line's source, brought it there, and the kernel would follow it to
     where the list has nothing."""
     v = told.shown(rows)
-    again = [Step(r.at, r.words[1]) for r in rows if r.words[0] == words.LINK]
+    again = [Step(r.at, r.text) for r in rows if r.mount is None]
     cover: dict[str, str] = {}
     for r in rows:
         if r.mount:
@@ -266,7 +265,7 @@ def _again(links: Iterable[Step], told: Told, v: Shown) -> Iterator[Row]:
     """The LINKS that the role would not see at their own places by V, made again there."""
     for s in links:
         if told.spot(v, s.link) != s.link:
-            yield words.linked(s.text, placed(s.link, told.moved))
+            yield Row(placed(s.link, told.moved), text=s.text)
 
 
 def _of(line: str, rows: Sequence[Row]) -> Row | None:
@@ -276,12 +275,11 @@ def _of(line: str, rows: Sequence[Row]) -> Row | None:
 
 def put_in(rows: Sequence[Row], new: Iterable[Row]) -> list[Row]:
     """ROWS with each of NEW, a pin or what a link moved or brought, behind the mount in which its place lies, but before the first that is at its place or below: so each of ROWS shows what it showed, as the deeper line governs
-    what is below it (#196). A link that is made again stands behind them all, where bwrap refuses one whose place has been taken. And each before what makes that mount read-only: nothing can be put there afterwards."""
+    what is below it (#196). A link that is made again stands behind them all, where bwrap refuses one whose place has been taken."""
     out = list(rows)
     for x in new:
         on = max((n for n, r in enumerate(out) if r.mount and under(x.at, r.at)), default=-1)
-        over = out[on].at if on >= 0 else ""
-        out.insert(next((n for n in range(on + 1, len(out)) if (r := out[n]).at and (x.mount and under(r.at, x.at) or r.words[0] == words.READ_ONLY and r.at == over)), len(out)), x)
+        out.insert(next((n for n in range(on + 1, len(out)) if x.mount and under(out[n].at, x.at)), len(out)), x)
     return out
 
 
@@ -317,5 +315,5 @@ def brought(rows: Sequence[Row], told: Told, ways: Ways, fault: Fault, approved:
         there = placed(x.target, told.moved)
         if way.kind and x.line in approved and not v.sees(there) and not v.stands(there) and not fault(x):
             how = How.READ_ONLY if mode == PLAIN[0] else How.READ_WRITE if way.kind == DIR else How.FILE
-            out += [words.bound(Mount(there, how, x.target, directory=way.kind == DIR, brought=True)), *_again(told.of_the_way(way)[1:], told, v)]
+            out += [Row(there, Mount(there, how, x.target, directory=way.kind == DIR, brought=True), x.target), *_again(told.of_the_way(way)[1:], told, v)]
     return list(dict.fromkeys(out))

@@ -6,7 +6,7 @@ import pytest
 
 from agent_sandbox.core import Refused, policy, session_base
 from agent_sandbox.core.protected import Guard
-from agent_sandbox.launch import reach
+from agent_sandbox.launch import mounted, reach
 from agent_sandbox.trust import Trust, notes
 from conftest import ROOT
 from plan_harness import World
@@ -64,25 +64,52 @@ def test_the_working_directory_is_judged_by_a_places_name_and_by_where_it_leads(
         with pytest.raises(Refused) as e:
             reach.working(d, g)
         assert says in e.value.messages[0] and e.value.messages[0].startswith("refusing to bind '%s' as CWD" % d)
-    for d in g.home, g.home + "/p", rt + "/other":
-        reach.working(d, g)
+    assert reach.working(g.home + "/p", g) and reach.working(rt + "/other", g)
     os.symlink(g.home, tmp_path / "lh")
-    for h, bound in ((str(tmp_path / "lh"), False), ("/" + g.home, False), (g.home + "/", False), (g.home, True)):  # by another name than HOME has; and where it is to be bound
-        with pytest.raises(Refused) as e:
-            reach.working(g.home, g._replace(home=h), bound)
-        assert "(it is $HOME)" in e.value.messages[0]
+    assert not any(reach.working(g.home, g._replace(home=h)) for h in (g.home, str(tmp_path / "lh"), "/" + g.home, g.home + "/", g.home + "/p/.."))  # by whatever name
 
 
-def test_a_launch_judges_the_working_tree_where_it_is_bound(tmp_path, capfd):
-    """By where it leads, whatever the engine took it for. A home that is not to be bound is none."""
+def test_a_launch_binds_the_directory_that_it_began_in_and_never_the_home(tmp_path, capfd):
+    """However the engine has it. A launch from the home starts there, by the name that HOME has."""
     w = World(tmp_path)
-    home, w.project = w.home, w.top / "l"
-    for to, why in (home, "is $HOME"), (home.parent, "contains $HOME"):
-        w.project.symlink_to(to)
-        assert w.ask()[0] == 1 and "refusing to bind '%s' as CWD (it %s)" % (to, why) in capfd.readouterr().err
-        w.project.unlink()
-    w.project = home / ".ssh"
-    w.project.mkdir()
-    assert w.ask()[0] == 1 and "as CWD: it is the secret store" in capfd.readouterr().err
-    w.project = home
-    assert w.ask()[0] == 1 and w.ask(project=False)[0] == 0
+    home, tree = str(w.home), str(w.project)
+    for w.project in home, "/" + home:
+        status, _, args = w.ask()
+        assert status == 0 and "CWD is $HOME, which is not bound" in capfd.readouterr().err and home not in [args[n + 1] for n, x in enumerate(args) if x.startswith(("--bind", "--ro-bind"))] and args[args.index("--chdir") + 1] == home, w.project
+    w.project = "/" + tree
+    status, _, args = w.ask()
+    assert status == 0 and args[args.index("--chdir") + 1] == tree and ("--bind-judged", tree, tree) in zip(args, args[1:], args[2:])
+    (w.home / ".ssh").mkdir()
+    for at, why in (w.home.parent, "as CWD (it contains $HOME)"), (w.home / ".ssh", "as CWD: it is the secret store"):
+        w.project = str(at)
+        assert w.ask()[0] == 1 and why in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("seen", [True, False])
+@pytest.mark.parametrize("turned", ["in/p", "in"])
+def test_a_working_directory_at_whose_place_something_else_is_since_refuses_the_launch(tmp_path, capfd, monkeypatch, turned, seen):
+    """A link there, or one above it, by a role that writes there; as the question begins, or right behind its first look (SEEN no more). Nobody is asked, and nothing of the place that it leads to is bound."""
+    w = World(tmp_path)
+    (w.home / "in/p").mkdir(parents=True)
+    (w.home / "o/p").mkdir(parents=True)
+    w.project = w.home / "in/p"
+    assert w.ask()[0] == 0
+    at = w.home / turned
+    at.rename(w.top / "kept")
+    at.symlink_to(w.home / "o")
+    if not seen:
+        monkeypatch.setattr(mounted, "_is_here", lambda project: True)
+    for preset in "shared", "native":
+        capfd.readouterr()
+        assert w.ask(preset=preset, began=str(w.top))[0] == 1 and "'~/in/p' is not the directory any more in which this launch began. Refusing to launch" in capfd.readouterr().err
+
+
+def test_a_launch_goes_by_the_directory_that_it_stands_in_and_by_no_other_name_for_it(tmp_path, capfd):
+    """A shell looks for its own by the name that it had, and may find another directory there, a real one, or nothing: the engine hands that down. However that name is spelled, it is the directory that counts."""
+    w = World(tmp_path)
+    began = str(w.project)
+    for w.project in "/" + began, began + "/", began + "/./":
+        assert w.ask(began=began)[0] == 0, w.project
+    for w.project, preset in ((w.home / x, p) for x in ("o", "none") for p in ("shared", "native")):
+        capfd.readouterr()
+        assert w.ask(preset=preset, began=began)[0] == 1 and "'~/%s' is not the directory any more in which this launch began. Refusing to launch" % w.project.name in capfd.readouterr().err

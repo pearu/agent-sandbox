@@ -4,6 +4,7 @@ import ast
 import json
 import os
 import pathlib
+import re
 import stat
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import sys
 import pytest
 
 from agent_sandbox.launch import start
+from conftest import ROOT
 
 FILE = pathlib.Path(start.__file__)
 SAYS = """#!%s -IS
@@ -77,13 +79,17 @@ def test_of_asbs_own_the_way_is_the_users_and_its_name_is_no_link(place):
     assert "became a symbolic link" in run(place, "--bind-own", place / "state/r", "/r").stderr
 
 
-def test_a_home_and_a_project_that_are_links_place_what_is_there(place):
-    os.rename(place / "home/proj", place / "p")
-    (place / "home/proj").symlink_to(place / "p")
+def test_a_home_that_is_a_link_places_what_is_there_and_the_working_directory_is_none(place):
+    """A launch begins in a real path: a link at its place was made since, whoever made it."""
     os.rename(place / "home", place / "h")
     (place / "home").symlink_to(place / "h")
     got = json.loads(run(place, "--bind-judged", place / "home/proj/sub", "/d").stdout)
-    assert list(got["fds"].values()) == [str(place / "p/sub")]
+    assert list(got["fds"].values()) == [str(place / "h/proj/sub")]
+    os.rename(place / "h/proj", place / "p")
+    (place / "h/proj").symlink_to(place / "p")
+    for source in "home/proj", "home/proj/sub":
+        r = run(place, "--bind-judged", place / source, "/d")
+        assert r.returncode == 1 and "%s became a symbolic link while this launch looked at it" % (place / "home/proj") in r.stderr
 
 
 def test_what_is_gone_or_cannot_be_opened_is_said_with_nothing_that_acts_on_a_terminal(place):
@@ -112,8 +118,9 @@ def test_a_value_that_reads_as_a_word_of_its_own_is_said_to_be_one(place, word, 
 
 def test_bwrap_has_no_option_of_these():
     """One that nobody turned stops it."""
-    from agent_sandbox.launch.words import OPTIONS
-    assert start.WAIT not in OPTIONS and not set(start.options()) & set(OPTIONS) and {fd for fd, _ in start.options().values()} <= set(OPTIONS)
+    table = re.search(r"(?m)^_as_bwrap_table='([^']*)'", pathlib.Path(ROOT, "agent-sandbox").read_text(encoding="utf-8"))[1]  # held to `bwrap --help` by init-mounts.bats
+    OPTIONS = {x.split()[0] for x in table.splitlines()}
+    assert "--bind" in OPTIONS and start.WAIT not in OPTIONS and not set(start.options()) & set(OPTIONS) and {fd for fd, _ in start.options().values()} <= set(OPTIONS)
 
 
 def test_bwrap_waits_at_a_pipe_that_never_ends(place):

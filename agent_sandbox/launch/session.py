@@ -46,12 +46,6 @@ class Asked(NamedTuple):
     git: str
 
 
-def read(said: Sequence[str], allow: Sequence[str], deny: Sequence[str]) -> Asked:
-    """What the engine SAID, with the hosts."""
-    mode, port, retrieve_only, public, refused, fetch = said
-    return Asked(mode, port, tuple(allow), tuple(deny), retrieve_only == "1", public == "1", "refuse" if refused == "1" else "fetch" if fetch == "1" else "")
-
-
 def unheard(x: Line, r: Reach) -> list[str]:
     """A sentence for each thing that somebody asked of the proxy, for the line X or by the file, where none filters; each as it was said."""
     if r.net.value in FILTERS:

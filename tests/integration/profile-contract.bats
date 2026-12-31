@@ -69,7 +69,7 @@ said() {
 contract_base() {
   contract_setup "$1"
   local env
-  env="$(profile_get "$1" profile_base_env)"
+  env="$(profile_get "$1" base-env)"
   mkdir -p "$BASE"
   printf 'CONTRACT-BASE\n' >"$BASE/contract-marker"
   local script

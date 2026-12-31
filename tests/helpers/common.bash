@@ -543,7 +543,7 @@ mount_index() {
   local i at=""
   for ((i = 0; i + 1 < ${#ARGV[@]}; i++)); do
     case "${ARGV[i]}" in
-      --bind | --ro-bind | --dev-bind | --bind-try | --ro-bind-try) [[ "${ARGV[i + 2]:-}" == "$1" ]] && at=$i ;;
+      --bind | --ro-bind | --dev-bind) [[ "${ARGV[i + 2]:-}" == "$1" ]] && at=$i ;;
       --tmpfs | --proc | --dev) [[ "${ARGV[i + 1]}" == "$1" ]] && at=$i ;;
       --overlay-src) [[ "${ARGV[i + 5]:-}" == "$1" ]] && at=$i ;;
     esac
@@ -557,7 +557,7 @@ mount_at() {
   local i
   i="$(mount_index "$1")" || return 1
   case "${ARGV[i]}" in
-    *bind*) printf '%s %s' "${ARGV[i]%-try}" "$(readlink -m -- "${ARGV[i + 1]}")" ;;
+    *bind*) printf '%s %s' "${ARGV[i]}" "$(readlink -m -- "${ARGV[i + 1]}")" ;;
     *) printf '%s' "${ARGV[i]}" ;;
   esac
 }

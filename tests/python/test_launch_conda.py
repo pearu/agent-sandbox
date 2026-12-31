@@ -198,6 +198,7 @@ def test_asbs_own_root_and_its_micromamba_are_asbs_wherever_the_home_has_them(w)
     share = "~/.local/share/agent-sandbox"
     os.makedirs(w.path("~/disk/agent-sandbox/conda/envs/P/e"))
     os.makedirs(w.path("~/disk/agent-sandbox/micromamba/bin"))
+    pathlib.Path(w.path("~/disk/agent-sandbox/micromamba/bin/micromamba")).touch(0o755)
     w.link("~/.local/share", "~/disk")
     w.root = share + "/conda"
     status, _, args = w.ask(base=share + "/conda", tool=share + "/micromamba/bin", conda=(share + "/conda/envs/P/e", "read-only", ""))

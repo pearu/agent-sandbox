@@ -15,7 +15,7 @@ from ..core.mounts import HOSTS, How, Mount, Shown
 from ..core.values import under
 from ..core.ways import Ways
 from .links import Told, above, put_in, settled
-from .words import Row
+from .rows import Row
 
 
 class Make(NamedTuple):
@@ -55,7 +55,7 @@ def pinned(rows: Sequence[Row], told: Told, ways: Ways) -> Pinned:
             for p, source, there in _above(at, itself, v, ways):
                 on = v.at(p)
                 assert on is not None  # a pin is in a mount
-                pins.setdefault(p, _pin(p, source, there, next(x for x in rows if x.mount is on)))
+                pins.setdefault(p, _pin(p, source, there, on))
                 if not there:
                     for d in [*_lacks(p, on, ways), source]:
                         made.setdefault(d, Make(d, 0o755 if m.how is How.NOTHING and not m.source else 0o700))
@@ -103,9 +103,9 @@ def _lacks(p: str, on: Mount, ways: Ways) -> Iterator[str]:
             yield up
 
 
-def _pin(p: str, source: str, there: str, on: Row) -> Row:
-    device = on.words[0].startswith("--dev-bind")
-    return Row(("--dev-bind" if device else "--bind", source, p), p, Mount(p, How.FILE if there == FILE else How.READ_WRITE, source, directory=there != FILE))
+def _pin(p: str, source: str, there: str, on: Mount) -> Row:
+    """At P, in the mount ON; one in a device's directory gives devices too."""
+    return Row(p, Mount(p, How.FILE if there == FILE else How.READ_WRITE, source, directory=there != FILE, by=on.by), source)
 
 
 def names_of_one(v: Shown) -> Iterator[str]:

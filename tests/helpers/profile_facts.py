@@ -19,7 +19,7 @@ if "profile_" in kind:
         if name.removeprefix("=") == kind:
             print(value)
     sys.exit()
-said = {"command": [c.command or c.name], "base": [c.base.path], "resume": ["\t".join(c.resume)], "install": ["\t".join(filter(None, c.recipe))], "account-paths": ["\t".join(c.accounts.files)],
+said = {"command": [c.command or c.name], "base": [c.base.path], "base-env": [c.base.variable], "resume": ["\t".join(c.resume)], "install": ["\t".join(filter(None, c.recipe))], "account-paths": ["\t".join(c.accounts.files)],
         "hide": ["\t".join(c.hide)],
         "account-expiry": ["\t".join(c.accounts.expiry or ())], "version": c.versions.known, "pin": [c.versions.pin], "versions-said": c.versions.said, "said": (*c.said, c.refused)}[kind]
 for x in filter(None, said):

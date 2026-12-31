@@ -17,7 +17,7 @@ from agent_sandbox.launch import made, mounted, start
 from agent_sandbox.launch.links import Account, Read
 from agent_sandbox.launch.plan import Asked, Does, Join, Plan, Reading
 from conftest import ROOT
-from mounts_harness import Case
+from mounts_harness import Case, rows
 from odd_names import NAMES
 from test_launch_links import DIRS, MODES, UNSETTLED, counting, drawn
 
@@ -42,7 +42,9 @@ class World(Case):
         p = Plan(Ways())
         for q in self.reads:
             p.will_be(q.read.store, q.kind, str(self.home))
-        return mounted.Decided(words or self.words(), self.declared, p.ways, str(self.state / "claude/p/a"), self.reads, joins=self.joins, account=self.account)
+        w = words or self.words()
+        self.variables = {w[n + 1]: w[n + 2] for n, x in enumerate(w) if x == "--setenv"}
+        return mounted.Decided(rows(w, p.ways), self.declared, p.ways, str(self.state / "claude/p/a"), self.reads, joins=self.joins, account=self.account, world=frozenset(["/usr"]), apart=["--unshare-all"], variables=self.variables)
 
     def read(self, at, what="dir", how=Does.ONCE):
         """AT's source is read into its store, once the list is judged."""
@@ -120,7 +122,13 @@ def test_a_list_with_nothing_to_judge_comes_back_as_it_is(world):
     world.declare("%J/f", "own")
     words = world.words()
     got = world.launch()
-    assert got["list"] == words and got["pinned"] == [] and got["fixed"] == ["1"] and got["files"] == [] and list(got)[-1] == "end"
+    skipped = {"--unshare-all": 1, "--perms": 2, "--setenv": 3, "--remount-ro": 2}  # no mounts
+    want, n = [], 0
+    while n < len(words):
+        if words[n] not in skipped:
+            want += words[n:n + (2 if words[n] == "--tmpfs" else 3)]
+        n += skipped.get(words[n], 2 if words[n] == "--tmpfs" else 3)
+    assert got["list"] == want and got["pinned"] == [] and got["fixed"] == ["1"] and got["files"] == [] and list(got)[-1] == "end"
     assert [x[:2] for x in world.view] == [["/usr", "ro"], [str(world.home), "other"], [str(world.project), "rw"], [world.path("%J/f"), "rwfile"], [world.path("%J/f"), "connect"]]
 
 
@@ -412,10 +420,10 @@ def test_the_agents_base_and_what_an_account_shows_of_it_are_opened(world):
         d.mkdir(parents=True)
     head = ["--tmpfs", str(world.home)]
     world.launch([*head, "--bind", str(base), str(base)])
-    assert world.started[2:] == ["--bind-judged", str(base), str(base)]
+    assert world.started[3:] == ["--bind-judged", str(base), str(base)]
     world.account = Account(str(account), str(base))
     world.launch([*head, "--bind", str(account), str(base), "--ro-bind", str(base / "skills"), str(base / "skills")])
-    assert world.started[2:] == ["--bind-own", str(account), str(base), "--ro-bind-judged", str(base / "skills"), str(base / "skills")]
+    assert world.started[3:] == ["--bind-own", str(account), str(base), "--ro-bind-judged", str(base / "skills"), str(base / "skills")]
 
 
 def test_a_store_at_a_place_that_no_line_names_is_opened_as_asbs_own_and_is_no_link(world, monkeypatch):
@@ -459,7 +467,18 @@ def test_a_value_that_reads_as_a_word_of_the_starts_refuses_the_launch_and_says_
     world.declared.clear()
     assert isinstance(got, Refused) and got.messages == ("bwrap's --setenv X is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch" % word,)
     assert not (world.session / "bwrap.args").exists()
-    assert not isinstance(world.launch([*world.words(), "--setenv", "X", word + " "]), Refused) and world.started[-3:] == ["--setenv", "X", word + " "]
+    assert not isinstance(world.launch([*world.words(), "--setenv", "X", word + " "]), Refused) and world.started[world.started.index("X") - 1:][:3] == ["--setenv", "X", word + " "]
+
+
+def test_a_variables_name_that_reads_as_one_does_too(world):
+    got = world.launch([*world.words(), "--setenv", "--bind-own", "x"])
+    assert isinstance(got, Refused) and "bwrap's --setenv is to have the value --bind-own, a word" in got.messages[0]
+
+
+def test_a_devices_directory_goes_to_bwrap_by_its_name_and_so_does_what_is_pinned_in_it(world):
+    """bwrap has no word for a device by a descriptor."""
+    d = str(world.ext / "d")
+    assert not isinstance(world.launch([*world.words(), "--dev-bind", d, "/dev/x"]), Refused) and world.started[-3:] == ["--dev-bind", d, "/dev/x"]
 
 
 def test_a_links_text_that_reads_as_a_word_of_the_starts_refuses_the_launch(world):
@@ -519,3 +538,10 @@ def test_the_pinned_are_said_as_a_person_has_them(world):
     j, h = str(world.project), str(world.home)
     text = mounted.named([j, j + "/a", h + "/.claude/projects/-p/x", h + "/.claude/-pq", "/ext"], world.question.told, "-p")
     assert text.endswith("): ., ./a, ~/.claude/projects/{slug}/x, ~/.claude/-pq, /ext")
+
+
+def test_nothing_is_made_through_a_link_at_the_projects_place(tmp_path):
+    """A launch begins in a real path."""
+    w, tops = World(tmp_path), []
+    mounted.Launch(w.of, str(w.session), w.decided(), w.gate, lambda x: tops.extend(x) or w.by(x), w.environ, w.declined, False)
+    assert str(w.home) in tops and str(w.project) not in tops

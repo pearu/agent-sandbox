@@ -13,9 +13,10 @@ from agent_sandbox.core import Refused, links as core_links
 from agent_sandbox.core.links import DIR, FILE
 from agent_sandbox.core.mounts import How
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import pins, words
+from agent_sandbox.launch import pins
 from agent_sandbox.launch.links import PLAIN, Account, Read, plain, put_in
-from mounts_harness import Case, binds, has
+from agent_sandbox.launch.rows import Row
+from mounts_harness import Case, binds, has, option, rows as listed
 
 MODES = ("read-only", "read-write", "copy", "seed-only", "copy-on-write", "own")
 
@@ -150,7 +151,7 @@ def test_l4_the_mount_goes_where_the_link_leads_and_the_links_behind_the_first_a
     assert at(case, "%X/d") == [("--ro-bind", str(case.ext / "d"), str(case.ext / "d"))] and at(case, "%J/a") == []
     made = [r.words for r in case.all if r.words[0] == "--symlink"]
     assert made == [("--symlink", str(case.ext / "c"), str(case.home / "b")), ("--symlink", "d", str(case.ext / "c"))]
-    assert [r.words[0] for r in case.all][-4:] == ["--symlink", "--remount-ro", "--ro-bind", "--symlink"]  # the link in the home before what makes that read-only
+    assert [r.words[0] for r in case.all][-3:] == ["--ro-bind", "--symlink", "--symlink"]  # behind every mount
     moved = next(r.mount for r in case.all if r.at == str(case.ext / "d"))
     assert moved.brought and moved.how is How.READ_ONLY
 
@@ -316,24 +317,15 @@ def test_of_two_that_links_bring_to_one_place_the_later_shows_and_a_deeper_one_s
 
 def test_one_stands_behind_the_mount_in_which_its_place_lies():
     """The last that holds it: what an earlier one had there is hidden by that."""
-    rows = words.rows(["--tmpfs", "/", "--tmpfs", "/a/b/c", "--tmpfs", "/a", "--dir", "/a/b/d"], Ways())
-    new, = words.rows(["--tmpfs", "/a/b"], Ways())
+    rows = listed(["--tmpfs", "/", "--tmpfs", "/a/b/c", "--tmpfs", "/a", "--symlink", "x", "/a/b/d"], Ways())
+    new, = listed(["--tmpfs", "/a/b"], Ways())
     assert [r.at for r in put_in(rows, [new])] == ["/", "/a/b/c", "/a", "/a/b", "/a/b/d"]
 
 
 def test_a_link_that_is_made_again_stands_behind_what_is_below_it():
     """bwrap refuses it there, and would follow it for a mount behind it."""
-    rows = words.rows(["--tmpfs", "/", "--dir", "/a/b", "--remount-ro", "/"], Ways())
-    assert [r.words[0] for r in put_in(rows, [words.linked("elsewhere", "/a")])] == ["--tmpfs", "--dir", "--symlink", "--remount-ro"]
-
-
-def test_one_stands_before_what_makes_the_mount_that_it_lies_in_read_only(case):
-    case.link("%J/l", "%H/w")
-    (case.home / "w").mkdir()
-    case.declare("%J/l", "read-only")
-    case.declare("%H/v", "own")
-    case.go()
-    assert [r.words[r.option] for r in case.all if r.at in (str(case.home), case.path("%H/w"), case.path("%H/v"))] == ["--tmpfs", "--bind", "--ro-bind", "--remount-ro"]
+    rows = listed(["--tmpfs", "/", "--tmpfs", "/a/b"], Ways())
+    assert [r.words for r in put_in(rows, [Row("/a", text="elsewhere")])][-2:] == [("--tmpfs", "/a/b"), ("--symlink", "elsewhere", "/a")]
 
 
 # ---- a link that the role left ----
@@ -538,7 +530,7 @@ def test_l5_a_link_asks_unless_the_role_has_it_in_a_mode_that_is_enough(case, mo
     enough = mode == "own" or top == "read-write" or top == "read-only" and mode != "read-write"
     assert [(x.path, x.target, x.mode) for x in case.linked.out] == ([] if enough else [(p, case.path("%X/d"), mode)])
     r, = [x for x in case.all if x.mount and x.at == case.path("%X/d")]
-    assert r.words[r.option] == {"read-only": "--ro-bind", "copy-on-write": "--overlay"}.get(mode, "--bind")
+    assert option(r) == {"read-only": "--ro-bind", "copy-on-write": "--overlay"}.get(mode, "--bind")
     assert r.mount.brought is (mode not in PLAIN or not enough)
 
 
@@ -992,7 +984,7 @@ def test_over_trees_at_random_a_mount_that_no_link_brought_shows_where_it_did(tm
 def gets(case, rows, path):
     """What of the host's the role reads at PATH once each of ROWS is mounted, a copy's or a layer's source too: (the host's path, may it be written there), None for nothing."""
     r = showing(rows, path)
-    if r is None or r.words[r.option] == "--tmpfs":
+    if r is None or option(r) == "--tmpfs":
         return None
     sources = {case.store(p.at): os.path.realpath(p.source or p.at) for p in case.declared.values() if p.mode in ("copy", "seed-only")}
     source = r.mount.source if r.mount.how is How.LAYER else sources.get(r.source, r.source)

@@ -218,7 +218,7 @@ def put(place: str, layer: int) -> None:
 
 def main(argv: list[str]) -> None:
     """The layers are there, and bwrap goes on; or its launch is ended."""
-    session, launch, supervisor, home, project = argv
+    session, launch, supervisor, home, _ = argv
 
     def orphaned(_signal: int, _frame: FrameType | None) -> None:
         ended(int(launch))
@@ -232,13 +232,13 @@ def main(argv: list[str]) -> None:
     signal.signal(signal.SIGTERM, orphaned)
     try:
         tied()
-        mounted(session, launch, home, project, tied)
+        mounted(session, launch, home, tied)
     except BaseException:
         ended(int(launch))
         raise
 
 
-def mounted(session: str, launch: str, home: str, project: str, tied: Callable[[], None]) -> None:
+def mounted(session: str, launch: str, home: str, tied: Callable[[], None]) -> None:
     """TIED is asked again behind each step that may take the tie to the supervisor away: the kernel does so where a process's rights change."""
     sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core")]
     from opened import IsLink, opened  # type: ignore[import-not-found]  # core/opened.py, alone
@@ -252,7 +252,7 @@ def mounted(session: str, launch: str, home: str, project: str, tied: Callable[[
 
     def there_is(path: str, own: bool) -> int:
         try:
-            fd = opened(path, (home, project, *([os.path.dirname(path)] if own else [])))
+            fd = opened(path, (home, *([os.path.dirname(path)] if own else [])))
         except IsLink as e:
             fail("%s became a symbolic link while this launch looked at it%s" % (shown(e.at), "" if e.at == path else ", on the way of " + shown(path)))
         if fd is None:

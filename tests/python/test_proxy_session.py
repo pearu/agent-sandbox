@@ -153,7 +153,7 @@ def test_the_launch_binds_what_it_made_and_tells_the_keeper(tmp_path, monkeypatc
     status, got, args = w.ask(proxy=("proxy", "8890", "0", "0", "0", "1"), allow=["a.example"], ca=str(tmp_path / "ca.pem"))
     assert status == 0 and got["proxy"] == ["", "8890"] and got["ca"][0].startswith(str(tmp_path / "system.crt") + "\t")
     n = args.index(str(tmp_path / "session/ca-bundle.crt"))
-    assert (args[n - 1], args[n + 1]) == ("--ro-bind-own", str(tmp_path / "system.crt")) and args[args.index("HTTPS_PROXY") + 1] == "http://%s:x@127.0.0.1:8890" % (tmp_path / "session/proxy.token").read_text().strip()
+    assert (args[n - 1], args[n + 1]) == ("--ro-bind-own", str(tmp_path / "system.crt")) and w.variables["HTTPS_PROXY"] == "http://%s:x@127.0.0.1:8890" % (tmp_path / "session/proxy.token").read_text().strip()
     assert (tmp_path / "session/git-push-refuse.txt").exists() and w.ask()[1]["proxy"] == []
 
 

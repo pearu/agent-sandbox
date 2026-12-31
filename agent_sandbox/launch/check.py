@@ -25,6 +25,7 @@ from ..core.text import awk_fields, quote, realpath_s
 from ..core.values import project_path, published, under
 from ..core.ways import Ways
 from .base import Account, based
+from .environment import TOOLS
 from .given import Channels, Given, source_of
 from .plan import COW, JOINS, At, Plan, Role, What, asked, hidden, lacks, planned, project
 from .reach import Reach
@@ -78,9 +79,6 @@ def _entries(p: Policy | None, of: Of) -> Iterator[str]:
 
 
 # ---- the policy ----
-
-TOOLS = (("gh", "cafe.github.com", "GH_TELEMETRY=false"),)  # those that asb ships and that send of their own: each with where, and what turns it off (#304). Bash has it too, until Stage 5a's briefing and environment
-
 
 class Seen(NamedTuple):
     """What the policy is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, what the role is TOLD, and the FACTS that the profile's script alone has; what names stand beside, OF; and the name asb was INVOKED by."""

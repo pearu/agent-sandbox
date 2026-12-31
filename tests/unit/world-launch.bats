@@ -64,7 +64,11 @@ policy() { # LINES -- the project's file, approved
   RUN_CWD="$H/home" run_engine -- asb claude --version
   [ "$status" -eq 0 ]
   [ "$(mount_at "$H/home")" = --tmpfs ]
-  [[ "$output" == *"agent-sandbox: CWD is \$HOME"* ]]
+  [[ "$output" == *"agent-sandbox: CWD is \$HOME, which is not bound: of the home the sandbox has the agent's own state, what [connect] declares and the active conda environment"* ]]
+  # nor under native, where the home is there whole, is it said that it is not
+  RUN_CWD="$H/home" TEST_PRESET="" run_engine -- asb --preset native claude --version
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"CWD is"* && "$output" != *"no repo-local git identity"* ]]
   RUN_CWD="$H" run_engine -- asb claude --version
   [ "$status" -eq 1 ]
   [[ "$output" == *"refusing to bind '$(cd "$H" && pwd -P)' as CWD (it contains \$HOME). Run from a project directory."* ]]
@@ -134,5 +138,19 @@ policy() { # LINES -- the project's file, approved
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb own
   [ "$status" -eq 1 ]
   [[ "$output" == *"profile 'own': profile_env_set entry 'NOT_ONE' is not NAME=VALUE"* ]]
+  [ ! -s "$H/argv" ]
+}
+
+@test "a launch goes by the directory that it began in: another one at that place since, by a link, refuses, and is not bound" {
+  local py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
+  mkdir "$H/other"
+  # the line is answered, and then a role that writes above the project puts a link in its place
+  printf '#!/bin/bash\n%q -I -S "$@"\nrc=$?\n[[ "$2" != line ]] || { mv %q %q && ln -s %q %q; }\nexit $rc\n' "$py" "$PROJ" "$H/kept" "$H/other" "$PROJ" >"$H/turns"
+  chmod +x "$H/turns"
+  # shellcheck disable=SC2034 # read by engine_cmd (common.bash), in the place of coverage's
+  AGENT_SANDBOX_TEST_PYTHON="$H/turns"
+  run_engine -- asb claude --version
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'$H/other' is not the directory any more in which this launch began. Refusing to launch"* ]]
   [ ! -s "$H/argv" ]
 }

@@ -6,7 +6,6 @@ import itertools
 import os
 import re
 import shlex
-import subprocess
 
 import pytest
 
@@ -18,6 +17,7 @@ from agent_sandbox.core.external.profile import Facts
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.launch import check
 from agent_sandbox.launch.base import Account as OfBase
+from agent_sandbox.launch.environment import TOOLS
 from agent_sandbox.launch.plan import What
 from agent_sandbox.launch.given import Briefed, Channels, Given, Outside
 from agent_sandbox.launch.reach import Ports, Word
@@ -423,10 +423,10 @@ def test_the_facts_of_a_script(tmp_path):
     assert profile.facts(env, str(tmp_path), names) == Facts()
 
 
-def test_the_tools_that_send_of_their_own_are_bashs_too():
-    """transitional: 5a. The briefing and the sandbox's environment read bash's."""
-    p = subprocess.run(["bash", "-c", 'source "$1" && _as_tools_telemetry', "_", os.path.join(ROOT, "agent-sandbox")], capture_output=True, text=True, check=True)
-    assert [tuple(r.split("\t")) for r in p.stdout.splitlines()] == list(check.TOOLS)
+def test_the_tools_that_send_of_their_own_are_the_briefings_too():
+    """transitional: 5a. Its list of hosts that are refused and not reported is bash's."""
+    with open(os.path.join(ROOT, "agent-sandbox"), encoding="utf-8") as fh:
+        assert "".join("  printf '%s\\n' >>\"$bdir/telemetry-hosts\"" % host for _, host, _ in TOOLS) in fh.read()
 
 
 # ---- B, what a launch binds ----

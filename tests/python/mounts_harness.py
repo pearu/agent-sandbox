@@ -4,11 +4,30 @@ them for the paths that a test declares; and what of the host each path of the s
 import os
 import pathlib
 
-from agent_sandbox.core.mounts import Place, moved
+from agent_sandbox.core.mounts import How, Mount, Place, moved
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import links, pins, words
+from agent_sandbox.launch import links, pins
+from agent_sandbox.launch.rows import Row, row
 
 READS = ("copy", "seed-only")
+ARGS = {"--unshare-all": 0, **dict.fromkeys(("--perms", "--tmpfs", "--proc", "--dev", "--remount-ro"), 1), **dict.fromkeys(("--setenv", "--symlink", "--bind", "--ro-bind", "--dev-bind"), 2), "--overlay-src": 5}
+
+
+def rows(words, ways):
+    """The list of a launch, by bwrap's words for its mounts and links, in which a test writes it."""
+    out, n = [], 0
+    while n < len(words):
+        option, args = words[n], words[n + 1:n + 1 + ARGS[words[n]]]
+        n += 1 + len(args)
+        if option == "--symlink":
+            out.append(Row(args[1], text=args[0]))
+        elif option == "--overlay-src":  # SOURCE --overlay UPPER WORK AT
+            out.append(row(Mount(args[4], How.LAYER, args[0], upper=args[2], work=args[3]), ways))
+        elif option in ("--tmpfs", "--proc", "--dev"):
+            out.append(row(Mount(args[0], How.NOTHING, "", by="" if option == "--tmpfs" else option), ways))
+        elif "bind" in option:
+            out.append(row(Mount(args[1], How.READ_ONLY if option == "--ro-bind" else How.READ_WRITE, args[0], by=option if option == "--dev-bind" else ""), ways))
+    return out
 
 
 class Case:
@@ -81,28 +100,31 @@ class Case:
     def go(self, approved=(), reads=(), words_=None, ways=None):
         """The links and the pins of a launch; what of it was approved, and the same table for every path."""
         self.ways = ways or Ways()
-        rows = words.rows(words_ or self.words(), self.ways)
-        self.rows = rows
-        self.linked = links.linked(rows, self.told, self.ways, self.fault, reads)
-        found = links.brought(rows, self.told, self.ways, self.fault, approved)
+        self.rows = rows(words_ or self.words(), self.ways)
+        self.linked = links.linked(self.rows, self.told, self.ways, self.fault, reads)
+        found = links.brought(self.rows, self.told, self.ways, self.fault, approved)
         self.all = links.put_in(self.linked.rows, found)
         self.pinned = pins.pinned(self.all, self.told, self.ways)
         self.cover = self.pinned.cover
         return self.linked
 
 
-def binds(rows):
+def option(r):
+    return "--overlay" if r.mount and r.mount.how is How.LAYER else r.words[0]
+
+
+def binds(listed):
     """(option, source, place) of each row that mounts, in their order."""
-    return [(r.words[r.option], r.source, r.at) for r in rows if r.mount]
+    return [(option(r), r.source, r.at) for r in listed if r.mount]
 
 
-def has(rows, paths):
+def has(listed, paths):
     """What each of PATHS shows once every mount in turn is put over the tree: (the host's path, by its real one, or of a layer the one that the role's own directory has or would have, "" for nothing of the host's; may it be written there)."""
     out = dict.fromkeys(paths, ("", False))
-    for r in rows:
-        name = r.words[r.option]
+    for r in listed:
+        name = option(r)
         for p in paths if r.mount else ():
             if p == r.at or p.startswith(r.at.rstrip("/") + "/"):
                 below = p[len(r.at.rstrip("/")):]
-                out[p] = (os.path.realpath(r.source) + below, "ro" not in name) if "bind" in name else (r.words[r.option + 1] + below, True) if name == "--overlay" else ("", False)
+                out[p] = (os.path.realpath(r.source) + below, "ro" not in name) if "bind" in name else (r.mount.upper + below, True) if name == "--overlay" else ("", False)
     return out

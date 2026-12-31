@@ -154,7 +154,8 @@ broker's host constraint and the server's host key check, both on the host.
 
 `~/.gitconfig` is not bound into the sandbox, so a global git identity is
 invisible inside and commits fail with "Author identity unknown". The engine
-prints a hint at launch when the repository has no local identity. Set one
+prints a hint at launch when the repository has no local identity (not under
+`--preset native`, which has your home). Set one
 from a host shell:
 
 ```

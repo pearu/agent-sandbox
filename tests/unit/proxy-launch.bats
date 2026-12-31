@@ -86,18 +86,23 @@ OWN="api.anthropic.com" # one of the profile's own hosts
   [[ "$output" == *"git transport: fetch only"* ]]
 }
 
-@test "the home is bound for no role, however it and the working directory are written" {
+@test "the home is bound for no role, however it and the working directory are written: the launch starts there" {
   local h="$H/home" x
-  ln -s "$H" "$H/up"
-  RUN_CWD="$h" run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"CWD is \$HOME"* && " ${ARGV[*]} " != *"bind $h $h "* ]]
-  for x in PWD="/$h" HOME="$H/up/home" HOME="$H/./home" HOME="/$h"; do
+  for x in A=b PWD="/$h" HOME="$H/./home" HOME="/$h" HOME="$h/"; do
     RUN_CWD="$h" run_engine "$x" -- asb claude --version
-    [ "$status" -eq 1 ]
-    [[ "${lines[-1]}" == *"refusing to bind '$h' as CWD (it is \$HOME). Run from a project directory." ]]
-    [ ! -s "$H/argv" ]
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"CWD is \$HOME, which is not bound"* ]]
+    [ "$(mount_at "$(setenv_last HOME)")" = --tmpfs ]
+    run ! grep -qxF -- "--bind" <(grep -B1 -xF -- "$h" "$H/argv" | head -n 1)
+    argv_has --chdir "$(setenv_last HOME)"
   done
+  # the home behind a link of the system's
+  ln -s "$H" "$H/up"
+  RUN_CWD="$h" run_engine HOME="$H/up/home" CLAUDE_CONFIG_DIR="$h/.claude" -- asb claude --version
+  [ "$status" -eq 0 ]
+  argv_has --chdir "$H/up/home"
+  [ "$(mount_at "$H/up/home")" = --tmpfs ]
+  run ! mount_at "$h"
 }
 
 @test "where no proxy filters, each thing that was asked of it is named as it was said, and so is the mode" {

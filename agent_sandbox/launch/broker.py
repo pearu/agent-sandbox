@@ -52,12 +52,11 @@ class Broker:
         if not self.files.hosts:
             raise Refused(1, "%s not readable; --ssh needs pre-trusted host keys there" % self.known_hosts)
         self.socket = session + "/agent.sock"
-        self.variable = ("--setenv", "SSH_AUTH_SOCK", self.socket)
+        self.variables = {"SSH_AUTH_SOCK": self.socket}
         self.shows = {"/.ssh/" + name: path for name, path in (("known_hosts", self.files.hosts), ("config", self.files.config)) if path}
         # ssh takes an included file of the system's only from root or from the user, and inside root is neither: so the role has copies that are the user's
         d = SYSTEMS + "/ssh_config.d"
         self.copies = {name: path for name in (files.listed(d) if os.path.isdir(d) else []) if (path := self.judge.place(d + "/" + name)) and ways(path).kind == FILE and os.access(path, os.R_OK)}
-        self.opened: set[str] = set()  # the places at which what was judged is bound by its opening
         self.loads: dict[str, Load] = {}  # by where each key really is
         self.firewall: list[str] = []
         self.names: list[str] = []
@@ -70,7 +69,6 @@ class Broker:
         """What the role is shown, but for the public half of each key, which is known once ssh was asked."""
         root = pwd.getpwuid(0).pw_dir  # by which ssh would go, were the role ever mapped to it
         at = {realpath_s("/", home + name): path for home in dict.fromkeys((self.home, root)) for name, path in self.shows.items()}
-        self.opened |= at.keys()
         return [Mount(self.socket, How.FILE, self.socket, directory=False), *(Mount(x, How.READ_ONLY, path, directory=False) for x, path in at.items()),
                 *(Mount(path, How.READ_ONLY, "%s/ssh_config.d/%s" % (self.session, name), directory=False) for name, path in self.copies.items()),
                 *([Mount("/etc/hosts", How.READ_ONLY, self.session + "/etc-hosts", directory=False)] if self.pinned else [])]
@@ -102,12 +100,10 @@ class Broker:
         if self.asked.unrestricted:
             h = None if self.files.key else ssh.resolved("agent-sandbox.invalid", self.environ)
             loads(h.keys if h else (), "no readable private key found under ~/.ssh")
-        out = [Mount(k.at, How.READ_ONLY, k.public, directory=False) for k in keys if k.public and not any(under(k.at, x) for x in places)]
-        self.opened |= {m.at for m in out}
         for k in keys:
             if not k.public:
                 self.say(False, "session agent: no readable %s.pub; inside the sandbox ssh offers this key only where the config does not say IdentitiesOnly yes" % k.named)
-        return out
+        return [Mount(k.at, How.READ_ONLY, k.public, directory=False) for k in keys if k.public and not any(under(k.at, x) for x in places)]
 
     def _at_home(self, key: str) -> str:
         return self.home + key[1:] if key.startswith("~/") else key
@@ -189,12 +185,6 @@ class Broker:
 
 def _lines(xs: list[str]) -> bytes:
     return "".join(x + "\n" for x in xs).encode(ENC, ERRS)
-
-
-def read(said: list[str]) -> Asked:
-    """What the engine SAID of the line's ssh: is it unrestricted, its key and for how long, the network's mode, and the hosts."""
-    unrestricted, key, timeout, mode, *hosts = said
-    return Asked(tuple(dict.fromkeys(hosts)), unrestricted == "1", key, timeout, mode)
 
 
 def aloud(loud: bool) -> Callable[[bool, str], None]:

@@ -32,7 +32,7 @@ def test_each_directory_between_a_mount_and_the_one_it_lies_in_is_pinned(case):
     assert ("--bind", d, d) in binds(case.pinned.rows) and [r.words for r in case.pinned.rows if r.at == d + "/in"] == [("--bind", d + "/in", d + "/in")]
 
 
-@pytest.mark.parametrize("words", [["--ro-bind", "%J", "%J"], ["--tmpfs", "%J"], ["--bind", "%J", "%J", "--remount-ro", "%J"]])
+@pytest.mark.parametrize("words", [["--ro-bind", "%J", "%J"], ["--tmpfs", "%J"]])
 def test_what_the_role_cannot_write_is_not_pinned(case, words):
     p = case.declare("%J/sub/in/x", "own")
     assert pinned(case, words_=[*map(case.path, words), "--bind", case.store(p), p]) == [] and not case.pinned.fixed
@@ -223,7 +223,7 @@ def test_a_pin_stands_behind_its_mount_and_before_all_that_is_at_it_or_below(cas
     x = case.declare("%J/sub/in/x", "own")
     pinned(case)
     places = [r.at.replace(str(case.project), "%J").replace(str(case.home), "%H") for r in case.pinned.rows if r.at]
-    assert places == ["/usr", "%H", "%J", "%H/w", "%J/f", "%J/sub", "%J/sub/in", "%J/sub/in/x", "%H"], x
+    assert places == ["/usr", "%H", "%J", "%H/w", "%J/f", "%J/sub", "%J/sub/in", "%J/sub/in/x"], x
     symlink = ["--symlink", "in", case.path("%J/sub/new")]
     pinned(case, words_=[*case.words()[:-2], *symlink])
     at = [r.at for r in case.pinned.rows]

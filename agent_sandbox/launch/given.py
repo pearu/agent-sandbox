@@ -27,7 +27,7 @@ from ..core.files import globbed
 from ..core.line import Line
 from ..core.policy import SECTIONS, Entry, Header, Policy, View
 from ..core.text import BLANKS, and_list, realpath_s
-from .reach import Word
+from .reach import Reach, Word
 
 LADDER = {"isolated": "own", "inherit": "copy-on-write", "shared": "read-write", "native": "read-write"}  # each preset's mode, for a channel of which the profile says no other
 _NAME = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*?)(-\*)?")  # what a [briefing:...] names: a role, or NAME-*, every role of that name
@@ -81,26 +81,32 @@ class Channels:
 
 
 class Handed(NamedTuple):
-    """What the launch itself needs of the line's answer (launch/mounted.py): the CHANNELS, and the paths that are hidden, HIDE, with what is SAID of the names. bash holds it as ONE WORD, of ASCII and on one line, and hands it on unread: the
-    project's file is not read again, as it may have changed since. The seam's, until a launch is one process (Stage 6)."""
+    """What the launch itself needs of the line's answer (launch/mounted.py): the CHANNELS; what the sandbox may REACH; the paths that are hidden, HIDE, with what is SAID of the names; the KEY that the line names for ssh and its TIMEOUT; the PORT
+    of the host's proxy; and the TOOLS' environment in use. bash holds it as ONE WORD, of ASCII and on one line, and hands it on unread: the project's file is not read again, as it may have changed since. The seam's, until a launch is one process
+    (Stage 6)."""
 
     channels: Channels
+    reach: Reach
     hide: tuple[str, ...] = ()
     said: tuple[str, ...] = ()
+    key: str = ""
+    timeout: str = ""
+    port: str = ""
+    tools: str = ""
 
     @property
     def word(self) -> str:
         c = self.channels
         each = {k: [g.mode, None if g.source is None else list(g.source), g.scope, g.where, g.written, g.directory] for k, g in c.each.items()}
-        return json.dumps([c.preset, c.overlay, each, self.hide, self.said])
+        return json.dumps([c.preset, c.overlay, each, self.reach.fields, *self[2:]])
 
     @classmethod
     def read(cls, word: str) -> Handed:
-        preset_, overlay_, each, hide, said = json.loads(word)
+        preset_, overlay_, each, reach_, hide, said, *more = json.loads(word)
 
         def one(mode: str, source: list[str] | None, scope: str, where: str, written: str, directory: bool) -> Given:
             return Given(mode, None if source is None else Outside(*source) if len(source) == 1 else Store(*source), scope, where, written, directory)
-        return cls(Channels(Word(*preset_), Word(*overlay_), {k: one(*g) for k, g in each.items()}, None, (), (), ""), tuple(hide), tuple(said))
+        return cls(Channels(Word(*preset_), Word(*overlay_), {k: one(*g) for k, g in each.items()}, None, (), (), ""), Reach.read(reach_), tuple(hide), tuple(said), *more)
 
 
 def given(x: Line, view: View | None, h: Host) -> Channels:
