@@ -124,6 +124,14 @@ def test_the_namespace_keeps_the_hosts_name_where_pasta_would_change_it(host):
     assert c[c.index("--") - 2:c.index("--")] == ["--hostname", os.uname().nodename]
 
 
+@pytest.mark.parametrize("options", [(), ("--hostname",), ("--host-lo-to-ns-lo",), ("--hostname", "--host-lo-to-ns-lo")])
+def test_pasta_is_told_what_its_help_names_and_no_more(tmp_path, options):
+    """Its own name for the namespace; and that a connection from the host's loopback comes to the namespace's."""
+    p = program(tmp_path / "pasta", "#!/bin/sh\n%s:\n" % "".join("echo '  %s X'\n" % x for x in options))
+    c = pasta.command(p, [], {"127.0.0.1": ["8000"]}, {})
+    assert c[c.index("-u") + 2:] == [*(["--host-lo-to-ns-lo"] if "--host-lo-to-ns-lo" in options else []), *(["--hostname", os.uname().nodename] if "--hostname" in options else []), "--"]
+
+
 def test_a_pasta_that_gives_its_help_on_stderr_is_heard_too(tmp_path):
     p = program(tmp_path / "pasta", "#!/bin/sh\necho '  -H, --hostname NAME' >&2\nexit 1\n")
     assert "--hostname" in pasta.command(p, [], {}, {})
