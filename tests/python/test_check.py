@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import itertools
 import os
+import pathlib
 import random
 import re
 import shlex
@@ -522,7 +523,15 @@ def test_b_another_roles_store(w):
     w.of_b(("docs", "own", "~/.pr/docs", store), ("x", "copy-on-write", "~/o", "-"))
     at = "~/.local/state/agent-sandbox/pr/%s/b/docs/own/s" % w.store.slug
     show = lambda key, *lines: tuple(x.replace("@b/docs", at.removesuffix("/own/s")) for x in has(w, key, *lines))  # noqa: E731
-    assert show("~/.pr/docs", "docs = read-only sandbox:@b") == ("read-only", "docs: sandbox:@b: " + at) and has(w, "~/.pr/NOTE.md", "docs = read-only sandbox:@b") == ("read-only", "docs: sandbox:@b: nothing there; skipped")
+    assert show("~/.pr/docs", "docs = read-only sandbox:@b") == ("read-only", "docs: sandbox:@b: " + at) and has(w, "~/.pr/NOTE.md", "docs = read-only sandbox:@b") == ("read-only", "docs: sandbox:@b: an empty one, read-only: nothing there")
+    for mode in "read-only", "copy":
+        assert has(w, "~/.pr/NOTE.md", "docs = %s sandbox:@b" % mode, preset="native") == (mode, "docs: sandbox:@b: nothing there; skipped")
+    assert has(w, "~/f", "~/f = copy sandbox:@b") == ("copy", "declared, sandbox:@b: nothing there; skipped")
+    assert has(w, "~/.pr/NOTE.md", "docs = copy sandbox:@b") == ("copy", "docs: sandbox:@b: an empty one, read-only: nothing there")
+    its = pathlib.Path(w.store.slot("docs", "copy", w.path("~/.pr/NOTE.md")))
+    its.parent.mkdir(parents=True)
+    its.touch()
+    assert has(w, "~/.pr/NOTE.md", "docs = copy sandbox:@b") == ("copy", "docs: sandbox:@b: nothing there; this role's own store stays")
     assert show("~/.pr/docs/in", "~/.pr/docs/in/ = copy run-scoped sandbox:@b") == ("copy", "declared, sandbox:@b: %s/in; this run's own" % at)
 
 
@@ -871,6 +880,22 @@ def test_a_the_login_is_the_one_in_what_the_role_is_given(act):
     os.makedirs(run)
     open(run + "/hosts.yml", "w").close()
     assert act("gh = own run-scoped")["GitHub"] == NO  # each run begins with an empty one
+
+
+def test_a_a_login_in_a_store_that_the_role_keeps_is_its_own(act):
+    """The other role has none any more; no sync takes it away."""
+    w, its = act.w, act.w.store.slot("gh", "copy", act.w.path("~/.config/gh"))
+    w.of_b(("gh", "own", "~/.config/gh", "@b/gh/own/s"))
+    (w.home / ".config/gh/hosts.yml").touch()
+    none = "no -- gh is connected to sandbox:@b, which is not logged in"
+    assert act("gh = copy sandbox:@b")["GitHub"] == none
+    os.makedirs(its)
+    assert act("gh = copy sandbox:@b")["GitHub"] == none
+    open(its + "/hosts.yml", "w").close()
+    had = pathlib.Path(w.store.slot("gh", "base", w.path("~/.config/gh")))  # what the other role's had at the last sync
+    had.parent.mkdir(parents=True)
+    had.write_text('{"hosts.yml": "%s"}' % hashlib.sha256(b"").hexdigest())
+    assert act("gh = copy sandbox:@b")["GitHub"] == "YES -- a gh login (this role's own store, copy), writes included; git transport allowed"
 
 
 def test_a_a_store_that_was_seeded_is_the_roles_from_then_on(act):

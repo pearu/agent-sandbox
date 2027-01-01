@@ -165,7 +165,7 @@ class Judged:
     def points(self, rows: Sequence[Row], cover: Collection[str], ways: Ways) -> Points:
         """The places on the host at which bwrap mounts, by ROWS. One that is missing it makes itself, where the mount above shows the host read-write; where that shows it read-only it cannot, and so asb does. Refused: something else
         stands on its way; it would be made for a link that nobody approved, which another role may have put there; or in another role's store, where nothing is written, nor a link of that role's covered. None is made for what is bound
-        onto itself, nor for what is there in the system's own, and what lies in the session's directory goes with that."""
+        onto itself, nor for what is there in the system's own. What lies in the session's directory goes with that: it is made below an empty place, which shows read-only, and none below one that stands in for each session that joins."""
         v = self.told.shown(rows)
         out = Points([], [], [])
         for r in rows:
@@ -179,7 +179,11 @@ class Judged:
                 home = self.told.home
                 raise Refused(1, "connect: %s has its place in %s, which shows another role's store, and that store has %s at %s. asb writes nothing in another role's store. Make the %s there from that role, or change the line. Refusing to launch" % (
                     tilde(r.line, home), tilde(shows.at, home), "a symbolic link" if spot in cover else "no such %s" % plan.NAMED[kind], tilde(spot, home), plan.NAMED[kind]), place=r.line)
-            if spot in cover or not way.target or m.source == way.target or under(way.target, self.ways(self.session).target) or way.kind and over.how is How.READ_ONLY and over.source in self.d.world:
+            if spot in cover or not way.target or m.source == way.target or way.kind and over.how is How.READ_ONLY and over.source in self.d.world:
+                continue
+            if under(way.target, self.ways(self.session).target):
+                if over.at not in {j.at for j in self.d.joins} and plan.lacks(ways, spot, kind, self.told.home, r.line):
+                    out.makes.append(Make(way.target, kind))
                 continue
             if way.kind == FILE == kind:
                 out.there.append(spot)

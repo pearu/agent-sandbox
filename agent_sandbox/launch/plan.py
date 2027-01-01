@@ -332,9 +332,12 @@ def _at(a: Asked, role: Role, p: Plan, covered: bool) -> At:
         return At(a, What.BLANK)
     asbs = ""
     if a.another:
-        source, asbs = _of_another(a, a.another, role, p)
-        if not source:
-            return At(a, What.NOTHING, there=False)  # and no source: there is none to name
+        has = _of_another(a, a.another, role, p)
+        if isinstance(has, Lacks):
+            at, so = _without(a, role, p)
+            p.said.append((has.loud, "%s; %s this launch" % (has.says, so)))
+            return at
+        source, asbs = has
         a = a._replace(source=source if source != a.at else "")
     if role.native and a.source and (a.whose or not a.another):
         if not a.whose:
@@ -343,6 +346,37 @@ def _at(a: Asked, role: Role, p: Plan, covered: bool) -> At:
     if role.native and a.whose and a.mode == "read-write" and not covered:
         return At(a, What.SHOWS, a.at, p.ways(a.at).kind != "")
     return gives(a, asbs, role, p, covered)
+
+
+def _without(a: Asked, role: Role, p: Plan) -> tuple[At, str]:
+    """What A has where the other role has nothing for it, and how that is said: a channel has the store that the role made of it before, else an empty place, and never what lies below; no store is made, so that the other role's is
+    taken once it has one. A line has no mount; nor has a channel under `native`, which moves none."""
+    if not a.whose or role.native:
+        return At(a, What.NOTHING, there=False), "skipped"  # and no source: there is none to name
+    if a.mode != "read-only" and not a.scope:  # what one run had goes with it
+        store = _slot(a, a.mode, role, p)
+        if kind := p.ways(store).kind:
+            p.mounts.append(Mount(a.at, How.READ_WRITE if kind == DIR else How.FILE, store, directory=kind == DIR))
+            p.places[a.at] = Place(a.at, "", OWN, a.whose)
+            return At(a, What.STORE, there=False, store=store), "this role's own store stays"
+    return _empty(a, a.kind, OWN, role, p), "the place is empty and read-only"
+
+
+def _empty(a: Asked, kind: str, recorded: str, role: Role, p: Plan) -> At:
+    """An empty one, of a KIND, at a channel's path: the launch's own, read-only. RECORDED: the mode by which its links are judged, `own` where nothing of the user's is the source."""
+    path = "%s/connect/%s/%s" % (role.session, a.whose, flat(a.at))
+    p.make(path, kind, role.home)
+    p.mounts.append(Mount(a.at, How.READ_ONLY, path, directory=kind == DIR))
+    p.places[a.at] = Place(a.at, a.source, recorded, a.whose)
+    return At(a, What.EMPTY, "" if a.another else a.source or a.at, False)
+
+
+def _slot(a: Asked, of: str, role: Role, p: Plan) -> str:
+    """Where the role keeps what is OF a mode for A. Refused: a link is there."""
+    path = role.store.slot(a.whose, of, a.at, a.scope)
+    if not role.native and p.ways.text(path) is not None:
+        raise Refused(1, LINKED % tilde(path, role.home))
+    return path
 
 
 def gives(a: Asked, asbs: str, role: Role, p: Plan, covered: bool) -> At:
@@ -366,7 +400,7 @@ def gives(a: Asked, asbs: str, role: Role, p: Plan, covered: bool) -> At:
 
     def instead(name: str) -> str:
         """An empty one of the launch's own."""
-        path = "%s/connect/%s/%s%s" % (role.session, "@join" if a.scope == JOINS and mode != "read-only" else a.whose or "@paths", name, flat(a.at))
+        path = "%s/connect/%s/%s%s" % (role.session, "@join" if a.scope == JOINS else a.whose or "@paths", name, flat(a.at))
         p.make(path, kind, role.home)
         return path
 
@@ -378,10 +412,7 @@ def gives(a: Asked, asbs: str, role: Role, p: Plan, covered: bool) -> At:
             p.reads.append(Reading(Read(at, source, source, True), Does.MADE, DIR, a, alone=mode == "read-only"))
 
     def slot(of: str) -> str:
-        path = role.store.slot(a.whose, of, a.at, a.scope)
-        if not role.native and p.ways.text(path) is not None:
-            raise Refused(1, LINKED % tilde(path, role.home))
-        return path
+        return _slot(a, of, role, p)
 
     if a.scope == JOINS and mode != "read-only":
         lower = ""
@@ -412,8 +443,7 @@ def gives(a: Asked, asbs: str, role: Role, p: Plan, covered: bool) -> At:
             made(a.at)
             bind(of_the_host(a.at, source), mode)
             return At(a, What.HOSTS, source, there)
-        bind(Mount(a.at, How.READ_ONLY, instead(""), directory=kind == DIR), mode)
-        return At(a, What.EMPTY, source, False)
+        return _empty(a, kind, mode, role, p)
     if mode == COW:
         lower = source if there or itself else instead("lower-")
         upper, work, seen = slot(UPPER), slot(WORK), slot(SEEN)
@@ -450,19 +480,24 @@ def _named(a: Asked) -> str:
     return "'%s'" % a.key + (" (%s)" % a.another.written if a.another else " (outside:%s)" % a.source if a.source else "")
 
 
-def _of_another(a: Asked, of: Another, role: Role, p: Plan) -> tuple[str, str]:
-    """Where what the other role has at A's path is, "" for nothing, which is said; and where that is in a store of asb's, and not the user's own path, the same as it is opened. Refused: it is no one place; or a link is on its way below the store, which that role
+class Lacks(NamedTuple):
+    """Another role has nothing at a path: what SAYS so, before what comes of it; and is it LOUD, said without --verbose?"""
+
+    loud: bool
+    says: str
+
+
+def _of_another(a: Asked, of: Another, role: Role, p: Plan) -> tuple[str, str] | Lacks:
+    """Where what the other role has at A's path is; and where that is in a store of asb's, and not the user's own path, the same as it is opened. Refused: it is no one place; or a link is on its way below the store, which that role
     writes: nobody was asked for what it leads to."""
     store = Store.of(role.state, role.store.profile, stores.slug(of.project), of.role)
     held, asbs = store.held(a.at), ""
     if held is None:
         path = role.sources.get(a.at, a.at)
     elif not held.channel:
-        p.said.append((True, "connect: '%s' has no store at '%s' (not among the paths its last launch bound); skipped this launch" % (of.written, a.at)))
-        return "", ""
+        return Lacks(True, "connect: '%s' has no store at '%s' (not among the paths its last launch bound)" % (of.written, a.at))
     elif not held.store:
-        p.said.append((False, "connect: '%s' had nothing at '%s' at its last launch; skipped this launch" % (of.written, a.at)))
-        return "", ""
+        return Lacks(False, "connect: '%s' had nothing at '%s' at its last launch" % (of.written, a.at))
     elif held.store == NOT_ONE:
         raise Refused(1, "connect: '%s' keeps '%s' at %s, which is not one store to read (an overlay, or a store per join). Refusing rather than reading something else; 'sandbox:' reads a role's own, seed-only, copy, read-only or "
                          "read-write channel (#200)." % (of.written, held.channel, held.mode))
@@ -472,8 +507,7 @@ def _of_another(a: Asked, of: Another, role: Role, p: Plan) -> tuple[str, str]:
             _no_link_below(held.store, held.rest, a, of, role, p.ways)
             asbs = held.store + (BELOW + held.rest.lstrip("/") if held.rest else "")
     if not p.ways(path).kind:
-        p.said.append((False, "connect: '%s' has nothing at '%s' yet; skipped this launch" % (of.written, a.at)))
-        return "", ""
+        return Lacks(False, "connect: '%s' has nothing at '%s' yet" % (of.written, a.at))
     return path, asbs
 
 

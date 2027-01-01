@@ -94,6 +94,92 @@ def test_what_is_on_record_is_what_each_channel_has_and_another_role_reads_it(w)
     assert status == 0 and bound(args, w.path("~/.pr/docs/f")) == ("--ro-bind-own", store + "/./f")
 
 
+def test_a_seed_is_taken_once_the_other_role_has_one_and_is_kept_once_that_is_gone(w):
+    """Until then the place is empty, but for where another channel's is, and no store is made that would stand in its way. What the role then has stays its own, whatever becomes of the other's."""
+    at, theirs, its = w.path("~/.pr/docs"), w.other.slot("docs", "own", w.path("~/.pr/docs")), w.store.slot("docs", "seed-only", w.path("~/.pr/docs"))
+    pathlib.Path(at, "x").write_text("the user's")
+    w.of_b(("docs", "own", at, theirs))
+    for _ in range(2):
+        status, _, args = w.ask("docs = seed-only sandbox:@b")
+        option, source = bound(args, at)
+        assert status == 0 and option == "--ro-bind-own" and source.startswith(str(w.top / "session/")) and os.listdir(source) == ["in"] and not os.path.lexists(its)
+    os.makedirs(theirs)
+    pathlib.Path(theirs, "f").write_text("b's")
+    assert w.ask("docs = seed-only sandbox:@b")[0] == 0 and text(its + "/f") == "b's"
+    pathlib.Path(its, "g").write_text("its own")
+    shutil.rmtree(theirs)
+    status, _, args = w.ask("docs = seed-only sandbox:@b")
+    assert status == 0 and bound(args, at) == ("--bind-own", its) and sorted(os.listdir(its)) == ["f", "g"] and text(at + "/x") == "the user's"
+
+
+def test_a_copy_is_kept_whole_while_the_other_role_has_nothing_and_follows_it_again(w):
+    at, theirs, its = w.path("~/.pr/docs"), w.other.slot("docs", "own", w.path("~/.pr/docs")), w.store.slot("docs", "copy", w.path("~/.pr/docs"))
+    w.of_b(("docs", "own", at, theirs))
+    for has in "1", "", "2":
+        if has:
+            os.makedirs(theirs)
+            pathlib.Path(theirs, "f").write_text(has)
+        status, _, args = w.ask("docs = copy sandbox:@b")
+        assert status == 0 and bound(args, at) == ("--bind-own", its) and text(its + "/f") == (has or "1")
+        if has:
+            shutil.rmtree(theirs)
+
+
+@pytest.mark.parametrize("mode", ["read-only", "copy", "seed-only"])
+@pytest.mark.parametrize("below", ["inner = read-write", "inner = own", "~/.pr/docs/new/ = own"])
+def test_a_place_below_an_empty_one_is_mounted_there_and_no_mount_is_of_the_users_directory(w, mode, below):
+    """Where the other role has nothing: what lies below has its own mount, and nothing above it is fixed in the user's own."""
+    at = w.path("~/.pr/docs")
+    os.mkdir(at + "/in")
+    w.of_b(("docs", "own", at, "~/none"))
+    status, _, args = w.ask("docs = %s sandbox:@b" % mode, below)
+    over = [args[n + 1] for n in range(len(args) - 2) if mounting(args[n]) and args[n + 2] == at]
+    assert status == 0 and len(over) == 1 and over[0].startswith(str(w.top / "session/")) and bound(args, at + ("/new" if "new" in below else "/in"))
+    assert set(os.listdir(over[0])) == {"in", *(["new"] if "new" in below else [])}  # bwrap makes no place in what shows read-only
+    assert os.listdir(at) == ["in"]
+
+
+@pytest.mark.parametrize("line", ["docs = read-only", "docs = read-only sandbox:@b"])
+def test_the_places_below_an_empty_one_are_there_each_of_its_kind(w, line):
+    """In the launch's own directory, and nothing of them in the home but what a line wants there."""
+    at = w.path("~/.pr/docs")
+    os.rmdir(at)
+    w.of_b(("docs", "own", at, "~/none"))
+    status, got, args = w.ask(line, "inner = own", "~/.pr/docs/new/d/ = own", "~/.pr/docs/f = own")
+    _, empty = bound(args, at)
+    assert status == 0 and os.path.isdir(empty + "/in") and os.path.isdir(empty + "/new/d") and os.path.isfile(empty + "/f") and not os.path.lexists(at) and not [x for x in got["files"] if x.startswith(empty)]
+
+
+def test_below_what_stands_in_for_each_session_no_place_is_made(w):
+    """A session that joins has its own there, over it, which would hide the place."""
+    status, _, args = w.ask("docs = own join-scoped", "inner = own")
+    assert status == 0 and os.listdir(bound(args, w.path("~/.pr/docs"))[1]) == []
+
+
+def test_an_empty_place_makes_nothing_in_the_home_for_a_channel_that_is_made_there(w):
+    w.of_b(("x", "own", "~/x", "/s"))
+    status, _, args = w.ask("made = read-only sandbox:@b")
+    assert status == 0 and bound(args, w.path("~/.made"))[0] == "--ro-bind-own" and not os.path.lexists(w.path("~/.made"))
+
+
+def test_a_role_that_was_given_an_empty_place_has_nothing_for_another(w):
+    pathlib.Path(w.path("~/.pr/docs/x")).write_text("the user's")
+    (pathlib.Path(w.state) / "pr" / w.store.slug / "c").mkdir(parents=True)
+    (pathlib.Path(w.state) / "pr" / w.store.slug / "c/record.tsv").write_text("x\town\t/x\t/s\n")
+    assert w.ask("docs = read-only sandbox:@c", role="b")[0] == 0 and w.other.has(w.path("~/.pr/docs"), "native") == ""
+    status, _, args = w.ask("docs = copy sandbox:@b")
+    assert status == 0 and bound(args, w.path("~/.pr/docs"))[1].startswith(str(w.top / "session/"))
+
+
+def test_a_link_at_the_users_path_is_no_source_of_an_empty_place(w, capfd):
+    """It is judged as for a store of the role's own, and not as for the user's own, read-only."""
+    os.rmdir(w.path("~/.pr/docs"))
+    w.link("~/.pr/docs", "~/.ssh")
+    w.of_b(("x", "own", "~/x", "/s"))
+    own, empty = ((w.ask("docs = " + line)[0], [x for x in said(capfd) if "sandbox:@b" not in x]) for line in ("own", "read-only sandbox:@b"))
+    assert own == empty
+
+
 def test_a_file_of_the_roles_own_starts_from_the_template_and_so_does_a_seed_with_no_source(w):
     at = w.path("~/.pr/conf.json")
     for mode in "own", "seed-only":

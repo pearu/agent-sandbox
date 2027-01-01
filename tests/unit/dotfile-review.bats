@@ -232,7 +232,7 @@ check() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"role reviewer (--role)"* ]]
   [[ "$output" =~ memory\ +read-only\ +sandbox:@impl\ +\.agent-sandbox\ \[connect:reviewer\] ]]
-  [[ "$output" == *"memory: sandbox:@impl: nothing there; skipped"* ]] # impl never ran, nothing native
+  [[ "$output" == *"memory: sandbox:@impl: an empty one, read-only: nothing there"* ]] # impl never ran, nothing native
   [[ "$output" =~ \./\.git\ +own\ +declared\;\ this\ role\'s\ own ]]
 }
 

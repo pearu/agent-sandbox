@@ -996,8 +996,8 @@ shows of a profile:
   what a launch gives there: native, a store of this role's, of one run or of each
   session, an overlay, a declared path (or that it does not exist yet, so a launch skips
   it), another role's store for a `sandbox:` source, an empty one, read-only, where
-  native has nothing, or a per-launch blank. Where a launch would be refused for what a
-  line asks or for a symbolic link on its way, the place has the launch's own sentence;
+  native or that other role has nothing, or a per-launch blank. Where a launch would be
+  refused for what a line asks or for a symbolic link on its way, the place has the launch's own sentence;
   so has one whose link a launch would ask you about, and one that an approved link moves
   says where it is. What would refuse a launch and is no place's -- no `pasta` for
   `strict`, no bubblewrap -- stands below them. The last line says what becomes of a
