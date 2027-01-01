@@ -9,7 +9,7 @@ setup() {
   PROJ="$(cd "$H/proj" && pwd -P)"
   CFG="$H/home/.config/agent-sandbox"
   # Claude Code's scheme: every character outside [A-Za-z0-9-] becomes "-",
-  # one for one (see _claude_project_slug and probes/slug-probe.sh).
+  # one for one (see slug in profiles/claude/profile.py and probes/slug-probe.sh).
   # shellcheck disable=SC2329 # called from the tests below
   slug() { printf '%s' "$1" | sed 's:[^A-Za-z0-9-]:-:g'; }
   C="$H/home/.claude"

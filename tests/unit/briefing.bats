@@ -404,7 +404,7 @@ CHECK
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [ "$status" -eq 0 ]
   local n
-  n="$(bash -c '. "$1"; profile_telemetry_hosts | grep -c .' _ "${ENGINE%/*}/profiles/claude/profile.sh")"
+  n="$(grep -c '^    "[.a-z0-9-]*",$' "${ENGINE%/*}/profiles/claude/profile.py")" # TELEMETRY's
   [[ "$output" == *"  network: the agent's own telemetry is refused and not reported to it ($n hosts)"* ]]
   printf '[net]\nhosts = public\n' >"$PROJ/.agent-sandbox"
   approve

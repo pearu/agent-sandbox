@@ -15,11 +15,11 @@ import re
 from collections.abc import Iterable, Iterator, Mapping
 from typing import NamedTuple
 
-from ..core import agent, conda, files, tilde
+from ..core import Refused, agent, conda, files, questions, tilde
 from ..core.agent import BASE, LINE, Level
 from ..core.connect import PROJECT, Lacks, Of, Outside, Store, filled, reading
 from ..core.links import DIR
-from ..core.external.profile import Facts
+from ..core.module import Module
 from ..core.policy import Entry, Header, Policy
 from ..core.terminal import shown
 from ..core.text import awk_fields, quote, realpath_s
@@ -83,13 +83,13 @@ def _entries(p: Policy | None, of: Of) -> Iterator[str]:
 # ---- the policy ----
 
 class Seen(NamedTuple):
-    """What it is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, what the role is TOLD, and the FACTS that the profile's script alone has; what names stand beside, OF; and the name asb was INVOKED by."""
+    """What it is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, what the role is TOLD, and what the profile's MODULE says; what names stand beside, OF; and the name asb was INVOKED by."""
 
     who: Who
     reach: Reach
     given: Channels
     told: Told
-    facts: Facts
+    module: Module
     of: Of
     invoked: str
 
@@ -103,7 +103,7 @@ def text(s: Seen, x: Looked, account: Account | None, environ: Mapping[str, str]
 def policy(s: Seen) -> str:
     """The head; a line for each thing that holds; and the rows."""
     head = "Policy: profile %s, role %s (%s), preset %s" % (s.who.contract.name, s.of.role, s.who.where.removeprefix(".agent-sandbox "), s.given.preset.value)
-    return _section(head, [*_who(s), *_reach(s), *_briefed(s), *_told(s), *s.facts.notes, *_rows(s)])
+    return _section(head, [*_who(s), *_reach(s), *_briefed(s), *_told(s), *s.module.notes(questions.Told(s.told.inbox, s.told.summary, s.told.context.path, s.told.asking.path)), *_rows(s)])
 
 
 def _rows(s: Seen) -> Iterator[str]:
@@ -143,12 +143,12 @@ def _who(s: Seen) -> Iterator[str]:
 
 
 def _level(s: Seen, what: str, x: Level, hook: str, given: str, off: bool = False) -> Iterator[str]:
-    """X, a level of the session's, which the profile's HOOK takes, if its script has it. It is GIVEN by a way that may be OFF. One that is no value never comes here: the review stops at such a file."""
+    """X, a level of the session's, which the profile's HOOK gives, if its module says that it can. It is GIVEN by a way that may be OFF. One that is no value never comes here: the review stops at such a file."""
     name = s.who.contract.name
     if x.value == BASE:
         yield "%s: none, the agent's own (-, %s)" % (what, x.whence)
     elif x.value:
-        how = ("NOT APPLIED: profile %s has no way to give its agent one (%s)" % (name, hook) if hook not in s.facts.takes
+        how = ("NOT APPLIED: profile %s has no way to give its agent one (%s)" % (name, hook) if what not in s.module.levels
                else "NOT APPLIED: profile %s gives it %s, and the briefing is off" % (name, given) if off
                else "given by profile %s (%s) %s" % (name, hook, given))
         yield "%s: %s -- %s; %s" % (what, x.value, x.whence, how)
@@ -177,8 +177,8 @@ def _reach(s: Seen) -> Iterator[str]:
         yield "network: every public host -- the allowlist does not apply; localhost, the LAN and [deny] stay refused"
     if r.net.value == "strict":
         yield from ("network: agent port %s published at %s" % (p.rpartition(":")[2], published(p)) for p in r.agent_ports.each)
-    if s.facts.telemetry and listed:
-        yield "network: the agent's own telemetry is refused and not reported to it (%d hosts)" % len(s.facts.telemetry)
+    if s.module.telemetry and listed:
+        yield "network: the agent's own telemetry is refused and not reported to it (%d hosts)" % len(s.module.telemetry)
     for tool, host, off in TOOLS:
         if s.given.preset.value != "native":  # whose variables are the shell's
             yield "telemetry: %s's usage telemetry is off (%s, DO_NOT_TRACK=1)%s" % (tool, off, " and %s is refused; opt in with an [allow] line" % host if listed else "")
@@ -303,7 +303,7 @@ def _named(key: str, g: Given, of: Of) -> str:
     """The path KEY; where it is a channel's own for the project that G's store is of, as that channel of that project."""
     if isinstance(g.source, Store):
         there = of._replace(project=g.source.project)
-        with contextlib.suppress(Lacks):  # the profile has no name for that project, so no channel's path is that project's
+        with contextlib.suppress(Lacks, Refused):  # the profile has no name for that project, or fails at it, so no channel's path is that project's
             for c in of.contract.channels:
                 if any("{slug}" in p.path and filled(p.path, there) == key for p in c.paths):
                     return "%s of %s" % (c.name, tilde(g.source.project, of.guard.home))

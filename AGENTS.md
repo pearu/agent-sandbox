@@ -14,7 +14,7 @@ it as one.
 | Path | Role |
 |---|---|
 | `agent-sandbox` | The engine (bash). Provider-agnostic: bwrap layout, network modes, CA handling, SSH broker + janitor, conda passthrough, launch. Security-sensitive. |
-| `profiles/<name>/profile.sh`, `profiles/<name>/agent-sandbox` | One provider profile per agent: its script and its own dot-file (#181). `profiles/claude/` is the flagship; `profile.sh` documents the profile contract in its header. |
+| `profiles/<name>/agent-sandbox`, `profile.py`, `profile.sh` | One provider profile per agent: its own dot-file (#181), its module, for what it says as code, and its script, for what it makes at a launch. `profiles/claude/` is the flagship; docs/profiles.md is the contract. |
 | `components/` | The files the installer places on a host: the mitmproxy allowlist addon, the starter allowlist, the systemd unit template, AppArmor profiles. **Source of truth.** |
 | `agent_sandbox/` | The engine's Python package (#504): run by its path with asb's own Python environment (install.sh builds it), standard library only. It holds `--init` (`init/`), what a line of asb says (`core/line.py`, asked at its start through `entry.py`), what a `.agent-sandbox` says (`core/policy.py`), which the engine plays through `dotfile/bridge.py`, its approval (`core/approval.py`) and the review (`trust/`), and the self-check install.sh's deep check runs. |
 | `install.sh.in` | The installer template, with `@@INCLUDE components/...@@` markers. **Source of truth.** |

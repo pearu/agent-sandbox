@@ -2,7 +2,8 @@
 # profiles/claude/profile.py, the claude profile's file formats, driven directly: each
 # subcommand, its refusals, and the exit codes profile.sh's fallbacks depend on. The
 # hooks around it (what a launch does when it fails) are tested through the engine in
-# config-channel.bats, transcripts.bats, briefing.bats and routing.bats.
+# briefing.bats and routing.bats; and what its module says, which asb's package asks, by
+# tests/python/test_profile_claude.py.
 #
 # AGENT_SANDBOX_TEST_PYTHON may wrap the interpreter, e.g. "coverage run -a ..." for the
 # coverage stage.
@@ -14,65 +15,6 @@ setup() {
 }
 py() { ${AGENT_SANDBOX_TEST_PYTHON:-python3} "$PY" "$@"; }
 pyget() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))" "$@"; }
-
-@test "config-view: every top-level key, and of the projects only this one's" {
-  printf '%s' '{"oauthAccount":{"e":"x"},"mcpServers":{"m":{}},"projects":{"/p/mine":{"t":1},"/p/other":{"secret":1}}}' >"$T/c.json"
-  run py config-view "$T/c.json" "$T/view" --project /p/mine
-  [ "$status" -eq 0 ]
-  [ "$(pyget "$T/view" 'sorted(d)')" = "['mcpServers', 'oauthAccount', 'projects']" ]
-  [ "$(pyget "$T/view" 'list(d["projects"])')" = "['/p/mine']" ]
-  [ "$(stat -c %a "$T/view")" = 600 ]
-}
-
-@test "config-view: a missing or unparsable source is an empty config, which still parses" {
-  run py config-view "$T/none.json" "$T/v1" --project /p
-  [ "$status" -eq 0 ]
-  [ "$(cat "$T/v1")" = '{"projects": {}}' ]
-  printf 'not json' >"$T/bad.json"
-  run py config-view "$T/bad.json" "$T/v2" --project /p
-  [ "$status" -eq 0 ]
-  [ "$(cat "$T/v2")" = '{"projects": {}}' ]
-}
-
-@test "config-view: an existing view is never overwritten (the hook removes it first)" {
-  printf 'KEEP' >"$T/view"
-  run py config-view "$T/none.json" "$T/view" --project /p
-  [ "$status" -eq 1 ]
-  [ "$(cat "$T/view")" = KEEP ]
-}
-
-@test "history-view: matches the project FIELD, not the bytes anywhere on the line" {
-  # MEASURED, leak study row 4 (#73). The old filter was a fixed-string grep for
-  # "project":"<dir>": the closing quote rules out prefix collisions and nothing else,
-  # so a record whose own project is someone else's reached this sandbox as soon as it
-  # quoted or nested the target path.
-  {
-    printf '%s\n' '{"display":"MINE","project":"/home/u/mine"}'
-    printf '%s\n' '{"display":"THEIRS","project":"/home/u/other"}'
-    printf '%s\n' '{"display":"NESTED","meta":{"project":"/home/u/mine"},"project":"/home/u/other"}'
-    printf '%s\n' '{"display":"\"project\":\"/home/u/mine\"","project":"/home/u/other"}'
-  } >"$T/h.jsonl"
-  run py history-view "$T/h.jsonl" "$T/view" --project /home/u/mine
-  [ "$status" -eq 0 ]
-  [[ "$(cat "$T/view")" == *'"display":"MINE"'* ]]
-  [ "$(grep -c . "$T/view")" -eq 1 ]
-  [ "$(stat -c %a "$T/view")" = 600 ]
-}
-
-@test "history-view: drops a line it cannot parse; a missing source is an empty view" {
-  {
-    printf '%s\n' 'not json at all "project":"/home/u/mine"'
-    printf '%s' '{"display":"MINE","project":"/home/u/mine"}' # no trailing newline
-  } >"$T/h.jsonl"
-  run py history-view "$T/h.jsonl" "$T/view" --project /home/u/mine
-  [ "$status" -eq 0 ]
-  [ "$(grep -c . "$T/view")" -eq 1 ]
-  [[ "$(tail -c 1 "$T/view" | od -An -c)" == *'\n'* ]] # a record ends its line
-  run py history-view "$T/none.jsonl" "$T/v2" --project /home/u/mine
-  [ "$status" -eq 0 ]
-  [ -e "$T/v2" ]
-  [ ! -s "$T/v2" ]
-}
 
 @test "trust-recorded and mark-trust: recorded in place, everything else kept" {
   printf '%s' '{"keep":1,"projects":{"/p/other":{"x":2}}}' >"$T/c.json"
@@ -334,9 +276,9 @@ OURS_SKILLS='{"hooks":{},"skillOverrides":{"auto-mode-setup":"off"}}'
 @test "a call it does not understand is a usage error, exit 2" {
   run py
   [ "$status" -eq 2 ]
-  run py config-view only-one --project /p
+  run py trust-recorded only-one
   [ "$status" -eq 2 ]
-  [[ "$output" == *"profile.py config-view SOURCE VIEW --project DIR"* ]]
+  [[ "$output" == *"profile.py trust-recorded FILE DIR..."* ]]
   run py bogus
   [ "$status" -eq 2 ]
 }

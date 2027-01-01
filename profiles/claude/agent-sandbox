@@ -201,8 +201,8 @@ statsigapi.net
 # A CHANNEL is named by what it carries; a section says where THIS agent keeps it, a path
 # per line. The engine owns the modes and the mechanism, the profile owns the paths. A
 # trailing `/` is a directory, else a file (#189). A value says what the table says
-# about that path: `outside:SRC` -- the path it follows outside; `filter:FN` -- the
-# profile function that writes the seeding modes' view of it; `vendor:PREFIX` -- paths
+# about that path: `outside:SRC` -- the path it follows outside; `filter:NAME` -- the
+# view of it that the seeding modes read, of VIEWS in profile.py; `vendor:PREFIX` -- paths
 # under it the agent itself rewrites on both sides, which a conflict warning does not
 # name; `start:FILE` -- what its store starts as when there is nothing to seed from
 # (`own`, or `seed-only` with no source), a template beside this file ({profile}).
@@ -272,7 +272,7 @@ reach = context -- their descriptions are in every session, a body when invoked
 # .claude.json is "corrupted" and the session fails, while {} runs -- Claude Code
 # rebuilds the account block itself.
 [channel:config]
-{base}/.claude.json = outside:~/.claude.json filter:_claude_config_filter start:{profile}/config.json
+{base}/.claude.json = outside:~/.claude.json filter:config start:{profile}/config.json
 
 # EVERY PROJECT'S STATE IS A CHANNEL (#196): Claude Code keeps each project's
 # conversations and memory under projects/<slug>/, and another project's are none of this
@@ -294,7 +294,7 @@ reach = searched -- another project's memory, found when the agent looks
 {base}/usage-data/
 {base}/file-history/
 {base}/plans/
-{base}/history.jsonl = filter:_claude_history_view
+{base}/history.jsonl = filter:history
 {base}/projects/{slug}/
 
 # MEMORY IS A CHANNEL (#196): what Claude Code writes down for the next session of this

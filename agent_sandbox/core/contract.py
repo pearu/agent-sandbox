@@ -2,7 +2,7 @@
 launch need it, so it is core's. docs/profiles.md has each key.
 
 IT LOOKS AT NO PATH: a function of the two texts, the profile's directory, the user's home and the environment. Two things are so not decided in it. Whether the base is a
-place that a sandbox may be given is core/profiles.py's. And what a project is called in the agent's own state, `{slug}` and `{slug:PATH}`, only the profile's script knows: a value that has one is a TEMPLATE, as written but
+place that a sandbox may be given is core/profiles.py's. And what a project is called in the agent's own state, `{slug}` and `{slug:PATH}`, only the profile's module knows: a value that has one is a TEMPLATE, as written but
 for `{base}`, `{profile}` and `~`.
 
 EACH LINE IS READ FOR ITSELF. One that the file may not have refuses the file, by the reason of the first (`refused`), and the others stand: a verb that looks at what runs, or stops
@@ -89,7 +89,7 @@ class Env(NamedTuple):
 @dataclasses.dataclass(frozen=True, slots=True)
 class Path:
     """A path of a channel's: KIND, `dir` or `file`; the PATH, absolute, a template; WRITTEN, as the file has it; SAYS, what its line says of it, in order, each with its value: `outside`,
-    the path it follows outside; `filter`, the script's function that writes the seeding modes' view of it; `start`, what it begins as; `vendor`, paths under it the agent itself
+    the path it follows outside; `filter`, the view of the profile's module that the seeding modes read of it; `start`, what it begins as; `vendor`, paths under it the agent itself
     rewrites, which a conflict's warning does not name; `links` (#401), it may be reached through a link."""
 
     kind: str

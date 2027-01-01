@@ -8,7 +8,7 @@ import dataclasses
 import os
 from collections.abc import Mapping
 
-from . import profiles, read_text, tilde
+from . import module, profiles, read_text, tilde
 from .contract import Contract
 from .external import profile
 from .which import there
@@ -102,7 +102,11 @@ def _first_word(text: str) -> str:
 
 
 def broken(c: Contract, environ: Mapping[str, str]) -> str:
-    """What is wrong with a profile that no launch can use; "" where nothing is. Its script is read, and not run."""
+    """What is wrong with a profile that no launch can use; "" where nothing is. Its script and its module are read, and not run."""
     if c.refused:
         return "file is refused: " + c.refused.removeprefix("profile '%s': " % c.name).removesuffix(".")  # a part of a sentence
+    try:
+        module.compiled(c.directory)
+    except Exception:
+        return module.FILE + " is not Python"
     return "" if profile.is_bash(environ, c.directory) else "profile.sh is not bash"

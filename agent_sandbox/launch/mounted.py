@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import functools
 import os
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -21,8 +20,9 @@ from typing import NamedTuple, Protocol
 
 from ..core import ENC, ERRS, Refused, files, msg, state_dir, tilde
 from ..core.connect import PROJECT, Of, filled
-from ..core.external import bwrap, profile
+from ..core.external import bwrap
 from ..core.links import DIR, FILE, Link, Record
+from ..core.module import module
 from ..core.mounts import HOSTS, How, Mount, Place
 from ..core.opened import BELOW, plain
 from ..core.stores import Store
@@ -494,16 +494,16 @@ def _variables(g: Goes) -> dict[str, str]:
     return {**environment.variables(g.of, script, r, g.role.native, path, g.environ, lambda text: g.say(True, text)), **environment.of_conda(g.conda, r, g.environ), **(g.ssh.variables if g.ssh else {}), **(g.proxy.variables() if g.proxy else {})}
 
 
-def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple[Of, Gate]], slug: Callable[[str], str]) -> int:
+def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple[Of, Gate]]) -> int:
     """`launch PROJECT PROFILES INVOKED PROFILE SESSION QUIET INSIDE`, a launch's (_as_launch_question): what bash said is in SESSION/question, and the answer goes there."""
     project, directory, invoked, name, session, quiet, inside = argv
     project, said = plain(project), read(session + "/question")  # a shell keeps the two slashes of `cd //home/me`
     _, _, _, component, itself = said["role"]
     of, gate = judge(project, directory, invoked, name, environ)
-    of = of._replace(slug=functools.cache(slug))
+    of = of._replace(slug=lambda path: module(of.contract).slug(path))
 
     def by(tops: tuple[str, ...]) -> made.Of:
-        return made.Of(environ["HOME"], tops, native, session, component, lambda key: "%s --reset %s %s" % (invoked, key, itself), lambda f, at, to: profile.viewed(environ, of.contract.directory, f, at, to, project))
+        return made.Of(environ["HOME"], tops, native, session, component, lambda key: "%s --reset %s %s" % (invoked, key, itself), lambda name, source: module(of.contract).view(name, source, project))
     try:
         if not _is_here(project):
             raise _turned(project, environ["HOME"])

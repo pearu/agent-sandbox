@@ -15,6 +15,7 @@ import pytest
 from agent_sandbox.core import Refused, line, policy
 from agent_sandbox.core.connect import Bad, Outside, Store, declared
 from agent_sandbox.core.contract import MODES, Channel, Path
+from agent_sandbox.core.module import Module
 from agent_sandbox.launch import given
 from agent_sandbox.launch.given import Briefed, Given
 from agent_sandbox.launch.reach import Word
@@ -347,7 +348,7 @@ def test_f_a_line_that_starts_no_session_is_briefed_from_nothing(place):
 
 def test_f_the_review_says_it_of_the_projects_file(ways):
     of = ways.of()
-    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, ways.contracts, lambda directory, function, *args: slug(*args), chosen="claude")
+    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, ways.contracts, lambda c: Module(c.name, c.directory, {"slug": slug}), chosen="claude")
     says = lambda x: [(n.kind, n.stops, ways.shown(n.text)) for n in notes(policy.read("[connect]\n%s\n" % x), facts)]  # noqa: E731
     why = "the sandbox's own policy file is never the agent's to write (#143). Any other mode keeps its writes inside; 'copy' gives it a copy of its own (profile claude); a launch refuses the line."
     assert says("./.agent-sandbox = read-write") == [(REFUSED, False, "connect: './.agent-sandbox = read-write': " + why)]
@@ -356,7 +357,7 @@ def test_f_the_review_says_it_of_the_projects_file(ways):
 
 def test_the_review_says_that_a_path_cannot_be_kept_on_record(place):
     of = place.of()
-    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, place.contracts, lambda directory, function, *args: slug(*args), chosen="claude")
+    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, place.contracts, lambda c: Module(c.name, c.directory, {"slug": slug}), chosen="claude")
     (kind, _, text), = [(n.kind, n.stops, place.shown(n.text)) for n in notes(policy.read("[connect]\n./a\tb/ = own\n"), facts)]
     assert (kind, text) == (REFUSED, "connect: './a\tb/ = own': refusing './a\tb/': '%J/a\tb' has a tab or a line break in it, and asb cannot keep such a path on record. Rename it (profile claude); a launch refuses the line.")
 
@@ -575,7 +576,7 @@ def test_the_review_says_of_a_line_what_the_launch_does(place, inputs):
     """`refused`, in the launch's words, of each line that refuses it by itself, and of no other. That the role's own policy is `read-write` is not a line's to say, and the review has no word of it yet."""
     lines = {x for _, _, _, said, _ in inputs for _, x in said if not x.startswith(("./.agent-sandbox", ".asb/"))}
     of = place.of()
-    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, place.contracts, lambda directory, function, *args: slug(*args), chosen="claude")
+    facts = Facts(of.project, of.guard.home, of.guard.state, of.guard.root, place.contracts, lambda c: Module(c.name, c.directory, {"slug": slug}), chosen="claude")
     n = 0
     for x in lines:
         file = "[connect:a]\n%s\n" % x

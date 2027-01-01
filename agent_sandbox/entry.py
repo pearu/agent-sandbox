@@ -13,18 +13,18 @@ No feature: it is the package's, as __main__.py is, and calls the features."""
 from __future__ import annotations
 
 import contextlib
-import functools
 import os
 import signal
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, approval, conda, connect, keeper, logins, profiles, proxy, session_base, state_dir, which
+from .core import agent, approval, conda, connect, keeper, logins, profiles, proxy, questions, session_base, state_dir, which
 from .core.connect import Of
 from .core.external import bwrap, profile
 from .core.links import Record
 from .core.line import LAUNCH, USAGE, Host, Line, read
+from .core.module import module
 from .core.protected import Guard
 from .core.stores import Store
 from .core.ways import Ways
@@ -232,19 +232,20 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                         out += names.of_bwrap(e, w)
                 out += [*names.of_reach(r), *(names.of_proxy(port.number) if port else ()), *names.of_given(given_), *of_told]
             out += _who(w, x, live, h, handed)
+            if r and x.verb in (LAUNCH, "--exec"):  # the last that may refuse it
+                module(w.contract).runs(questions.Line(x.verb == "--exec", names.word_of(w, x), x.command if x.verb == "--exec" else (*w.before, *x.command[1:], *w.after)))
             if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)
                 from .launch import check, mounted
 
-                facts = profile.facts(environ, w.contract.directory, {name: value for _, name, value in of_told})
                 account = base.Account(w.account.name, w.account.directory) if w.account.name else None
                 for text in plan.hidden(w.contract, w.policy, of.role)[1]:
                     core.msg(text)
-                says = _asks(out, w, account, Store.of(h.state, w.contract.name, h.project, of.role), facts, asb, environ)
+                says = _asks(out, w, account, Store.of(h.state, w.contract.name, h.project, of.role), asb, environ)
                 looks = mounted.looked(of, core.session_base(environ) + "/check", says, environ, _trust(x, asb, environ, w.contract.name))
                 if told_.start and told_.start.why:  # a launch ends at it, before it comes to a link
                     looks = looks._replace(refuses=[("", told.refusal(told_.start, of.role, asb.invoked)), *looks.refuses], asks=())
-                seen = check.Seen(w, r, given_, told_, facts, of, asb.invoked)
+                seen = check.Seen(w, r, given_, told_, module(w.contract), of, asb.invoked)
                 out += names.of_looks(check.text(seen, looks, account, environ, cli.verbose(x, environ), approval.standing(os.getcwd(), environ["HOME"]) not in STANDS))
     if x.verb == "--check" and not asb.one:
         named = w.contract.name if isinstance(w, who.Who) and w.named.words and not x.command else ""
@@ -274,13 +275,13 @@ def _trust(x: Line, asb: Asb, environ: Mapping[str, str], named: str = "") -> Tr
     return Trust.of(os.getcwd(), asb.profiles, asb.invoked, named or x.last("--profile"), environ)
 
 
-def _asks(handed: Iterable[names.Name], w: who.Who, account: base.Account | None, store: Store, facts: profile.Facts, asb: Asb, environ: Mapping[str, str]) -> dict[str, list[str]]:
-    """What the engine would hand a launch of W in the role that has STORE, by its groups (_as_launch_question): of what it was HANDED here, and of the profile's FACTS, whose lists the contract's own add to."""
+def _asks(handed: Iterable[names.Name], w: who.Who, account: base.Account | None, store: Store, asb: Asb, environ: Mapping[str, str]) -> dict[str, list[str]]:
+    """What the engine would hand a launch of W in the role that has STORE, by its groups (_as_launch_question): of what it was HANDED here, and of the lists of the profile's script, which the contract's own add to."""
     has: dict[str, list[str]] = {}
     for act, name, value in handed:
         if act == "own" or name == "_given":
             has.setdefault(name, []).append(value)
-    lists = {name: [*own, *has.get(name, [])] for name, own in facts.lists.items()}
+    lists = {name: [*own, *has.get(name, [])] for name, own in profile.lists(environ, w.contract.directory).items()}
     agent_ = which.Agent("", "")
     with contextlib.suppress(core.Refused):  # it is not installed: --check goes on
         agent_ = which.binary(w.named.words[0] if w.named.words else w.contract.command, w.contract, w.whose, asb.engine, asb.invoked, environ)
@@ -293,7 +294,7 @@ def _of(w: who.Who, h: who.Host) -> Of:
     """What a line of [connect] is read beside, for W."""
     c, home = w.contract, h.environ["HOME"]
     guard = Guard(home, h.state, conda.placed(h.environ)[0], c.base.path, c.accounts.files, session_base(h.environ))
-    return Of(c, guard, os.getcwd(), w.role or "default", functools.cache(functools.partial(profile.said, h.environ, c.directory, "profile_slug")))
+    return Of(c, guard, os.getcwd(), w.role or "default", lambda path: module(c).slug(path))
 
 
 def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Handed | None) -> Iterator[names.Name]:
@@ -318,7 +319,7 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Hand
     def slug(path: str) -> str:
         return of.slug(os.path.realpath(home + path[1:] if path[:1] == "~" else path) if path else of.project)
 
-    yield from names.of_contract(c, slug, goes_on=x.verb in who.LOOKS)
+    yield from names.of_contract(c, slug, looks=x.verb in who.LOOKS)
     if handed:
         yield from names.of_kept(given.kept_at(handed.channels, of))
         hide, said = plan.hidden(c, w.policy, role)

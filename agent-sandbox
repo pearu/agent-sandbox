@@ -5733,17 +5733,6 @@ agent_sandbox() (
     set -- bash -c 'exec -a "$0" sleep infinity' agent-sandbox-serve
   fi
 
-  # ---- profile routing: sandbox this invocation, or hand it off ----
-  # With the project's trusted .agent-sandbox now read, let the profile decide what
-  # to do with the agent's own argv: run it here itself (a command that must not be
-  # sandboxed, such as one typed inside a sandbox) and never return, or return 0 to
-  # go on to the role's launch. It reads the engine locals it needs (_df_profile_kv,
-  # cwd, engine, profile_bin, profile) by dynamic scope, as the other profile hooks
-  # do. `--trust` never routes.
-  if declare -F profile_route >/dev/null; then
-    profile_route "$@" || return $?
-  fi
-
   # ---- the keeper: join this role's running launch, or start it (#121) ----
   # Everything above resolved what this invocation asks for and did nothing to the
   # host; everything below builds a launch. So this is where a running keeper is

@@ -184,13 +184,13 @@ def test_what_is_a_profiles_has_the_absolute_entries_of_path(tmp_path, monkeypat
         (d / "bash").write_text('#!/bin/sh\necho %s >>%s\nexec /bin/bash "$@"\n' % (d.name, log))
         for name in ("curl", "bash"):
             (d / name).chmod(0o755)
-    (prof / "profile.sh").write_text('word() { echo "$PATH"; curl 2>/dev/null; }\n')
+    (prof / "profile.sh").write_text('profile_env_pass=("$PATH" "$(curl 2>/dev/null)")\n')
     (prof / "resolve.sh").write_text('echo "$PATH"; curl 2>/dev/null\n')
     (prof / "resolve.sh").chmod(0o755)
     monkeypatch.chdir(cwd)
     absolute = "%s" in path
     env = {"HOME": str(tmp_path), "PATH": path % tools if absolute else path}
-    said = [profile.said(env, str(prof), "word"), profile.resolved(env, str(prof), "1", "p", "")[1].rstrip("\n")]
+    said = ["\n".join(profile.lists(env, str(prof))["profile_env_pass"]).rstrip("\n"), profile.resolved(env, str(prof), "1", "p", "")[1].rstrip("\n")]
     assert profile.is_bash(env, str(prof))
     assert said == (["%s:/usr/bin:/bin\ntools" % tools] * 2 if absolute else [os.defpath] * 2)  # the system's curl says nothing on stdout
     assert set(log.read_text().split() if log.exists() else ()) == ({"tools"} if absolute else set())

@@ -16,6 +16,7 @@ from test_launch_links import counting
 from test_plan import drawn
 
 from agent_sandbox.core import Refused, state_dir, stores
+from agent_sandbox.core.files import own
 from agent_sandbox.core.links import DIR, FILE, Link, Record, followed
 from agent_sandbox.core.logins import Login
 from agent_sandbox.core.opened import BELOW, IsLink, asbs, opened
@@ -203,28 +204,60 @@ def test_a_source_that_is_missing_is_made_as_the_place_wants_it(w):
     assert modes == [0o700, 0o755] and stat.S_IMODE(os.stat(w.path("~/.made")).st_mode) == 0o755
 
 
-@pytest.mark.parametrize("how", ["a view", "none"])
-def test_a_filter_reads_a_copy_by_the_sources_name_and_its_view_is_what_is_read(w, how, capfd):
-    """One that makes none refuses the launch, and says why; nothing of the source is in the store then."""
-    does = '[[ "$1" != "$HOME/.conf.json" && "${1##*/}" == .conf.json && $(_as_project_dir) == %s ]] && printf "view of %%s" "$(<"$1")" >"$2"' % w.project
-    w.on_disk("[channel:conf]\n{base}/other.json = outside:~/.conf.json filter:_view\n", "_view() { %s; }\n" % (does if how == "a view" else '_as_msg "no view of it"; return 1'))
-    w.profile("[channel:conf]\n{base}/other.json = outside:~/.conf.json filter:_view\n")
-    status, _, args = w.ask("conf = copy")
+def test_a_sessions_own_file_is_new_and_the_users_alone_and_never_written_over(tmp_path):
+    """As a view is, and each file of the briefing."""
+    at = tmp_path / "view"
+    own(str(at), b"KEEP")
+    assert at.read_bytes() == b"KEEP" and stat.S_IMODE(at.stat().st_mode) == 0o600
+    (tmp_path / "l").symlink_to(tmp_path / "none")
+    for path in at, tmp_path / "l":
+        with pytest.raises(FileExistsError):
+            own(str(path), b"other")
+    assert at.read_bytes() == b"KEEP" and not (tmp_path / "none").exists()
+
+
+FILTERED = "[channel:conf]\n{base}/other.json = outside:~/.conf.json filter:seen\n"
+SEEN = "VIEWS = {'seen': lambda source, project: b'view of ' + source}\n"
+
+
+def test_a_view_is_made_of_the_sources_bytes_and_the_project_and_is_what_is_read(w):
+    w.on_disk(FILTERED, "VIEWS = {'seen': lambda source, project: b'%s of %s' % (source, project.encode())}\n")
+    w.profile(FILTERED)
     store = w.store.slot("conf", "copy", w.path("~/.pr/other.json"))
-    if how == "a view":
-        assert status == 0 and text(store) == "view of the user's"
-    else:
-        assert status and args is None and not os.path.exists(store) and "no view of it" in said(capfd)
+    for source, want in ("the user's", "the user's of %s" % w.project), ("", " of %s" % w.project), (None, " of %s" % w.project):  # one that is not there is an empty one
+        path = pathlib.Path(w.path("~/.conf.json"))
+        path.unlink() if source is None else path.write_text(source)
+        pathlib.Path(store).unlink(missing_ok=True)
+        assert w.ask("conf = seed-only")[0] == 0
+        store = w.store.slot("conf", "seed-only", w.path("~/.pr/other.json"))
+        assert text(store) == want and stat.S_IMODE(os.stat(store).st_mode) == 0o600
 
 
-FILTERED = "[channel:conf]\n{base}/other.json = outside:~/.conf.json filter:_view\n"
+def test_the_project_has_the_name_that_the_profiles_module_gives(w):
+    more = "[channel:mine]\n{base}/p/{slug}/\n"
+    w.on_disk(more)
+    w.profile(more)
+    status, _, args = w.ask("mine = copy")
+    assert status == 0 and bound(args, w.path("~/.pr/p/slug"))
+
+
+@pytest.mark.parametrize("code, why", [
+    ("", "has no view 'seen', which filter:seen of its file names"), ("VIEWS = {'other': lambda *a: b''}\n", "has no view 'seen', which filter:seen of its file names"),
+    ("VIEWS = {'seen': lambda *a: 1 / 0}\n", "the view 'seen' failed: ZeroDivisionError: division by zero"), ("VIEWS = {'seen': lambda *a: 7}\n", "the view 'seen' failed: TypeError: memoryview: a bytes-like object is required, not 'int'")])
+def test_a_source_of_which_no_view_is_made_refuses_the_launch(w, code, why, capfd):
+    """In one line; nothing of the source is in the store then."""
+    w.on_disk(FILTERED, code)
+    w.profile(FILTERED)
+    status, _, args = w.ask("conf = copy")
+    assert (status, args) == (1, None) and not os.path.lexists(w.store.slot("conf", "copy", w.path("~/.pr/other.json")))
+    assert said(capfd)[-1] == "profile 'pr': %s/profiles/pr/profile.py: %s" % (w.top, why)
 
 
 @pytest.mark.parametrize("by", ["l/session", "l/./session", "x/../l/session", "up/l/session"])
 @pytest.mark.parametrize("mode", ["copy", "seed-only"])
 def test_the_view_that_a_filter_makes_is_read_where_the_sessions_directory_is_by_a_link(w, mode, by):
     """The way to it is the user's, as a variable of theirs may have it; the view is a file of asb's own there."""
-    w.on_disk(FILTERED, '_view() { printf "view of %s" "$(<"$1")" >"$2"; }\n')
+    w.on_disk(FILTERED, SEEN)
     w.profile(FILTERED)
     (w.top / "x").mkdir()
     (w.top / "l").symlink_to(w.top)
@@ -245,7 +278,7 @@ def test_the_empty_one_where_another_mount_shows_is_made_where_the_sessions_dire
 @pytest.mark.parametrize("step", ["opens", "read"])
 def test_a_source_with_a_filter_that_becomes_a_link_gives_nothing_of_where_it_leads(w, mode, step, monkeypatch, capfd):
     """Before it is opened the launch is refused; after that the filter sees what was judged."""
-    w.on_disk(FILTERED, '_view() { cat "$1" >"$2"; }\n')
+    w.on_disk(FILTERED, "VIEWS = {'seen': lambda source, project: source}\n")
     w.profile(FILTERED)
     pathlib.Path(w.path("~/o/secret")).write_text("another's")
     turning(monkeypatch, step, lambda: turn(w, "~/.conf.json", "~/o/secret"))

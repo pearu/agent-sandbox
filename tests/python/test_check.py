@@ -20,7 +20,7 @@ from agent_sandbox.core import Refused, agent, contract, policy
 from agent_sandbox.core.agent import LINE, Named
 from agent_sandbox.core.connect import Of, Store, declared
 from agent_sandbox.core.external import profile
-from agent_sandbox.core.external.profile import Facts
+from agent_sandbox.core.module import Module
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.launch import briefing, check, world
 from agent_sandbox.launch.base import Account as OfBase
@@ -209,7 +209,12 @@ def test_n_a_line_to_type_gives_the_source_and_nothing_else(host):
 
 # ---- P, the policy ----
 
-HOOKS = Facts(("profile_effort_args", "profile_auto_compact_args"), ("a.example", "b.example"))
+def said_by(**has):
+    """The module of the profile, that HAS these."""
+    return Module("prof", "/prof", has)
+
+
+SAYS = said_by(LEVELS=("effort", "auto-compact"), TELEMETRY=("a.example", "b.example"))
 CHANNELS = Channels(Word("inherit"), Word("auto"), {"project": Given("read-write", written="project")}, None, (), (), "")
 
 
@@ -218,11 +223,11 @@ def seen(tmp_path_factory):
     """What is seen of a role under FILE: each part of WHO, REACH and GIVEN by its name, else what the file says of it."""
     reached, host = Place(tmp_path_factory.mktemp("reach")), Host(tmp_path_factory.mktemp("host"))
 
-    def one(file=None, *words, role="a", facts=HOOKS, who=None, reach=None, given=None, told=None):
+    def one(file=None, *words, role="a", module=SAYS, who=None, reach=None, given=None, told=None):
         p = None if file is None else policy.read(file, ("prof",))
         w = Who(host.contract, role="" if role == "default" else role, where="--role", policy=p, levels=agent.levels_of(role, p))
         r = reached.reach(file, *words, role=role)
-        return check.Seen(dataclasses.replace(w, **(who or {})), dataclasses.replace(r, **(reach or {})), dataclasses.replace(CHANNELS, **(given or {})), Told(**(told or {})), facts, host.of(role), "asb")
+        return check.Seen(dataclasses.replace(w, **(who or {})), dataclasses.replace(r, **(reach or {})), dataclasses.replace(CHANNELS, **(given or {})), Told(**(told or {})), module, host.of(role), "asb")
     one.host, one.reached = host, reached
     return one
 
@@ -273,7 +278,7 @@ def test_p_a_level(seen, key, name, hook, given):
     file = "[agent:a]\n%s = %%s\n" % key
     at, off = "%s: %s -- .agent-sandbox [agent:a]; " % (key, name), {"briefing": Word("off", "[briefing] mode")}
     assert of(seen(file % name), key) == [at + "given by profile prof (%s) %s" % (hook, given)]
-    assert of(seen(file % name, facts=Facts()), key) == [at + "NOT APPLIED: profile prof has no way to give its agent one (%s)" % hook] == of(seen(file % name, facts=Facts(), reach=off), key)
+    assert of(seen(file % name, module=said_by()), key) == [at + "NOT APPLIED: profile prof has no way to give its agent one (%s)" % hook] == of(seen(file % name, module=said_by(), reach=off), key)
     assert of(seen(file % name, reach=off), key) == [at + ("NOT APPLIED: profile prof gives it in the briefing's settings, and the briefing is off" if key == "auto-compact" else "given by profile prof (%s) %s" % (hook, given))]
     assert of(seen(file % "-"), key) == ["%s: none, the agent's own (-, .agent-sandbox [agent:a])" % key]
 
@@ -317,14 +322,14 @@ def test_p_the_network(seen):
         assert said("[net]\nmode = %s\n" % mode) == [*([own] if listed else []), gh + refused * listed]
         assert said("[net]\nmode = %s\n" % mode, given={"preset": Word("native", "--preset")}) == ([own, native] if listed else [])
         assert said("[net]\nmode = %s\nhosts = public\n" % mode) == [public, gh]
-    assert said("[net]\ngit = refuse\n", facts=Facts()) == ["git transport: refused -- git over HTTPS to any host", gh + refused]
-    assert said("[net]\ngit = fetch\nretrieve-only = on\n", facts=Facts()) == [
+    assert said("[net]\ngit = refuse\n", module=said_by()) == ["git transport: refused -- git over HTTPS to any host", gh + refused]
+    assert said("[net]\ngit = fetch\nretrieve-only = on\n", module=said_by()) == [
         "git transport: fetch only -- a push over HTTPS is refused", gh + refused,
         "network: retrieve-only -- GET and HEAD only (a GraphQL query, not a mutation; git's fetch where [net] git allows it, not a push), but to the profile's own hosts"]
     ports = {"agent_ports": Ports(("8000", "0.0.0.0:2222", "192.0.2.1:4000"))}
-    assert said("[net]\nmode = strict\n", facts=Facts(), reach=ports)[:-1] == ["network: agent port 8000 published at the host's 127.0.0.1:8000", *("network: agent port %s published at %s (the host's firewall is yours)" % x for x in (
+    assert said("[net]\nmode = strict\n", module=said_by(), reach=ports)[:-1] == ["network: agent port 8000 published at the host's 127.0.0.1:8000", *("network: agent port %s published at %s (the host's firewall is yours)" % x for x in (
         ("2222", "0.0.0.0:2222 -- every address of this host, reachable from the network"), ("4000", "192.0.2.1:4000 -- that address of this host, reachable from wherever it is")))]
-    assert said("", facts=Facts(), reach=ports) == [gh + refused]
+    assert said("", module=said_by(), reach=ports) == [gh + refused]
 
 
 def test_p_the_purpose(seen):
@@ -339,7 +344,7 @@ def test_p_no_part_of_it_reaches_the_terminal_as_it_is(seen):
         c = whose._replace(whose=whose.whose._replace(own=False), base="/b/" + name)
         parts = [{"who": {"named": Named(("prof", name), LINE)}}, {"who": {"account": Account(name, "--account", "/a/" + name)}}, {"who": {"account": Account(name, "--account")}}, {"who": {"where": name}}, {"reach": {"conda": c}},
                  {"reach": {"conda": whose._replace(whose=whose.whose._replace(root="/r/" + name))}}, {"reach": {"nodes": ("/dev/" + name,)}}, {"reach": {"devices": Word("/dev/" + name, "[gpu] devices")}},
-                 {"given": {"briefed": Briefed("", name, (("", name),))}}, {"facts": Facts(notes=(name,))}, {"reach": {"rules": (Word(name, name),)}},
+                 {"given": {"briefed": Briefed("", name, (("", name),))}}, {"module": said_by(notes=lambda told: [name])}, {"reach": {"rules": (Word(name, name),)}},
                  *({"told": {"start": Start(name, why=w)}} for w in ("", MISSING, NO_PATH, name)), {"told": {"start": Start(name, "Go.")}}, {"told": {"context": Kept(name, "/c"), "asking": Kept(name, why=name)}}]
         yield from (check.policy(seen("", **p)) for p in parts)
         each = {"one": Given("own", Outside("/o/" + name), where="--connect"), "project": Given("read-write"), "/p/" + name: Given("read-only", Store("/q", "b", "sandbox:%s@b" % name), "", "--connect", "/p/" + name)}
@@ -393,7 +398,7 @@ def test_p_what_serve_would_do(seen):
 
 
 def test_p_the_profiles_own_notes_are_the_last_before_the_rows(seen):
-    assert parts(seen(facts=Facts(notes=("one", "two"))))[0][-2:] == ["one", "two"]
+    assert parts(seen(module=said_by(notes=lambda told: ["one", "two"])))[0][-2:] == ["one", "two"]
 
 
 # ---- R, its rows ----
@@ -419,23 +424,22 @@ def test_r_the_project_that_nobody_has_said_anything_of(seen):
 
 # ---- what the profile's script alone says ----
 
-def test_the_facts_of_a_script(tmp_path):
-    env, names = {"PATH": os.environ["PATH"]}, {"_watch_path": "a b", "_context_path": "$(x) 'q'=", "_asking_path": ""}
-    script = tmp_path / "profile.sh"
-    script.write_text("echo noise\nprofile_effort_args() { echo never; }\nprofile_telemetry_hosts() { printf '%s\\n' a.example '' .b.example; }\n"
-                      "profile_check_notes() { printf 'note: %s\\n\\n' \"$_watch_path\" \"$_context_path\" \"${_asking_path-unset}\"; }\n")
+def test_the_lists_of_a_script(tmp_path):
+    env, script = {"PATH": os.environ["PATH"]}, tmp_path / "profile.sh"
     none = dict.fromkeys(("profile_config_binds", "profile_ro_binds", "profile_env_set", "profile_env_pass", "profile_env_refuse"), ())
-    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_effort_args",), ("a.example", ".b.example"), ("note: a b", "note: $(x) 'q'=", "note: "), none)
-    script.write_text("profile_auto_compact_args() { :; }\n")
-    assert profile.facts(env, str(tmp_path), names) == Facts(("profile_auto_compact_args",), (), (), none)
-    script.write_text("")
-    assert profile.facts(env, str(tmp_path), names) == Facts(lists=none)
-    script.write_text("profile_config_binds=(/a $'/b c\\t/d\\n' '')\nprofile_env_set+=(A=1)\nprofile_env_pass=(P Q)\nprofile_prepare() { profile_ro_binds+=(/no); }\nprofile_check_notes() { echo n; }\n")
-    assert profile.facts(env, str(tmp_path), names) == Facts(notes=("n",), lists={**none, "profile_config_binds": ("/a", "/b c\t/d\n", ""), "profile_env_set": ("A=1",), "profile_env_pass": ("P", "Q")})
-    script.write_text("profile_env_set=(A=1)\nprofile_check_notes() { profile_env_set+=(B=2); printf 'a\\0b\\0c'; }\n")  # what a hook prints, or does, is not read for a list
-    assert profile.facts(env, str(tmp_path), names) == Facts(notes=("a",), lists={**none, "profile_env_set": ("A=1",)})
-    script.write_text("exit 3\n")  # it says nothing at all
-    assert profile.facts(env, str(tmp_path), names) == Facts(lists=none)
+    for text, has in (("echo noise\n", {}), ("", {}), ("exit 3\n", {}), ("profile_env_set=(A=1)\nexit 3\n", {}),  # one that ends says nothing at all
+                      ("profile_config_binds=(/a $'/b c\\t/d\\n' '')\nprofile_env_set+=(A=1)\nprofile_env_pass=(P Q)\nprofile_prepare() { profile_ro_binds+=(/no); }\n",
+                       {"profile_config_binds": ("/a", "/b c\t/d\n", ""), "profile_env_set": ("A=1",), "profile_env_pass": ("P", "Q")})):
+        script.write_text(text)
+        assert profile.lists(env, str(tmp_path)) == {**none, **has}, text
+
+
+def test_p_the_profile_is_asked_of_what_the_role_is_watched_by(seen):
+    asked = []
+    told = {"inbox": "in.md", "summary": "/s", "context": Kept("c", "/c"), "asking": Kept("a", "/a")}
+    parts(seen(module=said_by(notes=asked.append), told=told))
+    parts(seen(module=said_by(notes=asked.append), told={"context": Kept("c", "", "why")}))
+    assert asked == [("in.md", "/s", "/c", "/a"), ("", "", "", "")]
 
 
 def test_the_tools_that_send_of_their_own_are_the_briefings_too():
@@ -895,7 +899,12 @@ def cross(tmp_path, monkeypatch):
     monkeypatch.setenv("LC_ALL", "C.UTF-8")
     home, project = tmp_path / "home", tmp_path / "proj"
     c = contract.read("prof", "/prof", CROSSING, "", str(home), {})
-    of_ = Of(c, Guard(str(home), str(home / ".local/state/agent-sandbox"), str(home / "conda"), c.base.path, c.accounts.files), str(project), "a", lambda path: "" if path.endswith("/nameless") else "S" + re.sub("[^A-Za-z0-9-]", "-", path))
+
+    def name(path):
+        if path.endswith("/fails"):
+            raise Refused(1, "it fails")
+        return "" if path.endswith("/nameless") else "S" + re.sub("[^A-Za-z0-9-]", "-", path)
+    of_ = Of(c, Guard(str(home), str(home / ".local/state/agent-sandbox"), str(home / "conda"), c.base.path, c.accounts.files), str(project), "a", name)
 
     def one(given=None, verbose=False, text=False):
         place = lambda k: re.sub("^~", str(home), re.sub(r"^\\.", str(project), k)).replace("{slug}", of_.slug(str(project))).replace("{slug:~/o}", of_.slug(str(home / "o"))).rstrip("/")  # noqa: E731
@@ -1004,8 +1013,9 @@ def test_x_a_channels_path_for_another_project_is_named_as_that_channel_of_that_
 
 
 def test_x_a_project_that_the_profile_has_no_name_for(cross):
-    """Its store may be given at a path: a launch needs no name for it. No channel's path is that project's."""
-    assert cross({"~/d/": Given("read-only", of_role(cross, "default", "nameless"))})[0] == ["pointed    %-26s read-only, from sandbox:~/nameless" % "~/d"]
+    """Nor can say one. Its store may be given at a path: a launch needs no name for it. No channel's path is that project's."""
+    for project in "nameless", "fails":
+        assert cross({"~/d/": Given("read-only", of_role(cross, "default", project))})[0] == ["pointed    %-26s read-only, from sandbox:~/%s" % ("~/d", project)]
 
 
 def test_x_two_places_of_one_channel_are_in_the_order_of_their_lines(cross):
@@ -1051,7 +1061,7 @@ def act(tmp_path):
         has = {"net": Word("proxy"), **(r or {})}
         g, reached = w.given(*lines, preset=preset), dataclasses.replace(w.reach(), **has)
         x = w.looked(*lines, reached=has, environ=environ, preset=preset, **(looks or {}))
-        s = check.Seen(Who(w.contract), reached, g, Told(), Facts(), w.of, "asb")
+        s = check.Seen(Who(w.contract), reached, g, Told(), said_by(), w.of, "asb")
         first, head, *rows, last = check.acts(s, x, {"HOME": str(w.home), **(environ or {})}).split("\n")
         assert (first, last) == ("", "") and head == "Can act as you at  (an outside service this role can reach, and a credential for it)"
         return {r[2:22].strip(): w.said(r[23:]) for r in rows}

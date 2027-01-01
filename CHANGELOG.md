@@ -1513,6 +1513,11 @@ names are gone; there are no aliases for removed names before 1.0.
   Only a launch looked at that before, so `--check` said that a launch would apply such a file. Where no agent is named it is none of those that asb can run, as any profile that is broken: `--check` passes over it, says why, and ends with 0, where it ended with 1 for a base refused by its name;
   `--delete`, `--reset`, `--summarize` and `--login` go by the others, and take the only other one also where the refused one is the default that you set. `--set-default-agent` does not take it.
   `--status` and `--shutdown` go on, and with no agent named they now take a profile whose file is refused, but for its `command`, where it is the one that is set or the only one.
+- **What a profile says as code, with nothing made, it says in a module of Python, `profile.py` beside its own file (T125);** docs/profiles.md has its names. A `profile.sh` is not asked for it any more: `profile_slug`, `profile_telemetry_hosts`, `profile_check_notes`,
+  `profile_trust_notes` and `profile_route` are `slug`, `TELEMETRY`, `notes`, `reviewed` and `runs`, and a channel's `filter:NAME` names a view of `VIEWS`, and no function of bash: one that names none refuses the launch in one line. A module that cannot be loaded, or a function of its that fails, refuses the line in one sentence; for the
+  default agent a profile whose module is no Python is a broken one. `--status` and `--shutdown` ask the module nothing, so they no longer say that a profile gave no usable slug.
+- **The claude profile names a project as Claude Code does, whatever the locale and the characters of its path (T125).** The name hung on the locale of the shell that asb was called in, and it was never Claude Code's for a character that Claude Code counts as two, an emoji say, nor for a name cut at 200 characters of a path that has any character that is not ASCII: a
+  role's conversations and memory were then not in the stores of its channels. In such a project a role starts with new ones; what it had stays in its `projects` store. A path of ASCII characters has the name that it had.
 - **A role is briefed from its purpose file and addenda as that launch read them to judge them (T107),** and what is on record to tell a later session that its purpose
   has changed is of the same text. `--status` goes by that one reading too: when asb's Python cannot say what `.agent-sandbox` says, it says nothing of a change.
 - **`install.sh` asks the installed asb whether the host has a conda, once asb's Python environment is there (T111),** so it finds the one that a launch finds. The question of which conda sandboxes use has a section of its own, after
@@ -2443,6 +2448,7 @@ names are gone; there are no aliases for removed names before 1.0.
 
 ### Fixed
 
+- **A prompt history with a line that is no UTF-8 no longer stops a launch that seeds a role from it (T125).** The launch ended in a Python traceback; such a line is left out, as any that is no record. A line of the history is seeded as it is, a carriage return at its end included, and a line feed alone ends one.
 - **`--status` and `--shutdown` of a role that does not run say so, status 0, whatever became of `.agent-sandbox` (T107).** With the file changed since its approval,
   or missing, they were refused with the words of a launch, status 1. They say that the file is not approved and not needed.
 - **A role's purpose file that is gone stops no line that briefs nobody (T107).** A running role is shut down, looked at and joined, also where the file has a control character;

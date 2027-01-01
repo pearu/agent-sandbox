@@ -158,6 +158,47 @@ def test_the_package_imports_nothing_of_the_tests():
     assert bad == []
 
 
+PROFILES = sorted(d for d in os.listdir(os.path.join(ROOT, "profiles")) if os.path.isfile(os.path.join(ROOT, "profiles", d, "agent-sandbox")))
+QUESTIONS = "agent_sandbox.core.questions"
+
+
+def profile_imports(text):
+    """What the module of a profile that has TEXT imports beside the standard library and QUESTIONS."""
+    bad = []
+    for node in ast.walk(ast.parse(text)):
+        names = [a.name for a in node.names] if isinstance(node, ast.Import) else ["." * node.level + (node.module or "")] if isinstance(node, ast.ImportFrom) else []
+        bad += [n for n in names if n != QUESTIONS and n.split(".")[0] not in sys.stdlib_module_names]
+    return bad
+
+
+def test_a_profiles_module_imports_the_standard_library_and_one_module_of_the_package():
+    """That of what it is asked with, which imports nothing that acts."""
+    found = {n: os.path.join(ROOT, "profiles", n, "profile.py") for n in PROFILES}
+    assert PROFILES == ["claude", "sshd"] and all(map(os.path.isfile, found.values()))
+    for path in found.values():
+        with open(path, encoding="utf-8") as fh:
+            assert profile_imports(fh.read()) == [], path
+    path = os.path.join(ROOT, PKG, "core/questions.py")
+    with open(path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    assert {(n.level, n.module, a.name) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names} == {(0, "__future__", "annotations"), (0, "typing", "NamedTuple"), (1, None, "Refused")}
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.Import)]
+
+
+@pytest.mark.parametrize("line", ["import agent_sandbox", "import agent_sandbox.core.files", "from agent_sandbox.core import files", "from agent_sandbox.launch import told", "from . import x", "from ..sshd import profile", "import yaml", "def f():\n    from agent_sandbox import core"])
+def test_another_import_of_a_profiles_module_is_found(line):
+    assert len(profile_imports(line)) == 1
+
+
+def test_no_module_of_the_package_names_a_profile():
+    """What is true of one agent is its profile's to say. A docstring and a sentence may have its name for an example."""
+    bad = []
+    for path, _, _ in package_modules(os.path.join(ROOT, PKG)):
+        with open(path, encoding="utf-8") as fh:
+            bad += ["%s:%d" % (os.path.relpath(path, ROOT), n.lineno) for n in ast.walk(ast.parse(fh.read())) if isinstance(n, ast.Constant) and n.value in PROFILES]
+    assert bad == []
+
+
 def fixture_package(tmp_path, files):
     root = tmp_path / PKG
     for rel, text in files.items():

@@ -63,7 +63,7 @@ class Declared(NamedTuple):
 
 class Of(NamedTuple):
     """What a line is read beside: the profile's CONTRACT; what is protected, the GUARD's to say; the PROJECT, and the ROLE, "" where it is not known; and the SLUG of the project at a path, its name in
-    the agent's own state, "" where the profile's script gives none."""
+    the agent's own state, "" where the profile's module gives none."""
 
     contract: Contract
     guard: Guard

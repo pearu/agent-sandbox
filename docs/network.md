@@ -212,7 +212,7 @@ dot-file has role sections), and the session continues without it only once the 
 said so. A policy refusal (`[deny]`, `retrieve-only`, git, `Host header`, `non-public`) says instead
 that `--apply` does not lift it. Only the host, checked as a hostname, and a known
 reason reach that text. A refusal of a host the agent reaches on its own, not for the
-command (telemetry, error reports: the profile's `profile_telemetry_hosts`, which the
+command (telemetry, error reports: the profile's `TELEMETRY`, which the
 engine writes to `/run/agent-sandbox/telemetry-hosts`), is left out of the note: it is
 still refused and still in `refused.log`, but it is no blocked action of the session's,
 and reported beside a command's result the model took it for one (#276). `--check` says

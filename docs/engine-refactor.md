@@ -244,7 +244,7 @@ profile's directory, the home and the environment. Each line of the file is read
 that refuses the file takes nothing from the others (T110). It looks at no path: the
 base is held against the protected paths once the file is read, for every line that reads it
 (`core/profiles.py`, T125), and `{slug}`, which the profile's
-script knows, stays a template until a launch fills it in. What a profile is, the five keys
+module knows, stays a template until a launch fills it in. What a profile is, the five keys
 that its script declared until this stage, is in it too, so what asks of a profile that is not
 loaded reads its files alone, and sources no script.
 A role's agent is one value too: the
@@ -319,7 +319,7 @@ does what is to be done on the host. It writes all that bwrap is told, and answe
 
 **What a launch does on the host** (`launch/made.py`, Stage 5a, T117) is done in one place, once all of it is judged and approved, and nowhere else: each source is opened; a link that lies in asb's own is covered; what is to be there is made, an account's links
 too, and each missing place below what shows the host read-only, where bwrap can make none; the sources are read into their stores; the pins' directories; and last the role's record. So a launch that is refused for what a path is leaves its view on record and
-nothing else. Each thing is made in a directory that was opened part by part. No mode and no owner of a place is known there. A profile's `filter` is called by `core/external/profile.py`, in a bash that has the names that docs/profiles.md gives it.
+nothing else. Each thing is made in a directory that was opened part by part. No mode and no owner of a place is known there. The view of a source that a profile's `filter:` names is made of its bytes, by the profile's module (`core/module.py`), and written by the package.
 Every source is opened as it was judged, but the system's own, on whose way neither a role nor the user writes. The working directory is the one that the launch began in, by the kernel's own word for it: a shell looks for it by its name. Whatever is at that place since, a link or another directory, refuses. A
 profile's own bind and an agent that is named by its path are judged by the guard where they lead (`core/protected.py`), and a link on the bind's way has to be the user's own, as no line shows it to a person who could be asked. `tests/python/test_made.py` holds it by the whole question, with a path turned before each step, and over hosts and lines drawn at random; `tests/integration/places.bats`, under the real bwrap.
 
@@ -357,9 +357,13 @@ session where the other two levels do (`launch/who.py`). bash hands the answer's
 `tests/python/test_told.py` holds it by clause and over the forms of a path by what is given each place, and `test_entry.py` by the kind of line.
 
 **What `--check` says of the policy** (`launch/check.py`, Stage 5a, T113): who runs, what the sandbox may reach, and what the role is briefed from, started and watched with, a line for each thing that holds, and a row for each
-channel and path, once. No sentence is worked out there: each says a value that a launch goes by, so the two cannot differ. What the profile's script alone knows, which hooks it has, its agent's own
-telemetry and its notes of the role, is asked of it by one start of bash, for `--check` alone (`core/external/profile.py`'s `facts`). The GPUs' nodes on this host, and the sentence for a port that is published at an address, are the package's too (`launch/reach.py`), and the
+channel and path, once. No sentence is worked out there: each says a value that a launch goes by, so the two cannot differ. What the profile's module says, which levels its agent takes, its own
+telemetry and its notes of the role, is asked of it in the process (`core/module.py`); of its script, for `--check` alone, the lists that it sets (`core/external/profile.py`'s `lists`). The GPUs' nodes on this host, and the sentence for a port that is published at an address, are the package's too (`launch/reach.py`), and the
 launch binds and says what it is handed.
+
+**What a profile says as code** (`core/module.py`, Stage 5a, T125) is a module of Python, `profile.py` beside the profile's own file: the agent's name for a project, whether a line is one that the profile runs, its notes for `--check` and for
+the review, its agent's own hosts and levels, and the views that a store is seeded with. Values in and values out: `core/questions.py` has what is handed, and is all of the package that a module imports (`test_boundaries.py`). It is loaded once, in the process that
+asks, and `--status` and `--shutdown` ask nothing of it. What a profile makes at a launch is still its script's, until no profile has one.
 
 **What a launch gives its role is decided before anything of it is done** (`launch/plan.py`, `launch/base.py`, Stage 5a, T117). A place is a channel's path, a line's, or a hidden one. `gives` is the one clause of a mode for each of them, and the two
 kinds differ only where the source is not there; `planned` goes through the places, the outer ones first, so that the deeper line governs what is below it; and `based` is the agent's state directory, or an account's in its place with the base's
