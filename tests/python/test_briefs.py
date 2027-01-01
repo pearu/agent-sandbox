@@ -224,7 +224,7 @@ def test_each_other_value_is_the_launchs(w, seen, monkeypatch):
     (w.home / ".config/agent-sandbox").mkdir(parents=True)
     allowlist = w.home / ".config/agent-sandbox/allowlist.txt"
     allowlist.write_bytes(b"# one\n\n\na.example\n  \n\t# two\n .b.example # x\n\xff\nlast.example")
-    w.profile("[agent]\nlogin-renew = /in\ncommand = its-program\n").on_disk("[agent]\nlogin-renew = /in\ncommand = its-program\n", "profile_telemetry_hosts() { printf 't.example\\n.u.example\\n'; }\n")
+    w.profile("[agent]\nlogin-renew = /in\ncommand = its-program\n").on_disk("[agent]\nlogin-renew = /in\ncommand = its-program\n", "TELEMETRY = ['t.example', '.u.example']\n")
     monkeypatch.setattr(git, "ssh_origin", lambda path, env: "%s of %s" % (env["HOME"], path))
     purpose = Briefed("/f", "f.md", (("/a", "a.md"),), "Do.\n")
     c = w.given

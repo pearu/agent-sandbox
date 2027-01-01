@@ -8,7 +8,7 @@ import shutil
 import stat
 
 import agent_sandbox.trust as trust
-from agent_sandbox.core import contract, line, policy, stores
+from agent_sandbox.core import contract, line, module, policy, stores
 from agent_sandbox.core.conda import Conda
 from agent_sandbox.core.connect import Of
 from agent_sandbox.core.links import Link, Record, followed, kind
@@ -161,12 +161,14 @@ class World:
             held = ""
         return out, end, hide[1]
 
-    def on_disk(self, more="", script=""):
-        """The profile as a launch reads it, with MORE lines, and a SCRIPT."""
+    def on_disk(self, more="", code=""):
+        """The profile as a launch reads it, with MORE lines, and more CODE in its module."""
         d = self.top / "profiles/pr"
         d.mkdir(parents=True, exist_ok=True)
         (d / "agent-sandbox").write_text(PROFILE + more)
-        (d / "profile.sh").write_text("profile_slug() { printf slug; }\n" + script)
+        (d / "profile.sh").write_text("")
+        (d / "profile.py").write_text("def slug(directory):\n    return 'slug'\n" + code)
+        module._loaded.cache_clear()  # it may be another by now
         (d / "conf.json").write_text('{"from": "template"}\n')
 
     def reach(self, conda=("", "read-only", ""), base="", tool="", ssh=(), proxy=(), allow=(), deny=(), **more):
@@ -207,7 +209,7 @@ class World:
         groups, env, _ = self.words(*lines, briefing=briefing, **more)
         (session / "question").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
         with contextlib.chdir(began or self.project):
-            status = mounted.main([str(self.project), str(self.top / "profiles"), invoked, "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
+            status = mounted.main([str(self.project), str(self.top / "profiles"), invoked, "pr", by or str(session), quiet, inside], env, trust.judge)
         got = mounted.read(str(session / "question")) if status == 0 else {}
         args = (session / "bwrap.args").read_text(errors="surrogateescape").split("\0")[:-1] if (session / "bwrap.args").exists() else None
         self.variables = {}

@@ -13,17 +13,17 @@ import os
 import re
 from collections.abc import Callable, Iterator, Mapping
 
-from ..core import agent, remote, tilde
+from ..core import Refused, agent, remote, tilde
 from ..core.approval import DOTFILE
 from ..core.connect import OWN_FILE, Bad, Declared, Lacks, Of, Outside, Store, declared, filled, preset_fault, writes
 from ..core.contract import Contract
+from ..core.module import Module
 from ..core.policy import Entry, Header, Item, Policy, Unread, place
 from ..core.protected import Guard
+from ..core.questions import INFO, REFUSED, WARNING
 from ..core.stores import role_name_ok
 from ..core.text import and_list, awk_fields, fnmatch, realpath_s
 from ..core.values import agent_port, denies, project_path, published, under
-
-INFO, WARNING, REFUSED = "info", "warning", "refused"
 
 # the channels whose content an agent follows as its user's own
 _INSTRUCTIONS = ("instructions", "settings", "skills", "agents", "workflows", "plugins")
@@ -49,7 +49,7 @@ class Facts:
     state: str  # asb's state directory
     root: str  # asb's conda root
     contracts: Mapping[str, Contract]  # the installed profiles', by name
-    script: Callable[..., str]  # core.external.profile.said, in the user's environment
+    module: Callable[[Contract], Module]  # core.module's: what each says as code
     invoked: str = "asb"
     chosen: str = ""  # the profile that the line chose
     sessions: str = ""  # the directory of the user's sessions
@@ -79,7 +79,7 @@ class _Notes:
         self.entries = [x for x in p.lines if isinstance(x, Entry)]
         self.remotes = {r.name: r for r in remote.read(p)}
         self.channels: list[tuple[str, str, str]] | None = None
-        self.of = {n: Of(c, Guard(facts.home, facts.state, facts.root, c.base.path, c.accounts.files, facts.sessions), facts.project, "", functools.cache(functools.partial(facts.script, c.directory, "profile_slug")))
+        self.of = {n: Of(c, Guard(facts.home, facts.state, facts.root, c.base.path, c.accounts.files, facts.sessions), facts.project, "", functools.partial(self.slug, c))
                    for n, c in facts.contracts.items()}  # what a line of [connect] is read beside
 
     def all(self) -> Iterator[Note]:
@@ -96,6 +96,13 @@ class _Notes:
                 yield from self.profile(x)
             elif isinstance(x, Entry) and x.section in of:
                 yield from of[x.section](x)
+
+    def slug(self, c: Contract, directory: str) -> str:
+        """C's name for the project at DIRECTORY. Lacks: its module cannot say one; another profile may."""
+        try:
+            return self.facts.module(c).slug(directory)
+        except Refused as x:
+            raise Lacks(x.messages[0]) from x
 
     def like(self, e: Entry, *key: str) -> list[Entry]:
         """The lines of E's section, of the same glob; of KEY alone, if given."""
@@ -234,10 +241,11 @@ class _Notes:
         if e.key not in c.project_keys:
             yield _ours(WARNING, "[%s] key '%s' is not one this profile reads; ignoring", e.section, e.key)
         if self.like(e)[0] is e:
-            for x in self.facts.script(c.directory, "profile_trust_notes", self.facts.project, *("%s=%s" % (y.key, y.value) for y in self.like(e))).split("\n"):
-                kind, tab, text = x.partition("\t")
-                if x:
-                    yield _ours(kind, "%s", text) if tab and kind in (WARNING, REFUSED) else _ours(INFO, "%s", x)
+            try:
+                said = self.facts.module(c).reviewed(self.facts.project, self.facts.home, tuple((y.key, y.value) for y in self.like(e)))
+            except Refused as x:
+                said = ((REFUSED, "[%s]: %s" % (e.section, x.messages[0])),)  # as a launch under that profile is
+            yield from (_ours(kind, "%s", text) for kind, text in said)
 
     # --- [agent] ---
 

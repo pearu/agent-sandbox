@@ -102,6 +102,16 @@ def test_a_broken_profile_is_none_and_what_was_found_is_said(h, agent, script, f
     assert h.all.default == "" and why(h) == "there are several agents asb can run (good other; broken: bad, whose %s) and no default is set: set it, %s, or name one, asb --status AGENT or --profile NAME" % (found, SET_IT)
 
 
+@pytest.mark.parametrize("code, broken", [(None, False), ("", False), ("1 / 0\n", False), ("if\n", True), ("return 1\n", True), ("# coding: nosuch\n", True), ("\0", True), ("dir", True), ("x = " + "-" * 200000 + "1\n", True)])
+def test_a_profile_whose_module_cannot_be_read_as_python_is_a_broken_one_and_nothing_of_it_is_run(h, code, broken):
+    h.add("bad")
+    h.add("good")
+    at = h.profiles / "bad/profile.py"
+    if code:
+        at.mkdir() if code == "dir" else at.write_text(code)
+    assert h.runs() == ((("good",), (), (("bad", "profile.py is not Python"),)) if broken else (("bad", "good"), (), ()))
+
+
 def test_a_script_that_turns_extended_globs_on_is_bash(h):
     h.add("a", script="shopt -s extglob\ncase ab in\n@(ab|c)) : ;;\nesac\n")
     h.add("b", script="if !(false); then :; fi\n")

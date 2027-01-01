@@ -88,7 +88,7 @@ class Refusal(Exception):
 
 
 def slug(path):
-    """A profile's profile_slug: this project's, for ""."""
+    """A profile's name for a project: this one's, for ""."""
     path = path or "/proj"
     return "S" + re.sub("[^a-z0-9]", "-", os.path.normpath(HOME + path[1:] if path[:1] == "~" else path))
 
@@ -447,11 +447,11 @@ def test_a_slug_that_cannot_be_used_refuses_the_line(text, none):
     assert (e.value.status, e.value.messages) == (1, ("'/a/{slug}/b': profile 'mine' gave no usable slug for %s" % os.getcwd(),))
 
 
-def test_a_line_that_goes_on_says_it_once_and_has_every_other_line_of_the_file(capfd):
+def test_a_line_that_looks_at_what_runs_asks_for_no_name_and_has_every_line_of_the_file(capfd):
     c = read("[agent]\ndaemon = d\nbase = ~/.x\n[channel:one]\n/a/{slug}\n/b/{slug}\n[channel:two]\n/c\n[env]\nX = {slug}\n")
-    said = [(name, v) for _, name, v in names.of_contract(c, lambda path: "", goes_on=True)]
+    said = [(name, v) for _, name, v in names.of_contract(c, lambda path: 1 / 0, looks=True)]
     assert {("profile_daemon_argv", "d"), ("profile_channels", "one\tfile:/a/{slug}\tfile:/b/{slug}"), ("profile_channels", "two\tfile:/c"), ("profile_env_set", "X={slug}"), ("=profile_base", HOME + "/.x")} <= set(said)
-    assert capfd.readouterr().err == "agent-sandbox: '{slug}': profile 'mine' gave no usable slug for %s\n" % os.getcwd()
+    assert capfd.readouterr().err == ""
 
 
 def test_a_projects_name_is_asked_for_once_and_that_of_another_by_its_path():

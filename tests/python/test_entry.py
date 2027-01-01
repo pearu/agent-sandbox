@@ -15,7 +15,7 @@ import pytest
 from test_line import LINES, READS, SPELT, VALUES, VERBS_OF_A_ROLE
 
 from agent_sandbox import cli, core, entry, trust
-from agent_sandbox.core import approval, line, profiles
+from agent_sandbox.core import approval, line, module, profiles
 from agent_sandbox.core.external import profile
 from agent_sandbox.core.links import Link, Record
 from agent_sandbox.core.logins import Login
@@ -862,11 +862,38 @@ def test_a_projects_name_is_the_one_that_the_profiles_script_gives(place, at, ca
     (place.profiles / "plain/agent-sandbox").write_text("[channel:one]\n/a/{slug}\n/b/{slug:~/w}\n")
     for words in ("plain", "--delete plain", "--profile plain --exec true"):
         assert at(words)[:2] == (1, ["ended"]) and "profile 'plain' gave no usable slug" in capfd.readouterr().err
-    for words in ("--status plain", "--shutdown plain"):  # which go on, and say it
-        assert told(at(words)[1])["profile"] == "plain" and "profile 'plain' gave no usable slug" in capfd.readouterr().err
-    (place.profiles / "plain/profile.sh").write_text("profile_slug() { printf 'S%s' \"${1//\\//_}\"; }\n")  # it is asked by the whole path
+    (place.profiles / "plain/profile.py").write_text("raise ValueError('a\\nb')\n")
+    module._loaded.cache_clear()
+    for words in ("plain", "--delete plain", "--profile plain --exec true"):
+        assert at(words)[:2] == (1, ["ended"]) and capfd.readouterr().err == "agent-sandbox: profile 'plain': %s/plain/profile.py could not be loaded: ValueError: a b\n" % place.profiles
+    for words in ("--status plain", "--shutdown plain"):  # which need no name, and load no code of the profile's
+        assert told(at(words)[1])["profile"] == "plain" and capfd.readouterr().err == ""
+    (place.profiles / "plain/profile.py").write_text("def slug(directory):\n    return 'S' + directory.replace('/', '_')\n")  # it is asked by the whole path
+    module._loaded.cache_clear()
     here, there = (os.path.realpath(x).replace("/", "_") for x in (place.project, place.home / "w"))
     assert told(at("plain")[1])["own profile_channels"] == ["one\tfile:/a/S%s\tfile:/b/S%s" % (here, there)]
+
+
+RUNS = """from agent_sandbox.core.questions import Refused
+def runs(line):
+    raise Refused(1, repr(tuple(line)))
+"""
+
+
+def test_a_line_that_runs_something_is_the_profiles_to_refuse_once_nothing_else_does(place, at, capfd):
+    """It is handed whether the command is the caller's own, the agent's first word, and its arguments, the file's among them, or the whole of the caller's command; also where a role runs, which it joins. No other line is asked of it."""
+    (place.profiles / "fake/profile.py").write_text(RUNS)
+    place.file("[agent:a]\ncommand = fake -x\n[agent:b]\ncommand = fake -x\nauto-compact = on\n[connect:*]\n")
+    for words, asked in {"fake": (False, "fake", ()), "fake -p a": (False, "fake", ("-p", "a")), "--role a": (False, "fake", ("-x",)), "--profile fake": (False, "", ()), "--role a fake y": (False, "fake", ("y",)),
+                        "--profile fake --exec true z": (True, "", ("true", "z")), "fake agents": (False, "fake", ("agents",))}.items():
+        assert at(words)[:2] == (1, ["ended"]), words
+        assert capfd.readouterr().err.splitlines()[-1] == "agent-sandbox: %r" % (asked,), words
+    for words in ("--preset none fake", "--check fake", "--role a --serve", "--role a --summarize", "--status fake", "--shutdown fake", "--delete fake", "--reset ~/d/ fake"):
+        assert at(words)[1] != ["ended"] and "(False, " not in capfd.readouterr().err, words
+    assert at("--connect ~/.ssh/=read-only fake")[:2] == (1, ["ended"]) and "~/.ssh" in (err := capfd.readouterr().err) and "(False, " not in err  # what the role is given is judged first
+    place.runs("b", copy=True)
+    for words, asked in {"--role b fake y": (False, "fake", ("y",)), "--role b --profile fake --exec true z": (True, "", ("true", "z"))}.items():  # which join what runs
+        assert at(words)[:2] == (1, ["ended"]) and capfd.readouterr().err.splitlines()[-1] == "agent-sandbox: %r" % (asked,), words
 
 
 def test_the_login_is_handed_for_every_line_that_may_start_a_sandbox_and_is_the_accounts(place, at, monkeypatch):

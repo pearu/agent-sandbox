@@ -22,8 +22,9 @@ from ..core import Refused, files, policy, sha256_text, terminal, tilde
 from ..core.approval import DOTFILE, Content, NotKept, Record, Standing, standing, unread
 from ..core.document import Line
 from ..core.external import git
+from ..core.questions import INFO, REFUSED, WARNING
 from ..core.terminal import confirmed, one_line
-from .notes import INFO, REFUSED, WARNING, Facts, Note, notes
+from .notes import Facts, Note, notes
 
 NEW, GONE, SUMMARY, TEXT = "new", "no longer", "summary", "text"  # beside a note's kinds
 _COLOUR = {REFUSED: 31, WARNING: 33, NEW: 32, GONE: 36, SUMMARY: 2}

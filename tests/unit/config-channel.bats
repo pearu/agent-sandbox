@@ -140,25 +140,6 @@ PY
   [ ! -s "$H/argv" ]
 }
 
-@test "a config view that cannot be made refuses the launch: the whole native file is never the seed" {
-  # It fails the view (profile.py config-view) only: everything else runs in the harness's
-  # Python environment, as the engine would run it. Seeding the whole file instead would
-  # hand this project every other project's entry (leak study row 10). The stub is the
-  # engine's interpreter by AGENT_SANDBOX_TEST_PYTHON alone, the only way to replace it
-  # (#504; under coverage too, where profile.py then runs past coverage, unmeasured here).
-  # shellcheck disable=SC2016 # the stub's own $2 and $@
-  printf '#!/usr/bin/env bash\n[ "$2" = config-view ] && exit 3\nexec "%s" -I "$@"\n' \
-    "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py-stub"
-  chmod +x "$H/py-stub"
-  # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
-  AGENT_SANDBOX_TEST_PYTHON="$H/py-stub"
-  run_engine -- asb --connect 'config=seed-only native' claude --version
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"could not make this project's view"*"refusing rather than seeding the whole file"* ]]
-  [ ! -e "$(store seed-only)" ]
-  [ ! -s "$H/argv" ]
-}
-
 @test "the empty mount-point file bwrap leaves for the config file is removed after the launch" {
   cat >"$H/bin/bwrap" <<'STUB'
 #!/usr/bin/env bash

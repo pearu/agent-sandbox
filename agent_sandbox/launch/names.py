@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterable, Iterator
 
-from ..core import Refused, msg
+from ..core import Refused
 from ..core.agent import LINE, Level, Levels
 from ..core.connect import PROJECT, Store
 from ..core.contract import SLUG, Contract
@@ -42,14 +42,22 @@ def handed(records: Iterable[Name]) -> Iterator[Name]:
         yield act, name, value
 
 
+def word_of(w: Who, x: Line) -> str:
+    """The agent's first word, where the line X runs it by one; or ""."""
+    return w.named.words[0] if w.named.words and (_typed(x) or x.verb in OF_THE_ROLE) else ""
+
+
+def _typed(x: Line) -> bool:
+    return bool(x.command) and x.verb != "--exec"
+
+
 def of_who(w: Who, x: Line, versions: Iterable[str]) -> Iterator[Name]:
     """W, for the line X. VERSIONS, those of its agent that may be said, the one to be started and the one that runs."""
-    c, typed = w.contract, bool(x.command) and x.verb != "--exec"
-    word = w.named.words[0] if w.named.words and (typed or x.verb in OF_THE_ROLE) else ""
+    c, word = w.contract, word_of(w, x)
     yield "set", "profile", c.name
     yield "set", "_role", w.role or "default"
     yield "set", "_lf_from", w.where
-    yield from _given(_df_from_keeper=w.keeper, _cmd_typed=typed, _do_verb=w.verb != "", _verb_observe=w.looks)
+    yield from _given(_df_from_keeper=w.keeper, _cmd_typed=_typed(x), _do_verb=w.verb != "", _verb_observe=w.looks)
     # the agent: its first word, where the line runs one; how a command to type names it; and all of its words, with where they were said, as a role's record on disk has it
     yield "set", "_cmd_word", word
     yield "set", "_self_cmd", word if word and not x.has("--profile") else "--profile " + c.name
@@ -178,21 +186,17 @@ def _lacks(w: Who, what: str, x: Level, hook: str) -> str:
     return "role '%s': %s %s (%s) is not applied: profile '%s' has no way to give its agent one (%s)" % (w.role or "default", what, x.value, x.whence, w.contract.name, hook)
 
 
-def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) -> Iterator[Name]:
-    """What the profile's own file says, its templates filled in by SLUG: the name, in the agent's state, of the project at a path, "" for this one. Refused: it has none that can be used; but where the
-    line GOES_ON, as one that looks at what runs or stops it does, that is said, once, and the template stays."""
+def of_contract(c: Contract, slug: Callable[[str], str], looks: bool = False) -> Iterator[Name]:
+    """What the profile's own file says, its templates filled in by SLUG: the name, in the agent's state, of the project at a path, "" for this one. Refused: it has none that can be used. Where the
+    line only LOOKS at what runs, or stops it, none is asked for, and a template stays: such a line needs no code of the profile's."""
     names: dict[str, str] = {}
 
     def filled(x: str) -> str:
-        for m in SLUG.finditer(x):
+        for m in SLUG.finditer(x) if not looks else ():
             if m[0] not in names:
                 names[m[0]] = slug(m[1] or "")
                 if not names[m[0]] or "/" in names[m[0]]:
-                    why = "'%s': profile '%s' gave no usable slug for %s" % (x, c.name, m[1] or os.getcwd())
-                    if not goes_on:
-                        raise Refused(1, why)
-                    msg(why)
-                    names[m[0]] = m[0]
+                    raise Refused(1, "'%s': profile '%s' gave no usable slug for %s" % (x, c.name, m[1] or os.getcwd()))
             x = x.replace(m[0], names[m[0]])
         return x
 

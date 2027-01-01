@@ -522,7 +522,8 @@ seeded_run_scoped() { # MODE
 
 @test "[channel:<name>]: a profile's channel table, with {base}, kinds by the slash, outside:/filter:/vendor: (#190)" {
   mkdir -p "$H/profiles2/other" "$H/home/.other/stuff" "$H/home/src"
-  printf 'profile_slug() { printf slug; }\n' >"$H/profiles2/other/profile.sh"
+  : >"$H/profiles2/other/profile.sh"
+  printf 'def slug(directory):\n    return "slug"\n' >"$H/profiles2/other/profile.py"
   printf 'x\n' >"$H/home/src/conf.json"
   cat >"$H/profiles2/other/agent-sandbox" <<'DF'
 [agent]

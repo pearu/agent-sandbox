@@ -147,7 +147,7 @@ if try "create a session in '$(basename "$SLUGWORK")'" "$SLUGWORK" --; then
     printf '  %-46s MISMATCH\n' "slug scheme"
     echo "    profile would compute: $EXPECT"
     echo "    Claude Code actually used: $ACTUAL"
-    echo "    -> profiles/claude/profile.sh _claude_project_slug is wrong for such paths"
+    echo "    -> slug in profiles/claude/profile.py is wrong for such paths"
   fi
 fi
 rm -f "$STAMP"

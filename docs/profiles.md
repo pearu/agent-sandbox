@@ -1,11 +1,12 @@
 # Profiles: adding an agent
 
 The engine is provider-agnostic. Everything specific to one agent lives in a
-profile, a directory `profiles/<name>/`: a script, `profile.sh`, sourced by the
-engine on the host after it has parsed its own flags and before the sandbox
-exists, and the profile's own dot-file, `agent-sandbox`, read right after it (see
-[The profile's dot-file](#the-profiles-dot-file)). The engine runs with
-`set -euo pipefail`; profile code is subject to it.
+profile, a directory `profiles/<name>/`: the profile's own dot-file, `agent-sandbox`
+(see [The profile's dot-file](#the-profiles-dot-file)); a module, `profile.py`, for what it
+says as code (see [The profile's module](#the-profiles-module)); and a script, `profile.sh`,
+for what it makes at a launch, sourced by the engine on the host after it has parsed its own
+flags and before the sandbox exists. The engine runs with `set -euo pipefail`; the script is
+subject to it.
 
 The engine is asked for by name, and the agent is its command:
 `asb [OPTIONS] CMD [AGENT OPTIONS]` (#151). The profile is CMD's basename
@@ -44,22 +45,17 @@ Functions a profile defines:
 | Function | Meaning |
 |---|---|
 | `profile_prepare()` | Optional. Runs right before the sandbox is assembled; create state files here. |
-| `profile_slug()` | Optional. Called with a project directory; prints this agent's name for it in its own per-project state (claude: the directory under `~/.claude/projects/`). `{slug}` expands to it in the channel table, in a path declaration's key and in its `outside:` source (#176); without this hook a `{slug}` is refused. Any other `{name}` is refused too. |
 | `profile_session_args()` | Optional. Called with the agent's argv for every launch and join that runs the agent as a session -- interactive or not, a resume, a turn of `--serve` or `--summarize`, `--login` -- **the briefing on or off**; never for `--exec` (the caller's own command) or a verb (no session). It appends to `profile_session_argv` what every such invocation must carry, and the engine puts those arguments **first**, before the briefing's and the agent's own. It reads `_preset` by dynamic scope: the preset of the sandbox the agent runs in (`native`, `isolated`, `inherit` or `shared`; for a join, the running keeper's), so an argument can depend on it. For what the sandbox's guarantees rest on, which a briefing switched off must not take away. |
 | `profile_briefing_args()` | Optional. Called with the sandbox-side path of the briefing directory and the agent's argv when the briefing is on; append to `profile_briefing_argv` whatever makes the agent read it. The engine puts those arguments **before** the agent's own (a subcommand such as `claude mcp list` refuses an option of the agent's after it). To change the agent's own arguments -- claude drops the user's `--settings` once it has merged it into its own -- set `profile_agent_argv`, which starts as they were typed. A launch writes the engine's files into that directory after this call, once it has decided its mounts. Skipped when the briefing is off. |
 | `profile_effort_args()` | Optional. Called with a role's effort level, a project's `[agent] effort = LEVEL` (`low medium high xhigh max`, the engine's words), once, after the level is validated, for a launch of such a role that runs the agent as a session -- interactive or not, a typed command, a join, a turn of `--serve` or `--summarize`, `--preset none`; never for `--exec`, a verb, a role verb, a review, `--check`, `--serve`'s or `--summarize`'s own invocation, nor a role with no level or `effort = -`. It sets `profile_effort_argv` to the agent's arguments that run its session at that level, and the engine puts them, as they are, **before** the agent's own arguments, after the briefing's: a subcommand refuses an option of the agent's after it, and what follows a typed `--` is another command's. An option the user types among their own arguments comes later. Without the hook, a role's level is said not to be applied, and the launch goes on. claude: `--effort LEVEL` (Claude Code's own flag, its levels the engine's; of two, Claude Code takes the last, so a typed `--effort` wins: measured on 2.1.311). |
 | `profile_auto_compact_args()` | Optional. Called with a role's auto-compact value, a project's `[agent] auto-compact = VALUE` (`on off idle-off`, the engine's words), or `off`, the default for every role but `default` (#438): once, after the value is validated, for the launches `profile_effort_args` is called for; never for `auto-compact = -`, nor a plain session with no line. The value travels with the briefing: the hook records it, and `profile_briefing_args` gives it to the agent. Where no briefing is given (`[briefing] mode = off`, `--preset none`, a join of a role with none), the engine says, once, that it is not applied. Without the hook, the same, and the launch goes on. claude: a key in the launch's `--settings` file, as Claude Code has no option for it: `off` is `"autoCompactEnabled": false`, `idle-off` `"idleCompaction": false`, `on` neither; a user's own `--settings` that sets either key keeps its own. |
 | `profile_start_args()` | Optional. Called with the text of the role's `[briefing] start` file and the agent's argv, at a launch that starts a session (not `--exec`, a verb, a turn of `--serve`, or with the briefing off); set `profile_start_argv` to the arguments that make the agent run that text as its first turn, which the engine puts **after** the agent's own. Leave it empty to decline -- for an invocation that is not an interactive session. claude: `-- TEXT`, Claude Code's positional prompt, which `--continue` and `--resume ID` take as the first turn of the resumed session; declined for `-p`, `--bg`, `--help`, `--version`, a `--` already there, and a first word that is not an option (a subcommand, or a prompt of the user's own). Without the hook, the text is read and not used. claude also makes the text a command, `/start`, wherever it gives the first turn: `.claude/commands/start.md` in the briefing directory, which `profile_briefing_args` adds with `--add-dir` (Claude Code reads an added directory's `.claude/commands/`; the role's own `~/.claude/commands/` is the `skills` channel, the user's under `inherit`), so a role cleared with `/clear` runs it again with `/start`. Claude Code 2.1.326 and later ask about a directory added so unless it is recorded as trusted, which `profile_before_join` does. |
 | `profile_serve_result()` | Optional (#456). Called on the host after each turn of `--serve`, and after a failed `--summarize` turn, with the file the turn's output went to and, for `--serve`, the role's context file (`[briefing] context`) when the role has one and its directory is the project's own, with no link on the way. It prints what the loop shows as the turn's output and sets `profile_serve_end` to why the turn ended, when that is worth saying; the loop then writes `turn <that> for a change to ...` to the role's messages instead of `turn failed (exit N)`. It may update the context file it is given, by a rename in its directory, never creating one. Without it the output is printed as it is. claude: the serve words ask for `--output-format json`; it prints the result's text, says "stopped at the context limit (REASON)" for Claude Code's `blocking_limit`, `prompt_too_long` and `rapid_refill_breaker`, and writes the model's window and max output tokens (`modelUsage`), and `level=stopped` at the limit, into an existing context file (`context.sh`). Output that is not such a result is printed as it is. |
-| `profile_check_notes()` | Optional. Prints lines `--check` shows for the role, after the engine's own, one per line. `--check` runs it by itself, with the script alone sourced, and gives it these names: `_watch_path` (the role's `[serve] watch`, empty without one), `_summary_line`, `_context_path`, `_context_plan`, `_context_rescue` and `_asking_path` (below). claude: the watcher rule's line, for a role with a watch path. |
-| `profile_telemetry_hosts()` | Optional. Prints, one per line, the hosts the agent reaches on its own rather than for a command (telemetry, metrics, error reports, feature flags), as the allowlist writes them: an exact hostname or a `.domain`. They are refused like any unlisted host; the engine writes them to the briefing directory's `telemetry-hosts`, so a profile's refusal hook can leave them out of what it reports, and `--check` counts them (#276). These are the agent's own hosts; the hosts of the tools the engine ships (gh's `cafe.github.com`) are the engine's table, added to the same file (#304). |
-| `profile_route()` | Optional. Called with the agent's argv once the project's trusted `.agent-sandbox` is read, for a launch that is not a `--trust` review. Returns 0 to let the engine sandbox it, or runs the invocation itself and does not return. Inside a sandbox it is not reached: there the engine itself runs what an `asb` names as it is, with no second sandbox (#197). |
 | `profile_before_join()` | Optional. Called with the agent's argv just before it is joined into the role's launch (not for `--exec`). The claude profile records workspace trust there, at a cold start and at a join, in a config store the role owns: for a role's session (not `default`, not a management verb) whose project's `.agent-sandbox` is approved, and for a `--bg`, which cannot answer the prompt. It reads that from the engine's `_lf_sha`, by dynamic scope: the digest of the file that this launch goes by, `-` for none. In such a store it also records asb's own briefing directory, `/run/agent-sandbox`, in any role, when this invocation passes it with `--add-dir` (for `/start`), so Claude Code does not ask about it; no other added directory is recorded. Failing refuses the join: the sshd profile refuses a second launch of a running role there, since a second sshd could not listen on its port. |
 | `profile_account_switched()` | Optional. Called at a cold start (never a join) whose account is not the one the role's stores last ran on, after the channels' stores are ready (#355): the record `<sb>/account` the previous launch left, a missing one being the base, against the account in force (`--account`, `[agent] account`, the base). A launch's own `--exec` counts; an engine turn (`--serve`'s, `--summarize`'s) neither records nor compares. Failing refuses the launch. claude: sets `oauthAccount.profileFetchedAt` to 0 in the role's `.claude.json` store (`config` under `own`, `seed-only`, `copy` or `copy-on-write`; never the native file under `read-write` or `native`), so Claude Code refetches the account's profile at its first run and `/status` names the organisation of the account in force, not the last one's (it otherwise refetches only after 12-24 h). |
-| `profile_trust_notes()` | Optional. Called at the dot-file's review with the project directory and the `KEY=VALUE` pairs of the project's section named after this profile (#335), in a subshell with only the profile sourced; prints one line per note, which the engine says as `.agent-sandbox: LINE`; a line `refused<TAB>TEXT` or `warning<TAB>TEXT` is a note the review always shows, with that word (#491). sshd: who may log in (`[sshd] authorized-keys`), a relative path a launch refuses, and a keys file inside the project, which sessions can write. |
 | `profiles/<name>/test.bash` | Not the engine's: the profile's **test adapter**, sourced only by the test suites (install.sh leaves it out of the install). With it, every shared test runs for the profile -- `tests/unit/profile-contract.bats`, `tests/integration/profile-contract.bats`, `tests/live/agent.bats` and the agent block of `tests/e2e/install.bats` -- once per adapter. It says what the profile does not: how the agent's installer lays the binary out (`test_plant`), the agent's options that come before a subcommand, the base's top-level layout for `--check`, a fake login of the agent's shape, and how to run one cheap real turn for the live suite. What the profile states (its base, hide list, resume, clear and login words, account paths) the tests read from the dot-file. The contract is at the top of `profiles/claude/test.bash`. |
 
-What the engine provides to a profile: `AGENT_SANDBOX_ENGINE` (real path of the
+What the engine provides to a profile's script: `AGENT_SANDBOX_ENGINE` (real path of the
 engine file), `AGENT_SANDBOX_PROFILE` (this profile's name),
 `AGENT_SANDBOX_PROFILE_DIR`, `_as_msg` for prefixed stderr messages, `_as_python` to run
 a profile's Python helper (`_as_python "$profile_home/helper.py" ARGS...`: asb's own
@@ -71,7 +67,7 @@ into a sandbox, #335), and, by dynamic scope there, the launch's resolved `_knob
 `_agent_ports` (the agent-port tokens, merged from every source and
 normalized: `PORT`, or `ADDR:PORT` for an address other than `127.0.0.1`), `_role` and
 `_df_profile_kv` (the approved dot-file's pairs of the profile's section), and, in
-`profile_briefing_args()`, `profile_check_notes()` and `profile_serve_result()`, the
+`profile_briefing_args()` and `profile_serve_result()`, the
 role's context file (#456): `_context_path`, absolute, empty when the role has none or
 may not write it (`[briefing] context`) and on a `--summarize` turn, with `_context_plan` (a percent, without its
 `%`) and `_context_rescue` (tokens), each `-` for never ([config.md](config.md#the-context-levels)).
@@ -80,7 +76,7 @@ The claude profile hands them to its hooks: `AGENT_SANDBOX_CONTEXT`,
 and `Stop` hooks' commands (a print run too), with `AGENT_SANDBOX_CONTEXT_SERVED=1` on a
 turn of `--serve`, and the same as arguments of its status-line command
 (`statusline.sh ROLE STATE CONTEXT PLAN RESCUE`); `context.sh`, beside them, writes the
-file. And, in `profile_briefing_args()` and `profile_check_notes()`, the role's asking
+file. And, in `profile_briefing_args()`, the role's asking
 file (#485): `_asking_path`, absolute, empty when the role has none or may not write it
 (`[briefing] asking`); the claude profile hands it as `AGENT_SANDBOX_ASKING` in every
 state event's command, `SessionEnd`'s included, but not in a print run, and
@@ -114,6 +110,26 @@ rules still win; a `permissions` of theirs that is not an object (or an `allow` 
 not an array) is kept as it is and no rule is added, which the launch says, the hooks
 merged all the same.
 
+### The profile's module
+
+What a profile says of a project, of a line or of a role, with nothing made, it says in `profiles/<name>/profile.py` (#504). asb's package loads
+the file by its path, once, in the process that asks, when it asks the first thing; nothing is written beside it, no bytecode either. `--status` and
+`--shutdown` load none. It may import Python's standard library and one module of asb's, `agent_sandbox.core.questions`, which has the values that it is
+handed, `Refused`, and the kinds of a note. Every name is optional, and so is the file.
+
+| Name | What it is |
+|---|---|
+| `slug(directory)` | The agent's name for the project at `directory`, a real path, in the agent's own per-project state (claude: the directory under `~/.claude/projects/`). `{slug}` is it, in the channel table, and in a path declaration's key and its `outside:` source (#176). With no such function, or for a name that is empty or has a `/`, a `{slug}` is refused. Any other `{name}` is refused too. |
+| `runs(line)` | Is `line` one that the profile runs? It gives nothing, or raises `Refused(STATUS, SENTENCE)`, and the line ends so. Asked of a line that runs something in a sandbox, `--preset none` not among them, once nothing else of the line refuses it. `line.exec`: is it `--exec`; `line.command`: the word that named the agent, on the line or in the project's file, or `""`; `line.arguments`: the agent's, and with `--exec` all the words of the command. sshd: no command and no arguments, as it runs its server itself. |
+| `notes(told)` | Lines that `--check` shows for the role, after asb's own. `told.inbox`, `told.summary`, `told.context` and `told.asking`: the role's `[serve] watch`, its summary line, and its context and asking files, each a path, `""` where the role has none or may not write it. claude: what the session's hooks do about each. |
+| `reviewed(project, home, pairs)` | What the review of a `.agent-sandbox` says of the section named after the profile (#335), whose keys and values are `pairs`: a kind and a text for each note, which asb says as `.agent-sandbox: TEXT`. The kinds are `INFO`, `WARNING` and `REFUSED`, of `questions`; the review always shows the last two (#491). sshd: who may log in, a relative path, which a launch refuses, and a file of keys inside the project, which sessions can write. |
+| `TELEMETRY` | The hosts that the agent reaches on its own rather than for a command (telemetry, metrics, error reports, feature flags), as the allowlist writes them: a hostname, or a `.domain`. They are refused like any unlisted host; asb writes them to the briefing directory's `telemetry-hosts`, so a profile's refusal hook can leave them out of what it reports, and `--check` counts them (#276). These are the agent's own; those of the tools that asb ships (gh's `cafe.github.com`) are asb's, added to the same file (#304). |
+| `LEVELS` | Which of a session's levels its agent can be given: `effort`, `auto-compact`. For `--check`, which says of another that it is not applied. What gives them at a launch is the script's `profile_effort_args()` and `profile_auto_compact_args()`. |
+| `VIEWS` | By the names that `filter:NAME` has in the channel table: a function of a source's bytes, `b""` where nothing is there, and of the project, that gives the bytes which the seeding modes read in its place. A name that is not here refuses the launch: the whole source is never the seed. claude: `config`, every key of `~/.claude.json` and of its projects this one's entry; `history`, this project's records of the prompt history. |
+
+A module that cannot be loaded, a function that ends in an error or in `sys.exit()`, and a value of another kind refuse the line with one sentence, which names the file and what is wrong. For the default agent a
+profile whose module is no Python is a broken one, as one whose script is no bash is. The review goes on without what it could not ask, and says so at the lines that it is of.
+
 ### A dot-file section named after the profile
 
 A project's `.agent-sandbox` may carry a section named after the **active** profile —
@@ -130,9 +146,9 @@ is the engine's, not the profile's. `profiles/claude/agent-sandbox` lists `hide`
 `state-background` ([config.md](config.md#the-file)).
 
 **A profile may ship a helper beside its script** for what bash does badly, such as
-parsing the agent's own file formats. The claude profile's is `profile.py`, a subcommand
-each: the config file's seed view, the prompt history's, the workspace trust, the
-`--settings` merge. Scripts the agent runs inside the sandbox are copied beside the
+parsing the agent's own file formats. The claude profile's is its module, `profile.py`, run
+as a program, a subcommand each: the workspace trust, the `--settings` merge, the account's
+cached profile, a served turn's result. Scripts the agent runs inside the sandbox are copied beside the
 briefing and named in the `--settings` from there: `refusal-hook.sh` (a refused host,
 after a Bash call that failed), `state-hook.sh` (what the session is doing, from
 `SessionStart`, `UserPromptSubmit`, `Stop`, `PermissionRequest`, `Notification`, and
@@ -230,7 +246,7 @@ single-valued one.
 | `[agent] account-paths` | space-separated paths under the base, the login first: the agent's files that are an **account's** (#355). With an account in force (`--account NAME`, `[agent] account = NAME` in a project's file) the directory `~/.local/state/agent-sandbox/<profile>/accounts/NAME/` is bound at the base's inside path in place of the base, so these files are the account's and the base's are never in the sandbox (the base's other top-level entries are bound one by one, these never); `{base}`, the `base-env` variable and every channel store slot are unchanged. A profile without the key has no accounts: naming one refuses the launch. `asb --check` counts them as classified. claude: `.credentials.json .oauth_refresh.lock .oauth_refresh.lock.owner` (measured, 2.1.319: a refresh replaces the credentials file and rotates its refresh token, so an account's login has one live home and is bound as a directory, never copied; the refresh lock Claude Code takes lives beside it) |
 | `[env]` | `NAME`: `profile_env_pass`; `NAME = VALUE`: `profile_env_set` (a leading `~` is `$HOME`, and `{base}` expands); `-NAME`: `profile_env_refuse` |
 | `[allow]` | hosts opened for every launch of the profile, as its session allowlist beside `--allow`'s (proxy and strict) |
-| `[channel:<name>]` | `profile_channels`, one section per channel and a path per line, a trailing `/` for a directory; a path's value sets `outside:SRC` (`profile_channel_sources`), `filter:FN` `vendor:PREFIX` `start:FILE` (the template a file store starts as with nothing to seed from) and `links:yes` (the path, and its source, may be reached through a symbolic link, each such link the declaration it implies; write it only where a test holds it). `{base}` and `{slug}` expand (#190). A `reach = HOW [-- note]` line (`profile_channel_reach`) says how what another session left there arrives in a session -- `context`, `searched`, `pointed` or `never`, the leak study's scale -- for `asb --check`; a channel without one is printed UNMEASURED, so write one only from a measurement. `create = yes` makes a connected channel's missing source directory on the host (mode 700) rather than an empty mount, so what the user writes there later reaches a running session; `login = FILE -- NOTE` names the file whose absence means the channel carries nothing yet, and the one sentence said at launch, by `--check` and in the briefing when it is missing; `env = NAME` sets NAME to the channel's path under every preset but native (`profile_channel_env`) |
+| `[channel:<name>]` | `profile_channels`, one section per channel and a path per line, a trailing `/` for a directory; a path's value sets `outside:SRC` (`profile_channel_sources`), `filter:NAME` (a view of the profile's module, `VIEWS`) `vendor:PREFIX` `start:FILE` (the template a file store starts as with nothing to seed from) and `links:yes` (the path, and its source, may be reached through a symbolic link, each such link the declaration it implies; write it only where a test holds it). `{base}` and `{slug}` expand (#190). A `reach = HOW [-- note]` line (`profile_channel_reach`) says how what another session left there arrives in a session -- `context`, `searched`, `pointed` or `never`, the leak study's scale -- for `asb --check`; a channel without one is printed UNMEASURED, so write one only from a measurement. `create = yes` makes a connected channel's missing source directory on the host (mode 700) rather than an empty mount, so what the user writes there later reaches a running session; `login = FILE -- NOTE` names the file whose absence means the channel carries nothing yet, and the one sentence said at launch, by `--check` and in the briefing when it is missing; `env = NAME` sets NAME to the channel's path under every preset but native (`profile_channel_env`) |
 | `[preset:<name>]` | For `isolated`, `inherit` or `shared`, the channels whose rung is not the ladder's, in the `[connect]` grammar (`config = seed-only`) (#191) |
 
 `[agent]` is the profile's own section. In a project's file the same section is
@@ -250,9 +266,9 @@ file can set any of them.
 **What asb asks of a profile that it does not run is what its dot-file says:** the review,
 `--roles`, `--login`, `--list`, `--install` and the default agent read it and the versions
 table, not `profile.sh`. So a value that a script sets
-itself, `profile_base` say, reaches some of a launch and none of these: write the key. The script is
-sourced for three things alone: whether it loads, for the default agent; and for the review, what
-`{slug}` is in a channel's path, and what `profile_trust_notes()` says of a project's section.
+itself, `profile_base` say, reaches some of a launch and none of these: write the key. Of the script they
+ask one thing, for the default agent: whether it is bash. The review asks the module too: what
+`{slug}` is in a channel's path, and what `reviewed()` says of a project's section.
 
 ## The install recipe
 
@@ -495,9 +511,9 @@ is private, so only the published port is reachable), `HostKey`, `AuthorizedKeys
 `DisableForwarding yes`, `PermitTunnel no`, `StrictModes no`, `Subsystem sftp` (the
 host's sftp-server, else `internal-sftp`), `LogLevel VERBOSE`. sshd's log goes to the
 launch's stderr; the proxy's to the keeper's log. Its dot-file says `self-contained`,
-`project-env-set` and `by-name-only`; its script declares `profile_ro_binds` and
-`profile_trust_notes`, refuses a command or arguments in `profile_route()`, and a second
-launch of a running role in `profile_before_join()`.
+`project-env-set` and `by-name-only`; its module has `reviewed()`, and refuses a command or
+arguments in `runs()`; its script declares `profile_ro_binds`, and refuses a second launch of
+a running role in `profile_before_join()`.
 
 ## Roadmap profiles
 

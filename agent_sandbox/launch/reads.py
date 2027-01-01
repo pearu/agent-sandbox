@@ -195,17 +195,16 @@ class Reads:
         if no is not None:
             raise no
 
-    def taken(self, path: str, to: str) -> None:
-        """TO, a new file of the session's own, is a copy of the file PATH; none where nothing is there. For a profile's filter, which wants a name to read."""
+    def content(self, path: str) -> bytes:
+        """What is in the file PATH, for a profile's view of it; b"" where nothing is there."""
         fd = self.source(path, FILE)
-        if fd is not None:
-            try:
-                os.makedirs(os.path.dirname(to), exist_ok=True)
-                with _held(os.open(os.path.dirname(to), os.O_PATH)) as into:
-                    assert into is not None
-                    _file(fd, os.path.basename(to), into)
-            except OSError as e:
-                raise self._no("%s could not be read: %s" % (tilde(path, self.home), e.strerror)) from e
+        try:
+            if fd is None:
+                return b""
+            with open(fd, "rb") as fh:
+                return fh.read()
+        except OSError as e:
+            raise self._no("%s could not be read: %s" % (tilde(path, self.home), e.strerror)) from e
 
     def synced(self, path: str, component: str, kind: str, store: str, manifest: str, of: Notices) -> list[str]:
         """The three-way sync of the source PATH into STORE, by the COMPONENT; and what is to be said OF it."""

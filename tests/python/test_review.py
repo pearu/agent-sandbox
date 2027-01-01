@@ -5,7 +5,6 @@ review_answers.json has what the engine's own review said of projects that were 
 changed, by its output alone: those where the words are the same. PROJ is the project."""
 
 import collections
-import functools
 import json
 import os
 import pathlib
@@ -22,7 +21,7 @@ import pytest
 
 from agent_sandbox.core import approval, contract, terminal
 from agent_sandbox.core.approval import Content, Record, Standing
-from agent_sandbox.core.external import profile
+from agent_sandbox.core.module import module
 from agent_sandbox import trust
 from agent_sandbox.trust import review
 from agent_sandbox.trust.notes import Facts
@@ -59,7 +58,7 @@ class Project:
         names = ("claude", "sshd")
         dirs = {n: os.path.join(ROOT, "profiles", n) for n in names}
         cs = {n: contract.read(n, d, pathlib.Path(d, "agent-sandbox").read_text(encoding="utf-8"), "", str(self.home), self.env) for n, d in dirs.items()}
-        return Facts(str(self.proj), str(self.home), "/s", "/r", cs, functools.partial(profile.said, self.env), **more)
+        return Facts(str(self.proj), str(self.home), "/s", "/r", cs, module, **more)
 
     def said(self, run, say=""):
         """(the status, what was said) of RUN, with SAY on standard input."""
@@ -924,6 +923,7 @@ def test_the_words_of_the_verb(p, tmp_path):
     for n in ("bare", "agent"):
         (profiles / n).mkdir(parents=True)
         (profiles / n / "profile.sh").touch()
+    (profiles / "bare/profile.py").write_text("def reviewed(project, home, pairs):\n    yield 'warning', repr((project, home, pairs))\n")
     (profiles / "none").mkdir()
     (profiles / "claude").symlink_to(os.path.join(ROOT, "profiles/claude"))
     p.put("[bare]\nk = v\n[none]\nk = v\n[agent]\ncommand = claude\n[connect]\n~/.claude = own\n")
@@ -934,7 +934,7 @@ def test_the_words_of_the_verb(p, tmp_path):
     def of(does, say="n\n"):
         return p.said(lambda: does(trust.Trust.of(str(p.proj), str(profiles), "zz", "", p.env)), say)
     status, said = verb()
-    assert status == 0 and "[bare] key 'k' is not one this profile reads" in said and "unknown section [none]" in said and "the agent of every role is claude" in said
+    assert status == 0 and "[bare] key 'k' is not one this profile reads" in said and ".agent-sandbox: ('PROJ', " in said and "(('k', 'v'),))\n" in said and "unknown section [none]" in said and "the agent of every role is claude" in said
     assert said.endswith(ASKED + NO) and "(profile claude); a launch refuses the line." in said and "(profile claude)" not in verb(chosen="bare")[1] and verb(chosen="nosuch")[1] == said
     assert of(lambda x: x.asked(launching=True)[0])[1].endswith(ASKED + "agent-sandbox: not approved.\n")
     assert of(lambda x: x.checked(False))[1].endswith("a launch asks first (zz --trust)\n") and p.left == "n\n"
@@ -952,11 +952,11 @@ CHILD = """import functools, os, signal, sys
 signal.signal(signal.SIGINT, signal.default_int_handler)  # a job in the background starts with it ignored
 sys.path.insert(0, sys.argv[1])
 from agent_sandbox import core
-from agent_sandbox.core.external import profile
+from agent_sandbox.core.module import module
 from agent_sandbox.trust import review
 from agent_sandbox.trust.notes import Facts
 core.streams()
-sys.exit(review.trust(Facts(sys.argv[2], sys.argv[3], "/s", "/r", {}, functools.partial(profile.said, os.environ)), os.environ))
+sys.exit(review.trust(Facts(sys.argv[2], sys.argv[3], "/s", "/r", {}, module), os.environ))
 """
 
 

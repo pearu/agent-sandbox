@@ -54,7 +54,7 @@ class Host:
             upper.mkdir(parents=True, exist_ok=True)
         r, of = self.reads(native != ""), Notices(OF[0], OF[1], OF[2:])
         try:
-            said = {"seed": lambda: r.seed(str(source), str(to), kind), "take": lambda: r.taken(str(source), str(to)), "sync": lambda: r.synced(str(source), SYNC, kind, str(to), str(self.role / "base/x.json"), of),
+            said = {"seed": lambda: r.seed(str(source), str(to), kind), "take": lambda: to.parent.mkdir(parents=True, exist_ok=True) or to.write_bytes(r.content(str(source))) and None, "sync": lambda: r.synced(str(source), SYNC, kind, str(to), str(self.role / "base/x.json"), of),
                     "shadows": lambda: r.shadowed(str(source), SYNC, str(upper), str(to), of)}[what]()
         except Refused as e:
             for text in e.messages:
@@ -225,15 +225,9 @@ def test_a_source_that_is_not_there(h, what, kind):
         assert to.is_dir() if kind == "dir" else not to.exists()  # which the engine makes, as a mount point
 
 
-def test_a_filter_is_handed_no_file_where_nothing_is_there(h):
-    status, to = h.ask("take", h.home / "no")
-    assert status == 0 and not to.exists()
-
-
-def test_a_filters_copy_has_the_content_and_the_mode(h):
-    os.chmod(h.source / "f", 0o640)
-    _, to = h.ask("take", h.source / "f")
-    assert to.read_text() == "judged" and stat.S_IMODE(to.stat().st_mode) == 0o640
+def test_what_a_view_is_made_of_is_the_sources_bytes_and_none_where_nothing_is_there(h):
+    (h.source / "f").write_bytes(b"a\r\n\xff\0b")
+    assert h.reads().content(str(h.source / "f")) == b"a\r\n\xff\0b" and h.reads().content(str(h.home / "no")) == b""
 
 
 # ---- the seed ----

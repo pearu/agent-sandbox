@@ -13,8 +13,9 @@ from collections.abc import Iterator, Mapping, Sequence
 
 from ..core import ENC, ERRS, Refused, files, msg
 from ..core.connect import Of
-from ..core.external import git, profile
+from ..core.external import git
 from ..core.links import DIR
+from ..core.module import module
 from ..core.mounts import HOSTS, How, Mount
 from ..core.stores import OWN, Store
 from . import briefing
@@ -64,7 +65,7 @@ class Briefs:
         others = c.each["projects"].mode != OWN if "projects" in c.each else native  # by what it is given: with nothing there yet it has no mount, and the base shows what comes
         return briefing.Values(
             self.store.role, self.restart, h.sections, of.contract.name, self.account, h.login, of.contract.renew, native, h.reach, allowlist, _hosts(allowlist), git.ssh_origin(of.project, self.environ),
-            tuple(profile.said(self.environ, of.contract.directory, "profile_telemetry_hosts").split()), of.project, tree, tuple(self._bound(mine, told, {j.at for j in joins})),
+            module(of.contract).telemetry, of.project, tree, tuple(self._bound(mine, told, {j.at for j in joins})),
             tuple(pins.pinned) if pins else (), pins is not None and pins.fixed, self.conda, others, tuple(dict.fromkeys(line for line, at in c.shares if at in mine)), c.lacking, c.briefed, self.changed)
 
     def _bound(self, mine: Mapping[str, tuple[Row, Mount]], told: Told, each: set[str]) -> Iterator[Bound]:

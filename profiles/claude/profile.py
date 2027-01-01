@@ -1,24 +1,33 @@
-"""The claude profile's file formats: what profile.sh needs read or written in Claude
-Code's own JSON, one subcommand each.
+"""What the claude profile says as code: of a project, of a role, and of Claude Code's own
+file formats. The functions of the first part are docs/profiles.md's, asked by asb's
+package, which loads this file.
 
-    profile.py config-view SOURCE VIEW --project DIR
-    profile.py history-view SOURCE VIEW --project DIR
+What a launch makes on the host is still in profile.sh, which runs this file as its helper
+for the formats, one subcommand each:
+
     profile.py trust-recorded FILE DIR...
     profile.py mark-trust FILE DIR...
     profile.py merge-settings --ours JSON --user VALUE --out FILE
     profile.py forget-profile FILE
     profile.py serve-result FILE
 
-Beside profile.sh, which keeps the hooks. Each subcommand does one thing and exits
-nonzero, saying why on stderr, when it cannot; what a launch then does -- refuse, or
-keep the user's own settings -- is the hook's.
+Each does one thing and exits nonzero, saying why on stderr, when it cannot; what a launch
+then does -- refuse, or keep the user's own settings -- is the hook's. Run so it has no
+package beside it, and imports none.
 """
+
+from __future__ import annotations
 
 import json
 import os
 import stat
 import sys
 import tempfile
+from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from agent_sandbox.core.questions import Told
 
 
 def _load_json(path):
@@ -26,52 +35,107 @@ def _load_json(path):
         return json.load(fh)
 
 
-def config_view(source, view, project):
+def slug(directory: str) -> str:
+    """What Claude Code calls the project at DIRECTORY, under ~/.claude/projects/: each
+    UTF-16 unit of the path that is no ASCII letter, digit or `-` is a `-`, one for one
+    (/home/u/pro.j is -home-u-pro-j). Of more than 200 units it is the first 200, a `-` and
+    a hash of the whole path. It must be Claude Code's own name, or the transcripts and the
+    memory channels ({slug}) bind a directory that it never uses, silently.
+
+    Measured, as the scheme is not documented but for the 200
+    (https://code.claude.com/docs/en/sessions): probes/slug-probe.sh for the characters;
+    probes/config-dir-check.sh --matrix for the hash; and for the units, paths with an
+    accent and with an emoji, which is two, short and long. Run them again if a release
+    seems to have moved it. Two paths that differ in such a character alone (~/x.y, ~/x-y)
+    have one name, and so one memory: that is Claude Code's. In a directory whose path is no
+    UTF-8 it does not start; each such byte is a `-` here."""
+    raw = directory.encode("utf-16-le", "surrogatepass")
+    units = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
+    name = "".join(chr(u) if u < 128 and (chr(u).isalnum() or u == 45) else "-" for u in units)
+    return name if len(name) <= 200 else name[:200] + "-" + _path_hash(units)
+
+
+def _path_hash(units: list[int]) -> str:
+    """The 32-bit h = 31 h + unit, signed; its absolute value in base 36, 1 to 6 characters."""
+    h = 0
+    for u in units:
+        h = (31 * h + u) & 0xFFFFFFFF
+    h, out = min(h, 2**32 - h), ""
+    while h or not out:
+        h, digit = divmod(h, 36)
+        out = "0123456789abcdefghijklmnopqrstuvwxyz"[digit] + out
+    return out
+
+
+# The hosts that Claude Code reaches on its own, not for the user's command (#276), in the
+# allowlist's syntax. The proxy still refuses them; refusal-hook.sh leaves a refusal of one
+# out of its note: a flush that falls inside a Bash call is not the command's, and reported
+# beside its result the model took it for a blocked action, every turn of a headless loop.
+# Feature flags go to api.anthropic.com, which a session needs, so no host of theirs here.
+TELEMETRY = (
+    # seen in a session's refused.log (http-intake.logs.us5.datadoghq.com), and listed for
+    # telemetry events at https://code.claude.com/docs/en/network-config
+    ".datadoghq.com",
+    # error reports, the same page; a domain of its own (the hyphen), not under .datadoghq.com
+    "browser-intake-us5-datadoghq.com",
+)
+
+# The levels of a session that it can be given: `--effort LEVEL`, and a key of its settings
+# (#438). profile_effort_args and profile_auto_compact_args of profile.sh give them, until
+# the session's words are this module's: tests/python/test_profile_claude.py holds the two
+# together.
+LEVELS = ("effort", "auto-compact")
+
+
+def notes(told: Told) -> Iterator[str]:
+    """What the Stop hook does about what the role is watched by (profile_briefing_args)."""
+    if told.inbox:
+        yield f"watcher: a turn does not end while {told.inbox} has no watcher running (the Stop hook refuses once)"
+    if told.summary:
+        yield "summary: a turn does not end while the session's summary line is missing or empty (the Stop hook refuses once)"
+    if told.context:
+        yield f"context: the status line and the Stop hook keep {told.context} current, and --serve after each turn"
+    if told.asking:
+        yield f"asking: the state hooks keep {told.asking} there from when the role asks the user something in its pane to its next hook event after the answer (at a terminal, not in a print run)"
+
+
+_NO_JSON = (ValueError, RecursionError)  # of a text, or its bytes, that is none
+
+
+def config_view(source: bytes, project: str) -> bytes:
     """The config file a seeding mode reads: every top-level key and, of the
-    per-project entries, only PROJECT's. A missing or unreadable SOURCE is an empty
-    config, so a seed from it still parses. VIEW is created, never overwritten, 0600."""
+    per-project entries, only PROJECT's: the whole would hand this project every other's
+    (leak study row 10). A SOURCE that is no object of JSON is an empty config, as a missing
+    one is, so a seed from it still parses."""
     try:
-        native = _load_json(source)
-    except (OSError, ValueError):
+        native = json.loads(source.decode("utf-8"))
+    except _NO_JSON:
         native = {}
     if not isinstance(native, dict):
         native = {}
-    out = {k: v for k, v in native.items() if k != "projects"}
     projects = native.get("projects")
-    out["projects"] = (
-        {project: projects[project]}
-        if isinstance(projects, dict) and project in projects
-        else {}
-    )
-    fd = os.open(view, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(out, fh)
-    return 0
+    mine = {project: projects[project]} if isinstance(projects, dict) and project in projects else {}
+    return json.dumps({**{k: v for k, v in native.items() if k != "projects"}, "projects": mine}).encode()
 
 
-def history_view(source, view, project):
-    """The prompt history a seeding mode reads: the records of PROJECT only.
+def history_view(source: bytes, project: str) -> bytes:
+    """The prompt history a seeding mode reads: the records of PROJECT only, each line as it is.
 
     MATCH THE FIELD, NOT THE BYTES. This was a fixed-string grep, and `grep -F` matches
     the path ANYWHERE on a line, in any field, at any nesting depth: a record of
     another project reached this one as soon as it quoted or nested the target path
     (leak study row 4, #73). A line that does not parse is dropped, not passed: too few
-    lines is the safe direction. A missing SOURCE is an empty history."""
-    fd = os.open(view, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as out:
+    lines is the safe direction."""
+    def mine(line: bytes) -> bool:
         try:
-            fh = open(source, encoding="utf-8")
-        except OSError:
-            return 0
-        with fh:
-            for line in fh:
-                try:
-                    rec = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(rec, dict) and rec.get("project") == project:
-                    out.write(line if line.endswith("\n") else line + "\n")
-    return 0
+            record = json.loads(line.decode("utf-8"))
+        except _NO_JSON:
+            return False
+        return isinstance(record, dict) and record.get("project") == project
+    return b"".join(line + b"\n" for line in source.split(b"\n") if mine(line))
+
+
+VIEWS: dict[str, Callable[[bytes, str], bytes]] = {"config": config_view, "history": history_view}  # by the names that `filter:` has in the profile's own file
 
 
 def trust_recorded(path, dirs):
@@ -310,7 +374,7 @@ def _opts(argv, names):
     return opts, rest
 
 
-USAGE = __doc__.split("\n\n")[1]
+USAGE = (__doc__ or "").split("\n\n")[2]
 
 
 def main(argv):
@@ -318,11 +382,8 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     cmd, args = argv[0], argv[1:]
-    opts, rest = _opts(args, {"project", "ours", "user", "out"})
+    opts, rest = _opts(args, {"ours", "user", "out"})
     try:
-        if cmd in ("config-view", "history-view") and len(rest) == 2 and "project" in opts:
-            fn = config_view if cmd == "config-view" else history_view
-            return fn(rest[0], rest[1], opts["project"])
         if cmd in ("trust-recorded", "mark-trust") and len(rest) >= 2 and not opts:
             fn = trust_recorded if cmd == "trust-recorded" else mark_trust
             return fn(rest[0], rest[1:])

@@ -71,10 +71,13 @@ scripts/engine-size.py --check-map --counts --check-sections
 step "ruff (Python lint, rules pinned in ruff.toml)"
 ruff check --no-cache agent_sandbox/ components/ profiles/ probes/ scripts/ tests/python/
 
-step "mypy (the agent_sandbox package's type annotations, mypy.ini)"
+step "mypy (the type annotations of the agent_sandbox package and of the profiles' modules, mypy.ini)"
 # Strict: every function annotated, and the code checked against what the annotations say.
 # mypy.ini names the package and writes no cache into the tree.
 mypy
+# The profiles' modules, one a run, as they have one name. What claude's has of a helper, which goes with
+# profile.sh (Stage 5a), is not annotated.
+for f in profiles/*/profile.py; do mypy --allow-untyped-defs --allow-incomplete-defs --allow-untyped-calls "$f"; done
 
 step "the agent_sandbox package's tests (pytest, tests/python)"
 # Not with the bats suites below: CI's check job runs these (AGENT_SANDBOX_CHECK_TESTS=0).

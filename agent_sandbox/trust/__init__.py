@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import functools
 from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import NamedTuple
 
@@ -10,8 +9,8 @@ from .. import core
 from ..core import ENC, ERRS, Refused, conda, profiles
 from ..core.approval import Standing, standing
 from ..core.connect import Of
-from ..core.external import profile
 from ..core.links import Link, NotRecorded, followed
+from ..core.module import module
 from ..core.mounts import Place, Shown
 from ..core.protected import Guard
 from . import review
@@ -34,7 +33,7 @@ class Trust(NamedTuple):
         home, state, root, sessions = environ["HOME"], core.state_dir(environ), conda.placed(environ)[0], core.session_base(environ)
         contracts = {n: profiles.contract_of(directory, n, environ) for n in profiles.names(directory)}
         meant = [c for n, c in contracts.items() if chosen not in contracts or n == chosen]
-        f = Facts(project, home, state, root, contracts, functools.partial(profile.said, environ), invoked, chosen if chosen in contracts else "", sessions)
+        f = Facts(project, home, state, root, contracts, module, invoked, chosen if chosen in contracts else "", sessions)
         return cls(f, Links(project, home, state, root, tuple(Of(c, Guard(home, state, root, c.base.path, c.accounts.files, sessions), project, "", _no_slug) for c in meant), sessions), environ)
 
     def asked(self, whole: bool = False, launching: bool = False, yes: bool = False, only: str | None = None, found: Waiting | None = None) -> tuple[int, list[Link]]:

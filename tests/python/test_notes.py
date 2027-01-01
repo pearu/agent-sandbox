@@ -6,7 +6,6 @@ C.UTF-8 locale: files where the notes differ from it in nothing but their order.
 %H the home and %S the project's name in claude's state."""
 
 import collections
-import functools
 import json
 import os
 import pathlib
@@ -17,7 +16,7 @@ import pytest
 
 from agent_sandbox.core import contract, policy
 from agent_sandbox.core.connect import Bad, Of, declared
-from agent_sandbox.core.external import profile
+from agent_sandbox.core import module
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.trust.notes import INFO, REFUSED, WARNING, Facts, Note, notes
 from conftest import ROOT
@@ -49,7 +48,7 @@ class Place:
         return text.replace("%P", str(self.proj)).replace("%H", str(self.home)).replace("%S", re.sub("[^A-Za-z0-9-]", "-", str(self.proj)))
 
     def notes(self, text, **facts):
-        given = dict(state=str(self.home / ".local/state/agent-sandbox"), root=str(self.home / ".local/share/agent-sandbox/conda"), contracts=self.contracts, script=functools.partial(profile.said, self.env))
+        given = dict(state=str(self.home / ".local/state/agent-sandbox"), root=str(self.home / ".local/share/agent-sandbox/conda"), contracts=self.contracts, module=module.module)
         return notes(policy.read(self.filled(text), self.contracts), Facts(str(self.proj), str(self.home), **(given | facts)))
 
     def texts(self, text, **facts):
@@ -306,17 +305,15 @@ def test_a_path_and_the_channels(place):
     assert "channel 'transcripts'" in over[1] and place.filled("contains the channels 'memory' (%H/.claude/projects/%S/memory); bound") in holds[1]
 
 
-def test_a_channel_whose_name_the_script_does_not_give_is_not_looked_at(place):
-    def script(directory, function, *args):
-        return "a/b"
-    assert not any("'transcripts'" in t for _, t in connect(place, "~/.claude/projects/ = own", script=script))
-    assert not any("'transcripts'" in t for _, t in connect(place, "~/.claude/projects/ = own", script=lambda *a: ""))
+@pytest.mark.parametrize("name", ["a/b", ""])
+def test_a_channel_whose_name_the_profile_does_not_give_is_not_looked_at(place, name):
+    assert not any("'transcripts'" in t for _, t in connect(place, "~/.claude/projects/ = own", module=lambda c: module.Module(c.name, c.directory, {"slug": lambda path: name})))
 
 
 def test_a_channel_named_by_another_projects_path(place, tmp_path):
     (tmp_path / "prof").mkdir()
     (tmp_path / "prof/agent-sandbox").write_text("[channel:one]\n/s/{slug:~/ld}/x\n/s/{slug}-{slug:/none}\n")
-    (tmp_path / "prof/profile.sh").write_text("profile_slug() { printf '%s' \"${1//\\//-}\"; }\n")
+    (tmp_path / "prof/profile.py").write_text("def slug(directory):\n    return directory.replace('/', '-')\n")
     (_, got), = connect(place, "/s/ = own", contracts={"prof": place.contract("prof", str(tmp_path / "prof"))})
     assert "contains the channels 'one' (/s/%s-d/x), 'one' (/s/%s--none); " % (str(place.home).replace("/", "-"), str(place.proj).replace("/", "-")) in got
 
@@ -356,7 +353,7 @@ def test_a_path_under_the_home_and_what_it_follows(place):
 def test_a_project_under_the_home_is_no_home(place):
     inside = place.home / "p"
     inside.mkdir()
-    facts = Facts(str(inside), str(place.home), "/s", "/r", place.contracts, lambda *a: "")
+    facts = Facts(str(inside), str(place.home), "/s", "/r", place.contracts, module.module)
     assert notes(policy.read("[connect]\nx/ = own\n~/p/y/ = own\n"), facts) == []
     assert len(notes(policy.read("[connect]\n~/py/ = own\n"), facts)) == 1
 
@@ -373,14 +370,14 @@ def test_a_file(place, line, says):
 
 def test_a_home_that_is_a_link_is_no_way_that_a_role_can_change(place, tmp_path):
     (tmp_path / "h").symlink_to(place.home)
-    facts = Facts(str(place.proj), str(tmp_path / "h"), "/s", "/r", place.contracts, lambda *a: "")
+    facts = Facts(str(place.proj), str(tmp_path / "h"), "/s", "/r", place.contracts, module.module)
     got = [n.text for n in notes(policy.read("[connect]\n~/f = own\n~/lf = own\n"), facts) if " is a file" in n.text]
     assert ["symbolic link" in t for t in got] == [False, True]
 
 
-# --- N6: what a profile's script says ---
+# --- N6: what a profile's module says ---
 
-def test_what_a_script_says_of_its_section(place):
+def test_what_a_profile_says_of_its_section(place):
     got = place.notes("[sshd]\nhome = x\nzz = 1\nauthorized-keys = %P/k\n")
     assert [(n.kind, n.text[len(OURS):].split(":")[0]) for n in got] == [
         (REFUSED, "[sshd] home = x"), (INFO, place.filled("[sshd] authorized-keys = %P/k")), (WARNING, place.filled("[sshd] authorized-keys = %P/k is inside the project directory, which every session can write")),
@@ -388,26 +385,32 @@ def test_what_a_script_says_of_its_section(place):
     assert not any(n.stops for n in got)
 
 
-def test_the_script_is_asked_once_with_the_project_and_every_line(place):
+def test_a_profile_is_asked_once_with_the_project_the_home_and_every_line(place):
     asked = []
 
-    def script(directory, function, *args):
-        asked.append((os.path.basename(directory), function, *args))
-        return "one\nother\tx\n\nwarning\tw\ty"
-    got = place.notes("[sshd]\nhome = a=b\n[allow]\n[sshd]\nhome =\n", script=script)
-    assert asked == [("sshd", "profile_trust_notes", str(place.proj), "home=a=b", "home=")]
-    assert got == [Note(INFO, OURS + "one"), Note(INFO, OURS + "other\tx"), Note(WARNING, OURS + "w\ty")]
+    def reviewed(*args):
+        asked.append(args)
+        return [(INFO, "one"), (REFUSED, "two\tx"), (WARNING, "three")]
+    got = place.notes("[sshd]\nhome = a=b\n[allow]\n[sshd]\nhome =\n", module=lambda c: module.Module(c.name, c.directory, {"reviewed": reviewed}))
+    assert asked == [(str(place.proj), str(place.home), (("home", "a=b"), ("home", "")))]
+    assert got == [Note(INFO, OURS + "one"), Note(REFUSED, OURS + "two\tx"), Note(WARNING, OURS + "three")]
+    assert place.notes("[sshd]\nhome = x\n", module=lambda c: module.Module(c.name, c.directory, {})) == []
 
 
-def test_a_script_by_itself(tmp_path):
-    env = {"PATH": "/usr/bin:/bin", "X": "7"}
-    script = tmp_path / "profile.sh"
-    assert profile.said(env, str(tmp_path), "f") == ""  # no script
-    script.write_text("echo loud\n_as_msg louder\nf() { echo \"$X $# $2\"; echo no >&2; cat; echo; return 3; }\n")
-    assert profile.said(env, str(tmp_path), "f", "a b", "c d") == "7 2 c d"
-    assert profile.said(env, str(tmp_path), "g") == profile.said(env, str(tmp_path), "echo", "x") == ""
-    script.write_text("return 1\n")
-    assert profile.said(env, str(tmp_path), "f") == ""
+def test_a_profile_whose_module_does_not_load_is_said_where_the_file_has_a_line_for_it(place, tmp_path):
+    """A launch under it is refused, and under another is not: the review goes on."""
+    for name in "prof", "other":
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "agent-sandbox").write_text("[agent]\nproject-keys = k\n[channel:one]\n{base}/{slug}/\n".replace("{base}", "/s"))
+    (tmp_path / "prof/profile.py").write_text("import nosuch\n")
+    (tmp_path / "other/profile.py").write_text("def slug(directory):\n    return 'x'\n")
+    place.contracts = {n: place.contract(n, str(tmp_path / n)) for n in ("prof", "other")}
+    why = "profile 'prof': %s/prof/profile.py could not be loaded: ModuleNotFoundError: No module named 'nosuch'" % tmp_path
+    assert place.notes("[prof]\nk = v\n") == [Note(REFUSED, OURS + "[prof]: " + why)]
+    assert [n.kind for n in place.notes("[allow]\na.example\n")] == [INFO]
+    line = "[connect]\n/d/{slug}/ = own\n"
+    assert place.notes(line) == []
+    assert place.notes(line, chosen="prof") == [Note(REFUSED, "connect: '/d/{slug}/ = own': %s (profile prof); a launch refuses the line." % why)]
 
 
 # --- N5: a line of [connect], or a preset, that a launch refuses ---

@@ -23,8 +23,8 @@
 # No policy here: the section to ask for is the engine's (DIR/apply-section). Only
 # two fields of a line reach the text, and only when they pass a strict check: the
 # host as a hostname, the reason as one the addon writes. Anything else is skipped.
-# Nor the hosts the agent reaches on its own (DIR/telemetry-hosts, the profile's
-# profile_telemetry_hosts, #276): a refusal of one is left out of the note, since it is
+# Nor the hosts the agent reaches on its own (DIR/telemetry-hosts, TELEMETRY in
+# profile.py, #276): a refusal of one is left out of the note, since it is
 # not the command's -- refused all the same, and still in refused.log.
 # STATE (the count of lines already reported) lives in /tmp, a fresh tmpfs per
 # sandbox. Exits 0 with no output whenever there is nothing to say.

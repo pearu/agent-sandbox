@@ -222,7 +222,6 @@ agent_sandbox:# ---- --status and --delete: the role's own verbs	roles	10
 agent_sandbox:# ---- --reset: undo one channel or path	roles	6	Role verb by the brief; its work is connect's (_as_connect_reset).
 agent_sandbox:# ---- --summarize: one headless turn	serve	8	
 agent_sandbox:# ---- --serve: the loop, or the holder it starts	serve	21	The holder turns this invocation into an --exec (_do_exec, $@).
-agent_sandbox:# ---- profile routing: sandbox this invocation	profile	11	
 agent_sandbox:# ---- the keeper: join this role's running launch	keeper	13	The bwrap version check before anything.
 agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	5	
 agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	147	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.

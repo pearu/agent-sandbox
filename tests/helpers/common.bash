@@ -379,6 +379,11 @@ run_engine() {
   fi
 }
 
+# claude_slug PATH -- PATH's directory under ~/.claude/projects/, by the claude profile's own
+# module rather than a copy of its rule (#454), so a test follows asb, the 200 characters and
+# the hash behind them included.
+claude_slug() { python3 -I -B "$REPO_ROOT/tests/helpers/profile_facts.py" "$REPO_ROOT" claude "slug:$1"; }
+
 # effort_hook_profiles -- a profile directory whose claude profile records each call of
 # its profile_effort_args, the level one line per call, in $H/effort.calls, and of its
 # profile_auto_compact_args, the value, in $H/auto-compact.calls, then does what the

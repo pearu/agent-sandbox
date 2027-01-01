@@ -23,8 +23,8 @@ from .plan import Does, Make, Reading
 
 
 class Of(NamedTuple):
-    """What a launch reads and writes by: the HOME; the TOPS, the directories to which a link is the user's own; is it NATIVE; its SESSION's directory; the sync's COMPONENT; the command that RESETs a key; and what makes a FILTER's view
-    of a source: the function's name, the source by a name to read, and where the view goes; is it made?"""
+    """What a launch reads and writes by: the HOME; the TOPS, the directories to which a link is the user's own; is it NATIVE; its SESSION's directory; the sync's COMPONENT; the command that RESETs a key; and the VIEW of a source that a `filter:`
+    names, by that name and the source's bytes, b"" for none"""
 
     home: str
     tops: tuple[str, ...]
@@ -32,7 +32,7 @@ class Of(NamedTuple):
     session: str
     component: str
     reset: Callable[[str], str]
-    filter: Callable[[str, str, str], bool]
+    view: Callable[[str, bytes], bytes]
 
 
 @contextlib.contextmanager
@@ -199,13 +199,12 @@ def read(r: reads.Reads, runs: Sequence[Runs], maker: Maker) -> None:
 
 
 def _view(r: reads.Reads, q: Reading, where: str, of: Of) -> str:
-    """The profile's view of the source, in the launch's own directory. Refused: the filter made none; and it has said why."""
+    """The profile's view of the source, a file in the launch's own directory. Refused: it has none."""
     to = "%s/connect/%s/view-%s" % (os.path.realpath(of.session), q.asked.whose, os.path.basename(q.read.store))
-    copy = "%s.of/%s" % (to, os.path.basename(where))
-    os.makedirs(os.path.dirname(to), exist_ok=True)
-    r.taken(where, copy)
-    if not of.filter(q.asked.filter, copy, to):
-        raise Refused(1)
+    seen = of.view(q.asked.filter, r.content(where))
+    with _said(to, of.home):
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        files.own(to, seen)
     return to
 
 

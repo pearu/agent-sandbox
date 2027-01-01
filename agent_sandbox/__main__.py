@@ -104,12 +104,11 @@ def main(argv: list[str]) -> int:
             _interrupted()
     # `launch ...`, a launch's one question (_as_launch_question): by the review's links, which no other feature imports
     if argv[:1] == ["launch"]:
-        import functools
         import os
 
-        trust, profile = (importlib.import_module(_package().__name__ + x) for x in (".trust", ".core.external.profile"))
+        trust = importlib.import_module(_package().__name__ + ".trust")
         try:
-            return int(importlib.import_module(_package().__name__ + ".launch.mounted").main(argv[1:], os.environ, trust.judge, functools.partial(profile.said, os.environ, argv[2] + "/" + argv[4], "profile_slug")))
+            return int(importlib.import_module(_package().__name__ + ".launch.mounted").main(argv[1:], os.environ, trust.judge))
         except KeyboardInterrupt:
             _interrupted()
     # `read ...`, what a launch reads into a store (_as_read)
