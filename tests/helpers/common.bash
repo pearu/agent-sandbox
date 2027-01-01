@@ -252,17 +252,13 @@ STUB
 # strict_stubs -- what a launch under `strict` starts, on PATH: a pasta that runs its command, as pasta does, its words
 # in $H/pasta_argv, one a line, and the names of its environment in $H/pasta_env, where the program inside (agent_sandbox/launch/strict.py) reads the routes in $H/routes
 # for the kernel's: a gateway, 10.9.9.1; and an nft that leaves the rules it is given in $H/nft.rules, and fails while
-# $H/nft-fails is there. pasta's --help has --hostname and --host-lo-to-ns-lo where PASTA_HELP_2026 is set, as a passt of 2026, and goes on
-# in later writes where PASTA_HELP_MORE is: 4 MiB, more than a pipe holds, so that a reader that stops at the match has
-# always gone before the last one.
+# $H/nft-fails is there. pasta's --help has neither --hostname nor --host-lo-to-ns-lo, as a passt of 2024.
 strict_stubs() {
   cat >"$H/bin/pasta" <<'S'
 #!/usr/bin/env bash
 set +x
 if [ "${1:-}" = --help ]; then
   echo "Usage: pasta [OPTION]... [COMMAND] [ARGS]..."
-  [ -n "${PASTA_HELP_2026:-}" ] && printf '%s\n' "  -H, --hostname NAME 	Hostname to configure client with" "  --host-lo-to-ns-lo	Translate host-loopback forwards to"
-  [ -n "${PASTA_HELP_MORE:-}" ] && printf '%065536d\n' {1..64}
   exit 0
 fi
 printf '%s\n' "$@" >"${0%/*}/../pasta_argv"

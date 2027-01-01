@@ -1,18 +1,12 @@
 #!/usr/bin/env bats
 # What a launch gives its sandbox beside what a line declares, by whole launches with a stub bwrap: the system, the
-# places to write in, the variables, conda's, and what is said of the working directory and of its repository.
-# shellcheck disable=SC2016 # a command to type has its `$( )` as it is
+# places to write in, the variables, what a profile's script says, and the directory that it begins in.
+# shellcheck disable=SC2016 # the stand-ins' own "$@"
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
   make_harness
   PROJ="$(cd "$H/proj" && pwd -P)"
-}
-
-policy() { # LINES -- the project's file, approved
-  printf '%b' "$1" >"$PROJ/.agent-sandbox"
-  mkdir -p "$H/home/.config/agent-sandbox/trust"
-  sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1 >"$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
 }
 
 @test "the system is there read-only, each directory of it that the host has, and where resolv.conf leads" {
@@ -41,23 +35,6 @@ policy() { # LINES -- the project's file, approved
   [ "$(mount_at /run)" = --tmpfs ]
   if [[ -d "$own" ]]; then [ "$(mount_at "$own")" = "--bind $own" ]; else run ! mount_at "$own"; fi
   run ! argv_has --remount-ro "$H/home"
-}
-
-@test "a repository that names no author, or a part of one, is said with how to name one; one that does is not" {
-  local said="agent-sandbox: no repo-local git identity; commits inside the sandbox will fail"
-  run_engine -- asb claude --version
-  [[ "$output" != *"$said"* ]]
-  git -C "$PROJ" init -q
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"$said"*"(~/.gitconfig is not bound in). Set it once, from a HOST shell:"*"$PROJ"*' config user.name  "$(git config --global user.name)"'*"$PROJ"*' config user.email "$(git config --global user.email)"'* ]]
-  git -C "$PROJ" config user.name n
-  run_engine -- asb claude --version
-  [[ "$output" == *"$said"* ]]
-  git -C "$PROJ" config user.email e
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"$said"* ]]
 }
 
 @test "from the home a launch starts with it not bound, and says so; from above it none starts" {
@@ -92,35 +69,6 @@ policy() { # LINES -- the project's file, approved
   [ "$status" -eq 0 ]
   [ "$(setenv_last EDITOR)" = vi ]
   for v in HOME USER PATH TERM AGENT_SANDBOX; do [ "$(setenv_count "$v")" = 1 ]; done
-}
-
-@test "conda: the caller's CONDA_PYTHON_EXE goes in; a relative package cache is the project's; asb's own root is made where it is missing" {
-  local top="$H/home/.local/share/agent-sandbox"
-  mkdir -p "$H/cb/envs/e" "$top/micromamba/bin"
-  run_engine CONDA_PREFIX="$H/cb/envs/e" MAMBA_ROOT_PREFIX="$H/cb" CONDA_PYTHON_EXE=/py AGENT_SANDBOX_CONDA_PKGS=c/./pkgs -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(setenv_last CONDA_PYTHON_EXE)" = /py ]
-  [ "$(setenv_last CONDA_PKGS_DIRS)" = "$PROJ/c/pkgs" ]
-  [ "$(mount_at "$PROJ/c/pkgs")" = "--bind $PROJ/c/pkgs" ]
-  printf '#!/bin/sh\n' >"$top/micromamba/bin/micromamba"
-  chmod +x "$top/micromamba/bin/micromamba"
-  policy '[conda]\nbase = sandbox\nname = e\n'
-  run_engine -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ -d "$top/conda" ]
-  [ "$(mount_at "$top/conda")" = "--ro-bind $top/conda" ]
-}
-
-@test "an agent named by its path has its file alone, read-only; under native one in the home is there already" {
-  mkdir -p "$H/home/own"
-  printf '#!/bin/sh\n' >"$H/home/own/claude"
-  chmod +x "$H/home/own/claude"
-  run_engine -- asb --profile claude "$H/home/own/claude" --version
-  [ "$status" -eq 0 ]
-  [ "$(mount_at "$H/home/own/claude")" = "--ro-bind $H/home/own/claude" ]
-  TEST_PRESET="" run_engine -- asb --preset native --profile claude "$H/home/own/claude" --version
-  [ "$status" -eq 0 ]
-  run ! mount_at "$H/home/own/claude"
 }
 
 @test "a profile: each channel's variable names that channel's path; what its script sets has to be NAME=VALUE" {

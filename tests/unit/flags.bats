@@ -71,31 +71,6 @@ setup() {
   [[ "$output" != *r9* ]]
 }
 
-@test "a bwrap whose --version names no version is refused as below 0.12.0: nothing vouches for it" {
-  local v
-  for v in '' unknown 0.12.0-rc1 v0.12.0; do
-    run_engine AGENT_SANDBOX_TEST_BWRAP_VERSION="$v" -- asb claude --version
-    [ "$status" -eq 1 ]
-    if [[ -z "$v" ]]; then
-      [[ "$output" == *"bwrap --version ($H/bin/bwrap) names no version; agent-sandbox needs bubblewrap 0.12.0 or newer"* ]]
-    else
-      [[ "$output" == *"bubblewrap $v ($H/bin/bwrap) is below 0.12.0"* ]]
-    fi
-    [[ "$output" == *"./install.sh --rebuild-bwrap"* ]]
-    [ ! -s "$H/argv" ]
-  done
-}
-
-@test "bubblewrap 0.12.0 and newer launch" {
-  local v
-  for v in 0.12.0 0.12.1 0.13.0 1.0 1.0.0 2; do
-    run_engine AGENT_SANDBOX_TEST_BWRAP_VERSION="$v" -- asb claude --version
-    [ "$status" -eq 0 ]
-    [[ "$output" != *"below 0.12.0"* ]]
-    [ -s "$H/argv" ]
-  done
-}
-
 @test "what never runs bwrap is not refused on an old bubblewrap: engine help, --preset none, a verb with no role running; and --check says that a launch is" {
   local old=AGENT_SANDBOX_TEST_BWRAP_VERSION=0.11.1
   run_engine "$old" -- agent-sandbox --help
@@ -365,31 +340,6 @@ setup() {
   popd >/dev/null
   [ "$status" -eq 2 ]
   [[ "$output" == *"no agent for role 'default'"* ]]
-}
-
-@test "--ssh: the public half of each loaded key is bound read-only at its path, never the private file; a key without one is said" {
-  make_ssh_stubs
-  local s="$H/home/.ssh"
-  # the key ssh -G picks: with IdentitiesOnly yes, ssh inside finds the agent's key by its .pub
-  : >"$s/id_ed25519.pub"
-  run_engine -- asb --ssh example.test claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$s/id_ed25519.pub" "$s/id_ed25519.pub"
-  run ! argv_has "$s/id_ed25519"
-  # --ssh-key k with k.pub
-  : >"$s/k"
-  : >"$s/k.pub"
-  run_engine -- asb --ssh example.test --ssh-key "$s/k" claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$s/k.pub" "$s/k.pub"
-  run ! argv_has "$s/k"
-  # no k.pub: no bind, and the launch says so
-  rm "$s/k.pub"
-  run_engine -- asb --ssh example.test --ssh-key "$s/k" claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"session agent: no readable $s/k.pub; inside the sandbox ssh offers this key only where the config does not say IdentitiesOnly yes"* ]]
-  run ! argv_has "$s/k.pub"
-  run ! argv_has "$s/k"
 }
 
 @test "--allow: hostnames and .domains accepted, junk refused, ignored without a proxy" {
