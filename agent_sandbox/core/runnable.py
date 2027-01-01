@@ -18,7 +18,7 @@ from .which import there
 class Runnable:
     """The profiles that asb CAN run the agent of; the OTHERS that a command picks, whose agent is not there; and the
     BROKEN, each with what was found of it. By name, in order. SET is the default agent that the user set, as FILE has
-    it, or empty; and UNREAD, why that file cannot be read."""
+    it, or empty; and UNREAD, why that file cannot be read. REFUSED: those of the broken that would be in CAN, but for their file."""
 
     can: tuple[str, ...]
     others: tuple[str, ...]
@@ -26,11 +26,17 @@ class Runnable:
     file: str
     set: str = ""
     unread: str = ""
+    refused: tuple[str, ...] = ()
 
     @property
     def default(self) -> str:
         """The only one; of several, the one that is set; or ""."""
         return self.can[0] if len(self.can) == 1 else self.set if self.set in self.can else ""
+
+    @property
+    def looked_at(self) -> str:
+        """The default for a line that looks at what runs, or stops it, which goes on by a file that is refused: of all, or else of those that can run."""
+        return dataclasses.replace(self, can=(*self.can, *self.refused), refused=()).default or self.default
 
     @property
     def found_broken(self) -> str:
@@ -63,10 +69,13 @@ def runnable(directory: str, engine: str, environ: Mapping[str, str]) -> Runnabl
     can: list[str] = []
     others: list[str] = []
     bad: list[tuple[str, str]] = []
+    refused: list[str] = []
     for name in profiles.names(directory):
         c = profiles.contract_of(directory, name, environ)
         if found := broken(c, environ):
             bad.append((name, found))
+            if c.refused and not c.by_name_only and there(c, engine, environ):
+                refused.append(name)
         elif not c.by_name_only:
             (can if there(c, engine, environ) else others).append(name)
     file = default_file(environ)
@@ -80,7 +89,7 @@ def runnable(directory: str, engine: str, environ: Mapping[str, str]) -> Runnabl
             pass
         except OSError as e:
             unread = e.strerror or str(e)
-    return Runnable(tuple(can), tuple(others), tuple(bad), tilde(file, environ["HOME"]), chosen, unread)
+    return Runnable(tuple(can), tuple(others), tuple(bad), tilde(file, environ["HOME"]), chosen, unread, tuple(refused))
 
 
 def default_file(environ: Mapping[str, str]) -> str:
@@ -95,5 +104,5 @@ def _first_word(text: str) -> str:
 def broken(c: Contract, environ: Mapping[str, str]) -> str:
     """What is wrong with a profile that no launch can use; "" where nothing is. Its script is read, and not run."""
     if c.refused:
-        return "file is refused: " + c.refused.removeprefix("profile '%s': " % c.name)
+        return "file is refused: " + c.refused.removeprefix("profile '%s': " % c.name).removesuffix(".")  # a part of a sentence
     return "" if profile.is_bash(environ, c.directory) else "profile.sh is not bash"

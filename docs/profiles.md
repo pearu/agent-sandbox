@@ -223,7 +223,7 @@ single-valued one.
 | `[agent] login-renew` | `profile_login_renew` (the rest of the line, as written): what renews the base's login, said when it is due (#355); a value with a tab is said and ignored |
 | `[agent] account-expiry` | `profile_account_expiry` (two words, FILE KEYPATH): where the login's expiry is written, in epoch milliseconds, for `--list`, `--status` and the briefing (#355); any other number of words is said and ignored |
 | `[agent] install` | `profile_install`: how asb installs the agent (#6), the kind of file the profile's `resolve.sh` names -- `file` (one binary, nothing beside it) or `tar PATH` (a tarball, the binary at the relative `PATH` inside it: no part starting with `.` or `-`, so no leading `/` and no `..`); any other shape is said and ignored. See [The install recipe](#the-install-recipe). claude: `file` |
-| `[agent] base` | the agent's state directory (`~/.claude`), bound **read-write** before anything else, so every channel and declaration layers on it; created when absent; checked as any read-write bind is (never `/`, `$HOME` or a parent of it, nothing protected), and resolved again at bind time (#175) |
+| `[agent] base` | the agent's state directory (`~/.claude`), bound **read-write** before anything else, so every channel and declaration layers on it; created when absent; never `/`, `$HOME` or a parent of it, and nothing protected, by its name or by where it leads: the file is refused, for every line but `--status` and `--shutdown`; and looked at again where it is bound (#175) |
 | `[agent] base-env` | the variable the agent itself reads to move its state (claude: `CLAUDE_CONFIG_DIR`); set and non-empty in the launching shell, it wins over `base` (#190). `{base}` in the dot-file is the base so resolved |
 | `[agent] hide` | paths under the agent's state directory blanked every launch: a tmpfs each, empty inside and gone at exit |
 | `[agent] visible` | paths under the agent's state directory deliberately left native, with a reason beside them, so that `asb --check` does not list them as unclassified (#82) |
@@ -354,7 +354,9 @@ the profiles asb can run, those not chosen by `--profile` alone
 (installable), and every other whose command is on PATH, looked up as a launch looks
 it up. A broken profile is never one, and the refusals name it with what was found
 (`broken: NAME, whose profile.sh is not bash`): its script is not bash, or its own
-`agent-sandbox` file is refused. The script is read for this, and not run.
+`agent-sandbox` file is refused. The script is read for this, and not run. `--status` and
+`--shutdown` alone take one whose file is refused, but for its `command`, where it is the
+one that is set, or the only one.
 
 - One candidate: that one.
 - Several: the one set with `asb --set-default-agent AGENT`, kept in

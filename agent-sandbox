@@ -135,7 +135,7 @@ _as_line_play() {
         [[ "${got[i + 1]}" != _preset ]] || given=1
         ;;
       own)
-        [[ "${got[i + 1]}" == base || "$_as_contract_names" == *" ${got[i + 1]#=} "* ]] || return 1
+        [[ "$_as_contract_names" == *" ${got[i + 1]#=} "* ]] || return 1
         [[ "${got[i + 1]}" != profile_channels ]] || channels+=("${got[i + 2]%%$'\t'*}")
         ;;
       key) key="${got[i + 1]}" ;;
@@ -345,79 +345,12 @@ _as_split() {
   return 0
 }
 
-# Paths never exposed to the sandbox: not as CWD, not as an RO or RW bind, and
-# not through a directory that contains them (binding ~/.config or ~/.local
-# would expose them all; bind a specific subdirectory instead). Two kinds:
-#   secret stores      keys, tokens and credentials of services the sandbox is
-#                      meant to keep the agent away from. Reading one is as bad
-#                      as writing it, so RO gets the same refusal as RW.
-#   the control plane  the sandbox's own machinery on the host. Writable from
-#                      inside, it would let the agent forge dot-file approvals
-#                      and edit the allowlist (~/.config/agent-sandbox), take
-#                      the proxy CA key (~/.mitmproxy), replace the proxy
-#                      runtime or addon (~/.local/share/agent-sandbox), its
-#                      per-project state (~/.local/state/agent-sandbox),
-#                      re-point the launcher (~/.local/bin) or install a user
-#                      unit that runs at login (~/.config/systemd). Refused
-#                      read-only too, for one rule instead of two -- except
-#                      ~/.local/bin, whose harm is a write: read-only, it
-#                      puts your commands on the sandbox's PATH.
-# A blocklist cannot be complete: anything you bind that is not listed here is
-# yours to judge. Paths are compared resolved (readlink -f), as-is.
-_as_secret_paths() {
-  printf '%s\n' "$HOME"/.ssh "$HOME"/.gnupg "$HOME"/.aws "$HOME"/.azure "$HOME"/.kube \
-    "$HOME"/.docker "$HOME"/.password-store "$HOME"/.config/gcloud "$HOME"/.config/sops \
-    "$HOME"/.config/gh "$HOME"/.local/share/keyrings "$HOME"/.netrc "$HOME"/.git-credentials \
-    "$HOME"/.npmrc "$HOME"/.pypirc
-}
-_as_control_paths() {
-  printf '%s\n' "$HOME"/.config/agent-sandbox "$HOME"/.mitmproxy "$HOME"/.local/share/agent-sandbox \
-    "$HOME"/.local/bin "$HOME"/.config/systemd "$(_as_state_dir)"
-}
-
 # The engine's per-user STATE directory: persistent, host-only, never bound
-# into a sandbox (it is a control path above). Distinct from the session base
+# into a sandbox (agent_sandbox/core/protected.py). Distinct from the session base
 # (runtime, per launch) and from ~/.config/agent-sandbox (the trust store and
 # global config). The claude profile keeps each project's copy of the agent's
 # config file here, under claude/<slug>/.
 _as_state_dir() { printf '%s' "${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox"; }
-
-# Is the resolved path $1 protected, bound in mode $2 (none: as CWD), as a path
-# declaration's when $3 is `decl`? On yes, sets
-# the caller's _prot_what ("the secret store" / "the sandbox's own control plane"),
-# _prot_path (the listed path) and _prot_how ("is" / "is inside" / "contains") for
-# its message. ~/.local/bin, and what is inside it, is not protected read-only.
-# For a path declaration ($3 = decl: its key, its outside: source, the one a link implies,
-# and its bind) a project's conda environment under agent-sandbox's conda root is not the
-# control plane either -- never as CWD, a channel's source or a profile's base:
-# <root>/envs/<project>/<name> (agent_sandbox/core/conda.py) and what is inside it, never
-# shallower -- the root, its envs/ and a project's directory there stay refused, as does
-# every sibling of the root (micromamba, the tools and proxy envs, seccomp). $1 is resolved
-# by the caller, so a link inside an environment is judged by where it leads. The package has the rule too, core/protected.py; tests/python/test_protected.py holds the two together.
-_as_path_protected() {
-  local real="$1" mode="${2:-}" decl="${3:-}" kind p croot
-  _prot_what="" _prot_path="" _prot_how=""
-  croot="$(_as_conda_root)"
-  for kind in secret control; do
-    while IFS= read -r p; do
-      if [[ "$real" == "$p" ]]; then
-        _prot_how=is
-      elif [[ "$real" == "$p"/* ]]; then
-        _prot_how="is inside"
-      elif [[ "$p" == "$real"/* ]]; then
-        _prot_how=contains
-      else
-        continue
-      fi
-      [[ "$mode" == read-only && "$p" == "$HOME"/.local/bin && "$_prot_how" != contains ]] && continue
-      [[ "$decl" == decl && "$kind" == control && "$_prot_how" == "is inside" && "$real" == "$croot"/envs/?*/?* ]] && continue
-      _prot_path="$p"
-      if [[ "$kind" == secret ]]; then _prot_what="the secret store"; else _prot_what="the sandbox's own control plane"; fi
-      return 0
-    done < <("_as_${kind}_paths")
-  done
-  return 1
-}
 
 # _as_path_slug PATH -- a directory name for PATH, for the engine's own state.
 #
@@ -748,7 +681,7 @@ _as_session_args() {
 # The contract's variables, one by one: what an answer may name. Never the agent's binary
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
-  profile_base_from profile_env_pass profile_env_set profile_env_refuse
+  profile_base profile_base_from profile_env_pass profile_env_set profile_env_refuse
   profile_channels profile_channel_sources profile_channel_templates profile_channel_reach
   profile_self_contained profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
@@ -757,19 +690,12 @@ _as_contract_names="${_as_contract_names//$'\n'/}"
 
 # _as_contract_play -- what the profile's own file says, as the line's answer has it (_contract: a name, `=` before a scalar's,
 # and a value, in turn), into the contract that its script was sourced for: a list there adds to the script's own, and a
-# project's file adds to both. The base is held here against the paths that are protected, connect's rule, as the read-write
-# bind that it becomes: never /, $HOME or a parent of it. 1, said, and it is not set; it is the last.
+# project's file adds to both.
 _as_contract_play() {
-  local i what v _prot_what _prot_path _prot_how
+  local i what v
   for ((i = 0; i < ${#_contract[@]}; i += 2)); do
     what="${_contract[i]}" v="${_contract[i + 1]}"
-    if [[ "$what" == base ]]; then
-      if [[ "$v" == / || "$v" == "$HOME" || "$HOME" == "$v"/* ]] || _as_path_protected "$v" read-write; then
-        _as_msg "profile '$profile': $profile_home/agent-sandbox: refusing [agent] base '$v'${profile_base_from:+ (from $profile_base_from)} (/, \$HOME, a parent of it, or a protected path)"
-        return 1
-      fi
-      profile_base="$v"
-    elif [[ "$what" == =* ]]; then
+    if [[ "$what" == =* ]]; then
       printf -v "${what:1}" %s "$v"
     else
       local -n _cp_list="$what"
@@ -3908,8 +3834,6 @@ _as_agent_port_norm() { # $1 = label for messages, $2 = token
   if [[ -z "$addr" || "$addr" == 127.0.0.1 ]]; then printf '%s' "$port"; else printf '%s:%s' "$addr" "$port"; fi
 }
 
-_as_conda_root() { printf '%s/conda' "$(_as_conda_home)"; }
-
 # _as_ca_check SANDBOXDIR MOUNTINFO -- set _ca_note to what a running role's CA bind
 # needs said, or to nothing. MOUNTINFO is the keeper payload's (/proc/PID/mountinfo),
 # read on the host.
@@ -5954,7 +5878,7 @@ agent_sandbox() (
   _as_profile_declares "$profile" "$profile_home" || ((_do_shutdown || _do_status)) || return 1
   # The profile's own dot-file, beside its script (#181): what the profile states as
   # data rather than code.
-  _as_contract_play || ((_do_shutdown || _do_status)) || return 1
+  _as_contract_play
 
   # ---- --preset none: no sandbox at all, before any project machinery ----
   # The flag is its only form (see the preset block), and with no sandbox there is no

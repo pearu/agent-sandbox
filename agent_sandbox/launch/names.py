@@ -208,7 +208,7 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
         return (("own", name, v) for v in values)
 
     yield "own", "=profile_command", c.command
-    for name, value in {"profile_base_from": c.base.variable if c.base.moved else "", "profile_self_contained": "1" if c.self_contained else ""}.items():
+    for name, value in {"profile_base": c.base.path, "profile_base_from": c.base.variable if c.base.moved else "", "profile_self_contained": "1" if c.self_contained else ""}.items():
         if value:
             yield "own", "=" + name, value
     for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later,
@@ -226,5 +226,3 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
                     yield "own", "profile_channel_sources", "%s\t%s" % (path, filled(v))
         if ch.paths:
             yield "own", "profile_channels", "\t".join([ch.name, *("%s:%s" % (p.kind, filled(p.path)) for p in ch.paths)])
-    if c.base.path:  # the last: the engine may refuse it, by what moved it, and that takes nothing from the others
-        yield "own", "base", c.base.path

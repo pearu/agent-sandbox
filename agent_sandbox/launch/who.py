@@ -202,9 +202,10 @@ def _no_agent(role: str, live: Live, h: Host) -> list[str]:
 def _default(x: Line, h: Host) -> str:
     """The default agent's profile, for a verb with no agent."""
     r, verb = runnable(h.profiles, h.engine, h.environ), " ".join(filter(None, (x.verb, x.last("--reset"))))
-    if not r.default:
+    name = r.looked_at if x.verb in LOOKS else r.default
+    if not name:
         raise Refused(2, "%s acts on one profile's stores, and %s" % (verb, r.none_because("%s %s" % (h.invoked, verb))), _available(h))
-    return r.default
+    return name
 
 
 def _running(x: Line, live: Live, h: Host) -> str:

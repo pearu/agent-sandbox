@@ -24,6 +24,7 @@ import sys
 import pytest
 
 from agent_sandbox.core import ENC, ERRS, Refused, contract, policy
+from agent_sandbox.core import profiles as installed
 from agent_sandbox.launch import names
 from agent_sandbox.core.contract import SLUG
 from agent_sandbox.core.values import HOST
@@ -37,7 +38,7 @@ HOME = "/home/u"
 LOCALES = ("C", "C.UTF-8", "en_US.UTF-8")
 
 # The scalars among the engine's names for a contract; each other is a list.
-SCALARS = "profile_command profile_base_from profile_self_contained".split()
+SCALARS = "profile_command profile_base profile_base_from profile_self_contained".split()
 
 # What a profile's script could have set, as contract-dump.sh sets it.
 SCRIPT = {"profile_command": ["script"], "profile_env_set": ["SCRIPT=1"], "profile_channels": ["script"]}
@@ -98,25 +99,16 @@ def played(c):
     out.update(said=[*c.said, *filter(None, (c.refused,))], status=["1" if c.refused else "0"])
     for how, name, v in names.of_contract(c, slug):
         assert how == "own"
-        if name == "base":  # connect's rule, bash's: contract-dump.sh's twin of it
-            if v in ("/", HOME, HOME + "/.ssh") or HOME.startswith(v + "/"):
-                moved = out.get("profile_base_from")
-                out["said"] = out["said"] + ["profile '%s': %s/agent-sandbox: refusing [agent] base '%s'%s (/, $HOME, a parent of it, or a protected path)" % (
-                    c.name, c.directory, v, " (from %s)" % moved[0] if moved else "")]
-                out["status"] = ["1"]
-            else:
-                out["profile_base"] = [v]
+        assert (name[1:] in SCALARS) if name[0] == "=" else name not in SCALARS, name
+        if name[0] == "=":
+            out[name[1:]] = [v]
         else:
-            assert (name[1:] in SCALARS) if name[0] == "=" else name not in SCALARS, name
-            if name[0] == "=":
-                out[name[1:]] = [v]
-            else:
-                out[name] = out.get(name, []) + [v]
+            out[name] = out.get(name, []) + [v]
     return {k: v for k, v in out.items() if v and (v != [""] or k not in SCALARS)}
 
 
 def as_it_was(c):
-    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120); and what renews its login, which a script could say (T123)."""
+    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120); and what renews its login, which a script could say (T123). And the base that is refused, which bash said, with a list in place of the place, and did not set (T125)."""
     def paths(word):
         return [(SLUG.sub(lambda m: slug(m[1] or ""), p.path), v) for ch in c.channels for p in ch.paths for k, v in p.says if k == word]
     more = {"profile_login_renew": [c.renew or "script"], "profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_env": ["%s\t%s" % (ch.name, v) for ch in c.channels for v in ch.variables], "profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
@@ -124,7 +116,12 @@ def as_it_was(c):
             "_profile_allow_hosts": [*c.allow], "profile_hide": [*c.hide], "profile_account_paths": [*c.accounts.files], "profile_channel_create": [ch.name for ch in c.channels if ch.create], "profile_channel_links": [at for at, _ in paths("links")], "profile_channel_filters": ["%s\t%s" % x for x in paths("filter")],
             "profile_channel_start": ["%s\t%s" % (at, SLUG.sub(lambda m: slug(m[1] or ""), v)) for at, v in paths("start")],
             "profile_channel_vendor": ["%s\t%s" % (ch.name, " ".join(v)) for ch in c.channels if (v := [x for p in ch.paths for k, x in p.says if k == "vendor"])]}
-    return played(c) | {k: v for k, v in more.items() if v}
+    out = played(c) | {k: v for k, v in more.items() if v}
+    if why := installed.judged(dataclasses.replace(c, refused=""), {"HOME": HOME}).refused:
+        why = re.sub(r" \((it would show|'/).*", " (/, $HOME, a parent of it, or a protected path)", why)
+        out.update(said=[*out.get("said", ()), why], status=["1"])
+        del out["profile_base"]
+    return out
 
 
 def the_contract(directory, text, table, moved):
@@ -439,12 +436,6 @@ def test_the_names_are_those_that_the_engine_lists_and_each_is_reached(tmp_path)
     assert seen - {"base"} == set(listed) and len(listed) == len(set(listed))
 
 
-def test_a_base_is_the_last_that_is_played_so_that_one_that_is_refused_takes_nothing_from_the_others():
-    c = read("[agent]\nbase = ~/.x\nbase-env = T103_BASE\ndaemon = d\n[channel:one]\n{base}/a\n[env]\nX = 1\n", environ={"T103_BASE": "/"})
-    said = [(name, v) for _, name, v in names.of_contract(c, slug)]
-    assert said[-1] == ("base", "/") and {("=profile_base_from", "T103_BASE"), ("profile_daemon_argv", "d")} < set(said)
-
-
 @pytest.mark.parametrize("text", ["[channel:one]\n/a/{slug}/b\n", "[channel:one]\n/a = outside:/a/{slug}/b\n", "[env]\nX = /a/{slug}/b\n"])
 @pytest.mark.parametrize("none", ["", "a/b"])
 def test_a_slug_that_cannot_be_used_refuses_the_line(text, none):
@@ -457,7 +448,7 @@ def test_a_slug_that_cannot_be_used_refuses_the_line(text, none):
 def test_a_line_that_goes_on_says_it_once_and_has_every_other_line_of_the_file(capfd):
     c = read("[agent]\ndaemon = d\nbase = ~/.x\n[channel:one]\n/a/{slug}\n/b/{slug}\n[channel:two]\n/c\n[env]\nX = {slug}\n")
     said = [(name, v) for _, name, v in names.of_contract(c, lambda path: "", goes_on=True)]
-    assert {("profile_daemon_argv", "d"), ("profile_channels", "one\tfile:/a/{slug}\tfile:/b/{slug}"), ("profile_channels", "two\tfile:/c"), ("profile_env_set", "X={slug}"), ("base", HOME + "/.x")} <= set(said)
+    assert {("profile_daemon_argv", "d"), ("profile_channels", "one\tfile:/a/{slug}\tfile:/b/{slug}"), ("profile_channels", "two\tfile:/c"), ("profile_env_set", "X={slug}"), ("=profile_base", HOME + "/.x")} <= set(said)
     assert capfd.readouterr().err == "agent-sandbox: '{slug}': profile 'mine' gave no usable slug for %s\n" % os.getcwd()
 
 

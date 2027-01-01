@@ -242,7 +242,8 @@ imports no other. The contract is one frozen value, a field for each thing that 
 says a file may state and a channel a value of its own, and a function of the texts, the
 profile's directory, the home and the environment. Each line of the file is read for itself: one
 that refuses the file takes nothing from the others (T110). It looks at no path: the
-base is held against the protected paths where it is taken, and `{slug}`, which the profile's
+base is held against the protected paths once the file is read, for every line that reads it
+(`core/profiles.py`, T125), and `{slug}`, which the profile's
 script knows, stays a template until a launch fills it in. What a profile is, the five keys
 that its script declared until this stage, is in it too, so what asks of a profile that is not
 loaded reads its files alone, and sources no script.
@@ -293,7 +294,7 @@ profile and an account, and beside a record of what the engine did.
 profile's, for the project and for each path declared its mode, source and scope, as one value, by one loop over what is said, in one order: the preset, `[share-memory]`,
 the file's `[connect]` for the role, the variable, the line. The same value has which files the role is briefed from. A line of `[connect]` has one reader, `core/connect.py`, which the
 review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that `--check`'s tables and
-the keeper read (`_as_line_maps`), and the whole as one word, which it holds and hands to the launch's question unread (`Handed`); it keeps a copy of what is protected for the working directory, until its Task.
+the keeper read (`_as_line_maps`), and the whole as one word, which it holds and hands to the launch's question unread (`Handed`).
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
 **What is read from a source into a role's store** (`launch/reads.py`, Stage 5a, T116): the seed, the three-way sync, the shadow check, the copy that a profile's filter reads, and what a session that joins has of its own, which is taken away here too.
@@ -426,7 +427,7 @@ whether it can be used, and what the review says of each line. `--setup-remote` 
 ask it of a file's one remote (`_as_remote_eval`, a player until Stage 3b). What a
 value may be, where more than one feature asks, is `core/values.py`'s; and what no sandbox is
 given, a secret store, asb's own files, the agent's state and login, is `core/protected.py`'s
-(Stage 5a), beside bash's own rules until their last caller goes.
+(Stage 5a), and no rule of bash's.
 
 **`--apply`** (`dotfile/apply.py`, Stage 4a): the header's check, by the grammar's table; the
 place, which the document finds; the lines put into the text as it was read, never the

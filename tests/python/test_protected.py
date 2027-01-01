@@ -1,15 +1,12 @@
-"""What no sandbox is given (agent_sandbox/core/protected.py, #504, Stage 5a). By hand; over every place that is listed; and beside the engine's own rules, which its later phases keep until their
-Tasks, each asked of every path here in every mode."""
+"""What no sandbox is given (agent_sandbox/core/protected.py, #504, Stage 5a). By hand; and over every place that is listed."""
 
 import os
 import re
-import subprocess
 
 import pytest
 
 from agent_sandbox.core.contract import MODES
-from agent_sandbox.core.protected import Guard, agents_own
-from conftest import ROOT
+from agent_sandbox.core.protected import CONTROL, SECRET, Guard, agents_own
 
 LOGIN = ".credentials.json"
 STORES = ["~/.ssh", "~/.gnupg", "~/.aws", "~/.azure", "~/.kube", "~/.docker", "~/.password-store", "~/.config/gcloud", "~/.config/sops", "~/.config/gh", "~/.local/share/keyrings", "~/.netrc", "~/.git-credentials", "~/.npmrc", "~/.pypirc"]
@@ -38,47 +35,24 @@ def at(p, g):
     return os.path.normpath(p.replace("%S", g.state).replace("%T", os.path.dirname(g.home)).replace("~", g.home, 1))
 
 
-ASK = '''source "$1"; profile_base="$2"; profile_account_paths=("$3")
-while IFS= read -r -d "" f && IFS= read -r -d "" p && IFS= read -r -d "" m; do
-  case "$f" in
-    lists) _as_secret_paths; _as_control_paths; printf '\\0' ;;
-    asked) for d in "" decl; do _as_path_protected "$p" "$m" "$d" && printf "%s %s '%s'" "$_prot_how" "$_prot_what" "$_prot_path"; printf '\\0'; done ;;
-  esac
-done'''
-
-
-@pytest.fixture(scope="module")
-def engine(guard):
-    """engine[WHAT, PATH, MODE]: what the engine's rules say, "" for nothing. It is sourced once, and one bash answers for all."""
-    calls = [("lists", "/", ""), *((f, p, m) for f in ("asked",) for p in (*PATHS, "/") for m in ("", *MODES))]
-    asked = "".join("%s\0%s\0%s\0" % (f, at(p, guard), m) for f, p, m in calls)
-    got = iter(subprocess.run(["bash", "-c", ASK, "_", os.path.join(ROOT, "agent-sandbox"), guard.base, LOGIN], input=asked, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                              env={"HOME": guard.home, "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=True).stdout.split("\0"))
-    return {c: (next(got), next(got)) if c[0] == "asked" else next(got) for c in calls}
-
-
-@pytest.mark.parametrize("p", PATHS)
-def test_bash_has_the_same_rules(guard, engine, p):
-    path = at(p, guard)
-    for mode in ("", *MODES):
-        ours = tuple(str(guard.protected(path, mode, declared) or "") for declared in (False, True))
-        assert ours == engine["asked", p, mode], mode
-
-
 def test_the_agents_own_paths_are_its_directory_what_holds_it_and_its_login(guard):
     """By a path's name and by where it leads; and no other of PATHS."""
     own = {p for p in PATHS if agents_own(at(p, guard), guard.base, guard.logins)}
     assert own == {"~", "%T", "~/to-home", "~/.claude", "~/link", *(x + "/" + LOGIN for x in ("~/.claude", "~/link")), "~/.claude/" + LOGIN + "/x"}
 
 
-def test_bash_lists_the_same_places(guard, engine):
-    assert sorted(engine["lists", "/", ""].split()) == sorted(at(p, guard) for p in LISTED)
-
-
 def test_the_root(guard):
-    """It holds every place. bash's rules do not say so, as each of their callers asks for the root before them."""
+    """It holds every place."""
     place = guard.protected("/", "read-only")
     assert place is not None and place.how == "contains" and "contains the agent's state directory" in agents_own("/", guard.base, ())
+
+
+def test_of_several_places_the_first_in_their_order_is_named(guard):
+    assert str(guard.protected(at("~/.config", guard))) == "contains the secret store '%s/.config/gcloud'" % guard.home
+
+
+def test_the_places_are_these():
+    assert ["~/" + x for x in (*SECRET, *CONTROL)] == LISTED[:-1]  # the last is asb's state, which is a guard's to say
 
 
 @pytest.mark.parametrize("place", LISTED)

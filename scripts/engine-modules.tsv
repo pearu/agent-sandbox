@@ -38,10 +38,7 @@ _as_one	core	12
 _as_info	core	1	
 (after _as_info)	core	4	_as_hostre: the --allow/[allow] host regex, used by profile, trust, remote and launch
 _as_split	core	11	
-_as_secret_paths	core	25	the protected-path blocklist; called indirectly (_as_path_protected's "_as_${kind}_paths")
-_as_control_paths	core	5	called indirectly by _as_path_protected
 _as_state_dir	core	7	
-_as_path_protected	core	37	used by profile (_as_contract_play, the base)
 _as_path_slug	core	18	
 _as_project_dir	core	10	
 _as_sandbox_dir	core	17	the role's state directory key; reads $profile and $_role by dynamic scope
@@ -63,7 +60,7 @@ _as_dotfile_link_note	dotfile	15
 (after _as_dotfile_link_note)	profile	5	the profile section's banner
 _as_session_args	profile	14	wraps the profile hook profile_session_args
 (after _as_session_args)	profile	14	transitional (5a): the comment on a profile's own dot-file and _as_contract_names, the contract's variables an answer may name
-_as_contract_play	profile	24	transitional (5a): plays what launch/names.py has of the contract (_contract), once the profile's script is sourced; the base held against _as_path_protected. state: the profile_* contract
+_as_contract_play	profile	17	transitional (5a): plays what launch/names.py has of the contract (_contract), once the profile's script is sourced. state: the profile_* contract
 _as_account_start	profile	11	the seam's: the account's directory, or why it is none, said where a sandbox starts. state: _acct_name, _acct_from, _acct_dir, _acct_wrong; callers a cold start, --check, _as_install_now
 _as_levels_apply	profile	24	the two hooks that take a role's levels. state: profile_effort_argv, _auto_compact_given; callers the launch and --preset none
 _as_slug_expand	profile	65	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
@@ -157,7 +154,6 @@ _as_own_proxy_start	net	28	runs in _as_keeper_supervise; state: _own_proxy, _pro
 _as_own_proxy_stop	net	12	called by _as_keeper_supervise
 _as_port_ok	net	18	
 _as_agent_port_norm	net	35	
-_as_conda_root	net	2	
 _as_ca_check	net	45	callers are --status and a join (roles, launch), but the state is the CA bind's keeper/ca record and its message is the CA's
 (after _as_ca_check)	keeper	5	the keeper section's banner
 _as_session_base	keeper	16	also read by net (_as_own_proxy_start); state: the session base the proxy addon shares

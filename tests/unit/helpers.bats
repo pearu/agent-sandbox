@@ -34,41 +34,6 @@ setup() {
   [ "${#_as_placeholder_maybe[@]}" -eq 0 ]
 }
 
-@test "_as_path_protected: secret stores, the control plane and directories containing them; siblings pass" {
-  HOME="$BATS_TEST_TMPDIR/home"
-  mkdir -p "$HOME/.ssh" "$HOME/.gnupg/sub" "$HOME/.config/gcloud" "$HOME/.kube" "$HOME/.config/gh" \
-    "$HOME/.local/share/keyrings" "$HOME/.config/agent-sandbox/trust" "$HOME/.mitmproxy" \
-    "$HOME/.local/share/agent-sandbox" "$HOME/.local/bin" "$HOME/.config/systemd/user" \
-    "$HOME/.local/state/agent-sandbox/claude" \
-    "$HOME/.config/nvim" "$HOME/.local/share/fonts" "$HOME/.cargo" "$HOME/.sshfoo" "$HOME/.local/state/other"
-  : >"$HOME/.netrc"
-  local p _prot_what _prot_path _prot_how
-  for p in "$HOME/.ssh" "$HOME/.gnupg/sub" "$HOME/.config/gcloud" "$HOME/.kube" "$HOME/.config/gh" \
-    "$HOME/.local/share/keyrings" "$HOME/.netrc" "$HOME/.git-credentials"; do
-    _as_path_protected "$p"
-    [ "$_prot_what" = "the secret store" ]
-  done
-  for p in "$HOME/.config/agent-sandbox/trust" "$HOME/.mitmproxy" "$HOME/.local/share/agent-sandbox" \
-    "$HOME/.local/bin" "$HOME/.config/systemd/user" "$HOME/.local/state/agent-sandbox/claude"; do
-    _as_path_protected "$p"
-    [ "$_prot_what" = "the sandbox's own control plane" ]
-  done
-  # a directory that contains a protected path exposes it
-  for p in "$HOME/.config" "$HOME/.local" "$HOME/.local/share"; do
-    _as_path_protected "$p"
-    [ "$_prot_how" = contains ]
-  done
-  # ~/.local/bin, and what is in it, is not protected read-only; what contains it still is
-  run ! _as_path_protected "$HOME/.local/bin" read-only
-  run ! _as_path_protected "$HOME/.local/bin/claude" read-only
-  _as_path_protected "$HOME/.local/bin" copy
-  _as_path_protected "$HOME/.local" read-only
-  # siblings and look-alikes are fine: the match is exact or by path component
-  for p in "$HOME/.config/nvim" "$HOME/.local/share/fonts" "$HOME/.cargo" "$HOME/.sshfoo" "$HOME/.local/state/other"; do
-    run ! _as_path_protected "$p"
-  done
-}
-
 @test "_as_session_base honours the override, else XDG_RUNTIME_DIR, else /tmp" {
   AGENT_SANDBOX_SESSION_BASE="/x/y" run _as_session_base
   [ "$output" = "/x/y" ]

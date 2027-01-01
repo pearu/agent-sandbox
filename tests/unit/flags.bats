@@ -312,6 +312,8 @@ setup() {
     [ "$status" -ne 0 ]
     [[ "$output" == *"[agent] base"* ]]
     [ ! -s "$H/argv" ]
+    run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles2" -- agent-sandbox --shutdown # it stops what runs all the same (T125)
+    [[ "$status" -eq 0 && "${#lines[@]}" -eq 2 && "${lines[0]}" == *"[agent] base"* && "${lines[1]}" == *"role 'default' is not running" ]]
   done
   # the claude profile's own is ~/.claude, bound before its channels layer on it
   # (isolated: there every channel has a bind of its own)
