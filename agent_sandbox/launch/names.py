@@ -233,7 +233,7 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
         if value:
             yield "own", "=" + name, value
     for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later,
-                         "profile_dotfile_keys": c.project_keys, "profile_env_pass": c.env.passed, "profile_env_refuse": c.env.refused, "_profile_allow_hosts": c.allow}.items():
+                         "profile_dotfile_keys": c.project_keys, "profile_env_pass": c.env.passed, "profile_env_refuse": c.env.refused}.items():
         yield from each(name, values)
     yield from each("profile_env_set", ("%s=%s" % (n, filled(v)) for n, v in c.env.set))
     for ch in c.channels:

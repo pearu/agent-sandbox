@@ -340,7 +340,7 @@ agent_runs() {
   # with TLS verified by the bound CA: any HTTP status is the host's answer, as a refused
   # CONNECT has none (code=000)
   local host
-  host="$(HOME="$H" profile_get "$1" _profile_allow_hosts | grep -v '^\.' | head -n 1)"
+  host="$(HOME="$H" profile_get "$1" allow | grep -v '^\.' | head -n 1)"
   [ -n "$host" ]
   run launch "$TEST_CMD" fetch "https://$host/"
   [[ "$output" =~ code=[1-5][0-9][0-9]\ rc=0 ]]

@@ -527,10 +527,6 @@ _as_maybe_inside() {
   [[ -n "${AGENT_SANDBOX:-}" ]] || _as_pid1_bwrap
 }
 
-# _as_has_terminal -- can the user answer a question here? Decided by the terminal, not
-# by the agent's flags: an `asb claude -p ...` typed at a shell can be asked (#143).
-_as_has_terminal() { [[ -t 0 && -t 2 ]]; }
-
 # _as_tilde PATH -- PATH with $HOME written `~`, for a reader.
 _as_tilde() {
   case "$1" in
@@ -754,7 +750,7 @@ _as_session_args() {
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
   profile_login_renew profile_base_from profile_env_pass profile_env_set profile_env_refuse
-  _profile_allow_hosts profile_channels profile_channel_sources profile_channel_templates profile_channel_reach
+  profile_channels profile_channel_sources profile_channel_templates profile_channel_reach
   profile_self_contained profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
@@ -6509,11 +6505,11 @@ agent_sandbox() (
   # Contract defaults; the profile overrides what it needs. The contract is
   # documented in profiles/claude/profile.sh.
   # These are the profile contract: set here as defaults, read by the sourced
-  # profile and (profile_allowlist_seed) by install.sh; not all are used here.
+  # profile; not all are used here.
   # shellcheck disable=SC2034
   local AGENT_SANDBOX_ENGINE="$engine" AGENT_SANDBOX_PROFILE="$profile" AGENT_SANDBOX_PROFILE_DIR="$profile_dir"
   # shellcheck disable=SC2034
-  local profile_command="$profile" profile_allowlist_seed="" profile_version=""
+  local profile_command="$profile"
   local -a profile_config_binds=() profile_env_pass=() profile_env_set=() profile_env_refuse=()
   # Read-only binds (#335), SRC<TAB>DEST as profile_config_binds; a self-contained profile
   # (a proxy of its own per launch, its sessions under the role's store). See profiles.md.
@@ -6529,10 +6525,8 @@ agent_sandbox() (
   local profile_role_dir=""
   # Background service (#123): the argv tokens that mark the daemon, which holds the role's keeper while it runs.
   local -a profile_daemon_argv=()
-  # From the profile's dot-file (#181): the hosts its
-  # [allow] opens for every launch (the session allowlist, beside --allow's).
   # shellcheck disable=SC2034 # by name (_as_contract_play)
-  local -a _profile_allow_hosts=() profile_channel_templates=()
+  local -a profile_channel_templates=()
   local -a profile_channel_reach=() # [channel:<name>] reach: "CHANNEL<TAB>HOW<TAB>NOTE" (--check)
   local profile_base=""             # [agent] base: the agent's state directory (#175)
   local profile_base_from=""        # the variable that moved it, when one did (#190)

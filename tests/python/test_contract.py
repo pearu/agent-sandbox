@@ -116,12 +116,12 @@ def played(c):
 
 
 def as_it_was(c):
-    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117)."""
+    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120)."""
     def paths(word):
         return [(SLUG.sub(lambda m: slug(m[1] or ""), p.path), v) for ch in c.channels for p in ch.paths for k, v in p.says if k == word]
     more = {"profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_env": ["%s\t%s" % (ch.name, v) for ch in c.channels for v in ch.variables], "profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
             "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes],
-            "profile_hide": [*c.hide], "profile_account_paths": [*c.accounts.files], "profile_channel_create": [ch.name for ch in c.channels if ch.create], "profile_channel_links": [at for at, _ in paths("links")], "profile_channel_filters": ["%s\t%s" % x for x in paths("filter")],
+            "_profile_allow_hosts": [*c.allow], "profile_hide": [*c.hide], "profile_account_paths": [*c.accounts.files], "profile_channel_create": [ch.name for ch in c.channels if ch.create], "profile_channel_links": [at for at, _ in paths("links")], "profile_channel_filters": ["%s\t%s" % x for x in paths("filter")],
             "profile_channel_start": ["%s\t%s" % (at, SLUG.sub(lambda m: slug(m[1] or ""), v)) for at, v in paths("start")],
             "profile_channel_vendor": ["%s\t%s" % (ch.name, " ".join(v)) for ch in c.channels if (v := [x for p in ch.paths for k, x in p.says if k == "vendor"])]}
     return played(c) | {k: v for k, v in more.items() if v}
