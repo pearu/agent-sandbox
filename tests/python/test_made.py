@@ -795,7 +795,7 @@ def test_the_word_that_bash_holds_comes_back_as_it_was_and_is_one_line_of_ascii(
     b = given.Briefed("/f", "f.md", tuple((n, "x" + n) for n in NAMES), "Do.\udcff\n")
     c = given.Channels(c.preset, c.overlay, {**c.each, **odd}, b, (), tuple(NAMES), "", tuple((n, "/m/" + n) for n in NAMES))
     r = w.reach(conda=("./e", "read-write", "~/c"), base="~/b", tool="~/m", allow=NAMES, sets=tuple((n, n) for n in NAMES), ssh=("0", "", "", "open", "h"), rules=(reach.Word("x", "y"),))
-    h = given.Handed(c, r, tuple(NAMES), ("x\ny",), "~/k", "30m", "8890", "/t", Login("due", "2026-01-31", 3), True)
+    h = given.Handed(c, r, tuple(NAMES), ("x\ny",), "~/k", "30m", "8890", "/t", Login("due", "2026-01-31", 3), True, True)
     assert given.Handed.read(h.word) == h and h.word.isascii() and h.word.isprintable()
     h = h._replace(channels=dataclasses.replace(c, briefed=None), login=None)
     assert given.Handed.read(h.word) == h

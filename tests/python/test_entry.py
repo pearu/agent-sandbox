@@ -825,6 +825,14 @@ def test_whether_the_file_has_sections_for_roles_is_handed(place, at):
         assert Handed.read(told(at("--role a fake" if has else "fake")[1])["_given"]).sections is has, file
 
 
+def test_which_line_starts_the_roles_own_session_is_handed(place, at):
+    """One of its agent's, a turn of --serve's among them, or --serve itself, whose holder starts the sandbox; and no command's, nor --summarize's turn."""
+    place.file("[connect:*]\n")
+    own = lambda words, **kw: Handed.read(told(at(words, **kw)[1])["_given"]).session  # noqa: E731
+    assert [own(x) for x in ("fake", "--role a fake", "--role a --resume fake", "--role a --serve fake")] == [True] * 4 and own("--role a fake", AGENT_SANDBOX_SERVE_TURN="1")
+    assert not any(own(x) for x in ("--role a --profile fake --exec true", "--role a --summarize fake", "--role a fake agents", "--role a --check fake")) and not own("--role a fake", AGENT_SANDBOX_SERVE_TURN="summarize")
+
+
 def test_what_check_goes_through(tmp_path, monkeypatch):
     place = Place(tmp_path / "host", {k: PROFILES[k] for k in ("plain", "other", "away", "bad")})
     run = Run(tmp_path, monkeypatch, place.project, place.home, place.profiles, place.slug)

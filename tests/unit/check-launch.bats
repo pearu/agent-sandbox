@@ -39,6 +39,7 @@ for name in {*check, *launch}:
     assert check.get(name) == launch.get(name), (name, check.get(name), launch.get(name))
 conda = [x[6].pop("conda") for x in given]  # of the reach
 assert conda[0] == conda[1] or conda[0][-1] is False, conda  # looked for by --check whatever is in play: this one is in none
+assert [x.pop() for x in given] == [False, True]  # the last: is it the role's own session
 assert given[0] == given[1], given
 PY
 }
