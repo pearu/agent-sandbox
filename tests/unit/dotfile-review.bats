@@ -389,11 +389,12 @@ check_role() {
   [[ "$ne" != *"memory = own"* ]]
 }
 
-@test "--check says nothing about no-effect lines when there are none" {
+@test "--check says nothing about no-effect lines when there are none, and all that it says on stderr" {
   printf '[connect]\nartefacts = read-write native\n' >"$PROJ/.agent-sandbox"
   check
   [ "$status" -eq 0 ]
-  [[ "$output" != *"Lines with no effect"* ]]
+  [[ "$output" == *"Policy: profile claude"* && "$output" != *"Lines with no effect"* ]]
+  [ -z "$(cd "$PROJ" && env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --check 2>/dev/null </dev/null)" ]
 }
 
 @test "--check lists what in the agent's base no channel, hide or visible line covers (#82)" {

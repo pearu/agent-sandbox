@@ -63,22 +63,13 @@ _as_session_args	profile	14	wraps the profile hook profile_session_args
 _as_contract_play	profile	17	transitional (5a): plays what launch/names.py has of the contract (_contract), once the profile's script is sourced. state: the profile_* contract
 _as_account_start	profile	11	the seam's: the account's directory, or why it is none, said where a sandbox starts. state: _acct_name, _acct_from, _acct_dir, _acct_wrong; callers a cold start, --check, _as_install_now
 _as_levels_apply	profile	24	the two hooks that take a role's levels. state: profile_effort_argv, _auto_compact_given; callers the launch and --preset none
-_as_slug_expand	profile	65	{base} {profile} {slug} from the profile contract (profile_base, profile_home, profile_slug hook); callers also connect's path parse
 _as_profile_declares	profile	34	a script that sets what its dot-file alone says is refused
-_as_agent_sect	profile	5	formats an [agent] line's section; caller _as_check_noeffect
 _as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_levels_apply; 7 call sites in agent_sandbox
 _as_nested_bin	profile	35	the same inside a sandbox, where asb's Python is not; state: profile_bin
 (after _as_nested_bin)	trust	5	the trust section's banner
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
-_as_dotfile_trusted	trust	5	transitional (5a)
-_as_check_name	trust	21	--check's path names; reads cwd and profile_slug
-_as_check_plan	trust	13	--check's lines in their order: the package's texts (launch/check.py) and bash's sections
-_as_check_noeffect	trust	29	reads _idle_lines and _df_agent; --check's report
-_as_check_source	trust	12	
-_as_check_reach	trust	88	state: profile_channel_reach, profile_channels, _connect_*
-_as_check_reach/_rank	trust	1	
-_as_check_reach/_show	trust	15	
-(after _as_check_reach)	links	5	the links section's banner
+_as_dotfile_trusted	trust	4	transitional (5a)
+(after _as_dotfile_trusted)	links	5	the links section's banner
 _as_links_below_root	links	11	
 (after _as_links_below_root)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
 _as_ln_root	links	12	
@@ -214,12 +205,12 @@ _as_bwrap_options	launch	2
 _as_launch	launch	62	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
 agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	36	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
-agent_sandbox:# What each channel, by its name, and each path	connect	21	Declarations only: the _connect_* maps, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
+agent_sandbox:# What each channel, by its name, and each path	connect	18	Declarations only: the _connect_* maps, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	22	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
 agent_sandbox:# ---- --check: the same review, asking nothing	trust	29	The review, then the recursive agent_sandbox --profile per profile that the answer names (_check_profiles); sets _check_plan.
-agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	73	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
+agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	71	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# ---- --preset none: no sandbox at all	launch	17	An alternative launch with no sandbox: the levels, the deferred install, exec. Calls profile and install helpers.
 agent_sandbox:local cwd	launch	7	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- the role: which instance of this project	launch	5	says _role, which every later phase reads

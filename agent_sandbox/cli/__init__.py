@@ -30,8 +30,7 @@ def version(directory: str, env: Mapping[str, str]) -> str:
 # ---- transitional: 5a: the line, as the bash that remains takes it (_as_line has the table of the names) ----
 
 _GIVEN = {"--exec": "_do_exec", "--check": "_do_check", "--status": "_do_status", "--shutdown": "_do_shutdown", "--delete": "_do_delete", "--serve": "_do_serve", "--summarize": "_do_summarize",
-          "--roles": "_roles_set", "--verbose": "_do_verbose",
-          "--ssh-unrestricted": "_ssh_unrestricted"}  # 1 where the line has it
+          "--roles": "_roles_set", "--ssh-unrestricted": "_ssh_unrestricted"}  # 1 where the line has it
 _LAST = {"--ssh-key": "_ssh_key", "--ssh-timeout": "_ssh_timeout", "--preset": "_preset_flag", "--overlay": "_overlay_flag", "--reset": "_reset_connection"}
 _EACH = {"--agent": "_agent_flag", "--account": "_account_flag"}
 

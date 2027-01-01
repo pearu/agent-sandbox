@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Iterator
 
 from ..core import Refused, msg
 from ..core.agent import LINE, Level, Levels
-from ..core.connect import PROJECT, Outside, Store
+from ..core.connect import PROJECT, Store
 from ..core.contract import SLUG, Contract
 from ..core.line import LAUNCH, Line
 from ..core.terminal import shown
@@ -26,7 +26,7 @@ from .who import OF_THE_ROLE, Check, Who
 type Name = tuple[str, str, str]
 
 # what the engine says as it is handed: a sentence, or a part of one
-SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_bwrap_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines")
+SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_bwrap_lacks", "_join_not_compared", "_lf_unapproved")
 
 
 def handed(records: Iterable[Name]) -> Iterator[Name]:
@@ -95,13 +95,9 @@ def of_told(t: Told, levels: Levels) -> Iterator[Name]:
         yield "set", name, value
 
 
-def of_looks(policy: str, unread: str, acts: str, unclassified: str, binds: str) -> Iterator[Name]:
-    """The sections of --check that the package makes (launch/check.py)."""
-    yield "set", "_check_policy", policy
-    yield "set", "_check_unread", unread
-    yield "set", "_check_actas", acts
-    yield "set", "_check_unclassified", unclassified
-    yield "set", "_check_binds", binds
+def of_looks(text: str) -> Iterator[Name]:
+    """What --check says of the role (launch/check.py)."""
+    yield "set", "_check_text", text
 
 
 def of_file(x: Live) -> Iterator[Name]:
@@ -152,12 +148,8 @@ def of_given(c: Channels) -> Iterator[Name]:
             continue
         yield "key", key, ""
         values = {"_connect_mode": g.mode, "_connect_where": g.where, "_connect_scope": g.scope}
-        if isinstance(g.source, Outside):
-            values["_connect_src"] = g.source.path
-        elif isinstance(g.source, Store):
+        if isinstance(g.source, Store):
             values["_connect_sandbox"] = "\t".join(g.source)
-        if "/" in key:
-            yield "add", "_connect_paths", key
         yield from (("of", name, v) for name, v in values.items())
     yield "set", "_join_not_compared", c.compared  # the seam's: only the keeper's phase knows that a session joins (Stage 6)
 
@@ -216,11 +208,8 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
         yield from each(name, values)
     yield from each("profile_env_set", ("%s=%s" % (n, filled(v)) for n, v in c.env.set))
     for ch in c.channels:
-        if ch.reach[0]:
-            yield "own", "profile_channel_reach", "\t".join((ch.name, *ch.reach))
         for p in ch.paths:
             path = filled(p.path)
-            yield "own", "profile_channel_templates", "%s\t%s" % (path, p.written)
             for k, v in p.says:
                 if k == "outside":
                     yield "own", "profile_channel_sources", "%s\t%s" % (path, filled(v))

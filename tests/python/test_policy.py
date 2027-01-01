@@ -121,7 +121,7 @@ WAS_READ = {("env", "set"): (ADD, "_df_env_set_by", "{glob}\t{value}"), ("env", 
             **{("net", k + "-port"): (ADD, "_df_net_%s_port" % k, "{value}") for k in ("host", "agent")}, **{("net", k): (SET, "_df_net_" + k.replace("-", "_"), "{value}") for k in ("mode", "retrieve-only", "hosts", "git")},
             **{("conda", k): (SET, "_df_conda_" + k, "{value}") for k in ("name", "prefix", "write", "pkgs", "base")}, **{(n, "mode"): (SET, "_df_%s_mode" % n, "{value}") for n in ("gpu", "seccomp", "briefing", "overlay")},
             ("share-memory", LIST): (ADD, "_df_share", "{value}"), ("sandbox", "preset"): (ADD, "_df_preset_by", "{glob}\t{value}"), ("connect", LIST): (ADD, "_df_connect", "{glob}\t{value}"), ("briefing", "file"): (ADD, "_df_briefing_files", "{glob}\t{value}"),
-            **{("briefing", k): (ADD, "_df_briefing_" + k, "{glob}\t{value}") for k in ("start", "context", "asking")}}
+            **{("briefing", k): (ADD, "_df_briefing_" + k, "{glob}\t{value}") for k in ("start", "context", "asking")}, **{("agent", k): (ADD, "_df_agent", "{glob}\t{key}\t{value}") for k in SECTIONS["agent"].keys}}
 HEADERS = {"share-memory": lambda glob: (SET, "_df_share_set", "1"), "briefing": lambda glob: (ADD, "_df_briefing_globs", glob)}  # the same, of a section's header alone
 NO_ROW = WAS_READ.keys()
 NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_role_globs", "the file's role globs", "_df_env_set", "_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
@@ -170,7 +170,7 @@ def python_reads(text, view_name, launching=PROFILES):
                 if (x.section, x.key) == ("env", "set"):  # bash had it without its role, too
                     steps.append((ADD, "_df_env_set", x.value))
                 do, name, form = WAS_READ[x.section, x.key]
-                steps.append((do, name, form.format(glob=x.glob, value=policy.resolved(x, HOME))))
+                steps.append((do, name, form.format(glob=x.glob, key=x.key, value=policy.resolved(x, HOME))))
     out = played(steps)
     if asked := "".join(" " + e.value for e in v.entries if (e.section, e.key) == ("net", "hosts")):
         out["_df_hosts_seen"] = [asked]
@@ -303,9 +303,7 @@ def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc)
     locale_or_skip(loc)
     data = {name: text if isinstance(text, bytes) else text.encode() for name, (text, _) in READINGS.items()}
     assert differ(tmp_path, data, loc=loc) == []
-    got = bash_reads(tmp_path, data, ["=p"], loc)
-    assert {n: got[n, "=p"].get("_df_agent") for n in READINGS} == {n: says.get("_df_agent") for n, (_, says) in READINGS.items()}
-    assert all(python_reads(text_of(data[n]), "=p").get(k) == says.get(k) for n, (_, says) in READINGS.items() for k in ("_df_env_set", "_df_share"))
+    assert all(python_reads(text_of(data[n]), "=p").get(k) == says.get(k) for n, (_, says) in READINGS.items() for k in ("_df_env_set", "_df_share", "_df_agent"))
     assert not [r for n in READINGS for r in python_reads(text_of(data[n]), "review").get("_df_remote", [])]
 
 
@@ -334,11 +332,11 @@ def test_a_role_glob_with_an_extended_pattern_refuses_the_file(section, glob):
 def test_a_line_that_ends_inside_a_character_ends_there(tmp_path, loc, cut):
     # whatever the bash, since T97: the header below is a line of its own
     locale_or_skip(loc)
-    data = b"[env]\nA = 1 # caf" + cut + b"\n[agent]\naccount = b\n"
+    data = b"[env]\nA = 1 # caf" + cut + b"\n[serve]\nwatch = b\n"
     got = python_reads(text_of(data), "review")
-    assert (got["_df_env_set"], got["_df_agent"]) == (["A=1"], ["*\taccount\tb"])
+    assert (got["_df_env_set"], got["_df_serve"]) == (["A=1"], ["*\twatch\tb"])
     was = bash_reads(tmp_path, {"f": data}, ["=p"], loc)["f", "=p"]
-    assert was["_df_agent"] == ["*\taccount\tb"]
+    assert was["_df_serve"] == ["*\twatch\tb"]
 
 
 def test_a_home_with_an_ampersand_is_that_home():

@@ -108,10 +108,11 @@ def played(c):
 
 
 def as_it_was(c):
-    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120); and what renews its login, which a script could say (T123). And the base that is refused, which bash said, with a list in place of the place, and did not set (T125)."""
+    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120); and what renews its login, which a script could say (T123); how what is left in a channel arrives, and each path as it is written, which --check says (T125). And the base that is refused, which bash said, with a list in place of the place, and did not set (T125)."""
     def paths(word):
         return [(SLUG.sub(lambda m: slug(m[1] or ""), p.path), v) for ch in c.channels for p in ch.paths for k, v in p.says if k == word]
-    more = {"profile_login_renew": [c.renew or "script"], "profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_env": ["%s\t%s" % (ch.name, v) for ch in c.channels for v in ch.variables], "profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
+    more = {"profile_login_renew": [c.renew or "script"], "profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_reach": ["\t".join((ch.name, *ch.reach)) for ch in c.channels if ch.reach[0]],
+            "profile_channel_templates": ["%s\t%s" % (SLUG.sub(lambda m: slug(m[1] or ""), p.path), p.written) for ch in c.channels for p in ch.paths], "profile_channel_env": ["%s\t%s" % (ch.name, v) for ch in c.channels for v in ch.variables], "profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
             "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes],
             "_profile_allow_hosts": [*c.allow], "profile_hide": [*c.hide], "profile_account_paths": [*c.accounts.files], "profile_channel_create": [ch.name for ch in c.channels if ch.create], "profile_channel_links": [at for at, _ in paths("links")], "profile_channel_filters": ["%s\t%s" % x for x in paths("filter")],
             "profile_channel_start": ["%s\t%s" % (at, SLUG.sub(lambda m: slug(m[1] or ""), v)) for at, v in paths("start")],
@@ -263,6 +264,7 @@ def test_the_shipped_claude_contract():
     assert list(of)[:3] == ["instructions", "settings", "skills"]
     assert contract.Path("dir", "/moved/projects/{slug}/memory", "{base}/projects/{slug}/memory") in of["memory"].paths
     assert ("inherit", "seed-only") in of["config"].modes
+    assert {n: x.reach[0] for n, x in of.items() if x.reach[0]} == {**dict.fromkeys(("instructions", "settings", "skills", "agents", "memory"), "context"), **dict.fromkeys(("projects", "artefacts"), "searched")}  # as measured (docs/connections-study.md)
     assert c.versions.pin in c.versions.known and not (c.said or c.versions.said or c.refused)
 
 

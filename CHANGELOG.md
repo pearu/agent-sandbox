@@ -1383,6 +1383,9 @@ names are gone; there are no aliases for removed names before 1.0.
   and for a `.agent-sandbox` that is new or has changed: "a launch would ask about what is said above first, and is refused where nobody can answer". The exit status is the file's, as before.
 - **`asb --check` says rightly where a role can act as you at GitHub (T120).** It looked for the `gh` login in your own directory where a line gives the role another role's store, or where the role has a login in its own; it called GitHub not
   reachable under `[net] hosts = public`; and it passed over a token that the role has under `--preset native`.
+- **`asb --check` names another project's directory as the channel that it is (T125)** in the tables of what reaches a session and what leaves it: a line that gives `{base}/projects/{slug:~/o}/` from `sandbox:~/o` is "transcripts of ~/o", and
+  was "memory of ~/o"; and where the channel's path begins with `~`, the line is named so too, and was shown by its path. The rows of a table stand in one order in every locale, and a character in a name or a value that does not print is shown there, and among the lines with no effect, as in the other tables. A channel whose `reach` is
+  `never` is shown with `AGENT_SANDBOX_VERBOSE` too, as with `--verbose`; where it is all that a table has, the table says without them that there is such a one, and was empty.
 - **A declared path that is not there yet gets its place below any directory that the role is given read-only (T117),** as in a read-only project: asb makes the empty directory, which stays, or the empty file, which goes when the
   session ends. Outside the project such a launch ended in bubblewrap's `Can't create file`. Nothing is made there through a symbolic link that nobody approved, nor in
   another role's store, which a `sandbox:` line shows: such a launch is refused, and names the place.

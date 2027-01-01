@@ -12,7 +12,7 @@ set -uo pipefail
 source "$1"
 
 ARRAYS=(_df_profile_kv)
-GLOBBED=(_df_serve _df_agent)
+GLOBBED=(_df_serve)
 
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 
