@@ -314,6 +314,15 @@ def test_a_role_is_told_once_that_its_purpose_has_changed(w, launch):
     assert launch("A.\udcff\n", quiet="1") == (0, True, 1) and on_record(w) == digest("A.\udcff\n")
 
 
+def test_a_launch_that_is_not_the_roles_own_session_leaves_the_notice_for_that(w, launch):
+    """An --exec, or a turn of --summarize: its files have the notice, as a session may join it, and the host is not told."""
+    assert launch("A.\n", own=False) == (0, False, 0) and on_record(w) is None
+    launch("A.\n")
+    for _ in range(2):
+        assert launch("B.\n", own=False) == (0, True, 0) and on_record(w) == digest("A.\n")
+    assert launch("B.\n") == (0, True, 1) and launch("B.\n") == (0, False, 0)
+
+
 def test_a_role_with_no_purpose_keeps_no_record(w, launch):
     assert launch(None) == (0, False, 0) and on_record(w) is None
 

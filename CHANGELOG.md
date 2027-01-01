@@ -1499,7 +1499,7 @@ names are gone; there are no aliases for removed names before 1.0.
 - **A profile's `profile_briefing_args` runs before asb's own files are in the briefing's directory (T123),** as the launch writes them once it has decided its mounts. A hook that reads one of them there finds none, and one that writes a file of such a name
   has the launch refused; the agent finds them all inside, as before.
 - **A role is told that its purpose changed by the launch that starts, and not by one that is refused (T123).** A launch that noticed the change and was then refused, at a link that waited for your review, say, said "the session is told" and used the
-  notice up. The line may stand later among a launch's lines than it did.
+  notice up. The line may stand later among a launch's lines than it did. An `--exec` and a turn of `--summarize` leave the notice for the role's next session; they used it up too, and that session was told nothing.
 - **The host that the briefing names for a push to `origin` is none for a path (T123)** that reads like an SSH address, as `a/x@h:c`, which git takes for a directory.
 - **What renews an agent's login is its profile's `[agent] login-renew` alone (T123)** in the briefing too, as it was for `--list` and `--status`; a variable of the profile's script no longer says it.
 - **A role is briefed from its purpose file and addenda as that launch read them to judge them (T107),** and what is on record to tell a later session that its purpose

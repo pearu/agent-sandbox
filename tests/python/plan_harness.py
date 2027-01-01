@@ -181,9 +181,9 @@ class World:
         return reach.Reach(**{**has, **more})
 
     def words(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", reached=None, tools="", sets=(), passed=(), refuses=(),
-              agent=(TRUE, ""), locale=(), briefing=False, environ=None, hide=None, briefed=None, login=None, sections=False, itself="pr", **more):
+              agent=(TRUE, ""), locale=(), briefing=False, environ=None, hide=None, briefed=None, login=None, sections=False, own=True, itself="pr", **more):
         """What the engine hands a launch for LINES, by its groups; its environment; and whose launch it is. What the sandbox may reach is by `reach`, with what REACHED has; with PROGRAMS, a directory of them, before the system's; and the proxy's
-        CA. The TOOLS' environment; what the profile's script SETs, has PASSED and REFUSES; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING, with what the role is BRIEFED from, its LOGIN, and whether the file has SECTIONS for roles, and how a command names the agent, ITSELF; and what the caller's ENVIRONment has beside a home and a PATH."""
+        CA. The TOOLS' environment; what the profile's script SETs, has PASSED and REFUSES; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING, with what the role is BRIEFED from, its LOGIN, and whether the file has SECTIONS for roles, and the session is the role's OWN; how a command names the agent, ITSELF; and what the caller's ENVIRONment has beside a home and a PATH."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         store = os.path.dirname(self.store.path) + "/" + role
@@ -191,7 +191,7 @@ class World:
         names, said = hide or plan.hidden(self.contract, None, role)
         r = dataclasses.replace(self.reach(conda, base, tool, ssh, proxy, allow, deny), **{"briefing": reach.Word("on" if briefing else "off"), **(reached or {})})
         c = dataclasses.replace(self.given(*lines, **more), briefed=briefed)
-        handed = given.Handed(c, r, tuple(names), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools), login, sections)
+        handed = given.Handed(c, r, tuple(names), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools), login, sections, own)
         groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale,
                   "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", itself], "declined": declined}
         env = {"HOME": str(self.home), "PATH": "%s%s:/usr/bin:/bin" % (programs and programs + ":", self.programs), "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}

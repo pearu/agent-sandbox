@@ -198,7 +198,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                     if x.verb == "--check" and (text := ssh_files.not_run(files)):  # a launch says it as it asks ssh
                         core.msg(text)
                 handed = given.Handed(given_, r, key=x.last("--ssh-key"), timeout=x.last("--ssh-timeout"), port=port.number if port else "", tools=asb.tools,
-                                      login=logins.of(w.contract, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None, sections=bool(w.policy and w.policy.role_globs))  # no other line starts one
+                                      login=logins.of(w.contract, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None, sections=bool(w.policy and w.policy.role_globs), session=starts and turn != "summarize" or x.verb == "--serve")  # no other line starts one
                 told_ = told.told(view, _of(w, h), given_.each, r.briefing.value == "on", turn, starts or x.verb == "--check")
                 if starts and told_.start and told_.start.why:
                     raise told.refusal(told_.start, w.role or "default", asb.invoked)

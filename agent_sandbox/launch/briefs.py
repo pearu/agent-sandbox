@@ -76,8 +76,9 @@ class Briefs:
                     yield Bound(g.written, at, g.mode, g.scope, m.how, "" if at in each else m.upper if m.how is How.LAYER else r.source)
 
     def recorded(self) -> None:
-        """The purpose that the role is told is on record; and it is said that it has changed. That it cannot be is said, and refuses nothing."""
-        if not self.digest:
+        """The purpose that the role is told is on record, where this is its own session; and it is said that it has changed. That it cannot be is said, and refuses nothing. Any other launch leaves the notice for the next session; its files have it too, for
+        one that joins: so a role may be told twice."""
+        if not self.digest or not self.handed.session:
             return
         try:
             files.put(self.store.path + RECORD, self.digest + "\n")
