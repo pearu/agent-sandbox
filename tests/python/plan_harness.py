@@ -196,8 +196,8 @@ class World:
         env = {"HOME": str(self.home), "PATH": "%s%s:/usr/bin:/bin" % (programs and programs + ":", self.programs), "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
         return groups, env, role
 
-    def ask(self, *lines, inside="", quiet="", by="", briefing=(), began="", **more):
-        """The launch's one question, as the engine asks it, by `words`: the status, the answer, and bwrap's words, but for the VARIABLES, which it leaves by their names. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own."""
+    def ask(self, *lines, inside="", quiet="", by="", briefing=(), began="", invoked="asb", **more):
+        """The launch's one question, as the engine asks it, by `words`: the status, the answer, and bwrap's words, but for the VARIABLES, which it leaves by their names. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. INVOKED: the name by which asb was."""
         session = self.top / "session"
         shutil.rmtree(session, ignore_errors=True)
         session.mkdir()
@@ -208,7 +208,7 @@ class World:
         groups, env, _ = self.words(*lines, briefing=briefing, **more)
         (session / "question").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
         with contextlib.chdir(began or self.project):
-            status = mounted.main([str(self.project), str(self.top / "profiles"), "asb", "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
+            status = mounted.main([str(self.project), str(self.top / "profiles"), invoked, "pr", by or str(session), quiet, inside], env, trust.judge, lambda path: "slug")
         got = mounted.read(str(session / "question")) if status == 0 else {}
         args = (session / "bwrap.args").read_text(errors="surrogateescape").split("\0")[:-1] if (session / "bwrap.args").exists() else None
         self.variables = {}

@@ -18,7 +18,7 @@ from agent_sandbox.launch import made, mounted, start
 from agent_sandbox.launch.links import Account, Read
 from agent_sandbox.launch.plan import Asked, Does, Join, Plan, Reading
 from conftest import ROOT
-from mounts_harness import Case, rows
+from mounts_harness import Case, mounting, rows
 from odd_names import NAMES
 from test_launch_links import DIRS, MODES, UNSETTLED, counting, drawn
 
@@ -424,7 +424,7 @@ def test_what_was_judged_is_opened_and_a_line_of_the_sandboxs_own_is_as_it_was(w
         world.record.add(core_links.Link(p, *core_links.followed(p), "dir", mode))
     got = world.launch()
     assert not isinstance(got, Refused), got.messages
-    ways = {world.started[n + 2].replace(str(world.project), "%J").replace(str(world.home), "%H").replace(str(world.ext), "%X"): w for n, w in enumerate(world.started) if "bind" in w}
+    ways = {world.started[n + 2].replace(str(world.project), "%J").replace(str(world.home), "%H").replace(str(world.ext), "%X"): w for n, w in enumerate(world.started) if mounting(w)}
     assert ways == {"/usr": "--ro-bind", "%J": "--bind-judged", "%X/d": "--bind-judged", "%X/e": "--bind-judged", "%J/sub/in": "--ro-bind-judged", "%J/sub": "--bind-judged", "%J/f": "--bind-own", "%H/v": "--ro-bind-judged"}
     assert stat.S_IMODE(os.stat(world.session / "bwrap.args").st_mode) == 0o600
 
