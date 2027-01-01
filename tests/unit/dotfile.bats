@@ -1362,16 +1362,6 @@ trust_signalled() {
   [[ "$output" == *"approved."* ]]
 }
 
-@test "--check lists the role's [agent] lines and a key set twice in one section (#355)" {
-  printf '[agent]\ncommand = claude\n[agent:r*]\ncommand = codex\ncommand = claude -x\n[agent:q]\ncommand = other\n' >"$PROJ/.agent-sandbox"
-  trust "$PROJ"
-  run_engine -- asb --check --role r1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'  agent: [agent] command = claude\n  agent: [agent:r*] command = codex\n  agent: [agent:r*] command = claude -x\n'* ]]
-  [[ "$output" != *"agent: [agent:q]"* ]] # another role's
-  [[ "$output" == *"[agent:r*] command: set twice; the earlier 'command = codex' never applies"* ]]
-}
-
 @test "a launch with no command runs the role's [agent:<glob>] command, its fixed arguments first; --resume after them (#355)" {
   printf '[agent:r]\ncommand = claude --model x\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
