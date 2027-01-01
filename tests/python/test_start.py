@@ -108,12 +108,21 @@ def test_where_a_file_must_have_a_name_nothing_is_started(place):
 
 
 @pytest.mark.parametrize("after", [["--unshare-all"], []])
-@pytest.mark.parametrize("word", [*start.options(), start.WAIT])
+@pytest.mark.parametrize("word", [*start.options(), start.WAIT, start.FILTER])
 def test_a_value_that_reads_as_a_word_of_its_own_is_said_to_be_one(place, word, after):
     """Under the preset that asks the package nothing, say. What the package writes behind such a word is a path from the root."""
     r = run(place, "--setenv", "X", word, *after)
     assert (r.returncode, r.stdout) == (1, "") and r.stderr == "agent-sandbox: bwrap is to have the value %s, a word that asb keeps for itself there. Give it another value. Refusing to launch\n" % word
     assert os.listdir(place / "s") == []
+
+
+def test_the_filter_of_system_calls_is_handed_over_open_by_its_name(place):
+    """The keeper's own copy, in asb's state, wherever the user has that: no role writes on its way."""
+    (place / "state/r/f.bpf").write_text("x")
+    os.rename(place / "state", place / "disk")
+    (place / "state").symlink_to(place / "disk")
+    got = json.loads(run(place, "--unshare-all", start.FILTER, place / "state/r/f.bpf").stdout)
+    assert got["words"] == ["--unshare-all", "--seccomp", n := got["words"][2]] and got["fds"] == {n: str(place / "disk/r/f.bpf")} and got["modes"][n] == os.O_RDONLY
 
 
 def test_bwrap_has_no_option_of_these():

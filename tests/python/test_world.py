@@ -13,6 +13,7 @@ from agent_sandbox.core.ways import Ways
 from agent_sandbox.core.which import Agent
 from agent_sandbox.launch import environment, rows, world
 from agent_sandbox.launch.plan import Conda
+from agent_sandbox.launch.reach import Word
 from plan_harness import World
 
 HOME = "/home/user"
@@ -67,6 +68,13 @@ def test_where_a_link_of_the_systems_leads_out_of_what_is_shown(links, more):
     assert of(links, there=there)[12:] == ([("--ro-bind", more, more)] if more else [])
 
 
+def test_a_launch_has_the_nodes_that_the_lines_answer_found_and_no_other(tmp_path):
+    w, devices = World(tmp_path), Word("/dev/null", "AGENT_SANDBOX_GPU_DEVICES")
+    for nodes in ("/dev/zero",), ():  # none where the GPUs are off, whatever the list
+        args = w.ask(reached={"devices": devices, "nodes": nodes})[2]
+        assert [args[n + 1] for n, x in enumerate(args) if x == "--dev-bind"] == [*nodes] and ("/sys" in args) == bool(nodes)
+
+
 def test_the_agent_by_its_version_or_by_its_file():
     version = Agent("/s/install/1.2/bin/x", "/s/install/1.2")
     both = [Mount("/s/install/1.2", How.READ_ONLY, "/s/install/1.2")]
@@ -94,6 +102,7 @@ def test_what_a_launch_has_of_condas(tmp_path):
     home, project = str(w.home), str(w.project)
     assert world.conda(w.reach(), home, project) == Conda("", "", "", "", "") == world.conda(w.reach(conda=("~/none", "read-write", "")), home, project)
     assert world.conda(w.reach(conda=("~/e", "read-write", "./c/../d")), home, project) == Conda("", "", w.path("~/e"), "read-write", w.path("./d"))
+    assert world.conda(w.reach(conda=("~/e", "read-only", "c/./pkgs")), home, project).cache == w.path("./c/pkgs")  # a relative one is the project's
     r = w.reach(base="~/b")
     assert world.conda(r.__class__.read({**r.fields, "pkgs": ["", ""]}), home, project) == Conda(w.path("~/b"), "", "", "read-only", home + "/.cache/agent-sandbox/conda-pkgs")
     own = w.reach(base="~/root", tool="~/mm")
@@ -102,6 +111,55 @@ def test_what_a_launch_has_of_condas(tmp_path):
     assert e.value.messages == ("conda base = sandbox ([conda] base), but agent-sandbox's micromamba is not installed (%s/micromamba): run install.sh, which installs it -- or set [conda] base = host to use the host's conda" % w.path("~/mm"),)
     (w.home / "mm/micromamba").touch(0o755)
     assert world.conda(own, home, project).tool == w.path("~/mm") and isinstance(own.conda.whose, Whose)
+
+
+def test_asbs_own_root_is_made_for_the_launch_that_binds_it(tmp_path):
+    w = World(tmp_path)
+    (w.home / "mm").mkdir()
+    (w.home / "mm/micromamba").touch(0o755)
+    root = w.home / "conda"
+    status, _, args = w.ask(base="~/conda", tool="~/mm")
+    assert status == 0 and root.is_dir() and ("--ro-bind-judged", str(root), str(root)) in zip(args, args[1:], args[2:])
+
+
+def test_where_conda_is_in_play_the_homes_own_record_of_environments_is_blank(tmp_path):
+    w = World(tmp_path)
+    blank = lambda **how: ("--tmpfs", str(w.home / ".conda")) in zip(*(lambda a: (a, a[1:]))(w.ask(**how)[2]))  # noqa: E731
+    assert blank(conda=("~/o", "read-only", "")) and not blank() and not blank(conda=("~/o", "read-only", ""), preset="native")
+
+
+def test_bwrap_reads_the_keepers_copy_of_the_filter(tmp_path):
+    """An install.sh that runs meanwhile changes nothing of a sandbox that is up."""
+    w = World(tmp_path)
+    args = w.ask(reached={"seccomp": Word("on"), "filter": "/installed/f.bpf"})[2]
+    assert args[args.index("--seccomp-file") + 1] == w.store.path + "/keeper/seccomp.bpf" and "/installed/f.bpf" not in args and "--seccomp-file" not in w.ask()[2]
+
+
+def test_the_tools_are_there_under_native_too_but_for_the_link_which_the_home_has(tmp_path):
+    w, top = World(tmp_path), "/.local/share/agent-sandbox/tools/"
+    slot = str(w.home) + top + "a"
+    os.makedirs(slot + "/bin")
+    open(slot + "/bin/gh", "w").close()
+    for preset, linked in ("shared", True), ("native", False):
+        args = w.ask(tools=slot, preset=preset)[2]
+        assert w.variables["PATH"] == slot + "/bin:/usr/bin:/bin" and slot in [args[n + 2] for n, x in enumerate(args) if x.startswith("--ro-bind")]
+        assert (("--symlink", "a", str(w.home) + top + "current") in zip(args, args[1:], args[2:])) is linked
+
+
+# ---- what a launch says of the host ----
+
+def test_a_node_that_a_list_names_and_this_host_lacks_is_said(tmp_path, capfd):
+    w = World(tmp_path)
+    assert w.ask(reached={"absent": ("/dev/x", "/dev/y*")}, quiet="1")[0] == 0
+    assert capfd.readouterr().err == "".join("agent-sandbox: gpu: %s is not on this host; not passed in\n" % x for x in ("/dev/x", "/dev/y*"))
+
+
+def test_from_the_home_it_is_said_that_it_is_not_bound_but_under_native(tmp_path, capfd):
+    w = World(tmp_path)
+    w.project = w.home
+    assert w.ask(quiet="1")[0] == 0
+    assert capfd.readouterr().err == "agent-sandbox: CWD is $HOME, which is not bound: of the home the sandbox has the agent's own state, what [connect] declares and the active conda environment\n"
+    assert w.ask(quiet="1", preset="native")[0] == 0 and capfd.readouterr().err == ""
 
 
 # ---- a repository that names no author ----
@@ -128,6 +186,7 @@ def test_it_is_said_with_how_to_name_one_from_any_place_in_it(repository, capfd)
         world.no_author(str(at), ENV)
         said = capfd.readouterr().err.splitlines()
         assert said[0] == "agent-sandbox: no repo-local git identity; commits inside the sandbox will fail" and len(said) == 4 and "\x1b" not in "".join(said)
+        assert said[1] == "               (~/.gitconfig is not bound in). Set it once, from a HOST shell:" and all(x.startswith("                 git -C ") for x in said[2:])
         assert [x.split(" config ", 1)[1] for x in said[2:]] == ['user.name  "$(git config --global user.name)"', 'user.email "$(git config --global user.email)"']
         command = said[2].strip().replace('"$(git config --global user.name)"', "named")  # as it is typed on the host
         subprocess.run(["bash", "-c", command], check=True, env=ENV)

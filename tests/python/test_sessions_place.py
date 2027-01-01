@@ -65,6 +65,11 @@ def test_the_working_directory_is_judged_by_a_places_name_and_by_where_it_leads(
             reach.working(d, g)
         assert says in e.value.messages[0] and e.value.messages[0].startswith("refusing to bind '%s' as CWD" % d)
     assert reach.working(g.home + "/p", g) and reach.working(rt + "/other", g)
+    root = g.home + "/.local/share/agent-sandbox/conda"
+    for d in "/envs/p/e", "/envs/p/e/lib":  # a project's own environment, which a line may declare
+        with pytest.raises(Refused) as e:
+            reach.working(root + d, g._replace(root=root))
+        assert "as CWD: it is inside the sandbox's own control plane" in e.value.messages[0]
     os.symlink(g.home, tmp_path / "lh")
     assert not any(reach.working(g.home, g._replace(home=h)) for h in (g.home, str(tmp_path / "lh"), "/" + g.home, g.home + "/", g.home + "/p/.."))  # by whatever name
 
@@ -76,7 +81,11 @@ def test_a_launch_binds_the_directory_that_it_began_in_and_never_the_home(tmp_pa
     for w.project in home, "/" + home:
         status, _, args = w.ask()
         assert status == 0 and "CWD is $HOME, which is not bound" in capfd.readouterr().err and home not in [args[n + 1] for n, x in enumerate(args) if x.startswith(("--bind", "--ro-bind"))] and args[args.index("--chdir") + 1] == home, w.project
-    w.project = "/" + tree
+    w.home, w.project = w.top / "l", home
+    w.home.symlink_to(home)
+    status, _, args = w.ask()
+    assert status == 0 and args[args.index("--chdir") + 1] == str(w.home) and home not in [args[n + 2] for n, x in enumerate(args) if x.startswith(("--bind", "--ro-bind"))]  # by the name that it has inside
+    w.home, w.project = w.top / "home", "/" + tree
     status, _, args = w.ask()
     assert status == 0 and args[args.index("--chdir") + 1] == tree and ("--bind-judged", tree, tree) in zip(args, args[1:], args[2:])
     (w.home / ".ssh").mkdir()

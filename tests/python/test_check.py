@@ -746,6 +746,13 @@ def test_l_what_has_no_row_is_said_below_them(w):
     assert w.table(environ={"PATH": "/no"})[1] == REFUSED and w.below == ["bwrap not found on PATH"]  # once, though two things ask
 
 
+def test_l_the_last_line_is_the_refusals_where_the_file_waits_too(w):
+    end = lambda line, waits: check.binds(w.looked(line), w.given(line), w.of, None, False, waits).splitlines()[-1]  # noqa: E731
+    assert end("./sub/ = own", False) == APPLIES and end("./sub/ = own", True) == ASKS and end("~/f/ = own", True) == end("~/f/ = own", False) == REFUSED
+    both = w.looked("~/f/ = own")._replace(asks=[("/p", "a link waits")])
+    assert check.binds(both, w.given("~/f/ = own"), w.of, None, False).splitlines()[-1] == REFUSED
+
+
 def test_l_a_refusal_of_a_place_and_one_of_none_each_where_it_belongs(w):
     rows, end, _ = w.table("~/f/ = own", reached={"net": Word("strict")}, environ={"PATH": str(w.programs)})
     assert next(r[2] for r in rows if r[0] == "~/f").startswith("connect: '~/f/' ends in '/' but ") and len(w.below) == 1 and w.below[0].startswith("strict mode needs pasta") and end == REFUSED
@@ -907,6 +914,10 @@ def test_a_a_token_that_the_role_has(act):
     assert act("gh = own", r=forward, environ=both)["GitHub"] == yes % "GH_TOKEN, forwarded; GITHUB_TOKEN, forwarded"
 
 
+def test_a_the_agents_own_login_is_there_always(act):
+    assert act()["your agent's API"] == act(r={"net": Word("none")}, preset="native")["your agent's API"] == "yes -- your login, the identity every sandbox runs as"
+
+
 def test_a_the_users_own_login_under_native(act):
     assert act(preset="native")["GitHub"] == NO
     (act.w.home / ".config/gh/hosts.yml").touch()
@@ -926,6 +937,7 @@ def test_a_what_the_network_lets_it_do(act):
         assert git(net=net, retrieve_only=True) == "read only -- %s; retrieve-only refuses every write and GraphQL mutation; git transport allowed%s" % (login, more)
         assert git(net=net, deny=("github.com",)) == no and git(net=net, deny=("github.com",), allow=("api.github.com",)) == yes + "git transport allowed"
     lists = lambda account, **r: act("gh = read-only", account=account, r=r)["GitHub"] != no  # noqa: E731
+    assert lists("", net=Word("open")) and not lists("", net=Word("none"))  # with no proxy no list is asked
     assert not lists("# github.com\n") and lists("", public=True) and lists("", allow=(".github.com",)) and lists(" .GitHub.com # x\n") and not lists("", public=True, deny=(".github.com",))
 
 
