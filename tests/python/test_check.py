@@ -1,5 +1,5 @@
 """The sections of --check that the package makes (agent_sandbox/launch/check.py, #504, Stage 5a). E: the source trees of the active conda environment that a role cannot read; U: what is in the agent's
-state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand; R: its rows; B: what a launch binds."""
+state directory and the profile has no word for; N: a name that was read on the host is shown, and never sent, over every odd name there is a table of; P: the policy, each of its sentences by hand; R: its rows; L: the lines that change nothing; X: what crosses between sessions; B: what a launch binds."""
 
 import dataclasses
 import hashlib
@@ -827,6 +827,209 @@ SEEN = set()
 
 def test_l_the_draws_have_each_end():
     assert not SEEN or SEEN == {APPLIES, REFUSED, ASKS}  # none, where this test runs by itself
+
+
+# ---- L, the lines that change nothing ----
+
+def unheeded(seen, file, **kw):
+    first, *found, last = check.unheeded(seen(file, **kw)).split("\n") if check.unheeded(seen(file, **kw)) else ("", "")
+    assert first == last == ""
+    return found
+
+
+def test_l_a_key_of_agent_that_a_later_line_of_its_section_replaces(seen):
+    """For whichever role, as of [connect]: whoever wrote the line meant something by it. Another section's line is for other roles too, and replaces none."""
+    said = "  %s %s: set twice; the earlier '%s' never applies"
+    assert unheeded(seen, "[agent]\neffort = low\n[agent:b]\naccount = v\naccount = -\n[agent]\naccount = w\neffort = high\n[agent:b]\naccount = u\n") == [
+        "Lines with no effect for role a:", said % ("[agent:b]", "account", "account = v"), said % ("[agent]", "effort", "effort = low"), said % ("[agent:b]", "account", "account = -")]
+    for file in "[agent]\neffort = low\n[agent:a]\neffort = high\n", "[agent:a]\neffort = low\n[agent:a*]\neffort = high\n", "[agent]\neffort = low\naccount = low\n", "[prof]\nhide = a\nhide = b\n", "", None:
+        assert unheeded(seen, file) == [], file
+
+
+def test_l_the_lines_of_connect_and_the_shares_then_those_of_agent(seen):
+    """By the preset that holds."""
+    file = "[agent]\neffort = low\neffort = high\n[connect]\none = own\ntwo = own\ntwo = copy\n[share-memory]\n~/gone\n"
+    share = {"each": {**CHANNELS.each, "/m": Given("read-only", Store("%s/gone" % seen.host.home, "default", "sandbox:~/gone"), where=".agent-sandbox [share-memory]")}}
+    twice, agent_ = "  [connect] two: set twice; the earlier 'two = own' never applies", "  [agent] effort: set twice; the earlier 'effort = low' never applies"
+    share_ = "  [share-memory] ~/gone: nothing to share yet -- no memory, in its role or natively"
+    assert unheeded(seen, file, role="default", given=share) == ["Lines with no effect for role default:", twice, share_, agent_]
+    assert unheeded(seen, file, given={"preset": Word("isolated")}) == ["Lines with no effect for role a:", twice, "  [connect] one = own: already preset isolated's rung for one; the line does nothing", agent_]
+
+
+# ---- X, what crosses between sessions ----
+
+CROSSING = """[agent]
+base = ~/.agent
+[channel:zeta]
+reach = context -- a note of it
+{base}/zeta
+[channel:found]
+reach = searched
+{base}/found/
+{base}/more/
+[channel:raw]
+{base}/raw/
+[channel:cold]
+reach = never -- a cache
+{base}/cold/
+[channel:all]
+reach = searched
+{base}/p/
+[channel:talk]
+reach = pointed
+~/.agent/p/{slug}/
+[channel:mem]
+reach = context
+{base}/p/{slug}/mem/
+{base}/p/{slug}/mem-2/
+[channel:unplaced]
+reach = context
+"""
+INTO = "Reaches this session  (what another session left, and how it arrives: context = in every session; searched = found when the agent looks; pointed = when someone goes there)"
+OUT = "Leaves this session  (what this session writes that another can read)"
+
+
+@pytest.fixture
+def cross(tmp_path, monkeypatch):
+    """cross(KEY=GIVEN...): the rows of the two tables, and the channels that are the role's own, `own` being each that is not named; a key with a `/` in it is a path, `~` the home and `.` the project."""
+    monkeypatch.setenv("LC_ALL", "C.UTF-8")
+    home, project = tmp_path / "home", tmp_path / "proj"
+    c = contract.read("prof", "/prof", CROSSING, "", str(home), {})
+    of_ = Of(c, Guard(str(home), str(home / ".local/state/agent-sandbox"), str(home / "conda"), c.base.path, c.accounts.files), str(project), "a", lambda path: "" if path.endswith("/nameless") else "S" + re.sub("[^A-Za-z0-9-]", "-", path))
+
+    def one(given=None, verbose=False, text=False):
+        place = lambda k: re.sub("^~", str(home), re.sub(r"^\\.", str(project), k)).replace("{slug}", of_.slug(str(project))).replace("{slug:~/o}", of_.slug(str(home / "o"))).rstrip("/")  # noqa: E731
+        each = {ch.name: Given("own") for ch in c.channels if ch.paths} | {"project": Given("read-write", written="project")} | {place(k) if "/" in k else k: g for k, g in (given or {}).items()}
+        said = check.crosses(check.Seen(None, None, Channels(Word("inherit"), Word("auto"), each, None, (), (), ""), None, None, of_, "asb"), verbose)
+        if text:
+            return said
+        first, head, *lines = said.split("\n")
+        i = lines.index(OUT)
+        assert (first, head, lines[i - 1], lines[-1]) == ("", INTO, "", "")
+        into, rest = lines[:i - 1], lines[i + 1:]
+        out = rest[:rest.index("")]
+        own = [r.removeprefix("This role's own, reaching no other session: ").split(", ") for r in rest[len(out) + 1:-1]]
+        assert all(r.startswith("  ") for r in (*into, *out)) and len(own) < 2
+        return [r[2:] for r in into], [r[2:] for r in out], own[0] if own else []
+    one.home, one.project = home, project
+    return one
+
+
+def of_role(cross, role, project=None):
+    return Store(str(cross.project if project is None else cross.home / project), role, "as written")
+
+
+def test_x_the_whole_text(cross):
+    """Each table under its head, by how a thing arrives, and then by its name; and the role's own channels in one sentence, in the profile's order."""
+    each = {"mem": Given("read-write"), "zeta": Given("copy"), "found": Given("seed-only"), "raw": Given("read-write"), "./b/": Given("read-write"), "~/a/": Given("read-only")}
+    assert cross(each, text=True) == """
+%s
+  context    mem                        yours, read live; this session's writes reach it
+  context    zeta                       a copy of yours, refreshed at each launch -- a note of it
+  searched   found                      seeded once from yours; this role's since
+  pointed    ./b                        read-write, the same path
+  pointed    ~/a                        read-only, the same path
+  --         raw                        yours, read live; this session's writes reach it -- reach UNMEASURED: no study row yet
+
+%s
+  context    mem                        read-write: what this session writes there lands in yours, for every other session
+  pointed    ./b                        read-write: this session's writes land there
+  --         raw                        read-write: what this session writes there lands in yours, for every other session -- reach UNMEASURED: no study row yet
+
+This role's own, reaching no other session: cold, all, talk
+""" % (INTO, OUT)
+
+
+def test_x_where_nothing_crosses_and_where_nothing_is_the_roles_own(cross):
+    """A channel with no place is none. Of the working tree nothing is said: it is every session's that is opened there."""
+    assert cross() == (["nothing"], ["nothing"], ["zeta", "found", "raw", "cold", "all", "talk", "mem"])
+    assert cross({n: Given("read-only") for n in ("zeta", "found", "raw", "cold", "all", "talk", "mem")})[1:] == (["nothing"], [])
+
+
+MODES = {"read-only": "%s, read live", "copy-on-write": "%s, read live; a write stays in this role", "copy": "a copy of %s, refreshed at each launch", "seed-only": "seeded once from %s; this role's since",
+         "read-write": "%s, read live; this session's writes reach it"}
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_x_a_channel_by_its_mode_and_by_whose_it_is(cross, mode):
+    """A file of the user's at another place is theirs too. Another role's store has its project, but for this one's, and its role, but for the `default` of another project."""
+    row = lambda g: cross({"found": g})[0]  # noqa: E731
+    for source in None, Outside("/x"):
+        assert row(Given(mode, source, "run-scoped")) == ["%-10s %-26s %s" % ("searched", "found", MODES[mode] % "yours")]
+    if mode != "read-write":  # which no line gives of a store
+        for source, whose in ((of_role(cross, "b"), "@b"), (of_role(cross, "default"), "@default"), (of_role(cross, "b", "o"), "~/o@b"), (of_role(cross, "default", "o"), "~/o"), (of_role(cross, "default", "/else/where"), "/else/where")):
+            assert row(Given(mode, source)) == ["%-10s %-26s %s" % ("searched", "found", MODES[mode] % ("from sandbox:" + whose))]
+    assert len(cross({"found": Given(mode)})[1][0]) == (len("nothing") if mode != "read-write" else 38 + len("read-write: what this session writes there lands in yours, for every other session"))
+
+
+def test_x_what_never_arrives_has_a_row_with_verbose_alone(cross):
+    """And a table that has no other row says that there is such a one: what a session writes there is another's to read."""
+    each = {"cold": Given("read-write"), "~/.agent/cold/in/": Given("read-write", Outside("/x"))}
+    hidden = ["nothing but what never arrives (--verbose names it)"]
+    assert cross(each)[:2] == (hidden, hidden) and "cold" not in cross(each)[2]
+    assert cross({"cold": Given("copy")})[:2] == (hidden, ["nothing"])
+    assert cross({**each, "raw": Given("copy")}, verbose=True)[:2] == (
+        ["--         raw                        a copy of yours, refreshed at each launch -- reach UNMEASURED: no study row yet", "never      cold                       yours, read live; this session's writes reach it -- a cache",
+         "never      ~/.agent/cold/in           read-write, /x"],
+        ["never      cold                       read-write: what this session writes there lands in yours, for every other session", "never      ~/.agent/cold/in           read-write: this session's writes land there"])
+
+
+def test_x_a_path_that_a_line_gives(cross):
+    """But for one at `own`, and for what asb adds itself."""
+    each = {"~/a/": Given("own", where="[connect]"), "./.agent-sandbox": Given("read-only", where="built in, #143"), "./.asb/roles/a.md": Given("read-only", where="built in, #222"), "./x": Given("copy", where="--connect"),
+            "/opt/q": Given("read-only", Outside(str(cross.home / "o"))), "~/b": Given("seed-only", of_role(cross, "b", "o")), "~/c": Given("copy-on-write", scope="run-scoped")}
+    assert cross(each)[:2] == ([
+        "pointed    ./x                        copy, the same path", "pointed    /opt/q                     read-only, ~/o", "pointed    ~/b                        seed-only, from sandbox:~/o@b", "pointed    ~/c                        copy-on-write, the same path"], ["nothing"])
+
+
+@pytest.mark.parametrize("path, how, name", [
+    ("~/.agent/found", "searched", "~/.agent/found"), ("~/.agent/more/in", "searched", "~/.agent/more/in"), ("~/.agent/foundry", "pointed", "~/.agent/foundry"), ("~/.agent", "pointed", "~/.agent"), ("~/.agent/raw/x", "--", "~/.agent/raw/x"),
+    ("~/.agent/p/other", "searched", "~/.agent/p/other"), ("~/.agent/p/{slug}/x", "pointed", "~/.agent/p/{slug}/x"), ("~/.agent/p/{slug}/memo", "pointed", "~/.agent/p/{slug}/memo"), ("~/.agent/p/{slug}/mem/x", "context", "~/.agent/p/{slug}/mem/x")])
+def test_x_a_path_in_a_channels_arrives_as_the_innermost_of_them_does(cross, path, how, name):
+    """Whatever the channel is given. Its place, by the file's own words."""
+    rows = cross({path + "/": Given("read-write")})
+    assert rows[0] == ["%-10s %-26s read-write, the same path%s" % (how, name, " -- reach UNMEASURED: no study row yet" * (how == "--"))]
+    assert rows[1] == ["%-10s %-26s read-write: this session's writes land there%s" % (how, name, " -- reach UNMEASURED: no study row yet" * (how == "--"))]
+
+
+def test_x_a_channels_path_for_another_project_is_named_as_that_channel_of_that_project(cross):
+    """By the project that the store is of, and by the channel whose path it is: `talk` holds `mem`, and is not it. Its reach is the one of what holds it here."""
+    o = {"~/.agent/p/{slug:~/o}/": "talk of ~/o", "~/.agent/p/{slug:~/o}/mem/": "mem of ~/o", "~/.agent/p/{slug:~/o}/mem/x/": "~/.agent/p/S%s/mem/x" % re.sub("[^A-Za-z0-9-]", "-", str(cross.home / "o")), "~/.agent/found/": "~/.agent/found"}
+    for path, name in o.items():
+        assert cross({path: Given("read-only", of_role(cross, "default", "o"))})[0] == ["searched   %-26s read-only, from sandbox:~/o" % name]
+    other = Given("read-only", of_role(cross, "default", "p"))
+    assert cross({"~/.agent/p/{slug:~/o}/mem/": other})[0][0].split()[1].startswith("~/.agent/p/S")  # a store of a project that it is not of
+    assert cross({"~/.agent/p/{slug}/mem/": Given("copy", of_role(cross, "b"))})[0] == ["context    %-26s copy, from sandbox:@b" % ("mem of " + str(cross.project))]
+    assert cross({"~/.agent/p/{slug:~/o}/mem/": Given("read-only")})[0][0].split()[1].startswith("~/.agent/p/S")  # and with no store it is a path
+
+
+def test_x_a_project_that_the_profile_has_no_name_for(cross):
+    """Its store may be given at a path: a launch needs no name for it. No channel's path is that project's."""
+    assert cross({"~/d/": Given("read-only", of_role(cross, "default", "nameless"))})[0] == ["pointed    %-26s read-only, from sandbox:~/nameless" % "~/d"]
+
+
+def test_x_two_places_of_one_channel_are_in_the_order_of_their_lines(cross):
+    """As they have one name."""
+    rows = {"~/.agent/p/{slug:~/o}/mem-2/": "copy", "~/.agent/p/{slug:~/o}/mem/": "read-only"}
+    for keys in [*rows], [*rows][::-1]:
+        assert cross({k: Given(rows[k], of_role(cross, "default", "o")) for k in keys})[0] == ["searched   %-26s %s, from sandbox:~/o" % ("mem of ~/o", rows[k]) for k in keys]
+
+
+def test_x_the_order_is_one_in_every_locale(cross):
+    """By the characters of the names."""
+    names = ["~/B", "~/_a", "~/a", "~/a-b", "~/ab", "~/\u00f6"]
+    assert [r.split()[1] for r in cross({n: Given("copy") for n in reversed(names)})[0]] == names
+
+
+@pytest.mark.parametrize("locale", ["C.UTF-8", "C"])
+def test_n_no_name_of_what_crosses_reaches_the_terminal_as_it_is(cross, monkeypatch, locale):
+    """Of a path, of its source, and of a project."""
+    monkeypatch.setenv("LC_ALL", locale)
+    each = {}
+    for i, n in enumerate(x for x in FILES if "/" not in x):
+        each["~/%d%s" % (i, n)], each["~/s%d" % i], each["~/p%d" % i] = Given("read-write"), Given("copy", Outside("/x/" + n)), Given("copy", of_role(cross, "b", n))
+    into, out, _ = cross(each)
+    assert len(into) == len(each) == 3 * len(out) > 100 and all(prints(r) and (r.isascii() or locale != "C") for r in (*into, *out))
 
 
 # ---- A, where the role can act as the user ----

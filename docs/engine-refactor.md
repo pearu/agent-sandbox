@@ -293,8 +293,8 @@ profile and an account, and beside a record of what the engine did.
 **What each channel and path is given** (`launch/given.py`, Stage 5a, T112): the preset, how copy-on-write is made, and for each channel of the
 profile's, for the project and for each path declared its mode, source and scope, as one value, by one loop over what is said, in one order: the preset, `[share-memory]`,
 the file's `[connect]` for the role, the variable, the line. The same value has which files the role is briefed from. A line of `[connect]` has one reader, `core/connect.py`, which the
-review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that `--check`'s tables and
-the keeper read (`_as_line_maps`), and the whole as one word, which it holds and hands to the launch's question unread (`Handed`).
+review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that
+the keeper reads (`_as_line_maps`), and the whole as one word, which it holds and hands to the launch's question unread (`Handed`).
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
 **What is read from a source into a role's store** (`launch/reads.py`, Stage 5a, T116): the seed, the three-way sync, the shadow check, the copy that a profile's filter reads, and what a session that joins has of its own, which is taken away here too.
@@ -368,11 +368,14 @@ own entries. A `Plan` is all that comes out: the mounts, what is to be made and 
 (`core/stores.py`'s `Store.held`), and what lies below that store is reached through no link. `tests/python/test_plan.py` and `test_base.py` hold them by clause, by the table of modes, and over hosts and lines drawn at random. A launch goes
 by it, and `--check` prints it.
 
+**What `--check` says that crosses between sessions, and of the lines that change nothing** (`launch/check.py`'s `crosses` and `unheeded`, T125): a row for each channel and path that is not the role's own, by the profile's `reach`; and the
+lines of `[connect]`, `[share-memory]` and `[agent]` that no launch goes by. With them all that `--check` says of a role is one text (`text`), which the engine prints: no bash of its tables is left, and none asks a profile for a project's name.
+
 **What `--check` says that a launch binds** (`launch/check.py`'s `binds`, T117) is that plan, printed: a row for each place, in the launch's order, with what the launch gives there, or the sentence by which it is refused. It is of the place as it was
 declared: what a link on its way makes of it is the review's.
 
 **What `--check` says of names that asb did not choose** (`launch/check.py`, Stage 5a, T113): the source trees that the active conda environment imports from and the role cannot read, and what is
-in the agent's state directory and the profile has no word for. Each section is a text that the package makes and the engine prints at its place. A name in it is shown by `core/terminal.py`'s `shown`: of
+in the agent's state directory and the profile has no word for. A name in it is shown by `core/terminal.py`'s `shown`: of
 a character that does not print, its bytes. The source trees have one reader, `core/conda.py`'s `sources`, for `--init` too; and a line is written for one, in `--init`'s file and
 in the `--apply` command alike, where it reads back as that path, a directory, `read-only`, and nothing else (`core/connect.py`'s `reading`).
 `tests/python/test_check.py`, `test_connect.py` and `test_init_envlines.py` hold it by clause and over a table of odd names (`odd_names.py`).

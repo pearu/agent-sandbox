@@ -95,7 +95,7 @@ allowed_and_denied() {
   # shellcheck disable=SC2016 # the inner bash's
   run env HOME="$H/home" LC_ALL=C.UTF-8 AGENT_SANDBOX_TEST_PYTHON="python3 -I" bash -c 'source "$1"; cd "$2"; eval "$3"; engine="$1" invoked=asb profile_dir="${1%/*}/profiles"
     _allow_hosts=() _given="" _permission_rules=() _contract=()
-    declare -A _connect_mode=() _connect_where=() _connect_scope=() _connect_src=() _connect_sandbox=() _channel_at=(); _as_line one --check claude; echo "allow: ${_allow_hosts[*]-} deny: $(python3 -c "import json, sys; print(*json.loads(sys.argv[1])[6][\"deny\"])" "$_given")${_permission_rules[*]:+ rules: ${_permission_rules[*]}}"' _ "$ENGINE" "$PROJ" "${1:-:}"
+    declare -A _connect_mode=() _connect_where=() _connect_scope=() _connect_sandbox=() _channel_at=(); _as_line one --check claude; echo "allow: ${_allow_hosts[*]-} deny: $(python3 -c "import json, sys; print(*json.loads(sys.argv[1])[6][\"deny\"])" "$_given")${_permission_rules[*]:+ rules: ${_permission_rules[*]}}"' _ "$ENGINE" "$PROJ" "${1:-:}"
 }
 
 @test "a large file is read whole where there is no room for a temporary file" {

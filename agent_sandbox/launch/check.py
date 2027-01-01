@@ -1,7 +1,8 @@
-"""WHAT `--check` SAYS, of the lines that the package makes and the engine prints at their place (#504, Stage 5a): the policy, what a launch of the role would go by, and a row for each channel and path of
-it; then two sections, of what is on the host and has a name that asb did not choose; one of where the role can act as the user; and last what a launch binds, a row for each of its places, from what a launch itself would decide (launch/mounted.py).
+"""WHAT `--check` SAYS OF A ROLE, one text, which the engine prints (#504, Stage 5a). In its order: the policy, what a launch of the role would go by, and a row for each channel and path of it; the source trees
+that the role's conda environment wants and it cannot read; the file's lines that change nothing for it; what crosses between its session and another; where the role can act as the user; what the agent's state
+directory has that nobody has a word for; and last what a launch binds, a row for each of its places, from what a launch itself would decide (launch/mounted.py).
 
-EACH IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py, told.py). A NAME IS SHOWN, NEVER SENT:
+EACH SECTION IS A TEXT, "" where there is nothing to say. NOTHING IS WORKED OUT HERE: a sentence of the policy says a value of what a launch goes by (launch/who.py, reach.py, given.py, told.py). A NAME IS SHOWN, NEVER SENT:
 whoever may write in the agent's state directory or in a conda environment chooses the names there, so of a character in one that does not print, a tab and a line break among them, its bytes are shown."""
 
 from __future__ import annotations
@@ -16,16 +17,16 @@ from typing import NamedTuple
 
 from ..core import agent, conda, files, tilde
 from ..core.agent import BASE, LINE, Level
-from ..core.connect import PROJECT, Of, Outside, filled, reading
+from ..core.connect import PROJECT, Lacks, Of, Outside, Store, filled, reading
 from ..core.links import DIR
 from ..core.external.profile import Facts
-from ..core.policy import Header, Policy
+from ..core.policy import Entry, Header, Policy
 from ..core.terminal import shown
 from ..core.text import awk_fields, quote, realpath_s
 from ..core.values import project_path, published, under
 from .base import Account
 from .environment import TOOLS
-from .given import Channels, Given, source_of
+from .given import Channels, Given, idle, source_of, unshared
 from .mounted import Looked
 from .plan import COW, JOINS, At, What
 from .reach import Reach
@@ -82,7 +83,7 @@ def _entries(p: Policy | None, of: Of) -> Iterator[str]:
 # ---- the policy ----
 
 class Seen(NamedTuple):
-    """What the policy is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, what the role is TOLD, and the FACTS that the profile's script alone has; what names stand beside, OF; and the name asb was INVOKED by."""
+    """What it is said of: WHO runs, what the sandbox may REACH, what each place is GIVEN, what the role is TOLD, and the FACTS that the profile's script alone has; what names stand beside, OF; and the name asb was INVOKED by."""
 
     who: Who
     reach: Reach
@@ -91,6 +92,12 @@ class Seen(NamedTuple):
     facts: Facts
     of: Of
     invoked: str
+
+
+def text(s: Seen, x: Looked, account: Account | None, environ: Mapping[str, str], verbose: bool, waits: bool) -> str:
+    """All of it, of S and of X, the launch that the role would have on the ACCOUNT, None for the base; see `binds` for VERBOSE and WAITS."""
+    p = s.who.policy
+    return "".join((policy(s), unread(s.reach.conda.env, p, s.of, s.given.each, s.invoked), unheeded(s), crosses(s, verbose), acts(s, x, environ), unclassified(p, s.of), binds(x, s.given, s.of, account, verbose, waits)))
 
 
 def policy(s: Seen) -> str:
@@ -219,6 +226,88 @@ def _levels(s: Seen) -> str:
     plan = "never" if x.context_plan.value == BASE else "at %s of the stop" % x.context_plan.value
     rescue = "never" if x.context_rescue.value == BASE else "at %s tokens left" % x.context_rescue.value
     return " (and %s.level); levels: plan %s (%s), rescue %s (%s)" % (s.told.context.written, plan, x.context_plan.whence, rescue, x.context_rescue.whence)
+
+
+# ---- the lines that change nothing ----
+
+def unheeded(s: Seen) -> str:
+    """The file's lines that change nothing for the role: each is a mistake of who wrote it, and a launch says nothing of it. Of [connect] and [share-memory], launch/given.py says which."""
+    p = s.who.policy
+    rows = [*idle(p, s.of, s.given.preset.value), *unshared(s.given.each, s.of), *_twice(p)] if p else []
+    return _section("Lines with no effect for role %s:" % s.of.role, rows)
+
+
+def _twice(p: Policy) -> Iterator[str]:
+    """Each line of [agent] that a later one of its section replaces, for whichever role, as `idle` has those of [connect]. One of another section replaces none: that is for other roles."""
+    before: dict[tuple[str, str], str] = {}
+    for e in p.lines:
+        if isinstance(e, Entry) and e.section == "agent":
+            if (e.glob, e.key) in before:
+                yield "%s %s: set twice; the earlier '%s' never applies" % ("[agent]" if e.glob == "*" else "[agent:%s]" % e.glob, e.key, before[e.glob, e.key])
+            before[e.glob, e.key] = "%s = %s" % (e.key, e.value)
+
+
+# ---- what crosses between sessions ----
+
+UNMEASURED = ""  # of a channel whose `reach` the profile does not say
+_ARRIVES = ("context", "searched", "pointed", UNMEASURED, "never")  # the ways in which it does, what every session has first
+_COMES = {"read-write": "%s, read live; this session's writes reach it", "read-only": "%s, read live", "copy-on-write": "%s, read live; a write stays in this role", "copy": "a copy of %s, refreshed at each launch",
+          "seed-only": "seeded once from %s; this role's since"}  # by a channel's mode, from whose it is
+
+
+class _Crosses(NamedTuple):
+    """HOW it arrives, one of _ARRIVES; the NAME of the channel or the path; and WHAT is there."""
+
+    how: str
+    name: str
+    what: str
+
+
+def crosses(s: Seen, verbose: bool) -> str:
+    """What another session left that reaches this one, and what this one writes that another can read: a row for each channel and path that is not the role's own, by how it arrives and then by its name. One that `never` does has
+    a row with VERBOSE alone, and a table that has no other says that there is such a one. And the channels that are its own, in one sentence. The role's own policy, which asb itself adds, is no session's."""
+    of, each = s.of, s.given.each
+    channels = [(c, each[c.name]) for c in of.contract.channels if c.paths]
+    paths = [(key, g) for key, g in each.items() if "/" in key and g.mode != "own" and not g.where.startswith("built in")]
+    into = [*(_Crosses(c.reach[0], c.name, " -- ".join(filter(None, (_COMES[g.mode] % _whose(g, of, "yours"), c.reach[1])))) for c, g in channels if g.mode != "own"),
+            *(_Crosses(_arrives(key, of), _named(key, g, of), "%s, %s" % (g.mode, _whose(g, of, tilde(g.source.path, of.guard.home) if isinstance(g.source, Outside) else "the same path"))) for key, g in paths)]
+    out = [*(_Crosses(c.reach[0], c.name, "read-write: what this session writes there lands in yours, for every other session") for c, g in channels if g.mode == "read-write"),
+           *(_Crosses(_arrives(key, of), _place_name(key, of), "read-write: this session's writes land there") for key, g in paths if g.mode == "read-write")]
+    own = [c.name for c, g in channels if g.mode == "own"]
+    return (_table("Reaches this session  (what another session left, and how it arrives: context = in every session; searched = found when the agent looks; pointed = when someone goes there)", into, verbose)
+            + _table("Leaves this session  (what this session writes that another can read)", out, verbose)
+            + ("\n%s\n" % shown("This role's own, reaching no other session: " + ", ".join(own)) if own else ""))
+
+
+def _table(head: str, rows: Iterable[_Crosses], verbose: bool) -> str:
+    rows = sorted(rows, key=lambda r: (_ARRIVES.index(r.how), r.name))
+    found = [r for r in rows if verbose or r.how != "never"]
+    return _section(head, ["%-10s %-26s %s" % (r.how or "--", r.name, r.what + ("" if r.how else " -- reach UNMEASURED: no study row yet")) for r in found] or ["nothing" + " but what never arrives (--verbose names it)" * bool(rows)])
+
+
+def _whose(g: Given, of: Of, else_: str) -> str:
+    """Whose G is, where it is another role's, and ELSE_ where it is not."""
+    if not isinstance(g.source, Store):
+        return else_
+    here, role = g.source.project == of.project, g.source.role
+    return "from sandbox:%s%s" % ("" if here else tilde(g.source.project, of.guard.home), "@" + role if here or role != "default" else "")
+
+
+def _arrives(key: str, of: Of) -> str:
+    """How what is at the path KEY does: as its channel's, the innermost that holds it; and one that no channel holds when someone goes there."""
+    holds = [(len(at), c.reach[0]) for c in of.contract.channels for p in c.paths if under(key, at := filled(p.path, of))]
+    return max(holds, key=lambda x: x[0])[1] if holds else "pointed"
+
+
+def _named(key: str, g: Given, of: Of) -> str:
+    """The path KEY; where it is a channel's own for the project that G's store is of, as that channel of that project."""
+    if isinstance(g.source, Store):
+        there = of._replace(project=g.source.project)
+        with contextlib.suppress(Lacks):  # the profile has no name for that project, so no channel's path is that project's
+            for c in of.contract.channels:
+                if any("{slug}" in p.path and filled(p.path, there) == key for p in c.paths):
+                    return "%s of %s" % (c.name, tilde(g.source.project, of.guard.home))
+    return _place_name(key, of)
 
 
 # ---- where the role can act as the user ----

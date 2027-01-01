@@ -50,23 +50,23 @@ _as_engine_help_footer() {
 # ---- the line: the one question that every line of asb begins with (agent_sandbox/entry.py). transitional: 5a ----
 # What an answer may set, beside the file's lines (_as_file_names) and the contract's names (_as_contract_names): what a later phase reads of the line, then who runs,
 # the file in force, and what the sandbox may reach (agent_sandbox/launch/names.py). A name that is not here is no answer.
-_as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose
+_as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize
   _roles_set _roles _roles_flags _reset_connection _ssh_hosts _ssh_unrestricted _ssh_key _ssh_timeout
   _allow_hosts _host_ports _agent_ports _preset_flag _overlay_flag _agent_flag _account_flag
   _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
   _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
-  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _briefing_inside _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_actas _check_unclassified _check_binds _given
-  _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _join_not_compared _reset_places
+  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _briefing_inside _start_text _check_said _check_ends _check_profiles _check_text _given
+  _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _join_not_compared _reset_places
   _knob_net _proxy_port _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
   _knob_forward _permission_rules _knob_conda_write _knob_conda_pkgs _conda_mode _host_none _agent_none _bwrap_ends _bwrap_lacks
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
-_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _channel_at "
+_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_sandbox _channel_at "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
-_as_file_names=" _df_agent _df_profile_kv _df_serve "
+_as_file_names=" _df_profile_kv _df_serve "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line ONE WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -682,7 +682,7 @@ _as_session_args() {
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
   profile_base profile_base_from profile_env_pass profile_env_set profile_env_refuse
-  profile_channels profile_channel_sources profile_channel_templates profile_channel_reach
+  profile_channels profile_channel_sources
   profile_self_contained profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
@@ -740,71 +740,6 @@ _as_levels_apply() {
   _auto_compact_given="$_auto_compact" _auto_compact_given_from="$_auto_compact_from"
 }
 
-# _as_slug_expand STRING -- set $_slug_out to STRING with `{slug}` expanded (#176): this
-# project's directory in the agent's own per-project scheme, as the profile's
-# profile_slug DIR prints it (claude: projects/<slug>/). The scheme is the agent's, so it
-# stays code; what uses it is data -- a channel path, a declaration's key or its outside:
-# source. Any other `{name}` is refused rather than left to be taken as a path.
-_as_slug_expand() {
-  local s="$1" slug
-  _slug_out="$s"
-  # {profile} (#191): the profile's own directory, where its templates are.
-  if [[ "$s" == *"{profile}"* ]]; then
-    [[ -n "${profile_home:-}" ]] || {
-      _as_msg "'$s': {profile} needs a profile directory"
-      return 1
-    }
-    s="${s//\{profile\}/$profile_home}"
-  fi
-  # {base} (#190): the profile's resolved base, its state directory.
-  if [[ "$s" == *"{base}"* ]]; then
-    [[ -n "${profile_base:-}" ]] || {
-      _as_msg "'$s': {base} needs a profile with an [agent] base; profile '${profile:-}' has none"
-      return 1
-    }
-    s="${s//\{base\}/$profile_base}"
-  fi
-  if [[ "$s" == *"{slug}"* ]]; then
-    declare -F profile_slug >/dev/null || {
-      _as_msg "'$s': {slug} needs a profile that defines profile_slug; profile '$profile' does not"
-      return 1
-    }
-    # (this project's is asked of the script once, for a caller that keeps it in _slug_this)
-    slug="${_slug_this:-$(profile_slug "$(_as_project_dir)")}" && [[ -n "$slug" && "$slug" != */* ]] || {
-      _as_msg "'$s': profile '$profile' gave no usable slug for $(_as_project_dir)"
-      return 1
-    }
-    [[ ! -v _slug_this ]] || _slug_this="$slug"
-    s="${s//\{slug\}/$slug}"
-  fi
-  # {slug:PATH} (#196): the same slug of another directory, resolved as the agent
-  # resolves its own (`~` expanded, symlinks followed): a share names a project by path.
-  local _sp _sr
-  while [[ "$s" =~ \{slug:([^}]+)\} ]]; do
-    declare -F profile_slug >/dev/null || {
-      _as_msg "'$1': {slug:...} needs a profile that defines profile_slug; profile '$profile' does not"
-      return 1
-    }
-    _sp="${BASH_REMATCH[1]}"
-    [[ "$_sp" == \~ || "$_sp" == \~/* ]] && _sp="$HOME${_sp#\~}"
-    [[ "$_sp" == /* ]] || {
-      _as_msg "'$1': {slug:$_sp} names a project by an absolute path or one under '~'"
-      return 1
-    }
-    _sr="$(readlink -f -- "$_sp" 2>/dev/null || realpath -m -s -- "$_sp")"
-    slug="$(profile_slug "$_sr")" && [[ -n "$slug" && "$slug" != */* ]] || {
-      _as_msg "'$1': profile '$profile' gave no usable slug for $_sr"
-      return 1
-    }
-    s="${s//"${BASH_REMATCH[0]}"/$slug}"
-  done
-  if [[ "$s" =~ \{[a-z][a-z0-9_:-]*\} ]]; then
-    _as_msg "'$1': unknown placeholder ${BASH_REMATCH[0]} (only {base}, {profile}, {slug} and {slug:PATH} are known)"
-    return 1
-  fi
-  _slug_out="$s"
-}
-
 # _as_profile_declares NAME DIRECTORY -- after the profile NAME's script is sourced: 1, said, when
 # it sets what a key of its own dot-file says now, so that it is neither taken from there nor
 # passed over in silence. What the engine sets itself before it, the default, is no such thing.
@@ -837,11 +772,6 @@ _as_profile_declares() {
   [[ -n "$_pd_set" ]] || return 0
   _as_msg "profile '$1': $2/profile.sh sets $_pd_set, which its own dot-file says now: write $_pd_write in [agent] of $2/agent-sandbox, and take it out of the script (docs/profiles.md, The profile's dot-file)"
   return 1
-}
-
-# _as_agent_sect GLOB -- the [agent] section a _df_agent line came from, as written.
-_as_agent_sect() {
-  if [[ "$1" == "*" ]]; then printf '[agent]'; else printf '[agent:%s]' "$1"; fi
 }
 
 # _as_auto_compact_unapplied ROLE WHY -- for a launch path that gives its agent no
@@ -893,7 +823,7 @@ _as_nested_bin() {
 
 # ===== MODULE trust =====================================================================
 # The dot-file's approval. The record, the gate and the review are Python's (core/approval.py,
-# trust/); the shells that ask it, and --check's plan: Stage 5a.
+# trust/); the shells that ask it: Stage 5a.
 
 # _as_standing PROJECT -- what the project's .agent-sandbox is against its approval, one word of
 # core/approval.py's Standing: none, new, approved, changed or gone. Asked anew each time, since
@@ -916,186 +846,6 @@ _as_standing() {
 # files and all?
 # transitional: 5a
 _as_dotfile_trusted() { [[ "$(_as_standing "$1")" == approved ]]; }
-
-# _as_check_name PATH -- PATH as `--check` prints it: `./` inside the project, `{slug}` for
-# this project's slug (the dot-file's own words), `~` for $HOME.
-_as_check_name() {
-  local p="$1" slug=""
-  case "$p" in
-    "$cwd")
-      printf '.'
-      return
-      ;;
-    "$cwd"/*)
-      printf './%s' "${p#"$cwd"/}"
-      return
-      ;;
-  esac
-  declare -F profile_slug >/dev/null && slug="$(profile_slug "$cwd" 2>/dev/null || true)"
-  if [[ -n "$slug" ]]; then
-    p="${p//\/"$slug"\//\/\{slug\}\/}"
-    [[ "$p" == */"$slug" ]] && p="${p%/"$slug"}/{slug}"
-  fi
-  _as_tilde "$p"
-}
-# _as_check_plan -- the second half of `--check`: what the file means for this role, as
-# a launch would apply it, and where each path comes from. Two tables: the POLICY (every
-# channel and declaration: mode, source, and what set it), and the BINDS in the order a
-# launch makes them, outer first, each with what is seen there, from the package's own
-# launch. Nothing is created or bound, and no sandbox is started. --verbose adds the store paths.
-_as_check_plan() {
-  printf '%s' "$_check_policy" >&2 # agent_sandbox/launch/check.py, as the next and the last three
-  printf '%s' "$_check_unread" >&2
-  _as_check_noeffect
-  _as_check_reach
-  printf '%s' "$_check_actas" "$_check_unclassified" "$_check_binds" >&2
-}
-
-# _as_check_noeffect -- the file's lines that change nothing for this role, for `--check`:
-# a line that does nothing is a design error that a launch never reports.
-#   - a [connect] line that says what the preset gives already, or that a later one of its
-#     section replaces, and a [share-memory] path with nothing to share, which the package
-#     finds (agent_sandbox/launch/given.py);
-#   - the same key twice in one [agent] section: the earlier one never applies.
-# (A declaration inside an `own` one above it is NOT no-effect: paths bind by depth,
-# so the deeper one is seen there.)
-_as_check_noeffect() {
-  local cs glob spec key rest sect n
-  local -a notes=(${_idle_lines[@]+"${_idle_lines[@]}"}) # [connect]'s: agent_sandbox/launch/given.py
-  # [agent] (#355): the same key twice in one section; the later line is the role's.
-  local -A _agprev=()
-  for cs in ${_df_agent[@]+"${_df_agent[@]}"}; do
-    glob="${cs%%$'\t'*}" spec="${cs#*$'\t'}"
-    key="${spec%%$'\t'*}" rest="${spec#*$'\t'}"
-    sect="$(_as_agent_sect "$glob")"
-    [[ -z "${_agprev[$sect$'\t'$key]:-}" ]] \
-      || notes+=("$sect $key: set twice; the earlier '$key = ${_agprev[$sect$'\t'$key]}' never applies")
-    _agprev[$sect$'\t'$key]="$rest"
-  done
-  ((${#notes[@]})) || return 0
-  {
-    printf '\nLines with no effect for role %s:\n' "${_role:-default}"
-    for n in "${notes[@]}"; do printf '  %s\n' "$n"; done
-  } >&2
-  return 0
-}
-
-# _as_check_source "PROJECT<TAB>ROLE<TAB>WRITTEN" -- a `sandbox:` source as `--check`
-# names it: "from sandbox:~/git/x@impl", the project written with `~`.
-_as_check_source() {
-  local proj role
-  IFS=$'\t' read -r proj role _ <<<"$1"
-  if [[ "$proj" == "$cwd" ]]; then
-    printf 'from sandbox:@%s' "$role"
-  else
-    (printf 'from sandbox:%s%s' "$(_as_tilde "$proj")" "$([[ "$role" == default ]] || printf '@%s' "$role")")
-  fi
-}
-
-# _as_check_reach -- the reach tables of `--check`: what of another session reaches this
-# one, and what of this one leaves, through the channels and paths that cross the
-# boundary -- ordered by HOW it arrives (the profile's `reach`: context, searched,
-# pointed; UNMEASURED when the profile has no measurement), since memory in every
-# context and a download found only when someone looks are not the same exposure.
-# Everything at `own` is this role's alone, and is said in one sentence. A declared
-# path outside every channel is `pointed`: it is reached when you, or the agent, go
-# there. `never` rows only with --verbose.
-_as_check_reach() {
-  local -a _in=() _out=() _own=()
-  local line ch mode how note what src k
-  local -A _how=() _note=()
-  for line in ${profile_channel_reach[@]+"${profile_channel_reach[@]}"}; do
-    IFS=$'\t' read -r ch how note <<<"$line"
-    _how[$ch]="$how" _note[$ch]="$note"
-  done
-  _rank() { case "$1" in context) echo 1 ;; searched) echo 2 ;; pointed) echo 3 ;; never) echo 5 ;; *) echo 4 ;; esac }
-  for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-    ch="${line%%$'\t'*}"
-    mode="${_connect_mode[$ch]:-}"
-    [[ -n "$mode" ]] || continue
-    how="${_how[$ch]:-UNMEASURED}"
-    if [[ "$mode" == own ]]; then
-      _own+=("$ch")
-      continue
-    fi
-    src="yours"
-    [[ -n "${_connect_sandbox[$ch]:-}" ]] && src="$(_as_check_source "${_connect_sandbox[$ch]}")"
-    case "$mode" in
-      read-write) what="$src, read live; this session's writes reach it" ;;
-      read-only) what="$src, read live" ;;
-      copy-on-write) what="$src, read live; a write stays in this role" ;;
-      copy) what="a copy of $src, refreshed at each launch" ;;
-      seed-only) what="seeded once from $src; this role's since" ;;
-    esac
-    [[ -n "${_note[$ch]:-}" ]] && what="$what -- ${_note[$ch]}"
-    _in+=("$(_rank "$how")"$'\t'"$how"$'\t'"$ch"$'\t'"$what")
-    [[ "$mode" == read-write && -z "${_connect_sandbox[$ch]:-}" ]] \
-      && _out+=("$(_rank "$how")"$'\t'"$how"$'\t'"$ch"$'\t'"read-write: what this session writes there lands in yours, for every other session")
-  done
-  for k in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-    mode="${_connect_mode[$k]}"
-    [[ "$mode" == own || "${_connect_where[$k]}" == "built in"* ]] && continue
-    how="" note=""
-    # inside a channel: that channel's reach (a share of another project's memory is
-    # inside `projects`); outside every one: pointed
-    local best="" bestlen=0 entry cpath
-    for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-      IFS=$'\t' read -r -a _f <<<"$line"
-      for entry in "${_f[@]:1}"; do
-        cpath="${entry#*:}"
-        if [[ "$k" == "$cpath" || "$k" == "$cpath"/* ]] && ((${#cpath} > bestlen)); then
-          best="${_f[0]}" bestlen=${#cpath}
-        fi
-      done
-    done
-    if [[ -n "$best" ]]; then how="${_how[$best]:-UNMEASURED}"; else how="pointed"; fi
-    src="the same path"
-    [[ -n "${_connect_src[$k]:-}" ]] && src="$(_as_tilde "${_connect_src[$k]}")"
-    local name
-    name="$(_as_check_name "$k")"
-    if [[ -n "${_connect_sandbox[$k]:-}" ]]; then
-      src="$(_as_check_source "${_connect_sandbox[$k]}")"
-      # A share: the path is a channel's own path for another project ({slug:P}), so
-      # name it as that channel of that project.
-      local _sp _tpl _tl
-      _sp="${_connect_sandbox[$k]%%$'\t'*}"
-      for _tl in ${profile_channel_templates[@]+"${profile_channel_templates[@]}"}; do
-        _tpl="${_tl#*$'\t'}"
-        [[ "$_tpl" == *"{slug}"* ]] || continue
-        _as_slug_expand "${_tpl//\{slug\}/\{slug:$_sp\}}" 2>/dev/null || continue
-        if [[ "$_slug_out" == "$k" ]]; then
-          # shellcheck disable=SC2031 # the launch's own profile_channels
-          for line in ${profile_channels[@]+"${profile_channels[@]}"}; do
-            [[ "$line" == *$'\t'*:"${_tl%%$'\t'*}"* ]] && name="${line%%$'\t'*} of $(_as_tilde "$_sp")"
-          done
-        fi
-      done
-    fi
-    _in+=("$(_rank "$how")"$'\t'"$how"$'\t'"$name"$'\t'"$mode, $src")
-    [[ "$mode" == read-write ]] && _out+=("$(_as_one "$(_rank "$how")"$'\t'"$how"$'\t'"$(_as_check_name "$k")"$'\t'"read-write: this session's writes land there")")
-  done
-  _show() { # TITLE SUBTITLE ROWS...
-    local title="$1" sub="$2" how name what
-    shift 2
-    printf '\n%s  (%s)\n' "$title" "$sub"
-    if (($# == 0)); then
-      printf '  nothing\n'
-      return 0
-    fi
-    while IFS=$'\t' read -r _ how name what; do
-      [[ "$how" == never ]] && ((! _do_verbose)) && continue
-      [[ "$how" == UNMEASURED ]] && what="$what -- reach UNMEASURED: no study row yet"
-      [[ "$how" == UNMEASURED ]] && how="--"
-      printf '  %-10s %-26s %s\n' "$how" "$name" "$what"
-    done < <(printf '%s\n' "$@" | sort -t$'\t' -k1,1n -k3,3)
-  }
-  {
-    _show "Reaches this session" "what another session left, and how it arrives: context = in every session; searched = found when the agent looks; pointed = when someone goes there" ${_in[@]+"${_in[@]}"}
-    _show "Leaves this session" "what this session writes that another can read" ${_out[@]+"${_out[@]}"}
-    ((${#_own[@]})) && printf '\nThis role'"'"'s own, reaching no other session: %s\n' "$(printf '%s\n' "${_own[@]}" | paste -sd' ' | sed 's/ /, /g')"
-  } >&2
-  return 0
-}
 
 # ===== MODULE links =====================================================================
 # The #401 link rules, and the record of the links approved. Python: the record in Stage
@@ -5693,10 +5443,10 @@ agent_sandbox() (
   # who runs (agent_sandbox/launch/names.py): the profile and the role; what kind of join the line is; the agent's words, those that stand round the typed ones, and
   # how a command to type names it
   local profile="" _role=default _lf_from="" _df_from_keeper=0 _cmd_typed=0 _do_verb=0 _verb_observe=0 _cmd_word="" _self_cmd="" _agent_cmd_from=""
-  local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
+  local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
-  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_actas="" _check_unclassified="" _check_binds=""
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _check_said="" _check_ends="" _check_text=""
   local -a _versions_said=()
   # the levels, each with the sentence for a profile that has no hook for it
   local _effort="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_lacks=""
@@ -5705,12 +5455,12 @@ agent_sandbox() (
   local _context_path="" _context_plan="" _context_rescue="" _asking_path="" _watch_path="" _summary_line="" _briefing_inside="" _start_text=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
-  local -a _df_serve=() _df_agent=()
+  local -a _df_serve=()
   local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _summ_flags=() _serve_flags=() _serve_given=()
-  local _do_exec=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0
+  local _do_exec=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0
   local -a _ssh_hosts=() _allow_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
   local _knob_net="" _knob_seccomp="" _seccomp_src="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
@@ -5722,9 +5472,6 @@ agent_sandbox() (
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0 _bwrap_ends=0
   # What each channel, by its name, and each path, by its place, is given (agent_sandbox/launch/given.py): its mode, its scope, and where that was said.
   local -A _connect_mode=() _connect_where=() _connect_scope=()
-  # The paths that lines declare, in the order declared, each resolved.
-  local -a _connect_paths=()
-  local -A _connect_src=()
   # A `sandbox:` source (#200), per channel or path: "PROJECT<TAB>ROLE<TAB>as written".
   local -A _connect_sandbox=()
   local -a _reset_places=() # what --reset names: of each place three words (agent_sandbox/launch/reset.py)
@@ -5779,8 +5526,8 @@ agent_sandbox() (
     return $?
   fi
   # ---- --check: the same review, asking nothing and recording nothing ----
-  # Then, with a profile, what the file means: the policy and the mount plan
-  # (_as_check_plan), from the launch path itself, which stops before anything is
+  # Then, with a profile, what the file means: the policy and the mount plan, as a
+  # launch itself would decide them (agent_sandbox/launch/check.py), and nothing is
   # started. A profile named (CMD, --profile, the role's agent) is checked whether its
   # command is on PATH or not. With none named, every available profile -- installed,
   # not chosen by --profile alone, its agent one asb installs (installed or not) or its
@@ -5825,16 +5572,13 @@ agent_sandbox() (
   # shellcheck disable=SC2034 # by name, there
   local profile_by_name_only=0 profile_clear="" profile_project_env_set=0
   # shellcheck disable=SC2034 # by name, there
-  local -a profile_verbs=() profile_verbs_observe=() profile_resume=() profile_login=() profile_install=() profile_account_expiry=() profile_channel_env=()
+  local -a profile_verbs=() profile_verbs_observe=() profile_resume=() profile_login=() profile_install=() profile_account_expiry=() profile_channel_env=() profile_channel_reach=()
   # The role's store on the host, never bound (#335): set before profile_prepare.
   local profile_role_dir=""
   # Background service (#123): the argv tokens that mark the daemon, which holds the role's keeper while it runs.
   local -a profile_daemon_argv=()
-  # shellcheck disable=SC2034 # by name (_as_contract_play)
-  local -a profile_channel_templates=()
-  local -a profile_channel_reach=() # [channel:<name>] reach: "CHANNEL<TAB>HOW<TAB>NOTE" (--check)
-  local profile_base=""             # [agent] base: the agent's state directory (#175)
-  local profile_base_from=""        # the variable that moved it, when one did (#190)
+  local profile_base=""      # [agent] base: the agent's state directory (#175)
+  local profile_base_from="" # the variable that moved it, when one did (#190)
   # What --status joins to list the daemon's sessions (claude: `agents`).
   local -a profile_status_argv=()
   # One turn of --serve (#277): the agent's arguments for a session's first turn and for
@@ -5852,6 +5596,7 @@ agent_sandbox() (
   # handed.
   local _auto_compact_given="" _auto_compact_given_from=""
   # The profile's channel map: `channel<TAB>kind:path...` (profile contract 3).
+  # shellcheck disable=SC2034 # by name (_as_contract_play)
   local -a profile_channels=()
   # Mount-point files the state binds create on the host (see that loop); the
   # cleanup removes them. Declared with _session_dir, for the same reason. The
@@ -5927,7 +5672,7 @@ agent_sandbox() (
     # the plan is printed with it, and --check exits 1, as for a file a launch refuses.
     local _chk_acct=0
     _as_account_start || _chk_acct=1
-    _as_check_plan || return $?
+    printf '%s' "$_check_text" >&2 # what the file means for the role (agent_sandbox/launch/check.py)
     # once, by the caller, when it checks several profiles
     ((${_check_nested:-0})) || _as_check_remotes "$_dotfile"
     if ((_chk_acct)); then

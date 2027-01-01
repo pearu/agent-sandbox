@@ -245,9 +245,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 if told_.start and told_.start.why:  # a launch ends at it, before it comes to a link
                     looks = looks._replace(refuses=[("", told.refusal(told_.start, of.role, asb.invoked)), *looks.refuses], asks=())
                 seen = check.Seen(w, r, given_, told_, facts, of, asb.invoked)
-                out += names.of_looks(check.policy(seen), check.unread(r.conda.env, w.policy, of, given_.each, asb.invoked), check.acts(seen, looks, environ), check.unclassified(w.policy, of),
-                                      check.binds(looks, given_, of, account, cli.verbose(x, environ), approval.standing(os.getcwd(), environ["HOME"]) not in STANDS))
-                out += (("add", "_idle_lines", text) for text in given.unshared(given_.each, of))
+                out += names.of_looks(check.text(seen, looks, account, environ, cli.verbose(x, environ), approval.standing(os.getcwd(), environ["HOME"]) not in STANDS))
     if x.verb == "--check" and not asb.one:
         named = w.contract.name if isinstance(w, who.Who) and w.named.words and not x.command else ""
         if status := _trust(x, asb, environ, named).checked(x.has("--all")):
@@ -316,8 +314,6 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Hand
             yield from (("add", "_reset_places", word) for p in reset.places(x.last("--reset"), of) for word in p)
         except connect.Bad as e:
             raise core.Refused(1, "connect (--reset): %s" % e) from e
-    if x.verb == "--check" and w.policy is not None:
-        yield from (("add", "_idle_lines", text) for text in given.idle(w.policy, of, given.preset(x, w.policy.for_role(role), h.environ).value))
 
     def slug(path: str) -> str:
         return of.slug(os.path.realpath(home + path[1:] if path[:1] == "~" else path) if path else of.project)

@@ -265,7 +265,7 @@ def test_a_file_that_gives_no_policy_stops_every_line_that_reads_it_but_one_that
 # ---- the answer ----
 
 # what the engine reads of the line itself (cli/__init__.py); each other name is who runs, or the file's
-OF_THE_LINE = set("""_do_exec _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _do_verbose _roles_set _roles _roles_flags _reset_connection _ssh_unrestricted
+OF_THE_LINE = set("""_do_exec _do_check _do_status _do_shutdown _do_delete _do_serve _do_summarize _roles_set _roles _roles_flags _reset_connection _ssh_unrestricted
 _ssh_key _ssh_timeout _preset_flag _overlay_flag _agent_flag _account_flag _summ_flags _serve_flags _serve_given
 _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split())
 
@@ -276,9 +276,9 @@ _permission_rules _proxy_port _ssh_hosts _knob_conda_write _knob_conda_pkgs _con
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
-MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_channel_at"}
+MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_sandbox", "_channel_at"}
 OF_WHAT_IT_IS_TOLD = {"_context_path", "_context_plan", "_context_rescue", "_asking_path", "_watch_path", "_summary_line", "_briefing_inside", "_start_text", "_channel_at"}  # names.of_told
-OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_given", "_join_not_compared"}
+OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_given", "_join_not_compared"}
 
 
 def of_the_line(x):
@@ -288,7 +288,7 @@ def of_the_line(x):
 def test_what_the_engine_is_told_of_a_line(asb):
     x = told(asb("--profile sshd --role a --ssh hosta --ssh=hostb --allow a.example --host-port 5432 --agent-port 8000 --connect skills=own --overlay off --preset isolated --ssh-timeout 30m --resume --verbose --profile claude claude -p")[1])
     assert of_the_line(x) == {
-        "_overlay_flag": "off", "_preset_flag": "isolated", "_ssh_timeout": "30m", "_do_verbose": "1", "_as_quiet": "0", "_line_own": "25"}
+        "_overlay_flag": "off", "_preset_flag": "isolated", "_ssh_timeout": "30m", "_as_quiet": "0", "_line_own": "25"}
     assert told(asb("claude --role b")[1])["_line_own"] == "0" and all(told(asb("claude", AGENT_SANDBOX_VERBOSE=v)[1])["_as_quiet"] == "0" for v in ("on", "1"))
     assert "_as_quiet" not in told(asb("claude", AGENT_SANDBOX_VERBOSE="off")[1])
     verbs = {v: "_do_" + v[2:] for v in ("--exec", "--check", "--status", "--shutdown", "--delete", "--serve", "--summarize")} | {"--reset": "_reset_connection", "--roles": "_roles_set", "--setup-remote": "_setup_remote"}
@@ -434,14 +434,14 @@ def test_what_the_engine_is_told_of_a_launch_by_a_role_of_the_files(place, at):
 
 
 def test_what_the_engine_is_told_of_what_is_given(asb, capfd):
-    """A key, then what each map has of it; a path is on the list too, in its order. What is said of it all is said here."""
+    """A key, then what each map has of it, a path by its place. What is said of it all is said here."""
     home, project = asb.home, asb.dotfile.parent
     (project / "b.md").write_text("x\n")
     x = told(asb(["--role", "a", "--check", "--verbose", "--preset", "shared", "--overlay", "off", "--connect", "~/d/ = copy outside:~/o run-scoped", "--connect", "gh = read-only sandbox:@b", "--connect", "project = read-only", "--connect", "~/e = own", "claude"])[1])
     paths = [str(home / "d"), str(home / "e")]
     of = lambda key: {m: x[m][key] for m in MAPS if key in x[m]}  # noqa: E731
-    assert (x["_preset"], x["_overlay_mode"], x["_connect_paths"]) == ("shared", "off", paths) and "project" not in x["_connect_mode"]
-    assert of(paths[0]) == {"_connect_mode": "copy", "_connect_where": "--connect", "_connect_scope": "run-scoped", "_connect_src": str(home / "o")}
+    assert (x["_preset"], x["_overlay_mode"], [k for k in x["_connect_mode"] if "/" in k]) == ("shared", "off", paths) and "project" not in x["_connect_mode"]
+    assert of(paths[0]) == {"_connect_mode": "copy", "_connect_where": "--connect", "_connect_scope": "run-scoped"}
     assert of("gh") == {"_connect_mode": "read-only", "_connect_where": "--connect", "_connect_scope": "", "_connect_sandbox": "%s\tb\tsandbox:@b" % project}
     assert of("skills") == {"_connect_mode": "read-write", "_connect_where": "preset shared", "_connect_scope": ""}
     has = Handed.read(x["_given"]).channels
@@ -453,12 +453,73 @@ def test_what_the_engine_is_told_of_what_is_given(asb, capfd):
 def test_the_policy_that_check_prints_is_of_what_the_launch_goes_by(asb):
     """And of the profile's script, what it alone says."""
     x = told(asb(["--role", "a", "--check", "--connect", "~/d/ = own", "claude"])[1])
-    policy = x["_check_policy"].splitlines()
+    policy = x["_check_text"].split("\n\n")[0].splitlines()
     rows = policy[next(i for i, r in enumerate(policy) if r.startswith("  channel or path ")):]
     assert policy[:2] == ["", "Policy: profile claude, role a (--role), preset inherit"] and "  auto-compact: off -- the default for a role; given by profile claude (profile_auto_compact_args) in the briefing's settings" in policy
     assert len([r for r in policy if r.startswith("  network: the agent's own telemetry is refused and not reported to it (")]) == 1
     assert rows[-2:] == ["  %-28s %-15s %-24s %s" % r for r in (("project", "read-write", "the working tree", "default"), ("~/d/", "own", "the same path", "--connect"))] and rows[1].split()[2:] == ["native", "preset", "inherit"]
-    assert "_check_policy" not in told(asb("--role a claude")[1])
+    assert "_check_text" not in told(asb("--role a claude")[1])
+
+
+def test_the_sections_that_check_prints_in_their_order(place, at, tmp_path):
+    """One text, each section behind an empty line; what a launch would do is its end. And what only --verbose shows, by the flag and by the variable."""
+    (place.profiles / "plain/agent-sandbox").write_text("[agent]\ncommand = plain\nbase = ~/.plain\n[channel:one]\n{base}/one/\n[channel:cold]\nreach = never\n{base}/cold/\n")
+    (place.home / ".plain/new").mkdir(parents=True)
+    source, env = tmp_path / "source", tmp_path / "env"
+    (env / "conda-meta").mkdir(parents=True)
+    source.mkdir()
+    (env / "lib/python3.12/site-packages/d-1.dist-info").mkdir(parents=True)
+    (env / "lib/python3.12/site-packages/d-1.dist-info/direct_url.json").write_text('{"url": "file://%s", "dir_info": {"editable": true}}' % source)
+    place.file("[connect]\ncold = copy\ncold = read-only\n~/d/ = read-write\n")
+    says = lambda words, **environ: told(at(words, CONDA_PREFIX=str(env), **environ)[1])["_check_text"]  # noqa: E731
+    first, *sections = (text := says("--role a --check --profile plain --preset isolated")).split("\n\n")
+    assert [x.split("\n")[0].split("  (")[0] for x in (first.removeprefix("\n"), *sections)] == [
+        "Policy: profile plain, role a (--role), preset isolated", "The conda env %s imports from source trees this role cannot read (editable installs):" % env, "Lines with no effect for role a:", "Reaches this session",
+        "Leaves this session", "This role's own, reaching no other session: one", "Can act as you at", "Unclassified in ~/.plain", "Binds, outer first:", "check: a launch would apply the above"]
+    never = "  never      cold                       yours, read live\n"
+    assert never not in text and never in says("--role a --check --profile plain --verbose") and never in says("--role a --check --profile plain", AGENT_SANDBOX_VERBOSE="1")
+
+
+def test_the_table_of_what_a_launch_binds_has_the_account_and_says_that_a_launch_asks(place, at):
+    """The role's account, in the place of the agent's own state; and a file that nobody has approved."""
+    says = lambda words: told(at("--role a %s --check fake" % words)[1])["_check_text"].splitlines()  # noqa: E731
+    place.file("[connect:*]\n")
+    of_base = "account x: ~/.local/state/agent-sandbox/fake/accounts/x (its state directory)"
+    assert [r for r in says("--account x") if r.endswith(of_base)] and not [r for r in says("") if r.endswith(of_base)]
+    assert says("")[-1] == "check: a launch would apply the above"
+    place.file("[connect:*]\n", "new")
+    assert says("")[-1] == "check: a launch would ask about what is said above first, and is refused where nobody can answer"
+
+
+def of_section(text, head):
+    """The rows under HEAD in TEXT, a --check's."""
+    return next(x for x in text.split("\n\n") if x.startswith(head)).split("\n")[1:]
+
+
+def test_what_check_says_of_the_shipped_claude_profile_s_channels(asb):
+    """What is in every session's context first, then what is found when the agent looks, then what nobody has measured; and another project's memory, which [share-memory] names, as that."""
+    other = asb.home.parent / "other"
+    other.mkdir()
+    (asb.home / (".claude/projects/%s/memory" % re.sub("[^A-Za-z0-9-]", "-", str(other)))).mkdir(parents=True)
+    asb.dotfile.write_text("[connect]\nartefacts = read-write native\n[share-memory]\n%s\n" % other)
+    text = told(asb("--check claude")[1])["_check_text"]
+    row = lambda how, name, what: "  %-10s %-26s %s" % (how, name, what)  # noqa: E731
+    live, body, no_row = "yours, read live; a write stays in this role", " -- their descriptions are in every session, a body when invoked", " -- reach UNMEASURED: no study row yet"
+    assert of_section(text, "Reaches this session") == [
+        row("context", "agents", live + body), row("context", "instructions", live), row("context", "settings", live + " -- a SessionStart hook runs, and what it prints is in context"), row("context", "skills", live + body),
+        row("searched", "artefacts", "yours, read live; this session's writes reach it"), row("searched", "memory of %s" % other, "read-only, from sandbox:%s" % other),
+        row("--", "changelog", live + no_row), row("--", "config", "seeded once from yours; this role's since" + no_row), row("--", "plugins", live + no_row), row("--", "policy", "seeded once from yours; this role's since" + no_row), row("--", "workflows", live + no_row)]
+    assert of_section(text, "Leaves this session") == [row("searched", "artefacts", "read-write: what this session writes there lands in yours, for every other session")]
+    assert "\n\nThis role's own, reaching no other session: projects, transcripts, memory, agent-memory, logs, gh\n\n" in text and "Lines with no effect" not in text
+
+
+def test_the_lines_with_no_effect_that_check_names_for_a_role(asb):
+    """And not one that says what the preset gives over a line of the file's that says another: it acts."""
+    asb.dotfile.write_text("[sandbox]\npreset = inherit\n[connect]\ninstructions = copy-on-write\nartefacts = own\nartefacts = read-write native\nmemory = read-write\n[connect:reviewer]\nmemory = own\n[connect:*]\n[share-memory]\n~/nomem\n"
+                           "[agent:r*]\neffort = low\neffort = high\n")
+    assert of_section(told(asb("--role reviewer --check claude")[1])["_check_text"], "Lines with no effect for role reviewer:") == [
+        "  [connect] artefacts: set twice; the earlier 'artefacts = own' never applies", "  [connect] instructions = copy-on-write: already preset inherit's rung for instructions; the line does nothing",
+        "  [share-memory] ~/nomem: nothing to share yet -- no memory, in its role or natively", "  [agent:r*] effort: set twice; the earlier 'effort = low' never applies"]
 
 
 TOLD = "[connect:*]\n[briefing]\nstart = s\ncontext = c\nasking = q\n[serve]\nwatch = w\n[agent]\ncontext-plan = 40%\ncontext-rescue = -\n"
@@ -492,7 +553,7 @@ def test_a_first_turn_that_cannot_be_told_ends_the_line_that_would_tell_it_and_n
         assert at(words, **environ)[0] == 0 and "does not exist" not in capfd.readouterr().err, words
     assert not read  # for none of these
     status, fields, _ = at("--role a --check fake")
-    assert status == 0 and told(fields)["_start_text"] == "" and "  first turn at every start: the text of s -- MISSING: a launch refuses" in told(fields)["_check_policy"].splitlines()
+    assert status == 0 and told(fields)["_start_text"] == "" and "  first turn at every start: the text of s -- MISSING: a launch refuses" in told(fields)["_check_text"].splitlines()
 
 
 def test_why_a_file_is_not_kept_is_said_once(place, at, capfd):
@@ -521,7 +582,7 @@ def test_check_goes_by_no_turn(place, at):
 def test_a_sentence_of_the_answer_is_shown(asb):
     """As it is handed: a name with a character that does not print."""
     asb.dotfile.write_text("[connect:*]\n[connect]\n~/d\u202e/ = own\n~/d\u202e/ = copy\n", encoding="utf-8")
-    assert told(asb("--role a --check claude")[1])["_idle_lines"] == ["[connect] ~/dM-bM-^@M-./: set twice; the earlier '~/dM-bM-^@M-./ = own' never applies"]
+    assert "  [connect] ~/dM-bM-^@M-./: set twice; the earlier '~/dM-bM-^@M-./ = own' never applies" in told(asb("--role a --check claude")[1])["_check_text"].splitlines()
     asb.dotfile.unlink()
 
 
@@ -637,7 +698,7 @@ def test_check_of_a_start_with_no_text_asks_about_no_link(place, at):
     (place.project / "l").symlink_to(place.home)
     place.file("[connect:*]\n[connect]\n./l/d/ = read-only\n[briefing]\nstart = s\n")
     asks, says = "is reached through a symbolic link", "starts with the text of 's' ([briefing] start), which does not exist"
-    table = lambda: told(at("--role a --check fake")[1])["_check_binds"]  # noqa: E731
+    table = lambda: told(at("--role a --check fake")[1])["_check_text"]  # noqa: E731
     (place.home / "d").mkdir()
     assert says in (x := table()) and asks not in x and x.splitlines()[-1] == "check: a launch would be refused, by what is said above"
     (place.project / "s").write_text("Go.\n")
@@ -698,7 +759,7 @@ def test_what_the_line_goes_by_is_read_from_the_project_and_the_callers_environm
     compiled.parent.mkdir()
     compiled.touch()
     x = told(at("--role x fake", AGENT_SANDBOX_SECCOMP_DIR="./f", AGENT_SANDBOX_CONNECT="~/d/ = own")[1])
-    assert x["_seccomp_src"] == Handed.read(x["_given"]).reach.filter == str(compiled) and x["_connect_paths"] == [str(place.home / "d")]
+    assert x["_seccomp_src"] == Handed.read(x["_given"]).reach.filter == str(compiled) and [k for k in x["_connect_mode"] if "/" in k] == [str(place.home / "d")]
     assert at("--role x fake", AGENT_SANDBOX_CONDA_PKGS="../home/.ssh/p")[:2] == (1, ["ended"]) and "AGENT_SANDBOX_CONDA_PKGS = " in capfd.readouterr().err
 
 
@@ -1022,5 +1083,5 @@ def test_what_is_for_verbose_is_heard_by_the_variable_too(place, at, capfd):
 def test_the_rows_of_check_say_more_by_the_variable_too(asb):
     """Where the store of a copy is."""
     line = ["--role", "a", "--check", "--connect", "gh = copy", "claude"]
-    quiet, by_variable, by_flag = (told(asb(x, **env)[1])["_check_binds"] for x, env in ((line, {}), (line, {"AGENT_SANDBOX_VERBOSE": "1"}), (["--verbose", *line], {})))
+    quiet, by_variable, by_flag = (told(asb(x, **env)[1])["_check_text"] for x, env in ((line, {}), (line, {"AGENT_SANDBOX_VERBOSE": "1"}), (["--verbose", *line], {})))
     assert by_variable == by_flag != quiet
