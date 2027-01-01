@@ -79,6 +79,15 @@ def test_each_place_is_said_as_it_is_bound(w):
     assert {at: bound[w.path(at)] for at in ways} == ways and bound[p] == ("--bind", p)
 
 
+def test_a_project_that_the_shell_has_with_two_slashes_is_named_with_one(w, monkeypatch):
+    """`cd //home/me` leaves them in PWD: in what the session is told, and in bwrap's words."""
+    main, p = mounted.main, str(w.project)
+    monkeypatch.setattr(mounted, "main", lambda argv, *more: main(["/" + argv[0], *argv[1:]], *more))
+    text, short, bound = told(w, "./sub/ = read-only")
+    assert bound[p] == ("--bind", p) and bound[p + "/sub"] == ("--ro-bind", p + "/sub") and not [x for x in bound if x.startswith("//")]
+    assert row(text, "writable: ") == p and row(text, "extra read-only paths: ") == p + "/sub" and "/" + p not in text + short
+
+
 def test_a_place_that_is_a_link_is_where_that_led(w):
     """Once it is approved: the host's path is that of the mount as it is in the end, wherever the link moved it."""
     w.link("./l", "~/o")
