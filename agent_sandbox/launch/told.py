@@ -19,7 +19,8 @@ from ..core.values import project_path, under
 from .given import Given, source_of
 
 MOST = 65536  # bytes of a text that a turn is told
-SUMMARY = "/run/agent-sandbox/summary/line"  # inside; bash binds what holds it (_as_summary_inside)
+INSIDE = "/run/agent-sandbox"  # where the role has its briefing, and the directory of its summary line
+SUMMARY = INSIDE + "/summary/line"
 NO_PATH, MISSING = "is not a path in the project", "is not there"
 
 
