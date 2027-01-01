@@ -808,14 +808,14 @@ def test_a_projects_name_is_the_one_that_the_profiles_script_gives(place, at, ca
     assert told(at("plain")[1])["own profile_channels"] == ["one\tfile:/a/S%s\tfile:/b/S%s" % (here, there)]
 
 
-def test_the_login_is_handed_for_a_line_that_starts_the_agent_alone_and_is_the_accounts(place, at, monkeypatch):
+def test_the_login_is_handed_for_every_line_that_may_start_a_sandbox_and_is_the_accounts(place, at, monkeypatch):
     asked = []
     monkeypatch.setattr(entry.logins, "of", lambda c, account, state: asked.append((c.name, account)) or Login("due", "2026-01-31", 3))
-    for words, starts in {"fake": True, "--profile fake --exec true": True, "--role a --serve fake": False, "--summarize fake": False, "--status fake": False, "--shutdown fake": False, "--delete fake": False, "--check fake": False}.items():
+    for words, starts in {"fake": True, "--profile fake --exec true": True, "--role a --serve fake": True, "--summarize fake": True, "--check fake": True, "--status fake": False, "--shutdown fake": False, "--delete fake": False}.items():
         x = told(at(words)[1])
-        assert ("_given" in x and Handed.read(x["_given"]).login) == (Login("due", "2026-01-31", 3) if starts else None if "_given" in x else False), words
+        assert ("_given" in x) is starts and (not starts or Handed.read(x["_given"]).login == Login("due", "2026-01-31", 3)), words
     at("--account x fake")
-    assert asked == [("fake", ""), ("fake", ""), ("fake", "x")]
+    assert asked == [("fake", "")] * 5 + [("fake", "x")]
 
 
 def test_whether_the_file_has_sections_for_roles_is_handed(place, at):
