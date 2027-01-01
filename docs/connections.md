@@ -735,7 +735,13 @@ there:
   natively;
 - a store that is **not one path** -- an overlay (`copy-on-write`), or a store per join
   -- is refused at the launch rather than read as something else;
-- a path its last launch did not bind is skipped, with a notice.
+- where that role **has nothing** -- its last launch did not bind the path, had nothing
+  there, or its store is gone; or it never launched, and nothing is there natively -- a
+  channel is given an empty place, read-only, for that launch. At `copy` and `seed-only`
+  a role that has a store of its own there already keeps it, and nothing is read; where
+  it has none, none is made, so the other role's is taken once there is one. `--check`
+  says which. Under `--preset native` no channel is moved, and a path that a line
+  declares is skipped.
 
 What lies below that store is reached through no symbolic link: the role that has the store
 writes in it, and nobody was asked about what a link of its would lead to. A link at the path

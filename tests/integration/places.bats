@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # What a launch gives at a place, under the real bwrap (#504, Stage 5a): a place that is missing in what
-# the role has read-only, and what lies below another role's store. The rest of it is held by the package's
-# own tests (tests/python/test_plan.py, test_base.py, test_made.py) and, mode by mode, by connect-paths.bats.
+# the role has read-only, what lies below another role's store, and what stands for one that is not there.
+# The rest of it is held by the package's own tests (tests/python/test_plan.py, test_base.py, test_made.py)
+# and, mode by mode, by connect-paths.bats.
 # shellcheck disable=SC2016,SC2088 # what the probe runs; and a `~` of asb's
 
 setup() {
@@ -119,4 +120,26 @@ CASES
   plants 'mkdir "$D/s/new"'
   asks 'echo mine >~/.probe/docs/s/new/f && cat ~/.probe/docs/s/new/f ~/.probe/docs/s/in/what' '~/.probe/docs/ = read-only sandbox:@b' '~/.probe/docs/s/new/ = own'
   [[ "$status" -eq 0 && "$(<"$OUT/said")" == mine$'\n'of-b ]]
+}
+
+@test "a channel has an empty place, read-only, where the role that its line names has nothing, and keeps a store of its own" {
+  local mode b="$IHOME/.local/state/agent-sandbox/probe"
+  local looks='ls -A ~/.probe/docs; cat ~/.probe/docs/* 2>&1; echo mine >~/.probe/docs/mine && echo WRITTEN; true'
+  mkdir -p "$IHOME/.probe/docs"
+  printf 'of the user\n' >"$IHOME/.probe/docs/users"
+  plants true
+  ROLE=keeps asks 'cat ~/.probe/docs/s/in/what && echo mine >~/.probe/docs/mine' 'docs = seed-only sandbox:@b'
+  [[ "$status" -eq 0 && "$(<"$OUT/said")" == of-b ]]
+  rm -rf -- "$b"/*/b/docs
+  for mode in read-only copy seed-only; do
+    ROLE="$mode" asks "$looks" "docs = $mode sandbox:@b"
+    [ "$status" -eq 0 ]
+    [[ "$(<"$OUT/said")" == *"Read-only file system"* && "$(<"$OUT/said")" != *WRITTEN* && "$(<"$OUT/said")" != *user* ]]
+    [ "$(ls -A "$IHOME/.probe/docs")" = users ]
+    ROLE="$mode" asks 'echo mine >~/.probe/docs/new/d/f && cat ~/.probe/docs/new/d/f; echo mine >~/.probe/docs/new/f' "docs = $mode sandbox:@b" '~/.probe/docs/new/d/ = own' # a place below it
+    [[ "$(<"$OUT/said")" == mine$'\n'*"Read-only file system"* && "$(ls -A "$IHOME/.probe/docs")" == users ]]
+  done
+  ROLE=keeps asks 'cat ~/.probe/docs/mine ~/.probe/docs/s/in/what; ls ~/.probe/docs/users; echo more >>~/.probe/docs/mine && echo WRITTEN' 'docs = seed-only sandbox:@b'
+  [[ "$status" -eq 0 && "$(<"$OUT/said")" == mine$'\n'of-b$'\n'*WRITTEN ]]
+  [[ "$(ls -A "$IHOME/.probe/docs")" == users && "$(<"$IHOME/.probe/docs/users")" == 'of the user' ]]
 }

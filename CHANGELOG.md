@@ -1502,6 +1502,9 @@ names are gone; there are no aliases for removed names before 1.0.
   notice up. The line may stand later among a launch's lines than it did. An `--exec` and a turn of `--summarize` leave the notice for the role's next session; they used it up too, and that session was told nothing.
 - **A role that is served is told when its login ends (T123),** within seven days of that and after it, and what you renew it with, as a session at a terminal is. Under `--serve` it was told neither.
 - **The host that the briefing names for a push to `origin` is none for a path (T123)** that reads like an SSH address, as `a/x@h:c`, which git takes for a directory.
+- **A channel whose `sandbox:` source has nothing there is given an empty place, read-only, for that launch (T124);** at `copy` and `seed-only` a role that has a store of its own there keeps it. `--check` says
+  which, and so does the launch, for most of them with `--verbose`. No store is made for it, so a `seed-only` one is seeded once the other role has one. A path that a line declares is skipped, and under `--preset native` no channel is moved.
+- **A sandbox starts where a channel or a line has its place below an empty one (T124),** as `memory` has it below `projects`. With a `read-only` channel of which the host has nothing it did not.
 - **What renews an agent's login is its profile's `[agent] login-renew` alone (T123)** in the briefing too, as it was for `--list` and `--status`; a variable of the profile's script no longer says it.
 - **A role is briefed from its purpose file and addenda as that launch read them to judge them (T107),** and what is on record to tell a later session that its purpose
   has changed is of the same text. `--status` goes by that one reading too: when asb's Python cannot say what `.agent-sandbox` says, it says nothing of a change.

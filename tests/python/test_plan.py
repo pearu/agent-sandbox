@@ -105,6 +105,8 @@ def test_a_mode_gives_a_channels_place_and_a_lines_the_same_but_where_the_source
         return
     [m] = mounts
     assert m.how is (How.LAYER if how == "layer" else How.READ_ONLY if how == "ro" else How.READ_WRITE if kind == DIR else How.FILE) and m.directory == (kind == DIR)
+    if what is What.EMPTY:
+        assert p.places[at] == (at, "", mode, "docs", False)  # a link at the user's path is judged for it
     if of is NATIVE:
         assert m.source == at
     elif of:
@@ -309,6 +311,92 @@ def test_where_another_role_has_nothing_to_read_it_is_said(w, rows, loud, text):
     assert mounts == [] and (why(x) == text if loud is None else x.what is What.NOTHING and p.said == [(loud, text % w.path("~/d"))])
 
 
+DOCS = (("~/.pr/docs", DIR), ("~/.pr/NOTE.md", FILE))  # the channel's two paths
+# how another role has nothing at a channel's path: its record, None for none; is it said without --verbose, and as what
+WITHOUT = {"no such path": ([("x", "own", "~/x", "/s")], True, "has no store at '%s' (not among the paths its last launch bound)"),
+           "nothing there": ([("docs", "read-only", at, "") for at, _ in DOCS], False, "had nothing at '%s' at its last launch"),
+           "its store is gone": ([("docs", "own", at, "~/none") for at, _ in DOCS], False, "has nothing at '%s' yet"),
+           "never launched": (None, False, "has nothing at '%s' yet")}
+
+
+def users(w, has):
+    """What the user HAS at the channel's paths: what belongs there, something of the other kind, or nothing."""
+    for at, kind in DOCS:
+        at = pathlib.Path(w.path(at))
+        at.rmdir() if kind == DIR else at.unlink()
+        if has != "nothing":
+            at.mkdir() if (kind == DIR) == (has == "its own") else at.write_text("the user's")
+
+
+@pytest.mark.parametrize("has", ["its own", "another kind", "nothing"])
+@pytest.mark.parametrize("mode", ["read-only", "copy", "seed-only", "copy run-scoped"])
+@pytest.mark.parametrize("way", WITHOUT)
+def test_a_channel_has_an_empty_place_where_the_other_role_has_nothing(w, way, mode, has):
+    """Of the channel's kind, read-only, and the launch's own, whatever the user has there. No store is made; and it is on record that there is nothing."""
+    rows, loud, says = WITHOUT[way]
+    if rows is None and has != "nothing":
+        return  # a role that was never launched has the user's own
+    if rows:
+        w.of_b(*rows)
+    users(w, has)
+    if "run-scoped" in mode:
+        os.makedirs(w.store.slot("docs", "copy", w.path("~/.pr/docs"), "run-scoped"))  # of a run before this one
+    p = w.plan("docs = %s sandbox:@b" % mode)
+    for at, kind in DOCS:
+        at = w.path(at)
+        [x], [m] = [x for x in p.each if x.asked.at == at], [m for m in p.mounts if m.at == at]
+        assert (x.what, x.source, x.there, x.store) == (What.EMPTY, "", False, "") and x.record == ("docs", mode.split()[0], at, "")
+        assert (m.how, m.directory) == (How.READ_ONLY, kind == DIR) and m.source.startswith(str(w.top / "session/connect/docs/")) and Make(m.source, kind) in p.makes
+        assert (loud, "connect: 'sandbox:@b' " + says % at + "; the place is empty and read-only this launch") in p.said
+        assert p.places[at] == (at, "", "own", "docs", False)  # no link of the user's is judged for it
+    assert not [q for q in p.reads if q.asked.whose == "docs"] and not [x for x in p.makes if x.path.startswith(w.store.path + "/docs")] and len([x for x in p.said if "sandbox:@b" in x[1]]) == 2
+
+
+@pytest.mark.parametrize("has", ["its own", "nothing"])
+@pytest.mark.parametrize("mode", ["copy", "seed-only"])
+@pytest.mark.parametrize("way", WITHOUT)
+def test_a_channel_keeps_the_store_that_the_role_has_of_it_where_the_other_role_has_nothing(w, way, mode, has):
+    """Nothing is read into it. A store of another mode's is not that one; and a link in its stead refuses."""
+    rows, loud, says = WITHOUT[way]
+    if rows is None and has != "nothing":
+        return
+    if rows:
+        w.of_b(*rows)
+    users(w, has)
+    for at, kind in DOCS:
+        store = pathlib.Path(w.store.slot("docs", mode, w.path(at)))
+        store.parent.mkdir(parents=True, exist_ok=True)
+        store.mkdir() if kind == DIR else store.write_text("the role's")
+    p = w.plan("docs = %s sandbox:@b" % mode)
+    for at, kind in DOCS:
+        at = w.path(at)
+        store = w.store.slot("docs", mode, at)
+        [x], [m] = [x for x in p.each if x.asked.at == at], [m for m in p.mounts if m.at == at]
+        assert (x.what, x.source, x.there, x.store, x.since) == (What.STORE, "", False, store, "") and x.record == ("docs", mode, at, store)
+        assert (m.how, m.source, m.directory) == (How.READ_WRITE if kind == DIR else How.FILE, store, kind == DIR) and p.places[at] == (at, "", "own", "docs", False)
+        assert (loud, "connect: 'sandbox:@b' " + says % at + "; this role's own store stays this launch") in p.said
+    assert not [q for q in p.reads if q.asked.whose == "docs"]
+    assert {x.what for x in w.plan("docs = %s sandbox:@b" % ("copy" if mode == "seed-only" else "seed-only")).each if x.asked.whose == "docs"} == {What.EMPTY}
+    os.rmdir(w.store.slot("docs", mode, w.path("~/.pr/docs")))
+    at = w.link(w.store.slot("docs", mode, w.path("~/.pr/docs")), "~/o")
+    x = next(x for x in w.plan("docs = %s sandbox:@b" % mode).each if x.asked.at == w.path("~/.pr/docs"))
+    assert x.what is What.REFUSED and why(x) == stores.LINKED % at.replace(str(w.home), "~")
+
+
+@pytest.mark.parametrize("way", WITHOUT)
+def test_under_native_a_channel_is_not_moved_where_the_other_role_has_nothing(w, way):
+    rows, loud, says = WITHOUT[way]
+    if rows:
+        w.of_b(*rows)
+    else:
+        users(w, "nothing")
+    os.makedirs(w.store.slot("docs", "copy", w.path("~/.pr/docs")))
+    for mode in "read-only", "copy":
+        p = w.plan("docs = %s sandbox:@b" % mode, preset="native")
+        assert {x.what for x in p.each if x.asked.whose == "docs"} == {What.NOTHING} and p.mounts == []
+        assert p.said == [(loud, "connect: 'sandbox:@b' " + says % w.path(at) + "; skipped this launch") for at, _ in DOCS]
+
+
 def test_a_channel_may_have_another_roles_store_and_is_on_record_with_it(w):
     store = record(w)
     p = w.plan("docs = read-only sandbox:@b")
@@ -497,6 +585,8 @@ def says(w, x, role):
     if a.mode == "hide":
         return "empty", False
     real = os.path.realpath(a.source or a.at)
+    if a.another and not x.source:  # that role has nothing there: what this one has of its own, which no run takes with it
+        return ("the role's", True) if a.mode != "read-only" and not a.scope and os.path.exists(w.store.slot(a.whose, a.mode, a.at)) else ("empty", False)
     if a.another:
         real = os.path.realpath(x.source)
     if a.scope == "join-scoped" and a.mode != "read-only":
@@ -539,7 +629,7 @@ def test_at_random_what_shows_at_a_place_is_what_its_mode_says(tmp_path):
         for x in p.each:
             held["refused for a store that is a file"] += "/a/" in why(x) and "is a file, where a directory is wanted" in why(x)
             if x.what is What.NOTHING:
-                assert x.asked.another or not os.path.exists(x.source), (seed, lines, x)
+                assert (not x.asked.whose or role.native) if x.asked.another else not os.path.exists(x.source), (seed, lines, x)
             n[x.what] += 1
     assert set(n) == set(What) and min(n.values()) > 10 and len(held) == 2 and min(held.values()) > 20, (n, held)
 

@@ -343,7 +343,8 @@ def _given(at: At, home: str, verbose: bool) -> str:
     if at.what is What.BLANK:
         return "blanked every launch"
     if a.another:
-        where = "%s: %s" % (a.another.written, "not bound: --preset native moves nothing" if at.what is What.ELSEWHERE else tilde(at.source, home) if at.source else "nothing there; skipped")
+        where = "%s: %s" % (a.another.written, {What.ELSEWHERE: "not bound: --preset native moves nothing", What.EMPTY: "an empty one, read-only: nothing there"}.get(at.what) or (
+            tilde(at.source, home) if at.source else "nothing there; " + ("this role's own store stays" if at.store else "skipped")))
         return ("%s: %s" % (a.whose, where) if a.whose else "declared, " + where) + _scoped(at)
     if a.whose:
         return "%s: %s" % (a.whose, _of_native(at, home, verbose))
