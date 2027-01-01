@@ -7,8 +7,10 @@ import pwd
 
 import pytest
 
+from agent_sandbox import trust
 from agent_sandbox.launch import broker, session
 from agent_sandbox.launch.reach import Ports, Word
+from mounts_harness import mounting
 from plan_harness import World
 from test_broker import Host, said
 
@@ -24,7 +26,7 @@ def threes(args):
 
 def bound(args, at):
     """What is bound AT the path: (the option, the source)."""
-    return [(x[0], x[1]) for x in threes(args) if x[2] == at and "bind" in x[0]]
+    return [(x[0], x[1]) for x in threes(args) if x[2] == at and mounting(x[0])]
 
 
 # ---- conda ----
@@ -123,6 +125,50 @@ def test_the_tools_that_go_on_the_path_are_named_and_asbs_own_beside_them_are_no
     assert w.ask(tools=slot)[0] == 0 and "agent-sandbox: tools env %s on PATH before the system directories: gh\n" % slot in capfd.readouterr().err
 
 
+def test_the_agent_stays_read_only_in_a_directory_that_the_profiles_script_gives_to_be_written(w):
+    """What comes later covers: else the role could write the program that its next launch runs."""
+    (w.home / "d/v").mkdir(parents=True)
+    (w.home / "d/v/x").touch(0o755)
+    status, _, args = w.ask(binds=(w.path("~/d"),), agent=(w.path("~/d/v/x"), w.path("~/d/v")))
+    at = [(x[0], x[2]) for x in threes(args) if mounting(x[0]) and x[2] in (w.path("~/d"), w.path("~/d/v"))]
+    assert status == 0 and at == [("--bind-judged", w.path("~/d")), ("--ro-bind-judged", w.path("~/d/v"))]
+
+
+# ---- a link on the way, and a command that is named ----
+
+@pytest.fixture
+def asked(w, monkeypatch):
+    """At a terminal, with a link of the project's that nobody has approved: each question, answered with a no."""
+    w.link("./l", str(w.top / "ext/d"))
+    found = []
+    monkeypatch.setattr(trust, "at_a_terminal", lambda: True)
+    monkeypatch.setattr("agent_sandbox.trust.links.confirmed", lambda question: found.append(question))
+    return found
+
+
+def test_a_link_that_was_declined_before_in_this_launch_is_not_asked_about_again(w, asked, capfd):
+    to = str(w.top / "ext/d")
+    line = "\t".join((w.path("./l"), "%s -> %s" % (w.path("./l"), to), to, "dir", "read-only"))
+    for declined, times in ((), 1), ((line,), 0):
+        asked.clear()
+        assert w.ask("./l = read-only", declined=declined)[0] == 1 and len(asked) == times
+        assert said(capfd)[-1] == "not approved; refusing to launch."
+
+
+def test_a_launch_inside_a_sandbox_asks_about_no_link(w, asked):
+    status, _, args = w.ask("./l = read-only", inside="1")
+    assert (status, asked) == (0, []) and bound(args, str(w.top / "ext/d")) and not os.path.exists(w.view)
+
+
+def test_the_command_in_a_sentence_has_the_name_by_which_asb_was_called(w, capfd):
+    (w.home / "d/f").write_text("one")
+    assert w.ask("~/d/ = copy", invoked="agent-sandbox")[0] == 0
+    pathlib.Path(w.store.slot("", "copy", w.path("~/d")), "f").write_text("the role's")
+    (w.home / "d/f").write_text("two")
+    capfd.readouterr()
+    assert w.ask("~/d/ = copy", invoked="agent-sandbox")[0] == 0 and [x.rpartition(": ")[2] for x in said(capfd) if "kept" in x] == ["agent-sandbox --reset ~/d/ pr"]
+
+
 # ---- what the channels and the account are judged beside ----
 
 def test_what_the_line_hands_to_be_said_is_said_with_verbose_or_not(w, capfd):
@@ -188,7 +234,7 @@ def test_a_package_cache_in_condas_base_is_written_over_it(w):
     (w.home / "c/pkgs").mkdir(parents=True)
     (w.home / "c/envs/e").mkdir(parents=True)
     args = w.ask(conda=("~/c/envs/e", "read-only", "~/c/pkgs"), base="~/c")[2]
-    at = [x[2] for x in threes(args) if "bind" in x[0]]
+    at = [x[2] for x in threes(args) if mounting(x[0])]
     assert bound(args, w.path("~/c/pkgs"))[0][0].startswith("--bind") and at.index(w.path("~/c")) < at.index(w.path("~/c/pkgs"))
 
 
@@ -204,5 +250,5 @@ def test_sshs_own_files_stay_over_a_place_that_a_line_gives_above_them(tmp_path,
     root.mkdir()
     monkeypatch.setattr(broker.pwd, "getpwuid", lambda uid, real=pwd.getpwuid: real(uid).__class__([*real(uid)[:5], str(root if uid == 0 else w.home), real(uid)[6]]))
     status, args = w.ssh("one.example", lines=("%s/ = read-only" % root,))
-    at = [x[2] for x in threes(args) if "bind" in x[0]]
+    at = [x[2] for x in threes(args) if mounting(x[0])]
     assert status == 0 and at.index(str(root)) < at.index(str(root / ".ssh/known_hosts"))

@@ -999,3 +999,10 @@ def test_what_is_for_verbose_is_heard_by_the_variable_too(place, at, capfd):
     assert at(line, AGENT_SANDBOX_VERBOSE="1")[0] == 0
     loud = capfd.readouterr().err
     assert at(["--verbose", *line])[0] == 0 and capfd.readouterr().err == loud != quiet
+
+
+def test_the_rows_of_check_say_more_by_the_variable_too(asb):
+    """Where the store of a copy is."""
+    line = ["--role", "a", "--check", "--connect", "gh = copy", "claude"]
+    quiet, by_variable, by_flag = (told(asb(x, **env)[1])["_check_binds"] for x, env in ((line, {}), (line, {"AGENT_SANDBOX_VERBOSE": "1"}), (["--verbose", *line], {})))
+    assert by_variable == by_flag != quiet

@@ -14,6 +14,7 @@ from agent_sandbox.core import Refused, policy
 from agent_sandbox.core.mounts import Shown
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.launch import made, reach
+from mounts_harness import mounting
 from plan_harness import World
 from reach_harness import Place
 
@@ -37,7 +38,7 @@ def at(w, text):
 
 def bound(w, args, place):
     """Each mount at a PLACE, in their order, by bwrap's words: the option and the source."""
-    return [(args[n - 2].removeprefix("--"), w.said(args[n - 1])) for n in range(2, len(args)) if args[n] == w.path(place) and "bind" in args[n - 2]]
+    return [(args[n - 2].removeprefix("--"), w.said(args[n - 1])) for n in range(2, len(args)) if args[n] == w.path(place) and mounting(args[n - 2])]
 
 
 def on_record(w, place):
@@ -203,7 +204,7 @@ def test_the_base_is_bound_read_only_before_the_environment_in_it_however_the_sh
 def test_a_base_that_is_the_environment_is_bound_once_as_that(w, env):
     os.makedirs(w.path("~/mm"))
     args = w.ask(base="~/mm", conda=(env, "read-write", ""))[2]
-    assert [args[n - 1] for n, x in enumerate(args) if x == w.path("~/mm") and "bind" in args[n - 1]] == ["--bind-judged"]
+    assert [args[n - 1] for n, x in enumerate(args) if x == w.path("~/mm") and mounting(args[n - 1])] == ["--bind-judged"]
 
 
 def test_asbs_own_root_and_its_micromamba_are_asbs_wherever_the_home_has_them(w):
@@ -351,7 +352,7 @@ def test_a_line_at_the_place_governs(w, line, shows):
 def test_a_line_above_the_place_governs_and_one_below_it_shows_over_it(w, mode, option):
     os.makedirs(w.path("./sub/e/in"))
     args = w.ask("./sub/ = " + mode, "./sub/e/in/ = read-only", conda=("./sub/e", "read-only" if mode == "read-write" else "read-write", ""))[2]
-    order = [args[n + 2] for n, x in enumerate(args) if "bind" in x and args[n + 2].startswith(w.path("./sub"))]
+    order = [args[n + 2] for n, x in enumerate(args) if mounting(x) and args[n + 2].startswith(w.path("./sub"))]
     assert order.index(w.path("./sub/e")) < order.index(w.path("./sub")) < order.index(w.path("./sub/e/in")) and bound(w, args, "./sub")[-1][0] == option
 
 

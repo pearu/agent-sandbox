@@ -15,6 +15,7 @@ import pytest
 from agent_sandbox.core import Refused
 from agent_sandbox.core.external import ssh as programs
 from agent_sandbox.launch import broker, mounted
+from mounts_harness import mounting
 from plan_harness import World
 
 ROOTS = pwd.getpwuid(0).pw_dir + "/.ssh/"
@@ -79,7 +80,7 @@ def w(tmp_path, monkeypatch):
 def bound(w, args):
     """What is mounted of ssh's: place -> (the option, the source)."""
     return {w.said(args[n + 2]).replace(ROOTS, "root:").replace(str(w.top), ""): (args[n].removeprefix("--"), w.said(args[n + 1]).replace(str(w.top), "")) for n in range(len(args) - 2)
-            if "bind" in args[n] and any(x in args[n + 1] for x in ("/.ssh/", "/session/", ".pub"))}
+            if mounting(args[n]) and any(x in args[n + 1] for x in ("/.ssh/", "/session/", ".pub"))}
 
 
 def said(capfd):

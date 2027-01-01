@@ -22,6 +22,7 @@ from agent_sandbox.launch.rows import row
 from agent_sandbox.launch import given, made, mounted, pins, plan, reach, start
 from agent_sandbox.launch.links import Told
 from agent_sandbox.launch.plan import Make
+from mounts_harness import mounting
 from odd_names import NAMES
 from plan_harness import World
 
@@ -39,7 +40,7 @@ def text(path):
 
 def bound(args, at):
     """The option and the source of the last mount AT a place, by bwrap's words."""
-    return next((args[n - 2], args[n - 1]) for n in range(len(args) - 1, 1, -1) if args[n] == at and "bind" in args[n - 2])
+    return next((args[n - 2], args[n - 1]) for n in range(len(args) - 1, 1, -1) if args[n] == at and mounting(args[n - 2]))
 
 
 def files(got):
@@ -454,7 +455,7 @@ def test_a_profiles_own_binds_come_with_the_base(w, capfd):
     for f in "s", "t":
         pathlib.Path(w.path("~/" + f)).write_text("x")
     status, got, args = w.ask(binds=[w.path("~/d"), "%s\t%s" % (w.path("~/s"), w.path("~/.pr/s"))], ro_binds=[w.path("~/t")])
-    n = [[r[2] for r in zip(args, args[1:], args[2:]) if "bind" in r[0]].index(x) for x in (w.path("~/.pr"), w.path("~/d"), w.path("~/.pr/s"), w.path("~/t"), str(w.project))]
+    n = [[r[2] for r in zip(args, args[1:], args[2:]) if mounting(r[0])].index(x) for x in (w.path("~/.pr"), w.path("~/d"), w.path("~/.pr/s"), w.path("~/t"), str(w.project))]
     assert status == 0 and n == sorted(n) and bound(args, w.path("~/t"))[0] == "--ro-bind-judged" and w.path("~/.pr/s") in got["files"]
     assert w.ask(binds=[w.path("~/none")])[0] == 1 and said(capfd)[-1] == "profile 'pr': state path '%s' does not exist (create it in profile_prepare)" % w.path("~/none")
 

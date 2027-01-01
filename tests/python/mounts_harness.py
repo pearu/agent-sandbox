@@ -13,6 +13,11 @@ READS = ("copy", "seed-only")
 ARGS = {"--unshare-all": 0, **dict.fromkeys(("--perms", "--tmpfs", "--proc", "--dev", "--remount-ro"), 1), **dict.fromkeys(("--setenv", "--symlink", "--bind", "--ro-bind", "--dev-bind"), 2), "--overlay-src": 5}
 
 
+def mounting(word):
+    """Is WORD an option of bwrap's by which something of the host's is mounted? A path may have `bind` in it too."""
+    return word.startswith("--") and "bind" in word
+
+
 def rows(words, ways):
     """The list of a launch, by bwrap's words for its mounts and links, in which a test writes it."""
     out, n = [], 0
@@ -25,7 +30,7 @@ def rows(words, ways):
             out.append(row(Mount(args[4], How.LAYER, args[0], upper=args[2], work=args[3]), ways))
         elif option in ("--tmpfs", "--proc", "--dev"):
             out.append(row(Mount(args[0], How.NOTHING, "", by="" if option == "--tmpfs" else option), ways))
-        elif "bind" in option:
+        elif mounting(option):
             out.append(row(Mount(args[1], How.READ_ONLY if option == "--ro-bind" else How.READ_WRITE, args[0], by=option if option == "--dev-bind" else ""), ways))
     return out
 
@@ -126,5 +131,5 @@ def has(listed, paths):
         for p in paths if r.mount else ():
             if p == r.at or p.startswith(r.at.rstrip("/") + "/"):
                 below = p[len(r.at.rstrip("/")):]
-                out[p] = (os.path.realpath(r.source) + below, "ro" not in name) if "bind" in name else (r.mount.upper + below, True) if name == "--overlay" else ("", False)
+                out[p] = (os.path.realpath(r.source) + below, "ro" not in name) if mounting(name) else (r.mount.upper + below, True) if name == "--overlay" else ("", False)
     return out
