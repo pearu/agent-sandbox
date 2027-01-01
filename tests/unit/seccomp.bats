@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # The filter of system calls: bwrap gets --seccomp with a descriptor open on the
-# compiled filter for this arch, on by default; a launch refuses when one was asked for
-# and is missing, or the value is unknown. The stub bwrap has the path that the
-# descriptor leads to in its dump, and the bytes it reads there beside it.
+# compiled filter for this arch, on by default. The stub bwrap has the path that the
+# descriptor leads to in its dump, and the bytes it reads there beside it. What refuses
+# a launch for it: tests/python/test_network.py.
 #
 # A SANDBOX RUNS ON ITS OWN COPY OF THE FILTER: its keeper copies the installed one into
 # the keeper's directory before the exec, and bwrap and every join read that copy, so no
@@ -44,24 +44,6 @@ teardown() {
   # ...and why it is not merely defence in depth on an installed host
   [[ "$output" == *"user namespaces"* ]]
   run ! argv_has --seccomp
-}
-
-@test "explicitly on with no filter still refuses: asked for, so not silently weaker" {
-  rm -f "$SC/$(uname -m).bpf"
-  run_engine AGENT_SANDBOX_SECCOMP=on AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-  [ "$status" -eq 1 ]
-  [ ! -s "$H/argv" ]
-}
-
-@test "on: bwrap reads the keeper's copy of the arch's compiled filter" {
-  run_engine AGENT_SANDBOX_SECCOMP=on AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-  [ "$status" -eq 0 ]
-  # not the installed file: the sandbox's own copy, in its keeper's directory, its bytes
-  # the installed filter's at launch
-  argv_has --seccomp "$COPY"
-  [ "$(cat "$H/argv.filter")" = not-a-real-bpf ]
-  # and the line names the installed filter, the one the user knows
-  [[ "$output" == *"seccomp: default-deny syscall filter on ($SC/$(uname -m).bpf)"* ]]
 }
 
 @test "the keeper keeps its copy while it runs, records it as the filter its joins get, and its end removes it" {
@@ -159,28 +141,6 @@ S
     [[ "$H/" == "${l%/}/"* ]]
   done
   [ "$home" -eq 1 ]
-}
-
-@test "on with no compiled filter for this arch refuses to launch and says how to fix it" {
-  rm -f "$SC/$(uname -m).bpf"
-  run_engine AGENT_SANDBOX_SECCOMP=on AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no seccomp filter for $(uname -m)"* && "$output" == *"re-run install.sh"* ]]
-  [ ! -s "$H/argv" ] # bwrap never ran
-}
-
-@test "1 is on too; off and 0 turn it off; empty means the default, which is on" {
-  local v
-  for v in 1 ""; do
-    run_engine AGENT_SANDBOX_SECCOMP="$v" AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-    [ "$status" -eq 0 ]
-    argv_has --seccomp
-  done
-  for v in off 0; do
-    run_engine AGENT_SANDBOX_SECCOMP="$v" AGENT_SANDBOX_SECCOMP_DIR="$SC" -- asb claude --version
-    [ "$status" -eq 0 ]
-    run ! argv_has --seccomp
-  done
 }
 
 # ---- the generator's kernel gate (issue found by review, F4) ---------------

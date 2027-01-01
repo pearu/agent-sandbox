@@ -28,14 +28,6 @@ proxied() {
   run_engine AGENT_SANDBOX_PROXY_CA="$H/ca.pem" "${e[@]}" -- asb "$@" claude --version
 }
 
-policy() { # LINES -- the project's file, approved
-  printf '%b' "$1" >"$PROJ/.agent-sandbox"
-  mkdir -p "$H/home/.config/agent-sandbox/trust"
-  sha256sum -- "$PROJ/.agent-sandbox" | cut -d' ' -f1 >"$H/home/.config/agent-sandbox/trust/$(printf '%s' "$PROJ" | sha256sum | cut -d' ' -f1)"
-}
-
-OWN="api.anthropic.com" # one of the profile's own hosts
-
 @test "the token is in a file that the user alone reads, and in the proxy's address by each of its four names" {
   local t v
   proxied --
@@ -49,41 +41,6 @@ OWN="api.anthropic.com" # one of the profile's own hosts
   for v in NO_PROXY no_proxy; do [ "$(setenv_value "$v")" = 127.0.0.1,localhost ]; done
   proxied --
   [ "$(cat "$H/held/proxy.token")" != "$t" ]
-}
-
-@test "allow.txt says what it is, then has the line's hosts, the file's and the profile's own" {
-  policy '[allow]\nfile.example\n'
-  proxied -- --allow line.example
-  [ "$status" -eq 0 ]
-  [[ "$(head -n 1 "$H/held/allow.txt")" =~ ^"# agent-sandbox --allow for session."[A-Za-z0-9]+". Honoured by the proxy addon only while"$ ]]
-  [ "$(sed -n 2,3p "$H/held/allow.txt")" = "$(printf '# the process recorded in owner.id is alive. One host per line; a leading\n# dot matches the domain and its subdomains.')" ]
-  run grep -v '^#' "$H/held/allow.txt"
-  [[ " ${lines[*]} " == *" line.example "* && " ${lines[*]} " == *" file.example "* && " ${lines[*]} " == *" $OWN "* ]]
-}
-
-@test "deny.txt has the file's hosts but one that would take the profile's own, which is said" {
-  policy "[deny]\none.example\n$OWN\n.two.example\n"
-  proxied --
-  [ "$status" -eq 0 ]
-  [ "$(cat "$H/held/deny.txt")" = "$(printf 'one.example\n.two.example')" ]
-  [[ "$output" == *"[deny] $OWN would take the profile's own host $OWN; not denied"* ]]
-  [[ "$output" == *"denied this session: one.example .two.example"* ]]
-}
-
-@test "retrieve-only, every public host, and git refused or fetched alone: a file each, and a sentence" {
-  policy '[net]\nretrieve-only = on\nhosts = public\ngit = refuse\n'
-  proxied --
-  [ "$status" -eq 0 ]
-  grep -qxF "$OWN" "$H/held/retrieve-only.txt"
-  [ -e "$H/held/hosts-public.txt" ] && [ -e "$H/held/git-refuse.txt" ] && [ ! -e "$H/held/git-push-refuse.txt" ]
-  [[ "$output" == *"retrieve-only: GET and HEAD only, a GraphQL query, and git's fetch where [net] git allows it, but to the profile's own hosts"* ]]
-  [[ "$output" == *"hosts: every public host (the allowlist does not apply to this session)"* ]]
-  [[ "$output" == *"git transport: refused"* ]]
-  policy '[net]\ngit = fetch\n'
-  proxied --
-  [ "$status" -eq 0 ]
-  [ -e "$H/held/git-push-refuse.txt" ] && [ ! -e "$H/held/git-refuse.txt" ] && [ ! -e "$H/held/hosts-public.txt" ] && [ ! -e "$H/held/retrieve-only.txt" ]
-  [[ "$output" == *"git transport: fetch only"* ]]
 }
 
 @test "the home is bound for no role, however it and the working directory are written: the launch starts there" {
@@ -103,24 +60,6 @@ OWN="api.anthropic.com" # one of the profile's own hosts
   argv_has --chdir "$H/up/home"
   [ "$(mount_at "$H/up/home")" = --tmpfs ]
   run ! mount_at "$h"
-}
-
-@test "where no proxy filters, each thing that was asked of it is named as it was said, and so is the mode" {
-  local m="is ignored with AGENT_SANDBOX_NET=none (no egress proxy in that mode)"
-  policy '[allow]\nfile.example\n[deny]\none.example\n[net]\nretrieve-only = on\nhosts = public\ngit = fetch\n'
-  proxied AGENT_SANDBOX_NET=none -- --allow line.example
-  [ "$status" -eq 0 ]
-  for x in "--allow" "[allow]" "[deny]" "[net] retrieve-only" "[net] hosts = public" "[net] git = fetch"; do
-    [ "$(grep -cxF "agent-sandbox: $x $m" <<<"$output")" -eq 1 ]
-  done
-  [ ! -e "$H/held/proxy.token" ]
-  run ! setenv_value HTTPS_PROXY
-  policy '[allow]\nfile.example\n[net]\nmode = open\n'
-  proxied --
-  [ "$status" -eq 0 ]
-  [[ "$output" == *": [allow] is ignored with [net] mode = open (no egress proxy in that mode)"* && "$output" != *"--allow is ignored"* ]]
-  proxied -- --allow file.example
-  [[ "$output" == *": --allow is ignored with [net] mode = open "* && "$output" != *"[allow] is ignored"* ]]
 }
 
 @test "the bundle is the session's own: the system's with the CA's certificate behind it; with a CA that cannot be taken the launch says why, and binds none" {

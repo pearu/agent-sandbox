@@ -9,6 +9,8 @@
 #   runs/46607825117
 #   runs/46614841403
 #   runs/46640896155
+# Six of tests/unit are no fit: argv, dotfile-review, flags, seccomp, strict and tools, each
+# its fitted time less the share of the tests that have gone from it since.
 2.7	tests/integration/conda.bats
 20.7	tests/integration/connect-paths.bats
 4.3	tests/integration/connect-seed-only.bats
@@ -38,7 +40,7 @@
 1.3	tests/integration/watch-reads.bats
 663.3	tests/unit/accounts.bats
 14.8	tests/unit/addon.bats
-133.6	tests/unit/argv.bats
+40.6	tests/unit/argv.bats
 576.4	tests/unit/briefing.bats
 0.8	tests/unit/ci-workflow.bats
 53.7	tests/unit/config-channel.bats
@@ -51,11 +53,11 @@
 11.9	tests/unit/context.bats
 4.1	tests/unit/coverage.bats
 2.3	tests/unit/docs.bats
-199.3	tests/unit/dotfile-review.bats
+170.6	tests/unit/dotfile-review.bats
 553.9	tests/unit/dotfile.bats
 2.0	tests/unit/engine-size.bats
 5.5	tests/unit/example.bats
-223.7	tests/unit/flags.bats
+191.5	tests/unit/flags.bats
 2.9	tests/unit/func-coverage.bats
 5.1	tests/unit/harness.bats
 3.5	tests/unit/helpers.bats
@@ -91,7 +93,7 @@
 266.2	tests/unit/roles.bats
 144.9	tests/unit/routing.bats
 94.7	tests/unit/sandbox-source.bats
-46.3	tests/unit/seccomp.bats
+32.1	tests/unit/seccomp.bats
 18.7	tests/unit/serve-signals.bats
 59.4	tests/unit/serve.bats
 12.7	tests/unit/session-args.bats
@@ -101,8 +103,8 @@
 1.4	tests/unit/snapshot.bats
 6.2	tests/unit/statusline.bats
 3.5	tests/unit/stress.bats
-71.1	tests/unit/strict.bats
-27.3	tests/unit/tools.bats
+33.6	tests/unit/strict.bats
+18.9	tests/unit/tools.bats
 108.0	tests/unit/transcripts.bats
 1.9	tests/unit/traps.bats
 5.4	tests/unit/wait.bats
