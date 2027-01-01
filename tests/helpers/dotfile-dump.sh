@@ -11,8 +11,8 @@ set -uo pipefail
 # shellcheck source=/dev/null
 source "$1"
 
-ARRAYS=(_df_share _df_profile_kv)
-GLOBBED=(_df_role_globs _df_serve _df_agent)
+ARRAYS=(_df_profile_kv)
+GLOBBED=(_df_serve _df_agent)
 
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 

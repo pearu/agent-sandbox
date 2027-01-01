@@ -145,7 +145,7 @@ its comment lines grow by its banner's; the launch's time and processes are the 
 **The sections.** Each module's section opens with a banner, `# ===== MODULE NAME
 =====`, and a line on what the module does and the stage that moves it: search for
 `MODULE connect` to find connect. They run `cli core dotfile profile trust links connect
-briefing init roles serve remote install net keeper launch`: the header first, `core`
+init roles serve remote install net keeper launch`, as `briefing` has nothing left in bash: the header first, `core`
 after it since every module calls it, and `launch`, whose `agent_sandbox()` composes
 every feature, last, right above the lines that run the engine. A function's phases and
 nested functions stay inside it, whatever their module. A new function goes in its
@@ -292,7 +292,7 @@ profile and an account, and beside a record of what the engine did.
 **What each channel and path is given** (`launch/given.py`, Stage 5a, T112): the preset, how copy-on-write is made, and for each channel of the
 profile's, for the project and for each path declared its mode, source and scope, as one value, by one loop over what is said, in one order: the preset, `[share-memory]`,
 the file's `[connect]` for the role, the variable, the line. The same value has which files the role is briefed from. A line of `[connect]` has one reader, `core/connect.py`, which the
-review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that `--check`'s tables, the briefing and
+review asks too, so the two say the same of it; what no sandbox is given is `core/protected.py`'s. bash is handed the maps that `--check`'s tables and
 the keeper read (`_as_line_maps`), and the whole as one word, which it holds and hands to the launch's question unread (`Handed`); it keeps a copy of what is protected for the working directory, until its Task.
 `tests/python/test_given.py` holds it by clause, over whole inputs drawn from every place where a word may stand, and beside a record of what the engine did.
 
@@ -313,7 +313,7 @@ launch. A row of the list is a mount or a link that is made inside, and has bwra
 
 **A launch's one question** (`launch/mounted.py`, Stage 5a, T116, T120). bash hands down once, in a file of groups (`_as_launch_question`), the line's answer as one word that it has not read (`given.Handed`, with what the sandbox may reach), and what the profile's script and the launch alone say. The package decides
 all that the sandbox has, from the outer to the inner: its world (`launch/world.py`), the base and the places (`launch/base.py`, `launch/plan.py`), ssh's and the proxy's, and the variables (`launch/environment.py`); it judges the links, leaves the view on record, asks what has to be approved, makes the pins, and
-does what is to be done on the host. It writes all that bwrap is told, and answers the list of the mounts, for the keeper's record, what a session that joins reads, the mount points that the session's end takes away, and where the role's files are, for the briefing. The view (`core/mounts.py`) has what shows at each path, what a link brought, and of each link on a declared path's way where it leads and whether it gives the role something: so
+does what is to be done on the host. It writes all that bwrap is told, and answers the list of the mounts, for the keeper's record, what a session that joins reads, and the mount points that the session's end takes away. The view (`core/mounts.py`) has what shows at each path, what a link brought, and of each link on a declared path's way where it leads and whether it gives the role something: so
 `asb --trust` asks about the links for which a launch is refused, and no others. The gate is the review's (`trust/__init__.py`), handed in by the entry, as no feature imports another. Under `--preset native` nothing is asked: what was decided is made, and bound as it is.
 
 **What a launch does on the host** (`launch/made.py`, Stage 5a, T117) is done in one place, once all of it is judged and approved, and nowhere else: each source is opened; a link that lies in asb's own is covered; what is to be there is made, an account's links
@@ -344,6 +344,10 @@ by `--block-fd`, at a named pipe that it holds open for both itself, so that wit
 a copy of the host's mounts of its own, enters the sandbox, puts the layer over the blank, moves what was on that onto it, and writes the word. So nothing of a layer's directories is in the sandbox at any moment, and no program runs there before they are
 in their places: the keeper's payload is found by the sandbox's `PATH`, so it may be one of the role's. A session's own layer (`join-scoped`) is `components/join.py`'s, and comes here with Stage 6.
 `tests/python/test_layers.py` holds the step with the kernel's part played, and `tests/integration/layers.bats` with the real one.
+
+**What a session is told of its sandbox** (`launch/briefing.py`, `launch/briefs.py`, Stage 5a, T123). The text is a function of values, which reads nothing: the whole of it, the short form that the agent is handed at each start, and a word each for the
+profile's refusal hook. The launch's question makes the values, once its list of mounts is as it ends: what is said of a place is read off the mount that the launch made there, and a place with none is in no list. Each file is written once, before anything of the
+role's is made, and one that cannot be refuses the launch; the record of the purpose that the role was last told is the last thing that the question does. The profile's hook puts files of its own into the same directory before that, so bash makes the directory. `tests/python/test_briefing.py` has each sentence as a session reads it, by every value; `test_briefs.py` has the sentences and the mounts of one launch side by side.
 
 **What a role is started and watched with** (`launch/told.py`, Stage 5a, T113): the text of its first turn, the context and the asking file, its inbox, and where its summary line is, for a line of asb, by the file in
 force for the role. One line of a key holds, and a path in the project is `core/values.py`'s `project_path`, for the review too. A file that the role keeps is named by what `launch/given.py` gives the file's own place and that of

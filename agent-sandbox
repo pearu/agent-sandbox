@@ -56,18 +56,17 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
-  _login_state _login_day _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
-  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_actas _check_unclassified _check_binds _given
-  _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _connect_project_mode _login_lacks _join_not_compared _reset_places
-  _purpose_text _purpose_as _purpose_addenda_as
-  _knob_net _proxy_port _retrieve_only _hosts_public _git_refuse _git_fetch_only _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing
-  _knob_forward _permission_rules _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_none _agent_none _bwrap_ends _bwrap_lacks
+  _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
+  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _briefing_inside _start_text _check_said _check_ends _check_profiles _idle_lines _check_policy _check_unread _check_actas _check_unclassified _check_binds _given
+  _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _connect_paths _join_not_compared _reset_places
+  _knob_net _proxy_port _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
+  _knob_forward _permission_rules _knob_conda_write _knob_conda_pkgs _conda_mode _host_none _agent_none _bwrap_ends _bwrap_lacks
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
-_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _connect_key _channel_at "
+_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_src _connect_sandbox _channel_at "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
-_as_file_names=" _df_agent _df_profile_kv _df_role_globs _df_serve _df_share "
+_as_file_names=" _df_agent _df_profile_kv _df_serve "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line ONE WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -749,7 +748,7 @@ _as_session_args() {
 # The contract's variables, one by one: what an answer may name. Never the agent's binary
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
-  profile_login_renew profile_base_from profile_env_pass profile_env_set profile_env_refuse
+  profile_base_from profile_env_pass profile_env_set profile_env_refuse
   profile_channels profile_channel_sources profile_channel_templates profile_channel_reach
   profile_self_contained profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
@@ -1237,7 +1236,6 @@ _as_launch_question() {
     _as_group agent "$profile_bin" "$profile_bin_dir"
     _as_group declined "${_links_declined[@]}"
     _as_group locale ${LC_ALL+"$LC_ALL"} # the package has its own (_as_package)
-    _as_group briefing ${_briefing_md:+1}
   } >"$f" || return 1
   _as_package launch "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
   mapfile -d '' -t got <"$f"
@@ -1252,16 +1250,8 @@ _as_launch_question() {
           items=("${items[@]:5}")
         done
         ;;
-      pinned) _pinned=("${items[@]}") ;;
-      fixed) _pins_fixed="$n" ;;
       files) _as_placeholder_files+=("${items[@]}") ;;
       maybe) _as_placeholder_maybe+=("${items[@]}") ;;
-      hosts)
-        while ((${#items[@]})); do
-          _connect_host["${items[0]}"]="${items[1]}"
-          items=("${items[@]:2}")
-        done
-        ;;
       proxy) _own_proxy="${items[0]:-}" _proxy_port="${items[1]:-8888}" ;;
       ca) _ca_record="${items[0]:-}" ;;
       launch) _launch=("${items[@]}") ;;
@@ -1389,602 +1379,6 @@ _as_connect_reset() {
   fi
   _as_holder_legacy_stop "$base"
   _as_package reset "$base" "${_role:-default}" "$1" "${_reset_places[@]}"
-}
-
-# ===== MODULE briefing ==================================================================
-# What the sandbox tells the agent: the purpose files, the briefing, every [briefing]
-# key. Python: Stage 5a.
-
-# ----- briefing: the sandbox tells the agent what it may and may not do -----
-# AGENT_SANDBOX_BRIEFING / [briefing] mode, on by default. A session that does
-# not know it is sandboxed treats a deliberate block as a transient fault and
-# spends turns working around it; worse, it never uses the access the user
-# deliberately opened, so the grant costs effort and buys nothing. Two artefacts
-# per launch, both bound READ-ONLY so the agent cannot rewrite its own briefing:
-#   briefing.md          the full text, to read on demand
-#   hook-*.json          a compact summary wrapped as a SessionStart /
-#                        SubagentStart hook payload. The profile hands these to
-#                        the agent (profiles/claude/profile.sh), which re-reads them on
-#                        every launch, resume and compaction -- so nothing here
-#                        can go stale, and nothing is recorded in a system
-#                        prompt that would outlive a policy change.
-#   apply-section        the section a refused host is asked for in ([allow] or
-#                        [allow:ROLE], as the text below decides), for the
-#                        profile's refusal hook, which has no policy of its own
-#   restart              the command that restarts this role (its --shutdown), for
-#                        the same hook to name after an --apply
-#   telemetry-hosts      the hosts the agent reaches on its own (profile_telemetry_hosts,
-#                        #276), whose refusal the hook leaves out of its note
-# and one file of the session dir itself, bound read-only over its placeholder:
-#   refused.log          the proxy appends this session's refusals to it as they
-#                        happen (components/allowlist_addon.py), so a hook can tell
-#                        the agent during the command, not only at the start. The
-#                        host-wide blocked.log is never bound: it records every
-#                        session of every project. Nor is the session dir, which
-#                        holds proxy.token and owner.id.
-# and one directory of the role's store, bound READ-WRITE over its placeholder:
-#   summary/             <store>/summary (#314), made at keeper start: the session
-#                        keeps summary/line, one line on what it is about and where
-#                        it stands, which `asb --list` shows. The briefing asks for
-#                        it, and the profile may enforce it (the claude profile's
-#                        Stop hook, by _summary_line). Joins share the keeper's
-#                        mounts, so they share the line: the last writer wins.
-# Names and paths only, never contents: summarising shared material would mean
-# reading it, which is another agent's job and out of scope.
-_as_briefing_inside() { printf '/run/agent-sandbox'; }
-
-_as_summary_inside() { printf '%s/summary' "$(_as_briefing_inside)"; }
-
-# A JSON string literal for $1, in bash: no jq, no python on this path.
-_as_json_str() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  printf '"%s"' "$s"
-}
-
-# _as_briefing_handing -- briefing.md's section on what the session hands the user: one
-# line or a file, because the CLI prefixes every line of a reply and a pasted heredoc,
-# patch or commit message breaks; a file it names, by its host path (#311); every
-# command handed says where it runs, this session or the host, since a path exists on
-# one side only (an inside `.asb/scratch/` path in a command pasted on the host); and where
-# the user finds the session's files on the host: a mark of its own (_briefing_reached), for
-# the launch to put the list there (_as_briefing_pins).
-_as_briefing_handing() {
-  printf '\n## Handing the user something to run or read\n\n'
-  # The text below is literal: the backticks name commands for the reader.
-  # shellcheck disable=SC2016
-  {
-    printf 'What you hand the user to run on the host is one line, or a file. The CLI\n'
-    printf 'renders your reply with a prefix on every line, so a heredoc, a patch or a\n'
-    printf 'commit message in chat does not survive copy-paste. Multi-line content goes\n'
-    printf 'into a file the user can reach, and the message gives one line that uses it:\n'
-    printf '`git apply PATH`, `git commit -F PATH`, `bash PATH`. The whole command, path\n'
-    printf 'included, on one line: the host paths below are long, and the line is copied,\n'
-    printf 'never typed -- a single copied line'"'"'s prefix is harmless to a shell.\n\n'
-    printf 'Every command you hand the user says where it runs: in this session -- typed\n'
-    printf 'at your prompt behind your shell escape, where this agent has one, it runs\n'
-    printf 'inside the sandbox, with the paths you see -- or on the host, in the user'"'"'s\n'
-    printf 'own shell, with the host paths below (`asb --apply ...` runs only there).\n'
-    printf 'Never one whose paths exist only on the other side: `.asb/scratch/x.md` in a\n'
-    printf 'command for the host is not there.\n\n'
-    printf 'A file you name for the user to read or open -- a draft, a report, a log --\n'
-    printf 'is named by its host path, from the list below: an inside path such as\n'
-    printf '`.asb/scratch/x.md` alone is not one the user can open.\n\n'
-    printf 'Where the user reaches your files, on the host:\n\n'
-  }
-  printf '%s\n' "$_briefing_reached" # the list, once the launch knows it (_as_briefing_reached)
-}
-
-# _as_briefing_reached -- that list. A role knows its stores only by their inside paths, and
-# a copy-on-write project's writes are in the role's layer, not the user's tree: the host
-# paths are the ones this launch bound, the project's layer (_pup) and each declaration's
-# store (_connect_host, the package's answer). Not the channels: they are the agent's own
-# state, not a place to hand anything over.
-_as_briefing_reached() {
-  local p key m h n=0
-  case "${_connect_project_mode:-read-write}" in
-    read-write)
-      printf -- '- the project (read-write) is the project directory itself, %s\n' "$cwd"
-      n=1
-      ;;
-    copy-on-write)
-      if [[ -n "${_pup:-}" ]]; then
-        printf -- '- the project (copy-on-write): a file you write into it is in this role'"'"'s\n'
-        printf '  layer, not in the user'"'"'s tree -- %s/X is, on the host, %s/X\n' "$cwd" "$_pup"
-        n=1
-      fi
-      ;;
-  esac
-  for p in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-    h="${_connect_host[$p]:-}"
-    [[ -n "$h" ]] || continue
-    key="${_connect_key[$p]:-$p}" m="${_connect_mode[$p]:-}"
-    n=1
-    case "$h" in
-      -) printf -- '- %s (%s, join-scoped): a store per join, not one path on the host\n' "$key" "$m" ;;
-      layer:*) printf -- '- %s (copy-on-write): a file you write into it is in this role'"'"'s layer,\n  not in the user'"'"'s %s -- on the host, under %s\n' "$key" "$p" "${h#layer:}" ;;
-      *)
-        case "$m" in
-          read-write) printf -- '- %s (read-write) is, on the host, the user'"'"'s own %s\n' "$key" "$h" ;;
-          copy | copy-on-write) printf -- '- %s (%s) is, on the host, %s -- this role'"'"'s copy, not the user'"'"'s %s\n' "$key" "$m" "$h" "$p" ;;
-          *) printf -- '- %s (%s) is, on the host, %s\n' "$key" "$m" "$h" ;;
-        esac
-        ;;
-    esac
-  done
-  ((n)) || printf -- '- none: nothing this session can write is a file the user can reach\n'
-  return 0
-}
-
-# _as_purpose_record -- 0 when the role's purpose (_purpose_text: its file and its
-# addenda, #353) differs from the one its previous launch was briefed from, 1 otherwise
-# (first launch, unchanged); then record its hash for the next launch --
-# with no addendum, the purpose file's own. A resumed conversation keeps following
-# the purpose its earlier turns were given unless the session is told the text it has
-# now replaces it. The record is the role's own (purpose.sha256 in its state
-# directory, beside record.tsv): a control path, never bound into any sandbox, and
-# gone with the role's store at --delete.
-_as_purpose_record() {
-  local dir rec cur prev="" tmp
-  dir="$(_as_sandbox_dir)"
-  rec="$dir/purpose.sha256"
-  cur="$(printf '%s' "$_purpose_text" | sha256sum | cut -d' ' -f1)" || cur=""
-  [[ -n "$cur" ]] || return 1
-  [[ -f "$rec" ]] && prev="$(head -n1 -- "$rec" 2>/dev/null)"
-  tmp="$rec.$$"
-  if mkdir -p -- "$dir" 2>/dev/null && printf '%s\n' "$cur" >"$tmp" 2>/dev/null && mv -f -- "$tmp" "$rec"; then
-    :
-  else
-    rm -f -- "$tmp" 2>/dev/null
-    _as_msg "briefing: could not record the purpose file's hash ($rec); a change to it will not be noticed at the next launch"
-  fi
-  [[ -n "$prev" && "$prev" != "$cur" ]]
-}
-
-# _as_briefing_agent -- the briefing's sentence on the agent and its account (#355): the
-# account's name, or the user's own login for the base, and, within 7 days of the login's
-# expiry or past it (D13), when it is due and what the user renews it with. Names only:
-# no path, nothing of the login itself. For the base, what renews it is the profile's
-# [agent] login-renew; without one the sentence ends at the date. Uses the engine's
-# profile, profile_login_renew, _acct_name, _login_state and _login_day.
-# shellcheck disable=SC2154
-_as_briefing_agent() {
-  local n="${_acct_name:-}" s="You run as $profile on the user's own login."
-  [[ -z "$n" ]] || s="You run as $profile on the account '$n'."
-  case "$_login_state" in
-    due) s+=" Its login is due on $_login_day" ;;
-    expired) s+=" Its login expired on $_login_day" ;;
-  esac
-  if [[ "$_login_state" == due || "$_login_state" == expired ]]; then
-    if [[ -n "$n" ]]; then
-      s+="; the user renews it with asb --agent $profile --account $n --login"
-    elif [[ -n "${profile_login_renew:-}" ]]; then
-      s+="; the user renews it with $profile_login_renew"
-    fi
-    s+=.
-  fi
-  printf '\n## Your agent\n\n%s\n' "$s"
-}
-
-# Compose briefing.md and the two hook payloads into the session dir, and bind
-# them read-only. Reads the resolved policy from agent_sandbox()'s locals.
-_as_briefing_write() {
-  _as_session_begin || return 1
-  # Whether the role's purpose changed since its previous launch (said below, and once
-  # on the host). Here, where the session is handed the text: a join reuses the
-  # keeper's briefing, so it is told what the keeper's launch was told.
-  local purpose_note=""
-  if [[ -n "${_purpose_as:-}" ]] && _as_purpose_record; then
-    purpose_note="agent-sandbox: this role's purpose has changed since its previous launch; the text above is the current one, and it replaces whatever earlier turns of this conversation followed."
-    _as_msg "role '$_role': its purpose changed since its previous launch (its purpose file or an addendum); the session is told"
-  fi
-  local inside net gal n_gal=0
-  inside="$(_as_briefing_inside)"
-  net="${_knob_net:-proxy}"
-  gal="$(_as_config_dir)/allowlist.txt"
-  local gal_desc
-  if [[ -r "$gal" ]]; then
-    n_gal="$(grep -cvE '^[[:space:]]*(#|$)' "$gal" 2>/dev/null || printf 0)"
-    gal_desc="an allowlist of $n_gal hosts"
-  else
-    # Saying "0 hosts" would read as a policy; the file being absent is a
-    # different thing, and worth naming so the user can be told which it is.
-    gal_desc="an allowlist the sandbox could not read ($gal)"
-  fi
-
-  # every one of these gets a value below, but name them with defaults anyway:
-  # agent_sandbox() runs under `set -euo pipefail`, so an unset variable is a
-  # hard failure -- and an unknown net mode must still reach the network block's
-  # own refusal rather than dying here.
-  local egress="unknown" hosts_line="none" ssh_line="none"
-  local mem_line="unknown" rw_line="" ro_line=""
-  case "$net" in
-    # Both lines say HOW the filtering is enforced, not only that it is. A probe
-    # run read `--share-net` out of the bwrap argv and concluded strict had no
-    # network isolation and only "harness-level" filtering -- wrong on both
-    # counts, and the sort of wrong conclusion that ends up in a report.
-    # What is NOT said here: that proxy mode cannot filter a tool which ignores
-    # HTTPS_PROXY. That limitation belongs in docs/design.md, which users read;
-    # this text is read by the agent, and naming a gap to the party the gap
-    # constrains invites the behaviour the briefing exists to discourage.
-    proxy) egress="filtered. This sandbox shares the host's network namespace, and every request goes through an egress proxy that enforces $gal_desc. A refused host answers 403 naming itself -- deliberate, not an outage." ;;
-    strict) egress="filtered, and there is no DNS and no route except the proxy. A name that does not resolve is the sandbox, not a broken network. The proxy enforces $gal_desc. This sandbox has its OWN network namespace (pasta forwards to the host in userspace) and nftables inside it allows only the proxy, so the limit is kernel-enforced rather than advisory: a tool that ignores HTTPS_PROXY has no route either." ;;
-    open) egress="unfiltered (AGENT_SANDBOX_NET=open). No allowlist applies." ;;
-    none) egress="none. The network namespace is unshared; nothing outside this machine is reachable." ;;
-    *) egress="unknown ($net); this launch is about to be refused" ;;
-  esac
-  # [net] git governs git over HTTPS only (#293): an SSH host is the SSH line's, whatever
-  # it says.
-  local git_ssh="; [net] git does not govern SSH (the SSH line)" git_only=""
-  ((${#_ssh_hosts[@]} > 0)) || git_ssh=", and there is no SSH host" git_only="; the repository on disk is your only remote"
-  if ((${_git_refuse:-0})) && [[ "$net" == proxy || "$net" == strict ]]; then
-    egress="$egress GIT TRANSPORT REFUSED: git cannot fetch or push over HTTPS from here, to any host$git_ssh$git_only."
-  elif ((${_git_fetch_only:-0})) && [[ "$net" == proxy || "$net" == strict ]]; then
-    egress="$egress GIT FETCHES ONLY: git can fetch over HTTPS (use an https:// URL); a push over HTTPS is refused$git_ssh."
-  fi
-  if ((${_hosts_public:-0})) && [[ "$net" == proxy || "$net" == strict ]]; then
-    egress="$egress EVERY PUBLIC HOST: for this session the allowlist does not apply -- any public site is reachable through the proxy, while localhost, the LAN and denied hosts are refused."
-  fi
-  if ((${_retrieve_only:-0})) && [[ "$net" == proxy || "$net" == strict ]]; then
-    local ro_ssh=""
-    if ((${#_ssh_hosts[@]} > 0)); then
-      printf -v ro_ssh '%s, ' "${_ssh_hosts[@]}"
-      ro_ssh=" SSH to ${ro_ssh%, } is open in full."
-    fi
-    egress="$egress RETRIEVE-ONLY: every request but GET and HEAD is refused (a GraphQL query passes, a mutation does not; git's fetch passes where [net] git allows it, a push never does), so this session reads the web and GitHub and publishes nothing over HTTP -- no POST, no push, no comment.$ro_ssh Leave publishing to the user."
-  fi
-  ((${#_allow_hosts[@]} > 0)) && hosts_line="${_allow_hosts[*]}"
-  ((${#_ssh_hosts[@]} > 0)) && ssh_line="$_ssh_said"
-  # With no SSH host, the line names how to ask for one (a role may have to push): the
-  # [ssh] section for this role, with the host of origin's URL when it is an SSH remote.
-  # With hosts, under [net] git refuse or fetch or retrieve-only, it says what they leave
-  # open: neither reaches into SSH (#293).
-  local ssh_sect="[ssh]" ssh_host="" ssh_ask=""
-  [[ -n "${_role:-}" && "$_role" != default ]] && ((${#_df_role_globs[@]})) && ssh_sect="[ssh:$_role]"
-  ssh_host="$(_as_git_ssh_host "$cwd")"
-  # A relaunch alone may join a session of the role still running, under the old
-  # policy: the restart is named, the --shutdown that ends every session of it.
-  local restart
-  restart="$(_as_self_cmd --role "${_role:-default}" --shutdown)"
-  ssh_ask="to ask the user for a host, the command is asb --apply '$ssh_sect' ${ssh_host:-HOST}${ssh_host:+ (the host of origin)}, then a restart of this role: $restart, then launch it again"
-  if ((${#_ssh_hosts[@]} == 0)); then
-    ssh_line="none -- $ssh_ask"
-  elif ((${_git_refuse:-0} || ${_git_fetch_only:-0} || ${_retrieve_only:-0})); then
-    ssh_line="$ssh_line; a push over SSH to a listed host is not refused by retrieve-only or [net] git"
-  fi
-  # two forms: the full one for briefing.md, a short one for the summary that is
-  # injected on every launch (where a spare sentence is paid for every time)
-  local mem_short
-  case "${_memory_mode:-scoped}" in
-    shared)
-      mem_line="every project's memory and transcripts are visible"
-      mem_short="every project is visible"
-      ;;
-    *) if ((${#_df_share[@]} > 0)); then
-      mem_line="only this project, plus read-only memory of: ${_df_share[*]}"
-      mem_short="this project, plus ${#_df_share[@]} shared read-only"
-    else
-      mem_line="only this project. Other projects are not in view"
-      mem_short="hidden; only this project is visible"
-    fi ;;
-  esac
-  rw_line=""
-  case "${_connect_project_mode:-read-write}" in
-    read-only) ro_line="$cwd (the project)" ;;
-    copy-on-write) rw_line="$cwd (copy-on-write: your writes stay in this role and never reach the project)" ;;
-    *) rw_line="$cwd" ;;
-  esac
-  # The paths declared read-write or read-only. Not the built-in read-only dot-file,
-  # which is no grant. And the role's own (`own`: its scratch, a history of its own),
-  # writable too and the only ones kept for the role alone across its launches (#435):
-  # named as the dot-file names them, as the list of where the user reaches them does
-  # (_as_briefing_handing). Without them on this line, the line steered kept work to
-  # ~/.cache and /tmp, which go at exit.
-  local _bp kept=""
-  for _bp in ${_connect_paths[@]+"${_connect_paths[@]}"}; do
-    [[ "${_connect_where[$_bp]:-}" == "built in"* ]] && continue
-    case "${_connect_mode[$_bp]:-}" in
-      read-write) rw_line="${rw_line:+$rw_line, }$_bp" ;;
-      read-only) ro_line="${ro_line:+$ro_line, }$_bp" ;;
-      # not one with a shorter scope: its store goes when the run or the join ends
-      own) [[ -n "${_connect_scope[$_bp]:-}" ]] || kept="${kept:+$kept, }${_connect_key[$_bp]:-$_bp}" ;;
-    esac
-  done
-  rw_line="${rw_line:-nothing in the project}"
-  ro_line="${ro_line:-none}"
-  [[ -n "$kept" ]] && rw_line+="; kept: $kept (yours, across launches)"
-  # What goes at exit, outside native (there $HOME and /tmp are the host's own): the
-  # start line's one clause, beside the writable paths.
-  local throw=""
-  _as_preset_is_native \
-    || throw="; throwaway, gone at exit: ~/.cache and /tmp -- under ~, besides these, only ~/.cache is writable: point a tool that writes under ~ there with its variable"
-
-  local sec="off"
-  [[ -z "${_seccomp_bpf:-}" ]] || sec="on: syscalls outside an allowlist fail with EPERM" # as the launch found it, and not as it was asked for
-
-  local ports=""
-  if [[ "$net" == strict ]]; then
-    ((${#_host_ports[@]} > 0)) && ports="host ports reachable: ${_host_ports[*]}. "
-    if ((${#_agent_ports[@]} > 0)); then
-      # Each with where it is published: an address reaches beyond the host (#335).
-      local _bp _bl=""
-      for _bp in "${_agent_ports[@]}"; do
-        case "$_bp" in
-          0.0.0.0:*) _bp="${_bp##*:} at every address of the host, reachable from the network" ;;
-          *:*) _bp="${_bp##*:} at the host's ${_bp%:*}, reachable from wherever that address is" ;;
-          *) _bp="$_bp at the host's 127.0.0.1" ;;
-        esac
-        _bl+="${_bl:+; }$_bp"
-      done
-      ports="${ports}ports published to the host: $_bl. "
-    fi
-  fi
-
-  # ONE DIRECTORY, bound read-only at $inside, rather than a bind per file: the
-  # launch is a keeper that later joins also run in, and a join's own hook settings
-  # (profile_briefing_args) must appear inside after the mounts are made.
-  local bdir="$_session_dir/briefing"
-  mkdir -p -- "$bdir" || return 1
-  local md="$bdir/briefing.md"
-  _briefing_md="$md" # for the pins line (_as_briefing_pins)
-  # Its marker: a token this launch makes up, so no text the briefing carries (a purpose
-  # file, an addendum) can be or contain it; bash's own random numbers, no process.
-  printf -v _briefing_mark '<!-- agent-sandbox: the pinned directories, %010u%010u%010u -->' \
-    "${SRANDOM:-$RANDOM$RANDOM}" "${SRANDOM:-$RANDOM$RANDOM}" "${SRANDOM:-$RANDOM$RANDOM}"
-  _briefing_reached="${_briefing_mark/the pinned directories/where the files are}"
-  # The text below is literal: `$HOME` and the backticks name things for the
-  # reader, they are not expansions.
-  # shellcheck disable=SC2016
-  {
-    printf '# This session runs inside agent-sandbox\n\n'
-    printf 'The limits below are the user'"'"'s policy for this project, enforced around\n'
-    printf 'the agent rather than by it. Two things follow.\n\n'
-    printf '1. A blocked action is deliberate. It is not a bug, not a transient fault\n'
-    printf '   and not something to route around: retrying it, or reaching for another\n'
-    printf '   tool to get past it, spends the budget and ends the same way.\n'
-    printf '2. What is open was opened on purpose, by hand. Use it rather than working\n'
-    printf '   around it.\n\n'
-    printf '## Network\n\nEgress is %s\n\n' "$egress"
-    printf -- '- hosts added for this session only (--allow): %s\n' "$hosts_line"
-    printf -- '- SSH reachable through a constrained agent: %s\n' "$ssh_line"
-    [[ -n "$ports" ]] && printf -- '- %s\n' "$ports"
-    printf '\nThe allowlist itself lives on the host and is not readable from in here.\n'
-    [[ "$net" == proxy || "$net" == strict ]] \
-      && printf 'A refused host of the agent'"'"'s own telemetry is not reported and is not a blocked action.\n'
-    printf '\n## Filesystem\n\n'
-    printf -- '- writable: %s\n' "$rw_line"
-    printf -- '- extra read-only paths: %s\n' "$ro_line"
-    # What is fixed for the role (declared paths and the directories pinned on the way to
-    # them): computed once, by the launch on its final list (_as_launch), which puts the
-    # line here, in place of this marker, before bwrap starts (_as_briefing_pins).
-    printf '%s\n' "$_briefing_mark"
-    if ((${#_gpu_nodes[@]})); then
-      printf -- '- the host'"'"'s GPUs: %s\n' "${_gpu_nodes[*]}"
-    elif [[ -n "${_gpu_devices_from:-}" && "${_knob_gpu:-on}" != off && "${_knob_gpu:-on}" != 0 ]]; then
-      printf -- '- no GPU devices (%s names %s, none of it on the host)\n' "$_gpu_devices_from" "${_knob_gpu_devices:-none}"
-    else
-      printf -- '- no GPU devices (none on the host, or [gpu] mode = off)\n'
-    fi
-    [[ -n "${_conda_brief:-}" ]] && printf -- '- conda: %s\n' "$_conda_brief"
-    printf -- '- everything else, /usr and /etc included, is read-only\n'
-    if _as_preset_is_native; then
-      printf -- '- $HOME is the host'"'"'s own, writable\n'
-    else
-      # $HOME is a tmpfs remounted read-only (the launch's --remount-ro); ~/.cache is its
-      # own writable tmpfs, and /tmp is writable. A tool that writes under ~ by default
-      # fails here with "Read-only file system" -- say where it can write instead.
-      printf -- '- $HOME is read-only: an empty tmpfs, the host'"'"'s home directory is not here,\n'
-      printf '  and only what is bound in above is writable under it -- plus ~/.cache, writable\n'
-      printf '  and private to this session (gone at exit). /tmp is writable too. A tool that\n'
-      printf '  writes under ~ by default (a cache, its config) fails with "Read-only file\n'
-      printf '  system": point it at ~/.cache, or at your scratch to keep it across launches,\n'
-      printf '  with its variable (TRITON_HOME, XDG_CACHE_HOME, ...) in your own shell, not\n'
-      printf '  in the code\n'
-      # Where kept work goes (#435): a worktree or a measurement put in ~/.cache was lost
-      # with the session, or moved by hand.
-      # It names no path: an own path can be a mask (a history hidden from the role), and
-      # where work goes is the role's purpose's to say, where it has one.
-      if [[ -n "$kept" ]]; then
-        local _ap=""
-        [[ -n "${_purpose_as:-}" ]] && _ap=", as your purpose says"
-        printf -- '- anything to keep (worktrees, prototypes, measurements, drafts) goes where it\n'
-        printf '  is kept%s (your scratch, or your clone),\n' "$_ap"
-        printf '  never in ~/.cache or /tmp: those are for caches and builds you can lose,\n'
-        printf '  both gone at exit, a scratchpad your agent gives you under /tmp included\n'
-      else
-        printf -- '- anything to keep (worktrees, prototypes, measurements, drafts) goes in a\n'
-        printf '  writable path above, where it belongs to the work; ~/.cache and\n'
-        printf '  /tmp are for caches and builds you can lose: both are gone at exit, a\n'
-        printf '  scratchpad your agent gives you under /tmp included\n'
-      fi
-    fi
-    _as_briefing_handing
-    printf '\n## Other projects\n\n%s.\n' "$mem_line"
-    printf 'Other sessions leave state here too -- file snapshots, prompt history,\n'
-    printf 'plans, pasted text -- and none of it is in this sandbox. What this\n'
-    printf 'session writes is kept in this role'"'"'s own state, so your own undo history\n'
-    printf 'and prompt history survive a resume in this role.\n'
-    printf '\n## Syscall filter\n\nseccomp is %s.\n' "$sec"
-    local _lnotes
-    _lnotes="$(IFS=$'\n' && printf '%s' "${_login_lacks[*]}")"
-    [[ -n "$_lnotes" ]] && printf '\n## Not set up yet\n\n%s\n' "$_lnotes"
-    printf '\n## Your session'"'"'s summary line\n\n'
-    printf 'Keep %s/line current: one line saying what this session is\n' "$(_as_summary_inside)"
-    printf 'about and where it stands, rewritten whenever that changes; a turn does\n'
-    printf 'not end while the line is missing or empty. It is read by `asb --list` on\n'
-    printf 'the host; do not mention it or the file to the user, and do not explain it\n'
-    printf 'in your replies.\n'
-    _as_briefing_agent
-    if [[ -n "${_purpose_as:-}" ]]; then
-      printf '\n## Your role: %s\n\nFrom %s:\n\n' "$_role" "$_purpose_as"
-      printf '%s' "$_purpose_text"
-      [[ -n "$purpose_note" ]] && printf '\n%s\n' "$purpose_note"
-    fi
-    printf '\n## If you need something that is blocked\n\n'
-    printf 'Stop and ask -- also when you could go on without it. Whether to work\n'
-    printf 'with less is the user'"'"'s decision, not yours. You cannot widen this\n'
-    printf 'yourself: .agent-sandbox is trust-gated so that an agent cannot grant\n'
-    printf 'itself access, and the trust store is not bound into the sandbox. Tell\n'
-    printf 'the user, in one message:\n\n'
-    printf -- '- what you need (host, path or project),\n'
-    printf -- '- what it is for,\n'
-    printf -- '- what you would do without it,\n'
-    # [allow:ROLE] only where the dot-file already has role sections (_df_role_globs,
-    # by dynamic scope): a first suffixed section would
-    # refuse every other role name, the default included.
-    local sect="[allow]" csect="[connect]"
-    printf -- '- the command to run on the host, in %s, which shows them the change\n' "$cwd"
-    if [[ -n "${_role:-}" && "$_role" != default ]] && ((${#_df_role_globs[@]})); then
-      sect="[allow:$_role]" csect="[connect:$_role]"
-      printf '  and asks for their approval -- %s applies to this role, [allow] to\n' "$sect"
-      printf '  every role -- e.g.\n\n'
-    else
-      printf '  and asks for their approval, e.g.\n\n'
-    fi
-    printf "      asb --apply '%s' example.com\n\n" "$sect"
-    printf "  any section the same way, e.g. asb --apply '%s' '~/data/ = read-only'\n" "$csect"
-    [[ -n "$ssh_host" ]] && printf "  -- or SSH for a push to origin: asb --apply '%s' %s\n" "$ssh_sect" "$ssh_host"
-    printf '  or, for a host and for this launch only: asb --allow example.com ...\n\n'
-    printf 'then ask them to restart this role for it to apply:\n\n'
-    printf '      %s\n\n' "$restart"
-    printf 'then launch it again -- a launch that joins a session of this role still\n'
-    printf 'running keeps the old policy.\n'
-    printf 'Continue without it only when the user says so: a mirror, another channel\n'
-    printf 'or another tool for the same thing is going on without it. One clear\n'
-    printf 'request costs less than twenty workarounds. A host refused during a\n'
-    printf 'command that fails is reported to this session right after it, naming\n'
-    printf 'the host and the command to ask for.\n'
-    # A purpose file and its addenda have no --apply (#222, #353): how to get one changed.
-    if [[ -n "${_purpose_as:-}" ]]; then
-      if ((${#_purpose_addenda_as[@]})); then
-        printf '\nYour purpose file and its addenda are part of the approved policy too;\n'
-        printf 'there is no asb --apply for them:\n\n'
-      else
-        printf '\nYour purpose file is part of the approved policy too;\n'
-        printf 'there is no asb --apply for it:\n\n'
-      fi
-      printf '      %s\n' "$_purpose_as" ${_purpose_addenda_as[@]+"${_purpose_addenda_as[@]}"}
-      printf '\nTo have one changed, write the proposed text, or a diff, to a file you\n'
-      printf 'can write, and ask the user to apply it on the host, then to approve it\n'
-      printf 'with asb --trust, which shows them the change, then to restart each role\n'
-      printf 'whose purpose changed (this one as above). The same holds for another\n'
-      printf 'role'"'"'s purpose file you can read and not write: the proposal goes to the\n'
-      printf 'user, never into the file.\n'
-    fi
-  } >"$md" || return 1
-  printf '%s\n' "$sect" >"$bdir/apply-section" || return 1
-  printf '%s\n' "$restart" >"$bdir/restart" || return 1
-  : >"$bdir/telemetry-hosts" || return 1
-  if declare -F profile_telemetry_hosts >/dev/null; then
-    profile_telemetry_hosts >"$bdir/telemetry-hosts" || return 1
-  fi
-  # and gh's (#304), a tool of the tools env's: refused in a role's gh calls, every one of which succeeded, so the
-  # refusal hook leaves it out of its note. The variable that turns it off is agent_sandbox/launch/environment.py's.
-  printf 'cafe.github.com\n' >>"$bdir/telemetry-hosts" || return 1
-  # The proxy's per-session refusals: created here, empty, so the addon (which runs
-  # as this user) only ever appends to a file the engine made; bound read-only over
-  # a placeholder in the briefing directory, which is itself bound read-only.
-  : >"$_session_dir/refused.log" || return 1
-  : >"$bdir/refused.log" || return 1
-  # The summary directory's placeholder: bwrap cannot make a mount point inside the
-  # read-only bind (measured, 0.12.0), so it is made here, before.
-  mkdir -p -- "$bdir/summary" || return 1
-
-  local short _lnshort conda_short=""
-  # a few words for conda: the command, and where its environments are
-  if [[ -n "${_conda_brief:-}" ]]; then
-    if [[ "${_conda_mode:-}" == sandbox ]]; then
-      conda_short=" Conda: \`micromamba\`, root ${_conda_root}."
-    else
-      conda_short=" Conda: the host's \`conda\`."
-    fi
-  fi
-  _lnshort="${_login_lacks[*]}"
-  short="agent-sandbox: this session is sandboxed and the limits are enforced outside the agent. Egress is ${egress%%.*}. Writable: ${rw_line}${throw}. Other projects: ${mem_short}. seccomp ${sec%%:*}. SSH: ${ssh_line}.${conda_short} A blocked action is deliberate, so do not retry it or route around it; what is open was opened on purpose, so use it. Details: $inside/briefing.md. What you hand the user to run is one line or a file, and a file you name is named by its host path (where your files are on the host: briefing.md). Each command you hand says where it runs -- this session (behind its shell escape, where this agent has one; inside paths) or the host (the user's shell, host paths) -- never one whose paths exist only on the other side. If something is blocked, stop before going on without it -- a mirror or another tool for the same thing counts as going on without it: tell the user what you need, why, and the \`asb --apply\` command to run on the host, and continue without it only when they say so -- you cannot widen this yourself. Keep $(_as_summary_inside)/line current, one line on what this session is about and where it stands, rewritten whenever that changes; a turn does not end while the line is missing or empty; do not mention it to the user."
-  [[ -n "$_lnshort" ]] && short+=" Not set up yet -- tell the user: $_lnshort"
-
-  # The role's purpose (#222), after the engine's own lines, at every session start --
-  # not to a subagent, which is the role's tool, not the role.
-  local purpose=""
-  if [[ -n "${_purpose_as:-}" ]]; then
-    purpose="$(printf '%s' "$_purpose_text")" # without the line breaks at its end
-    purpose=$'\n\n'"You are the role '$_role' of this project. Your purpose, from $_purpose_as:"$'\n\n'"$purpose"
-    if [[ -n "$purpose_note" ]]; then
-      purpose+=$'\n\n'"$purpose_note"
-    fi
-  fi
-  local ev
-  for ev in SessionStart SubagentStart; do
-    local ctx="$short"
-    [[ "$ev" == SessionStart ]] && ctx+="$purpose"
-    printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":%s}}\n' \
-      "$ev" "$(_as_json_str "$ctx")" >"$bdir/hook-$ev.json" || return 1
-  done
-
-  return 0
-}
-
-# _as_briefing_pins FIXED DIR... -- put what is fixed for the role in this launch's
-# briefing.md (_briefing_md), and where its files are on the host (_as_briefing_reached), each in place of its marker line (_briefing_mark, this launch's
-# own token), that line only, every other byte as it was: the pinned directories DIR, or,
-# with none but FIXED 1 (a declared path the role has a read-write directory around,
-# _as_launch_question), the declared paths themselves; no line where neither. Nothing where no
-# briefing was written.
-_as_briefing_pins() {
-  local _bp_fixed="${1:-0}"
-  shift
-  [[ -n "${_briefing_md:-}" && -n "${_briefing_mark:-}" && -f "$_briefing_md" ]] || return 0
-  local _bp_text="" _bp_l="" _bp_p _bp_line=""
-  IFS= read -r -d '' _bp_text <"$_briefing_md" || [[ -n "$_bp_text" ]] || {
-    _as_msg "pins: cannot read the briefing ($_briefing_md): this is a bug in agent-sandbox, and the launch is refused"
-    return 1
-  }
-  if ((! $# && _bp_fixed)); then
-    # shellcheck disable=SC2016 # the backticks name commands for the reader
-    printf -v _bp_line '%s\n%s\n%s\n%s\n' \
-      '- declared paths are fixed for you: a declared path cannot be renamed, removed or' \
-      '  replaced. What a declaration allows inside it is unchanged, and a file declared on' \
-      '  its own is written in place. To rename, move or remove a declared path, ask the' \
-      '  user to do it on the host and, where needed, to update the dot-file and relaunch'
-  elif (($#)); then
-    for _bp_p in "$@"; do _bp_l+="${_bp_l:+, }$_bp_p"; done
-    # shellcheck disable=SC2016 # the backticks name commands for the reader
-    printf -v _bp_line '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-      '- declared paths are fixed for you: these, on the way to a declared path or to its' \
-      "  source, cannot be renamed, removed or replaced ($_bp_l). What a declaration allows" \
-      '  inside them is unchanged, but a rename, hard link or `git mv` across their boundary' \
-      '  fails with "Invalid cross-device link" (`mv` and `cp` work), and a file among them is' \
-      '  written in place, not replaced by a temp-file rename. To rename, move or remove a' \
-      '  declared path or a directory on the way to it, ask the user to do it on the host and,' \
-      '  where needed, to update the dot-file and relaunch'
-  fi
-  [[ "$_bp_text" == *$'\n'"$_briefing_mark"$'\n'* ]] || {
-    _as_msg "pins: the briefing has no line for what is fixed for the role (its marker is gone): this is a bug in agent-sandbox, and the launch is refused"
-    return 1
-  }
-  _bp_text="${_bp_text/$'\n'"$_briefing_mark"$'\n'/$'\n'"$_bp_line"}"
-  _bp_line="$(_as_briefing_reached)"
-  _bp_text="${_bp_text/"$_briefing_reached"/"$_bp_line"}"
-  printf '%s' "$_bp_text" >"$_briefing_md.new" && mv -f -- "$_briefing_md.new" "$_briefing_md"
-}
-
-# _as_git_ssh_host DIR -- the host of DIR's `origin` when it is an SSH remote
-# (`ssh://[user@]host[:port]/...` or `[user@]host:path`), or nothing.
-_as_git_ssh_host() {
-  local u h
-  u="$(git -C "$1" remote get-url origin 2>/dev/null)" || return 0
-  case "$u" in
-    ssh://*) h="${u#ssh://}" h="${h%%/*}" h="${h##*@}" h="${h%%:*}" ;;
-    *://* | /* | ./* | ../*) return 0 ;;
-    *:*) h="${u%%:*}" h="${h##*@}" ;;
-    *) return 0 ;;
-  esac
-  [[ "$h" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] && printf '%s' "$h"
-  return 0
 }
 
 # ===== MODULE init ======================================================================
@@ -2705,7 +2099,7 @@ _as_serve() {
 # inside. ID is the turn's own session, which is not one to read.
 _as_summarize_prompt() {
   local id="$1" rec="$2" ch mode path store tr="" mem="" sum
-  sum="$(_as_summary_inside)"
+  sum="$_briefing_inside/summary"
   if [[ -f "$rec" && ! -L "$rec" ]]; then
     while IFS=$'\t' read -r ch mode path store; do
       case "$ch" in
@@ -2718,10 +2112,10 @@ _as_summarize_prompt() {
   if [[ -n "$tr" ]]; then
     printf 'Read the role'"'"'s earlier conversations: the .jsonl files under %s. This session is %s; its own %s.jsonl is not one of them.\n' "$tr" "$id" "$id"
   else
-    printf 'Read the role'"'"'s earlier conversations (where this sandbox keeps them: %s/briefing.md). This session is %s; its own %s.jsonl is not one of them.\n' "$(_as_briefing_inside)" "$id" "$id"
+    printf 'Read the role'"'"'s earlier conversations (where this sandbox keeps them: %s/briefing.md). This session is %s; its own %s.jsonl is not one of them.\n' "$_briefing_inside" "$id" "$id"
   fi
   [[ -n "$mem" ]] && printf 'Read the role'"'"'s memory: %s.\n' "$mem"
-  printf 'Read the files in the writable places %s/briefing.md lists under "Where the user reaches your files", with the host path of each.\n\n' "$(_as_briefing_inside)"
+  printf 'Read the files in the writable places %s/briefing.md lists under "Where the user reaches your files", with the host path of each.\n\n' "$_briefing_inside"
   printf 'Then write exactly two files:\n\n'
   # shellcheck disable=SC2016 # the backticks name a command for the reader
   printf -- '- %s/line: one line, what the role worked on and where it stands. `asb --list` shows it.\n' "$sum"
@@ -6288,8 +5682,6 @@ _as_launch() {
   # (bwrap takes the command from argv, never from the file). A path rather than a pipe,
   # because it has to survive setsid and pasta.
   _as_session_begin || return 1
-  local -a _pinned=()
-  local _pins_fixed=0 # is a declared path fixed that the role could otherwise move?
   _as_launch_question || return 1
   _as_placeholder_register
   # Another account than the stores last ran on: the profile forgets what the
@@ -6297,7 +5689,6 @@ _as_launch() {
   if ((_acct_switched)) && declare -F profile_account_switched >/dev/null; then
     profile_account_switched || return 1
   fi
-  _as_briefing_pins "$_pins_fixed" "${_pinned[@]}" || return 1
   # The payload: `sleep` under the marker as its argv[0], set by the shell's `exec -a`, not
   # bwrap's --argv0, which would change what a join reads. The environment a join inherits is
   # read from it, so the shell that sets argv[0] takes back what it added: PWD and
@@ -6381,16 +5772,16 @@ agent_sandbox() (
   local -a _agent_cmd=() _args_before=() _args_after=() _check_profiles=() _idle_lines=()
   # its binary, or that its install is to be offered; the account (#355): its name, empty for the base, where it was named, and its directory, which is bound at the
   # base's inside path, or why it can be none's; when its login ends
-  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _login_state="" _login_day="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_actas="" _check_unclassified="" _check_binds=""
+  local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _check_said="" _check_ends="" _check_policy="" _check_unread="" _check_actas="" _check_unclassified="" _check_binds=""
   local -a _versions_said=()
   # the levels, each with the sentence for a profile that has no hook for it
   local _effort="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_lacks=""
   # what the role is started and watched with (agent_sandbox/launch/told.py), which the profile's hooks read (docs/profiles.md): the context file, "" where it has none or may not write it, with its
-  # levels; the asking file; the inbox; the summary line, inside, which a join clears where its keeper binds none; and the text of the first turn
-  local _context_path="" _context_plan="" _context_rescue="" _asking_path="" _watch_path="" _summary_line="" _start_text=""
+  # levels; the asking file; the inbox; the summary line, inside, which a join clears where its keeper binds none; the briefing's directory, inside; and the text of the first turn
+  local _context_path="" _context_plan="" _context_rescue="" _asking_path="" _watch_path="" _summary_line="" _briefing_inside="" _start_text=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
-  local -a _df_share=() _df_serve=() _df_agent=() _df_role_globs=()
+  local -a _df_serve=() _df_agent=()
   local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
@@ -6398,34 +5789,24 @@ agent_sandbox() (
   local _do_exec=0 _do_check=0 _do_status=0 _do_shutdown=0 _do_delete=0 _do_serve=0 _do_summarize=0 _do_verbose=0
   local -a _ssh_hosts=() _allow_hosts=() _host_ports=() _agent_ports=()
   # what the sandbox may reach (agent_sandbox/launch/reach.py)
-  local _knob_net="" _retrieve_only=0 _hosts_public=0 _git_refuse=0 _git_fetch_only=0 _knob_seccomp="" _seccomp_src="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
-  local _proxy_port=8888 _knob_forward="" _ssh_said="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode="" _conda_root="" _conda_brief=""
-  # the GPUs' nodes on this host; and what a launch says of a port at an address
-  local -a _gpu_nodes=() _bwrap_lacks=()
+  local _knob_net="" _knob_seccomp="" _seccomp_src="" _knob_gpu="" _knob_gpu_devices="" _gpu_devices_from="" _knob_briefing=""
+  local _proxy_port=8888 _knob_forward="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode=""
+  # why this host's bubblewrap starts no sandbox
+  local -a _bwrap_lacks=()
   local -a _permission_rules=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0 _bwrap_ends=0
   # What each channel, by its name, and each path, by its place, is given (agent_sandbox/launch/given.py): its mode, its scope, and where that was said.
   local -A _connect_mode=() _connect_where=() _connect_scope=()
-  # Path declarations, in the order declared: the resolved path, what the user
-  # wrote, and whether they wrote a trailing slash.
+  # The paths that lines declare, in the order declared, each resolved.
   local -a _connect_paths=()
-  local -A _connect_key=() _connect_src=()
+  local -A _connect_src=()
   # A `sandbox:` source (#200), per channel or path: "PROJECT<TAB>ROLE<TAB>as written".
   local -A _connect_sandbox=()
-  # Where each declaration this launch bound writably is on the host
-  # (_as_launch_question), for the briefing: a store, the path itself, `layer:UPPER`
-  # for an overlay, `-` for a store per join.
-  local -A _connect_host=()
-  # The working tree (#220): `project = read-only|read-write`, read-write unless a line
-  # says otherwise, and where that line was.
-  local _connect_project_mode=read-write
   local -a _reset_places=() # what --reset names: of each place three words (agent_sandbox/launch/reset.py)
   # where the role has its store of a channel's path, by the path, for the profile's script
   local -A _channel_at=()
-  # what the role is briefed from (#222), and its addenda (#353), each by its place and as it was written; and the profile's sentence for each login that a channel's source lacks
-  local _purpose_text="" _purpose_as="" _join_not_compared="" # the last: for a join, what of the line is not compared with what runs
-  local -a _purpose_addenda_as=() _login_lacks=()
+  local _join_not_compared="" # for a join, what of the line is not compared with what runs
   # The command line that runs the sandbox: what becomes bwrap, or pasta running that. The package's, by the
   # network mode, run by _as_launch. bwrap's options are not on it: they are in
   # _bwrap_opts, which reach bwrap through a file (see _as_launch).
@@ -6546,8 +5927,6 @@ agent_sandbox() (
   # path that gives none says it is not applied (_as_auto_compact_unapplied). Empty: none
   # handed.
   local _auto_compact_given="" _auto_compact_given_from=""
-  # What renews the base's login, said when it is due (#355; claude: /login): none, not said.
-  local profile_login_renew=""
   # The profile's channel map: `channel<TAB>kind:path...` (profile contract 3).
   local -a profile_channels=()
   # Mount-point files the state binds create on the host (see that loop); the
@@ -6594,7 +5973,7 @@ agent_sandbox() (
   fi
 
   # The project that this line is for: the directory that it is given in.
-  local cwd _proj _memory_mode _dotfile
+  local cwd _proj _dotfile
   cwd="$(pwd -P)"
   _proj="$cwd" _dotfile="$cwd/.agent-sandbox"
 
@@ -6696,12 +6075,6 @@ agent_sandbox() (
     profile_route "$@" || return $?
   fi
 
-  # What the briefing says of other projects: hidden unless the profile's `projects`
-  # channel is read-write (`[share-memory] all`, `shared`... or a profile with none).
-  _memory_mode=scoped
-  [[ "${_connect_mode[projects]:-read-write}" == read-write ]] && _memory_mode=shared
-  [[ "$_memory_mode" == shared ]] && _df_share=()
-
   # ---- the keeper: join this role's running launch, or start it (#121) ----
   # Everything above resolved what this invocation asks for and did nothing to the
   # host; everything below builds a launch. So this is where a running keeper is
@@ -6797,9 +6170,8 @@ agent_sandbox() (
           _join_brief="$_ksess/briefing/join.$BASHPID"
           [[ -d "$_ksess/briefing/summary" ]] || _summary_line=""
           mkdir -p -- "$_join_brief" || return 1
-          local _brief_out_host="$_join_brief" _brief_out_inside
-          _brief_out_inside="$(_as_briefing_inside)/join.$BASHPID"
-          profile_briefing_args "$(_as_briefing_inside)" "$@" || return 1
+          local _brief_out_host="$_join_brief" _brief_out_inside="$_briefing_inside/join.$BASHPID"
+          profile_briefing_args "$_briefing_inside" "$@" || return 1
         else
           _as_auto_compact_unapplied "${_role:-default}" "the running role has no briefing to join"
         fi
@@ -6914,8 +6286,6 @@ agent_sandbox() (
   # All that the sandbox has, its world, its variables and its mounts: the package's (_as_launch_question). What follows is what else a launch needs.
   # The port of the host's proxy, or of one of this launch's own, and that one's program: for the keeper.
   local _own_proxy="" _own_proxy_pid=""
-  local _pup="" # of a layer over the project, where it is on the host (the briefing)
-  [[ "$_connect_project_mode" != copy-on-write || "$cwd" -ef "$HOME" ]] || _pup="$_keeper_sb/@project/upper"
   # THE SANDBOX RUNS ON ITS OWN COPY OF THE SYSCALL FILTER, which install.sh compiled for this machine (_seccomp_src, "" where there is none or none is wanted).
   # The keeper copies it into its directory once, before the exec (_as_keeper_start), and _seccomp_bpf names that copy: the filter that bwrap reads and the keeper's
   # record, which every join hands join.py, have the same bytes, those that the sandbox was launched with. An install.sh run, failed or successful, changes what new
@@ -6948,18 +6318,13 @@ agent_sandbox() (
       _as_auto_compact_unapplied "${_role:-default}" "the briefing is off"
       ;;
     on | 1)
-      if _as_briefing_write; then
-        if ((_brief_args)) && declare -F profile_briefing_args >/dev/null; then
-          local _brief_out_host="$_session_dir/briefing" _brief_out_inside
-          _brief_out_inside="$(_as_briefing_inside)"
-          profile_briefing_args "$(_as_briefing_inside)" "$@" || return 1
-        elif ((_brief_args)); then
-          _as_auto_compact_unapplied "${_role:-default}" "it has no briefing hook"
-        fi
-      else
-        _briefing_md="" # nor bound
-        _as_msg "briefing: could not be written; continuing without it"
-        _as_auto_compact_unapplied "${_role:-default}" "the briefing could not be written"
+      # The package writes it (_as_launch_question); the profile's hook has files of its own beside it, so the directory is there before.
+      _as_session_begin && mkdir -- "$_session_dir/briefing" || return 1
+      if ((_brief_args)) && declare -F profile_briefing_args >/dev/null; then
+        local _brief_out_host="$_session_dir/briefing" _brief_out_inside="$_briefing_inside"
+        profile_briefing_args "$_briefing_inside" "$@" || return 1
+      elif ((_brief_args)); then
+        _as_auto_compact_unapplied "${_role:-default}" "it has no briefing hook"
       fi
       ;;
   esac

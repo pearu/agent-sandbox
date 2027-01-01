@@ -25,11 +25,13 @@ from ..core.connect import OWN_FILE, OWN_PURPOSE, PROJECT, Bad, Declared, Of, Ou
 from ..core.contract import Channel, Path
 from ..core.files import globbed
 from ..core.line import Line
+from ..core.logins import Login
 from ..core.policy import SECTIONS, Entry, Header, Policy, View
 from ..core.text import BLANKS, and_list, realpath_s
 from .reach import Reach, Word
 
 LADDER = {"isolated": "own", "inherit": "copy-on-write", "shared": "read-write", "native": "read-write"}  # each preset's mode, for a channel of which the profile says no other
+SHARES = ".agent-sandbox [share-memory]"  # where a share is said
 _NAME = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*?)(-\*)?")  # what a [briefing:...] names: a role, or NAME-*, every role of that name
 
 
@@ -69,7 +71,7 @@ class Host(NamedTuple):
 class Channels:
     """The PRESET, and how copy-on-write is made, the OVERLAY; what EACH channel, by its name, the PROJECT, and each path, by its place, is given; what the role is BRIEFED from; and what is SAID, each
     sentence, and is it said without --verbose? The LACKING: the profile's sentence for each login that a channel's source has not. And, for a session that joins the role, that a part of what the line says
-    is not COMPARED with what runs, "" for none (until Stage 6)."""
+    is not COMPARED with what runs, "" for none (until Stage 6). The SHARES: each line of [share-memory] that names a project, and the place that it gives the memory of one, where nothing that was said later does."""
 
     preset: Word
     overlay: Word
@@ -78,11 +80,12 @@ class Channels:
     said: tuple[tuple[bool, str], ...]
     lacking: tuple[str, ...]
     compared: str
+    shares: tuple[tuple[str, str], ...] = ()
 
 
 class Handed(NamedTuple):
     """What the launch itself needs of the line's answer (launch/mounted.py): the CHANNELS; what the sandbox may REACH; the paths that are hidden, HIDE, with what is SAID of the names; the KEY that the line names for ssh and its TIMEOUT; the PORT
-    of the host's proxy; and the TOOLS' environment in use. bash holds it as ONE WORD, of ASCII and on one line, and hands it on unread: the project's file is not read again, as it may have changed since. The seam's, until a launch is one process
+    of the host's proxy; and the TOOLS' environment in use. For what the role is told (launch/briefs.py): its LOGIN, None where its end is not known; and has the project's file SECTIONS for roles? bash holds it as ONE WORD, of ASCII and on one line, and hands it on unread: the project's file is not read again, as it may have changed since. The seam's, until a launch is one process
     (Stage 6)."""
 
     channels: Channels
@@ -93,20 +96,24 @@ class Handed(NamedTuple):
     timeout: str = ""
     port: str = ""
     tools: str = ""
+    login: Login | None = None
+    sections: bool = False
 
     @property
     def word(self) -> str:
         c = self.channels
         each = {k: [g.mode, None if g.source is None else list(g.source), g.scope, g.where, g.written, g.directory] for k, g in c.each.items()}
-        return json.dumps([c.preset, c.overlay, each, self.reach.fields, *self[2:]])
+        return json.dumps([c.preset, c.overlay, each, c.briefed, c.lacking, c.shares, self.reach.fields, *self[2:]])
 
     @classmethod
     def read(cls, word: str) -> Handed:
-        preset_, overlay_, each, reach_, hide, said, *more = json.loads(word)
+        preset_, overlay_, each, briefed_, lacking, shares, reach_, hide, said, key, timeout, port, tools, login, sections = json.loads(word)
 
         def one(mode: str, source: list[str] | None, scope: str, where: str, written: str, directory: bool) -> Given:
             return Given(mode, None if source is None else Outside(*source) if len(source) == 1 else Store(*source), scope, where, written, directory)
-        return cls(Channels(Word(*preset_), Word(*overlay_), {k: one(*g) for k, g in each.items()}, None, (), (), ""), Reach.read(reach_), tuple(hide), tuple(said), *more)
+        b = None if briefed_ is None else Briefed(briefed_[0], briefed_[1], tuple((path, written) for path, written in briefed_[2]), briefed_[3])
+        c = Channels(Word(*preset_), Word(*overlay_), {k: one(*g) for k, g in each.items()}, b, (), tuple(lacking), "", tuple((line, at) for line, at in shares))
+        return cls(c, Reach.read(reach_), tuple(hide), tuple(said), key, timeout, port, tools, login and Login(*login), sections)
 
 
 def given(x: Line, view: View | None, h: Host) -> Channels:
@@ -122,7 +129,8 @@ def given(x: Line, view: View | None, h: Host) -> Channels:
     b = briefed(view, h.of, h.purpose, h.invoked) if view and h.purpose is not None else None
     r.own_policy(each, b, at.value == "native")
     r.differs(each, at.value)
-    return Channels(at, over, each, b, tuple(r.said), tuple(_lacking(each, h.of)) if at.value != "native" else (), _not_compared(each, h.of))
+    shares = tuple((line, key) for line, key in r.shared if each[key].where == SHARES)
+    return Channels(at, over, each, b, tuple(r.said), tuple(_lacking(each, h.of)) if at.value != "native" else (), _not_compared(each, h.of), shares)
 
 
 # ---- one word of a few ----
@@ -161,13 +169,14 @@ class _Reader:
     def __init__(self, x: Line, view: View | None, h: Host) -> None:
         self.x, self.view, self.h, self.of, self.home = x, view, h, h.of, h.of.guard.home
         self.said: list[tuple[bool, str]] = []
+        self.shared: list[tuple[str, str]] = []  # a line of [share-memory], and the place of a memory that it names
 
     def say(self, text: str, always: bool = True) -> None:
         self.said.append((always, text))
 
     def lines(self) -> Iterator[tuple[str, Declared]]:
         """What each line declares, and where it stands, in the one order. Refused: a launch does not take it."""
-        where = ".agent-sandbox [share-memory]"
+        where = SHARES
         try:
             for d in self.shares():
                 yield where, d
@@ -196,13 +205,15 @@ class _Reader:
             self.say("share-memory: profile '%s' has no per-project 'memory' channel; the shares are ignored" % self.of.contract.name)
         elif values and memory:
             this = self._name(self.of.project)
-            for project in (p for v in values for p in self._projects(v, memory)):
+            for value, project in ((v, p) for v in values for p in self._projects(v, memory)):
                 real = os.path.realpath(project)
                 name = self._name(real)
                 if name != this:  # its own memory is there, at its own mode
                     written = memory.written.replace("{slug}", "{slug:%s}" % project) + "/"
                     at = judged(memory.path.replace("{slug}", name), written, "read-only", self.of)
-                    yield kept(Declared(at, "read-only", Store(real, "default", "sandbox:" + project), "", written, True))
+                    d = kept(Declared(at, "read-only", Store(real, "default", "sandbox:" + project), "", written, True))
+                    self.shared.append((at_home(value, self.home), d.key))
+                    yield d
 
     def _projects(self, value: str, memory: Path) -> Iterator[str]:
         """The projects that VALUE, a line of [share-memory], names."""
@@ -347,7 +358,7 @@ def idle(p: Policy, of: Of, preset: str) -> Iterator[str]:
 def unshared(each: Mapping[str, Given], of: Of) -> Iterator[str]:
     """Each project of [share-memory] that has nothing to share: its role `default` keeps no memory, and it has none natively."""
     for at, g in each.items():
-        if g.where.endswith("[share-memory]") and isinstance(g.source, Store) and not ((there := _store(of, g.source.project, g.source.role).has(at, at)) and os.path.exists(there)):
+        if g.where == SHARES and isinstance(g.source, Store) and not ((there := _store(of, g.source.project, g.source.role).has(at, at)) and os.path.exists(there)):
             yield "[share-memory] %s: nothing to share yet -- no memory, in its role or natively" % tilde(g.source.project, of.guard.home)
 
 

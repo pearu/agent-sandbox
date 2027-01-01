@@ -4,7 +4,7 @@ package, its own modules, `core` and the data types, nothing else. The rule is a
 direction: features build on `core` and the data types, never the other way round, so
 neither of those imports a feature module either (P1's ruling, T60).
 
-The modules are the map's 16 (scripts/engine-modules.tsv, the engine's section banners):
+The modules are the map's (scripts/engine-modules.tsv, the engine's section banners):
 `core` and 15 features. A feature is one file, agent_sandbox/NAME.py, or a subpackage,
 agent_sandbox/NAME/, whose files are all that feature's. The data types are
 agent_sandbox/datatypes.py (not `types`, which would shadow the standard library's for a
@@ -123,8 +123,8 @@ def violations(pkg_dir):
     return bad, len(mods)
 
 
-def test_the_modules_are_the_maps_16():
-    assert len(MODULES) == 16
+def test_the_modules_are_the_maps():
+    assert len(MODULES) == 15
     assert CORE in MODULES
     assert DATATYPES not in MODULES and "connect" in FEATURES and "launch" in FEATURES
 

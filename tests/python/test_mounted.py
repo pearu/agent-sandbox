@@ -143,7 +143,7 @@ def test_a_list_with_nothing_to_judge_comes_back_as_it_is(world):
         if words[n] not in skipped:
             want += words[n:n + (2 if words[n] == "--tmpfs" else 3)]
         n += skipped.get(words[n], 2 if words[n] == "--tmpfs" else 3)
-    assert got["list"] == want and got["pinned"] == [] and got["fixed"] == ["1"] and got["files"] == [] and list(got)[-1] == "end"
+    assert got["list"] == want and world.question.pinned == [] and got["files"] == [] and list(got)[-1] == "end"
     assert [x[:2] for x in world.view] == [["/usr", "ro"], [str(world.home), "other"], [str(world.project), "rw"], [world.path("%J/f"), "rwfile"], [world.path("%J/f"), "connect"]]
 
 
@@ -353,7 +353,7 @@ def test_a_line_below_a_layer_starts_where_the_host_lacks_the_directory_above_it
     world.declare("%J/sub/new/x", "own")
     got = world.launch(world.words("--overlay"))
     upper = world.state / "upper/project"
-    assert got["pinned"] == [world.path("%J/sub/new")] and (upper / "sub/new").is_dir() and not (world.project / "sub/new").exists()
+    assert not isinstance(got, Refused) and world.question.pinned == [world.path("%J/sub/new")] and (upper / "sub/new").is_dir() and not (world.project / "sub/new").exists()
 
 
 @pytest.mark.parametrize("what", ["dir", "file"])

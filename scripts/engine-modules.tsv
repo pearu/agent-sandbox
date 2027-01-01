@@ -1,6 +1,6 @@
 # The map of the engine (docs/engine-refactor.md): every function of agent-sandbox, every
 # phase of agent_sandbox() and _as_init, and the file's header and top-level glue, each
-# assigned to one of the program's 16 modules. Stage 2 regrouped the file by it, a section
+# assigned to one of 15 of the program's 16 modules: `briefing` has nothing left in bash. Stage 2 regrouped the file by it, a section
 # per module opened by a banner; every stage keeps it current. scripts/engine-size.py counts
 # by it and checks it (--check-map; --counts checks the lines column too; --check-sections,
 # that every item sits in its module's section).
@@ -15,13 +15,13 @@
 #   NOTE   why, where the assignment is not obvious from the code; "state:" names what ties
 #          a function that serves two features to the one it is in.
 # Rows are in the engine's order, which is the sections' order: cli core dotfile profile
-# trust links connect briefing init roles serve remote install net keeper launch. A new
+# trust links connect init roles serve remote install net keeper launch. A new
 # function goes in its module's section, and its row here at the same place.
 #
 # ITEM	MODULE	LINES	NOTE
 (header)	cli	36	what the file is, and where the reference is
 _as_engine_help_footer	cli	12	the engine-help pointer; state: _help_footer, profile_command, invoked
-(after _as_engine_help_footer)	cli	24	the line's section, and _as_line_names, what an answer may set
+(after _as_engine_help_footer)	cli	23	the line's section, and _as_line_names, what an answer may set
 _as_line	cli	45	transitional (5a): the one question of every line (agent_sandbox/entry.py)
 _as_line_play	cli	58	transitional (5a): its answer, played into the variables that later phases read
 _as_inside	cli	19	the line of an asb inside a sandbox
@@ -85,25 +85,14 @@ _as_check_reach/_show	trust	15
 _as_links_below_root	links	11	
 (after _as_links_below_root)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
 _as_ln_root	links	12	
-_as_launch_question	links	58	a launch's one question; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, _pinned, _connect_host, the placeholders, _launch, _launch_tie
+_as_launch_question	links	49	a launch's one question; state: _bwrap_opts, _given, the profile's sources and binds; its answer: _join_scoped, the placeholders, _launch, _launch_tie
 _as_group	links	1	one group of what _as_launch_question says
 (after _as_group)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
 _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
 _as_read	connect	10	a joined session's stores, to agent_sandbox/launch/reads.py (Stage 6)
 _as_src_guard	connect	23	a join's read: the package says where a source through a link leads (trust.source); state: kd
 _as_connect_reset	connect	20	reached from the --reset verb (roles), but all it knows is the channel store layout under the sandbox dir (state: <sb>/<ch>/{copy,upper,work,seen,seed-only,own}, @paths, profile_channels)
-(after _as_connect_reset)	briefing	5	the briefing section's banner
-_as_briefing_inside	briefing	38	its 36-line header is the briefing banner
-_as_summary_inside	briefing	2	the briefing's summary dir; also used by agent_sandbox
-_as_json_str	briefing	11	generic, but one caller (_as_briefing_write); core if more appear
-_as_briefing_handing	briefing	33	
-_as_briefing_reached	briefing	41	the list of where the files are on the host; state: _connect_host, _connect_paths, _pup
-_as_purpose_record	briefing	25	
-_as_briefing_agent	briefing	25	briefing section; state: _acct_name, _login_state, _login_day and profile_login_renew (profile state)
-_as_briefing_write	briefing	358	renders the resolved policy as text; appends its payloads' read-only binds to args[] (the bwrap list that connect, net and launch append to), and writes no _connect_* state: so briefing, not connect
-_as_briefing_pins	briefing	44	
-_as_git_ssh_host	briefing	14	ssh-flavoured (net), but its only caller is _as_briefing_write
-(after _as_git_ssh_host)	init	4	the init section's banner
+(after _as_connect_reset)	init	4	the init section's banner
 _as_models_dir	init	21	its header comment is the --init banner (#225)
 (after _as_models_dir)	roles	4	the roles section's banner
 _as_role_name_ok	roles	6	the role-name rule, as core/stores.py has it (tests/python/test_stores.py); callers launch, remote, roles; until 5a
@@ -226,15 +215,15 @@ _as_bwrap_fixed	launch	16	the bubblewrap floor, for remote's preflight (_as_setu
 _as_bwrap_check	launch	13	says what the line's answer found of this host's bubblewrap; asked by the launch, serve, summarize before a keeper starts
 (after _as_bwrap_check)	launch	78	_as_bwrap_table, the bwrap option table; read by keeper's _as_keeper_binds
 _as_bwrap_options	launch	2	
-_as_launch	launch	65	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
+_as_launch	launch	62	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
 agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	36	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
-agent_sandbox:# What each channel, by its name, and each path	connect	31	Declarations only: the _connect_* maps and what the role is briefed from, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
+agent_sandbox:# What each channel, by its name, and each path	connect	21	Declarations only: the _connect_* maps, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	22	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
 agent_sandbox:# ---- --check: the same review, asking nothing	trust	29	The review, then the recursive agent_sandbox --profile per profile that the answer names (_check_profiles); sets _check_plan.
-agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	75	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
+agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	73	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# ---- --preset none: no sandbox at all	launch	17	An alternative launch with no sandbox: the levels, the deferred install, exec. Calls profile and install helpers.
 agent_sandbox:local cwd	launch	7	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- the role: which instance of this project	launch	5	says _role, which every later phase reads
@@ -246,13 +235,13 @@ agent_sandbox:# ---- --status and --delete: the role's own verbs	roles	10
 agent_sandbox:# ---- --reset: undo one channel or path	roles	6	Role verb by the brief; its work is connect's (_as_connect_reset).
 agent_sandbox:# ---- --summarize: one headless turn	serve	8	
 agent_sandbox:# ---- --serve: the loop, or the holder it starts	serve	21	The holder turns this invocation into an --exec (_do_exec, $@).
-agent_sandbox:# ---- profile routing: sandbox this invocation	profile	17	then _memory_mode from the projects channel
+agent_sandbox:# ---- profile routing: sandbox this invocation	profile	11	
 agent_sandbox:# ---- the keeper: join this role's running launch	keeper	13	The bwrap version check before anything.
 agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	5	
-agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	148	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
+agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	147	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
 agent_sandbox:A COLD START: no keeper is live	keeper	37	Account check, the version said, _acct_switched, the run/join-scoped stores cleared.
 agent_sandbox:# shellcheck disable=SC2034 # the profile's to read (profile_prepare)	profile	7	profile_role_dir, profile_prepare.
-agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	10	_proxy_port, the own proxy of a self-contained profile; _seccomp_bpf, the keeper's copy of the filter.
-agent_sandbox:# ----- briefing -----	briefing	42	_as_briefing_write and the profile's briefing hook.
+agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	8	_proxy_port, the own proxy of a self-contained profile; _seccomp_bpf, the keeper's copy of the filter.
+agent_sandbox:# ----- briefing -----	profile	37	the profile's briefing hook; the package writes the briefing (agent_sandbox/launch/briefs.py).
 agent_sandbox:# What the sandbox actually runs:	launch	25	_run_argv, the order of the profile's words; ends in _as_launch (launch's execute step).
 (after agent_sandbox)	cli	8	The entry point: run agent_sandbox with the caller's args when executed, not sourced.

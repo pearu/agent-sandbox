@@ -1666,19 +1666,6 @@ login_file() {
   argv_has --bind "$H/home/store/x.md" "$H/home/store/x.md"
 }
 
-@test "the briefing's marker gone: the pins line refuses the launch, saying it is a bug, never silently" {
-  source_engine
-  local _briefing_md="$BATS_TEST_TMPDIR/briefing.md" _briefing_mark='<!-- mark -->'
-  printf '# briefing\nno marker here\n' >"$_briefing_md"
-  run _as_briefing_pins 1
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"pins: the briefing has no line for what is fixed for the role (its marker is gone): this is a bug in agent-sandbox, and the launch is refused"* ]]
-  printf '# briefing\n%s\nmore\n' "$_briefing_mark" >"$_briefing_md"
-  run _as_briefing_pins 1
-  [ "$status" -eq 0 ]
-  grep -qxF -- '- declared paths are fixed for you: a declared path cannot be renamed, removed or' "$_briefing_md"
-}
-
 # ctx_project [LINE...] -- planners with a context file at .asb/coord/{role}/context, and
 # LINEs after it; approved. A [briefing:...] section briefs its roles from their purpose
 # files (#222): planner-1's and planner-2's are there.

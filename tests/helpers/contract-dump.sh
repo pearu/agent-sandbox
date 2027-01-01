@@ -19,7 +19,7 @@ _as_path_protected() { [[ "$1" == "$HOME"/.ssh ]]; } # connect's own rule, short
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 
 read -r -a NAMES <<<"$_as_contract_names"
-SCALARS=" profile_command profile_login_renew profile_base_from profile_self_contained "
+SCALARS=" profile_command profile_base_from profile_self_contained "
 
 contract() { # NAME VALUE...
   local profile="${1##*/}" profile_home="$1" profile_base="" v
@@ -27,7 +27,7 @@ contract() { # NAME VALUE...
   local "${NAMES[@]}"
   # as a profile's script could leave each: what the file adds to, and what it replaces
   for v in "${NAMES[@]}"; do if [[ "$SCALARS" == *" $v "* ]]; then printf -v "$v" %s ""; else eval "$v=()"; fi; done
-  profile_command=script profile_login_renew=script profile_env_set=(SCRIPT=1) profile_channels=(script)
+  profile_command=script profile_env_set=(SCRIPT=1) profile_channels=(script)
   printf '%s\0' "$1"
   _as_contract_play
   put status $?
