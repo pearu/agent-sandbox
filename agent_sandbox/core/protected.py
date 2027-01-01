@@ -66,9 +66,11 @@ class Guard(NamedTuple):
 
     def users_alone(self, directory: str) -> bool:
         """Is DIRECTORY one that no policy gives a sandbox to write in, so that a link in it is the user's own: one that HOLDS a protected place, as the home does and all that is above it? Not one that is such a place, or in it: asb's
-        state has the roles' stores, and its conda root the environments that they write. Nor one that holds the sessions alone: that may be /tmp, where any account of the host makes a link."""
-        place = self._replace(sessions="").protected(directory, "read-write")
-        return place is not None and place.how == "contains"
+        state has the roles' stores, and its conda root the environments that they write. Nor one that holds the sessions alone: that may be /tmp, where any account of the host makes a link. Each place is taken by its own
+        name, and not by where it leads; the home by its name and by where it is."""
+        state = self.state.removeprefix(self.home.rstrip("/") + "/")  # as it is where it is not under the home
+        places = [os.path.join(h, x) for h in _both(self.home) for x in (*SECRET, *CONTROL, state)]
+        return any(under(p, directory) for p in places) and not any(under(directory, p) for p in places)
 
     def alone(self, directory: str) -> bool:
         """Is DIRECTORY, a real path, one in which no sandbox can be given to write, so that what stands in it is as the user left it: it holds a protected place, or `stays`? Each place is taken by its own name, and

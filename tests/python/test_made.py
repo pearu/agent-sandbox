@@ -475,6 +475,11 @@ def test_a_profiles_bind_through_a_link_that_a_role_can_have_made_is_refused(w, 
             assert w.ask(**{how: ["%s\t%s" % (w.path(path), w.path("~/put"))]})[0] == 1
             assert "profile 'pr': %s path '%s' is reached through a symbolic link that a sandbox may have made (%s -> " % (what, w.path(path), w.path(link)) in said(capfd)[-1]
     assert w.ask(binds=[w.path("~/o/l")], preset="native")[0] == 0
+    w.link("~/.gnupg", "~/o/in")  # a directory that holds a protected place by where it leads, and then one that does by its name
+    assert w.ask(binds=[w.path("~/o/l")])[0] == 1 and "is reached through a symbolic link" in said(capfd)[-1]
+    os.makedirs(w.path("~/.config"), exist_ok=True)
+    w.link("~/.config/l", "~/d")
+    assert w.ask(binds=["%s\t%s" % (w.path("~/.config/l"), w.path("~/put"))])[0] == 0
     systems = next(x.path for x in os.scandir("/usr/bin") if x.is_symlink() and x.is_file())
     assert w.ask(ro_binds=[systems + "\t/put"])[0] == 0
 

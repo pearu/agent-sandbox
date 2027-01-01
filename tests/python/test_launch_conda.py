@@ -108,6 +108,19 @@ def test_a_link_is_the_users_own_where_no_role_is_given_the_directory_and_any_ot
         assert not on_record(w, place) and not trust.judge(str(w.project), str(w.top / "profiles"), "asb", "pr", {"HOME": str(w.home)})[1].links.waiting().links
 
 
+@pytest.mark.parametrize("what", ["environment", "cache"])
+def test_a_link_in_a_directory_that_holds_a_protected_place_by_where_it_leads_is_asked_about(w, what, capfd):
+    for d in "~/o/e", "~/keys/g":
+        os.makedirs(w.path(d), exist_ok=True)
+    w.link("~/.gnupg", "~/keys/g")
+    w.link("~/keys/l", "~/o")
+    conda = (w.path("~/keys/l/e"), "read-only", "") if what == "environment" else ("", "read-only", w.path("~/keys/l/e"))
+    status, _, _ = w.ask(conda=conda)
+    assert status == 1 and said(capfd)[0].startswith("connect: ~/keys/l/e is reached through a symbolic link (%s -> " % w.path("~/keys/l")) and on_record(w, w.path("~/keys/l/e"))
+    w.approve("~/keys/l/e", "read-write" if what == "cache" else "read-only")
+    assert w.ask(conda=conda)[0] == 0
+
+
 SPELLED = ("{0}/{1}/", "{0}//{1}", "{0}/./{1}", "{0}/{1}/.", "/{0}/{1}", "{0}/../{2}/{1}")  # by the shell's variables: of a path, the directory, what is in it, and the directory's name
 
 

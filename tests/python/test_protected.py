@@ -121,6 +121,20 @@ def test_a_place_is_protected_where_it_leads_too(elsewhere):
     assert g.protected(str(real / "sshx"), "own", True) is None and g.whole(str(home)) and g.whole(top) and not g.whole(str(real))
 
 
+def test_what_holds_a_place_by_its_own_name_is_the_users_alone(elsewhere):
+    """The home by its name and by where it is, and what is above either; asb's state, wherever it is put. Not a directory that is a place, or in one, and not one that holds a place by where that leads."""
+    g, home, real = elsewhere
+    for directory in g.home, str(home), str(home.parent), "/", str(home / ".config"), g.home + "/.config", str(home / ".local"):
+        assert g.users_alone(directory) and g.users_own(directory + "/l"), directory
+    for directory in str(home / ".ssh"), str(home / ".config/agent-sandbox"), str(home / ".local/bin/x"), str(home / "d"), str(real), str(real / "ssh"), str(real / "conf/x"):
+        assert not g.users_alone(directory), directory
+    assert not g.users_own(str(real / "l")) and g.protected(str(real), "read-write").how == "contains"
+    assert not g.users_alone(str(real / "x")) and g._replace(state=str(real / "x/state")).users_alone(str(real / "x"))
+    assert not g._replace(state=str(home / ".config/agent-sandbox/a/state")).users_alone(str(home / ".config/agent-sandbox/a"))
+    moved = g._replace(state=g.home + "/.state/in/it")  # under the home, by the home's other name too
+    assert moved.users_alone(str(home / ".state")) and moved.users_alone(g.home + "/.state/in") and not moved.users_alone(str(home / ".state/in/it"))
+
+
 def test_the_two_exceptions_by_where_they_lead(elsewhere):
     g, _, real = elsewhere
     assert g.protected(str(real / "bin"), "read-only", True) is None and g.protected(str(real / "bin/x"), "read-only", True) is None and g.protected(str(real / "bin"), "copy", True) is not None

@@ -1392,7 +1392,8 @@ names are gone; there are no aliases for removed names before 1.0.
   - One that is a protected place, in it or above it, by its name or by where a symbolic link leads, refuses the launch, a join and `asb --check`, and the sentence names the key, or what it is. That takes in a `pkgs` in agent-sandbox's own directory, and an environment right
     below its conda root (`envs/NAME`): a project's environments are in `envs/PROJECT-HASH/NAME` there.
   - A symbolic link on the way of one of them is asked about once, as one on a declared path's way is; a launch with nobody at a terminal is refused until `asb --trust` has it. **Not one that stands in your home directory itself or above it, or in a directory
-    that holds a protected place:** a `~/.cache`, a `~/miniforge3` or a `~/.local/share` that is a link to another disk is followed as before.
+    that holds a protected place by that place's own name:** a `~/.cache`, a `~/miniforge3` or a `~/.local/share` that is a link to another disk is followed as before.
+    Of the others, two are refused, and a review does not change it: a link that is agent-sandbox's own directory (`~/.local/share/agent-sandbox`), or is above it, for `base = sandbox`; and one on the way of a package cache that is missing, until you make the cache.
   - A package cache that is missing is made once the launch is judged, so a refused launch leaves none.
 - **A launch with an ssh host takes ssh's files only from where no sandbox can be given to write (T120):** `~/.ssh/config`, `/etc/ssh/ssh_config`, each file that an `Include` in them names, and `~/.ssh/known_hosts`.
   - One that lies elsewhere, or is reached by a symbolic link that stands elsewhere, refuses the launch and `asb --check`, before `ssh` is asked anything; the sentence names the file and where it is. **A `~/.ssh/config` that is a link into a directory of

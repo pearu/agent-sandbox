@@ -172,8 +172,11 @@ Sections:
   package cache and the two files below are judged as a path of `[connect]` is: none may be
   a protected place, by its name or by where a symbolic link leads, and a link on its way is
   asked about, but for one that stands in your home directory itself or above it, or in a
-  directory that holds a protected place (`~/.cache` or `~/.local/share` on another disk,
-  say), which is followed. Your `~/.condarc` and `~/.mambarc`, where
+  directory that holds a protected place by that place's own name (`~/.cache` or
+  `~/.local/share` on another disk, say), which is followed. Of the others, two are
+  refused, and not asked about: a link that is agent-sandbox's own directory
+  (`~/.local/share/agent-sandbox`), or is above it, for `base = sandbox`, and one on the
+  way of a package cache that is missing. Your `~/.condarc` and `~/.mambarc`, where
   they exist, are read-only inside. The base is the first that one of these gives:
   `MAMBA_ROOT_PREFIX`, `CONDA_ROOT_PREFIX`, `CONDA_PYTHON_EXE`, the env active in your
   shell, and what `info --base` says of the conda that `CONDA_EXE` names, else of `conda`
