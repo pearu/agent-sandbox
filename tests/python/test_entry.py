@@ -689,6 +689,67 @@ def test_the_lines_answer_hands_the_launch_the_proxys_port_sshs_key_and_the_tool
     assert at("--role x --ssh-unrestricted fake", AGENT_SANDBOX_NET="strict")[:2] == (2, ["ended"]) and "--ssh-unrestricted is not supported in strict mode" in capfd.readouterr().err
 
 
+def test_what_the_line_goes_by_is_read_from_the_project_and_the_callers_environment(place, at, capfd):
+    """A relative place is the project's: of the filter of system calls, which bash copies for the keeper by the name that it is told; and of conda's cache, which is judged there. And AGENT_SANDBOX_CONNECT is heard."""
+    compiled = place.project / "f" / (os.uname().machine + ".bpf")
+    compiled.parent.mkdir()
+    compiled.touch()
+    x = told(at("--role x fake", AGENT_SANDBOX_SECCOMP_DIR="./f", AGENT_SANDBOX_CONNECT="~/d/ = own")[1])
+    assert x["_seccomp_src"] == Handed.read(x["_given"]).reach.filter == str(compiled) and x["_connect_paths"] == [str(place.home / "d")]
+    assert at("--role x fake", AGENT_SANDBOX_CONDA_PKGS="../home/.ssh/p")[:2] == (1, ["ended"]) and "AGENT_SANDBOX_CONDA_PKGS = " in capfd.readouterr().err
+
+
+def test_condas_environment_is_judged_but_under_native_which_has_the_home_whole(place, at, capfd):
+    env = place.home / ".ssh/e"
+    (env / "conda-meta").mkdir(parents=True)
+    here = {"CONDA_PREFIX": str(env), "CONDA_DEFAULT_ENV": "e"}
+    assert at("--role x fake", **here)[:2] == (1, ["ended"]) and "conda's environment ~/.ssh/e: refusing" in capfd.readouterr().err
+    assert at("--role x --preset native fake", **here)[0] == 0
+
+
+def test_a_relative_key_of_sshs_is_judged_in_the_project(place, at, capfd):
+    (place.home / ".ssh").mkdir()
+    (place.home / ".ssh/id").touch()
+    (place.project / "k").symlink_to(place.home / ".ssh/id")
+    assert at("--role x --ssh one.example --ssh-key k fake")[:2] == (1, ["ended"]) and "which a sandbox can be given to write" in capfd.readouterr().err
+
+
+def test_the_file_of_the_policy_is_read_only_where_it_is_there(place, at, capfd):
+    policy = str(place.project / ".agent-sandbox")
+    assert policy not in told(at("--role a fake")[1]).get("_connect_mode", {})
+    place.file("[connect:*]\n")
+    assert told(at("--role a fake")[1])["_connect_mode"][policy] == "read-only"
+    place.file("[connect:*]\n[briefing:a]\nfile = none.md\n")
+    assert at("--role a fake")[:2] == (1, ["ended"]) and "then asb --trust." in capfd.readouterr().err  # by the name that asb was called by
+
+
+def test_a_file_that_the_role_keeps_is_judged_by_what_its_directory_is_given(place, at, capfd):
+    (place.project / "d").mkdir()
+    place.file("[connect:*]\n[briefing]\ncontext = d/c\n")
+    assert told(at("--role a fake")[1])["_context_path"] == str(place.project / "d/c")
+    capfd.readouterr()
+    assert not told(at(["--role", "a", "--connect", "./d/ = read-only", "fake"])[1]).get("_context_path") and "which this role has read-only, not read-write; no context file is written" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("line, why", [("~/.fake/ = read-only", "'%s/.fake' is the agent's state directory"), ("~/.fake/login.json = read-only", "is the agent's login ('login.json' in its state directory)"), ("%s/s/agent-sandbox/fake/ = read-only", "the sandbox's own control plane")])
+def test_no_line_gives_what_is_the_agents_or_asbs_own(place, at, capfd, line, why):
+    """asb's state directory where the caller has it."""
+    top, home = str(place.tmp), str(place.home)
+    (place.tmp / "s").mkdir()
+    (place.tmp / "s/agent-sandbox").symlink_to(place.state)
+    status, fields, _ = at(["--role", "a", "--connect", line.replace("%s", top), "fake"], XDG_STATE_HOME=top + "/s")
+    assert (status, fields) == (1, ["ended"]) and why.replace("%s", home) in capfd.readouterr().err
+
+
+def test_the_launch_is_handed_the_hidden_paths_of_the_profile_and_of_the_projects_file_and_what_is_said_of_them(place, at):
+    f = place.profiles / "fake/agent-sandbox"
+    f.write_text(f.read_text() + "hide = own\nproject-keys = hide\n")
+    place.file("[connect:*]\n[fake]\nhide = mine /abs\n")
+    x = Handed.read(told(at("--role a fake")[1])["_given"])
+    base = str(place.home / ".fake/")
+    assert x.hide == (base + "/own", base + "/mine") and x.said == ('.agent-sandbox: [fake] hide: ignoring "/abs" (must be a relative path under the state dir)',)
+
+
 def test_a_match_exec_is_said_by_check_and_not_to_a_launch_which_says_it_as_it_asks_ssh(place, at, capfd):
     (place.home / ".ssh").mkdir()
     (place.home / ".ssh/config").write_text("Match exec x\n")
@@ -915,3 +976,26 @@ def test_a_join_is_refused_with_the_launchs_sentence_where_the_keepers_file_has_
         capfd.readouterr()
         assert at("--role default fake")[:2] == (1, ["ended"])
         assert capfd.readouterr().err.strip().splitlines()[-1].startswith("agent-sandbox: [conda] " + says)
+
+
+def test_a_role_has_its_own_levels_and_what_the_file_asks_of_a_network_that_is_the_hosts_is_said(place, at, capfd):
+    place.file("[agent:a]\ncontext-plan = 40%\n[net]\nhost-port = 5432\n")
+    assert told(at("--role a fake")[1])["_context_plan"] == "40"
+    assert capfd.readouterr().err.count("[net] host-port is ignored with [net] mode = proxy, the default") == 1
+    assert at("--role a fake", AGENT_SANDBOX_AGENT_PORTS="8000")[0] == 0 and "AGENT_SANDBOX_AGENT_PORTS is ignored with" in capfd.readouterr().err
+
+
+def test_a_session_that_joins_needs_no_text_of_the_purpose_that_the_one_which_runs_began_with(place, at):
+    place.runs("a", copy=True).file("[connect:*]\n")
+    (place.state / "fake" / place.slug / "a/keeper/dotfile.copy").write_text("[connect:*]\n[briefing:a]\nfile = gone.md\n")
+    status, answer, _ = at("--role a fake")
+    assert status == 0 and told(answer)["_df_from_keeper"] == "1"
+
+
+def test_what_is_for_verbose_is_heard_by_the_variable_too(place, at, capfd):
+    line = ["--role", "a", "--connect", "project = read-only", "fake"]
+    assert at(line)[0] == 0
+    quiet = capfd.readouterr().err
+    assert at(line, AGENT_SANDBOX_VERBOSE="1")[0] == 0
+    loud = capfd.readouterr().err
+    assert at(["--verbose", *line])[0] == 0 and capfd.readouterr().err == loud != quiet
