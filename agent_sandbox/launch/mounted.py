@@ -37,9 +37,9 @@ from .plan import LOWER, Join, Make, Reading
 from .reads import Reads
 from .rows import Row, row, said as words_of
 from .ssh_files import Asked
+from .told import INSIDE
 
 KEPT = "/keeper/seccomp.bpf"  # in the role's directory, the keeper's copy of the filter, which the sandbox runs on (_as_keeper_start)
-INSIDE = "/run/agent-sandbox"  # where the role has its briefing, and the directory of its summary line
 
 
 class Gate(Protocol):
