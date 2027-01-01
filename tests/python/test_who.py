@@ -191,6 +191,39 @@ def test_c2_a_refused_file_refuses_the_line_but_one_that_looks_or_stops_which_go
         assert [p.short(x) for x in w.said] == [why] and w.contract.daemon == ("d",)
 
 
+LINES = ["", "--exec true", "--delete", "--reset skills", "--check", "--preset none", "--preset native", "--summarize", "--role a --serve"]  # each of a profile's that does not only look, or stop
+
+
+def test_c2_so_does_a_base_that_no_sandbox_is_given_and_its_own_line_stands_for_what_looks_or_stops(tmp_path):
+    p = Place(tmp_path, says={"plain": "[agent]\ncommand = plain\nbase = ~/link\n"})
+    (p.home / ".ssh").mkdir()
+    (p.home / "link").symlink_to(".ssh")
+    why = "profile 'plain': T/profiles/plain/agent-sandbox: refusing [agent] base 'T/home/link' ('T/home/.ssh' is the secret store 'T/home/.ssh')."
+    for words in LINES:
+        assert p.outcome("--profile plain " + words) == (1, why), words
+    for words in ("--status", "--shutdown", "--status plain", "--shutdown --profile plain"):  # the only agent here is the default one for these, as its file is refused
+        w = p.who("--role a " + words)
+        assert (w.contract.name, [p.short(x) for x in w.said]) == ("plain", [why])
+    refused(p, "--role a --delete", 2, "; broken: plain, whose %s): name one, " % why[:-1].replace("profile 'plain': ", "file is refused: "))  # a part of a sentence has no stop
+
+
+@pytest.mark.parametrize("chosen, good, status", [("", ["plain"], "plain"), ("bad", ["plain"], "bad"), ("plain", ["plain"], "plain"), ("bad", ["plain", "other"], "bad"), ("other", ["plain", "other"], "other"), ("", ["plain", "other"], None), ("", [], "bad"), ("bad", [], "bad")])
+def test_p2_the_default_agent_for_what_looks_or_stops_may_be_one_whose_file_is_refused(tmp_path, chosen, good, status):
+    """The one that is set; else the only one; and one that is refused stands beside no other. A line that does more has those alone that can run."""
+    p = Place(tmp_path, says={n: PROFILES[n] for n in good} | {"bad": PROFILES["bad"] + "command = plain\n", "gone": PROFILES["bad"] + "command = nowhere\n", "torn": PROFILES["plain"], "typed": PROFILES["bad"] + "command = plain\nby-name-only = yes\n"}, default=chosen)
+    (p.profiles / "torn/profile.sh").write_text("if then\n")  # no line can go on by that
+    for verb in ("--status", "--shutdown"):
+        if status is None:
+            refused(p, "--role a " + verb, 2, "there are several agents asb can run (%s; broken: bad, whose file is refused" % " ".join(sorted(good)))
+        else:
+            assert p.who("--role a " + verb).contract.name == status
+    does = good[0] if len(good) == 1 else chosen if chosen in good else ""
+    if does:
+        assert p.who("--role a --delete").contract.name == does
+    else:
+        refused(p, "--role a --delete", 2, "--delete acts on one profile's stores, and ")
+
+
 # ---- B, the binary, and the offer of its install ----
 
 def test_b7_what_runs_nothing_asks_for_no_binary_and_what_runs_one_does(p):

@@ -1,8 +1,8 @@
 """What a profile's own file SAYS (#504, Stage 5a): its contract, one value, from the lines that core.policy reads and the profile's versions table. The review, --install, --roles and a
 launch need it, so it is core's. docs/profiles.md has each key.
 
-IT LOOKS AT NO PATH: a function of the two texts, the profile's directory, the user's home and the environment. Two things are so not decided in it. Whether the base may be bound is
-connect's rule. And what a project is called in the agent's own state, `{slug}` and `{slug:PATH}`, only the profile's script knows: a value that has one is a TEMPLATE, as written but
+IT LOOKS AT NO PATH: a function of the two texts, the profile's directory, the user's home and the environment. Two things are so not decided in it. Whether the base is a
+place that a sandbox may be given is core/profiles.py's. And what a project is called in the agent's own state, `{slug}` and `{slug:PATH}`, only the profile's script knows: a value that has one is a TEMPLATE, as written but
 for `{base}`, `{profile}` and `~`.
 
 EACH LINE IS READ FOR ITSELF. One that the file may not have refuses the file, by the reason of the first (`refused`), and the others stand: a verb that looks at what runs, or stops

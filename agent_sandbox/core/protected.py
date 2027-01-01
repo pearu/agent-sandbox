@@ -1,7 +1,6 @@
 """What no sandbox is given, whoever asks for it (#504, Stage 5a): a secret store of the user's, asb's own control plane, and the agent's own state and login.
 
-A blocklist cannot be complete: what is bound and is not listed here is the user's to judge. bash has these rules too, each place by its name alone, for its callers that stay, each until its Task: the profile's base and
-the working directory (Stage 5a, the build), a link's implied source (the links), the binds. tests/python/test_protected.py holds it to them."""
+A blocklist cannot be complete: what is bound and is not listed here is the user's to judge."""
 
 from __future__ import annotations
 

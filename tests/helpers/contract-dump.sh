@@ -14,15 +14,14 @@ what="$2"
 shift 2
 
 _as_msg() { said+=("$1"); }
-_as_path_protected() { [[ "$1" == "$HOME"/.ssh ]]; } # connect's own rule, short
 
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
 
 read -r -a NAMES <<<"$_as_contract_names"
-SCALARS=" profile_command profile_base_from profile_self_contained "
+SCALARS=" profile_command profile_base profile_base_from profile_self_contained "
 
 contract() { # NAME VALUE...
-  local profile="${1##*/}" profile_home="$1" profile_base="" v
+  local profile="${1##*/}" profile_home="$1" v
   local -a said=() _contract=("${@:2}")
   local "${NAMES[@]}"
   # as a profile's script could leave each: what the file adds to, and what it replaces
@@ -40,7 +39,6 @@ contract() { # NAME VALUE...
       unset -n arr
     fi
   done
-  [[ -z "$profile_base" ]] || put profile_base "$profile_base"
   put said ${said[@]+"${said[@]}"}
   printf '\0'
 }
