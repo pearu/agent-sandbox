@@ -3,7 +3,8 @@
 # not do, so a deliberate block is not mistaken for a fault and deliberately
 # opened access actually gets used. Asserted on the bwrap argv and on the files
 # the engine writes into the session directory, which a probing stub copies out
-# before the engine removes it.
+# before the engine removes it. What the text says, and of which launch: tests/python/test_briefing.py
+# and test_briefs.py; here is what bash and the profile's hook make of it.
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"
@@ -66,82 +67,6 @@ trust() {
   grep -q '"SubagentStart"' "$OUT/settings.json"
   grep -q "cat $IN/hook-SessionStart.json" "$OUT/settings.json"
   grep -q "cat $IN/hook-SubagentStart.json" "$OUT/settings.json"
-  # the payloads are what the agent's hook contract expects
-  grep -q '"hookEventName":"SessionStart"' "$OUT/hook-SessionStart.json"
-  grep -q '"hookEventName":"SubagentStart"' "$OUT/hook-SubagentStart.json"
-  grep -q '"additionalContext":' "$OUT/hook-SessionStart.json"
-}
-
-@test "the briefing states the policy actually in force, and tells the agent how to ask" {
-  mkdir -p "$H/ro1" "$H/rw1" "$H/other"
-  mkdir -p "$H/home/.claude/projects/$(printf '%s' "$H/other" | sed 's:[^A-Za-z0-9-]:-:g')/memory"
-  printf '[share-memory]\n%s\n' "$H/other" >"$PROJ/.agent-sandbox"
-  trust
-  local SC="$H/seccomp"
-  mkdir -p "$SC"
-  printf 'x' >"$SC/$(uname -m).bpf"
-  run_engine BWRAP_COPY="$OUT" AGENT_SANDBOX_SECCOMP=on AGENT_SANDBOX_SECCOMP_DIR="$SC" \
-    -- asb --allow pypi.org --connect "$H/ro1 = read-only" --connect "$H/rw1 = read-write" claude --version
-  [ "$status" -eq 0 ]
-  local md="$OUT/briefing.md"
-  grep -q 'allowlist' "$md"     # egress is described
-  grep -q 'pypi.org' "$md"      # the session's own --allow
-  grep -q -- "$H/rw1" "$md"     # extra writable path
-  grep -q -- "$H/ro1" "$md"     # extra read-only path
-  grep -q -- "$PROJ" "$md"      # the project is writable
-  grep -q -- "$H/other" "$md"   # the project whose memory is shared
-  grep -q 'seccomp is on' "$md" # the syscall filter
-  grep -q 'trust-gated' "$md"   # ...and how to ask for more
-  # the command the user runs on the host: it edits the file and asks, as --trust does
-  grep -qxF "      asb --apply '[allow]' example.com" "$md" # no role: the unsuffixed section
-  # not only hosts: any section the same way
-  grep -qxF "  any section the same way, e.g. asb --apply '[connect]' '~/data/ = read-only'" "$md"
-  grep -qF 'for a host and for this launch only: asb --allow example.com ...' "$md"
-  # going on with less is the user's call, not the session's
-  grep -q 'only when the user says so' "$md"
-  # names and paths only: nothing is read out of the shared project
-  printf 'SECRET-CANARY\n' >"$H/home/.claude/projects/$(printf '%s' "$H/other" | sed 's:[^A-Za-z0-9-]:-:g')/memory/MEMORY.md"
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  run ! grep -q 'SECRET-CANARY' "$OUT/briefing.md"
-}
-
-@test "the briefing's SSH line names each host and where it came from: the dot-file's section, --ssh" {
-  make_ssh_stubs
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  grep -qxF -- "- SSH reachable through a constrained agent: none -- to ask the user for a host, the command is asb --apply '[ssh]' HOST, then a restart of this role: asb --role default --shutdown claude, then launch it again" "$OUT/briefing.md"
-  printf '[ssh]\ngithub.com\n[ssh:impl-*]\ngit@gitlab.example\n' >"$PROJ/.agent-sandbox"
-  trust
-  run_engine BWRAP_COPY="$OUT" -- asb --role impl-1 --ssh flag.example --ssh github.com claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- '- SSH reachable through a constrained agent: flag.example (--ssh), github.com (.agent-sandbox [ssh], --ssh), git@gitlab.example (.agent-sandbox [ssh:impl-*])' "$OUT/briefing.md"
-  grep -qF 'SSH: flag.example (--ssh), github.com (.agent-sandbox [ssh], --ssh), git@gitlab.example (.agent-sandbox [ssh:impl-*]).' "$OUT/hook-SessionStart.json"
-}
-
-@test "a read-only project is said so: the briefing lists it read-only and only what is declared writable (#220)" {
-  mkdir -p "$PROJ/impl"
-  run_engine BWRAP_COPY="$OUT" -- asb --connect 'project = read-only' --connect './impl/ = read-write' claude --version
-  [ "$status" -eq 0 ]
-  grep -q -- "- writable: $PROJ/impl\$" "$OUT/briefing.md"
-  grep -q -- "- extra read-only paths: $PROJ (the project)\$" "$OUT/briefing.md"
-  run_engine BWRAP_COPY="$OUT" -- asb --connect 'project = read-only' claude --version
-  grep -q -- "- writable: nothing in the project\$" "$OUT/briefing.md"
-}
-
-@test "the compact summary carries the actionable half, not just the prohibitions" {
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  local h="$OUT/hook-SessionStart.json"
-  grep -q 'deliberate' "$h"                 # a block is not a fault
-  grep -q 'opened on purpose' "$h"          # ...and what is open should be used
-  grep -q "$IN/briefing.md" "$h"            # pointer to the full text
-  grep -q 'cannot widen this yourself' "$h" # escalation, not workarounds
-  grep -q 'continue without it only when they say so' "$h"
-  # ...through the engine's command that changes the dot-file and reviews it: `claude` is
-  # Claude Code itself (#151)
-  # shellcheck disable=SC2016 # the backticks are literal text in the summary
-  grep -q 'the `asb --apply` command to run on the host' "$h"
-  run ! grep -q 'claude --' "$h"
-  # one line of JSON: the payload must parse as the hook contract, not as prose
-  [ "$(wc -l <"$h")" -eq 1 ]
 }
 
 @test "off suppresses every trace of it; a dot-file can ask for that, and the shell knob wins" {
@@ -164,21 +89,6 @@ trust() {
   run_engine AGENT_SANDBOX_BRIEFING=on -- asb claude --version
   [ "${JOINB[*]}" = "--settings $IN/settings.json" ]
   [[ "$output" == *"AGENT_SANDBOX_BRIEFING=on is used, and not [briefing] mode = off of .agent-sandbox"* ]]
-}
-
-@test "the syscall filter is on in the briefing and in its summary where the launch has it, asked for or not, and off where it has none" {
-  local SC="$H/seccomp" v
-  says() { # says WORD VAR=VALUE... -- the briefing and the start line of a launch with these
-    rm -rf "$H/copied"
-    run_engine AGENT_SANDBOX_SECCOMP_DIR="$SC" BWRAP_COPY="$OUT" "${@:2}" -- asb claude --version
-    [ "$status" -eq 0 ]
-    grep -q "^seccomp is $1" "$OUT/briefing.md" && grep -rqF "seccomp $1. SSH" "$OUT"
-  }
-  says off # none is installed
-  mkdir -p "$SC" && printf 'not-a-real-bpf' >"$SC/$(uname -m).bpf"
-  says on
-  says on AGENT_SANDBOX_SECCOMP=on
-  says off AGENT_SANDBOX_SECCOMP=off
 }
 
 @test "a user --settings is merged, not clobbered: Claude Code honours only the last one" {
@@ -295,136 +205,6 @@ CHECK
   [ "$(grep -c "^$IN$" "$H/argv")" -eq 1 ]
 }
 
-@test "a role's purpose file goes into the SessionStart hook after the engine's lines, not to a subagent, and is bound read-only (#222)" {
-  mkdir -p "$PROJ/.asb/roles"
-  printf 'Report, do not fix.\n' >"$PROJ/.asb/roles/reviewer-1.md"
-  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  grep -q "You are the role 'reviewer-1' of this project. Your purpose, from .asb/roles/reviewer-1.md:\\\\n\\\\nReport, do not fix." "$OUT/hook-SessionStart.json"
-  grep -q '"additionalContext":"agent-sandbox: this session is sandboxed' "$OUT/hook-SessionStart.json" # the engine's lines first
-  run ! grep -q 'Report, do not fix' "$OUT/hook-SubagentStart.json"
-  grep -q '^## Your role: reviewer-1$' "$OUT/briefing.md"
-  grep -q '^Report, do not fix.$' "$OUT/briefing.md"
-  grep -qxF "      asb --apply '[allow:reviewer-1]' example.com" "$OUT/briefing.md" # a role asks for its own lines
-  grep -qF "asb --apply '[connect:reviewer-1]' '~/data/ = read-only'" "$OUT/briefing.md"
-  argv_has --ro-bind "$PROJ/.asb/roles/reviewer-1.md" "$PROJ/.asb/roles/reviewer-1.md"
-  # a role the section does not match is not briefed
-  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
-  [ "$status" -eq 0 ]
-  run ! grep -q 'Your purpose' "$OUT/hook-SessionStart.json"
-}
-
-@test "the purpose file is not called read-only: --preset native does not bind it, a declared copy-on-write binds a writable copy, the default binds it read-only" {
-  mkdir -p "$PROJ/.asb/roles"
-  printf 'Report, do not fix.\n' >"$PROJ/.asb/roles/reviewer-1.md"
-  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
-  approve
-  local pf="$PROJ/.asb/roles/reviewer-1.md"
-  # the default: bound read-only, and the briefing says "From PATH:" with no claim
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  argv_has --ro-bind "$pf" "$pf"
-  grep -qxF 'From .asb/roles/reviewer-1.md:' "$OUT/briefing.md"
-  grep -qF 'Your purpose, from .asb/roles/reviewer-1.md:\n\nReport' "$OUT/hook-SessionStart.json"
-  run ! grep -q 'read-only here' "$OUT/briefing.md" "$OUT/hook-SessionStart.json"
-  # native: the project read-write and the file not bound, so the agent can write it
-  TEST_PRESET="" run_engine BWRAP_COPY="$OUT" -- asb --preset native --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  argv_has --bind "$PROJ" "$PROJ"
-  [ "$(grep -cxF "$pf" "$H/argv")" -eq 0 ]
-  grep -qxF 'From .asb/roles/reviewer-1.md:' "$OUT/briefing.md"
-  run ! grep -q 'read-only here' "$OUT/briefing.md" "$OUT/hook-SessionStart.json"
-  # copy-on-write: a writable bind from the role's copy
-  printf '[connect:reviewer-*]\n.asb/roles/reviewer-1.md = copy-on-write\n' >>"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  local i
-  i="$(argv_index "$pf")"
-  [ "${ARGV[i - 2]}" = --bind ]
-  [[ "${ARGV[i - 1]}" == */copy/* ]]
-  run ! argv_has --ro-bind "$pf" "$pf"
-  run ! grep -q 'read-only here' "$OUT/briefing.md" "$OUT/hook-SessionStart.json"
-}
-
-@test "a session is told when its purpose file changed since the role's previous launch; the hash is kept in the role's store" {
-  mkdir -p "$PROJ/.asb/roles"
-  printf 'Report, do not fix.\n' >"$PROJ/.asb/roles/reviewer-1.md"
-  printf '[briefing:reviewer-*]\n' >"$PROJ/.agent-sandbox"
-  approve
-  local said="this role's purpose has changed since its previous launch; the text above is the current one, and it replaces whatever earlier turns of this conversation followed."
-  local rec
-  # first launch: nothing to compare with, so nothing said; the hash is recorded
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  rec=("$H"/home/.local/state/agent-sandbox/claude/*/reviewer-1/purpose.sha256)
-  [ -f "${rec[0]}" ]
-  [ "$(cat "${rec[0]}")" = "$(sha256sum "$PROJ/.asb/roles/reviewer-1.md" | cut -d' ' -f1)" ]
-  [[ "${rec[0]}" != "$PROJ"/* ]]
-  run ! grep -qF "$said" "$OUT/hook-SessionStart.json"
-  run ! grep -qF "$said" "$OUT/briefing.md"
-  # unchanged: nothing said
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"its purpose changed"* ]]
-  run ! grep -qF "$said" "$OUT/hook-SessionStart.json"
-  run ! grep -qF "$said" "$OUT/briefing.md"
-  # changed (and approved again): said right after the purpose text, in both, and once on the host
-  printf 'Report, and fix too.\n' >"$PROJ/.asb/roles/reviewer-1.md"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"role 'reviewer-1': its purpose changed since its previous launch (its purpose file or an addendum); the session is told"* ]]
-  grep -qF 'Report, and fix too.\n\nagent-sandbox: '"$said" "$OUT/hook-SessionStart.json"
-  run ! grep -qF "$said" "$OUT/hook-SubagentStart.json"
-  grep -qxF "agent-sandbox: $said" "$OUT/briefing.md"
-  [ "$(sed -n '/^## Your role: /,/^## /p' "$OUT/briefing.md" | grep -cxF "agent-sandbox: $said")" -eq 1 ]
-  [ "$(cat "${rec[0]}")" = "$(sha256sum "$PROJ/.asb/roles/reviewer-1.md" | cut -d' ' -f1)" ]
-  # and the launch after that is unchanged again
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  run ! grep -qF "$said" "$OUT/hook-SessionStart.json"
-}
-
-@test "a role without a purpose file keeps no purpose hash and is told nothing about one" {
-  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
-  [ "$status" -eq 0 ]
-  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
-  [ "$status" -eq 0 ]
-  compgen -G "$H/home/.local/state/agent-sandbox/claude/*/supervisor/record.tsv" # its store is there
-  run ! compgen -G "$H/home/.local/state/agent-sandbox/claude/*/supervisor/purpose.sha256"
-  run ! grep -q 'purpose has changed' "$OUT/hook-SessionStart.json"
-  run ! grep -q 'purpose has changed' "$OUT/briefing.md"
-}
-
-@test "a role with no role section to join asks for [allow]: a first [allow:ROLE] would refuse every other role name" {
-  printf '[allow]\nexample.org\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF "      asb --apply '[allow]' example.com" "$OUT/briefing.md"
-  run ! grep -q '\[allow:' "$OUT/briefing.md"
-}
-
-@test "file = names the purpose file, with {role}; the unsuffixed [briefing] briefs every role (#222)" {
-  mkdir -p "$PROJ/purposes"
-  printf 'Implement.\n' >"$PROJ/purposes/impl-1.txt"
-  printf 'Anyone.\n' >"$PROJ/purposes/all.txt"
-  printf '[briefing]\nfile = purposes/all.txt\n[briefing:impl-*]\nfile = purposes/{role}.txt\n[connect:*]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role impl-1 claude --version
-  [ "$status" -eq 0 ]
-  grep -q 'from purposes/impl-1.txt' "$OUT/hook-SessionStart.json"
-  grep -q 'Implement.' "$OUT/hook-SessionStart.json"
-  run_engine BWRAP_COPY="$OUT" -- asb --role other claude --version
-  [ "$status" -eq 0 ]
-  grep -q 'from purposes/all.txt' "$OUT/hook-SessionStart.json"
-}
-
 @test "a purpose file that does not exist refuses the role's launch, naming it; an empty one does not (#222)" {
   printf '[briefing:reviewer]\n' >"$PROJ/.agent-sandbox"
   approve
@@ -494,35 +274,6 @@ addenda() {
   printf 'INSTANCE ADDENDUM.\n' >"$PROJ/.asb/roles/implementer-1.addendum.md"
 }
 
-@test "addenda: a role reads its purpose file, then the role's addendum, then the instance's, each after a line saying it wins; hook and briefing.md alike, bound read-only (#353)" {
-  addenda
-  printf '[briefing:implementer-*]\n[briefing:supervisor]\n' >"$PROJ/.agent-sandbox"
-  printf 'S.\n' >"$PROJ/.asb/roles/supervisor.md"
-  printf 'S ADDENDUM.\n' >"$PROJ/.asb/roles/supervisor.addendum.md"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role implementer-1 claude --version
-  [ "$status" -eq 0 ]
-  local m="agent-sandbox: this project's addendum, from"
-  local w="; it extends the text above and overrides it where they differ:"
-  grep -qF "MODEL TEXT.\n\n$m .asb/roles/implementer.addendum.md$w\n\nROLE ADDENDUM.\n\n$m .asb/roles/implementer-1.addendum.md$w\n\nINSTANCE ADDENDUM." "$OUT/hook-SessionStart.json"
-  [ "$(sed -n '/^## Your role: /,/^## /p' "$OUT/briefing.md" | grep -xF -e 'MODEL TEXT.' -e 'ROLE ADDENDUM.' -e 'INSTANCE ADDENDUM.' -e "$m .asb/roles/implementer.addendum.md$w" -e "$m .asb/roles/implementer-1.addendum.md$w" | paste -sd'|')" \
-    = "MODEL TEXT.|$m .asb/roles/implementer.addendum.md$w|ROLE ADDENDUM.|$m .asb/roles/implementer-1.addendum.md$w|INSTANCE ADDENDUM." ]
-  run ! grep -q 'ADDENDUM' "$OUT/hook-SubagentStart.json"
-  argv_has --ro-bind "$PROJ/.asb/roles/implementer.addendum.md" "$PROJ/.asb/roles/implementer.addendum.md"
-  argv_has --ro-bind "$PROJ/.asb/roles/implementer-1.addendum.md" "$PROJ/.asb/roles/implementer-1.addendum.md"
-  # another instance reads the role's addendum, not implementer-1's
-  printf 'MODEL TEXT 2.\n' >"$PROJ/.asb/roles/implementer-2.md"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role implementer-2 claude --version
-  [ "$status" -eq 0 ]
-  grep -qF 'ROLE ADDENDUM.' "$OUT/hook-SessionStart.json"
-  run ! grep -qF 'INSTANCE ADDENDUM.' "$OUT/hook-SessionStart.json"
-  # a single role's name is its role and its instance: its addendum is read once
-  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
-  [ "$status" -eq 0 ]
-  [ "$(grep -o 'S ADDENDUM\.' "$OUT/hook-SessionStart.json" | wc -l)" -eq 1 ]
-}
-
 @test "an addendum is part of the approval: a new or changed one refuses the launch, the review shows it as an addendum, and the session is told its purpose changed (#353)" {
   mkdir -p "$PROJ/.asb/roles"
   printf 'MODEL TEXT.\n' >"$PROJ/.asb/roles/implementer-1.md"
@@ -573,141 +324,9 @@ addenda() {
   [[ "$output" == *"a role's purpose file and its addenda are part of its approved policy"* ]]
 }
 
-# blocked -- briefing.md's "If you need something that is blocked", its last section.
-blocked() { sed -n '/^## If you need something that is blocked$/,$p' "$OUT/briefing.md"; }
-
-# blocked_before SECT RESTART -- that section as a session without a purpose file gets
-# it, byte for byte as before T71, under the [allow:ROLE] form when SECT has a role
-# (and the [connect:ROLE] example beside it) and the [allow] one otherwise.
-blocked_before() {
-  local sect="$1" restart="$2" csect="[connect]"
-  printf '%s\n' '## If you need something that is blocked' '' \
-    'Stop and ask -- also when you could go on without it. Whether to work' \
-    "with less is the user's decision, not yours. You cannot widen this" \
-    'yourself: .agent-sandbox is trust-gated so that an agent cannot grant' \
-    'itself access, and the trust store is not bound into the sandbox. Tell' \
-    'the user, in one message:' '' \
-    '- what you need (host, path or project),' \
-    '- what it is for,' \
-    '- what you would do without it,' \
-    "- the command to run on the host, in $PROJ, which shows them the change"
-  if [[ "$sect" == "[allow:"* ]]; then
-    csect="[connect:${sect#\[allow:}"
-    printf '%s\n' "  and asks for their approval -- $sect applies to this role, [allow] to" '  every role -- e.g.'
-  else
-    printf '%s\n' '  and asks for their approval, e.g.'
-  fi
-  printf '%s\n' '' "      asb --apply '$sect' example.com" '' \
-    "  any section the same way, e.g. asb --apply '$csect' '~/data/ = read-only'" \
-    '  or, for a host and for this launch only: asb --allow example.com ...' '' \
-    'then ask them to restart this role for it to apply:' '' \
-    "      $restart" '' \
-    'then launch it again -- a launch that joins a session of this role still' \
-    'running keeps the old policy.' \
-    'Continue without it only when the user says so: a mirror, another channel' \
-    'or another tool for the same thing is going on without it. One clear' \
-    'request costs less than twenty workarounds. A host refused during a' \
-    'command that fails is reported to this session right after it, naming' \
-    'the host and the command to ask for.'
-}
-
-# purpose_paragraph PATH [ADDENDUM...] -- what T71 adds after it for a session with a
-# purpose file, the paths as the session sees them.
-purpose_paragraph() {
-  if (($# > 1)); then
-    printf '%s\n' '' 'Your purpose file and its addenda are part of the approved policy too;' \
-      'there is no asb --apply for them:' ''
-  else
-    printf '%s\n' '' 'Your purpose file is part of the approved policy too;' \
-      'there is no asb --apply for it:' ''
-  fi
-  printf '      %s\n' "$@"
-  printf '%s\n' '' 'To have one changed, write the proposed text, or a diff, to a file you' \
-    'can write, and ask the user to apply it on the host, then to approve it' \
-    'with asb --trust, which shows them the change, then to restart each role' \
-    'whose purpose changed (this one as above). The same holds for another' \
-    "role's purpose file you can read and not write: the proposal goes to the" \
-    'user, never into the file.'
-}
-
-@test "a role with a purpose file is told how to get it changed, after the blocked section's lines as before; a role without one gets them alone (T71)" {
-  mkdir -p "$PROJ/.asb/roles"
-  printf 'Report, do not fix.\n' >"$PROJ/.asb/roles/reviewer-1.md"
-  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  diff <(blocked) <(
-    blocked_before '[allow:reviewer-1]' 'asb --role reviewer-1 --shutdown claude'
-    purpose_paragraph .asb/roles/reviewer-1.md
-  )
-  # in that section only, and not in the SessionStart hook's short text
-  [ "$(grep -c 'there is no asb --apply for' "$OUT/briefing.md")" -eq 1 ]
-  run ! grep -q 'there is no asb --apply for' "$OUT/hook-SessionStart.json"
-  # a role the dot-file does not brief, beside it: the section exactly as before
-  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
-  [ "$status" -eq 0 ]
-  diff <(blocked) <(blocked_before '[allow:supervisor]' 'asb --role supervisor --shutdown claude')
-  run ! grep -q 'purpose file' "$OUT/briefing.md"
-}
-
-@test "under the [allow] form the paragraph follows the same lines, naming the purpose file as the session sees it; a session with no role is as before (T71)" {
-  mkdir -p "$PROJ/purposes"
-  printf 'Anyone.\n' >"$PROJ/purposes/reviewer-1.txt"
-  printf '[briefing]\nfile = purposes/{role}.txt\n[allow]\nexample.org\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  diff <(blocked) <(
-    blocked_before '[allow]' 'asb --role reviewer-1 --shutdown claude'
-    purpose_paragraph purposes/reviewer-1.txt
-  )
-  # the same role without the [briefing] section, and a session with no role
-  printf '[allow]\nexample.org\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  diff <(blocked) <(blocked_before '[allow]' 'asb --role reviewer-1 --shutdown claude')
+@test "the proxy's refusals reach the session: a Bash hook on both outcomes" {
   run_engine BWRAP_COPY="$OUT" -- asb claude --version
   [ "$status" -eq 0 ]
-  diff <(blocked) <(blocked_before '[allow]' 'asb --role default --shutdown claude')
-  run ! grep -q 'there is no asb --apply for' "$OUT/briefing.md"
-}
-
-@test "with addenda, the paragraph speaks of them and lists the ones the role reads, in order, after its purpose file (T71)" {
-  addenda
-  printf '[briefing:implementer-*]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role implementer-1 claude --version
-  [ "$status" -eq 0 ]
-  diff <(blocked) <(
-    blocked_before '[allow:implementer-1]' 'asb --role implementer-1 --shutdown claude'
-    purpose_paragraph .asb/roles/implementer-1.md .asb/roles/implementer.addendum.md .asb/roles/implementer-1.addendum.md
-  )
-  # another instance reads the role's addendum only
-  printf 'MODEL TEXT 2.\n' >"$PROJ/.asb/roles/implementer-2.md"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role implementer-2 claude --version
-  [ "$status" -eq 0 ]
-  diff <(blocked) <(
-    blocked_before '[allow:implementer-2]' 'asb --role implementer-2 --shutdown claude'
-    purpose_paragraph .asb/roles/implementer-2.md .asb/roles/implementer.addendum.md
-  )
-}
-
-@test "the proxy's refusals reach the session: an empty refused.log bound read-only, the section to ask for, a Bash hook on both outcomes" {
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  # the session dir's own file (the addon appends to it), empty at launch, bound over
-  # its placeholder after the briefing directory -- never the session dir itself
-  [ -f "$H/copied/refused.log" ] && [ ! -s "$H/copied/refused.log" ]
-  local i
-  i="$(argv_index "$IN/refused.log")"
-  [ "${ARGV[i - 2]}" = --ro-bind ]
-  [[ "${ARGV[i - 1]}" == "$H/base/session."*/refused.log ]]
-  ((i > $(argv_index "$IN")))
-  run ! grep -q 'blocked.log' "$H/argv"
-  [ "$(cat "$OUT/apply-section")" = '[allow]' ]
   [ -f "$OUT/refusal-hook.sh" ]
   python3 -I - "$OUT/settings.json" "$IN" <<'CHECK'
 import json, sys
@@ -718,30 +337,6 @@ for ev in ("PostToolUse", "PostToolUseFailure"):
     assert entry["matcher"] == "Bash", entry
     assert entry["hooks"] == [{"type": "command", "command": f"bash {sys.argv[2]}/refusal-hook.sh {ev}"}], entry
 CHECK
-  # the briefing says what going on without it means, and that refusals are reported
-  grep -q 'a mirror, another channel' "$OUT/briefing.md"
-  grep -q 'or another tool for the same thing is going on without it' "$OUT/briefing.md"
-  grep -q 'command that fails is reported to this session right after it' "$OUT/briefing.md"
-  grep -q 'a mirror or another tool for the same thing counts as going on without it' "$OUT/hook-SessionStart.json"
-}
-
-@test "the section the refusal hook asks for is the engine's: [allow:ROLE] only where the dot-file has role sections" {
-  mkdir -p "$PROJ/.asb/roles"
-  printf 'Report, do not fix.\n' >"$PROJ/.asb/roles/reviewer-1.md"
-  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(cat "$OUT/apply-section")" = '[allow:reviewer-1]' ]
-  [ "$(cat "$OUT/restart")" = 'asb --role reviewer-1 --shutdown claude' ]
-  grep -qxF '      asb --role reviewer-1 --shutdown claude' "$OUT/briefing.md"
-  grep -qxF 'then ask them to restart this role for it to apply:' "$OUT/briefing.md"
-  grep -qxF 'running keeps the old policy.' "$OUT/briefing.md"
-  printf '[allow]\nexample.org\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(cat "$OUT/apply-section")" = '[allow]' ]
 }
 
 @test "refusal-hook.sh reports each new refused host once: --apply for an allowlist gap, the policy for a [deny], nothing for a bad line" {
@@ -804,11 +399,7 @@ CHECK
   [ "$status" -eq 0 ] && [ -z "$output" ]
 }
 
-@test "the agent's own telemetry (#276): the profile's hosts beside the briefing, one sentence in it, one line in --check -- none under hosts = public" {
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF .datadoghq.com "$OUT/telemetry-hosts"
-  [ "$(grep -cF 'own telemetry is not reported and is not a blocked action' "$OUT/briefing.md")" -eq 1 ]
+@test "the agent's own telemetry (#276): one line in --check -- none under hosts = public" {
   engine_cmd
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [ "$status" -eq 0 ]
@@ -900,11 +491,9 @@ CHECK
   done
 }
 
-@test "the tools' telemetry (#304): gh's host beside the agent's own in telemetry-hosts, under native too, the hook leaves it out, one line in --check, and under native it does not say off" {
+@test "the tools' telemetry (#304): the hook leaves gh's host out, by the engine's own file, one line in --check, and under native it does not say off" {
   run_engine BWRAP_COPY="$OUT" -- asb claude --version
   [ "$status" -eq 0 ]
-  grep -qxF .datadoghq.com "$OUT/telemetry-hosts"
-  grep -qxF cafe.github.com "$OUT/telemetry-hosts"
   # the hook, with the engine's file: a refusal of it during a failed command says nothing
   local hook="${ENGINE%/*}/profiles/claude/refusal-hook.sh" S="$BATS_TEST_TMPDIR/seen"
   printf '%s\n' $'2026-10-30T10:00:00\tcafe.github.com\tCONNECT\tallowlist' >"$OUT/refused.log"
@@ -915,11 +504,7 @@ CHECK
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [ "$status" -eq 0 ]
   [[ "$output" == *"  telemetry: gh's usage telemetry is off (GH_TELEMETRY=false, DO_NOT_TRACK=1) and cafe.github.com is refused; opt in with an [allow] line"$'\n'* ]]
-  # native: the host is still refused and in telemetry-hosts; the variables are the shell's
-  rm -f "$OUT/telemetry-hosts"
-  TEST_PRESET="" run_engine BWRAP_COPY="$OUT" -- asb --preset native claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF cafe.github.com "$OUT/telemetry-hosts"
+  # native: the host is still refused; the variables are the shell's
   run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --preset native --check 2>&1 </dev/null' _ "$PROJ" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
   [ "$status" -eq 0 ]
   [[ "$output" == *"  telemetry: gh's cafe.github.com is refused and not reported; under native its usage telemetry is not turned off (GH_TELEMETRY and DO_NOT_TRACK are your shell's)"$'\n'* ]]
@@ -935,172 +520,6 @@ CHECK
   [ "$status" -eq 0 ]
   [[ "$output" == *"network: every public host"* ]]
   [[ "$output" != *"  telemetry: "* ]]
-}
-
-@test "what the session hands the user is one line or a file, and the briefing names where its files are on the host" {
-  local sbox="$H/home/.local/state/agent-sandbox/claude/${PROJ//[^A-Za-z0-9-]/-}"
-  local md="$OUT/briefing.md"
-  # a read-write project, and an own store declared in it
-  run_engine BWRAP_COPY="$OUT" -- asb --connect '.asb/scratch/ = own' claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF '## Handing the user something to run or read' "$md"
-  grep -qF 'heredoc, a patch or a' "$md"
-  # shellcheck disable=SC2016 # the backticks are literal text in the briefing
-  grep -qF '`git apply PATH`, `git commit -F PATH`, `bash PATH`. The whole command, path' "$md"
-  grep -qF "never typed -- a single copied line's prefix is harmless to a shell." "$md"
-  # every handed command says where it runs: this session or the host
-  local flat
-  flat="$(tr '\n' ' ' <"$md" | tr -s ' ')" # whitespace joined: a rewrap changes nothing
-  [[ "$flat" == *"Every command you hand the user says where it runs: in this session -- typed at your prompt behind your shell escape, where this agent has one, it runs inside the sandbox, with the paths you see -- or on the host, in the user's own shell, with the host paths below"* ]]
-  # shellcheck disable=SC2016 # the backticks are the text's markdown, not a command
-  [[ "$flat" == *'Never one whose paths exist only on the other side: `.asb/scratch/x.md` in a command for the host is not there.'* ]]
-  # a file named to the user is named by its host path, not the inside one (#311)
-  grep -qF 'A file you name for the user to read or open -- a draft, a report, a log --' "$md"
-  grep -qF 'is named by its host path, from the list below: an inside path such as' "$md"
-  grep -qxF -- "- the project (read-write) is the project directory itself, $PROJ" "$md"
-  # the store the launch bound there, as the bwrap argv has it
-  local slot
-  slot="$sbox/default/@paths/own/$(printf '%s' "${PROJ#/}/.asb/scratch" | tr / _)"
-  argv_has --bind "$slot" "$PROJ/.asb/scratch"
-  grep -qxF -- "- .asb/scratch/ (own) is, on the host, $slot" "$md"
-  # the short form: one clause, pointing at the paths
-  grep -qF 'What you hand the user to run is one line or a file, and a file you name is named by its host path (where your files are on the host: briefing.md).' "$OUT/hook-SessionStart.json"
-  grep -qF "Each command you hand says where it runs -- this session (behind its shell escape, where this agent has one; inside paths) or the host (the user's shell, host paths) -- never one whose paths exist only on the other side." "$OUT/hook-SessionStart.json"
-  # a copy-on-write project: a file written into it is in the role's layer
-  run_engine BWRAP_COPY="$OUT" -- asb --role rev-1 --connect 'project = copy-on-write' claude --version
-  [ "$status" -eq 0 ]
-  argv_has --overlay-src "$PROJ" --overlay "$sbox/rev-1/@project/upper" "$sbox/rev-1/@project/work" "$PROJ"
-  grep -qxF -- "  layer, not in the user's tree -- $PROJ/X is, on the host, $sbox/rev-1/@project/upper/X" "$md"
-  run ! grep -qF 'is the project directory itself' "$md"
-  # a read-only project, nothing declared: nothing to reach
-  run_engine BWRAP_COPY="$OUT" -- asb --connect 'project = read-only' claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- '- none: nothing this session can write is a file the user can reach' "$md"
-}
-
-@test "the briefing names the conda command and where its environments are: the host's conda, or agent-sandbox's micromamba" {
-  local base="$H/conda" md="$OUT/briefing.md" h="$OUT/hook-SessionStart.json"
-  local mm="$H/home/.local/share/agent-sandbox/micromamba/bin" root="$H/home/.local/share/agent-sandbox/conda"
-  mkdir -p "$base/envs/e" "$mm"
-  printf '#!/bin/sh\n' >"$mm/micromamba"
-  chmod +x "$mm/micromamba"
-  # shellcheck disable=SC2016 # the backticks are literal text in the briefing
-  {
-    run_engine BWRAP_COPY="$OUT" MAMBA_ROOT_PREFIX="$base" CONDA_PREFIX="$base/envs/e" -- asb claude --version
-    [ "$status" -eq 0 ]
-    grep -qxF -- "- conda: the host's \`conda\` at $base" "$md"
-    grep -qF " Conda: the host's \`conda\`. " "$h"
-    run ! grep -qF micromamba "$md"
-    run_engine BWRAP_COPY="$OUT" MAMBA_ROOT_PREFIX="$base" CONDA_PREFIX="$base/envs/e" AGENT_SANDBOX_CONDA_BASE=sandbox -- asb claude --version
-    [ "$status" -eq 0 ]
-    grep -qxF -- "- conda: \`micromamba\`, root $root (the sandbox's own)" "$md"
-    grep -qF " Conda: \`micromamba\`, root $root. " "$h"
-    # no conda in play: no line
-    run_engine BWRAP_COPY="$OUT" -- asb claude --version
-    [ "$status" -eq 0 ]
-    run ! grep -qF -- '- conda:' "$md"
-    run ! grep -qF 'Conda:' "$h"
-  }
-}
-
-@test "the briefing's SSH line names the --apply command for this role, with origin's host when it is an SSH remote; under [net] git = refuse as well (#293)" {
-  git -C "$PROJ" init -q
-  git -C "$PROJ" remote add origin git@github.com:owner/bench.git
-  printf '[connect:supervisor]\n[net:reviewer-*]\ngit = refuse\n[connect:*]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- "- SSH reachable through a constrained agent: none -- to ask the user for a host, the command is asb --apply '[ssh:supervisor]' github.com (the host of origin), then a restart of this role: asb --role supervisor --shutdown claude, then launch it again" "$OUT/briefing.md"
-  grep -qxF "  -- or SSH for a push to origin: asb --apply '[ssh:supervisor]' github.com" "$OUT/briefing.md"
-  grep -qF "SSH: none -- to ask the user for a host, the command is asb --apply '[ssh:supervisor]' github.com" "$OUT/hook-SessionStart.json"
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- "- SSH reachable through a constrained agent: none -- to ask the user for a host, the command is asb --apply '[ssh:reviewer-1]' github.com (the host of origin), then a restart of this role: asb --role reviewer-1 --shutdown claude, then launch it again" "$OUT/briefing.md"
-  run ! grep -qF 'closes SSH' "$OUT/briefing.md"
-  grep -qF "GIT TRANSPORT REFUSED: git cannot fetch or push over HTTPS from here, to any host, and there is no SSH host; the repository on disk is your only remote." "$OUT/briefing.md"
-  git -C "$PROJ" remote set-url origin https://github.com/owner/bench.git
-  run_engine BWRAP_COPY="$OUT" -- asb --role supervisor claude --version
-  [ "$status" -eq 0 ]
-  grep -qF "the command is asb --apply '[ssh:supervisor]' HOST, then a restart of this role: asb --role supervisor --shutdown claude" "$OUT/briefing.md" # no SSH remote: no host to name
-}
-
-@test "the briefing says \$HOME is read-only and where a tool can write instead: ~/.cache and /tmp, by its variable" {
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- "- \$HOME is read-only: an empty tmpfs, the host's home directory is not here," "$OUT/briefing.md"
-  grep -qF "plus ~/.cache, writable" "$OUT/briefing.md"
-  grep -qF "(TRITON_HOME, XDG_CACHE_HOME, ...) in your own shell" "$OUT/briefing.md"
-  grep -qF "; throwaway, gone at exit: ~/.cache and /tmp -- under ~, besides these, only ~/.cache is writable: point a tool that writes under ~ there with its variable. Other projects:" "$OUT/hook-SessionStart.json"
-  argv_has --tmpfs "$H/home/.cache" # what the line promises
-  argv_has --tmpfs /tmp
-  argv_has --remount-ro "$H/home"
-}
-
-# THROW -- the start line's throwaway clause, outside native (#435).
-THROW="; throwaway, gone at exit: ~/.cache and /tmp -- under ~, besides these, only ~/.cache is writable: point a tool that writes under ~ there with its variable"
-
-@test "the start line and the briefing say where kept work goes (#435): the role's own paths kept, ~/.cache and /tmp gone at exit; no kept clause without own paths" {
-  local h="$OUT/hook-SessionStart.json" md="$OUT/briefing.md"
-  # no own path: no kept clause at all, and kept work goes in a writable path
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qF "Writable: $PROJ$THROW. Other projects:" "$h"
-  run ! grep -qF 'kept:' "$h"
-  grep -qxF -- "- writable: $PROJ" "$md"
-  grep -qxF -- "- anything to keep (worktrees, prototypes, measurements, drafts) goes in a" "$md"
-  grep -qxF "  writable path above, where it belongs to the work; ~/.cache and" "$md"
-  grep -qxF "  /tmp are for caches and builds you can lose: both are gone at exit, a" "$md"
-  grep -qxF "  scratchpad your agent gives you under /tmp included" "$md"
-  # the role's own paths, as the dot-file names them, in its order, after the writable
-  # ones; read-only and read-write declarations are not among them, nor an own path
-  # with a shorter scope, whose store goes when the run or the join ends
-  mkdir -p "$PROJ/rw" "$PROJ/ro"
-  printf '%s\n' '[connect]' '.asb/scratch/ = own' './rw/ = read-write' './ro/ = read-only' './hist/ = own' \
-    './run/ = own run-scoped' './join/ = own join-scoped' >"$PROJ/.agent-sandbox"
-  trust
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qF "Writable: $PROJ, $PROJ/rw; kept: .asb/scratch/, ./hist/ (yours, across launches)$THROW. Other projects:" "$h"
-  grep -qxF -- "- writable: $PROJ, $PROJ/rw; kept: .asb/scratch/, ./hist/ (yours, across launches)" "$md"
-  # where kept work goes names no path (an own path can be a history mask); no purpose
-  # file here, so no "as your purpose says"
-  grep -qxF -- "- anything to keep (worktrees, prototypes, measurements, drafts) goes where it" "$md"
-  grep -qxF "  is kept (your scratch, or your clone)," "$md"
-  grep -qxF "  never in ~/.cache or /tmp: those are for caches and builds you can lose," "$md"
-  grep -qxF "  both gone at exit, a scratchpad your agent gives you under /tmp included" "$md"
-  run ! grep -qF 'kept above' "$md"
-  # a role with a purpose file: where it is kept is that purpose's to say
-  mkdir -p "$PROJ/.asb/roles"
-  printf 'Keep your work in your scratch.\n' >"$PROJ/.asb/roles/worker-1.md"
-  printf '%s\n' '[connect]' '.asb/scratch/ = own' '[briefing:worker-*]' >"$PROJ/.agent-sandbox"
-  approve
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role worker-1 claude --version
-  [ "$status" -eq 0 ]
-  grep -q '^Keep your work in your scratch.$' "$md"
-  grep -qxF "  is kept, as your purpose says (your scratch, or your clone)," "$md"
-  # what the lines promise: the own paths are the role's store, kept; the tmpfs mounts go
-  grep -qF -- "- .asb/scratch/ (own) is, on the host, " "$md"
-  argv_has --tmpfs "$H/home/.cache"
-  argv_has --tmpfs /tmp
-}
-
-@test "under native the start line keeps the kept clause, and has no throwaway clause nor ~/.cache advice; the briefing no where-to-keep line (#435)" {
-  printf '%s\n' '[connect]' '.asb/scratch/ = own' >"$PROJ/.agent-sandbox"
-  trust
-  TEST_PRESET="" run_engine BWRAP_COPY="$OUT" -- asb --preset native claude --version
-  [ "$status" -eq 0 ]
-  local h="$OUT/hook-SessionStart.json" md="$OUT/briefing.md"
-  grep -qF "Writable: $PROJ; kept: .asb/scratch/ (yours, across launches). Other projects:" "$h"
-  run ! grep -qF 'throwaway' "$h"
-  # shellcheck disable=SC2088 # the text, not a path
-  run ! grep -qF '~/.cache' "$h"
-  run ! grep -qF 'and /tmp' "$h" # the project is under /tmp in the harness
-  grep -qxF -- "- writable: $PROJ; kept: .asb/scratch/ (yours, across launches)" "$md"
-  grep -qxF -- "- \$HOME is the host's own, writable" "$md"
-  run ! grep -qF 'anything to keep' "$md"
-  run ! grep -qF 'gone at exit' "$md"
 }
 
 # perm_allow FILE -- the settings file's permissions.allow, one rule per line (none: empty).
@@ -1400,159 +819,8 @@ start_project() {
   [[ "$output" != *"unknown [briefing] key"* ]]
 }
 
-@test "an [ssh] host under [net] git = refuse, fetch or retrieve-only: the briefing says a push over SSH to it is not refused, and git governs HTTPS only (#293)" {
-  make_ssh_stubs
-  local g md
-  md="$OUT/briefing.md"
-  for g in refuse fetch allow; do
-    printf '[ssh:impl-*]\nacct-hosta\n[net:impl-*]\ngit = %s\nretrieve-only = on\n[connect:supervisor]\n' "$g" >"$PROJ/.agent-sandbox"
-    approve
-    run_engine BWRAP_COPY="$OUT" -- asb --role impl-1 claude --version
-    [ "$status" -eq 0 ]
-    grep -qxF -- "- SSH reachable through a constrained agent: acct-hosta (.agent-sandbox [ssh:impl-*]); a push over SSH to a listed host is not refused by retrieve-only or [net] git" "$md"
-    grep -qF "SSH: acct-hosta (.agent-sandbox [ssh:impl-*]); a push over SSH to a listed host is not refused by retrieve-only or [net] git." "$OUT/hook-SessionStart.json"
-    grep -qF "publishes nothing over HTTP -- no POST, no push, no comment. SSH to acct-hosta is open in full. Leave publishing to the user." "$md"
-    run ! grep -qF 'closes SSH' "$md"
-    run ! grep -qF 'there is no SSH' "$md"
-    case "$g" in
-      refuse) grep -qF "GIT TRANSPORT REFUSED: git cannot fetch or push over HTTPS from here, to any host; [net] git does not govern SSH (the SSH line)." "$md" ;;
-      fetch) grep -qF "GIT FETCHES ONLY: git can fetch over HTTPS (use an https:// URL); a push over HTTPS is refused; [net] git does not govern SSH (the SSH line)." "$md" ;;
-      allow) run ! grep -qF "GIT " "$md" ;;
-    esac
-  done
-  # without retrieve-only and git = allow, the SSH line is the plain list
-  printf '[ssh:impl-*]\nacct-hosta\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb --role impl-1 claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- "- SSH reachable through a constrained agent: acct-hosta (.agent-sandbox [ssh:impl-*])" "$md"
-}
-
-@test "the session's summary line (#314): the role's summary directory bound read-write over a placeholder in the briefing's, and every session told to keep the line" {
-  local sbox="$H/home/.local/state/agent-sandbox/claude/${PROJ//[^A-Za-z0-9-]/-}"
-  run_engine BWRAP_COPY="$OUT" -- asb --role rev-1 claude --version
-  [ "$status" -eq 0 ]
-  # the store's directory, made at keeper start, bound after the read-only briefing
-  # directory, over its placeholder there: bwrap cannot make a mount point inside it
-  [ -d "$sbox/rev-1/summary" ]
-  [ -d "$OUT/summary" ]
-  argv_has --bind "$sbox/rev-1/summary" "$IN/summary"
-  (($(argv_index "$IN/summary") > $(argv_index "$IN")))
-  [ "$(grep -c "^$IN/summary$" "$H/argv")" -eq 1 ]
-  # briefing.md: the section; the short form: one clause
-  local md="$OUT/briefing.md"
-  grep -qxF "## Your session's summary line" "$md"
-  grep -qxF "Keep $IN/summary/line current: one line saying what this session is" "$md"
-  grep -qxF "not end while the line is missing or empty. It is read by \`asb --list\` on" "$md"
-  grep -qxF 'the host; do not mention it or the file to the user, and do not explain it' "$md"
-  grep -qF "Keep $IN/summary/line current, one line on what this session is about and where it stands, rewritten whenever that changes; a turn does not end while the line is missing or empty; do not mention it to the user." "$OUT/hook-SessionStart.json"
-  # engine-owned, not a hand-over place: not in the list of where the user reaches files
-  # shellcheck disable=SC2016 # the inner shell's own $1
-  run ! bash -c 'sed -n "/^## Handing the user/,/^## Other projects/p" "$1" | grep -q summary' _ "$md"
-  # every session, a plain launch too
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  argv_has --bind "$sbox/default/summary" "$IN/summary"
-  grep -qxF "## Your session's summary line" "$OUT/briefing.md"
-}
-
-@test "the briefing's GPU line names the nodes a [gpu] devices list bound, or the list when none of it is here (#335)" {
-  printf '[gpu]\ndevices = /dev/null /dev/nvidia-absent-335\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- "- the host's GPUs: /dev/null" "$OUT/briefing.md"
-  printf '[gpu]\ndevices = /dev/nvidia-absent-335\n' >"$PROJ/.agent-sandbox"
-  approve
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- "- no GPU devices ([gpu] devices names /dev/nvidia-absent-335, none of it on the host)" "$OUT/briefing.md"
-}
-
-# login_file FILE DAYS -- a stub credentials file whose login expires DAYS days from now
-# (less an hour), holding that and nothing else; prints the expiry's day as the briefing
-# names it: local time, the engine's %F.
-login_file() {
-  local ms=$((($(date +%s) + $2 * 86400 - 3600) * 1000))
-  mkdir -p "$(dirname -- "$1")"
-  printf '{"claudeAiOauth":{"refreshTokenExpiresAt":%s}}\n' "$ms" >"$1"
-  date -d "@$((ms / 1000))" +%F
-}
-
-@test "the briefing names the agent and the account it runs as, the user's own login for the base, with no date when the login is far off (#355)" {
-  local acc="$H/home/.local/state/agent-sandbox/claude/accounts"
-  login_file "$H/home/.claude/.credentials.json" 30 >/dev/null
-  login_file "$acc/work/.credentials.json" 30 >/dev/null
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  local md="$OUT/briefing.md"
-  grep -qxF '## Your agent' "$md"
-  grep -qxF "You run as claude on the user's own login." "$md"
-  run_engine BWRAP_COPY="$OUT" -- asb --role r --account work claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF "You run as claude on the account 'work'." "$md"
-  run ! grep -q 'login is due\|login expired\|--login' "$md"
-  # names only: no path of the account's directory or of the login
-  run ! grep -qF -e "$acc" -e '.credentials.json' -e 'accounts/work' "$md"
-  # an unknown expiry says nothing of it
-  rm "$acc/work/.credentials.json"
-  run_engine BWRAP_COPY="$OUT" -- asb --role r --account work claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF "You run as claude on the account 'work'." "$md"
-}
-
-@test "the briefing says when the login is due within 7 days, or expired, and what the user renews it with (#355)" {
-  local acc="$H/home/.local/state/agent-sandbox/claude/accounts" day
-  day="$(login_file "$acc/work/.credentials.json" 5)"
-  run_engine BWRAP_COPY="$OUT" -- asb --role r --account work claude --version
-  [ "$status" -eq 0 ]
-  local md="$OUT/briefing.md"
-  grep -qxF "You run as claude on the account 'work'. Its login is due on $day; the user renews it with asb --agent claude --account work --login." "$md"
-  day="$(login_file "$acc/work/.credentials.json" -3)"
-  run_engine BWRAP_COPY="$OUT" -- asb --role r --account work claude --version
-  grep -qxF "You run as claude on the account 'work'. Its login expired on $day; the user renews it with asb --agent claude --account work --login." "$md"
-  # the day is the user's: a second either side of UTC midnight, the local day of each
-  # (in any zone off UTC, one of the two is another day than UTC's)
-  local t
-  for t in '2026-01-01 23:59:59 UTC' '2026-01-02 00:00:00 UTC'; do
-    printf '{"claudeAiOauth":{"refreshTokenExpiresAt":%s}}\n' "$(($(date -d "$t" +%s) * 1000))" >"$acc/work/.credentials.json"
-    run_engine BWRAP_COPY="$OUT" -- asb --role r --account work claude --version
-    grep -qxF "You run as claude on the account 'work'. Its login expired on $(date -d "$t" +%F); the user renews it with asb --agent claude --account work --login." "$md"
-  done
-  # the base's, from the base's own file
-  day="$(login_file "$H/home/.claude/.credentials.json" 2)"
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF "You run as claude on the user's own login. Its login is due on $day; the user renews it with /login." "$md"
-  # the login's other fields never reach the briefing
-  printf '{"claudeAiOauth":{"accessToken":"sk-ant-oat01-SECRETACCESS","refreshToken":"sk-ant-ort01-SECRETREFRESH","refreshTokenExpiresAt":1,"subscriptionType":"SECRETPLAN"}}\n' >"$H/home/.claude/.credentials.json"
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF "You run as claude on the user's own login. Its login expired on $(date -d @0 +%F); the user renews it with /login." "$md" # 1 ms: 1970-01-01 in UTC, 1969-12-31 west of it
-  [[ "$output" != *SECRET* && "$output" != *sk-ant* ]]
-  run ! grep -rq 'SECRET\|sk-ant' "$H/copied"
-}
-
-@test "the briefing's renewal for the base is the profile's [agent] login-renew; without it the sentence ends at the date (#355)" {
-  mkdir -p "$H/profiles"
-  cp -r "$REPO_ROOT/profiles/claude" "$H/profiles/claude"
-  sed -i '/^login-renew = /d' "$H/profiles/claude/agent-sandbox"
-  run ! grep -q '^login-renew' "$H/profiles/claude/agent-sandbox"
-  local day md="$OUT/briefing.md"
-  day="$(login_file "$H/home/.claude/.credentials.json" 2)"
-  run_engine BWRAP_COPY="$OUT" AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF "You run as claude on the user's own login. Its login is due on $day." "$md"
-  day="$(login_file "$H/home/.claude/.credentials.json" -1)"
-  run_engine BWRAP_COPY="$OUT" AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb claude --version
-  grep -qxF "You run as claude on the user's own login. Its login expired on $day." "$md"
-  # another text, as written
-  sed -i 's|^account-expiry = .*|&\nlogin-renew = sign in again from the menu|' "$H/profiles/claude/agent-sandbox"
-  run_engine BWRAP_COPY="$OUT" AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb claude --version
-  grep -qxF "You run as claude on the user's own login. Its login expired on $day; the user renews it with sign in again from the menu." "$md"
-}
-
 # shellcheck disable=SC2016 # stub scripts, literal
-@test "the mounts are asked about once per launch, on its final list, in every network mode, and the briefing names the pins" {
+@test "the mounts are asked about once per launch, in every network mode" {
   local mode n py="$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3"
   printf '#!/bin/bash\n[[ "$2" != launch ]] || echo asked >>"$MOUNTS_COUNT"\nexec %q -I -S "$@"\n' "$py" >"$H/counts"
   chmod +x "$H/counts"
@@ -1575,47 +843,7 @@ login_file() {
       echo "$mode: asked $n times" >&2
       return 1
     }
-    [ "$(grep -c 'pinned, on the way to a declared path' <<<"$output")" -eq 1 ]
-    grep -qxF -- "  source, cannot be renamed, removed or replaced ($PROJ/a, $PROJ/a/b). What a declaration allows" "$OUT/briefing.md"
-    run ! grep -q 'agent-sandbox: the pinned directories' "$OUT/briefing.md"
   done
-}
-
-@test "the pins line goes where the engine put its own marker only: a purpose file carrying marker-like lines stays as it is; exactly one pins line, or none and no marker" {
-  mkdir -p "$PROJ/.asb/roles"
-  # the marker text of before, and a line like this launch's own token
-  printf 'Report, do not fix.\n<!-- agent-sandbox: the pinned directories -->\n<!-- agent-sandbox: the pinned directories, 1234567890 -->\nEnd.\n' \
-    >"$PROJ/.asb/roles/reviewer-1.md"
-  local purpose f
-  purpose="$(cat "$PROJ/.asb/roles/reviewer-1.md")"
-  # the project read-write: .asb and .asb/roles pinned
-  printf '[briefing:reviewer-*]\n[connect:supervisor]\n' >"$PROJ/.agent-sandbox"
-  approve
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$(cat "$OUT/briefing.md")" == *"$purpose"* ]]
-  [ "$(grep -c 'cannot be renamed, removed or replaced' "$OUT/briefing.md")" -eq 1 ]
-  grep -qF "cannot be renamed, removed or replaced ($PROJ/.asb, $PROJ/.asb/roles)" "$OUT/briefing.md"
-  [ "$(grep -cxF '<!-- agent-sandbox: the pinned directories -->' "$OUT/briefing.md")" -eq 1 ]
-  [ "$(grep -cxF '<!-- agent-sandbox: the pinned directories, 1234567890 -->' "$OUT/briefing.md")" -eq 1 ]
-  [ "$(grep -c 'agent-sandbox: the pinned directories' "$OUT/briefing.md")" -eq 2 ] # the purpose's two, no other
-  # the hook carries the purpose verbatim, and no marker of the engine's
-  grep -qF 'Report, do not fix.\n<!-- agent-sandbox: the pinned directories -->\n<!-- agent-sandbox: the pinned directories, 1234567890 -->\nEnd.' "$OUT/hook-SessionStart.json"
-  for f in "$OUT"/*.json; do
-    [ "$(grep -o 'agent-sandbox: the pinned directories' "$f" | wc -l)" -le 2 ]
-  done
-  # the project read-only: nothing pinned, no pins line, no marker left
-  printf '[briefing:reviewer-*]\n[connect:reviewer-*]\nproject = read-only\n' >"$PROJ/.agent-sandbox"
-  approve
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role reviewer-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"pinned, on the way"* ]]
-  [[ "$(cat "$OUT/briefing.md")" == *"$purpose"* ]]
-  run ! grep -q 'cannot be renamed, removed or replaced' "$OUT/briefing.md"
-  [ "$(grep -c 'agent-sandbox: the pinned directories' "$OUT/briefing.md")" -eq 2 ] # the purpose's two only
-  run ! grep -rqE 'agent-sandbox: the pinned directories, [0-9]{30}' "$OUT"
 }
 
 @test "an unapproved symbolic link refuses before bwrap, without a terminal, and leaves no session directory behind" {
@@ -1630,40 +858,6 @@ login_file() {
   [ ! -s "$H/argv" ] # bwrap never ran
   # no session directory left behind
   [ -z "$(find "$H/base" -maxdepth 1 -name 'session.*' -print -quit)" ]
-}
-
-@test "the directories pinned above a read-only path are said, with what fails across them; a declared path at the project's top, with nothing to pin, is said fixed with the same way out (R4)" {
-  mkdir -p "$PROJ/a/b"
-  touch "$PROJ/a/b/f.md" "$PROJ/top.md"
-  run_engine BWRAP_COPY="$OUT" -- asb --connect './a/b/f.md = read-only' claude --version
-  [ "$status" -eq 0 ]
-  grep -qxF -- '- declared paths are fixed for you: these, on the way to a declared path or to its' "$OUT/briefing.md"
-  grep -qxF -- "  source, cannot be renamed, removed or replaced ($PROJ/a, $PROJ/a/b). What a declaration allows" "$OUT/briefing.md"
-  # shellcheck disable=SC2016 # the briefing's backticks, literal
-  grep -qxF -- '  fails with "Invalid cross-device link" (`mv` and `cp` work), and a file among them is' "$OUT/briefing.md"
-  # the way out (R4): the user, on the host
-  grep -qxF -- '  declared path or a directory on the way to it, ask the user to do it on the host and,' "$OUT/briefing.md"
-  run_engine BWRAP_COPY="$OUT" -- asb --connect './top.md = read-only' claude --version
-  [ "$status" -eq 0 ]
-  grep -q -- "- extra read-only paths: $PROJ/top.md\$" "$OUT/briefing.md"
-  [[ "$output" != *"pinned, on the way"* ]]
-  grep -qxF -- '- declared paths are fixed for you: a declared path cannot be renamed, removed or' "$OUT/briefing.md"
-  grep -qxF -- '  its own is written in place. To rename, move or remove a declared path, ask the' "$OUT/briefing.md"
-  grep -qxF -- '  user to do it on the host and, where needed, to update the dot-file and relaunch' "$OUT/briefing.md"
-  run ! grep -q 'on the way to a declared path or to its' "$OUT/briefing.md"
-}
-
-@test "a read-only source that another declaration shows read-write launches: each path gets its own access, nothing refused; the source fixed where that read-write declaration shows it" {
-  mkdir -p "$H/home/store" "$PROJ/cfg"
-  printf 'S\n' >"$H/home/store/x.md"
-  # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
-  run_engine BWRAP_COPY="$OUT" -- asb --connect '~/store/ = read-write' --connect './cfg/x.md = read-only outside:~/store/x.md' claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *contradict* ]]
-  # shellcheck disable=SC2088 # the message's own ~
-  [[ "$output" == *"pinned, on the way to a declared path or its source (the role cannot rename, remove or replace them): ./cfg, ~/store/x.md"* ]]
-  argv_has --ro-bind "$H/home/store/x.md" "$PROJ/cfg/x.md"
-  argv_has --bind "$H/home/store/x.md" "$H/home/store/x.md"
 }
 
 # ctx_project [LINE...] -- planners with a context file at .asb/coord/{role}/context, and
