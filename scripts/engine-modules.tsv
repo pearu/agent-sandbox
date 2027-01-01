@@ -41,7 +41,7 @@ _as_split	core	11
 _as_secret_paths	core	25	the protected-path blocklist; called indirectly (_as_path_protected's "_as_${kind}_paths")
 _as_control_paths	core	5	called indirectly by _as_path_protected
 _as_state_dir	core	7	
-_as_path_protected	core	37	used by connect, profile (_as_contract_play, the base), links, the launch's CWD check
+_as_path_protected	core	37	used by profile (_as_contract_play, the base)
 _as_path_slug	core	18	
 _as_project_dir	core	10	
 _as_sandbox_dir	core	17	the role's state directory key; reads $profile and $_role by dynamic scope
@@ -53,7 +53,6 @@ _as_conda_home	core	7	AGENT_SANDBOX_HOME: proxy venv (net), tools env (install),
 _as_inside_sandbox	core	13	17 callers
 _as_pid1_bwrap	core	7	
 _as_maybe_inside	core	7	
-_as_has_terminal	core	4	
 _as_tilde	core	9	generic path display helper, 31 callers
 _as_self_cmd	core	11	message helper used by connect, keeper, roles, serve, net, launch; state: cli's invoked and _self_cmd, how a command names the agent
 _as_query	core	37	the engine's answers to the package's queries (D1 of Stage 3a): keeper-live
@@ -235,7 +234,7 @@ agent_sandbox:# ---- the line: what it says, who runs	cli	22	Inside a sandbox a 
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
 agent_sandbox:# ---- --check: the same review, asking nothing	trust	29	The review, then the recursive agent_sandbox --profile per profile that the answer names (_check_profiles); sets _check_plan.
-agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	77	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
+agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	75	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
 agent_sandbox:# ---- --preset none: no sandbox at all	launch	17	An alternative launch with no sandbox: the levels, the deferred install, exec. Calls profile and install helpers.
 agent_sandbox:local cwd	launch	7	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- the role: which instance of this project	launch	5	says _role, which every later phase reads
