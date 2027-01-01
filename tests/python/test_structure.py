@@ -379,6 +379,7 @@ SENTINELS = {
     ("agent_sandbox/core/syntax.py", "first_value"): "none: '' for no such line, or an empty value",
     ("agent_sandbox/core/text.py", "_char"): "none: not a bracket's character",
     ("agent_sandbox/core/external/git.py", "described"): "couldn't: '' for no checkout, for no git, and for git failing (T109)",
+    ("agent_sandbox/core/external/git.py", "ssh_origin"): "couldn't: '' for no git, no repository and no such remote; none: for one that is not reached by ssh (T123)",
     ("agent_sandbox/core/external/git.py", "toplevel"): "couldn't: '' for not in a repository, and for git failing",
     ("agent_sandbox/core/external/ssh.py", "addresses"): "none: None for a host that has no getent; [] for a name with no address (T120)",
     ("agent_sandbox/core/external/ssh.py", "resolved"): "couldn't: None for a name that ssh does not resolve, and for no ssh (T120)",

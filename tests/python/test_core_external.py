@@ -59,6 +59,22 @@ def test_tracked_is_whether_ls_files_lists_the_literal_path(fake, out, want):
     assert calls() == [["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", "/p", "ls-files", "--", ":(literal)*[x]"]]
 
 
+@pytest.mark.parametrize("url, host", [
+    ("ssh://git@one.example/a/b.git", "one.example"), ("ssh://git@one.example:2222/a", "one.example"), ("ssh://one.example", "one.example"), ("ssh://a@b@one.example/x@y:1", "one.example"), ("git@one.example:a/b.git", "one.example"),
+    ("one.example:a@b:c", "one.example"), ("192.0.2.1:/a", "192.0.2.1"), ("h:a", "h"), ("h:a://b", ""),
+    ("https://one.example/a", ""), ("https://u@one.example:443/a", ""), ("git+ssh://one.example/a", ""), ("file:///a", ""), ("/a:b", ""), ("./a:b", ""), ("../a:b", ""), ("a/b:c", ""), ("a/x@h:c", ""), ("a", ""), ("", ""), (":a", ""), ("git@:a", ""),
+    ("ssh://[2001:db8::1]/a", ""), ("[2001:db8::1]:a", ""), ("-oProxyCommand=x:a", ""), ("one.example-:a", ""), (".one:a", ""), ("one example:a", ""), ("one;x:a", ""), ("one\nx:a", ""), ("ssh://$(x)/a", "")])
+def test_ssh_origin_is_the_host_of_a_remote_that_is_reached_by_ssh(fake, url, host):
+    env, calls = fake("git", FAKE_OUT_remote=url + "\n")
+    assert git.ssh_origin("/p", env) == host
+    assert calls() == [["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", "/p", "remote", "get-url", "origin"]]
+
+
+def test_ssh_origin_is_none_where_git_fails_or_is_not_there(fake, tmp_path, capfd):
+    env, _ = fake("git", FAKE_OUT_remote="git@one.example:a\n", FAKE_RC_remote="2")
+    assert git.ssh_origin("/p", env) == "" == git.ssh_origin("/p", {"PATH": str(tmp_path)}) and capfd.readouterr().err == ""
+
+
 def test_clone_shared_clones_then_switches_and_says_gits_messages(fake, capfd):
     env, calls = fake("git")
     assert git.clone_shared("/p", "/p/t", "/p/g", "br", env) is True

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from collections.abc import Mapping
 
@@ -78,3 +79,16 @@ def identity(path: str, env: Mapping[str, str]) -> bool:
     """Does the repository at PATH name an author by itself, both parts of one (`git config --local`)?"""
     p = process.run(["git", "-C", path, "config", "--local", "-z", "--get-regexp", "^user[.](name|email)$"], env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     return {name for name, _, value in (x.partition("\n") for x in p.stdout.decode(ENC, ERRS).split("\0")) if value} == {"user.name", "user.email"}
+
+
+def ssh_origin(path: str, env: Mapping[str, str]) -> str:
+    """The host of `origin` of the repository at PATH, where that is reached by ssh (`git remote get-url origin`): `ssh://[USER@]HOST[:PORT]/...`, or `[USER@]HOST:...`. "" for any other, one whose host
+    has another character than a name's or an address's, and where git does not say."""
+    try:
+        p = _read(path, env, "remote", "get-url", "origin", stdout=subprocess.PIPE)
+    except OSError:
+        return ""
+    url = p.stdout.decode(ENC, ERRS).rstrip("\n") if p.returncode == 0 else ""
+    m = re.match("ssh://([^/]*)", url) or "://" not in url and re.match("([^/:]*):", url)
+    host = m[1].rpartition("@")[2].partition(":")[0] if m else ""
+    return host if re.fullmatch("[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?", host) else ""
