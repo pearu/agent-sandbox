@@ -113,6 +113,16 @@ def yes(w, monkeypatch, *answers):
 
 # ---- the file of the question ----
 
+def test_a_refusal_has_its_own_place_before_that_of_whoever_asked():
+    no, one, two = mounted.Refusals(goes_on=True), Refused(1, "a", place="/its/own"), Refused(1, "b")
+
+    def raises(e):
+        raise e
+    assert [no.of(lambda e=e: raises(e), "instead", "/the/askers") for e in (one, two)] == ["instead"] * 2 and no.each == [("/its/own", one), ("/the/askers", two)]
+    with pytest.raises(Refused):
+        mounted.Refusals().of(lambda: raises(one), None)
+
+
 def test_groups_come_back_as_they_were(tmp_path):
     """An item may have any character of a path's, be empty, or read as another group's name."""
     groups = {"list": ["", "a", "", *NAMES, "a\nb\t"], "none": [], "one": [""], "end": ["end", "0"]}
@@ -458,7 +468,7 @@ def test_a_store_is_asbs_own_where_the_user_has_its_state_elsewhere(world):
     assert world.started[n + 1:n + 3] == [world.store(p), world.path("%X/d")]
 
 
-@pytest.mark.parametrize("word", sorted([*start.options(), start.WAIT]))
+@pytest.mark.parametrize("word", sorted([*start.options(), start.WAIT, start.FILTER]))
 def test_a_value_that_reads_as_a_word_of_the_starts_refuses_the_launch_and_says_so(world, word, monkeypatch):
     """It would be taken for that, and what comes after it for a path. The launch asks nothing before that, and leaves nothing, though a link waits and a pin lacks its directory. As any part of another value it is one."""
     world.link("%J/l", "%X/d")

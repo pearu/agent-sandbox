@@ -66,6 +66,14 @@ def test_what_is_passed_where_the_caller_has_it(w):
     assert {k: v for k, v in got.items() if k in every} == every and got["KEY"] == "k" and got["EMPTY"] == "" and "NOT_THERE" not in got
 
 
+def test_the_names_that_go_in_unasked(w):
+    words = """LANG LC_ALL LC_CTYPE LC_MESSAGES LC_NUMERIC LC_TIME LC_COLLATE TZ COLORTERM NO_COLOR FORCE_COLOR CUDA_HOME CUDAToolkit_ROOT LD_LIBRARY_PATH HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY http_proxy https_proxy no_proxy all_proxy
+    SSL_CERT_FILE SSL_CERT_DIR REQUESTS_CA_BUNDLE CURL_CA_BUNDLE CONDA_SSL_VERIFY MAMBA_SSL_VERIFY PIP_CERT GIT_SSL_CAINFO NODE_EXTRA_CA_CERTS NPM_CONFIG_CAFILE CARGO_HTTP_CAINFO""".split()
+    others = ("AWS_SECRET_ACCESS_KEY", "GH_TOKEN", "TERM_PROGRAM", "SSH_AUTH_SOCK", "ANTHROPIC_API_KEY")  # the last is for a profile to pass
+    got, _ = inside(w, dict.fromkeys((*words, *others), "the caller's"))
+    assert sorted(n for n, v in got.items() if v == "the caller's") == sorted(words)
+
+
 def test_what_is_forwarded_and_what_is_not_which_is_said(w):
     w.profile("[channel:one]\nenv = ONE\n~/.one/\n")
     environ = dict.fromkeys(("MINE", "SET", "NO", "ONE", "PR_HOME", "PATH"), "caller's")
@@ -79,6 +87,7 @@ def test_under_native_all_that_the_caller_exports_is_there_but_what_each_shell_s
     environ = {"EDITOR": "vi", "NO": "n", "SET": "mine", "BASH_FUNC_f%%": "() { :; }", **dict.fromkeys(("PWD", "OLDPWD", "SHLVL", "_"), "a shell's"), "HOME": "/x", "PATH": "/mine", "AGENT_SANDBOX": "7"}
     got, said = inside(w, environ, sets=("SET=1",), refuses=("NO",), native=True)
     assert (got["EDITOR"], got["NO"], got["SET"], got["BASH_FUNC_f%%"], got["PATH"], got["HOME"], got["AGENT_SANDBOX"]) == ("vi", "n", "1", "() { :; }", "/in", str(w.home), "1") and not {"PWD", "OLDPWD", "SHLVL", "_"} & got.keys() and said == []
+    assert "PR_HOME" not in got and inside(w, {"PR_HOME": "/mine"}, native=True)[0]["PR_HOME"] == "/mine"  # the base's variable is the caller's own
     assert inside(w, environ, sets=("SET=1",), forward=("SET",), native=True)[1] == ["not forwarding SET: profile 'pr' sets or refuses it inside the sandbox"]
 
 
@@ -98,6 +107,8 @@ def test_condas(w):
     host = Conda(w.path("~/cb"), "", w.path("~/cb/envs/e"), "read-only", "/c")
     theirs = {"MAMBA_ROOT_PREFIX": "/m", "CONDA_ROOT_PREFIX": "", "CONDA_PYTHON_EXE": "/py"}
     assert of_conda(host, r, theirs) == {"CONDA_PREFIX": w.path("~/cb/envs/e"), "CONDA_DEFAULT_ENV": "e", "CONDA_SHLVL": "1", "MAMBA_ROOT_PREFIX": "/m", "CONDA_PYTHON_EXE": "/py", "CONDA_PKGS_DIRS": "/c," + w.path("~/cb/pkgs")}
+    w.link("~/l", "~/cb")
+    assert of_conda(host._replace(environment=w.path("~/l/envs/e")), r, {})["CONDA_PREFIX"] == w.path("~/l/envs/e")  # as it was named
     assert of_conda(host._replace(tool="/mm", base="/root/none"), r, theirs)["MAMBA_ROOT_PREFIX"] == "/root/none" and "CONDA_PYTHON_EXE" not in of_conda(host._replace(tool="/mm"), r, theirs)
     assert of_conda(host._replace(environment="", base="/none"), r, {"CONDA_PKGS_DIRS": "/mine"}) == {"CONDA_PKGS_DIRS": "/mine"} and of_conda(Conda("", "", "", "", ""), r, theirs) == {}
 

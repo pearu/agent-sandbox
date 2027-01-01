@@ -7,10 +7,10 @@ import socket
 
 import pytest
 
-from agent_sandbox.core import Refused, proxy
+from agent_sandbox.core import Refused, line, policy, proxy
 from agent_sandbox.core.contract import Contract
 from agent_sandbox.core.ways import Ways
-from agent_sandbox.launch import session, strict
+from agent_sandbox.launch import reach, session, strict
 from agent_sandbox.launch.session import Asked, Session
 from plan_harness import World
 
@@ -54,11 +54,57 @@ def test_a_session_that_asks_for_nothing_has_the_profiles_hosts_alone(host):
     assert "git-push-refuse.txt" in of(host, git="fetch").files and "git-refuse.txt" not in of(host, git="fetch").files
 
 
+def test_each_thing_that_the_line_and_the_file_ask_of_the_proxy_is_asked_of_it(tmp_path):
+    w = World(tmp_path)
+    for n, field in enumerate(("retrieve_only", "public", "git", "git")):
+        flags = ["1" if n == m else "0" for m in range(4)]
+        asked = Asked.of(w.reach(proxy=("proxy", "", *flags), allow=("a.example",), deny=("b.example",)), "8890")
+        assert asked == Asked("proxy", "8890", ("a.example",), ("b.example",), False, False, "")._replace(**{field: {2: "refuse", 3: "fetch"}.get(n, True)}), flags
+
+
 def test_the_files_are_the_users_alone_and_the_token_is_new_each_time(host):
     s, other = of(host), of(host)
     s.makes()
     assert {f: os.stat(host / "s" / f).st_mode & 0o777 for f in os.listdir(host / "s")} == dict.fromkeys(("allow.txt", "ca-bundle.crt", "deny.txt", "proxy.token"), 0o600)
     assert (host / "s/proxy.token").read_text() == s.token + "\n" and len(s.token) == 32 and int(s.token, 16) and s.token != other.token
+
+
+def test_the_head_of_the_allowed_hosts_and_each_sentence(host):
+    said = []
+    s = of(host, said, allow=("a.example",), deny=("b.example", "own.example"), retrieve_only=True, public=True, git="refuse", port="8890")
+    assert s.files["allow.txt"].decode() == """\
+# agent-sandbox --allow for s. Honoured by the proxy addon only while
+# the process recorded in owner.id is alive. One host per line; a leading
+# dot matches the domain and its subdomains.
+a.example
+own.example
+"""
+    assert said == [
+        (True, "[deny] own.example would take the profile's own host own.example; not denied"), (False, "denied this session: b.example"),
+        (False, "retrieve-only: GET and HEAD only, a GraphQL query, and git's fetch where [net] git allows it, but to the profile's own hosts"),
+        (False, "hosts: every public host (the allowlist does not apply to this session)"), (False, "git transport: refused"),
+        (False, "session allowlist: a.example (this session only, on top of the global allowlist)"), (False, "profile 'pr' allows: own.example (its dot-file's [allow], every launch)"),
+        (False, "proxy: port 8890 (install.sh's choice in ~/.config/agent-sandbox/proxy-port, or AGENT_SANDBOX_PROXY_PORT)")]
+    of(host, said := [], git="fetch", own=())
+    assert said == [(False, "git transport: fetch only")]
+
+
+def test_what_no_proxy_filters_is_said_by_who_asked_for_it():
+    def said(words, file="", **environ):
+        x = line.read([*words.split(), "pr"], line.Host("asb", {}, lambda w: True, lambda f: True, list))
+        view = policy.read(file, ("pr",)).for_role("a") if file else None
+        return session.unheard(x, reach.reach(x, view, {"HOME": "/h", **environ}, "/p"))
+    file, end = "[allow]\nfile.example\n[deny]\none.example\n[net]\nretrieve-only = on\nhosts = public\ngit = fetch\n", " (no egress proxy in that mode)"
+    assert said("--allow line.example", file, AGENT_SANDBOX_NET="none") == [
+        x + " is ignored with AGENT_SANDBOX_NET=none" + end for x in ("--allow", "[allow]", "[deny]", "[net] retrieve-only", "[net] hosts = public", "[net] git = fetch")]
+    allows = "[allow]\nfile.example\n[net]\nmode = open\n"
+    assert said("", allows) == ["[allow] is ignored with [net] mode = open" + end] and said("--allow file.example", allows) == ["--allow is ignored with [net] mode = open" + end]  # the file's too, and so the line's
+    assert said("--allow line.example", file) == said("--allow line.example", file, AGENT_SANDBOX_NET="strict") == said("", AGENT_SANDBOX_NET="open") == []
+
+
+def test_each_tools_own_name_for_a_bundle(host):
+    assert set(of(host).variables()) == {"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "CONDA_SSL_VERIFY", "MAMBA_SSL_VERIFY",
+                                         "PIP_CERT", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS", "NPM_CONFIG_CAFILE", "CARGO_HTTP_CAINFO"}
 
 
 # ---- the port ----

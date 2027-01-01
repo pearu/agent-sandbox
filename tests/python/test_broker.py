@@ -121,6 +121,14 @@ def test_a_host_that_is_named_twice_is_one_limit_and_a_key_of_two_hosts_is_loade
     assert [x for x in w.file("log") if x.startswith("ssh-add")] == ["ssh-add [-h] [one.example] [-h] [two.example] [-H] [~/.ssh/known_hosts] [~/.ssh/id]"]
 
 
+def test_each_key_is_for_its_own_hosts_alone(w):
+    w.put("~/.ssh/second")
+    w.says("two.example", "you", keys=("~/.ssh/second",))
+    w.says("three.example", keys=("~/.ssh/second",))
+    assert w.ssh("one.example", "two.example", "three.example")[0] == 0
+    assert [x for x in w.file("log") if x.startswith("ssh-add")] == ["ssh-add [-h] [one.example] [-H] [~/.ssh/known_hosts] [~/.ssh/id]", "ssh-add [-h] [you@two.example] [-h] [three.example] [-H] [~/.ssh/known_hosts] [~/.ssh/second]"]
+
+
 def test_one_key_by_two_names_has_the_limits_of_both(w):
     w.link("~/.ssh/also", "~/.ssh/id")
     w.says("two.example", keys=("~/.ssh/also",))
@@ -143,6 +151,21 @@ def test_an_unrestricted_key_has_no_limit(w, capfd):
     assert w.file("log") == ["ssh [-G] [agent-sandbox.invalid]", "ssh-agent [-s] [-a] [/session/agent.sock]", "ssh-add [~/.ssh/id]"]
     assert said(capfd) == ["session agent: %s UNRESTRICTED" % w.path("~/.ssh/id")]
     assert w.ssh(unrestricted="1", key="~/.ssh/id")[0] == 0 and w.file("log") == ["ssh-agent [-s] [-a] [/session/agent.sock]", "ssh-add [~/.ssh/id]"]
+
+
+def test_how_long_a_key_is_held_is_said_with_it(w, capfd):
+    w.says("agent-sandbox.invalid")
+    assert w.ssh(unrestricted="1", time="30m", quiet="1")[0] == 0
+    assert said(capfd) == ["session agent: %s UNRESTRICTED  (lifetime 30m)" % w.path("~/.ssh/id")]
+    assert w.ssh("one.example", time="30m")[0] == 0
+    assert "session agent: %s constrained to: one.example  (lifetime 30m)" % w.path("~/.ssh/id") in said(capfd)
+    assert w.ssh("one.example", time="30m", quiet="1")[0] == 0 and said(capfd) == []  # a limit is said with --verbose alone
+
+
+def test_with_no_key_for_every_host_the_launch_is_refused(w, capfd):
+    w.says("agent-sandbox.invalid")
+    os.unlink(w.path("~/.ssh/id"))
+    assert w.ssh(unrestricted="1", quiet="1") == (1, None) and said(capfd) == ["no readable private key found under ~/.ssh; pass --ssh-key PATH"] and not any("ssh-agent" in x for x in w.file("log"))
 
 
 def test_ssh_is_asked_with_a_shell_that_only_fails_and_that_is_the_systems(w, monkeypatch):
@@ -196,6 +219,13 @@ def test_a_launch_that_ssh_refuses_has_made_nothing_of_the_roles(w, does, says, 
     assert [w.said(x) for x in said(capfd)] == [says]
     now = {x: y for x, y in w.tree_modes().items() if x not in (str(w.top / f) for f in ("log", "loaded", "pid-at-add", "agent-fds", "shells"))}
     assert now == {x: y for x, y in was.items() if x in now} and set(was) == set(now)
+
+
+def test_a_host_with_no_key_on_record_is_said_by_the_name_to_look_up_and_by_the_word_of_the_line(w, capfd):
+    w.says("alias", port="2222", host="one.example")
+    w.put(str(w.top / "says/unknown"))
+    assert w.ssh("alias", quiet="1") == (1, None)
+    assert [w.said(x) for x in said(capfd)] == ["no trusted host key for '[one.example]:2222' (--ssh alias) in ~/.ssh/known_hosts. Connect once from a HOST shell to record it: ssh alias"]
 
 
 def test_the_programs_that_hold_a_key_are_missing(w, monkeypatch, capfd):
@@ -372,6 +402,7 @@ def test_the_hosts_file_of_a_host_that_has_it_by_a_link_is_read(w, monkeypatch):
 @pytest.mark.parametrize("lacks, says", [(False, "strict --ssh: cannot resolve 'one.example' to an IPv4 address to pin the firewall (IPv6-only is not supported yet)."), (True, "strict --ssh needs 'getent' to resolve hosts and pin the firewall; not found.")])
 def test_a_host_that_strict_cannot_open_refuses_before_an_agent_is_started(w, lacks, says, monkeypatch, capfd):
     if lacks:
+        assert programs.addresses("one.example", {"PATH": "/nowhere"}) is None
         monkeypatch.setattr(programs, "addresses", lambda name, env: None)
     assert w.ssh("one.example", mode="strict", quiet="1") == (1, None) and said(capfd) == [says] and not any("ssh-agent" in x for x in w.file("log"))
     assert w.ssh("one.example")[0] == 0 and "/etc/hosts" not in w.ssh("one.example")[1]  # in another mode none is asked for

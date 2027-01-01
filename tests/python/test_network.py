@@ -70,6 +70,15 @@ def test_no_program_is_taken_from_the_working_directory(tmp_path, monkeypatch):
                 subprocess.run(["rm", "-r", str(tmp_path / d)], check=True)
 
 
+def test_why_a_bwrap_starts_no_sandbox_is_said_with_the_way_to_a_newer_one(tmp_path):
+    ours = "agent-sandbox needs bubblewrap 0.12.0 or newer (it fixes CVE-2026-87766); refusing to launch."
+    for says, why in (("bubblewrap 0.11.1", "bubblewrap 0.11.1 (%s) is below 0.12.0, which agent-sandbox needs (it fixes CVE-2026-87766); refusing to launch."), ("", "bwrap --version (%s) names no version; " + ours)):
+        path = a_bwrap(tmp_path, says)
+        with pytest.raises(Refused) as e:
+            bwrap.checked({"PATH": str(tmp_path)})
+        assert (e.value.status, e.value.messages) == (1, (why % path, "  On Ubuntu: ./install.sh --rebuild-bwrap (Ubuntu's own 0.12.0-1 source, rebuilt locally); elsewhere see docs/troubleshooting.md, 'bubblewrap older than 0.12.0'."))
+
+
 # ---- what the keeper starts ----
 
 @pytest.fixture
@@ -137,6 +146,24 @@ def test_a_pasta_that_gives_its_help_on_stderr_is_heard_too(tmp_path):
     assert "--hostname" in pasta.command(p, [], {}, {})
 
 
+def test_pastas_help_is_read_to_its_end_however_it_comes(tmp_path):
+    """The option stands first, or last, in more than a pipe holds; and pasta has written all of it, as nobody stopped reading."""
+    much = "head -c 300000 /dev/zero | tr '\\0' x"
+    for first, last in ("echo --hostname", ":"), (":", "echo; echo --hostname"):
+        p = program(tmp_path / "pasta", "#!/bin/bash\nset -o pipefail\n%s\n%s && %s && : >%s/whole\n" % (first, much, last, tmp_path))
+        assert pasta.command(p, [], {}, {})[-3:] == ["--hostname", os.uname().nodename, "--"]
+        (tmp_path / "whole").unlink()
+
+
+def test_what_strict_lacks_is_said_with_what_to_install(host):
+    for lacks, says in ("nft", "strict mode needs nft ('sudo apt install nftables'); not on PATH or in /usr/sbin, /sbin."), ("pasta", "strict mode needs pasta (the 'passt' package): 'sudo apt install passt', then re-run install.sh so it adds pasta's AppArmor profile."):
+        (host.bin / lacks).unlink()
+        with pytest.MonkeyPatch.context() as m, pytest.raises(Refused) as e:
+            m.setattr(network, "_SYSTEMS", "/none")
+            host()
+        assert (e.value.status, e.value.messages) == (1, (says,))
+
+
 def test_nft_is_looked_for_where_the_system_has_it_too(host, monkeypatch):
     (host.top / "sbin").mkdir()
     (host.bin / "nft").rename(host.top / "sbin/nft")
@@ -150,6 +177,8 @@ def test_which_ports_are_forwarded_and_what_is_said_of_them(host):
     assert c[3:c.index("--")] == ["-T", "5432,80", "-U", "none", "-t", "127.0.0.1/8000,3000", "-t", "0.0.0.0/2222,2223", "-t", "192.0.2.9/4000", "-u", "none"]
     assert host.said[0] == "strict: host ports the sandbox may reach at 127.0.0.1: 5432 80" and host.said[-1] == "strict: agent ports published at the host's 127.0.0.1: 8000 3000"
     assert [x.partition(" -- ")[0] for x in host.said[1:-1]] == ["strict: agent port %s published at %s" % (p, a) for p, a in (("2222", "0.0.0.0:2222"), ("4000", "192.0.2.9:4000"), ("2223", "0.0.0.0:2223"))]
+    assert host.said[1] == "strict: agent port 2222 published at 0.0.0.0:2222 -- every address of this host, reachable from the network (the host's firewall is yours)"
+    assert host.said[2] == "strict: agent port 4000 published at 192.0.2.9:4000 -- that address of this host, reachable from wherever it is (the host's firewall is yours)"
     n.makes([])
     assert "  tcp sport { 2222, 4000, 2223 } ct state established accept\n" in (host.top / "firewall").read_text()
     host(agent_ports=Ports(("192.0.2.9:4000",)))
@@ -293,7 +322,7 @@ def test_what_is_said_of_the_filter(tmp_path):
     for word, by in (Word("on", "AGENT_SANDBOX_SECCOMP"), "AGENT_SANDBOX_SECCOMP=on"), (Word("on", "[seccomp] mode"), "[seccomp] mode = on"):
         with pytest.raises(Refused) as e:
             said(word)
-        assert e.value.messages == ("%s: %s; re-run install.sh (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off." % (by, lacks),)
+        assert e.value.status == 1 and e.value.messages == ("%s: %s; re-run install.sh (needs libseccomp and pyseccomp), or set AGENT_SANDBOX_SECCOMP=off." % (by, lacks),)
 
 
 # ---- pasta's words, by themselves ----

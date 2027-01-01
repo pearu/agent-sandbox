@@ -1379,8 +1379,8 @@ names are gone; there are no aliases for removed names before 1.0.
 - **`asb --check` says what a launch gives at each place (T117),** in its last table: whose a store is, the role's, one run's or each session's; that a place with nothing at its source is an empty one, read-only, or has nothing; what
   `--preset native` leaves as it is; that a file at `copy-on-write` is a copy. Where a launch would be refused for what a line asks, that place says why, and the last line says so.
 - **`asb --check` judges what a launch judges (T120).** A place whose way has a symbolic link that stops a launch, or that a launch would ask you about, says so in the launch's own sentence; one that an approved link moves says where it is.
-  Below the places stands what else would refuse a launch on this host: no `pasta` for `strict`, no `known_hosts` for an `[ssh]` host, a bubblewrap that is too old. The last line has a third form, "a launch would ask about what is said
-  above first, and is refused where nobody can answer". The exit status is the file's, as before.
+  Below the places stands what else would refuse a launch on this host: no `pasta` for `strict`, no `known_hosts` for an `[ssh]` host, a bubblewrap that is too old. The last line has a third form, for a link that waits for your review
+  and for a `.agent-sandbox` that is new or has changed: "a launch would ask about what is said above first, and is refused where nobody can answer". The exit status is the file's, as before.
 - **`asb --check` says rightly where a role can act as you at GitHub (T120).** It looked for the `gh` login in your own directory where a line gives the role another role's store, or where the role has a login in its own; it called GitHub not
   reachable under `[net] hosts = public`; and it passed over a token that the role has under `--preset native`.
 - **A declared path that is not there yet gets its place below any directory that the role is given read-only (T117),** as in a read-only project: asb makes the empty directory, which stays, or the empty file, which goes when the

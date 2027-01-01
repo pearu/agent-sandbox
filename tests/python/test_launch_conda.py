@@ -367,8 +367,9 @@ def test_native_has_the_homes_own_already_and_what_lies_elsewhere_where_it_leads
     w.link("~/moved", str(w.top / "ext"))
     args = w.ask(preset="native", conda=("~/o/e", "read-write", CACHE))[2]
     assert not bound(w, args, "~/o/e") and not bound(w, args, CACHE) and os.path.isdir(w.path(CACHE))
+    pathlib.Path(w.path("~/.condarc")).touch()
     args = w.ask(preset="native", conda=("~/moved/e", "read-write", ""))[2]
-    assert ("bind", str(w.top / "ext/e")) in bound(w, args, str(w.top / "ext/e"))
+    assert ("bind", str(w.top / "ext/e")) in bound(w, args, str(w.top / "ext/e")) and not bound(w, args, "~/.condarc")
 
 
 def test_native_judges_neither_and_makes_the_cache_through_any_link(w):

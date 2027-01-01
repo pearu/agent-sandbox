@@ -21,7 +21,7 @@ from agent_sandbox.core.links import Link, Record
 from agent_sandbox.core.logins import Login
 from agent_sandbox.launch.given import Handed
 from conftest import ROOT
-from system_path import SYSTEM
+from system_path import SYSTEM, a_bwrap
 from who_harness import PROFILES, Place
 
 OURS = 3417  # a status that is a verb's
@@ -608,6 +608,39 @@ def test_what_is_asked_of_a_proxy_where_none_filters_is_said_to_a_launch_alone(p
     assert status == 0 and told(answer)["_df_from_keeper"] == "1" and said not in capfd.readouterr().err
 
 
+def test_a_port_that_no_mode_but_strict_hears_is_said_to_a_launch_alone(place, at, capfd):
+    said = "--host-port is ignored with [net] mode = proxy, the default: only strict separates the sandbox's network from the host's"
+    assert at("--role x --host-port 5432 fake")[0] == 0 and capfd.readouterr().err.count(said) == 1
+    assert at("--role x --host-port 5432 --check fake")[0] == 0 and said not in capfd.readouterr().err
+    place.runs("x", copy=True)
+    assert at("--role x --host-port 5432 fake")[0] == 0 and said not in capfd.readouterr().err
+
+
+def test_with_no_bwrap_the_way_to_the_agent_without_a_sandbox_is_said_and_with_an_old_one_that_to_a_newer(place, tmp_path, monkeypatch):
+    """By the agent's own path: asb puts nothing in its way. An old one is replaced, and nothing more is said."""
+    (tmp_path / "none").mkdir()
+    run = Run(tmp_path, monkeypatch, place.project, place.home, place.profiles, place.slug)
+    x = told(run("--role a fake", PATH=str(tmp_path / "none"))[1])
+    assert (x["_bwrap_ends"], x["_bwrap_lacks"]) == ("127", [
+        "bwrap not found on PATH", "the sandbox did not start, so 'fakebin' cannot run in it. The agent itself is not affected; to run it without the sandbox -- to fix this, for instance:",
+        "  fakebin    (%s/fake/install/2.1.300/fakebin)" % place.state, "See docs/troubleshooting.md, section 'The sandbox will not start'."])
+    a_bwrap(tmp_path / "none", "bubblewrap 0.11.1")
+    x = told(run("--role a fake", PATH=str(tmp_path / "none"))[1])
+    assert x["_bwrap_ends"] == "1" and len(x["_bwrap_lacks"]) == 2 and "--rebuild-bwrap" in x["_bwrap_lacks"][1]
+
+
+def test_check_of_a_start_with_no_text_asks_about_no_link(place, at):
+    """A launch ends at the start, before it comes to one."""
+    (place.project / "l").symlink_to(place.home)
+    place.file("[connect:*]\n[connect]\n./l/d/ = read-only\n[briefing]\nstart = s\n")
+    asks, says = "is reached through a symbolic link", "starts with the text of 's' ([briefing] start), which does not exist"
+    table = lambda: told(at("--role a --check fake")[1])["_check_binds"]  # noqa: E731
+    (place.home / "d").mkdir()
+    assert says in (x := table()) and asks not in x and x.splitlines()[-1] == "check: a launch would be refused, by what is said above"
+    (place.project / "s").write_text("Go.\n")
+    assert says not in (x := table()) and asks in x and x.splitlines()[-1].startswith("check: a launch would ask about what is said above first")
+
+
 @pytest.fixture
 def linked(place):
     """The user's ssh configuration is a link into a directory of dotfiles; and what is said of it."""
@@ -641,6 +674,27 @@ def test_the_working_directory_and_the_proxys_port_are_judged_for_a_launch_and_i
     assert told(at("--role x fake")[1])["_proxy_port"] == "8888" and capfd.readouterr().err.count("proxy-port: 'x' is not a port (1024-65535); using 8888") == 1
     place.runs("x", copy=True)
     assert at("--role x fake", AGENT_SANDBOX_PROXY_PORT="80", **here)[0] == 0
+
+
+def test_the_lines_answer_hands_the_launch_the_proxys_port_sshs_key_and_the_tools(place, at, capfd):
+    (place.home / ".ssh").mkdir()
+    (place.home / ".ssh/id").touch()
+
+    def handed(words, **kw):
+        return Handed.read(told(at("--role x %s fake" % words, **kw)[1])["_given"])
+    assert handed("", AGENT_SANDBOX_PROXY_PORT="8890").port == "8890" and handed("", AGENT_SANDBOX_NET="none").port == ""
+    key = str(place.home / ".ssh/id")
+    x = handed("--ssh one.example --ssh-key %s --ssh-timeout 30m" % key)
+    assert (x.key, x.timeout, x.tools) == (key, "30m", "/tools")
+    assert at("--role x --ssh-unrestricted fake", AGENT_SANDBOX_NET="strict")[:2] == (2, ["ended"]) and "--ssh-unrestricted is not supported in strict mode" in capfd.readouterr().err
+
+
+def test_a_match_exec_is_said_by_check_and_not_to_a_launch_which_says_it_as_it_asks_ssh(place, at, capfd):
+    (place.home / ".ssh").mkdir()
+    (place.home / ".ssh/config").write_text("Match exec x\n")
+    said = "ssh: a Match exec (~/.ssh/config, line 1): asb does not run its command on this host"
+    for words, times in ("--role x --ssh one.example fake", 0), ("--role x --ssh one.example --check fake", 1):
+        assert at(words)[0] == 0 and capfd.readouterr().err.count(said) == times, words
 
 
 def test_sshs_files_are_not_judged_for_a_session_that_joins(place, at, capfd, linked):

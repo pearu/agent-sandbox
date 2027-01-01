@@ -269,6 +269,12 @@ def test_the_shipped_claude_contract():
     assert c.versions.pin in c.versions.known and not (c.said or c.versions.said or c.refused)
 
 
+def test_what_the_shipped_claude_profile_has_of_the_environment_and_of_the_hosts():
+    c = contract.read("claude", "/p/claude", *every_file()["shipped-claude"][:2], HOME, {})
+    assert c.env == contract.Env(("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL"), (("DISABLE_AUTOUPDATER", "1"), ("DISABLE_INSTALLATION_CHECKS", "1")), ("CLAUDE_CODE_PROJECT_DIR_NAME",))
+    assert c.allow == ("api.anthropic.com", ".anthropic.com", "platform.claude.com", "statsigapi.net", ".statsig.com")
+
+
 def test_what_an_accounts_keys_say():
     # claude's (#355): the login and its lock are an account's, and ide/ is native on purpose
     c = contract.read("claude", "/p/claude", *every_file()["shipped-claude"][:2], HOME, {})

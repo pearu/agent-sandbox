@@ -394,7 +394,8 @@ setup() {
 
 @test "--allow: hostnames and .domains accepted, junk refused, ignored without a proxy" {
   run_engine -- asb --allow 'bad host' claude --version
-  [ "$status" -eq 2 ] && [[ "$output" == *"--allow: bad host"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--allow: bad host"* ]]
   run_engine -- asb --allow 'host/path' claude --version
   [ "$status" -eq 2 ]
   run_engine -- asb --allow
@@ -407,11 +408,14 @@ setup() {
 
 @test "--host-port/--agent-port: a port 1024-65535 or none; junk and system ports refused; noted and ignored outside strict" {
   run_engine -- asb --host-port
-  [ "$status" -eq 2 ] && [[ "$output" == *"--host-port needs a port"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--host-port needs a port"* ]]
   run_engine -- asb --agent-port 80 claude --version
-  [ "$status" -eq 2 ] && [[ "$output" == *"--agent-port: port 80 refused (below 1024"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--agent-port: port 80 refused (below 1024"* ]]
   run_engine -- asb --host-port 70000 claude --version
-  [ "$status" -eq 2 ] && [[ "$output" == *"--host-port: bad port '70000'"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--host-port: bad port '70000'"* ]]
   run_engine -- asb --host-port 8x claude --version
   [ "$status" -eq 2 ]
   [ ! -s "$H/argv" ]
@@ -420,9 +424,11 @@ setup() {
   local why=": only strict separates the sandbox's network from the host's" flag
   for flag in --host-port --agent-port; do [[ "$output" == *"$flag is ignored with [net] mode = proxy, the default$why"* ]]; done
   run_engine AGENT_SANDBOX_NET=none -- asb --agent-port none claude --version
-  [ "$status" -eq 0 ] && [[ "$output" == *"--agent-port is ignored with AGENT_SANDBOX_NET=none$why"* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"--agent-port is ignored with AGENT_SANDBOX_NET=none$why"* ]]
   run_engine AGENT_SANDBOX_HOST_PORTS=80 -- asb claude --version # a bad knob value is a config error
-  [ "$status" -eq 1 ] && [[ "$output" == *"below 1024"* ]]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"below 1024"* ]]
 }
 
 @test "--exec runs the given command in the sandbox instead of the agent" {

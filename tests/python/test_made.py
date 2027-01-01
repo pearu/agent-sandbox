@@ -507,7 +507,8 @@ def test_an_agent_that_is_named_by_its_path_is_judged_where_it_led(w, capfd):
         got, _, args = w.ask(agent=(path, ""))
         out = said(capfd)
         assert got == status and (bound(args, path)[0].startswith("--ro-bind-") if not status else "refusing '~/%s' as the agent (" % f in out[-1]), f
-    assert w.ask(agent=(w.path("~/.ssh/run"), ""), preset="native")[0] == 0
+    status, _, args = w.ask(agent=(w.path("~/.ssh/run"), ""), preset="native")
+    assert status == 0 and w.path("~/.ssh/run") not in args  # the home has it
 
 
 def test_no_file_of_the_systems_is_a_place_that_a_sessions_end_takes_away(w):
