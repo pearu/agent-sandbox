@@ -470,7 +470,7 @@ def _given(p: plan.Plan, g: Goes, tree: bool) -> base.Again:
     if tree:
         no.of(lambda: plan.project(p, c.each[PROJECT].mode, c.each[PROJECT].where, of.project, role), None, of.project)
     if g.conda.cache:
-        no.of(lambda: plan.conda(p, g.conda, of.guard, role, of.project), None)
+        no.of(lambda: plan.conda(p, g.conda, of.guard, role), None)
         no.of(lambda: plan.cache(p, g.conda.cache, of.guard, role, of.project), None)
     p.mounts += world.tools(g.handed.tools, p.ways)
     plan.planned(p, places, role, of.contract.base.path if g.account else "")
