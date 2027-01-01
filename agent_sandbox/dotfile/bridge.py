@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from typing import NamedTuple
 
 from ..core import policy
-from ..core.policy import LIST, Entry, Header, Policy
+from ..core.policy import LIST, Entry, Policy
 from ..core.text import fnmatch
 
 
@@ -20,8 +20,7 @@ class Step(NamedTuple):
     value: str
 
 
-# A value's packing, from its section's GLOB, its KEY and the VALUE.
-_PLAIN, _BY_GLOB, _BY_KEY = "{value}", "{glob}\t{value}", "{glob}\t{key}\t{value}"
+_BY_KEY = "{glob}\t{key}\t{value}"  # a value's packing, from its section's GLOB, its KEY and the VALUE
 
 
 # (section, key) -> its variables; none, where no bash reads it any more
@@ -63,19 +62,13 @@ NAMES: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("agent", "auto-compact"): (("_df_agent", _BY_KEY),),
     ("agent", "context-plan"): (("_df_agent", _BY_KEY),),
     ("agent", "context-rescue"): (("_df_agent", _BY_KEY),),
-    ("share-memory", LIST): (("_df_share", _PLAIN),),
+    ("share-memory", LIST): (),
     ("seccomp", "mode"): (),
     ("overlay", "mode"): (),
     ("remote", LIST): (),
     ("channel", LIST): (),
     ("preset", LIST): (),
 }
-
-
-def of_header(x: Header) -> Iterator[Step]:
-    """What a header that is taken gives bash."""
-    if x.names_roles:
-        yield Step("_df_role_globs", x.glob)
 
 
 def of_entry(e: Entry, home: str) -> Iterator[Step]:
@@ -90,9 +83,7 @@ def steps(p: Policy, home: str) -> Iterator[tuple[str, Step]]:
         when, glob = "-", p.aside(x)
         if glob is not None:
             when = ":" + glob
-        if isinstance(x, Header):
-            yield from ((when, step) for step in of_header(x))
-        elif isinstance(x, Entry) and x.section in p.profiles:
+        if isinstance(x, Entry) and x.section in p.profiles:
             yield "@" + x.section, Step("_df_profile_kv", "%s=%s" % (x.key, x.value))
         elif isinstance(x, Entry):
             yield from ((when, step) for step in of_entry(x, home))

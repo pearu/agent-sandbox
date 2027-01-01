@@ -29,7 +29,8 @@ from ..core.stores import Store
 from ..core.values import under
 from ..core.ways import Ways
 from ..core.which import Agent, in_an_install
-from . import base, broker, environment, layers, links, made, network, pins, plan, reach, session as at_proxy, start, world
+from . import base, briefs, broker, environment, layers, links, made, network, pins, plan, reach, session as at_proxy, start, world
+from .briefs import Briefs
 from .environment import Script
 from .given import Handed
 from .links import OF_ANOTHER, Account, Told
@@ -37,7 +38,6 @@ from .plan import LOWER, Join, Make, Reading
 from .reads import Reads
 from .rows import Row, row, said as words_of
 from .ssh_files import Asked
-from .told import INSIDE
 
 KEPT = "/keeper/seccomp.bpf"  # in the role's directory, the keeper's copy of the filter, which the sandbox runs on (_as_keeper_start)
 
@@ -223,11 +223,13 @@ class Judged:
 
 
 class Launch(Judged):
-    """The launch itself. MAKER does it on the host. DECLINED: the links that were, before in this launch. INSIDE a sandbox there is no review, so nothing is on record for one and nobody is asked: a launch there only narrows what the outer one has."""
+    """The launch itself. MAKER does it on the host. DECLINED: the links that were, before in this launch. INSIDE a sandbox there is no review, so nothing is on record for one and nobody is asked: a launch there only narrows what the outer one has.
+    BRIEFS tells the session what it has, None where nothing does. The directories PINNED, once it is done."""
 
-    def __init__(self, of: Of, session: str, d: Decided, gate: Gate, by: Callable[[tuple[str, ...]], made.Of], environ: Mapping[str, str], declined: Collection[str] = (), inside: bool = False) -> None:
+    def __init__(self, of: Of, session: str, d: Decided, gate: Gate, by: Callable[[tuple[str, ...]], made.Of], environ: Mapping[str, str], declined: Collection[str] = (), inside: bool = False, briefs: Briefs | None = None) -> None:
         super().__init__(of, session, d, gate, environ)
-        self.declined, self.inside = declined, inside
+        self.declined, self.inside, self.briefs = declined, inside, briefs
+        self.pinned: Sequence[str] = ()
         self.view = self.record.view(of.contract.name, os.path.basename(d.role))
         self.maker = made.Maker(by((self.told.home, *self.told.own)))
 
@@ -257,15 +259,18 @@ class Launch(Judged):
         """All that the launch makes on the host, for ROWS as they are in the end; and the answer. P: with their pins; None: none is judged."""
         cover = p.cover if p else {}
         points = self.points(rows, cover, p.ways if p else self.ways)
+        self.pinned = p.pinned if p else ()
         with contextlib.closing(Reads(p is None, self.environ)) as r:
             made.opens(r, runs)
+            if self.briefs:
+                self.briefs.makes(rows, self.told, self.joins, p)
             if self.d.proxy:
                 self.d.proxy.makes()
             self.d.network.makes(self.d.ssh.opens if self.d.ssh else ())
             with self.d.ssh.running(r) if self.d.ssh else contextlib.nullcontext():  # before anything of the role's is made: a wrong passphrase leaves nothing
                 self.makes(rows, runs, p, points, r)
-        return {"list": words_of(rows), "joins": [x for j in self.joins for x in (j.kind, j.name, j.at, j.seed or "-", j.number)], "pinned": p.pinned if p else [], "fixed": ["1"] * (p is not None and p.fixed),
-                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "hosts": [x for at in self.hosts(rows) for x in at], "proxy": [self.d.proxy.program, self.d.proxy.port] if self.d.proxy else [], "ca": [self.d.proxy.record] if self.d.proxy else [],
+        return {"list": words_of(rows), "joins": [x for j in self.joins for x in (j.kind, j.name, j.at, j.seed or "-", j.number)],
+                "files": [*(link for link, kind in cover.items() if kind == FILE), *points.files], "maybe": points.there, "proxy": [self.d.proxy.program, self.d.proxy.port] if self.d.proxy else [], "ca": [self.d.proxy.record] if self.d.proxy else [],
                 "launch": self.d.network.command(self.told.home), "tied": ["1"] * self.d.network.strict, "end": []}
 
     def makes(self, rows: list[Row], runs: list[made.Runs], p: pins.Pinned | None, points: Points, r: Reads) -> None:
@@ -279,19 +284,6 @@ class Launch(Judged):
             self.maker.pins(p.made if p else [])
             made.recorded(self.d.role, self.d.record)
             self.start(rows, judged=p is not None)
-
-    def hosts(self, rows: Sequence[Row]) -> Iterator[tuple[str, str]]:
-        """Of each line's place at which the role can write: where that is on the host, by ROWS; `layer:` and the role's own directory of a layer; `-` for a store for each session."""
-        each = {j.at for j in self.joins}
-        for r in rows:
-            p = self.d.places.get(r.line)
-            if r.mount and p and not p.channel and not p.conda and p.mode != links.HIDE:
-                if r.line in each:
-                    yield r.line, "-"
-                elif r.mount.how is How.LAYER:
-                    yield r.line, "layer:" + r.mount.upper
-                elif r.mount.how is not How.READ_ONLY:
-                    yield r.line, r.source
 
     def leave(self, rows: Sequence[Row], left: links.Linked) -> None:
         """What ROWS show is on record, and what the links of LEFT give, for the review: under an account its directory as the base, whose links the account shows, and each of the account's own files as nobody's."""
@@ -475,10 +467,8 @@ def _given(p: plan.Plan, g: Goes, tree: bool) -> base.Again:
     p.mounts += world.tools(g.handed.tools, p.ways)
     plan.planned(p, places, role, of.contract.base.path if g.account else "")
     p.mounts += g.ssh.mounts() if g.ssh else []
-    if g.said["briefing"]:
-        summary = g.said["role"][0] + "/summary"
-        no.of(lambda: p.make(summary, DIR, home), None)
-        p.mounts += [Mount(INSIDE, How.READ_ONLY, g.session + "/briefing"), Mount(INSIDE + "/refused.log", How.READ_ONLY, g.session + "/refused.log"), Mount(INSIDE + "/summary", How.READ_WRITE, summary)]
+    if g.handed.reach.briefing.value != "off":
+        p.mounts += no.of(lambda: briefs.mounts(p, g.session, g.said["role"][0], home), [])
     p.mounts += g.proxy.mounts() if g.proxy else []
     for x in p.each:
         no.of(x.stands, None, x.asked.at)
@@ -519,7 +509,9 @@ def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple
         native = g.role.native
         if not native:
             world.no_author(project, environ)
-        launch = Launch(of, session, d, gate, by, environ, said["declined"], inside != "")
+        ends = "%s --role %s --shutdown %s" % (invoked, g.role.store.role, itself)
+        tells = Briefs(of, g.handed, session, g.role.store, g.account.name if g.account else "", g.conda, ends, environ) if g.handed.reach.briefing.value != "off" else None
+        launch = Launch(of, session, d, gate, by, environ, said["declined"], inside != "", tells)
         got = launch.mounts(native)
     except Refused as e:
         for text in e.messages:
@@ -527,6 +519,8 @@ def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple
         return e.status
     with open(session + "/question", "w", encoding=ENC, errors=ERRS, newline="") as fh:
         fh.write(written(got))
-    if got["pinned"] and quiet != "1":
-        msg(named(got["pinned"], launch.told, of.slug(project)))
+    if launch.pinned and quiet != "1":
+        msg(named(launch.pinned, launch.told, of.slug(project)))
+    if tells:
+        tells.recorded()
     return 0

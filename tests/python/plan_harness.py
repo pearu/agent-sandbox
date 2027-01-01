@@ -181,30 +181,29 @@ class World:
         return reach.Reach(**{**has, **more})
 
     def words(self, *lines, role="a", account=None, binds=(), ro_binds=(), declined=(), conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", reached=None, tools="", sets=(), passed=(), refuses=(),
-              agent=(TRUE, ""), locale=(), briefing=(), environ=None, hide=None, **more):
+              agent=(TRUE, ""), locale=(), briefing=False, environ=None, hide=None, briefed=None, login=None, sections=False, itself="pr", **more):
         """What the engine hands a launch for LINES, by its groups; its environment; and whose launch it is. What the sandbox may reach is by `reach`, with what REACHED has; with PROGRAMS, a directory of them, before the system's; and the proxy's
-        CA. The TOOLS' environment; what the profile's script SETs, has PASSED and REFUSES; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING; and what the caller's ENVIRONment has beside a home and a PATH."""
+        CA. The TOOLS' environment; what the profile's script SETs, has PASSED and REFUSES; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING, with what the role is BRIEFED from, its LOGIN, and whether the file has SECTIONS for roles, and how a command names the agent, ITSELF; and what the caller's ENVIRONment has beside a home and a PATH."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         store = os.path.dirname(self.store.path) + "/" + role
         sources = ["%s\t%s" % x for x in self.role(self.given(**more)).sources.items()]
         names, said = hide or plan.hidden(self.contract, None, role)
-        r = dataclasses.replace(self.reach(conda, base, tool, ssh, proxy, allow, deny), **(reached or {}))
-        handed = given.Handed(self.given(*lines, **more), r, tuple(names), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools))
-        groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale, "briefing": briefing,
-                  "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", "pr"], "declined": declined}
+        r = dataclasses.replace(self.reach(conda, base, tool, ssh, proxy, allow, deny), **{"briefing": reach.Word("on" if briefing else "off"), **(reached or {})})
+        c = dataclasses.replace(self.given(*lines, **more), briefed=briefed)
+        handed = given.Handed(c, r, tuple(names), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools), login, sections)
+        groups = {"given": [handed.word], "sources": sources, "binds": binds, "ro-binds": ro_binds, "sets": sets, "passed": passed, "refuses": refuses, "agent": agent, "locale": locale,
+                  "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", itself], "declined": declined}
         env = {"HOME": str(self.home), "PATH": "%s%s:/usr/bin:/bin" % (programs and programs + ":", self.programs), "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
         return groups, env, role
 
-    def ask(self, *lines, inside="", quiet="", by="", briefing=(), began="", invoked="asb", **more):
+    def ask(self, *lines, inside="", quiet="", by="", briefing=False, began="", invoked="asb", **more):
         """The launch's one question, as the engine asks it, by `words`: the status, the answer, and bwrap's words, but for the VARIABLES, which it leaves by their names. On the way, the session's directory is new. BY: the path that the engine has of it, "" for its own. INVOKED: the name by which asb was."""
         session = self.top / "session"
         shutil.rmtree(session, ignore_errors=True)
         session.mkdir()
         if briefing:
-            (session / "briefing/summary").mkdir(parents=True)
-            for f in "briefing/refused.log", "refused.log":
-                (session / f).touch()
+            (session / "briefing").mkdir()  # which the engine makes, for the files of the profile's hook
         groups, env, _ = self.words(*lines, briefing=briefing, **more)
         (session / "question").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
         with contextlib.chdir(began or self.project):

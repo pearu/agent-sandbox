@@ -197,7 +197,8 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                     files = ssh_files.judged(ssh_files.Asked(tuple(host for host, _ in r.ssh), r.unrestricted, x.last("--ssh-key"), x.last("--ssh-timeout"), r.net.value), ssh_files.Judge(_of(w, h).guard, os.getcwd(), Ways()))
                     if x.verb == "--check" and (text := ssh_files.not_run(files)):  # a launch says it as it asks ssh
                         core.msg(text)
-                handed = given.Handed(given_, r, key=x.last("--ssh-key"), timeout=x.last("--ssh-timeout"), port=port.number if port else "", tools=asb.tools)
+                handed = given.Handed(given_, r, key=x.last("--ssh-key"), timeout=x.last("--ssh-timeout"), port=port.number if port else "", tools=asb.tools,
+                                      login=logins.of(w.contract, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None, sections=bool(w.policy and w.policy.role_globs))  # no other line starts one
                 told_ = told.told(view, _of(w, h), given_.each, r.briefing.value == "on", turn, starts or x.verb == "--check")
                 if starts and told_.start and told_.start.why:
                     raise told.refusal(told_.start, w.role or "default", asb.invoked)
@@ -239,7 +240,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 account = base.Account(w.account.name, w.account.directory) if w.account.name else None
                 for text in plan.hidden(w.contract, w.policy, of.role)[1]:
                     core.msg(text)
-                says = _asks(out, w, account, Store.of(h.state, w.contract.name, h.project, of.role), facts, r.briefing.value != "off", asb, environ)
+                says = _asks(out, w, account, Store.of(h.state, w.contract.name, h.project, of.role), facts, asb, environ)
                 looks = mounted.looked(of, core.session_base(environ) + "/check", says, environ, _trust(x, asb, environ, w.contract.name))
                 if told_.start and told_.start.why:  # a launch ends at it, before it comes to a link
                     looks = looks._replace(refuses=[("", told.refusal(told_.start, of.role, asb.invoked)), *looks.refuses], asks=())
@@ -275,7 +276,7 @@ def _trust(x: Line, asb: Asb, environ: Mapping[str, str], named: str = "") -> Tr
     return Trust.of(os.getcwd(), asb.profiles, asb.invoked, named or x.last("--profile"), environ)
 
 
-def _asks(handed: Iterable[names.Name], w: who.Who, account: base.Account | None, store: Store, facts: profile.Facts, briefing: bool, asb: Asb, environ: Mapping[str, str]) -> dict[str, list[str]]:
+def _asks(handed: Iterable[names.Name], w: who.Who, account: base.Account | None, store: Store, facts: profile.Facts, asb: Asb, environ: Mapping[str, str]) -> dict[str, list[str]]:
     """What the engine would hand a launch of W in the role that has STORE, by its groups (_as_launch_question): of what it was HANDED here, and of the profile's FACTS, whose lists the contract's own add to."""
     has: dict[str, list[str]] = {}
     for act, name, value in handed:
@@ -287,7 +288,7 @@ def _asks(handed: Iterable[names.Name], w: who.Who, account: base.Account | None
         agent_ = which.binary(w.named.words[0] if w.named.words else w.contract.command, w.contract, w.whose, asb.engine, asb.invoked, environ)
     return {"given": has["_given"], "sources": has.get("profile_channel_sources", []), "binds": lists["profile_config_binds"], "ro-binds": lists["profile_ro_binds"], "sets": lists["profile_env_set"],
             "passed": lists["profile_env_pass"], "refuses": lists["profile_env_refuse"], "role": [store.path, *(account or ("", "")), "", ""], "agent": [agent_.path, agent_.directory],
-            "locale": [asb.lc_all] if asb.lc_all else [], "briefing": ["1"] if briefing else []}
+            "locale": [asb.lc_all] if asb.lc_all else []}
 
 
 def _of(w: who.Who, h: who.Host) -> Of:
@@ -302,8 +303,7 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Hand
     c, role, home = w.contract, w.role or "default", h.environ["HOME"]
     running = Store.of(h.state, c.name, h.project, role)
     versions = {os.path.basename(w.binary.directory) if w.binary else "", running.on(True).version if keeper.live(running.path) else ""} - {""}
-    login = logins.of(c, w.account.name, h.state) if x.verb in (LAUNCH, "--exec") else None  # which a briefing says, and no other line starts one
-    yield from names.of_who(w, x, login, versions)
+    yield from names.of_who(w, x, versions)
     yield "set", "_links_view", Record(os.getcwd(), home).view(c.name, role)
     if w.policy is not None:
         yield from bridge.played(w.policy, home, role, c.name)

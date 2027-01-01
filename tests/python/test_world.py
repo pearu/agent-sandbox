@@ -260,7 +260,7 @@ def test_every_source_but_the_systems_is_opened_as_it_was_judged(tmp_path):
     os.makedirs(tools + "/bin")
     (w.home / "s").write_text("x")
     agent = str(w.home / "o/f")
-    _, _, args = w.ask("./sub/ = own", tools=tools, agent=(agent, ""), binds=[w.path("~/s")], ro_binds=[w.path("~/d")], conda=("~/o/in", "read-only", ""), proxy=("proxy", "8888", "0", "0", "0", "0"), briefing=("1",))
+    _, _, args = w.ask("./sub/ = own", tools=tools, agent=(agent, ""), binds=[w.path("~/s")], ro_binds=[w.path("~/d")], conda=("~/o/in", "read-only", ""), proxy=("proxy", "8888", "0", "0", "0", "0"), briefing=True)
     named = {args[n + 1] for n, x in enumerate(args) if x in ("--bind", "--ro-bind", "--dev-bind")}
     assert named and not [x for x in named if x.startswith(str(w.top))] and all(x.split("/")[1] in ("usr", "etc", "opt", "lib", "lib64", "bin", "sbin", "run", "data", "snap") for x in named), named
     judged = {args[n + 2] for n, x in enumerate(args) if x.startswith(("--bind-", "--ro-bind-"))}

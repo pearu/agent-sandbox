@@ -21,7 +21,7 @@ from agent_sandbox.core.connect import Of, Store, declared
 from agent_sandbox.core.external import profile
 from agent_sandbox.core.external.profile import Facts
 from agent_sandbox.core.protected import Guard
-from agent_sandbox.launch import check, world
+from agent_sandbox.launch import briefing, check, world
 from agent_sandbox.launch.base import Account as OfBase
 from agent_sandbox.launch.environment import TOOLS
 from agent_sandbox.launch.plan import Conda as Nothing, What
@@ -438,9 +438,8 @@ def test_the_facts_of_a_script(tmp_path):
 
 
 def test_the_tools_that_send_of_their_own_are_the_briefings_too():
-    """transitional: 5a. Its list of hosts that are refused and not reported is bash's."""
-    with open(os.path.join(ROOT, "agent-sandbox"), encoding="utf-8") as fh:
-        assert "".join("  printf '%s\\n' >>\"$bdir/telemetry-hosts\"" % host for _, host, _ in TOOLS) in fh.read()
+    """Whose hosts are refused and not reported."""
+    assert {host for _, host, _ in TOOLS} == {briefing.GH}
 
 
 # ---- B, what a launch binds ----

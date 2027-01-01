@@ -57,7 +57,7 @@ def test_both_are_bound_as_they_were_judged_and_a_missing_cache_is_made(w, mode,
     status, got, args = w.ask(conda=("./e", mode, CACHE))
     assert status == 0 and os.path.isdir(w.path(CACHE))
     assert (bound(w, args, "./e"), bound(w, args, CACHE)) == ([(option, "./e")], [("bind-judged", CACHE)])
-    assert got["hosts"] == [] and not on_record(w, w.path("./e")) and not on_record(w, w.path(CACHE))  # no line's: nothing for the briefing, nor for a review
+    assert not on_record(w, w.path("./e")) and not on_record(w, w.path(CACHE))  # no line's: nothing for a review
 
 
 @pytest.mark.parametrize("path", ["~/f", "~/none"])

@@ -365,6 +365,7 @@ def test_under_native_the_home_is_the_hosts():
     """And where the session is from there, the home is the project, by its own mount."""
     assert filesystem(native=True, conda=Conda("/c", "", "", "", "/c/pkgs")) == [
         "- writable: /w", "- extra read-only paths: none", NO_GPU, "- conda: the host's `conda` at /c", "- everything else, /usr and /etc included, is read-only", "- $HOME is the host's own, writable"]
+    assert briefing.files(values(native=True))["telemetry-hosts"] == b"t.example\ncafe.github.com\n"
     assert " Writable: /w. Other projects: " in short(native=True) and "\n- the project (read-write) is the project directory itself, /w\n" in text(native=True)
 
 

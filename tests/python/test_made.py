@@ -2,6 +2,7 @@
 hand; with a path turned before each step; and over DRAWS hosts and lines drawn at random, one at a time at one place."""
 
 import collections
+import dataclasses
 import json
 import os
 import pathlib
@@ -16,6 +17,7 @@ from test_plan import drawn
 
 from agent_sandbox.core import Refused, state_dir, stores
 from agent_sandbox.core.links import DIR, FILE, Link, Record, followed
+from agent_sandbox.core.logins import Login
 from agent_sandbox.core.opened import BELOW, IsLink, asbs, opened
 from agent_sandbox.core.ways import Ways
 from agent_sandbox.launch.rows import row
@@ -528,7 +530,7 @@ def test_under_native_the_list_is_what_was_decided_and_nothing_is_judged_or_on_r
     tree = ["--bind", str(w.project), str(w.project)]
     true = os.path.realpath("/bin/true")
     want = [*(x for m in base.mounts for x in row(m, p.ways).words), "--ro-bind", true, true, *tree, *(x for m in p.mounts for x in row(m, p.ways).words)]
-    assert status == 0 and args[-len(want):] == got["list"][-len(want):] == want and got["pinned"] == got["fixed"] == [] and not os.path.exists(w.view)
+    assert status == 0 and args[-len(want):] == got["list"][-len(want):] == want and not os.path.exists(w.view)
     assert os.path.isdir(w.store.slot("", "copy", w.path("~/d"))) and os.path.isfile(w.store.path + "/record.tsv")
 
 
@@ -553,13 +555,7 @@ def test_under_an_account_a_directory_of_a_channels_that_is_missing_behind_a_lin
     assert said(capfd)[0].startswith("connect: ~/.pr/docs (the docs channel) is reached through the symbolic link ~/.pr/docs -> %s, and" % w.path("~/gone/docs"))
 
 
-# ---- for the briefing ----
-
-def test_where_the_role_writes_is_named_by_the_hosts_path(w):
-    status, got, _ = w.ask("~/o/ = read-write", "~/d/ = copy-on-write", "~/f = own", "~/x/ = own join-scoped", "./sub/ = read-only", "docs = own")
-    slot = lambda kind, at: w.store.slot("", kind, w.path(at))  # noqa: E731
-    assert status == 0 and dict(zip(got["hosts"][::2], got["hosts"][1::2], strict=True)) == {w.path("~/o"): w.path("~/o"), w.path("~/d"): "layer:" + slot("upper", "~/d"), w.path("~/f"): slot("own", "~/f"), w.path("~/x"): "-"}
-
+# ---- for the sessions that join, and for the briefing ----
 
 def test_for_the_sessions_that_join(w):
     status, got, args = w.ask("~/o/ = copy join-scoped", "~/d/ = copy-on-write join-scoped", "~/x = own join-scoped")
@@ -715,7 +711,7 @@ def test_a_place_that_is_refused_refuses_the_launch_and_leaves_the_host_as_it_wa
 
 def test_the_briefing_is_read_only_and_the_roles_summary_is_written_in_it(w):
     """Whose directory is made with the launch. Nothing of the session's is left for its end to take away."""
-    status, got, args = w.ask("./sub/ = own", briefing=("1",))
+    status, got, args = w.ask("./sub/ = own", briefing=True)
     session = str(w.top / "session")
     assert status == 0 and os.path.isdir(w.store.path + "/summary") and not [x for x in (*got["files"], *got["maybe"]) if x.startswith(session)]
     assert [bound(args, "/run/agent-sandbox" + x) for x in ("", "/refused.log", "/summary")] == [("--ro-bind-own", session + "/briefing"), ("--ro-bind-own", session + "/refused.log"), ("--bind-own", w.store.path + "/summary")]
@@ -796,10 +792,13 @@ def test_at_random_a_refused_launch_has_left_its_view_and_nothing_else_and_one_t
 def test_the_word_that_bash_holds_comes_back_as_it_was_and_is_one_line_of_ascii(w):
     c = w.given("~/d/ = copy outside:~/o run-scoped", "docs = read-only sandbox:@b", "./sub/ = own", overlay="off")
     odd = {"/h/" + n: given.Given("own", None, "", "x" + n, n, True) for n in NAMES}
-    c = given.Channels(c.preset, c.overlay, {**c.each, **odd}, None, (), (), "")
+    b = given.Briefed("/f", "f.md", tuple((n, "x" + n) for n in NAMES), "Do.\udcff\n")
+    c = given.Channels(c.preset, c.overlay, {**c.each, **odd}, b, (), tuple(NAMES), "", tuple((n, "/m/" + n) for n in NAMES))
     r = w.reach(conda=("./e", "read-write", "~/c"), base="~/b", tool="~/m", allow=NAMES, sets=tuple((n, n) for n in NAMES), ssh=("0", "", "", "open", "h"), rules=(reach.Word("x", "y"),))
-    h = given.Handed(c, r, tuple(NAMES), ("x\ny",), "~/k", "30m", "8890", "/t")
+    h = given.Handed(c, r, tuple(NAMES), ("x\ny",), "~/k", "30m", "8890", "/t", Login("due", "2026-01-31", 3), True)
     assert given.Handed.read(h.word) == h and h.word.isascii() and h.word.isprintable()
+    h = h._replace(channels=dataclasses.replace(c, briefed=None), login=None)
+    assert given.Handed.read(h.word) == h
 
 
 def test_a_thing_that_is_made_is_as_it_was_asked_for(tmp_path):
@@ -818,8 +817,8 @@ def test_a_thing_that_is_made_is_as_it_was_asked_for(tmp_path):
 @pytest.mark.parametrize("quiet", ["", "1"])
 def test_the_question_says_what_is_pinned_and_what_refuses_it(w, quiet, capfd):
     status, got, _ = w.ask("./sub/in/x/ = own", quiet=quiet)
-    assert status == 0 and set(got["pinned"]) == {w.path(x) for x in ("./sub", "~/.pr/tmp", "./sub/in")} and list(got)[-1] == "end"
-    assert any("pinned, on the way to a declared path or its source" in x for x in said(capfd)) == (quiet == "")
+    assert status == 0 and list(got)[-1] == "end"
+    assert [set(x.rpartition(": ")[2].split(", ")) for x in said(capfd) if x.startswith("pinned, on the way to a declared path or its source (the role cannot")] == ([] if quiet else [{"./sub", "~/.pr/tmp", "./sub/in"}])
     w.link("./l", "l")
     assert w.ask("./l = own", quiet=quiet)[0] == 1 and "does not resolve" in said(capfd)[-1]
 

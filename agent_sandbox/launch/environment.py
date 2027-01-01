@@ -16,7 +16,7 @@ from .reach import Reach
 LOCALE = ("LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "LC_NUMERIC", "LC_TIME", "LC_COLLATE", "TZ", "COLORTERM", "NO_COLOR", "FORCE_COLOR")
 NETWORK = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "CONDA_SSL_VERIFY", "MAMBA_SSL_VERIFY", "PIP_CERT",
            "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS", "NPM_CONFIG_CAFILE", "CARGO_HTTP_CAINFO", "CUDA_HOME", "CUDAToolkit_ROOT", "LD_LIBRARY_PATH")
-# the tools of asb's own that send usage reports: each with where, and what turns it off (#304). `gh help environment` has its variable; the host is refused as any that is not listed, and gh works without it. The briefing has the host too (_as_briefing_write, Stage 5a)
+# the tools of asb's own that send usage reports: each with where, and what turns it off (#304). `gh help environment` has its variable; the host is refused as any that is not listed, and gh works without it. The briefing has the host too (briefing.GH)
 TOOLS = (("gh", "cafe.github.com", "GH_TELEMETRY=false"),)
 QUIET = {**dict([off.split("=", 1) for _, _, off in TOOLS]), "DO_NOT_TRACK": "1"}  # the last for any other tool that heeds it
 ITSELF = ("HOME", "USER", "PATH", "TERM", "AGENT_SANDBOX")  # what asb says, whatever the caller has

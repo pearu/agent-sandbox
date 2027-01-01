@@ -34,10 +34,10 @@ check, launch = (mounted.read(sys.argv[1] + "/" + x) for x in ("check", "launch"
 assert launch.pop("declined") == []  # a link's no, at the review of this launch: --check asks nobody
 launch["role"][3:] = check["role"][3:] = []  # the component, and how to type the line: for what is made
 given = [json.loads(x["given"].pop()) for x in (check, launch)]
-assert len(launch) == 11 and launch["agent"][0] and launch["binds"] is not None
+assert len(launch) == 10 and launch["agent"][0] and launch["binds"] is not None
 for name in {*check, *launch}:
     assert check.get(name) == launch.get(name), (name, check.get(name), launch.get(name))
-conda = [x[3].pop("conda") for x in given]
+conda = [x[6].pop("conda") for x in given]  # of the reach
 assert conda[0] == conda[1] or conda[0][-1] is False, conda  # looked for by --check whatever is in play: this one is in none
 assert given[0] == given[1], given
 PY

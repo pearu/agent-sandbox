@@ -467,9 +467,10 @@ def test_a_move_to_another_account(one):
         says(flat, "Arm your watcher as your purpose file says, unless one is already running (a background shell of yours). Then append one line to your messages, as your briefing's \"Your agent\" says: `launched on the account 'NAME'`, or `launched on the user's own login`. Then read your inbox from your cursor")
         wrapped(tree("models/roles/start/%s.md" % r))
     lacks(tree("models/roles/start/supervisor.md"), "launched on the")
-    says(tree("agent-sandbox"),
-         "on the user's own login.",
-         "on the account '$n'.")
+    says(tree("agent_sandbox/launch/briefing.py"),
+         "You run as %s on %s.",
+         "the user's own login",
+         "the account '%s'")
 
 
 RESTART = """\

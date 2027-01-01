@@ -172,6 +172,14 @@ def test_m_a_pattern_is_each_project_with_a_memory(own):
     assert of_shares(own.given(text)) == shared(own, "ps/none")
 
 
+def test_m_each_line_is_handed_with_the_places_that_it_gives(own):
+    """As it was written, its `~` the home, for what the role is told; but for a place that a later line has."""
+    one, two, p2 = (str(own.memory(x)) for x in ("ps/one", "ps/two", "p2"))
+    file = "[share-memory]\n~/ps/*\n../home/p2\n.\n%H/ps/two\n"
+    assert own.given(file).shares == ((str(own.home) + "/ps/*", one), (str(own.home) + "/ps/*", two), ("../home/p2", p2), (str(own.home) + "/ps/two", two))
+    assert own.given(file + "[connect]\n{base}/projects/{slug:~/ps/two}/memory/ = own\n").shares == ((str(own.home) + "/ps/*", one), ("../home/p2", p2)) and own.given("[share-memory]\nall\n").shares == ()
+
+
 def test_m_a_share_with_no_memory_in_its_role_or_natively_is_said_by_check(own):
     text = "[share-memory]\n~/p2\n~/nosuch\n[connect]\n~/d/ = read-only sandbox:%H/nosuch\n"
     said = lambda: list(given.unshared(own.given(text).each, own.of()))  # noqa: E731
@@ -305,7 +313,7 @@ def test_f_a_purpose_file_in_a_protected_place_is_not_bound(place):
 
 def test_f_the_purpose_is_one_text(place):
     """The file's, then each addendum's behind its line, every one as it is, whatever its end."""
-    texts = {place.filled("%J/" + f): x for f, x in (("r/a-1.md", "Do.\r\n\n"), ("r/a.addendum.md", "no end"), ("r/a-1.addendum.md", ""), ("r/b.md", "another role's"))}
+    texts = {place.filled("%J/" + f): x for f, x in (("r/a-1.md", "Do.\r\n\n"), ("r/a.addendum.md", "no end"), ("r/a-1.addendum.md", ""), ("r/b.md", "another role's"), ("r/a-2.addendum.md", "another instance's"))}
     b = lambda **kw: given.briefed(policy.read("[briefing:a-*]\nfile = ./r/{role}.md\n").for_role("a-1"), place.of("a-1"), {**texts, **kw}, "asb").text  # noqa: E731
     line = "\nagent-sandbox: this project's addendum, from ./r/%s.addendum.md; it extends the text above and overrides it where they differ:\n\n"
     assert b() == "Do.\r\n\n" + line % "a" + "no end" + line % "a-1"

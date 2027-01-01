@@ -37,10 +37,10 @@ HOME = "/home/u"
 LOCALES = ("C", "C.UTF-8", "en_US.UTF-8")
 
 # The scalars among the engine's names for a contract; each other is a list.
-SCALARS = "profile_command profile_login_renew profile_base_from profile_self_contained".split()
+SCALARS = "profile_command profile_base_from profile_self_contained".split()
 
 # What a profile's script could have set, as contract-dump.sh sets it.
-SCRIPT = {"profile_command": ["script"], "profile_login_renew": ["script"], "profile_env_set": ["SCRIPT=1"], "profile_channels": ["script"]}
+SCRIPT = {"profile_command": ["script"], "profile_env_set": ["SCRIPT=1"], "profile_channels": ["script"]}
 
 # Files by hand: what the others reach by chance or not at all. (text, table, T103_BASE)
 HAND = {
@@ -116,10 +116,10 @@ def played(c):
 
 
 def as_it_was(c):
-    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120)."""
+    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120); and what renews its login, which a script could say (T123)."""
     def paths(word):
         return [(SLUG.sub(lambda m: slug(m[1] or ""), p.path), v) for ch in c.channels for p in ch.paths for k, v in p.says if k == word]
-    more = {"profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_env": ["%s\t%s" % (ch.name, v) for ch in c.channels for v in ch.variables], "profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
+    more = {"profile_login_renew": [c.renew or "script"], "profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_env": ["%s\t%s" % (ch.name, v) for ch in c.channels for v in ch.variables], "profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
             "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes],
             "_profile_allow_hosts": [*c.allow], "profile_hide": [*c.hide], "profile_account_paths": [*c.accounts.files], "profile_channel_create": [ch.name for ch in c.channels if ch.create], "profile_channel_links": [at for at, _ in paths("links")], "profile_channel_filters": ["%s\t%s" % x for x in paths("filter")],
             "profile_channel_start": ["%s\t%s" % (at, SLUG.sub(lambda m: slug(m[1] or ""), v)) for at, v in paths("start")],

@@ -19,7 +19,7 @@ from agent_sandbox.core import approval, line, profiles
 from agent_sandbox.core.external import profile
 from agent_sandbox.core.links import Link, Record
 from agent_sandbox.core.logins import Login
-from agent_sandbox.launch.given import Handed
+from agent_sandbox.launch.given import Briefed, Handed
 from conftest import ROOT
 from system_path import SYSTEM, a_bwrap
 from who_harness import PROFILES, Place
@@ -271,14 +271,14 @@ _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own""".split
 
 
 # what the sandbox may reach (names.of_reach)
-OF_THE_REACH = set("""_knob_net _retrieve_only _hosts_public _git_refuse _git_fetch_only _allow_hosts _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _gpu_nodes _knob_briefing _knob_forward
-_permission_rules _proxy_port _ssh_hosts _ssh_said _knob_conda_write _knob_conda_pkgs _conda_mode _conda_root _conda_brief _host_ports _agent_ports _host_none _agent_none
+OF_THE_REACH = set("""_knob_net _allow_hosts _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing _knob_forward
+_permission_rules _proxy_port _ssh_hosts _knob_conda_write _knob_conda_pkgs _conda_mode _host_ports _agent_ports _host_none _agent_none
 _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward""".split()) | {"env CONDA_" + x for x in ("PREFIX", "DEFAULT_ENV", "SHLVL")}
 
 
-MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_connect_key", "_channel_at"}
-OF_WHAT_IT_IS_TOLD = {"_context_path", "_context_plan", "_context_rescue", "_asking_path", "_watch_path", "_summary_line", "_start_text", "_channel_at"}  # names.of_told
-OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_connect_project_mode", "_given", "_login_lacks", "_join_not_compared", "_purpose_text", "_purpose_as", "_purpose_addenda_as"}
+MAPS = {"_connect_mode", "_connect_where", "_connect_scope", "_connect_src", "_connect_sandbox", "_channel_at"}
+OF_WHAT_IT_IS_TOLD = {"_context_path", "_context_plan", "_context_rescue", "_asking_path", "_watch_path", "_summary_line", "_briefing_inside", "_start_text", "_channel_at"}  # names.of_told
+OF_WHAT_IS_GIVEN = MAPS | {"_preset", "_overlay_mode", "_connect_paths", "_given", "_join_not_compared"}
 
 
 def of_the_line(x):
@@ -377,12 +377,14 @@ def reached(place, at, tmp_path):
 def test_what_the_engine_is_told_of_the_reach(reached, place, capfd):
     run, base = reached
     x = told(run("--role a --allow a.example --ssh hosta --host-port 05432 --agent-port 8000 --agent-port 0.0.0.0:2222 plain", AGENT_SANDBOX_FORWARD="BAR:BAZ", AGENT_SANDBOX_NET="strict", CONDA_PREFIX="/gone", CONDA_SHLVL="2")[1])
-    want = {"_knob_net": "strict", "_retrieve_only": "1", "_hosts_public": "1", "_git_refuse": "1", "_allow_hosts": ["a.example", "b.example"], "_knob_seccomp": "off", "_seccomp_src": "",
+    want = {"_knob_net": "strict", "_allow_hosts": ["a.example", "b.example"], "_knob_seccomp": "off", "_seccomp_src": "",
             "_knob_gpu": "on", "_knob_gpu_devices": "/dev/a", "_gpu_devices_from": "[gpu] devices", "_knob_briefing": "on", "_knob_forward": "BAR BAZ FOO", "_permission_rules": ["Read", "Bash"],
-            "_ssh_hosts": ["hosta", "hostb"], "_ssh_said": "hosta (--ssh), hostb (.agent-sandbox [ssh:a])",
-            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_conda_brief": "the host's `conda` at " + base, "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
+            "_ssh_hosts": ["hosta", "hostb"],
+            "_knob_conda_write": "1", "_knob_conda_pkgs": "%s/p" % place.home, "_conda_mode": "host", "_host_ports": ["5432", "5555"], "_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_host_ports": ["5432"], "_keeper_join_agent_ports": ["8000", "0.0.0.0:2222"], "_keeper_join_forward": ["BAR", "BAZ"],
             "env CONDA_PREFIX": base + "/envs/x", "env CONDA_DEFAULT_ENV": "x", "env CONDA_SHLVL": "2"}
-    assert {k: x.get(k) for k in want} == want and denied(x) == ["c.example"] and not {"_git_fetch_only", "_host_none", "_agent_none"} & x.keys()
+    assert {k: x.get(k) for k in want} == want and denied(x) == ["c.example"] and not {"_host_none", "_agent_none"} & x.keys()
+    r = Handed.read(x["_given"]).reach
+    assert (r.retrieve_only, r.public, r.git, r.conda.base, r.ssh) == (True, True, "refuse", base, (("hosta", ("--ssh",)), ("hostb", (".agent-sandbox [ssh:a]",))))
     # what a word of the file's gives way to is said, and what is used with --verbose alone
     assert capfd.readouterr().err == "agent-sandbox: AGENT_SANDBOX_NET=strict is used, and not [net] mode = none of .agent-sandbox\n"
     run("--role a --verbose plain")
@@ -393,7 +395,7 @@ def test_a_line_with_no_sandbox_to_start_or_join_is_told_nothing_of_the_reach(re
     run, _ = reached
     for words in ("--status plain", "--shutdown plain", "--delete plain", "--reset ./x/ plain", "--preset none plain"):
         x = told(run("--role a --ssh-key /dev/null " + words, AGENT_SANDBOX_NET="none of them")[1])
-        assert not {"_knob_net", "_knob_briefing", "_conda_brief", "env CONDA_PREFIX"} & x.keys(), words
+        assert not {"_knob_net", "_knob_briefing", "_conda_mode", "_given", "env CONDA_PREFIX"} & x.keys(), words
     told(run("--role a --allow a.example --preset none plain")[1])
     assert "agent-sandbox: --ssh*/--allow do nothing under --preset none: there is no sandbox to open\n" in capfd.readouterr().err
 
@@ -438,13 +440,14 @@ def test_what_the_engine_is_told_of_what_is_given(asb, capfd):
     x = told(asb(["--role", "a", "--check", "--verbose", "--preset", "shared", "--overlay", "off", "--connect", "~/d/ = copy outside:~/o run-scoped", "--connect", "gh = read-only sandbox:@b", "--connect", "project = read-only", "--connect", "~/e = own", "claude"])[1])
     paths = [str(home / "d"), str(home / "e")]
     of = lambda key: {m: x[m][key] for m in MAPS if key in x[m]}  # noqa: E731
-    assert (x["_preset"], x["_overlay_mode"], x["_connect_paths"], x["_connect_project_mode"]) == ("shared", "off", paths, "read-only") and "project" not in x["_connect_mode"]
-    assert of(paths[0]) == {"_connect_mode": "copy", "_connect_where": "--connect", "_connect_scope": "run-scoped", "_connect_src": str(home / "o"), "_connect_key": "~/d/"}
+    assert (x["_preset"], x["_overlay_mode"], x["_connect_paths"]) == ("shared", "off", paths) and "project" not in x["_connect_mode"]
+    assert of(paths[0]) == {"_connect_mode": "copy", "_connect_where": "--connect", "_connect_scope": "run-scoped", "_connect_src": str(home / "o")}
     assert of("gh") == {"_connect_mode": "read-only", "_connect_where": "--connect", "_connect_scope": "", "_connect_sandbox": "%s\tb\tsandbox:@b" % project}
     assert of("skills") == {"_connect_mode": "read-write", "_connect_where": "preset shared", "_connect_scope": ""}
-    assert x["_login_lacks"] == ["gh: gh is not logged in: run `gh auth login` on the host; a running role sees it at once"] and "_purpose_text" not in x
+    has = Handed.read(x["_given"]).channels
+    assert has.lacking == ("gh: gh is not logged in: run `gh auth login` on the host; a running role sees it at once",) and has.briefed is None
     said = capfd.readouterr().err
-    assert "agent-sandbox: connect: ~/e = own (--connect)\n" in said and "agent-sandbox: %s\n" % x["_login_lacks"][0] in said
+    assert "agent-sandbox: connect: ~/e = own (--connect)\n" in said and "agent-sandbox: %s\n" % has.lacking[0] in said
 
 
 def test_the_policy_that_check_prints_is_of_what_the_launch_goes_by(asb):
@@ -467,7 +470,7 @@ def test_what_a_role_is_started_and_watched_with_by_kind_of_line(place, at, capf
     place.file(TOLD)
     (place.project / "s").write_text("Go.\n")
     top = str(place.project)
-    kept = {"_context_path": top + "/c", "_context_plan": "40", "_context_rescue": "-", "_asking_path": top + "/q", "_watch_path": "w", "_summary_line": "/run/agent-sandbox/summary/line", "_start_text": ""}
+    kept = {"_context_path": top + "/c", "_context_plan": "40", "_context_rescue": "-", "_asking_path": top + "/q", "_watch_path": "w", "_summary_line": "/run/agent-sandbox/summary/line", "_briefing_inside": "/run/agent-sandbox", "_start_text": ""}
     assert of("--role a fake") == of("--role a --resume fake") == {**kept, "_start_text": "Go."}
     for words in ("--role a --profile fake --exec true", "--role a fake agents", "--role a --serve fake", "--role a --summarize fake"):
         assert of(words) == kept, words
@@ -782,7 +785,7 @@ def test_the_roles_purpose_comes_as_one_text_and_no_other_roles(asb):
     for role in "ab":
         (asb.dotfile.parent / ".asb/roles" / (role + ".md")).write_text(role.upper() + ".\n")
     x = told(asb("--role a --check claude")[1])
-    assert (x["_purpose_text"], x["_purpose_as"]) == ("A.\n", ".asb/roles/a.md") and not [k for k, v in x.items() if "B." in v]
+    assert Handed.read(x["_given"]).channels.briefed == Briefed(str(asb.dotfile.parent / ".asb/roles/a.md"), ".asb/roles/a.md", (), "A.\n") and not [k for k, v in x.items() if "B." in v]
 
 
 def test_the_faults_of_the_profiles_own_file_are_said_each_time(place, at, capfd):
@@ -805,14 +808,21 @@ def test_a_projects_name_is_the_one_that_the_profiles_script_gives(place, at, ca
     assert told(at("plain")[1])["own profile_channels"] == ["one\tfile:/a/S%s\tfile:/b/S%s" % (here, there)]
 
 
-def test_the_login_is_brought_for_a_line_that_starts_the_agent_alone_and_is_the_accounts(place, at, monkeypatch):
+def test_the_login_is_handed_for_a_line_that_starts_the_agent_alone_and_is_the_accounts(place, at, monkeypatch):
     asked = []
     monkeypatch.setattr(entry.logins, "of", lambda c, account, state: asked.append((c.name, account)) or Login("due", "2026-01-31", 3))
     for words, starts in {"fake": True, "--profile fake --exec true": True, "--role a --serve fake": False, "--summarize fake": False, "--status fake": False, "--shutdown fake": False, "--delete fake": False, "--check fake": False}.items():
         x = told(at(words)[1])
-        assert (x.get("_login_state"), x.get("_login_day")) == (("due", "2026-01-31") if starts else (None, None)), words
+        assert ("_given" in x and Handed.read(x["_given"]).login) == (Login("due", "2026-01-31", 3) if starts else None if "_given" in x else False), words
     at("--account x fake")
     assert asked == [("fake", ""), ("fake", ""), ("fake", "x")]
+
+
+def test_whether_the_file_has_sections_for_roles_is_handed(place, at):
+    """For whichever role. And a profile's own, or a remote's, is none."""
+    for file, has in (None, False), ("[allow]\na.example\n[remote:h]\n", False), ("[allow:b]\na.example\n[connect:*]\n", True), ("[connect:*]\n", True):
+        place.file(file)
+        assert Handed.read(told(at("--role a fake" if has else "fake")[1])["_given"]).sections is has, file
 
 
 def test_what_check_goes_through(tmp_path, monkeypatch):

@@ -1482,6 +1482,26 @@ names are gone; there are no aliases for removed names before 1.0.
   - a file that changes while a launch starts is said to have changed, where it was said that it could not be read.
 - **A join, and `--status`, say which it is of a `.agent-sandbox` that is not the running role's (T107):** that another has been approved since the role started, or that the file,
   or a purpose file it names, is not approved as it is now, and how to review it. Both were said to have "changed since", also where only the approval was gone.
+- **What a session is told of its sandbox is read off what its launch decided and mounted (T123).** The text is made once, in Python. Where a sentence was true it is the same to the byte, but for the label of the line
+  of added hosts; where it was not, it says now what is so:
+  - what is writable or read-only is what the launch mounted so. From your home directory the home is not called writable, nor your own tree, except under `--preset native`, where it is. A declared path that is not there, or that
+    `native` does not bind, is in no list; the advice to keep work in a writable path is left out where there is none;
+  - "everything else is read-only" names what is not: the agent's own state, what conda writes, and the places listed below it;
+  - under `strict` with an SSH host or a host port, "no route except the proxy" adds what was opened for the session;
+  - hosts added to the allowlist are not said to be `--allow`'s, nor an open network `AGENT_SANDBOX_NET`'s, as the file may have said it; with no allowlist in force no added host is listed;
+  - with no network no SSH host is called reachable, and under `--ssh-unrestricted` SSH is not called constrained, or absent;
+  - an allowlist of one host is "1 host", and one of none no longer breaks the line;
+  - under `native` the allowlist, the trust store and other sessions' files are not said to be out of sight;
+  - other projects are said to be visible where the role has your store of them, or a copy of it, and not where the profile has no channel for them; a `[share-memory]` line is named where there is a memory to read;
+  - a conda environment with no conda beside it is said to be that.
+- **The start text is valid JSON whatever the project's directory is called (T123).** With a control character in its name, or a byte that is no UTF-8, it was not, and what the agent was told then was the agent's to say.
+- **A briefing that cannot be written refuses the launch (T123),** in one line that names the file and the reason. The launch went on, and its session was told nothing.
+- **A profile's `profile_briefing_args` runs before asb's own files are in the briefing's directory (T123),** as the launch writes them once it has decided its mounts. A hook that reads one of them there finds none, and one that writes a file of such a name
+  has the launch refused; the agent finds them all inside, as before.
+- **A role is told that its purpose changed by the launch that starts, and not by one that is refused (T123).** A launch that noticed the change and was then refused, at a link that waited for your review, say, said "the session is told" and used the
+  notice up. The line may stand later among a launch's lines than it did.
+- **The host that the briefing names for a push to `origin` is none for a path (T123)** that reads like an SSH address, as `a/x@h:c`, which git takes for a directory.
+- **What renews an agent's login is its profile's `[agent] login-renew` alone (T123)** in the briefing too, as it was for `--list` and `--status`; a variable of the profile's script no longer says it.
 - **A role is briefed from its purpose file and addenda as that launch read them to judge them (T107),** and what is on record to tell a later session that its purpose
   has changed is of the same text. `--status` goes by that one reading too: when asb's Python cannot say what `.agent-sandbox` says, it says nothing of a change.
 - **`install.sh` asks the installed asb whether the host has a conda, once asb's Python environment is there (T111),** so it finds the one that a launch finds. The question of which conda sandboxes use has a section of its own, after

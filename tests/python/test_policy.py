@@ -120,11 +120,11 @@ WAS_READ = {("env", "set"): (ADD, "_df_env_set_by", "{glob}\t{value}"), ("env", 
             ("ssh", LIST): (ADD, "_df_ssh", "{glob}\t{value}"), ("permissions", LIST): (ADD, "_df_perm", "{glob}\t{value}"), ("gpu", "devices"): (ADD, "_df_gpu_devices", "{glob}\t{value}"),
             **{("net", k + "-port"): (ADD, "_df_net_%s_port" % k, "{value}") for k in ("host", "agent")}, **{("net", k): (SET, "_df_net_" + k.replace("-", "_"), "{value}") for k in ("mode", "retrieve-only", "hosts", "git")},
             **{("conda", k): (SET, "_df_conda_" + k, "{value}") for k in ("name", "prefix", "write", "pkgs", "base")}, **{(n, "mode"): (SET, "_df_%s_mode" % n, "{value}") for n in ("gpu", "seccomp", "briefing", "overlay")},
-            ("sandbox", "preset"): (ADD, "_df_preset_by", "{glob}\t{value}"), ("connect", LIST): (ADD, "_df_connect", "{glob}\t{value}"), ("briefing", "file"): (ADD, "_df_briefing_files", "{glob}\t{value}"),
+            ("share-memory", LIST): (ADD, "_df_share", "{value}"), ("sandbox", "preset"): (ADD, "_df_preset_by", "{glob}\t{value}"), ("connect", LIST): (ADD, "_df_connect", "{glob}\t{value}"), ("briefing", "file"): (ADD, "_df_briefing_files", "{glob}\t{value}"),
             **{("briefing", k): (ADD, "_df_briefing_" + k, "{glob}\t{value}") for k in ("start", "context", "asking")}}
 HEADERS = {"share-memory": lambda glob: (SET, "_df_share_set", "1"), "briefing": lambda glob: (ADD, "_df_briefing_globs", glob)}  # the same, of a section's header alone
 NO_ROW = WAS_READ.keys()
-NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_env_set", "_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
+NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_role_globs", "the file's role globs", "_df_env_set", "_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
 
 
 def played(steps):
@@ -153,7 +153,7 @@ def python_reads(text, view_name, launching=PROFILES):
     steps = [(SET, "_df_share_set", "0")]
     for x in v.lines:
         if isinstance(x, Header):
-            steps += [(ADD, *step) for step in bridge.of_header(x)]
+            steps += [(ADD, "_df_role_globs", x.glob)] if x.names_roles else []
             if x.says and x.name in HEADERS:
                 steps.append(HEADERS[x.name](x.glob))
             if x.name == "remote" and x.says:
@@ -304,9 +304,8 @@ def test_a_reading_that_the_locale_decided_is_one_in_every_locale(tmp_path, loc)
     data = {name: text if isinstance(text, bytes) else text.encode() for name, (text, _) in READINGS.items()}
     assert differ(tmp_path, data, loc=loc) == []
     got = bash_reads(tmp_path, data, ["=p"], loc)
-    keys = {"_df_share", "_df_agent"}
-    assert {n: {k: v for k, v in got[n, "=p"].items() if k in keys} for n in READINGS} == {n: {k: v for k, v in says.items() if k in keys} for n, (_, says) in READINGS.items()}
-    assert all(python_reads(text_of(data[n]), "=p").get("_df_env_set") == says.get("_df_env_set") for n, (_, says) in READINGS.items())
+    assert {n: got[n, "=p"].get("_df_agent") for n in READINGS} == {n: says.get("_df_agent") for n, (_, says) in READINGS.items()}
+    assert all(python_reads(text_of(data[n]), "=p").get(k) == says.get(k) for n, (_, says) in READINGS.items() for k in ("_df_env_set", "_df_share"))
     assert not [r for n in READINGS for r in python_reads(text_of(data[n]), "review").get("_df_remote", [])]
 
 
@@ -335,20 +334,18 @@ def test_a_role_glob_with_an_extended_pattern_refuses_the_file(section, glob):
 def test_a_line_that_ends_inside_a_character_ends_there(tmp_path, loc, cut):
     # whatever the bash, since T97: the header below is a line of its own
     locale_or_skip(loc)
-    data = b"[env]\nA = 1 # caf" + cut + b"\n[share-memory]\nb.org\n"
+    data = b"[env]\nA = 1 # caf" + cut + b"\n[agent]\naccount = b\n"
     got = python_reads(text_of(data), "review")
-    assert (got["_df_env_set"], got["_df_share"]) == (["A=1"], ["b.org"])
+    assert (got["_df_env_set"], got["_df_agent"]) == (["A=1"], ["*\taccount\tb"])
     was = bash_reads(tmp_path, {"f": data}, ["=p"], loc)["f", "=p"]
-    assert was["_df_share"] == ["b.org"]
+    assert was["_df_agent"] == ["*\taccount\tb"]
 
 
-def test_a_home_with_an_ampersand_is_that_home(tmp_path):
+def test_a_home_with_an_ampersand_is_that_home():
     # which bash 5.2 and newer made /home/a~b (`&` is the text replaced, in ${line/#\~/$HOME})
     home, text = "/home/a&b", "[share-memory]\n~/m\n[conda]\npkgs = ~/p\n"
     v = policy.read(text).everyone()
     assert [policy.resolved(e, home) for e in v.entries] == [home + "/m", home + "/p"]
-    got = bash_reads(tmp_path, {"f": text.encode()}, ["=p"], home=home)["f", "=p"]
-    assert got["_df_share"] == ["/home/a&b/m"]
 
 
 # ---- the policy is total -----------------------------------------------------------------
@@ -563,7 +560,7 @@ def test_an_account_s_name():
 
 def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     assert set(bridge.NAMES) == {(n, k) for n, g in SECTIONS.items() for k in g.keys}
-    names = {name for row in bridge.NAMES.values() for name, _ in row} | {"_df_role_globs", "_df_profile_kv"}
+    names = {name for row in bridge.NAMES.values() for name, _ in row} | {"_df_profile_kv"}
     assert {key for key, row in bridge.NAMES.items() if not row} == NO_ROW
     with open(ENGINE, encoding="utf-8") as fh:
         text = fh.read()
@@ -579,7 +576,7 @@ def test_no_code_of_the_bridge_names_a_section_or_a_key():
     with open(bridge.__file__, encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
     fns = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
-    assert {"of_header", "of_entry"} <= {f.name for f in fns}
+    assert "of_entry" in {f.name for f in fns}
     said = [(f.name, c.value) for f in fns for c in ast.walk(f) if isinstance(c, ast.Constant) and c.value in words]
     asked = [f.name for f in fns for c in ast.walk(f) if isinstance(c, ast.Name) and c.id == "LIST"]
     assert said == [] and asked == []

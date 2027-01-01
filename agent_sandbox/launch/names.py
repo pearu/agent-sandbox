@@ -15,19 +15,18 @@ from ..core.agent import LINE, Level, Levels
 from ..core.connect import PROJECT, Outside, Store
 from ..core.contract import SLUG, Contract
 from ..core.line import LAUNCH, Line
-from ..core.logins import Login
 from ..core.terminal import shown
 from ..core.which import version_said
 from .file import Live
 from .given import Channels, Handed
 from .reach import Reach
-from .told import Told
+from .told import INSIDE, Told
 from .who import OF_THE_ROLE, Check, Who
 
 type Name = tuple[str, str, str]
 
 # what the engine says as it is handed: a sentence, or a part of one
-SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_login_lacks", "_bwrap_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines", "_ssh_said")
+SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_bwrap_lacks", "_join_not_compared", "_lf_unapproved", "_idle_lines")
 
 
 def handed(records: Iterable[Name]) -> Iterator[Name]:
@@ -43,8 +42,8 @@ def handed(records: Iterable[Name]) -> Iterator[Name]:
         yield act, name, value
 
 
-def of_who(w: Who, x: Line, login: Login | None, versions: Iterable[str]) -> Iterator[Name]:
-    """W, for the line X. LOGIN, the one that it runs on, where a session is to be told; VERSIONS, those of its agent that may be said, the one to be started and the one that runs."""
+def of_who(w: Who, x: Line, versions: Iterable[str]) -> Iterator[Name]:
+    """W, for the line X. VERSIONS, those of its agent that may be said, the one to be started and the one that runs."""
     c, typed = w.contract, bool(x.command) and x.verb != "--exec"
     word = w.named.words[0] if w.named.words and (typed or x.verb in OF_THE_ROLE) else ""
     yield "set", "profile", c.name
@@ -74,9 +73,6 @@ def of_who(w: Who, x: Line, login: Login | None, versions: Iterable[str]) -> Ite
     yield "set", "_acct_from", w.account.whence
     yield "set", "_acct_dir", w.account.directory
     yield "set", "_acct_wrong", w.account.wrong  # the seam's: only the keeper's phase knows that a start is cold (Stage 6), and a session that joins wants no directory
-    if login:
-        yield "set", "_login_state", login.state
-        yield "set", "_login_day", login.day
     if w.levels:
         yield "set", "_effort", w.levels.effort.value
         yield "set", "_auto_compact", w.levels.auto_compact.value
@@ -95,7 +91,7 @@ def of_check(x: Check) -> Iterator[Name]:
 def of_told(t: Told, levels: Levels) -> Iterator[Name]:
     """What the role is started and watched with, as the profile's hooks read it (docs/profiles.md); and the first of them --serve's loop."""
     for name, value in {"_context_path": t.context.path, "_context_plan": levels.context_plan.value.removesuffix("%"), "_context_rescue": levels.context_rescue.value, "_asking_path": t.asking.path,
-                        "_watch_path": t.inbox, "_summary_line": t.summary, "_start_text": t.start.text if t.start else ""}.items():
+                        "_watch_path": t.inbox, "_summary_line": t.summary, "_briefing_inside": INSIDE, "_start_text": t.start.text if t.start else ""}.items():
         yield "set", name, value
 
 
@@ -134,15 +130,12 @@ def of_reach(r: Reach) -> Iterator[Name]:
     """What the sandbox may reach. The last three lists are the seam's: what the line and the environment name, on which a join is checked (Stage 6)."""
     c, whose = r.conda, r.conda.whose
     for name, value in {"_knob_net": r.net.value, "_knob_seccomp": r.seccomp.value, "_seccomp_src": r.filter, "_knob_gpu": r.gpu.value, "_knob_gpu_devices": r.devices.value, "_gpu_devices_from": r.devices.where,
-                        "_knob_briefing": r.briefing.value, "_knob_forward": " ".join(r.forward), "_knob_conda_write": r.write.value, "_knob_conda_pkgs": r.pkgs.value, "_conda_brief": _brief(r),
-                        "_ssh_said": ", ".join("%s (%s)" % (h, ", ".join(by)) for h, by in r.ssh)}.items():
+                        "_knob_briefing": r.briefing.value, "_knob_forward": " ".join(r.forward), "_knob_conda_write": r.write.value, "_knob_conda_pkgs": r.pkgs.value}.items():
         yield "set", name, value
     if whose:
         yield "set", "_conda_mode", "sandbox" if whose.own else "host"
-        yield "set", "_conda_root", whose.root
-    yield from _given(_retrieve_only=r.retrieve_only, _hosts_public=r.public, _git_refuse=r.git == "refuse", _git_fetch_only=r.git == "fetch", _host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
+    yield from _given(_host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
     for name, values in {"_allow_hosts": r.allow, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
-                         "_gpu_nodes": r.nodes,
                          "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
         yield from _each(name, values)
     # the engine's own environment, which every later phase reads, and --preset native forwards whole: one with no value is unset
@@ -150,20 +143,12 @@ def of_reach(r: Reach) -> Iterator[Name]:
         yield "env", name, value
 
 
-def _brief(r: Reach) -> str:
-    """What the briefing says of conda, "" where the role has none of it."""
-    c = r.conda
-    at = c.base or (c.env if os.path.isdir(c.env) else "")
-    return at and ("`micromamba`, root %s (the sandbox's own)" if c.whose and c.whose.own else "the host's `conda` at %s") % at
-
-
 def of_given(c: Channels) -> Iterator[Name]:
-    """What each channel and path is given, and what the role is briefed from."""
+    """What each channel and path is given."""
     yield "set", "_preset", c.preset.value
     yield "set", "_overlay_mode", c.overlay.value
     for key, g in c.each.items():
         if key == PROJECT:
-            yield "set", "_connect_project_mode", g.mode
             continue
         yield "key", key, ""
         values = {"_connect_mode": g.mode, "_connect_where": g.where, "_connect_scope": g.scope}
@@ -173,14 +158,8 @@ def of_given(c: Channels) -> Iterator[Name]:
             values["_connect_sandbox"] = "\t".join(g.source)
         if "/" in key:
             yield "add", "_connect_paths", key
-            values |= {"_connect_key": g.written}
         yield from (("of", name, v) for name, v in values.items())
-    yield from _each("_login_lacks", c.lacking)
     yield "set", "_join_not_compared", c.compared  # the seam's: only the keeper's phase knows that a session joins (Stage 6)
-    if c.briefed:
-        yield "set", "_purpose_text", c.briefed.text
-        yield "set", "_purpose_as", c.briefed.written
-        yield from _each("_purpose_addenda_as", (written for _, written in c.briefed.addenda))
 
 
 def of_handed(h: Handed) -> Iterator[Name]:
@@ -229,7 +208,7 @@ def of_contract(c: Contract, slug: Callable[[str], str], goes_on: bool = False) 
         return (("own", name, v) for v in values)
 
     yield "own", "=profile_command", c.command
-    for name, value in {"profile_login_renew": c.renew, "profile_base_from": c.base.variable if c.base.moved else "", "profile_self_contained": "1" if c.self_contained else ""}.items():
+    for name, value in {"profile_base_from": c.base.variable if c.base.moved else "", "profile_self_contained": "1" if c.self_contained else ""}.items():
         if value:
             yield "own", "=" + name, value
     for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later,
