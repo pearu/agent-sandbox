@@ -76,8 +76,50 @@ class Launch(NamedTuple):
 
 class Change(NamedTuple):
     """What becomes of a FILE of the agent's own, by its path under the base, where the role has one of its own: TO gives its content after, by what it is, or None to leave it; ValueError: why it cannot. What is said where it cannot be changed: it LACKS
-    that, by where the file is, and why."""
+    that, by where the file is, and why. What is said once it is DONE, "" for nothing."""
 
     file: str = ""
     to: Callable[[bytes], bytes | None] = lambda text: None
     lacks: Callable[[str, str], str] = lambda at, why: why
+    done: str = ""
+
+
+class Session(NamedTuple):
+    """A session of the agent's that starts, or joins the ROLE that runs, in the PROJECT, of the user's whose HOME it is, both real paths; the agent's own ARGUMENTS; and what is in a file of the user's, CONTENT, as Asked has it.
+
+    The BRIEFING is where the sandbox has it inside, "" for a session that is given none; and the DIRECTORY where it has the files that are this session's own, which is the same but for one that joins.
+
+    What the role is TOLD to keep or to watch, each a path or "", and the levels of its context file, PLAN and RESCUE, `-` or "" for never; its level of EFFORT and its AUTO_COMPACT, "" for none; the text that its first turn STARTs with; the SECTION of the
+    project's file that has the profile's name, its keys and values; and the permission RULES of that file, in the agent's own words. Is the preset NATIVE, is this a turn that --serve has SERVED, and is the project's file APPROVED?"""
+
+    role: str
+    project: str
+    home: str
+    arguments: tuple[str, ...]
+    content: Callable[[str], bytes]
+    briefing: str = ""
+    directory: str = ""
+    told: Told = Told()
+    plan: str = ""
+    rescue: str = ""
+    effort: str = ""
+    auto_compact: str = ""
+    start: str = ""
+    section: tuple[tuple[str, str], ...] = ()
+    rules: tuple[str, ...] = ()
+    native: bool = False
+    served: bool = False
+    approved: bool = False
+
+
+class Words(NamedTuple):
+    """What the agent is started with for a Session: the words BEFORE its OWN, those, and the ones BEHIND them; the FILES of the session's directory, each by its path there; the profile's own files of which it has COPIES, each by its path beside the module,
+    which is its path there; what is SAID; and the CHANGES of the role's own files before it starts, in their order."""
+
+    before: tuple[str, ...] = ()
+    own: tuple[str, ...] = ()
+    behind: tuple[str, ...] = ()
+    files: Mapping[str, bytes] = {}
+    copies: tuple[str, ...] = ()
+    said: tuple[str, ...] = ()
+    changes: tuple[Change, ...] = ()

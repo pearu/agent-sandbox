@@ -1,10 +1,11 @@
 """WHAT A PROFILE ADDS TO A LAUNCH by its module, and what that changes on the host (#504, Stage 5a): files in the role's own directory, which its server reads; and the role's own config file, where the account is another.
 
-It is ASKED before anything is made, so that what it refuses leaves nothing, and by --check too; what it gives is MADE once nobody is left to be asked. No profile opens a file, or writes one, by itself."""
+It is ASKED before anything is made, so that what it refuses leaves nothing, and by --check too; what it gives is MADE once nobody is left to be asked. Neither `launch()` nor `other_account()` of a module opens a file, or writes one, by itself."""
 
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import pwd
 import stat
@@ -49,7 +50,7 @@ def content(path: str, guard: Guard) -> bytes:
     except IsLink as e:
         raise Linked(e.at, text_of(e.at) or "") from None  # put there since
     if place is None:
-        raise FileNotFoundError(path)
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path)
     try:
         if not stat.S_ISREG(os.fstat(place).st_mode):
             raise OSError("no regular file")
@@ -111,7 +112,7 @@ def another(of: Of, role: Role, account: str, each: Sequence[At], environ: Mappi
 
 
 def changed(store: str, c: Change) -> None:
-    """The role's own file, in its STORE, is changed in place as C has it, by one opening through no link: a role that runs has it bound. That it cannot be is said, and refuses nothing."""
+    """The role's own file, in its STORE, is changed in place as C has it, by one opening through no link: a role that runs has it bound. That it is, or cannot be, is said, and refuses nothing."""
     try:
         place = opened(store, (asbs(store),))  # the way to it is the user's
         if place is None:
@@ -124,6 +125,8 @@ def changed(store: str, c: Change) -> None:
                     fh.truncate()
         finally:
             os.close(place)
+        if after is not None and c.done:
+            msg(c.done)
     except IsLink:
         _lacks(c, store, "it is a symbolic link")
     except (Exception, SystemExit) as e:  # the profile's own too: no launch ends for it
