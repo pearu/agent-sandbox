@@ -116,3 +116,29 @@ def test_the_history_is_the_lines_of_the_project_by_the_field_and_not_the_bytes(
 def test_its_file_names_each_view_that_it_has_and_no_other():
     with open(ROOT + "/profiles/claude/agent-sandbox", encoding="utf-8") as fh:
         assert sorted(re.findall(r"(?m)^\{base\}.* filter:(\S+)", fh.read())) == sorted(CLAUDE.has["VIEWS"]) == ["config", "history"]
+
+
+# ---- the role's config file, where the account is another (#355) ----
+
+def forgets(text):
+    return CLAUDE.other_account().to(text if isinstance(text, bytes) else json.dumps(text).encode())
+
+
+def test_the_config_forgets_when_the_accounts_profile_was_fetched():
+    whole = {"profileFetchedAt": 5, "oauthAccount": {"organizationName": "\u00e9", "profileFetchedAt": 123}, "projects": {"/p": {"t": 1}}}
+    assert isinstance(forgets(whole), bytes)
+    assert json.loads(forgets(whole)) == {**whole, "oauthAccount": {"organizationName": "\u00e9", "profileFetchedAt": 0}}  # the key at the top is not Claude Code's
+    for stays in {}, {"profileFetchedAt": 5}, {"oauthAccount": {"organizationName": "x"}}, {"oauthAccount": {"profileFetchedAt": 0}}, {"oauthAccount": None}, {"oauthAccount": [1]}:
+        assert forgets(stays) is None, stays
+
+
+@pytest.mark.parametrize("text, why", [(b"", "not JSON: "), (b"not json", "not JSON: "), (b'{"a": "\xff"}', "not JSON: "), (b"[" * 200000, "not JSON: "), (b"[]", "its top level is not an object"), (b"3", "its top level is not an object")])
+def test_a_config_that_cannot_be_changed_says_why(text, why):
+    with pytest.raises(ValueError) as e:
+        forgets(text)
+    assert str(e.value).startswith(why)
+
+
+def test_what_is_said_of_a_config_that_was_not_changed():
+    c = CLAUDE.other_account()
+    assert c.file == ".claude.json" and c.lacks("/s/f", "WHY") == "config: could not reset oauthAccount.profileFetchedAt in /s/f (WHY); /status may name the previous account's organisation until Claude Code refetches it"

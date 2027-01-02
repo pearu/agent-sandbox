@@ -71,21 +71,21 @@ setup() {
   for v in HOME USER PATH TERM AGENT_SANDBOX; do [ "$(setenv_count "$v")" = 1 ]; done
 }
 
-@test "a profile: each channel's variable names that channel's path; what its script sets has to be NAME=VALUE" {
+@test "a profile: each channel's variable names that channel's path; its file sets a variable, and its script no more" {
   mkdir -p "$H/profiles/own" "$H/home/.one" "$H/home/.two"
   printf '#!/bin/sh\n' >"$H/bin/own"
   chmod +x "$H/bin/own"
-  printf '[channel:one]\nenv = ONE_DIR\n~/.one/\n[channel:two]\nenv = TWO_DIR\n~/.two/\n' >"$H/profiles/own/agent-sandbox"
-  printf 'profile_command=own\nprofile_env_set+=("A=b=c")\n' >"$H/profiles/own/profile.sh"
+  printf '[channel:one]\nenv = ONE_DIR\n~/.one/\n[channel:two]\nenv = TWO_DIR\n~/.two/\n[env]\nA = b=c\n' >"$H/profiles/own/agent-sandbox"
+  : >"$H/profiles/own/profile.sh"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb own
   [ "$status" -eq 0 ]
   [ "$(setenv_last ONE_DIR)" = "$H/home/.one" ]
   [ "$(setenv_last TWO_DIR)" = "$H/home/.two" ]
   [ "$(setenv_last A)" = b=c ]
-  printf 'profile_command=own\nprofile_env_set+=(NOT_ONE)\n' >"$H/profiles/own/profile.sh"
+  printf 'profile_env_set+=(A=1)\nprofile_ro_binds=(/x)\nprofile_prepare() { :; }\n' >"$H/profiles/own/profile.sh"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb own
   [ "$status" -eq 1 ]
-  [[ "$output" == *"profile 'own': profile_env_set entry 'NOT_ONE' is not NAME=VALUE"* ]]
+  [[ "$output" == *"profile 'own': $H/profiles/own/profile.sh has profile_ro_binds, profile_env_set, profile_prepare(), which asb asks no script for: a variable goes in [env] of $H/profiles/own/agent-sandbox, the agent's state directory in [agent] base, and what a launch makes or shows in $H/profiles/own/profile.py, launch() and other_account() (docs/profiles.md)"* ]]
   [ ! -s "$H/argv" ]
 }
 

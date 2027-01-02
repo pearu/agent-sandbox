@@ -5,10 +5,9 @@ from __future__ import annotations
 import os
 import pwd
 from collections.abc import Callable, Mapping, Sequence
-from typing import NamedTuple
 
 from ..core import Refused, files
-from ..core.connect import Of, filled
+from ..core.connect import Bad, Of, filled
 from .plan import Conda
 from .reach import Reach
 
@@ -24,26 +23,19 @@ A_SHELLS = ("PWD", "OLDPWD", "SHLVL", "_")  # what each shell says for itself; a
 SYSTEMS = ("/usr", "/bin", "/sbin", "/snap/bin")
 
 
-class Script(NamedTuple):
-    """What the profile says of the environment, as its script leaves it: the variables that it SETs, each `NAME=VALUE`; those that are PASSED from the caller; and those that it REFUSES (docs/profiles.md)."""
-
-    sets: tuple[str, ...]
-    passed: tuple[str, ...]
-    refuses: tuple[str, ...]
-
-
-def variables(of: Of, script: Script, r: Reach, native: bool, path: str, environ: Mapping[str, str], say: Callable[[str], None]) -> dict[str, str]:
+def variables(of: Of, adds: Mapping[str, str], r: Reach, native: bool, path: str, environ: Mapping[str, str], say: Callable[[str], None]) -> dict[str, str]:
     """Those that every sandbox of the profile's has, for a role that may reach R, with PATH the one inside; what is not taken as it was asked for, SAY says. Under NATIVE the role has all that the caller exports, as with no sandbox: nothing is refused, and
-    nothing that is only a preference is set. Refused: what the script sets is no variable."""
+    nothing that is only a preference is set. What the profile's module ADDS is over what its file sets. Refused: that names a project for which the profile has no name."""
     c = of.contract
-    if bad := next((x for x in script.sets if "=" not in x), ""):
-        raise Refused(1, "profile '%s': profile_env_set entry '%s' is not NAME=VALUE" % (c.name, bad))
-    sets = dict((name, value) for name, _, value in (x.partition("=") for x in script.sets))
+    try:
+        sets = {**{name: filled(value, of) for name, value in c.env.set}, **adds}
+    except Bad as e:  # the project has no name in the agent's state
+        raise Refused(1, str(e)) from None
     channels = {} if native else {v: ch for ch in c.channels if ch.paths for v in ch.variables}  # each points a tool at the channel's path, whatever is given there
     if not native and c.base.variable and c.base.path:
         sets[c.base.variable] = c.base.path
     sets |= {v: filled(ch.paths[0].path, of) for v, ch in channels.items()}
-    held = {*sets, *(() if native else script.refuses)}
+    held = {*sets, *(() if native else c.env.refused)}
     for name in (n for n in r.forward if n in held):
         if name in channels:
             say("not forwarding %s: profile '%s' points it at its '%s' channel; to use yours, connect it: '%s = read-only' in [connect]" % (name, c.name, channels[name].name, channels[name].name))
@@ -53,7 +45,7 @@ def variables(of: Of, script: Script, r: Reach, native: bool, path: str, environ
     out = {"HOME": of.guard.home, "USER": environ.get("USER") or _uids_name(), "PATH": path, "TERM": environ.get("TERM") or "dumb", "AGENT_SANDBOX": "1"}  # the last says that this is a sandbox, for an asb that is run inside
     out |= {} if native else QUIET
     out |= sets
-    out |= {n: environ[n] for n in (*LOCALE, *script.passed, *NETWORK, *asked) if n in environ}
+    out |= {n: environ[n] for n in (*LOCALE, *c.env.passed, *NETWORK, *asked) if n in environ}
     for name, value in r.sets if c.project_env else ():
         if name in held or name in ("HOME", "USER", "AGENT_SANDBOX"):
             say("not setting %s from .agent-sandbox [env]: profile '%s' or the engine sets it inside the sandbox" % (name, c.name))

@@ -45,11 +45,12 @@ def test_the_path_inside_is_the_one_that_conda_makes(w):
     assert w.ask(reached={"conda": inside})[0] == 0 and w.variables["PATH"] == "/c/bin:/usr/bin"
 
 
-# ---- the profile's script, and the caller ----
+# ---- the profile, and the caller ----
 
-def test_what_the_profiles_script_sets_passes_and_refuses_is_handed_on(w, capfd):
-    assert w.ask(sets=("A=b",), passed=("MINE",), refuses=("NO",), environ={"MINE": "m", "NO": "n", "OTHER": "o"}, reached={"forward": ("NO",)}, quiet="1")[0] == 0
-    assert (w.variables["A"], w.variables["MINE"]) == ("b", "m") and not {"NO", "OTHER"} & w.variables.keys()
+def test_what_the_profile_sets_passes_and_refuses_is_inside(w, capfd):
+    w.adds("[env]\nA = b\nMINE\n-NO\n", variables={"B": "c"})
+    assert w.ask(environ={"MINE": "m", "NO": "n", "OTHER": "o"}, reached={"forward": ("NO",)}, quiet="1")[0] == 0
+    assert (w.variables["A"], w.variables["B"], w.variables["MINE"]) == ("b", "c", "m") and not {"NO", "OTHER"} & w.variables.keys()
     assert "agent-sandbox: not forwarding NO: profile 'pr' sets or refuses it inside the sandbox\n" in capfd.readouterr().err  # with --verbose or not
 
 
@@ -125,13 +126,13 @@ def test_the_tools_that_go_on_the_path_are_named_and_asbs_own_beside_them_are_no
     assert w.ask(tools=slot)[0] == 0 and "agent-sandbox: tools env %s on PATH before the system directories: gh\n" % slot in capfd.readouterr().err
 
 
-def test_the_agent_stays_read_only_in_a_directory_that_the_profiles_script_gives_to_be_written(w):
+def test_the_agent_stays_read_only_in_the_base_which_is_written(w):
     """What comes later covers: else the role could write the program that its next launch runs."""
-    (w.home / "d/v").mkdir(parents=True)
-    (w.home / "d/v/x").touch(0o755)
-    status, _, args = w.ask(binds=(w.path("~/d"),), agent=(w.path("~/d/v/x"), w.path("~/d/v")))
-    at = [(x[0], x[2]) for x in threes(args) if mounting(x[0]) and x[2] in (w.path("~/d"), w.path("~/d/v"))]
-    assert status == 0 and at == [("--bind-judged", w.path("~/d")), ("--ro-bind-judged", w.path("~/d/v"))]
+    (w.home / ".pr/v").mkdir()
+    (w.home / ".pr/v/x").touch(0o755)
+    status, _, args = w.ask(agent=(w.path("~/.pr/v/x"), w.path("~/.pr/v")))
+    at = [(x[0], x[2]) for x in threes(args) if mounting(x[0]) and x[2] in (w.path("~/.pr"), w.path("~/.pr/v"))]
+    assert status == 0 and at == [("--bind-judged", w.path("~/.pr")), ("--ro-bind-judged", w.path("~/.pr/v"))]
 
 
 # ---- a link on the way, and a command that is named ----

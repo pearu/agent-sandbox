@@ -887,7 +887,7 @@ set_fetched() {
   printf 'not json' >"$store"
   run_engine -- asb --account work claude --version
   [ "$status" -eq 0 ]
-  [[ "$output" == *"config: could not reset oauthAccount.profileFetchedAt in $store;"* ]]
+  [[ "$output" == *"config: could not reset oauthAccount.profileFetchedAt in $store (not JSON: "*"); /status may name the previous account's organisation until Claude Code refetches it"* ]]
   [ "$(cat "$store")" = "not json" ]
   [ -s "$H/argv" ]
   [ "$(cat "$SBOX/account")" = "claude"$'\t'"work" ]

@@ -723,7 +723,8 @@ Sections:
   in to the role's sshd, as `~/.ssh/authorized_keys` takes them: an absolute path, or
   under `~`, readable at launch; it is copied into the role's store at every launch,
   and that copy is what sshd reads. A relative path, a missing or unreadable file refuse
-  the launch. Keep it outside the project: the project is read-write in every session,
+  the launch, and so does a symbolic link on its way, but for one in your home itself, above it or
+  directly in `~/.config`, `~/.local`, `~/.local/share` or `~/.local/state`, in a secret store as `~/.ssh`, or in a directory of the system's: name where the link leads. `--check` says what a launch would refuse. Keep it outside the project: the project is read-write in every session,
   and the review warns when the file is inside it. `home = project` (optional, #344)
   makes the project directory the sessions' HOME and the directory every session starts
   in (inside the sandbox the account's `/etc/passwd` entry names it); without it HOME is

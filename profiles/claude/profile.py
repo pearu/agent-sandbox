@@ -8,7 +8,6 @@ for the formats, one subcommand each:
     profile.py trust-recorded FILE DIR...
     profile.py mark-trust FILE DIR...
     profile.py merge-settings --ours JSON --user VALUE --out FILE
-    profile.py forget-profile FILE
     profile.py serve-result FILE
 
 Each does one thing and exits nonzero, saying why on stderr, when it cannot; what a launch
@@ -20,14 +19,12 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import sys
-import tempfile
 from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from agent_sandbox.core.questions import Told
+    from agent_sandbox.core.questions import Change, Told
 
 
 def _load_json(path):
@@ -138,6 +135,29 @@ def history_view(source: bytes, project: str) -> bytes:
 VIEWS: dict[str, Callable[[bytes, str], bytes]] = {"config": config_view, "history": history_view}  # by the names that `filter:` has in the profile's own file
 
 
+def other_account() -> Change:
+    """The role's config file forgets when Claude Code last asked for the account's profile,
+    the organisation that /status names (#355): it caches that in the oauthAccount block,
+    stamped profileFetchedAt (epoch ms), and asks again only after 12 to 24 h (measured
+    2026-11-07); 0 there makes it ask at its next run. A block that is not there, or has no
+    such key, is none to change; a key of that name at the top is not Claude Code's."""
+    from agent_sandbox.core.questions import Change  # not at the top: this file is a program too, which has no package beside it
+
+    def to(text: bytes) -> bytes | None:
+        try:
+            data = json.loads(text.decode("utf-8"))
+        except _NO_JSON as e:
+            raise ValueError(f"not JSON: {e}") from None
+        if not isinstance(data, dict):
+            raise ValueError("its top level is not an object")
+        account = data.get("oauthAccount")
+        if not isinstance(account, dict) or account.get("profileFetchedAt", 0) == 0:
+            return None
+        account["profileFetchedAt"] = 0
+        return json.dumps(data).encode()
+    return Change(".claude.json", to, lambda at, why: f"config: could not reset oauthAccount.profileFetchedAt in {at} ({why}); /status may name the previous account's organisation until Claude Code refetches it")
+
+
 def trust_recorded(path, dirs):
     """Exit 0 when the config FILE records each of DIRS as trusted, else 1, printing
     `yes` or `no` for each, a line each, in order. An unreadable FILE records none."""
@@ -176,38 +196,6 @@ def mark_trust(path, dirs):
         fh.seek(0)
         json.dump(data, fh)
         fh.truncate()
-    return 0
-
-
-def forget_profile(path):
-    """Set oauthAccount.profileFetchedAt to 0 in the config FILE, so Claude Code
-    refetches the account's profile -- the block /status reads the organisation from --
-    at its next run (#355). A missing FILE, one with no oauthAccount block, or a block
-    with no profileFetchedAt (or 0 already), is left as it is; a top-level
-    profileFetchedAt is not Claude Code's and is not touched. Written to a temporary
-    file beside it, with its mode, and renamed over it: this runs before the launch
-    binds the file, so no running sandbox holds the old one."""
-    try:
-        data = _load_json(path)
-    except FileNotFoundError:
-        return 0
-    except ValueError as exc:
-        print(f"forget-profile: {path}: not JSON, left as it is: {exc}", file=sys.stderr)
-        return 1
-    account = data.get("oauthAccount") if isinstance(data, dict) else None
-    if not isinstance(account, dict) or account.get("profileFetchedAt", 0) == 0:
-        return 0
-    account["profileFetchedAt"] = 0
-    mode = stat.S_IMODE(os.stat(path).st_mode)
-    fd, tmp = tempfile.mkstemp(prefix=".forget-profile.", dir=os.path.dirname(os.path.abspath(path)))
-    try:
-        os.fchmod(fd, mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(data, fh)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
     return 0
 
 
@@ -389,8 +377,6 @@ def main(argv):
             return fn(rest[0], rest[1:])
         if cmd == "serve-result" and len(rest) == 1 and not opts:
             return serve_result(rest[0])
-        if cmd == "forget-profile" and len(rest) == 1 and not opts:
-            return forget_profile(rest[0])
         if cmd == "merge-settings" and not rest and {"ours", "user", "out"} <= opts.keys():
             return merge_settings(opts["ours"], opts["user"], opts["out"])
     except OSError as exc:

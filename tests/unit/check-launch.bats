@@ -34,12 +34,12 @@ check, launch = (mounted.read(sys.argv[1] + "/" + x) for x in ("check", "launch"
 assert launch.pop("declined") == []  # a link's no, at the review of this launch: --check asks nobody
 launch["role"][3:] = check["role"][3:] = []  # the component, and how to type the line: for what is made
 given = [json.loads(x["given"].pop()) for x in (check, launch)]
-assert len(launch) == 10 and launch["agent"][0] and launch["binds"] is not None
+assert sorted(launch) == ["agent", "given", "locale", "role"] and launch["agent"][0]
 for name in {*check, *launch}:
     assert check.get(name) == launch.get(name), (name, check.get(name), launch.get(name))
 conda = [x[6].pop("conda") for x in given]  # of the reach
 assert conda[0] == conda[1] or conda[0][-1] is False, conda  # looked for by --check whatever is in play: this one is in none
-assert [x.pop() for x in given] == [False, True]  # the last: is it the role's own session
+assert [x.pop(-2) for x in given] == [False, True]  # the last but one: is it the role's own session
 assert given[0] == given[1], given
 PY
 }
@@ -65,19 +65,10 @@ policy() { # LINES -- the project's file, approved
   same AGENT_SANDBOX_BRIEFING=off AGENT_SANDBOX_NET=open -- --role r --connect './y/ = own'
 }
 
-@test "with an account, and with what the profile's own script lists" {
+@test "with an account" {
   mkdir -p "$H/home/.local/state/agent-sandbox/claude/accounts/work" "$H/home/more"
   : >"$H/home/.local/state/agent-sandbox/claude/accounts/work/.credentials.json"
   same -- --account work
-  cp -r "$REPO_ROOT/profiles" "$H/profiles"
-  cat >>"$H/profiles/claude/profile.sh" <<'SH'
-profile_config_binds+=("$HOME/more")
-profile_ro_binds+=("$HOME/more"$'\t'"$HOME/there")
-profile_env_set+=("A=b c")
-profile_env_pass+=(P)
-profile_env_refuse+=(Q)
-SH
-  same AGENT_SANDBOX_PROFILE_DIR="$H/profiles" P=1 Q=2 --
 }
 
 @test "the last line is not that a launch would apply it, where the launch asks for a review of the file first or has no text to start with" {

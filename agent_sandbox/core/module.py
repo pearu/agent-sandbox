@@ -13,9 +13,10 @@ from collections.abc import Callable, Collection, Mapping
 from types import CodeType, ModuleType
 from typing import Any
 
-from . import Refused
+from . import ENC, ERRS, Refused
 from .contract import Contract
-from .questions import INFO, REFUSED, WARNING, Line, Told
+from .questions import INFO, REFUSED, WARNING, Asked, Change, Launch, Line, Runs, Told
+from .values import VARIABLE
 
 FILE = "profile.py"
 
@@ -64,6 +65,20 @@ class Module:
         """Refused: LINE is none that the profile runs."""
         self._asked("runs", lambda _: None, line)
 
+    def launch(self, asked: Asked) -> Launch:
+        """What the profile adds to a launch that is ASKED of so. Refused: there is none."""
+        x = self._asked("launch", lambda x: _added(_a(Launch, x), asked.directory), asked)
+        return x._replace(runs=tuple(r._replace(refuses=self._sentence("launch", r.refuses)) for r in x.runs))
+
+    def other_account(self) -> Change:
+        """What is to become of a file of the role's own, as it last ran on another account; of none, for a profile that has nothing to change."""
+        x = self._asked("other_account", lambda x: _each(_a(Change, x), file=_word, to=callable, lacks=callable))
+        return x._replace(lacks=self._sentence("other_account", x.lacks))
+
+    def _sentence(self, name: str, says: Callable[..., str]) -> Callable[..., str]:
+        """What SAYS, which the function NAME gave, says later."""
+        return lambda *args: self._tried("a sentence of %s()" % name, lambda: str(says(*args)))
+
     def view(self, name: str, source: bytes, project: str) -> bytes:
         """What of SOURCE, b"" for none, a store of PROJECT is seeded with, by the function of VIEWS that a `filter:` NAMEs. Refused: there is none, and the whole is no answer."""
         views = self.has.get("VIEWS", {})
@@ -88,6 +103,40 @@ class Module:
 
     def _refused(self, why: str) -> Refused:
         return Refused(1, "profile '%s': %s/%s: %s" % (self.name, self.directory, FILE, why))
+
+
+def _a[T](kind: type[T], x: Any) -> T:
+    """X, one of KIND; an empty one for nothing."""
+    if not isinstance(x, kind | None):
+        raise TypeError("it gives no %s" % kind.__name__)
+    return x or kind()
+
+
+def _word(x: object) -> bool:
+    return isinstance(x, str) and b"\0" not in x.encode(ENC, ERRS)
+
+
+def _each[T: tuple[Any, ...]](x: T, **right: Callable[[Any], bool]) -> T:
+    """X, where each of its fields is RIGHT."""
+    for name, is_ in right.items():
+        if not is_(getattr(x, name)):
+            raise TypeError("its `%s` is of another kind" % name)
+    return x
+
+
+def _added(x: Launch, directory: str) -> Launch:
+    """X, where it is what docs/profiles.md has of it: its files are below DIRECTORY, the role's own."""
+    def words(each: Any) -> bool:
+        return isinstance(each, tuple) and all(map(_word, each))
+
+    def pairs(each: Any, key: Callable[[str], object], value: Callable[[Any], object]) -> bool:
+        return isinstance(each, Mapping) and all(_word(k) and key(k) and value(v) for k, v in each.items())
+    _each(x, files=lambda f: pairs(f, lambda k: k.startswith(directory + "/") and ".." not in k.split("/"), lambda v: isinstance(v, bytes)),
+          runs=lambda r: isinstance(r, tuple) and all(isinstance(y, Runs) for y in r),
+          shown=lambda s: pairs(s, lambda k: k.startswith("/"), lambda v: _word(v) and v.startswith("/")), variables=lambda v: pairs(v, VARIABLE.fullmatch, _word), said=words)
+    for r in x.runs:
+        _each(r, argv=lambda a: words(a) and a != (), refuses=callable, makes=_word)
+    return x
 
 
 def module(c: Contract) -> Module:

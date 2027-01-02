@@ -1,5 +1,6 @@
 """The variables inside a sandbox (agent_sandbox/launch/environment.py, #504, Stage 5a), rule by rule; and what holds of every one, whatever the caller, the profile and the file have."""
 
+import dataclasses
 import json
 import os
 import pwd
@@ -8,8 +9,9 @@ import random
 import pytest
 
 from agent_sandbox.core import Refused
+from agent_sandbox.core.contract import Env
 from agent_sandbox.launch import environment, reach
-from agent_sandbox.launch.environment import A_SHELLS, ITSELF, LOCALE, NETWORK, QUIET, Script, exported, of_conda, variables, with_tools
+from agent_sandbox.launch.environment import A_SHELLS, ITSELF, LOCALE, NETWORK, QUIET, exported, of_conda, variables, with_tools
 from agent_sandbox.launch.plan import Conda
 from plan_harness import World
 
@@ -21,11 +23,13 @@ def w(tmp_path):
     return World(tmp_path)
 
 
-def inside(w, environ=None, sets=(), passed=(), refuses=(), forward=(), file=(), native=False, path="/in", of=None):
-    """The variables, and what is said."""
+def inside(w, environ=None, sets=(), passed=(), refuses=(), forward=(), file=(), native=False, path="/in", of=None, adds=None):
+    """The variables, and what is said; where the profile's file SETS, has PASSED and REFUSES these, and its module ADDS those."""
     said = []
     r = w.reach(forward=tuple(forward), sets=tuple(file))
-    return variables(of or w.of, Script(tuple(sets), tuple(passed), tuple(refuses)), r, native, path, environ or {}, said.append), said
+    of = of or w.of
+    of = of._replace(contract=dataclasses.replace(of.contract, env=Env(tuple(passed), tuple(x.partition("=")[::2] for x in sets), tuple(refuses))))
+    return variables(of, adds or {}, r, native, path, environ or {}, said.append), said
 
 
 # ---- rule by rule ----
@@ -55,9 +59,11 @@ def test_what_the_profile_sets_and_where_its_base_and_its_channels_are(w):
     assert (got["A"], got["B"], got["C"]) == ("2", "x=y", "") and got["PR_HOME"] == w.path("~/.pr") and got["ONE"] == got["UN"] == w.path("~/.one") and got["TWO"] == w.path("~/.two") and "NOWHERE" not in got
     got, _ = inside(w, sets=("A=1",), native=True)
     assert got["A"] == "1" and not {"PR_HOME", "ONE", "TWO"} & got.keys()
+    got, said = inside(w, {"B": "caller's"}, sets=("A=1", "B={base}/{slug}"), adds={"A": "3", "D": "{base}"}, forward=("B", "D"))
+    assert (got["A"], got["B"], got["D"]) == ("3", w.path("~/.pr/slug"), "{base}") and [x.split(":")[0] for x in said] == ["not forwarding B", "not forwarding D"]  # the module's are over the file's, and are as they are
     with pytest.raises(Refused) as e:
-        inside(w, sets=("A=1", "NONE"))
-    assert (e.value.status, *e.value.messages) == (1, "profile 'pr': profile_env_set entry 'NONE' is not NAME=VALUE")
+        inside(w, sets=("A={slug}",), of=w.of._replace(slug=lambda path: ""))
+    assert (e.value.status, *e.value.messages) == (1, "'{slug}': profile 'pr' gave no usable slug for %s" % w.project)
 
 
 def test_what_is_passed_where_the_caller_has_it(w):

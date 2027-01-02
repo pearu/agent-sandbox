@@ -998,7 +998,7 @@ stays refused: there is no store to scope.
 ## Mechanisms
 
 What exists: read-write and read-only binds of a source path at an inside path
-(`profile_config_binds` with `SRC<TAB>DEST`, and channels and declarations bound by
+(a profile's `launch()`, and channels and declarations bound by
 depth); `tmpfs` over a path for per-launch scratch; the engine's state directory and its
 control-path protection; a seeded, filtered, refreshed copy of one file (the config
 file, 0.2.1); the mount-point cleanup a file bind inside a read-write directory needs.

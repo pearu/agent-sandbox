@@ -25,13 +25,14 @@ from ..core.links import DIR, FILE, Link, Record
 from ..core.module import module
 from ..core.mounts import HOSTS, How, Mount, Place
 from ..core.opened import BELOW, plain
+from ..core.questions import Change
+from ..core.questions import Launch as Added
 from ..core.stores import Store
 from ..core.values import under
 from ..core.ways import Ways
 from ..core.which import Agent, in_an_install
-from . import base, briefs, broker, environment, layers, links, made, network, pins, plan, reach, session as at_proxy, start, world
+from . import base, briefs, broker, environment, layers, links, made, network, pins, plan, prepared, reach, session as at_proxy, start, world
 from .briefs import Briefs
-from .environment import Script
 from .given import Handed
 from .links import OF_ANOTHER, Account, Told
 from .plan import LOWER, Join, Make, Reading
@@ -92,7 +93,7 @@ def written(groups: Mapping[str, Sequence[str]]) -> str:
 class Decided(NamedTuple):
     """What a launch is judged by: its LIST; the PLACES declared, and those of the profile's paths, each a channel's by its name; and once it stands, what is to be MADE, in an account's directory AGAIN, READ, and on RECORD;
     the JOINS. The profile's sources ELSEWHERE, and its paths THROUGH which a link may lead. The ACCOUNT. The role's directory, at ROLE; and its NETWORK, by which it is started. By WAYS. Its SSH; and its session at the PROXY. The paths of the host's that are the WORLD's, each bound
-    by its name, as no role and no user writes on its way. bwrap's words that are no mount, APART; the VARIABLES inside; and the home that is made read-only once all is mounted in it, the LOCKED, "" for none."""
+    by its name, as no role and no user writes on its way. What the profile's module ADDED; and the CHANGE of a file in a store of the role's, None for none. bwrap's words that are no mount, APART; the VARIABLES inside; and the home that is made read-only once all is mounted in it, the LOCKED, "" for none."""
 
     list: Sequence[Row]
     places: Mapping[str, Place]
@@ -110,6 +111,8 @@ class Decided(NamedTuple):
     ssh: broker.Broker | None = None
     proxy: at_proxy.Session | None = None
     world: frozenset[str] = frozenset()
+    added: Added = Added()
+    change: tuple[str, Change] | None = None
     apart: Sequence[str] = ()
     variables: Mapping[str, str] = {}
     locked: str = ""
@@ -279,11 +282,14 @@ class Launch(Judged):
 
     def makes(self, rows: list[Row], runs: list[made.Runs], p: pins.Pinned | None, points: Points, r: Reads) -> None:
         """What the role is given, once every source is open, in R; and bwrap's words."""
+        prepared.makes(self.d.added, self.maker, self.of.contract.name, self.environ)
         self.maker.cover(p.cover if p else {}, self.ways)
         self.maker.again(self.d.again.stale, self.d.again.links)
         for m in (*self.d.makes, *self.stand_ins):
             self.maker.make(m)
         made.read(r, runs, self.maker)
+        if self.d.change:
+            prepared.changed(*self.d.change)
         with self.maker.places(points.makes):  # in directories of the user's: once nothing is left to be read that could refuse
             self.maker.pins(p.made if p else [])
             made.recorded(self.d.role, self.d.record)
@@ -358,7 +364,7 @@ def named(pinned: Iterable[str], told: Told, slug: str) -> str:
 
 
 class Goes(NamedTuple):
-    """What a launch goes by: what its lines are read beside, OF; its SESSION's directory; what bash SAID; what is HANDED on of the line's answer; the caller's ENVIRONment; whose launch it is, the ROLE, and its ACCOUNT; what it has of CONDA's; its SSH and its session at the PROXY, each None
+    """What a launch goes by: what its lines are read beside, OF; its SESSION's directory; what bash SAID; what is HANDED on of the line's answer; the caller's ENVIRONment; whose launch it is, the ROLE, and its ACCOUNT; what the profile's module ADDS; what it has of CONDA's; its SSH and its session at the PROXY, each None
     for none; its NETWORK, None where that was refused; what SAYs a sentence: always, or with --verbose alone; and its REFUSALS."""
 
     of: Of
@@ -368,6 +374,7 @@ class Goes(NamedTuple):
     environ: Mapping[str, str]
     role: plan.Role
     account: base.Account | None
+    added: Added
     conda: plan.Conda
     ssh: broker.Broker | None
     proxy: at_proxy.Session | None
@@ -377,17 +384,20 @@ class Goes(NamedTuple):
 
     @classmethod
     def read(cls, of: Of, session: str, said: Groups, environ: Mapping[str, str], say: Callable[[bool, str], None], refusals: Refusals) -> Goes:
-        """Refused, with nothing made and no program run: a program that the network's mode needs is not here, nor a filter that was asked for; ssh's files are not to be gone by; or its proxy or its conda cannot be."""
+        """Refused, with nothing made and no program run: the profile's module has it so; a program that the network's mode needs is not here, nor a filter that was asked for; ssh's files are not to be gone by; or its proxy or its conda cannot be."""
         handed, (store, name, directory, *_), home = Handed.read(said["given"][0]), said["role"], of.guard.home
-        r, c, sources = handed.reach, handed.channels, dict((a, b) for a, _, b in (x.partition("\t") for x in said["sources"]))
-        role = plan.Role(Store.of(state_dir(environ), of.contract.name, os.path.basename(os.path.dirname(store)), os.path.basename(store)), state_dir(environ), home, of.project, session, c.overlay.value != "off", c.preset.value == "native", sources)
+        r, c = handed.reach, handed.channels
+        role = plan.Role(Store.of(state_dir(environ), of.contract.name, os.path.basename(os.path.dirname(store)), os.path.basename(store)), state_dir(environ), home, of.project, session, c.overlay.value != "off", c.preset.value == "native", plan.sources(of))
+        added = refusals.of(lambda: prepared.asked(of, role, handed, environ), Added())
+        for text in added.said:
+            say(True, text)
         refusals.of(lambda: world.filtered(r, environ, of.project, say), None)
         asked = Asked(tuple(host for host, _ in r.ssh), r.unrestricted, handed.key, handed.timeout, r.net.value)
         ssh = refusals.of(lambda: broker.Broker(asked, of.guard, of.project, session, environ, say), None) if r.broker else None
         proxy = refusals.of(lambda: at_proxy.Session(at_proxy.Asked.of(r, handed.port), of.contract, session, environ, say, Ways()), None) if r.net.value in at_proxy.FILTERS else None
         net = refusals.of(lambda: network.Network(r, session, proxy.port if proxy else "", environ, say), None)
         has = refusals.of(lambda: world.conda(r, home, of.project), plan.Conda("", "", "", "", ""))
-        return cls(of, session, said, handed, environment.exported(environ, said["locale"]), role, base.Account(name, directory) if name else None, has, ssh, proxy, net, say, refusals)
+        return cls(of, session, said, handed, environment.exported(environ, said["locale"]), role, base.Account(name, directory) if name else None, added, has, ssh, proxy, net, say, refusals)
 
 
 def decided(g: Goes) -> tuple[plan.Plan, Mapping[str, str], Decided | None]:
@@ -413,7 +423,8 @@ def decided(g: Goes) -> tuple[plan.Plan, Mapping[str, str], Decided | None]:
     rows = [*(row(m, p.ways) for m in p.mounts), *(() if native else world.names(g.said["agent"][1], g.handed.tools))]
     through = frozenset(at for ch in of.contract.channels for x in ch.paths if any(k == "links" for k, _ in x.says) for at in [filled(x.path, of)])
     account = Account(g.account.directory, p.ways(of.contract.base.path).target, again.names) if g.account else None
-    return p, variables, Decided(rows, p.places, p.ways, g.said["role"][0], g.network, p.reads, p.makes, again, p.record, p.joins, frozenset(g.role.sources.values()), through, account, g.ssh, g.proxy, worlds,
+    return p, variables, Decided(rows, p.places, p.ways, g.said["role"][0], g.network, p.reads, p.makes, again, p.record, p.joins, frozenset(g.role.sources.values()), through, account, g.ssh, g.proxy, worlds, g.added,
+                                 prepared.another(of, g.role, g.account.name if g.account else "", p.each, g.environ),
                                  world.told(of.project if tree else home, r.net.value != "none", r.filter and g.said["role"][0] + KEPT), variables, "" if native else home)
 
 
@@ -460,7 +471,8 @@ def _given(p: plan.Plan, g: Goes, tree: bool) -> base.Again:
     of, no, role, home, c = g.of, g.refusals, g.role, g.of.guard.home, g.handed.channels
     places = plan.asked(c, of, role.sources, g.handed.hide)
     again = no.of(lambda: base.based(p, of, g.account, places, role.native), base.Again(), of.contract.base.path)
-    no.of(lambda: base.binds(p, of, role, g.said["binds"], g.said["ro-binds"]), None)
+    prepared.planned(p, g.added, home)
+    no.of(lambda: base.shown(p, of, role, g.added.shown), None)
     if g.said["agent"][0]:
         p.mounts += no.of(lambda: _agent(g), [])
     if tree:
@@ -489,9 +501,9 @@ def _agent(g: Goes) -> list[Mount]:
 
 def _variables(g: Goes) -> dict[str, str]:
     """Those inside. Conda's, ssh's and the proxy's are over the others."""
-    r, script = g.handed.reach, Script(*(tuple(g.said[x]) for x in ("sets", "passed", "refuses")))
+    r = g.handed.reach
     path = environment.with_tools(r.conda.path, g.handed.tools, g.say)
-    return {**environment.variables(g.of, script, r, g.role.native, path, g.environ, lambda text: g.say(True, text)), **environment.of_conda(g.conda, r, g.environ), **(g.ssh.variables if g.ssh else {}), **(g.proxy.variables() if g.proxy else {})}
+    return {**environment.variables(g.of, g.added.variables, r, g.role.native, path, g.environ, lambda text: g.say(True, text)), **environment.of_conda(g.conda, r, g.environ), **(g.ssh.variables if g.ssh else {}), **(g.proxy.variables() if g.proxy else {})}
 
 
 def main(argv: list[str], environ: Mapping[str, str], judge: Callable[..., tuple[Of, Gate]]) -> int:

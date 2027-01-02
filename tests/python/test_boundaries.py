@@ -181,7 +181,7 @@ def test_a_profiles_module_imports_the_standard_library_and_one_module_of_the_pa
     path = os.path.join(ROOT, PKG, "core/questions.py")
     with open(path, encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
-    assert {(n.level, n.module, a.name) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names} == {(0, "__future__", "annotations"), (0, "typing", "NamedTuple"), (1, None, "Refused")}
+    assert {(n.level, n.module, a.name) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names} == {(0, "__future__", "annotations"), (0, "typing", "NamedTuple"), (1, None, "Refused"), *((0, "collections.abc", x) for x in ("Callable", "Mapping", "Sequence"))}
     assert not [n for n in ast.walk(tree) if isinstance(n, ast.Import)]
 
 

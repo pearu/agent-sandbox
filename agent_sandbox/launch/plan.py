@@ -14,7 +14,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from ..core import Refused, stores, tilde
-from ..core.connect import Of, Outside, filled
+from ..core.connect import Bad, Of, Outside, filled
 from ..core.connect import Store as Another
 from ..core.contract import Contract
 from ..core.links import DIR, FILE
@@ -136,7 +136,7 @@ class Join(NamedTuple):
 
 
 class Role(NamedTuple):
-    """Whose launch it is: the role's STORE, asb's STATE directory, the HOME, the PROJECT, the launch's own directory, its SESSION; is there an OVERLAY; is it NATIVE; and the SOURCES of the profile's paths that lie elsewhere."""
+    """Whose launch it is: the role's STORE, asb's STATE directory, the HOME, the PROJECT, the launch's own directory, its SESSION; is there an OVERLAY; is it NATIVE; and the SOURCES of the profile's paths that lie elsewhere (`sources`)."""
 
     store: Store
     state: str
@@ -208,6 +208,14 @@ def hidden(c: Contract, file: Policy | None, role: str) -> tuple[list[str], list
         else:
             names.append(name)
     return [realpath_s(c.base.path, x) for x in names] if c.base.path else [], said if c.base.path else []
+
+
+def sources(of: Of) -> dict[str, str]:
+    """Of each of the profile's paths that lies elsewhere on the host, where that is. Refused: one names a project for which the profile has no name."""
+    try:
+        return {filled(p.path, of): filled(v, of) for ch in of.contract.channels for p in ch.paths for k, v in p.says if k == "outside"}
+    except Bad as e:
+        raise Refused(1, str(e)) from None
 
 
 def asked(c: Channels, of: Of, sources: Mapping[str, str], hide: Iterable[str]) -> list[Asked]:

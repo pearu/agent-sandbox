@@ -19,7 +19,6 @@ import pytest
 from agent_sandbox.core import Refused, agent, contract, policy
 from agent_sandbox.core.agent import LINE, Named
 from agent_sandbox.core.connect import Of, Store, declared
-from agent_sandbox.core.external import profile
 from agent_sandbox.core.module import Module
 from agent_sandbox.core.protected import Guard
 from agent_sandbox.launch import briefing, check, world
@@ -422,17 +421,7 @@ def test_r_the_project_that_nobody_has_said_anything_of(seen):
     assert parts(seen(""))[1][1:] == ["  %-28s %-15s %-24s %s" % ("project", "read-write", "the working tree", "default")]
 
 
-# ---- what the profile's script alone says ----
-
-def test_the_lists_of_a_script(tmp_path):
-    env, script = {"PATH": os.environ["PATH"]}, tmp_path / "profile.sh"
-    none = dict.fromkeys(("profile_config_binds", "profile_ro_binds", "profile_env_set", "profile_env_pass", "profile_env_refuse"), ())
-    for text, has in (("echo noise\n", {}), ("", {}), ("exit 3\n", {}), ("profile_env_set=(A=1)\nexit 3\n", {}),  # one that ends says nothing at all
-                      ("profile_config_binds=(/a $'/b c\\t/d\\n' '')\nprofile_env_set+=(A=1)\nprofile_env_pass=(P Q)\nprofile_prepare() { profile_ro_binds+=(/no); }\n",
-                       {"profile_config_binds": ("/a", "/b c\t/d\n", ""), "profile_env_set": ("A=1",), "profile_env_pass": ("P", "Q")})):
-        script.write_text(text)
-        assert profile.lists(env, str(tmp_path)) == {**none, **has}, text
-
+# ---- what the profile's module says ----
 
 def test_p_the_profile_is_asked_of_what_the_role_is_watched_by(seen):
     asked = []
@@ -1145,7 +1134,9 @@ def test_a_a_token_that_the_role_has(act):
     assert act("gh = own", **have)["GitHub"] == NO and act(preset="native", **have)["GitHub"] == yes % "GH_TOKEN, from your shell"
     forward = {"forward": ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN")}
     assert act("gh = own", r=forward, **have)["GitHub"] == yes % "GH_TOKEN, forwarded" and act("gh = own", r=forward)["GitHub"] == NO
-    assert act("gh = own", r=forward, looks={"refuses": ("GH_TOKEN",)}, **have)["GitHub"] == NO  # the profile keeps it back
+    act.w.on_disk(GH + "[env]\n-GH_TOKEN\n")
+    assert act("gh = own", r=forward, **have)["GitHub"] == NO  # the profile keeps it back
+    act.w.on_disk(GH)
     assert act("gh = own", r={"sets": (("GH_TOKEN", "z"),)})["GitHub"] == yes % "GH_TOKEN, set by [env]"
     both = {"GH_TOKEN": "x", "GITHUB_TOKEN": "y"}
     assert act("gh = own", r=forward, environ=both)["GitHub"] == yes % "GH_TOKEN, forwarded; GITHUB_TOKEN, forwarded"

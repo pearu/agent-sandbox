@@ -250,7 +250,7 @@ EOF
   run_engine AGENT_SANDBOX_PROXY_CA="$H/ca.pem" AGENT_SANDBOX_MITMDUMP="$H/bin/fake-mitmdump" \
     AGENT_SANDBOX_PROXY_PORT="$PORT" -- asb --profile sshd --agent-port 40123
   [ "$status" -ne 0 ]
-  [[ "$output" == *"role 'default' is running already, its sshd with it, and a second sshd cannot listen on its port. End it first: asb --profile sshd --role default --shutdown"* ]]
+  [[ "$output" == *"role 'default' is running already, and profile sshd starts sshd only when it starts the role. End it first: asb --profile sshd --role default --shutdown"* ]]
   [ ! -s "$H/join" ] # nothing was joined
   # --status names the proxy of its own
   run_engine AGENT_SANDBOX_PROXY_PORT="$PORT" -- asb --profile sshd --status
@@ -396,7 +396,7 @@ s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(600)' "$PORT" &
   [[ "$output" == *"refused — .agent-sandbox: [sshd] authorized-keys = keys: a relative path; a launch refuses it (an absolute path, or under ~)"* ]]
 }
 
-@test "sshd: [sshd] home = project -- the account's passwd entry, inside, names the project, the rest of /etc/passwd as it is, bound over it; without the line no passwd file; another value refused; the review says it (#344)" {
+@test "sshd: [sshd] home = project -- the account's passwd entry, inside, names the project, the rest of /etc/passwd as it is, bound over it; without the line none; another value refused; the review says it (#344)" {
   local me d
   me="$(id -un)"
   d="$(role_dir)/sshd"
@@ -410,11 +410,10 @@ s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(600)' "$PORT" &
   local etc pw
   etc="$(argv_index /etc)" pw="$(argv_index "$d/passwd")"
   ((etc < pw))
-  # without the line: no passwd file, no bind (the account's home as /etc/passwd says it)
+  # without the line: no bind (the account's home as /etc/passwd says it)
   policy
   sshd_launch -- --agent-port 40123
   [ "$status" -eq 0 ]
-  [ ! -e "$d/passwd" ]
   run ! argv_has --ro-bind "$d/passwd" /etc/passwd
   # another value: refused, nothing started
   rm -f "$H/mitm.argv"

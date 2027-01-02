@@ -5,7 +5,8 @@ THE READER is held to bash's: contract_answers.json has every variable of the co
 has, and those that it has no more (as_it_was), each message and the status, as the last engine that read such files itself left them, of files by hand
 and generated ones, in the C locale. It started with what a profile's script could have set. A file whose
 reading has changed on purpose since is not there: one that is refused, of which more is read (T110), its base
-too, and one with a channel in several places, whose lines stand together. What holds of every file, whatever
+too, one with a channel in several places, whose lines stand together, and one whose base is moved, with a path below
+it that lies outside (T125). What holds of every file, whatever
 is on it, is stated by itself.
 
 THE ENGINE'S NAMES for it are launch/names.py's; tests/helpers/contract-dump.sh sources the engine, which plays
@@ -41,7 +42,7 @@ LOCALES = ("C", "C.UTF-8", "en_US.UTF-8")
 SCALARS = "profile_command profile_base profile_base_from profile_self_contained".split()
 
 # What a profile's script could have set, as contract-dump.sh sets it.
-SCRIPT = {"profile_command": ["script"], "profile_env_set": ["SCRIPT=1"], "profile_channels": ["script"]}
+SCRIPT = {"profile_command": ["script"], "profile_channels": ["script"]}
 
 # Files by hand: what the others reach by chance or not at all. (text, table, T103_BASE)
 HAND = {
@@ -108,10 +109,14 @@ def played(c):
 
 
 def as_it_was(c):
-    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120); and what renews its login, which a script could say (T123); how what is left in a channel arrives, and each path as it is written, which --check says (T125). And the base that is refused, which bash said, with a list in place of the place, and did not set (T125)."""
+    """The same, with those that no bash reads any more, which the record has: a channel's logins, its modes under a preset, what is left native on purpose; and what the launch's plan has of them since (T117); the hosts that it allows, which the package alone hands to the proxy (T120); and what renews its login, which a script could say (T123); how what is left in a channel arrives, and each path as it is written, which --check says; the variables that it passes, sets and refuses, and where a path's source lies outside, which the launch has of the contract itself (T125). And the base that is refused, which bash said, with a list in place of the place, and did not set (T125)."""
     def paths(word):
         return [(SLUG.sub(lambda m: slug(m[1] or ""), p.path), v) for ch in c.channels for p in ch.paths for k, v in p.says if k == word]
-    more = {"profile_login_renew": [c.renew or "script"], "profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_reach": ["\t".join((ch.name, *ch.reach)) for ch in c.channels if ch.reach[0]],
+
+    def filled(x):
+        return SLUG.sub(lambda m: slug(m[1] or ""), x)
+    more = {"profile_env_pass": [*c.env.passed], "profile_env_set": ["SCRIPT=1", *("%s=%s" % (n, filled(v)) for n, v in c.env.set)], "profile_env_refuse": [*c.env.refused], "profile_channel_sources": ["%s\t%s" % (at, filled(v)) for at, v in paths("outside")],
+            "profile_login_renew": [c.renew or "script"], "profile_base_env": [c.base.variable] if c.base.variable else [], "profile_channel_reach": ["\t".join((ch.name, *ch.reach)) for ch in c.channels if ch.reach[0]],
             "profile_channel_templates": ["%s\t%s" % (SLUG.sub(lambda m: slug(m[1] or ""), p.path), p.written) for ch in c.channels for p in ch.paths], "profile_channel_env": ["%s\t%s" % (ch.name, v) for ch in c.channels for v in ch.variables], "profile_visible": [*c.visible], "profile_channel_login": ["\t".join((ch.name, *x)) for ch in c.channels for x in ch.logins],
             "profile_channel_presets": ["%s\t%s" % (ch.name, " ".join("%s=%s" % x for x in ch.modes)) for ch in c.channels if ch.modes],
             "_profile_allow_hosts": [*c.allow], "profile_hide": [*c.hide], "profile_account_paths": [*c.accounts.files], "profile_channel_create": [ch.name for ch in c.channels if ch.create], "profile_channel_links": [at for at, _ in paths("links")], "profile_channel_filters": ["%s\t%s" % x for x in paths("filter")],
@@ -424,6 +429,17 @@ def test_a_misspelt_field_is_an_error():
         _ = read("").verb
 
 
+def test_a_path_of_a_base_that_was_moved_has_its_source_there():
+    """The agent has it where it is told that its directory is (#190). One that lies elsewhere has the source that the file says."""
+    text = "[agent]\nbase-env = T103_BASE\nbase = ~/.x\n[channel:one]\n{base}/a = outside:~/.a filter:f\n~/b = outside:~/.b\n/movedx/c = outside:~/.c\n"
+    says = lambda moved: [(p.path, *p.says) for p in the_contract("/p/mine", text, "", moved).channels[0].paths]  # noqa: E731
+    others = [(HOME + "/b", ("outside", HOME + "/.b")), ("/movedx/c", ("outside", HOME + "/.c"))]
+    for none in None, "":
+        assert says(none) == [(HOME + "/.x/a", ("outside", HOME + "/.a"), ("filter", "f")), *others]
+    for moved in "/moved", HOME + "/.x":
+        assert says(moved) == [(moved + "/a", ("filter", "f")), *others]
+
+
 def test_a_slugs_path_is_no_part_of_the_path_around_it():
     c = read("[channel:one]\n/a/./{slug:/w/../x}//b\n/a/{slug:/w/x}/..//{slug}/b/\n")
     # as `realpath -m -s` has it once they are filled in: a `..` takes away the name before it
@@ -438,7 +454,7 @@ def test_the_names_are_those_that_the_engine_lists_and_each_is_reached(tmp_path)
     assert seen - {"base"} == set(listed) and len(listed) == len(set(listed))
 
 
-@pytest.mark.parametrize("text", ["[channel:one]\n/a/{slug}/b\n", "[channel:one]\n/a = outside:/a/{slug}/b\n", "[env]\nX = /a/{slug}/b\n"])
+@pytest.mark.parametrize("text", ["[channel:one]\n/a/{slug}/b\n", "[channel:one]\n/x\n[channel:two]\n/a/{slug}/b\n"])
 @pytest.mark.parametrize("none", ["", "a/b"])
 def test_a_slug_that_cannot_be_used_refuses_the_line(text, none):
     c = read(text)
@@ -448,18 +464,18 @@ def test_a_slug_that_cannot_be_used_refuses_the_line(text, none):
 
 
 def test_a_line_that_looks_at_what_runs_asks_for_no_name_and_has_every_line_of_the_file(capfd):
-    c = read("[agent]\ndaemon = d\nbase = ~/.x\n[channel:one]\n/a/{slug}\n/b/{slug}\n[channel:two]\n/c\n[env]\nX = {slug}\n")
+    c = read("[agent]\ndaemon = d\nbase = ~/.x\n[channel:one]\n/a/{slug}\n/b/{slug}\n[channel:two]\n/c\n")
     said = [(name, v) for _, name, v in names.of_contract(c, lambda path: 1 / 0, looks=True)]
-    assert {("profile_daemon_argv", "d"), ("profile_channels", "one\tfile:/a/{slug}\tfile:/b/{slug}"), ("profile_channels", "two\tfile:/c"), ("profile_env_set", "X={slug}"), ("=profile_base", HOME + "/.x")} <= set(said)
+    assert {("profile_daemon_argv", "d"), ("profile_channels", "one\tfile:/a/{slug}\tfile:/b/{slug}"), ("profile_channels", "two\tfile:/c"), ("=profile_base", HOME + "/.x")} <= set(said)
     assert capfd.readouterr().err == ""
 
 
 def test_a_projects_name_is_asked_for_once_and_that_of_another_by_its_path():
     asked = []
-    c = read("[channel:one]\n/a/{slug}\n/b/{slug}/{slug:~/w}\n/c/{slug:/w/x}\n[env]\nX = a=b/{slug}\n")
+    c = read("[channel:one]\n/a/{slug}\n/b/{slug}/{slug:~/w}\n/c/{slug:/w/x}\n")
     said = [(name, v) for _, name, v in names.of_contract(c, lambda path: asked.append(path) or slug(path))]
     assert asked == ["", "~/w", "/w/x"]
-    assert ("profile_env_set", "X=a=b/S-proj") in said and ("profile_channels", "one\tfile:/a/S-proj\tfile:/b/S-proj/S-home-u-w\tfile:/c/S-w-x") in said
+    assert ("profile_channels", "one\tfile:/a/S-proj\tfile:/b/S-proj/S-home-u-w\tfile:/c/S-w-x") in said
 
 
 # ---- what bash keeps too ------------------------------------------------------------------------

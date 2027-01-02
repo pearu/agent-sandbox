@@ -1,7 +1,13 @@
 [agent]
-# the verbs of its daemon, which the script cannot say
+# A state directory; what is in it by channel, below, so that the connections have something to act on under the real bwrap.
+base = ~/.probe
+# A background daemon, for the keeper's hold (tests/integration/keeper.bats): a process with these argv tokens, inside the launch, keeps the role running. And its verbs.
+daemon = daemon run
 verbs = agents stop
 verbs-observe = agents
+# One turn of --serve (#277), as the claude profile's own say it: tests/integration/serve.bats checks that the probe receives these.
+serve-new = -p --session-id {id} --permission-mode bypassPermissions
+serve-resume = -p --resume {id} --permission-mode bypassPermissions
 
 # Each path may be reached through a symbolic link (#401), so that the link rule's tests can act on them;
 # a channel path without the word is refused through one.
