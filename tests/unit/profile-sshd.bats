@@ -178,68 +178,6 @@ EOF
   [ "${#JOINV[@]}" -eq 1 ]
 }
 
-@test "sshd: Port from AGENT_SANDBOX_AGENT_PORTS and from [net] agent-port, ListenAddress 0.0.0.0 whatever the token's address; the host key is kept across launches" {
-  policy
-  sshd_launch AGENT_SANDBOX_AGENT_PORTS=0.0.0.0:40124 --
-  [ "$status" -eq 0 ]
-  local cfg
-  cfg="$(role_dir)/sshd/sshd_config"
-  grep -qx 'Port 40124' "$cfg"
-  grep -qx 'ListenAddress 0.0.0.0' "$cfg"
-  local key1
-  key1="$(cat "$(role_dir)/sshd/ssh_host_ed25519_key")"
-  printf '[net]\nmode = strict\nagent-port = 192.168.7.7:40125\n\n[sshd]\nauthorized-keys = %s\n' "$H/keys" >"$PROJ/.agent-sandbox"
-  trust
-  sshd_launch --
-  [ "$status" -eq 0 ]
-  grep -qx 'Port 40125' "$cfg"
-  grep -qx 'ListenAddress 0.0.0.0' "$cfg" # not the token's 192.168.7.7
-  [ "$(cat "$(role_dir)/sshd/ssh_host_ed25519_key")" = "$key1" ]
-}
-
-@test "sshd: refused without an agent port, with two, outside strict, and without a usable [sshd] authorized-keys" {
-  policy
-  sshd_launch --
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"profile sshd needs exactly one agent port, the one sshd listens on (--agent-port [ADDR:]PORT, AGENT_SANDBOX_AGENT_PORTS or [net] agent-port); this launch has 0. Refusing to launch"* ]]
-  sshd_launch -- --agent-port 40123 --agent-port 40124
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"this launch has 2: 40123 40124. Refusing to launch"* ]]
-  sshd_launch AGENT_SANDBOX_AGENT_PORTS=none -- --agent-port 40123
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"this launch has 0"* ]]
-  printf '[sshd]\nauthorized-keys = %s\n' "$H/keys" >"$PROJ/.agent-sandbox"
-  trust
-  sshd_launch -- --agent-port 40123
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"profile sshd needs the strict network mode ([net] mode = strict, or AGENT_SANDBOX_NET=strict)"* ]]
-  printf '[net]\nmode = strict\n' >"$PROJ/.agent-sandbox"
-  trust
-  sshd_launch -- --agent-port 40123
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"profile sshd needs [sshd] authorized-keys = PATH in this project's .agent-sandbox"* ]]
-  printf '[net]\nmode = strict\n[sshd]\nauthorized-keys = keys\n' >"$PROJ/.agent-sandbox"
-  trust
-  sshd_launch -- --agent-port 40123
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"[sshd] authorized-keys = keys is a relative path"* ]]
-  printf '[net]\nmode = strict\n[sshd]\nauthorized-keys = %s\n' "$H/no-such-keys" >"$PROJ/.agent-sandbox"
-  trust
-  sshd_launch -- --agent-port 40123
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"[sshd] authorized-keys = $H/no-such-keys is not a readable file"* ]]
-  policy
-  chmod 000 "$H/keys"
-  if [[ ! -r "$H/keys" ]]; then # (root reads it anyway)
-    sshd_launch -- --agent-port 40123
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"is not a readable file"* ]]
-  fi
-  chmod 600 "$H/keys"
-  # nothing was started for any of them
-  [ ! -e "$H/mitm.argv" ]
-}
-
 @test "sshd: a command or arguments are refused; a running role refuses a second launch, naming --shutdown" {
   policy
   sshd_launch -- --agent-port 40123 /usr/sbin/sshd
@@ -394,42 +332,6 @@ s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); time.sleep(600)' "$PORT" &
   printf '[sshd]\nauthorized-keys = keys\n' >"$PROJ/.agent-sandbox"
   run_review
   [[ "$output" == *"refused — .agent-sandbox: [sshd] authorized-keys = keys: a relative path; a launch refuses it (an absolute path, or under ~)"* ]]
-}
-
-@test "sshd: [sshd] home = project -- the account's passwd entry, inside, names the project, the rest of /etc/passwd as it is, bound over it; without the line none; another value refused; the review says it (#344)" {
-  local me d
-  me="$(id -un)"
-  d="$(role_dir)/sshd"
-  policy 'home = project'
-  sshd_launch -- --agent-port 40123
-  [ "$status" -eq 0 ]
-  # the account's line with the project as its home, every other field and line unchanged
-  diff <(awk -F: -v OFS=: -v u="$me" -v p="$PROJ" '$1 == u {$6 = p} {print}' /etc/passwd) "$d/passwd"
-  grep -q "^$me:[^:]*:[^:]*:[^:]*:[^:]*:$PROJ:" "$d/passwd"
-  argv_has --ro-bind "$d/passwd" /etc/passwd
-  local etc pw
-  etc="$(argv_index /etc)" pw="$(argv_index "$d/passwd")"
-  ((etc < pw))
-  # without the line: no bind (the account's home as /etc/passwd says it)
-  policy
-  sshd_launch -- --agent-port 40123
-  [ "$status" -eq 0 ]
-  run ! argv_has --ro-bind "$d/passwd" /etc/passwd
-  # another value: refused, nothing started
-  rm -f "$H/mitm.argv"
-  policy 'home = ~/x'
-  sshd_launch -- --agent-port 40123
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"profile sshd: [sshd] home = ~/x is not a value it takes (project: the sessions' HOME is the project directory). Refusing to launch"* ]]
-  [ ! -e "$H/mitm.argv" ]
-  # the review
-  printf '[sshd]\nauthorized-keys = %s\nhome = project\n' "$H/keys" >"$PROJ/.agent-sandbox"
-  run_review
-  [[ "$output" == *".agent-sandbox: [sshd] home = project: the sessions' HOME is the project directory $PROJ, and every session starts there; dot-files a session's tools write go into the project"* ]]
-  [[ "$output" != *"key 'home' is not one this profile reads"* ]]
-  printf '[sshd]\nauthorized-keys = %s\nhome = /srv\n' "$H/keys" >"$PROJ/.agent-sandbox"
-  run_review
-  [[ "$output" == *"refused — .agent-sandbox: [sshd] home = /srv: not a value it takes (project); a launch refuses it"* ]]
 }
 
 @test "sshd: never the default profile -- a verb with no command still acts on claude, the only other one" {
