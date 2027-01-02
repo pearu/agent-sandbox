@@ -110,10 +110,15 @@ class Store:
         h = self.held(path)
         return native if h is None else "" if h.store in ("", NOT_ONE) else h.store + h.rest
 
+    @property
+    def policy(self) -> dict[str, str]:
+        """What the sandbox that runs was started under, by its keeper's record: each thing by its name."""
+        return dict(x.split("\t")[:2] for x in self._lines("keeper/policy") if "\t" in x)
+
     def on(self, running: bool) -> On:
         """The policy of its keeper says it while one is RUNNING, and else the records of its last launch."""
         if running:
-            said = dict(x.split("\t")[:2] for x in self._lines("keeper/policy") if "\t" in x)
+            said = self.policy
             of, _, account = said.get("account", "").partition("/")
             return self._on(self.profile if of == "-" else of, account, self.profile, said.get("version", ""))
         of, _, account = self._lines("account")[0].partition("\t")

@@ -601,40 +601,40 @@ STUB
   [[ "$output" == *$'\n'"    Pinned CUDA [31min CI"$'\n'"    description: $SBOX/summary/description.md"$'\n'* ]]
 }
 
-@test "[agent] effort and --summarize: its own invocation calls no effort hook; its one turn carries the level once, before -p (#314)" {
-  effort_hook_profiles
+@test "[agent] effort and --summarize: its own line asks for no session; its one turn carries the level once, before -p (#314)" {
+  levels_profiles
   summ_setup
   printf '[agent]\ncommand = claude\neffort = high\n' >"$PROJ/.agent-sandbox"
   engine_cmd
   (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
-  effort_calls >/dev/null
+  efforts_asked >/dev/null
   run_engine "$PE" AGENT_SANDBOX_JOIN="$H/bin/summ-join" SUMM_LINE=line -- asb --summarize claude
   [ "$status" -eq 0 ]
   [[ "$output" == *"role 'default' summarized:"* ]]
   # one call: the turn's (the engine again), none for the invocation that runs it
-  [ "$(effort_calls)" = high ]
+  [ "$(efforts_asked)" = high ]
   [[ " ${JOINV[*]} " == *"/claude --effort high -p --session-id "* ]]
   [ "$(grep -c -x -- --effort "$H/join")" -eq 1 ]
 }
 
-@test "[agent] auto-compact and --summarize (#438): its own invocation calls no hook; its one turn, a launch, gets the value once" {
-  effort_hook_profiles
+@test "[agent] auto-compact and --summarize (#438): its own line asks for no session; its one turn, a launch, gets the value once" {
+  levels_profiles
   summ_setup
   printf '[agent]\ncommand = claude\nauto-compact = idle-off\n' >"$PROJ/.agent-sandbox"
   engine_cmd
   (cd "$PROJ" && printf 'y\n' | env -i HOME="$H/home" PATH="$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}" --trust >/dev/null 2>&1)
-  auto_compact_calls >/dev/null
+  auto_compacts_asked >/dev/null
   run_engine "$PE" AGENT_SANDBOX_JOIN="$H/bin/summ-join" SUMM_LINE=line -- asb --summarize claude
   [ "$status" -eq 0 ]
   [[ "$output" == *"role 'default' summarized:"* ]]
   # one call: the turn's (the engine again), none for the invocation that runs it
-  [ "$(auto_compact_calls)" = idle-off ]
+  [ "$(auto_compacts_asked)" = idle-off ]
   # a role's own invocation, which has the default for a role, calls none either (one
   # refused before its turn: no conversation)
   run_engine "$PE" AGENT_SANDBOX_JOIN="$H/bin/summ-join" -- asb --role fresh --summarize claude
   [ "$status" -eq 1 ]
   [[ "$output" == *"role 'fresh' has no conversation to summarize"* ]]
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
 }
 
 @test "--summarize's turn, a session of its own, is handed no context file: the role's stays as its own sessions left it (#456)" {

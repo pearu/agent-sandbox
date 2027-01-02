@@ -302,6 +302,18 @@ def test_one_that_cannot_be_changed_is_said_and_the_launch_goes_on(w, conf, capf
     assert conf(account=w.account, text="stays")[0] == "stays" and not [x for x in said(capfd) if "not changed" in x]
 
 
+def test_what_is_said_of_a_change_is_said_once_it_is_there(w, capfd):
+    store = w.path("@a/c")
+    os.makedirs(os.path.dirname(store))
+    with open(store, "w") as fh:
+        fh.write("long text")
+    prepared.changed(store, Change("c", lambda text: b"new", done="it is done"))
+    assert said(capfd) == ["it is done"] and open(store).read() == "new"
+    w.link("@a/l", store)
+    prepared.changed(w.path("@a/l"), Change("c", lambda text: b"no", done="it is done"))
+    assert said(capfd) == ["it is a symbolic link"] and open(store).read() == "new"
+
+
 def test_a_change_is_by_one_opening_through_no_link_and_ends_nothing(w, capfd):
     store, change = w.path("@a/c"), Change("c", lambda text: b"new", lambda at, why: "%s: %s" % (at, why))
     prepared.changed(store, change)  # nothing is there, and nothing is made
@@ -316,6 +328,8 @@ def test_a_change_is_by_one_opening_through_no_link_and_ends_nothing(w, capfd):
     os.rmdir(store)
     with open(store, "w") as fh:
         fh.write("x")
+    prepared.changed(store, change._replace(to=lambda text: None, done="it is"))
+    assert said(capfd) == [] and open(store).read() == "x"
     prepared.changed(store, change._replace(to=lambda text: 1 / 0))
     assert said(capfd) == [store + ": division by zero"] and open(store).read() == "x"
 

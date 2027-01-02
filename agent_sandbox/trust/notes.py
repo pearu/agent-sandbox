@@ -361,10 +361,10 @@ def _level(key: str, v: str, whom: str) -> str:
     none = v == "-"
     if key == "effort":
         return whom + (" run at their agent's own effort level, whatever a weaker line says" if none else
-                       " run at the effort level %s, given to their agent by its profile (profile_effort_args) before the agent's own arguments" % v)
+                       " run at the effort level %s, given to their agent by its profile before the agent's own arguments" % v)
     if key == "auto-compact":
         return whom + (" run with their agent's own default for compaction, whatever a weaker line says, and not the default for a role (off)" if none else
-                       " run with auto-compact %s, given to their agent by its profile (profile_auto_compact_args) in the briefing's settings" % v)
+                       " run with auto-compact %s, given to their agent by its profile in the briefing's settings" % v)
     level = key.removeprefix("context-")
     if none:
         return "%s never reach the context level %s, whatever a weaker line or the default says" % (whom, level)

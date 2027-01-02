@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # statusline.sh ROLE [STATE [CONTEXT PLAN RESCUE]] -- the claude profile's status line (#287), named in the
-# --settings profile_briefing_args builds (unless the user's own --settings sets a
+# session's settings (profile.py, session()) (unless the user's own --settings sets a
 # statusLine, which wins), copied beside the briefing and run from there, inside the
 # sandbox, every second.
 #
@@ -14,7 +14,7 @@
 # green, asks you blue, needs you blue and bold, idle grey. No state file, or one that
 # says anything else: the name alone, no bar. The name is cut at 40 characters.
 #
-# With CONTEXT (#456; the role's `[briefing] context`, from profile_briefing_args), it
+# With CONTEXT (#456; the role's `[briefing] context`, from session()), it
 # also writes the context file there (context.sh, beside this file) from the stdin
 # JSON's context_window: the tokens of current_usage (input, cache-creation, cache-read:
 # the last response's context), context_window_size and session_id; PLAN and RESCUE are
@@ -22,7 +22,7 @@
 # yet. Before the row is printed; silently.
 #
 # With AGENT_SANDBOX_SUMMARY (the session's summary line, #314; set in this command by
-# profile_briefing_args where the engine bound it), the row also shows that line, two
+# session() where there is one), the row also shows that line, two
 # spaces after the state, in the state's colour, not bold: where the session stands, at
 # a glance. The file is the agent's own, and the row goes to the user's terminal, so
 # every non-printable character is dropped first; then it is cut (a ~ marks the cut) so

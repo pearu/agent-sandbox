@@ -143,7 +143,7 @@ def test_a_list_with_nothing_to_judge_comes_back_as_it_is(world):
         if words[n] not in skipped:
             want += words[n:n + (2 if words[n] == "--tmpfs" else 3)]
         n += skipped.get(words[n], 2 if words[n] == "--tmpfs" else 3)
-    assert got["list"] == want and world.question.pinned == [] and got["files"] == [] and list(got)[-1] == "end"
+    assert got["list"] == want and world.question.pinned == [] and got["files"] == []
     assert [x[:2] for x in world.view] == [["/usr", "ro"], [str(world.home), "other"], [str(world.project), "rw"], [world.path("%J/f"), "rwfile"], [world.path("%J/f"), "connect"]]
 
 

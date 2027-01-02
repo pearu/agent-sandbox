@@ -31,22 +31,16 @@ nothing_ran() { [ ! -s "$H/argv" ] && [ ! -s "$H/join" ] && [ -z "$(find "$H/bas
   nothing_ran
 }
 
-@test "a hook of the profile's that refuses its arguments refuses the launch: the session's, and the first turn's" {
-  local hook p="$H/profiles"
-  for hook in profile_session_args profile_start_args; do
-    rm -rf "$p" && mkdir -p "$p/x"
-    ln -s "$REPO_ROOT/profiles/claude" "$p/claude"
-    printf 'profile_command=x\n%s() { echo "no such arguments" >&2; return 1; }\n' "$hook" >"$p/x/profile.sh"
-    printf '[agent]\nbase = ~/.x\n' >"$p/x/agent-sandbox"
-    printf '#!/bin/sh\nexit 0\n' >"$H/bin/x"
-    chmod +x "$H/bin/x"
-    printf '[briefing]\nstart = start.md\n' >"$H/proj/.agent-sandbox"
-    printf 'Begin.\n' >"$H/proj/start.md"
-    mkdir -p "$H/home/.config/agent-sandbox/trust"
-    sha256sum -- "$H/proj/.agent-sandbox" | cut -d' ' -f1 >"$H/home/.config/agent-sandbox/trust/$(printf '%s' "$(cd "$H/proj" && pwd -P)" | sha256sum | cut -d' ' -f1)"
-    run_engine AGENT_SANDBOX_PROFILE_DIR="$p" -- asb x a
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"no such arguments"* ]]
-    nothing_ran
-  done
+@test "a profile that refuses the agent's arguments refuses the launch, and nothing ran" {
+  local p="$H/profiles"
+  mkdir -p "$p/x"
+  : >"$p/x/profile.sh"
+  printf 'from agent_sandbox.core.questions import Refused\n\n\ndef session(asked):\n    raise Refused(1, "no such arguments: " + " ".join(asked.arguments))\n' >"$p/x/profile.py"
+  printf '[agent]\nbase = ~/.x\n' >"$p/x/agent-sandbox"
+  printf '#!/bin/sh\nexit 0\n' >"$H/bin/x"
+  chmod +x "$H/bin/x"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$p" -- asb x a b
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"agent-sandbox: no such arguments: a b"* ]]
+  nothing_ran
 }

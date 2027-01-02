@@ -134,23 +134,23 @@ def _who(s: Seen) -> Iterator[str]:
     elif a.whence:
         yield "account: the base (-, %s)" % a.whence
     if w.levels:
-        yield from _level(s, "effort", w.levels.effort, "profile_effort_args", "before the agent's arguments")
+        yield from _level(s, "effort", w.levels.effort, "before the agent's arguments")
     for e in w.policy.for_role(s.of.role).entries if w.policy else ():
         if e.section == "agent":
             yield "agent: %s %s = %s" % ("[agent]" if e.glob == "*" else "[agent:%s]" % e.glob, e.key, e.value)
     if w.levels:
-        yield from _level(s, "auto-compact", w.levels.auto_compact, "profile_auto_compact_args", "in the briefing's settings", s.reach.briefing.value == "off")
+        yield from _level(s, "auto-compact", w.levels.auto_compact, "in the briefing's settings", s.reach.briefing.value == "off")
 
 
-def _level(s: Seen, what: str, x: Level, hook: str, given: str, off: bool = False) -> Iterator[str]:
-    """X, a level of the session's, which the profile's HOOK gives, if its module says that it can. It is GIVEN by a way that may be OFF. One that is no value never comes here: the review stops at such a file."""
+def _level(s: Seen, what: str, x: Level, given: str, off: bool = False) -> Iterator[str]:
+    """X, a level of the session's, which the profile gives its agent, if its module says that it can. It is GIVEN by a way that may be OFF. One that is no value never comes here: the review stops at such a file."""
     name = s.who.contract.name
     if x.value == BASE:
         yield "%s: none, the agent's own (-, %s)" % (what, x.whence)
     elif x.value:
-        how = ("NOT APPLIED: profile %s has no way to give its agent one (%s)" % (name, hook) if what not in s.module.levels
+        how = ("NOT APPLIED: profile %s has no way to give its agent one" % name if what not in s.module.levels
                else "NOT APPLIED: profile %s gives it %s, and the briefing is off" % (name, given) if off
-               else "given by profile %s (%s) %s" % (name, hook, given))
+               else "given by profile %s %s" % (name, given))
         yield "%s: %s -- %s; %s" % (what, x.value, x.whence, how)
 
 

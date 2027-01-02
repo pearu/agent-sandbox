@@ -21,7 +21,7 @@
 # ITEM	MODULE	LINES	NOTE
 (header)	cli	36	what the file is, and where the reference is
 _as_engine_help_footer	cli	12	the engine-help pointer; state: _help_footer, profile_command, invoked
-(after _as_engine_help_footer)	cli	23	the line's section, and _as_line_names, what an answer may set
+(after _as_engine_help_footer)	cli	22	the line's section, and _as_line_names, what an answer may set
 _as_line	cli	45	transitional (5a): the one question of every line (agent_sandbox/entry.py)
 _as_line_play	cli	58	transitional (5a): its answer, played into the variables that later phases read
 _as_inside	cli	19	the line of an asb inside a sandbox
@@ -57,14 +57,10 @@ _as_query	core	37	the engine's answers to the package's queries (D1 of Stage 3a)
 _as_dotfile_write	dotfile	57	
 _as_dotfile_put	dotfile	55	the write itself, the text as it is; _as_dotfile_write makes its line ends one kind first (#534)
 _as_dotfile_link_note	dotfile	15	
-(after _as_dotfile_link_note)	profile	5	the profile section's banner
-_as_session_args	profile	14	wraps the profile hook profile_session_args
-(after _as_session_args)	profile	13	transitional (5a): the comment on a profile's own dot-file and _as_contract_names, the contract's variables an answer may name
+(after _as_dotfile_link_note)	profile	17	the profile section's banner; transitional (5a): the comment on a profile's own dot-file and _as_contract_names, the contract's variables an answer may name
 _as_contract_play	profile	17	transitional (5a): plays what launch/names.py has of the contract (_contract), once the profile's script is sourced. state: the profile_* contract
 _as_account_start	profile	11	the seam's: the account's directory, or why it is none, said where a sandbox starts. state: _acct_name, _acct_from, _acct_dir, _acct_wrong; callers a cold start, --check, _as_install_now
-_as_levels_apply	profile	24	the two hooks that take a role's levels. state: profile_effort_argv, _auto_compact_given; callers the launch and --preset none
 _as_profile_declares	profile	46	a script that sets what its dot-file alone says, or its module, is refused
-_as_auto_compact_unapplied	profile	11	state: _auto_compact_given, set by _as_levels_apply; 7 call sites in agent_sandbox
 _as_nested_bin	profile	35	the same inside a sandbox, where asb's Python is not; state: profile_bin
 (after _as_nested_bin)	trust	5	the trust section's banner
 _as_standing	trust	17	transitional (5a): the gate's one question to the package (core/approval.py)
@@ -73,9 +69,10 @@ _as_dotfile_trusted	trust	4	transitional (5a)
 _as_links_below_root	links	11	
 (after _as_links_below_root)	links	15	the #401 banner: what a link stands for; the record, the finding and the questions are the package's
 _as_ln_root	links	12	
-_as_launch_question	links	43	a launch's one question; state: _bwrap_opts, _given; its answer: _join_scoped, the placeholders, _launch, _launch_tie
-_as_group	links	1	one group of what _as_launch_question says
-(after _as_group)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
+_as_launch_question	links	45	a launch's one question; state: _bwrap_opts, _given; its answer: _join_scoped, the placeholders, _launch, _launch_tie
+_as_group	links	2	one group of what _as_launch_question says
+_as_join_question	links	15	transitional (5a): a join's one question to the package (launch/joined.py). state: _given, _join_brief; sets _run_argv
+(after _as_join_question)	connect	35	the connect section's banner, then comment only: the connections and modes introduction
 _as_preset_is_native	connect	29	a predicate on _preset (the launch's local) with 37 callers in connect, links, trust, launch; presets are connect's concept, but core would fit
 _as_read	connect	10	a joined session's stores, to agent_sandbox/launch/reads.py (Stage 6)
 _as_src_guard	connect	23	a join's read: the package says where a source through a link leads (trust.source); state: kd
@@ -202,19 +199,18 @@ _as_bwrap_fixed	launch	16	the bubblewrap floor, for remote's preflight (_as_setu
 _as_bwrap_check	launch	13	says what the line's answer found of this host's bubblewrap; asked by the launch, serve, summarize before a keeper starts
 (after _as_bwrap_check)	launch	78	_as_bwrap_table, the bwrap option table; read by keeper's _as_keeper_binds
 _as_bwrap_options	launch	2	
-_as_launch	launch	57	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
+_as_launch	launch	55	the launch's execute step (pins, bwrap.args, keeper start and join, the handover after a signal), mostly keeper calls; state: _bwrap_opts, _launch[], _session_dir
 agent_sandbox	launch	31	The function's own module: the engine's paths (engine, profile_dir, connect_sync), _as_argv and the _check_nested guard.
-agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	36	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
-agent_sandbox:# What each channel, by its name, and each path	connect	18	Declarations only: the _connect_* maps, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
+agent_sandbox:# ---- what the line's answer sets (_as_line_names	cli	34	Declares what an answer sets, each read by a later phase: who runs (profile), the file's _df_* (dotfile) and what the line itself says.
+agent_sandbox:# What each channel, by its name, and each path	connect	16	Declarations only: the _connect_* maps, which the answer sets; _decl_src, _join_scoped; also _launch/_bwrap_opts (launch, set by net's network mode) and _ln_mode/_ln_chan (links), declared here so their helpers see them by dynamic scope.
 agent_sandbox:# ---- the line: what it says, who runs	cli	22	Inside a sandbox a command alone (_as_inside); else asb's one question (_as_line), and the agent's arguments put together.
 agent_sandbox:# ---- --roles (#317): a tmux session of role launches	roles	9	
 agent_sandbox:# ---- --setup-remote ALIAS: the preflight	remote	6	
 agent_sandbox:# ---- --check: the same review, asking nothing	trust	29	The review, then the recursive agent_sandbox --profile per profile that the answer names (_check_profiles); sets _check_plan.
-agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	68	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
-agent_sandbox:# ---- --preset none: no sandbox at all	launch	17	An alternative launch with no sandbox: the levels, the deferred install, exec. Calls profile and install helpers.
+agent_sandbox:# Contract defaults; the profile overrides what it needs.	profile	57	The profile contract's locals, profile.sh sourced, the profile's dot-file played; also declares _session_dir (keeper), _as_placeholder_* (connect), _as_base_* (profile/links) here so they outlive the phases that set them.
+agent_sandbox:# ---- --preset none: no sandbox at all	launch	16	An alternative launch with no sandbox, by the words that the answer has: the deferred install, exec. Calls profile and install helpers.
 agent_sandbox:local cwd	launch	7	cwd and _proj (the project this launch serves), read by nearly every later phase.
 agent_sandbox:# ---- the role: which instance of this project	launch	5	says _role, which every later phase reads
-agent_sandbox:# ---- the role's effort level and auto-compact value	profile	4	
 agent_sandbox:A SELF-CONTAINED PROFILE'S SESSIONS LIVE IN THE ROLE'S STORE	keeper	8	AGENT_SANDBOX_SESSION_BASE for a self-contained profile.
 agent_sandbox:# ---- --check: what the file means, then exit	trust	16	
 agent_sandbox:# ---- --shutdown: end the role's launch	roles	6	Role verb (calls _as_keeper_shutdown).
@@ -224,9 +220,8 @@ agent_sandbox:# ---- --summarize: one headless turn	serve	8
 agent_sandbox:# ---- --serve: the loop, or the holder it starts	serve	21	The holder turns this invocation into an --exec (_do_exec, $@).
 agent_sandbox:# ---- the keeper: join this role's running launch	keeper	13	The bwrap version check before anything.
 agent_sandbox:# The install a launch at a terminal is offered (#6, D9)	install	5	
-agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	146	Lock, replace an idle keeper, admit and join (builds the join's _run_argv with the briefing hook), or a verb with no keeper.
+agent_sandbox:local _keeper_sb="" _keeper_target=	keeper	130	Lock, replace an idle keeper, admit and join (asks the package for the words of a session that joins, _as_join_question), or a verb with no keeper.
 agent_sandbox:A COLD START: no keeper is live	keeper	27	Account check, the version said, the run/join-scoped stores cleared.
 agent_sandbox:# The port of the host's proxy, or of one of this launch's own	net	8	_proxy_port, the own proxy of a self-contained profile; _seccomp_bpf, the keeper's copy of the filter.
-agent_sandbox:# ----- briefing -----	profile	37	the profile's briefing hook; the package writes the briefing (agent_sandbox/launch/briefs.py).
-agent_sandbox:# What the sandbox actually runs:	launch	25	_run_argv, the order of the profile's words; ends in _as_launch (launch's execute step).
+agent_sandbox:# What the sandbox runs: the agent	launch	11	_run_argv, which the package answers for a session of the agent's (_as_launch_question); ends in _as_launch (launch's execute step).
 (after agent_sandbox)	cli	8	The entry point: run agent_sandbox with the caller's args when executed, not sourced.

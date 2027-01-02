@@ -11,7 +11,9 @@ from agent_sandbox.core.questions import INFO, REFUSED, WARNING, Asked, Launch, 
 
 
 def runs(line: Line) -> None:
-    """The profile runs sshd itself. --exec runs a command in the role's sandbox, as under any profile."""
+    """The profile runs sshd itself. --exec runs a command in the role's sandbox, as under any profile. A launch of a role that runs joins it, and a second sshd could not listen on its port."""
+    if line.joins:
+        raise Refused(1, "role '%s' is running already, and profile sshd starts sshd only when it starts the role. End it first: asb --profile sshd --role %s --shutdown" % (line.joins, line.joins))
     if not line.exec and (line.command or line.arguments):
         raise Refused(1, "profile sshd runs sshd itself, with no command and no arguments: asb --profile sshd --role NAME, in the project whose .agent-sandbox is its policy")
 

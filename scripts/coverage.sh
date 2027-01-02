@@ -80,10 +80,10 @@ run_addon() {
 }
 
 # run_package -- the agent_sandbox package's tests (tests/python) under coverage.py, over
-# the whole package (--source: a module no test imports counts, at 0%), into
-# $OUT/package/pytest.coverage, and its report. The engine's runs of the package are the
-# engine stages' (py_setup); engine-merge reports both together. Returns 1 if a test
-# failed, 2 if a tool is missing.
+# the whole package (--source: a module no test imports counts, at 0%) and the profiles'
+# modules that those tests load, into $OUT/package/pytest.coverage, and its report. The
+# engine's runs of the package are the engine stages' (py_setup); engine-merge reports
+# both together. Returns 1 if a test failed, 2 if a tool is missing.
 run_package() {
   if ! command -v coverage >/dev/null || ! python3 -c 'import pytest' 2>/dev/null; then
     echo "coverage.py or pytest not found; run: mamba env update -n agent-sandbox -f environment.yml" >&2
@@ -94,7 +94,7 @@ run_package() {
   mkdir -p "$d"
   echo "== package (coverage.py over pytest, tests/python) =="
   COVERAGE_FILE="$d/pytest.coverage" PYTHONDONTWRITEBYTECODE=1 \
-    coverage run --source="$PWD/agent_sandbox" -m pytest -p no:cacheprovider -q tests/python >"$d/pytest.log" 2>&1 || rc=1
+    coverage run --source="$PWD/agent_sandbox,$PWD/profiles" -m pytest -p no:cacheprovider -q tests/python >"$d/pytest.log" 2>&1 || rc=1
   if ((rc)); then
     echo "   FAILED; pytest's output:"
     sed 's/^/   /' "$d/pytest.log"

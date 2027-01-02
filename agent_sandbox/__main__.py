@@ -52,7 +52,7 @@ def _review(*of: Any, **how: Any) -> int:
 
 def main(argv: list[str]) -> int:
     # before core.tidied, and for a question, nothing is there to tidy up: a Ctrl-C ends it, unsaid
-    if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"], ["agents"], ["conda-base"]):
+    if argv[:1] in (["install"], ["login"], ["which"], ["set-default-agent"], ["list"], ["roles"], ["status"], ["delete"], ["printed"], ["line"], ["join"], ["agents"], ["conda-base"]):
         import signal
 
         if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
@@ -111,6 +111,12 @@ def main(argv: list[str]) -> int:
             return int(importlib.import_module(_package().__name__ + ".launch.mounted").main(argv[1:], os.environ, trust.judge))
         except KeyboardInterrupt:
             _interrupted()
+    # `join ...`, the one question of a session that joins a running role (_as_join_question)
+    if argv[:1] == ["join"]:
+        import os
+
+        trust = importlib.import_module(_package().__name__ + ".trust")
+        return int(importlib.import_module(_package().__name__ + ".launch.joined").main(argv[1:], os.environ, trust.judge))
     # `read ...`, what a launch reads into a store (_as_read)
     if argv[:1] == ["read"]:
         import os

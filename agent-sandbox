@@ -56,17 +56,16 @@ _as_line_names=" _do_exec _do_check _do_status _do_shutdown _do_delete _do_serve
   _summ_flags _serve_flags _serve_given _setup_remote _setup_remote_port _setup_remote_verb _as_quiet _line_own
   profile _role _lf_from _df_from_keeper _cmd_typed _do_verb _verb_observe _cmd_word _self_cmd _agent_cmd _agent_cmd_from _args_before _args_after
   profile_bin profile_bin_dir _agent_version _install_pending _install_whose _versions_said _acct_name _acct_from _acct_dir _acct_wrong
-  _effort _effort_lacks _auto_compact _auto_compact_from _auto_compact_lacks
-  _context_path _context_plan _context_rescue _asking_path _watch_path _summary_line _briefing_inside _start_text _check_said _check_ends _check_profiles _check_text _given
+  _agent_words _context_path _context_plan _context_rescue _briefing_inside _check_said _check_ends _check_profiles _check_text _given
   _lf_text _lf_sha _lf_unapproved _links_view _links_declined _preset _overlay_mode _join_not_compared _reset_places
   _knob_net _proxy_port _knob_seccomp _seccomp_src _knob_gpu _knob_gpu_devices _gpu_devices_from _knob_briefing
-  _knob_forward _permission_rules _knob_conda_write _knob_conda_pkgs _conda_mode _host_none _agent_none _bwrap_ends _bwrap_lacks
+  _knob_forward _knob_conda_write _knob_conda_pkgs _conda_mode _host_none _agent_none _bwrap_ends _bwrap_lacks
   _keeper_join_host_ports _keeper_join_agent_ports _keeper_join_forward "
 _as_line_names="${_as_line_names//$'\n'/}"
 # The maps of what a key is given, a channel by its name and a path by its place: `key` says which, and `of` its value in one of them.
-_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_sandbox _channel_at "
+_as_line_maps=" _connect_mode _connect_where _connect_scope _connect_sandbox "
 # What the lines of the project's file set (agent_sandbox/dotfile/bridge.py).
-_as_file_names=" _df_profile_kv _df_serve "
+_as_file_names=" _df_serve "
 _as_file_names="${_as_file_names//$'\n'/}"
 
 # _as_line ONE WORD... -- ask what the line of WORDs says, who runs, and what it goes by of the project's file, and play the answer into the caller's
@@ -660,21 +659,6 @@ _as_dotfile_link_note() {
 # The profile contract, the agents, the accounts, effort, the context levels. Python:
 # Stage 4; the profile's hooks in Stage 5a.
 
-# ----- state isolation: cross-session leaks in the agent's own state dir -----
-# _as_session_args PRESET [AGENT ARGS...] -- the profile's always-on arguments (#6): calls
-# profile_session_args, when the profile has it, with the agent's argv and `_preset` set
-# to PRESET (the sandbox's: native, isolated, inherit or shared), for every launch and
-# join that runs the agent as a session -- the briefing on or off, a --serve or
-# --summarize turn and --login included; never for --exec (the caller's own
-# command) or a verb (no session). The profile fills profile_session_argv, which the
-# caller declared and puts first, before the briefing's arguments and the agent's own.
-_as_session_args() {
-  local _preset="$1"
-  shift
-  declare -F profile_session_args >/dev/null || return 0
-  profile_session_args "$@"
-}
-
 # ----- a profile's own dot-file (#181): what it says is the Python package's (core/contract.py, which has each key;
 # docs/profiles.md). It comes with the line's answer, and is played into the profile contract -----
 # transitional: 5a
@@ -715,30 +699,6 @@ _as_account_start() {
   _as_info "account: $_acct_name ($_acct_from), $_acct_dir as the agent's state directory"
 }
 
-# _as_levels_apply -- hand a session's effort level and auto-compact value to its profile, once; the answer has neither for a line that starts no session of the
-# agent's. profile_effort_args fills the caller's profile_effort_argv with the words its agent takes the level in, which go before the agent's own arguments, so
-# that an option typed among them comes later (claude: the last --effort wins, measured on 2.1.311). profile_auto_compact_args records the value,
-# which travels with the briefing (claude: a key of the launch's --settings file), so it is kept in _auto_compact_given, for a path that gives no
-# briefing to say so (_as_auto_compact_unapplied). Only the sourced script tells that a profile has no such hook: then the answer's
-# sentence is said, and the launch goes on.
-_as_levels_apply() {
-  if [[ -n "$_effort" && "$_effort" != - ]]; then
-    if declare -F profile_effort_args >/dev/null; then
-      profile_effort_args "$_effort" || return 1
-    else
-      _as_msg "$_effort_lacks"
-    fi
-  fi
-  [[ -n "$_auto_compact" && "$_auto_compact" != - ]] || return 0
-  if ! declare -F profile_auto_compact_args >/dev/null; then
-    _as_msg "$_auto_compact_lacks"
-    return 0
-  fi
-  _as_info "auto-compact: $_auto_compact ($_auto_compact_from)"
-  profile_auto_compact_args "$_auto_compact" || return 1
-  _auto_compact_given="$_auto_compact" _auto_compact_given_from="$_auto_compact_from"
-}
-
 # _as_profile_declares NAME DIRECTORY -- after the profile NAME's script is sourced: 1, said, when
 # it sets what a key of its own dot-file says now, or its module, so that it is neither taken from there nor
 # passed over in silence. What the engine sets itself before it, the default, is no such thing.
@@ -758,11 +718,11 @@ _as_profile_declares() {
     [[ -z "${_pd_words[*]-}" ]] || _pd_set+="${_pd_set:+, }profile_$v"
     unset -n _pd_words
   done
-  for v in prepare account_switched; do
+  for v in prepare account_switched session_args effort_args auto_compact_args briefing_args start_args before_join; do
     ! declare -F "profile_$v" >/dev/null || _pd_set+="${_pd_set:+, }profile_$v()"
   done
   if [[ -n "$_pd_set" ]]; then
-    _as_msg "profile '$1': $2/profile.sh has $_pd_set, which asb asks no script for: a variable goes in [env] of $2/agent-sandbox, the agent's state directory in [agent] base, and what a launch makes or shows in $2/profile.py, launch() and other_account() (docs/profiles.md)"
+    _as_msg "profile '$1': $2/profile.sh has $_pd_set, which asb asks no script for: a variable goes in [env] of $2/agent-sandbox, the agent's state directory in [agent] base, what a launch makes or shows in $2/profile.py, launch() and other_account(), and what a session is started with in its session() (docs/profiles.md)"
     return 1
   fi
   for v in command self_contained project_env_set by_name_only dotfile_keys verbs verbs_observe clear resume login install account_expiry account_paths; do
@@ -783,17 +743,6 @@ _as_profile_declares() {
   [[ -n "$_pd_set" ]] || return 0
   _as_msg "profile '$1': $2/profile.sh sets $_pd_set, which its own dot-file says now: write $_pd_write in [agent] of $2/agent-sandbox, and take it out of the script (docs/profiles.md, The profile's dot-file)"
   return 1
-}
-
-# _as_auto_compact_unapplied ROLE WHY -- for a launch path that gives its agent no
-# briefing: the auto-compact value handed to the profile (_auto_compact_given,
-# _as_levels_apply) is said not to be applied, and WHY. Nothing when none was
-# handed. Each path that gives no briefing calls it once, on its way to running the agent
-# (a launch's briefing block, a join's, --preset none's, an asb inside a sandbox), and no
-# invocation takes two of them: so it is said once.
-_as_auto_compact_unapplied() {
-  [[ -n "${_auto_compact_given:-}" ]] || return 0
-  _as_msg "role '$1': its auto-compact value $_auto_compact_given ($_auto_compact_given_from) is not applied: profile '$profile' gives it in the briefing's settings (profile_briefing_args), and $2"
 }
 
 # _as_nested_bin WORD -- inside a sandbox, where asb's Python is not: set profile_bin to the agent that WORD names, as
@@ -901,14 +850,14 @@ _as_ln_root() {
 }
 
 # _as_launch_question -- a launch's one question (agent_sandbox/launch/mounted.py): the line's answer, and what
-# this launch adds to it, go to the package in a file of the session's, in groups: a
+# this launch adds to it, the agent's own words among it where it is a session of the agent's, go to the package in a file of the session's, in groups: a
 # name, a count, the items, a NUL behind each. The package decides all that the sandbox has, judges the links,
 # leaves the view on record, asks what has to be approved, makes what is to be there, and writes bwrap's words
 # for the program that starts it (bwrap.args). The answer comes in the same file, as groups, with the command
 # that the keeper starts, which is run unread; one that is not known here, or no end, is no answer.
 # 1: the launch is refused, which is said.
 # transitional: 5a
-_as_launch_question() {
+_as_launch_question() { # [session AGENT ARGS...]
   local f="$_session_dir/question" k i n end="" native=""
   local -a items=() got=()
   {
@@ -917,6 +866,7 @@ _as_launch_question() {
     _as_group agent "$profile_bin" "$profile_bin_dir"
     _as_group declined "${_links_declined[@]}"
     _as_group locale ${LC_ALL+"$LC_ALL"} # the package has its own (_as_package)
+    (($# == 0)) || _as_group "$@"
   } >"$f" || return 1
   _as_package launch "$_proj" "$profile_dir" "$invoked" "$profile" "$_session_dir" "$_as_quiet" "$(! _as_inside_sandbox || printf inside)" || return 1
   mapfile -d '' -t got <"$f"
@@ -936,6 +886,7 @@ _as_launch_question() {
       proxy) _own_proxy="${items[0]:-}" _proxy_port="${items[1]:-8888}" ;;
       ca) _ca_record="${items[0]:-}" ;;
       launch) _launch=("${items[@]}") ;;
+      words) _run_argv=("$profile_bin" "${items[@]}") ;;
       tied) _launch_tie="${items[0]:-}" ;;
       end) end=1 ;;
       *) return 1 ;;
@@ -944,6 +895,22 @@ _as_launch_question() {
   [[ -n "$end" ]]
 }
 _as_group() { printf '%s\0' "$1" $(($# - 1)) "${@:2}"; }
+
+# _as_join_question [AGENT ARGS...] -- the one question of a session of the agent's that joins the role's running keeper (agent_sandbox/launch/joined.py), by
+# the line's answer and what the keeper has on record: _run_argv is what is joined, and the session's own files are in _join_brief, where the keeper has a briefing.
+# In the foreground, so that a Ctrl-C ends it with this line: one that lived on would hold the role's lock. The answer has a descriptor of its own, as a profile's module may print.
+# Else the status that it is refused with, which is said.
+# transitional: 5a
+_as_join_question() {
+  local f="$_keeper_sb/keeper/answer.$BASHPID" rc=0
+  local -a got=()
+  { _as_group given "$_given" && _as_group session "$@"; } | _as_package join "$_proj" "$profile_dir" "$invoked" "$profile" "$_keeper_sb" "$_join_brief" "$_as_quiet" 3>"$f" || rc=$?
+  mapfile -d '' -t got <"$f"
+  rm -f -- "$f"
+  ((rc == 0)) || return "$rc"
+  ((${#got[@]} > 3)) && [[ "${got[0]}" == words && "${got[*]: -2}" == "end 0" ]] || return 1 # all of it, or none
+  _run_argv=("$profile_bin" "${got[@]:2:${got[1]}}")
+}
 
 # ===== MODULE connect ===================================================================
 # The channels and their modes, the binds, the read-only pins, the placeholders' paths.
@@ -5346,11 +5313,10 @@ _as_bwrap_table='--help 0 -
 --not-a-security-boundary 0 -'
 _as_bwrap_options() { printf '%s\n' "$_as_bwrap_table"; }
 
-# _as_launch -- -- CMD... -- start the keeper that ${_launch[@]} names and join CMD
-# into it; return CMD's status. Every launch is a keeper (see the keeper section).
+# _as_launch [session AGENT ARGS...] -- start the keeper that ${_launch[@]} names and join ${_run_argv[@]}
+# into it, which for a session of the agent's the package answers, by its own ARGS; return its status. Every launch is a keeper (see the keeper section).
 # shellcheck disable=SC2154
 _as_launch() {
-  shift # the --
   local rc=0
   # BWRAP'S OPTIONS GO THROUGH A FILE, NOT ITS COMMAND LINE: bwrap is pid 1 inside, and
   # its argv -- every bind, the proxy URL -- is readable there. They are written here,
@@ -5361,7 +5327,7 @@ _as_launch() {
   # (bwrap takes the command from argv, never from the file). A path rather than a pipe,
   # because it has to survive setsid and pasta.
   _as_session_begin || return 1
-  _as_launch_question || return 1
+  _as_launch_question "$@" || return 1
   _as_placeholder_register
   # The payload: `sleep` under the marker as its argv[0], set by the shell's `exec -a`, not
   # bwrap's --argv0, which would change what a join reads. The environment a join inherits is
@@ -5397,8 +5363,7 @@ _as_launch() {
     done
     exit $((128 + _as_handover_sig))
   fi
-  ((_do_exec)) || ! declare -F profile_before_join >/dev/null || profile_before_join "$@"
-  _as_keeper_join "$_keeper_sb" "$@" || rc=$?
+  _as_keeper_join "$_keeper_sb" "${_run_argv[@]}" || rc=$?
   [[ -n "${_help_footer:-}" ]] && _as_engine_help_footer
   return "$rc"
 }
@@ -5448,15 +5413,13 @@ agent_sandbox() (
   # base's inside path, or why it can be none's; when its login ends
   local profile_bin="" profile_bin_dir="" _agent_version="" _install_pending=0 _install_whose="" _acct_name="" _acct_from="" _acct_dir="" _acct_wrong="" _check_said="" _check_ends="" _check_text=""
   local -a _versions_said=()
-  # the levels, each with the sentence for a profile that has no hook for it
-  local _effort="" _effort_lacks="" _auto_compact="" _auto_compact_from="" _auto_compact_lacks=""
-  # what the role is started and watched with (agent_sandbox/launch/told.py), which the profile's hooks read (docs/profiles.md): the context file, "" where it has none or may not write it, with its
-  # levels; the asking file; the inbox; the summary line, inside, which a join clears where its keeper binds none; the briefing's directory, inside; and the text of the first turn
-  local _context_path="" _context_plan="" _context_rescue="" _asking_path="" _watch_path="" _summary_line="" _briefing_inside="" _start_text=""
+  # what the agent is started with under --preset none (agent_sandbox/launch/words.py)
+  local -a _agent_words=()
+  # the role's context file (agent_sandbox/launch/told.py), "" where it has none or may not write it, with its levels, for a turn of --serve; and where a session has its briefing
+  local _context_path="" _context_plan="" _context_rescue="" _briefing_inside=""
   # what the profile's own file says, for _as_contract_play; and the lines of the project's that the line goes by, the keeper's copy or the live one
   local -a _contract=() _line_env=() # the profile's own file, and what the launch's environment has of conda's: played once the profile's script is sourced
   local -a _df_serve=()
-  local -a _df_profile_kv=() # [<profile>] section pairs, handed to the profile
   # and what the line itself says
   local _roles_set=0 _reset_connection=""
   local -a _agent_flag=() _account_flag=() _roles=() _roles_flags=() _summ_flags=() _serve_flags=() _serve_given=()
@@ -5467,16 +5430,14 @@ agent_sandbox() (
   local _proxy_port=8888 _knob_forward="" _knob_conda_write="" _knob_conda_pkgs="" _conda_mode=""
   # why this host's bubblewrap starts no sandbox
   local -a _bwrap_lacks=()
-  local -a _permission_rules=() _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
+  local -a _keeper_join_host_ports=() _keeper_join_agent_ports=() _keeper_join_forward=() # the last three: what the line and the environment name, for a join
   local _ssh_unrestricted=0 _ssh_key="" _ssh_timeout="" _preset_flag="" _overlay_flag=""
   local _setup_remote="" _setup_remote_port="" _setup_remote_verb="" _host_none=0 _agent_none=0 _bwrap_ends=0
   # What each channel, by its name, and each path, by its place, is given (agent_sandbox/launch/given.py): its mode, its scope, and where that was said.
   local -A _connect_mode=() _connect_where=() _connect_scope=()
   # A `sandbox:` source (#200), per channel or path: "PROJECT<TAB>ROLE<TAB>as written".
   local -A _connect_sandbox=()
-  local -a _reset_places=() # what --reset names: of each place three words (agent_sandbox/launch/reset.py)
-  # where the role has its store of a channel's path, by the path, for the profile's script
-  local -A _channel_at=()
+  local -a _reset_places=()   # what --reset names: of each place three words (agent_sandbox/launch/reset.py)
   local _join_not_compared="" # for a join, what of the line is not compared with what runs
   # The command line that runs the sandbox: what becomes bwrap, or pasta running that. The package's, by the
   # network mode, run by _as_launch. bwrap's options are not on it: they are in
@@ -5581,17 +5542,6 @@ agent_sandbox() (
   # One turn of --serve (#277): the agent's arguments for a session's first turn and for
   # every later one, `{id}` the session's id; the prompt goes last. None: no --serve.
   local -a profile_serve_new=() profile_serve_resume=()
-  # The words that give the agent a role's effort level (claude: --effort LEVEL), filled
-  # by the profile's profile_effort_args (_as_levels_apply), once, for a launch of a role
-  # with a level; the engine puts them, as they are, before the agent's own arguments on
-  # every path that runs the agent as a session. Declared here, beside the profile's
-  # other words, since the level is applied once, ahead of the paths that use it.
-  local -a profile_effort_argv=()
-  # A role's auto-compact value as handed to the profile's profile_auto_compact_args
-  # (_as_levels_apply), and where it came from: it travels with the briefing, so a
-  # path that gives none says it is not applied (_as_auto_compact_unapplied). Empty: none
-  # handed.
-  local _auto_compact_given="" _auto_compact_given_from=""
   # The profile's channel map: `channel<TAB>kind:path...` (profile contract 3).
   # shellcheck disable=SC2034 # by name (_as_contract_play)
   local -a profile_channels=()
@@ -5631,11 +5581,10 @@ agent_sandbox() (
       _as_msg "preset none: running '$1' with no sandbox"
       exec -- "$@"
     fi
-    _as_levels_apply || return $?
-    _as_auto_compact_unapplied "$_role" "--preset none gives its agent no briefing"
     ((! _install_pending)) || _as_install_now "${_cmd_word:-$profile_command}" "$_install_whose" none || return $?
     _as_msg "preset none: running $profile_command with no sandbox"
-    exec "$profile_bin" ${profile_effort_argv[@]+"${profile_effort_argv[@]}"} "$@"
+    ((_do_verb)) || set -- ${_agent_words[@]+"${_agent_words[@]}"} # a verb's are its own, as it is no session
+    exec "$profile_bin" "$@"
   fi
 
   # The project that this line is for: the directory that it is given in.
@@ -5651,10 +5600,6 @@ agent_sandbox() (
   # of `sandbox:<project>@<role>`. Which it is, and why a name is none: agent_sandbox/launch/file.py.
   [[ "$_role" == default ]] || _as_info "role: $_role ($_lf_from)"
 
-  # ---- the role's effort level and auto-compact value (_as_levels_apply) ----
-  # For the launches that run the agent as a session, a command typed on the line too, whose own options are not looked into, and a join, under every
-  # preset (--preset none applies them above). They are those of the live file, where it is in force, for a join too.
-  ((_check_plan)) || _as_levels_apply || return $?
   # A SELF-CONTAINED PROFILE'S SESSIONS LIVE IN THE ROLE'S STORE (#335), not under
   # $XDG_RUNTIME_DIR: logind removes /run/user/UID and all it holds at the account's last
   # logout (pam_systemd(8)), and such a launch outlives its owner's login. The store is
@@ -5814,32 +5759,17 @@ agent_sandbox() (
       elif ((_do_verb)); then
         _run_argv=("$profile_bin" "$@") # a verb's argv is not a session: no briefing
       else
-        local -a profile_briefing_argv=() profile_agent_argv=("$@") # see the briefing block
         local _ksess
         _ksess="$(cat "$_keeper_sb/keeper/session" 2>/dev/null)"
-        if [[ -n "$_ksess" && -d "$_ksess/briefing" ]] && grep -q $'^briefing\ton\t' "$_keeper_sb/keeper/policy" \
-          && declare -F profile_briefing_args >/dev/null; then
-          # This join's own hook settings (they merge its --settings), beside the
-          # briefing the keeper already has in view.
-          _join_brief="$_ksess/briefing/join.$BASHPID"
-          [[ -d "$_ksess/briefing/summary" ]] || _summary_line=""
-          mkdir -p -- "$_join_brief" || return 1
-          local _brief_out_host="$_join_brief" _brief_out_inside="$_briefing_inside/join.$BASHPID"
-          profile_briefing_args "$_briefing_inside" "$@" || return 1
-        else
-          _as_auto_compact_unapplied "${_role:-default}" "the running role has no briefing to join"
+        # this session's own files, beside the briefing that the keeper has in view
+        [[ -z "$_ksess" ]] || _join_brief="$_ksess/briefing/join.$BASHPID"
+        local _jq=0
+        _as_join_question "$@" || _jq=$?
+        if ((_jq)); then
+          [[ -z "$_join_brief" ]] || rm -rf -- "$_join_brief"
+          _as_keeper_unlock
+          return "$_jq"
         fi
-        local -a profile_start_argv=() profile_session_argv=()
-        # The session's own arguments, for the preset the keeper was built with: the
-        # sandbox this joins is that one, whatever this invocation resolved.
-        local _kpreset
-        _kpreset="$(awk -F'\t' '$1 == "preset" { print $2; exit }' "$_keeper_sb/keeper/policy" 2>/dev/null)" || _kpreset=""
-        _as_session_args "${_kpreset:-$_preset}" "$@" || return 1
-        # The role's effort level (profile_effort_argv) goes where a launch puts it.
-        if [[ -n "$_start_text" ]] && declare -F profile_start_args >/dev/null; then
-          profile_start_args "$_start_text" "$@" || return 1
-        fi
-        _run_argv=("$profile_bin" ${profile_session_argv[@]+"${profile_session_argv[@]}"} ${profile_briefing_argv[@]+"${profile_briefing_argv[@]}"} ${profile_effort_argv[@]+"${profile_effort_argv[@]}"} ${profile_agent_argv[@]+"${profile_agent_argv[@]}"} ${profile_start_argv[@]+"${profile_start_argv[@]}"})
       fi
       _as_info "joining role '${_role:-default}', running since $(date -d "@$(stat -c %Y "$_keeper_sb/keeper/id")" '+%F %T' 2>/dev/null)"
       # The account it runs on is the keeper's (#355), whatever the live file says now.
@@ -5862,7 +5792,6 @@ agent_sandbox() (
         fi
       fi
       local _jrc=0
-      ((_do_exec)) || ! declare -F profile_before_join >/dev/null || profile_before_join "$@"
       _as_keeper_join "$_keeper_sb" "${_run_argv[@]}" || _jrc=$?
       [[ -n "${_help_footer:-}" ]] && _as_engine_help_footer
       return "$_jrc"
@@ -5929,67 +5858,16 @@ agent_sandbox() (
   # launches get, never what a running sandbox's joins get. The keeper's directory is under the state directory, bound into no sandbox but native's, whose $HOME is the host's whole.
   local _seccomp_bpf="${_seccomp_src:+$_keeper_sb/keeper/seccomp.bpf}"
 
-  # ----- briefing -----
-  # Default on (opt-out): the sessions that most need to know they are sandboxed
-  # are the ones nobody configured. `profile_briefing_args` decides how to hand
-  # it to the agent and may decline, in which case briefing.md is still bound so
-  # the agent can read it. Its arguments go FIRST, before the agent's own: an agent's
-  # subcommand (`claude mcp list`) takes options of its own after it, and refuses the
-  # agent's (measured: `claude mcp list --settings X` is "unknown option",
-  # `claude --settings X mcp list` works, 2.1.285). The profile may hand the agent's
-  # arguments back changed, in profile_agent_argv -- claude drops the user's
-  # --settings once it has merged it into its own, since only one is honoured.
-  local -a profile_briefing_argv=() profile_agent_argv=("$@")
-  local _brief="${_knob_briefing:-on}"
-  # Under --exec the argv is an arbitrary command, so the agent-specific hook
-  # args (claude's --settings) must not be appended to it. briefing.md is still
-  # written and bound read-only, so whatever runs can read the policy.
-  local _brief_args=1
-  ((_do_exec || _do_verb)) && _brief_args=0
-  case "$_brief" in
-    off | 0)
-      # The rules travel in the briefing's settings (profile_briefing_args): with it
-      # off, the agent asks as it would without them. A narrowing, said.
-      ((${#_permission_rules[@]})) \
-        && _as_msg ".agent-sandbox [permissions]: not passed to the agent -- they travel with the briefing, which is off"
-      _as_auto_compact_unapplied "${_role:-default}" "the briefing is off"
-      ;;
-    on | 1)
-      # The package writes it (_as_launch_question); the profile's hook has files of its own beside it, so the directory is there before.
-      _as_session_begin && mkdir -- "$_session_dir/briefing" || return 1
-      if ((_brief_args)) && declare -F profile_briefing_args >/dev/null; then
-        local _brief_out_host="$_session_dir/briefing" _brief_out_inside="$_briefing_inside"
-        profile_briefing_args "$_briefing_inside" "$@" || return 1
-      elif ((_brief_args)); then
-        _as_auto_compact_unapplied "${_role:-default}" "it has no briefing hook"
-      fi
-      ;;
-  esac
-
-  # What the sandbox actually runs: normally the discovered agent binary with the
-  # caller's agent argv and the briefing hook args; under --exec, the caller's
-  # command line verbatim. Everything else about the sandbox is identical, which
-  # is the point -- including the read-only bind of the agent binary, so an agent
+  # What the sandbox runs: the agent, with its own words and what its profile adds to them, which the package answers; or under --exec the caller's command line verbatim. (A
+  # verb of the agent's starts no sandbox.) Everything else about the sandbox is identical, which is the point -- including the read-only bind of the agent binary, so an agent
   # started from inside runs natively there.
-  local -a _run_argv=() profile_start_argv=() profile_session_argv=()
+  local -a _run_argv=()
   if ((_do_exec)); then
     _run_argv=("$@")
+    _as_launch
   else
-    # The session's own arguments go FIRST, briefing or not (profile_session_args).
-    if ((! _do_verb)); then
-      _as_session_args "$_preset" "$@" || return 1
-    fi
-    # The role's effort level next, after the briefing's and just before the agent's own,
-    # so an option the user typed among those comes after it (profile_effort_argv).
-    # The first turn's arguments go LAST, after the agent's own: claude's prompt is its
-    # positional argument (profile_start_args).
-    if [[ -n "$_start_text" ]] && declare -F profile_start_args >/dev/null; then
-      profile_start_args "$_start_text" "$@" || return 1
-    fi
-    _run_argv=("$profile_bin" ${profile_session_argv[@]+"${profile_session_argv[@]}"} ${profile_briefing_argv[@]+"${profile_briefing_argv[@]}"} ${profile_effort_argv[@]+"${profile_effort_argv[@]}"} ${profile_agent_argv[@]+"${profile_agent_argv[@]}"} ${profile_start_argv[@]+"${profile_start_argv[@]}"})
+    _as_launch session "$@"
   fi
-
-  _as_launch -- "${_run_argv[@]}"
 )
 
 # When this file is executed (directly, or through a profile symlink in

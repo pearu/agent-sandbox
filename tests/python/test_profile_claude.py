@@ -2,7 +2,6 @@
 
 import json
 import re
-import subprocess
 
 import pytest
 
@@ -62,11 +61,9 @@ def test_its_telemetry_is_hosts_of_the_allowlists_syntax_and_none_that_a_session
     assert CLAUDE.telemetry == (".datadoghq.com", "browser-intake-us5-datadoghq.com")
 
 
-def test_the_levels_that_it_says_it_takes_are_those_that_its_script_gives():
-    """Of each shipped profile, until the session's words are the module's too (T125, PR 6): this test goes then."""
-    for name in "claude", "sshd":
-        hooks = subprocess.run(["bash", "-c", 'source "$1"; for f in effort auto_compact; do declare -F "profile_${f}_args"; done', "_", "%s/profiles/%s/profile.sh" % (ROOT, name)], capture_output=True, text=True).stdout.split()
-        assert hooks == ["profile_%s_args" % x.replace("-", "_") for x in module._loaded(name, "%s/profiles/%s" % (ROOT, name)).levels] and bool(hooks) == (name == "claude")
+def test_the_levels_that_it_takes():
+    """Each is handed to its session() where the role has one (launch/words.py)."""
+    assert CLAUDE.levels == ("effort", "auto-compact")
 
 
 # ---- what --check says of a role ----

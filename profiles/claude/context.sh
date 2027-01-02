@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # context.sh -- the claude profile's context file (#456): how full a role's context is,
 # where the Supervisor reads it. Sourced by statusline.sh and state-hook.sh inside the
-# sandbox (copied beside them by profile_briefing_args), and run on the host by
+# sandbox (copied beside them, by session()), and run on the host by
 # profile_serve_result after a turn of --serve:
 #
 #   bash context.sh FILE PLAN RESCUE SERVED KEY=VALUE...

@@ -24,6 +24,7 @@ make_integration() {
   # to be. Cheap, and it means every integration test can ask for a connection.
   mkdir -p "$IHOME" "$IWORK" "$IPROFILES" "$IHOME/.probe/docs" "$IHOME/.probe/extra"
   mkdir -p "$IPROFILES/probe" && cp "$REPO_ROOT/tests/helpers/probe-profile.sh" "$IPROFILES/probe/profile.sh"
+  cp "$REPO_ROOT/tests/helpers/probe-profile.py" "$IPROFILES/probe/profile.py"
   cp "$REPO_ROOT/tests/helpers/probe-agent-sandbox" "$IPROFILES/probe/agent-sandbox"
   # asb's Python environment, as install.sh leaves it, pointing at the development Python
   python_env_in "$IHOME"

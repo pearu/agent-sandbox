@@ -78,21 +78,19 @@ def of_entry(e: Entry, home: str) -> Iterator[Step]:
 
 
 def steps(p: Policy, home: str) -> Iterator[tuple[str, Step]]:
-    """P's, in the file's order, HOME the home, each with WHEN it counts: `-`, always; `:GLOB`, for a role that GLOB matches; `@NAME`, under the profile NAME."""
+    """P's, in the file's order, HOME the home, each with WHEN it counts: `-`, always; `:GLOB`, for a role that GLOB matches. None of a profile's own section, which goes to its module (launch/given.py)."""
     for x in p.lines:
         when, glob = "-", p.aside(x)
         if glob is not None:
             when = ":" + glob
-        if isinstance(x, Entry) and x.section in p.profiles:
-            yield "@" + x.section, Step("_df_profile_kv", "%s=%s" % (x.key, x.value))
-        elif isinstance(x, Entry):
+        if isinstance(x, Entry) and x.section not in p.profiles:
             yield from ((when, step) for step in of_entry(x, home))
 
 
-def played(p: Policy, home: str, role: str, profile: str) -> Iterator[tuple[str, str, str]]:
-    """What P says for ROLE under PROFILE, each step as `add`, its variable and its value: the lines of a section for some roles after every other."""
+def played(p: Policy, home: str, role: str) -> Iterator[tuple[str, str, str]]:
+    """What P says for ROLE, each step as `add`, its variable and its value: the lines of a section for some roles after every other."""
     said = list(steps(p, home))
-    of_all = [step for when, step in said if when in ("-", "@" + profile)]
+    of_all = [step for when, step in said if when == "-"]
     of_some = [step for when, step in said if when[:1] == ":" and fnmatch(role, when[1:])]
     for name, value in (*of_all, *of_some):
         yield "add", name, value

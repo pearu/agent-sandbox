@@ -197,20 +197,19 @@ profile_dotfile_keys() {
   run ! grep -qi 'default-deny syscall filter (opt-in)' "$REPO_ROOT/components/seccomp/README.md"
 }
 
-@test "docs/profiles.md lists every profile hook the engine calls" {
-  # The contract table says "The declarations above are the whole interface".
-  # It stopped being true four hooks ago: profile_memory_scope, profile_isolate,
-  # profile_briefing_args and profile_fallback_hint were added to the engine and
-  # never to the table, so someone writing a second profile would not know they
-  # exist. The engine is the source of truth -- it names each one in a
-  # `declare -F` guard before calling it.
-  local hooks
-  hooks="$(grep -oE 'declare -F (profile_[a-z_]+)' "$ENGINE" | awk '{print $3}' | sort -u)"
-  enough profile_hooks 5 <<<"$hooks"
-  fail_missing "profile hooks the engine calls" "in docs/profiles.md's contract table" < <(
-    local h
-    for h in $hooks; do
-      grep -qF -- "\`$h()\`" "$REPO_ROOT/docs/profiles.md" || echo "$h"
+@test "docs/profiles.md lists every function of a profile's that asb asks for: the module's, and the script's" {
+  # Someone who writes a second profile knows them by that page alone. The code is the source of truth: the package asks
+  # its module for each by _asked("NAME" and has.get("NAME" (core/module.py), and the engine names the script's in a `declare -F` guard before the call.
+  local names
+  names="$({
+    grep -oE '(_asked|_change|_words|has\.get)\("[A-Za-z_]+"' "$REPO_ROOT/agent_sandbox/core/module.py" | cut -d'"' -f2
+    grep -oE 'declare -F (profile_[a-z_]+)' "$ENGINE" | awk '{print $3}'
+  } | sort -u)"
+  enough profile_functions 10 <<<"$names"
+  fail_missing "functions of a profile's that asb asks for" "in docs/profiles.md" < <(
+    local n
+    for n in $names; do
+      grep -qE -- "^\| \`$n(\(.*\))?\`" "$REPO_ROOT/docs/profiles.md" || echo "$n"
     done
   )
 }

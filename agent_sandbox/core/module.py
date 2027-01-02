@@ -15,7 +15,7 @@ from typing import Any
 
 from . import ENC, ERRS, Refused
 from .contract import Contract
-from .questions import INFO, REFUSED, WARNING, Asked, Change, Launch, Line, Runs, Told
+from .questions import INFO, REFUSED, WARNING, Asked, Change, Launch, Line, Runs, Session, Told, Words
 from .values import VARIABLE
 
 FILE = "profile.py"
@@ -72,8 +72,15 @@ class Module:
 
     def other_account(self) -> Change:
         """What is to become of a file of the role's own, as it last ran on another account; of none, for a profile that has nothing to change."""
-        x = self._asked("other_account", lambda x: _each(_a(Change, x), file=_word, to=callable, lacks=callable))
-        return x._replace(lacks=self._sentence("other_account", x.lacks))
+        return self._change("other_account", self._asked("other_account", lambda x: _changed(_a(Change, x))))
+
+    def session(self, asked: Session) -> Words:
+        """What the agent is started with for the session that is ASKED of: its own words alone, for a profile that has nothing to add. Refused: it is not to start."""
+        x = self._asked("session", lambda x: _started(Words(own=asked.arguments) if x is None else _a(Words, x), asked.directory), asked)
+        return x._replace(changes=tuple(self._change("session", c) for c in x.changes))
+
+    def _change(self, name: str, c: Change) -> Change:
+        return c._replace(lacks=self._sentence(name, c.lacks))
 
     def _sentence(self, name: str, says: Callable[..., str]) -> Callable[..., str]:
         """What SAYS, which the function NAME gave, says later."""
@@ -124,18 +131,43 @@ def _each[T: tuple[Any, ...]](x: T, **right: Callable[[Any], bool]) -> T:
     return x
 
 
+def _words(x: object) -> bool:
+    return isinstance(x, tuple) and all(map(_word, x))
+
+
+def _pairs(x: object, key: Callable[[str], object], value: Callable[[Any], object]) -> bool:
+    return isinstance(x, Mapping) and all(_word(k) and key(k) and value(v) for k, v in x.items())
+
+
+def _below(path: str) -> bool:
+    """Does PATH lead to a file below where it starts?"""
+    return not path.startswith("/") and path.split("/")[-1] not in ("", ".") and ".." not in path.split("/")
+
+
+def _bytes(x: object) -> bool:
+    return isinstance(x, bytes)
+
+
+def _changed(x: Change) -> Change:
+    return _each(x, file=_word, to=callable, lacks=callable, done=_word)
+
+
 def _added(x: Launch, directory: str) -> Launch:
     """X, where it is what docs/profiles.md has of it: its files are below DIRECTORY, the role's own."""
-    def words(each: Any) -> bool:
-        return isinstance(each, tuple) and all(map(_word, each))
-
-    def pairs(each: Any, key: Callable[[str], object], value: Callable[[Any], object]) -> bool:
-        return isinstance(each, Mapping) and all(_word(k) and key(k) and value(v) for k, v in each.items())
-    _each(x, files=lambda f: pairs(f, lambda k: k.startswith(directory + "/") and ".." not in k.split("/"), lambda v: isinstance(v, bytes)),
-          runs=lambda r: isinstance(r, tuple) and all(isinstance(y, Runs) for y in r),
-          shown=lambda s: pairs(s, lambda k: k.startswith("/"), lambda v: _word(v) and v.startswith("/")), variables=lambda v: pairs(v, VARIABLE.fullmatch, _word), said=words)
+    _each(x, files=lambda f: _pairs(f, lambda k: k.startswith(directory + "/") and ".." not in k.split("/"), _bytes), runs=lambda r: isinstance(r, tuple) and all(isinstance(y, Runs) for y in r),
+          shown=lambda s: _pairs(s, lambda k: k.startswith("/"), lambda v: _word(v) and v.startswith("/")), variables=lambda v: _pairs(v, VARIABLE.fullmatch, _word), said=_words)
     for r in x.runs:
-        _each(r, argv=lambda a: words(a) and a != (), refuses=callable, makes=_word)
+        _each(r, argv=lambda a: _words(a) and a != (), refuses=callable, makes=_word)
+    return x
+
+
+def _started(x: Words, directory: str) -> Words:
+    """X, where it is what Words has of it: its files, and the copies, are below DIRECTORY, the session's; and it has none where that is "", for none."""
+    _each(x, before=_words, own=_words, behind=_words, files=lambda f: _pairs(f, _below, _bytes), copies=lambda c: _words(c) and all(map(_below, c)), said=_words, changes=lambda c: isinstance(c, tuple) and all(isinstance(y, Change) for y in c))
+    for c in x.changes:
+        _changed(c)
+    if not directory and (x.files or x.copies):
+        raise ValueError("it gives files, and this session has no directory for any")
     return x
 
 

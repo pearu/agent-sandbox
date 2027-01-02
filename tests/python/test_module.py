@@ -8,7 +8,7 @@ import pytest
 
 from agent_sandbox.core import Refused, contract, module
 from agent_sandbox.core.module import Module
-from agent_sandbox.core.questions import Asked, Change, Launch, Line, Told
+from agent_sandbox.core.questions import Asked, Change, Launch, Line, Session, Told, Words
 
 
 @pytest.fixture
@@ -27,6 +27,7 @@ def made(tmp_path):
 
 ASKED = {"slug": ("/p",), "notes": (Told("in"),), "reviewed": ("/p", "/h", (("k", "v"),)), "runs": (Line(),)}
 LAUNCHES = {"launch": (Asked("r", "/p", "/h", "/s", "none", (), (), (), lambda *words: "", lambda path: b""),), "other_account": ()}
+SESSION = Session("r", "/p", "/h", ("-c", "x"), lambda path: b"")
 
 
 def test_a_profile_with_no_module_or_an_empty_one_says_nothing(made):
@@ -34,6 +35,36 @@ def test_a_profile_with_no_module_or_an_empty_one_says_nothing(made):
         assert (m.telemetry, m.levels) == ((), ()) and [getattr(m, f)(*args) for f, args in ASKED.items()] == ["", (), (), None]
         c = m.other_account()
         assert m.launch(*LAUNCHES["launch"]) == Launch() == ({}, (), {}, {}, ()) and (c.file, c.to(b"x")) == ("", None)
+        assert m.session(SESSION) == Words(own=("-c", "x")) == ((), ("-c", "x"), (), {}, (), (), ())
+
+
+def test_what_a_module_starts_a_session_with_is_what_it_says(made):
+    w = made("from agent_sandbox.core.questions import Change, Words\ndef session(asked): return Words(('a',), asked.arguments[1:], ('z',), {'d/f': b'x'}, ('e/g',), ('s',), (Change('f', lambda text: text + b'.', lambda at, why: 1 / 0, 'd'),))\n").session(SESSION._replace(directory="/b"))
+    assert w[:6] == (("a",), ("x",), ("z",), {"d/f": b"x"}, ("e/g",), ("s",)) and (w.changes[0].to(b"x"), w.changes[0].done) == (b"x.", "d")
+    with pytest.raises(Refused) as e:
+        w.changes[0].lacks("at", "why")
+    assert e.value.messages[0].endswith("/profile.py: a sentence of session() failed: ZeroDivisionError: division by zero")
+
+
+@pytest.mark.parametrize("what", ["files={'f': b''}", "copies=('f',)"])
+def test_a_session_that_is_given_no_directory_has_no_files(made, what):
+    """Which would be lost: with the briefing off, say."""
+    m = made("from agent_sandbox.core.questions import Words\ndef session(asked): return Words(%s)\n" % what)
+    assert m.session(SESSION._replace(directory="/b"))
+    with pytest.raises(Refused) as e:
+        m.session(SESSION)
+    assert e.value.messages[0].endswith("/profile.py: session() failed: ValueError: it gives files, and this session has no directory for any")
+
+
+WORDS = {**dict.fromkeys(("before", "own", "behind", "said"), ["None", "'x'", "['x']", "(3,)", "('a\\0',)"]), "files": ["None", "('f',)", "{'f': 'x'}", "{'/f': b''}", "{'../f': b''}", "{'d/../../f': b''}", "{'': b''}", "{'d/': b''}", "{'.': b''}", "{'d/.': b''}", "{3: b''}"],
+         "copies": ["None", "'f'", "('/f',)", "('../f',)", "('',)"], "changes": ["None", "Change('f')", "('f',)"]}
+
+
+@pytest.mark.parametrize("name, value", [(name, value) for name, values in WORDS.items() for value in values])
+def test_a_part_of_a_sessions_words_that_is_of_another_kind_is_an_error(made, name, value):
+    with pytest.raises(Refused) as e:
+        made("from agent_sandbox.core.questions import Change, Words\ndef session(asked): return Words(%s=%s)\n" % (name, value)).session(SESSION)
+    assert (e.value.status, e.value.messages[0].partition(": session() ")[2]) == (1, "failed: TypeError: its `%s` is of another kind" % name)
 
 
 def test_what_a_module_adds_to_a_launch_is_what_it_says(made):
@@ -42,11 +73,11 @@ def test_what_a_module_adds_to_a_launch_is_what_it_says(made):
     assert m.launch(asked).variables == {"P": "/p\udcff"} and isinstance(m.other_account(), Change) and m.other_account().to(b"x") == b"x."
 
 
-@pytest.mark.parametrize("name, kind", [("launch", "Launch"), ("other_account", "Change")])
+@pytest.mark.parametrize("name, kind", [("launch", "Launch"), ("other_account", "Change"), ("session", "Words")])
 def test_an_answer_of_another_kind_is_an_error(made, name, kind):
     for what in "{}", "()", "3":
         with pytest.raises(Refused) as e:
-            getattr(made("def %s(*args): return %s\n" % (name, what)), name)(*LAUNCHES[name])
+            getattr(made("def %s(*args): return %s\n" % (name, what)), name)(*{**LAUNCHES, "session": (SESSION,)}[name])
         assert e.value.messages[0].endswith("/profile.py: %s() failed: TypeError: it gives no %s" % (name, kind))
 
 
@@ -77,11 +108,14 @@ def test_a_part_of_what_runs_that_is_of_another_kind_is_an_error(made, value, na
     assert e.value.messages[0].endswith(": launch() failed: TypeError: its `%s` is of another kind" % name)
 
 
-@pytest.mark.parametrize("value, name", [("3", "file"), ("'f', None", "to"), ("'f', str, None", "lacks")])
+@pytest.mark.parametrize("value, name", [("3", "file"), ("'f', None", "to"), ("'f', str, None", "lacks"), ("'f', str, str, None", "done")])
 def test_a_part_of_a_change_that_is_of_another_kind_is_an_error(made, value, name):
     with pytest.raises(Refused) as e:
         made("from agent_sandbox.core.questions import Change\ndef other_account(): return Change(%s)\n" % value).other_account()
     assert e.value.messages[0].endswith(": other_account() failed: TypeError: its `%s` is of another kind" % name)
+    with pytest.raises(Refused) as e:
+        made("from agent_sandbox.core.questions import Change, Words\ndef session(asked): return Words(changes=(Change('f'), Change(%s)))\n" % value).session(SESSION)
+    assert e.value.messages[0].endswith(": session() failed: TypeError: its `%s` is of another kind" % name)
 
 
 def test_a_sentence_that_fails_later_is_one_line_too(made):
@@ -123,12 +157,12 @@ def test_a_refusal_of_the_modules_own_is_the_answer_as_it_is(made):
     assert (e.value.status, e.value.messages) == (3, ("no", "never"))
 
 
-@pytest.mark.parametrize("name", [*ASKED, *LAUNCHES])
+@pytest.mark.parametrize("name", [*ASKED, *LAUNCHES, "session"])
 def test_a_function_that_fails_refuses_in_one_line_that_names_it(made, tmp_path, name):
     for body, error in (("raise KeyError('a\\nb')", "KeyError: 'a\\\\nb'"), ("raise OSError(2, 'a\\nb')", "FileNotFoundError: [Errno 2] a b"), ("raise ValueError", "ValueError"), ("raise SystemExit(0)", "SystemExit: 0")):
         m = made("def %s(*args):\n    %s\n" % (name, body))
         with pytest.raises(Refused) as e:
-            getattr(m, name)(*{**ASKED, **LAUNCHES}[name])
+            getattr(m, name)(*{**ASKED, **LAUNCHES, "session": (SESSION,)}[name])
         assert (e.value.status, e.value.messages) == (1, ("profile 'prof': %s/prof/profile.py: %s() failed: %s" % (tmp_path, name, error.replace("\\\\", "\\")),))
 
 

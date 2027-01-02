@@ -367,15 +367,13 @@ run_engine() {
   # The briefing's own arguments come first, before the agent's (a subcommand refuses
   # them after it): JOINB holds them, and JOINV is the agent and its own arguments, as
   # typed -- what every test that is not about the briefing means by it.
-  if [[ "${JOINV[1]:-}" == --settings && "${JOINV[2]:-}" == /run/agent-sandbox/*settings.json ]]; then
+  # (the /start command's directory before the settings, for a role with a [briefing] start: claude)
+  _i=1
+  [[ "${JOINV[1]:-}" == --add-dir && "${JOINV[2]:-}" == /run/agent-sandbox* ]] && _i=3
+  if [[ "${JOINV[_i]:-}" == --settings && "${JOINV[_i + 1]:-}" == /run/agent-sandbox/*settings.json ]]; then
     # shellcheck disable=SC2034 # read by the suites
-    JOINB=("${JOINV[@]:1:2}")
-    JOINV=("${JOINV[0]}" "${JOINV[@]:3}")
-    # the /start command's directory, for a role with a [briefing] start (claude)
-    if [[ "${JOINV[1]:-}" == --add-dir && "${JOINV[2]:-}" == /run/agent-sandbox* ]]; then
-      JOINB+=("${JOINV[@]:1:2}")
-      JOINV=("${JOINV[0]}" "${JOINV[@]:3}")
-    fi
+    JOINB=("${JOINV[@]:1:_i+1}")
+    JOINV=("${JOINV[0]}" "${JOINV[@]:_i+2}")
   fi
 }
 
@@ -384,38 +382,39 @@ run_engine() {
 # the hash behind them included.
 claude_slug() { python3 -I -B "$REPO_ROOT/tests/helpers/profile_facts.py" "$REPO_ROOT" claude "slug:$1"; }
 
-# effort_hook_profiles -- a profile directory whose claude profile records each call of
-# its profile_effort_args, the level one line per call, in $H/effort.calls, and of its
-# profile_auto_compact_args, the value, in $H/auto-compact.calls, then does what the
-# claude profile does. A launch takes it with "$PE" before its `--`; a test empties the
-# record before the invocation it counts (effort_calls, auto_compact_calls).
-effort_hook_profiles() {
+# levels_profiles -- a profile directory whose claude profile records the levels of each session that it is asked for (its module's session()):
+# the effort level, a line for each, in $H/effort.asked, and the auto-compact value in $H/auto-compact.asked, where the session has one; then
+# it does what the claude profile does. A launch takes it with "$PE" before its `--`; a test empties the
+# record before the line that it counts (efforts_asked, auto_compacts_asked).
+levels_profiles() {
   mkdir -p "$H/profiles-e"
   cp -r "$REPO_ROOT/profiles/claude" "$H/profiles-e/claude"
-  cat >>"$H/profiles-e/claude/profile.sh" <<HOOK
-eval "_t_\$(declare -f profile_effort_args)"
-profile_effort_args() { printf '%s\\n' "\$*" >>"$H/effort.calls"; _t_profile_effort_args "\$@"; }
-eval "_t_\$(declare -f profile_auto_compact_args)"
-profile_auto_compact_args() { printf '%s\\n' "\$*" >>"$H/auto-compact.calls"; _t_profile_auto_compact_args "\$@"; }
-HOOK
+  cat >>"$H/profiles-e/claude/profile.py" <<MORE
+
+
+_session = session
+
+
+def session(asked):
+    for name, value in ("effort", asked.effort), ("auto-compact", asked.auto_compact):
+        with open("$H/" + name + ".asked", "a") as fh:
+            fh.write(value + "\\n" if value else "")
+    return _session(asked)
+MORE
   # shellcheck disable=SC2034 # read by the suites
   PE="AGENT_SANDBOX_PROFILE_DIR=$H/profiles-e"
-  : >"$H/effort.calls"
-  : >"$H/auto-compact.calls"
+  : >"$H/effort.asked"
+  : >"$H/auto-compact.asked"
 }
 
-# auto_compact_calls -- the values profile_auto_compact_args was called with since the
-# record was emptied, space-separated, and empties it.
-auto_compact_calls() {
-  paste -sd' ' "$H/auto-compact.calls"
-  : >"$H/auto-compact.calls"
+# auto_compacts_asked, efforts_asked -- the values since the record was emptied, space-separated, and empties it.
+auto_compacts_asked() {
+  paste -sd' ' "$H/auto-compact.asked"
+  : >"$H/auto-compact.asked"
 }
-
-# effort_calls -- the levels profile_effort_args was called with since the record was
-# emptied, space-separated, and empties it.
-effort_calls() {
-  paste -sd' ' "$H/effort.calls"
-  : >"$H/effort.calls"
+efforts_asked() {
+  paste -sd' ' "$H/effort.asked"
+  : >"$H/effort.asked"
 }
 
 # trust_racing CMD... -- `--trust` in $PROJ (else $H/proj), run in the background with its answers through
