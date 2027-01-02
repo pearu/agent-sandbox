@@ -63,14 +63,14 @@ class Maker:
             finally:
                 os.close(fd)
 
-    def directory(self, path: str) -> int:
-        """The directory PATH, open: made where it is missing, with each above it."""
+    def directory(self, path: str, mode: int = 0o777) -> int:
+        """The directory PATH, open: made where it is missing, with each above it, in MODE."""
         fd = opened(path, self.of.tops)
         if fd is None:
-            up = self.directory(os.path.dirname(path))
+            up = self.directory(os.path.dirname(path), mode)
             try:
                 with contextlib.suppress(FileExistsError):
-                    os.mkdir(os.path.basename(path), dir_fd=up)
+                    os.mkdir(os.path.basename(path), mode, dir_fd=up)
                 fd = os.open(os.path.basename(path), os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=up)
             finally:
                 os.close(up)

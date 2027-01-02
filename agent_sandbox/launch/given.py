@@ -86,7 +86,7 @@ class Channels:
 class Handed(NamedTuple):
     """What the launch itself needs of the line's answer (launch/mounted.py): the CHANNELS; what the sandbox may REACH; the paths that are hidden, HIDE, with what is SAID of the names; the KEY that the line names for ssh and its TIMEOUT; the PORT
     of the host's proxy; and the TOOLS' environment in use. For what the role is told (launch/briefs.py): its LOGIN, None where its end is not known; has the project's file SECTIONS for roles; and is the
-    SESSION the role's own, one of its agent's or --serve's, and no command's nor --summarize's? bash holds it as ONE WORD, of ASCII and on one line, and hands it on unread: the project's file is not read again, as it may have changed since. The seam's, until a launch is one process
+    SESSION the role's own, one of its agent's or --serve's, and no command's nor --summarize's? For the profile's module: the SECTION of the file that has its name, its keys and values. bash holds it as ONE WORD, of ASCII and on one line, and hands it on unread: the project's file is not read again, as it may have changed since. The seam's, until a launch is one process
     (Stage 6)."""
 
     channels: Channels
@@ -100,6 +100,7 @@ class Handed(NamedTuple):
     login: Login | None = None
     sections: bool = False
     session: bool = False
+    section: tuple[tuple[str, str], ...] = ()
 
     @property
     def word(self) -> str:
@@ -109,13 +110,13 @@ class Handed(NamedTuple):
 
     @classmethod
     def read(cls, word: str) -> Handed:
-        preset_, overlay_, each, briefed_, lacking, shares, reach_, hide, said, key, timeout, port, tools, login, sections, session = json.loads(word)
+        preset_, overlay_, each, briefed_, lacking, shares, reach_, hide, said, key, timeout, port, tools, login, sections, session, section = json.loads(word)
 
         def one(mode: str, source: list[str] | None, scope: str, where: str, written: str, directory: bool) -> Given:
             return Given(mode, None if source is None else Outside(*source) if len(source) == 1 else Store(*source), scope, where, written, directory)
         b = None if briefed_ is None else Briefed(briefed_[0], briefed_[1], tuple((path, written) for path, written in briefed_[2]), briefed_[3])
         c = Channels(Word(*preset_), Word(*overlay_), {k: one(*g) for k, g in each.items()}, b, (), tuple(lacking), "", tuple((line, at) for line, at in shares))
-        return cls(c, Reach.read(reach_), tuple(hide), tuple(said), key, timeout, port, tools, login and Login(*login), sections, session)
+        return cls(c, Reach.read(reach_), tuple(hide), tuple(said), key, timeout, port, tools, login and Login(*login), sections, session, tuple((key, value) for key, value in section))
 
 
 def given(x: Line, view: View | None, h: Host) -> Channels:

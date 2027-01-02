@@ -914,7 +914,9 @@ plant_docs() {
 @test "source guard, the role's own state tree: a read-write channel at its own path under an own declaration covering the state directory -- a link the role planted in another launch is refused, not bound nor made through" {
   mkdir -p "$IHOME/secret"
   printf 'SECRET\n' >"$IHOME/secret/s"
-  plant_docs ../made
+  sed -i '/^base = /d' "$IPROFILES/probe/agent-sandbox" # a line may not name an agent's state directory: this profile says none
+  rm -rf "$IHOME/.probe/docs"
+  ln -s ../made "$IHOME/.probe/docs" # as plant_docs leaves it, where the profile gives the directory
   # shellcheck disable=SC2088 # the declaration's own ~, the engine's to expand
   run_sandboxed "${BASE[@]}" -- --connect '~/.probe/ = own' --connect 'docs = read-write' --profile probe --exec true
   [ "$status" -ne 0 ]

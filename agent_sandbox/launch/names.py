@@ -208,14 +208,8 @@ def of_contract(c: Contract, slug: Callable[[str], str], looks: bool = False) ->
         if value:
             yield "own", "=" + name, value
     for name, values in {"profile_daemon_argv": c.daemon, "profile_status_argv": c.sessions, "profile_serve_new": c.turns.first, "profile_serve_resume": c.turns.later,
-                         "profile_dotfile_keys": c.project_keys, "profile_env_pass": c.env.passed, "profile_env_refuse": c.env.refused}.items():
+                         "profile_dotfile_keys": c.project_keys}.items():
         yield from each(name, values)
-    yield from each("profile_env_set", ("%s=%s" % (n, filled(v)) for n, v in c.env.set))
     for ch in c.channels:
-        for p in ch.paths:
-            path = filled(p.path)
-            for k, v in p.says:
-                if k == "outside":
-                    yield "own", "profile_channel_sources", "%s\t%s" % (path, filled(v))
         if ch.paths:
             yield "own", "profile_channels", "\t".join([ch.name, *("%s:%s" % (p.kind, filled(p.path)) for p in ch.paths)])

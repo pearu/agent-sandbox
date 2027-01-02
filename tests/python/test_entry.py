@@ -650,6 +650,7 @@ def test_the_lines_of_the_file_are_those_for_the_role_and_the_profile_and_a_role
     place.file(text)
     x = told(at("--role a fake")[1])
     assert (sets(x), denied(x), x["_knob_net"], x["_df_profile_kv"], x["_lf_text"]) == ((("X", "all"), ("X", "a")), ["all.example", "a.example"], "strict", ["k=v"], text)
+    assert Handed.read(x["_given"]).section == (("k", "v"),) and Handed.read(told(at("--role a plain")[1])["_given"]).section == ()  # of the profile of the line alone
     x = told(at("--role c fake")[1])
     assert (sets(x), denied(x), x["_knob_net"]) == ((("X", "all"),), ["all.example"], "proxy")
 

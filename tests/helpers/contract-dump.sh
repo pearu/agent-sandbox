@@ -26,7 +26,7 @@ contract() { # NAME VALUE...
   local "${NAMES[@]}"
   # as a profile's script could leave each: what the file adds to, and what it replaces
   for v in "${NAMES[@]}"; do if [[ "$SCALARS" == *" $v "* ]]; then printf -v "$v" %s ""; else eval "$v=()"; fi; done
-  profile_command=script profile_env_set=(SCRIPT=1) profile_channels=(script)
+  profile_command=script profile_channels=(script)
   printf '%s\0' "$1"
   _as_contract_play
   put status $?

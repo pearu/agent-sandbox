@@ -19,7 +19,7 @@ from . import Refused, lines, policy
 from .document import squash
 from .policy import Entry, Header, Policy
 from .text import BLANKS, awk_fields, realpath_s
-from .values import HOST, VARIABLE
+from .values import HOST, VARIABLE, under
 
 # bash has these too (_as_hostre; connect's modes), until its own go: tests/python/test_contract.py
 MODES = ("own", "seed-only", "copy", "copy-on-write", "read-only", "read-write")
@@ -89,7 +89,7 @@ class Env(NamedTuple):
 @dataclasses.dataclass(frozen=True, slots=True)
 class Path:
     """A path of a channel's: KIND, `dir` or `file`; the PATH, absolute, a template; WRITTEN, as the file has it; SAYS, what its line says of it, in order, each with its value: `outside`,
-    the path it follows outside; `filter`, the view of the profile's module that the seeding modes read of it; `start`, what it begins as; `vendor`, paths under it the agent itself
+    the path it follows outside, but for one under a base that was moved, whose agent has it there itself; `filter`, the view of the profile's module that the seeding modes read of it; `start`, what it begins as; `vendor`, paths under it the agent itself
     rewrites, which a conflict's warning does not name; `links` (#401), it may be reached through a link."""
 
     kind: str
@@ -307,7 +307,8 @@ class _Reader:
             path = self.home + path[1:] if path.startswith("~/") else path
             if not path.startswith("/"):
                 raise _Bad(where + "'%s' is not absolute (write it under {base}, ~ or /)" % path)
-            says = tuple([self.word(t, where) for t in awk_fields(words)])
+            moved = self.c.base.moved and under(path, self.c.base.path)
+            says = tuple([x for x in (self.word(t, where) for t in awk_fields(words)) if not (moved and x[0] == "outside")])
             c = dataclasses.replace(c, paths=(*c.paths, Path("dir" if key.endswith("/") else "file", _plain(path), written, says)))
         self.put(c)
 

@@ -363,7 +363,11 @@ launch binds and says what it is handed.
 
 **What a profile says as code** (`core/module.py`, Stage 5a, T125) is a module of Python, `profile.py` beside the profile's own file: the agent's name for a project, whether a line is one that the profile runs, its notes for `--check` and for
 the review, its agent's own hosts and levels, and the views that a store is seeded with. Values in and values out: `core/questions.py` has what is handed, and is all of the package that a module imports (`test_boundaries.py`). It is loaded once, in the process that
-asks, and `--status` and `--shutdown` ask nothing of it. What a profile makes at a launch is still its script's, until no profile has one.
+asks, and `--status` and `--shutdown` ask nothing of it. The words and settings of a session are still its script's, until no profile has one.
+
+**What a profile adds to a launch** (`launch/prepared.py`, Stage 5a, T125) is a value of its module's too (`questions.Launch`): files of the role's own, programs that check them or make one, what is shown inside, variables, a refusal. It is asked for before anything is made, by `--check` as by a launch, and made with
+the rest of what a launch makes (`launch/made.py`), behind the gate. A profile opens no file of the user's: the package reads it once, where the guard takes each link on its way for the user's own (`core/protected.py`). What the agent forgets where the account is another (`questions.Change`) is written to the role's own store in
+place, by one opening. `tests/python/test_prepared.py` holds both by the whole question, `test_profile_sshd.py` what OpenSSH is given, and `tests/integration/sshd.bats` that it takes it.
 
 **What a launch gives its role is decided before anything of it is done** (`launch/plan.py`, `launch/base.py`, Stage 5a, T117). A place is a channel's path, a line's, or a hidden one. `gives` is the one clause of a mode for each of them, and the two
 kinds differ only where the source is not there; `planned` goes through the places, the outer ones first, so that the deeper line governs what is below it; and `based` is the agent's state directory, or an account's in its place with the base's

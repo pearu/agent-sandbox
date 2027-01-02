@@ -175,7 +175,7 @@ def test_the_engines_query_runs_through_the_one_runner(monkeypatch):
 
 @pytest.mark.parametrize("path", [":%s:/usr/bin:/bin", ".:%s:/usr/bin:/bin", "b:%s:/usr/bin:/bin:", "%s:/usr/bin:/bin", "", ":", "b"])
 def test_what_is_a_profiles_has_the_absolute_entries_of_path(tmp_path, monkeypatch, path):
-    """Its script asked for a word, the check of that script, its resolver; and the programs that they start."""
+    """The check of its script, its resolver; and the programs that they start."""
     cwd, tools, prof, log = tmp_path / "cwd", tmp_path / "tools", tmp_path / "prof", tmp_path / "log"
     for d in (cwd, cwd / "b", tools, prof):
         d.mkdir(parents=True, exist_ok=True)
@@ -184,13 +184,13 @@ def test_what_is_a_profiles_has_the_absolute_entries_of_path(tmp_path, monkeypat
         (d / "bash").write_text('#!/bin/sh\necho %s >>%s\nexec /bin/bash "$@"\n' % (d.name, log))
         for name in ("curl", "bash"):
             (d / name).chmod(0o755)
-    (prof / "profile.sh").write_text('profile_env_pass=("$PATH" "$(curl 2>/dev/null)")\n')
+    (prof / "profile.sh").write_text("")
     (prof / "resolve.sh").write_text('echo "$PATH"; curl 2>/dev/null\n')
     (prof / "resolve.sh").chmod(0o755)
     monkeypatch.chdir(cwd)
     absolute = "%s" in path
     env = {"HOME": str(tmp_path), "PATH": path % tools if absolute else path}
-    said = ["\n".join(profile.lists(env, str(prof))["profile_env_pass"]).rstrip("\n"), profile.resolved(env, str(prof), "1", "p", "")[1].rstrip("\n")]
+    said = profile.resolved(env, str(prof), "1", "p", "")[1].rstrip("\n")
     assert profile.is_bash(env, str(prof))
-    assert said == (["%s:/usr/bin:/bin\ntools" % tools] * 2 if absolute else [os.defpath] * 2)  # the system's curl says nothing on stdout
+    assert said == ("%s:/usr/bin:/bin\ntools" % tools if absolute else os.defpath)  # the system's curl says nothing on stdout
     assert set(log.read_text().split() if log.exists() else ()) == ({"tools"} if absolute else set())

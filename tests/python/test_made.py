@@ -572,52 +572,64 @@ def test_a_link_that_another_launch_has_made_meanwhile(tmp_path, same):
         assert "could not be made: File exists" in e.value.messages[0]
 
 
-def test_a_profiles_own_binds_come_with_the_base(w, capfd):
-    for f in "s", "t":
-        pathlib.Path(w.path("~/" + f)).write_text("x")
-    status, got, args = w.ask(binds=[w.path("~/d"), "%s\t%s" % (w.path("~/s"), w.path("~/.pr/s"))], ro_binds=[w.path("~/t")])
-    n = [[r[2] for r in zip(args, args[1:], args[2:]) if mounting(r[0])].index(x) for x in (w.path("~/.pr"), w.path("~/d"), w.path("~/.pr/s"), w.path("~/t"), str(w.project))]
-    assert status == 0 and n == sorted(n) and bound(args, w.path("~/t"))[0] == "--ro-bind-judged" and w.path("~/.pr/s") in got["files"]
-    assert w.ask(binds=[w.path("~/none")])[0] == 1 and said(capfd)[-1] == "profile 'pr': state path '%s' does not exist (create it in profile_prepare)" % w.path("~/none")
+def test_what_a_profile_shows_comes_with_the_base(w, capfd):
+    (w.home / "t").write_text("x")
+    w.adds(shown={w.path("~/d"): w.path("~/d"), w.path("~/t"): w.path("~/.pr/s")})
+    status, got, args = w.ask()
+    n = [[r[2] for r in zip(args, args[1:], args[2:]) if mounting(r[0])].index(x) for x in (w.path("~/.pr"), w.path("~/d"), w.path("~/.pr/s"), str(w.project))]
+    assert status == 0 and n == sorted(n) and bound(args, w.path("~/d")) == ("--ro-bind-judged", w.path("~/d")) and bound(args, w.path("~/.pr/s")) == ("--ro-bind-judged", w.path("~/t")) and w.path("~/.pr/s") in got["files"]
+    w.adds(shown={w.path("~/none"): "/put"})
+    assert w.ask()[0] == 1 and said(capfd)[-1] == "profile 'pr': '%s', which it shows read-only, does not exist" % w.path("~/none")
 
 
-def test_what_a_profile_binds_is_bound_from_where_it_leads(w):
+def test_what_a_profile_shows_is_bound_from_where_it_leads(w):
     w.link("~/s", "~/d")
-    status, _, args = w.ask(binds=[w.path("~/s")])
-    assert status == 0 and bound(args, w.path("~/s")) == ("--bind-judged", w.path("~/d"))
+    w.adds(shown={w.path("~/s"): w.path("~/s")})
+    status, _, args = w.ask()
+    assert status == 0 and bound(args, w.path("~/s")) == ("--ro-bind-judged", w.path("~/d"))
 
 
-def test_a_profiles_bind_through_a_link_that_a_role_can_have_made_is_refused(w, capfd):
+def test_what_a_profile_shows_through_a_link_that_a_role_can_have_made_is_refused(w, capfd):
     """One that stood there before the launch: no line shows it to a person who could be asked. One of the user's own is followed, in the home or above it."""
+    def shows(path, **more):
+        w.adds(shown={w.path(path): w.path("~/put")})
+        return w.ask(**more)[0]
     w.link("~/o/l", "~/d")
     w.link("~/d/in/up", "~/o")
-    for how in "binds", "ro_binds":
-        what = {"binds": "state", "ro_binds": "read-only"}[how]
-        for path, link in ("~/o/l", "~/o/l"), ("~/o/l/in", "~/o/l"), ("~/d/in/up/in", "~/d/in/up"):
-            assert w.ask(**{how: ["%s\t%s" % (w.path(path), w.path("~/put"))]})[0] == 1
-            assert "profile 'pr': %s path '%s' is reached through a symbolic link that a sandbox may have made (%s -> " % (what, w.path(path), w.path(link)) in said(capfd)[-1]
-    assert w.ask(binds=[w.path("~/o/l")], preset="native")[0] == 0
+    for path, link, to in ("~/o/l", "~/o/l", "~/d"), ("~/o/l/in", "~/o/l", "~/d"), ("~/d/in/up/in", "~/d/in/up", "~/o"):
+        assert shows(path) == 1
+        assert said(capfd)[-1] == "profile 'pr': '%s', which it shows read-only, is reached through a symbolic link that a sandbox may have made (%s -> %s). Remove the link, or have the profile name where it leads. Refusing to launch" % tuple(map(w.path, (path, link, to)))
+    assert shows("~/o/l", preset="native") == 0
     w.link("~/.gnupg", "~/o/in")  # a directory that holds a protected place by where it leads, and then one that does by its name
-    assert w.ask(binds=[w.path("~/o/l")])[0] == 1 and "is reached through a symbolic link" in said(capfd)[-1]
+    assert shows("~/o/l") == 1 and "is reached through a symbolic link" in said(capfd)[-1]
     os.makedirs(w.path("~/.config"), exist_ok=True)
     w.link("~/.config/l", "~/d")
-    assert w.ask(binds=["%s\t%s" % (w.path("~/.config/l"), w.path("~/put"))])[0] == 0
-    systems = next(x.path for x in os.scandir("/usr/bin") if x.is_symlink() and x.is_file())
-    assert w.ask(ro_binds=[systems + "\t/put"])[0] == 0
+    assert shows("~/.config/l") == 0
+    assert shows(next(x.path for x in os.scandir("/usr/bin") if x.is_symlink() and x.is_file())) == 0
 
 
-def test_a_profile_binds_nothing_that_no_sandbox_is_given_but_the_roles_own(w, capfd):
+def test_a_profile_shows_nothing_that_no_sandbox_is_given_but_the_roles_own(w, capfd):
     (w.home / ".ssh").mkdir()
     for path in "~/.ssh", "~/.local/state", "~", "@b":
         os.makedirs(w.path(path), exist_ok=True)
-        assert w.ask(ro_binds=["%s\t/put" % w.path(path)])[0] == 1 and "profile 'pr': refusing the read-only path '%s' (" % w.path(path) in said(capfd)[-1], path
-    w.link("~/key", "~/.ssh")
-    assert w.ask(binds=[w.path("~/key")])[0] == 1 and "refusing the state path" in said(capfd)[-1]
-    os.makedirs(w.path("~/.local/bin"))  # what is read there is no harm, and what is written is a command of the user's
-    assert (w.ask(ro_binds=[w.path("~/.local/bin")])[0], w.ask(binds=[w.path("~/.local/bin")])[0]) == (0, 1)
+        w.adds(shown={w.path(path): "/put"})
+        assert w.ask()[0] == 1 and "profile 'pr': refusing to show '%s' read-only (" % w.path(path) in said(capfd)[-1], path
+        assert w.ask(preset="native")[0] == 0
+    os.makedirs(w.path("~/.local/bin"))  # what is read there is no harm
     os.makedirs(w.path("@a/own"))
-    assert bound(w.ask(ro_binds=[w.path("@a/own")])[2], w.path("@a/own"))[0] == "--ro-bind-own"
-    assert w.ask(binds=[w.path("~/key")], preset="native")[0] == 0
+    w.adds(shown={w.path("~/.local/bin"): w.path("~/.local/bin"), w.path("@a/own"): w.path("@a/own")})
+    status, _, args = w.ask()
+    assert status == 0 and bound(args, w.path("@a/own"))[0] == "--ro-bind-own"
+
+
+def test_the_roles_own_directory_is_asbs_to_show_whatever_links_lead_to_it(w):
+    """Its user can change no line of a profile that asb ships, and every store of the role's is reached so too: `~/.local` a link, and `state` in it a second."""
+    for a, b in ("~/disk/local", "~/.local"), ("~/disk/state", "~/disk/local/state"):
+        os.makedirs(w.path(a), exist_ok=True)
+        w.link(b, a)
+    os.makedirs(w.path("@a/own"))
+    w.adds(shown={w.path("@a/own"): "/put"})
+    assert w.ask()[0] == 0
 
 
 def test_an_agent_that_is_named_by_its_path_is_judged_where_it_led(w, capfd):

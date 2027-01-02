@@ -240,7 +240,7 @@ ask() {
   mkdir -p "$H/profiles/relo"
   cp "$REPO_ROOT/tests/helpers/probe-profile.sh" "$H/profiles/relo/profile.sh"
   # the probe's channel, elsewhere outside, and without its `links:yes`: added below
-  printf '[agent]\ncommand = probe\n[channel:extra]\n~/.probe/extra/ = outside:~/alt/extra\n' >"$H/profiles/relo/agent-sandbox"
+  printf '[agent]\ncommand = probe\nbase = ~/.probe\n[channel:extra]\n~/.probe/extra/ = outside:~/alt/extra\n' >"$H/profiles/relo/agent-sandbox"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$H/bin/probe"
   chmod +x "$H/bin/probe"
   mkdir -p "$H/home/alt/extra" "$H/home/.probe/extra"

@@ -681,8 +681,7 @@ _as_session_args() {
 # The contract's variables, one by one: what an answer may name. Never the agent's binary
 # (profile_bin, profile_bin_dir), what the script alone sets, or a hook.
 _as_contract_names=" profile_command profile_daemon_argv profile_status_argv profile_serve_new profile_serve_resume
-  profile_base profile_base_from profile_env_pass profile_env_set profile_env_refuse
-  profile_channels profile_channel_sources
+  profile_base profile_base_from profile_channels
   profile_self_contained profile_dotfile_keys "
 _as_contract_names="${_as_contract_names//$'\n'/}"
 
@@ -741,7 +740,7 @@ _as_levels_apply() {
 }
 
 # _as_profile_declares NAME DIRECTORY -- after the profile NAME's script is sourced: 1, said, when
-# it sets what a key of its own dot-file says now, so that it is neither taken from there nor
+# it sets what a key of its own dot-file says now, or its module, so that it is neither taken from there nor
 # passed over in silence. What the engine sets itself before it, the default, is no such thing.
 _as_profile_declares() {
   local v was key _pd_set="" _pd_write="" _pd_value
@@ -752,6 +751,18 @@ _as_profile_declares() {
   done
   if [[ -n "$_pd_set" ]]; then
     _as_msg "profile '$1': $2/profile.sh sets $_pd_set, which its own dot-file says now: write each channel in a [channel:NAME] section of $2/agent-sandbox, its modes under a preset in [preset:PRESET], and take them out of the script (docs/profiles.md, The profile's dot-file)"
+    return 1
+  fi
+  for v in config_binds ro_binds env_pass env_set env_refuse; do
+    local -n _pd_words="profile_$v"
+    [[ -z "${_pd_words[*]-}" ]] || _pd_set+="${_pd_set:+, }profile_$v"
+    unset -n _pd_words
+  done
+  for v in prepare account_switched; do
+    ! declare -F "profile_$v" >/dev/null || _pd_set+="${_pd_set:+, }profile_$v()"
+  done
+  if [[ -n "$_pd_set" ]]; then
+    _as_msg "profile '$1': $2/profile.sh has $_pd_set, which asb asks no script for: a variable goes in [env] of $2/agent-sandbox, the agent's state directory in [agent] base, and what a launch makes or shows in $2/profile.py, launch() and other_account() (docs/profiles.md)"
     return 1
   fi
   for v in command self_contained project_env_set by_name_only dotfile_keys verbs verbs_observe clear resume login install account_expiry account_paths; do
@@ -890,7 +901,7 @@ _as_ln_root() {
 }
 
 # _as_launch_question -- a launch's one question (agent_sandbox/launch/mounted.py): the line's answer, and what
-# the profile's script and this launch add to it, go to the package in a file of the session's, in groups: a
+# this launch adds to it, go to the package in a file of the session's, in groups: a
 # name, a count, the items, a NUL behind each. The package decides all that the sandbox has, judges the links,
 # leaves the view on record, asks what has to be approved, makes what is to be there, and writes bwrap's words
 # for the program that starts it (bwrap.args). The answer comes in the same file, as groups, with the command
@@ -902,12 +913,6 @@ _as_launch_question() {
   local -a items=() got=()
   {
     _as_group given "$_given"
-    _as_group sources "${profile_channel_sources[@]}"
-    _as_group binds "${profile_config_binds[@]}"
-    _as_group ro-binds "${profile_ro_binds[@]}"
-    _as_group sets "${profile_env_set[@]}"
-    _as_group passed "${profile_env_pass[@]}"
-    _as_group refuses "${profile_env_refuse[@]}"
     _as_group role "$_keeper_sb" "$_acct_name" "$_acct_dir" "$connect_sync" "$_self_cmd"
     _as_group agent "$profile_bin" "$profile_bin_dir"
     _as_group declined "${_links_declined[@]}"
@@ -5358,11 +5363,6 @@ _as_launch() {
   _as_session_begin || return 1
   _as_launch_question || return 1
   _as_placeholder_register
-  # Another account than the stores last ran on: the profile forgets what the
-  # agent cached of the old one, in its own stores, now that a first seed exists.
-  if ((_acct_switched)) && declare -F profile_account_switched >/dev/null; then
-    profile_account_switched || return 1
-  fi
   # The payload: `sleep` under the marker as its argv[0], set by the shell's `exec -a`, not
   # bwrap's --argv0, which would change what a join reads. The environment a join inherits is
   # read from it, so the shell that sets argv[0] takes back what it added: PWD and
@@ -5562,19 +5562,16 @@ agent_sandbox() (
   local AGENT_SANDBOX_ENGINE="$engine" AGENT_SANDBOX_PROFILE="$profile" AGENT_SANDBOX_PROFILE_DIR="$profile_dir"
   # shellcheck disable=SC2034
   local profile_command="$profile"
-  local -a profile_config_binds=() profile_env_pass=() profile_env_set=() profile_env_refuse=()
-  # Read-only binds (#335), SRC<TAB>DEST as profile_config_binds; a self-contained profile
-  # (a proxy of its own per launch, its sessions under the role's store). See profiles.md.
+  # A self-contained profile (#335): a proxy of its own per launch, its sessions under the
+  # role's store. See profiles.md.
   # Its own dot-file's to say, as the keys a project's [NAME] section may have.
-  local -a profile_ro_binds=() profile_dotfile_keys=()
+  local -a profile_dotfile_keys=()
   local profile_self_contained=0
   # What the profile's own dot-file alone says, and asb's Python alone reads: here so that a script that sets one is told where to write it (_as_profile_declares).
   # shellcheck disable=SC2034 # by name, there
   local profile_by_name_only=0 profile_clear="" profile_project_env_set=0
   # shellcheck disable=SC2034 # by name, there
   local -a profile_verbs=() profile_verbs_observe=() profile_resume=() profile_login=() profile_install=() profile_account_expiry=() profile_channel_env=() profile_channel_reach=()
-  # The role's store on the host, never bound (#335): set before profile_prepare.
-  local profile_role_dir=""
   # Background service (#123): the argv tokens that mark the daemon, which holds the role's keeper while it runs.
   local -a profile_daemon_argv=()
   local profile_base=""      # [agent] base: the agent's state directory (#175)
@@ -5752,7 +5749,6 @@ agent_sandbox() (
     _as_install_now "${_cmd_word:-$profile_command}" "$_install_whose" || return $?
   fi
   local _keeper_sb="" _keeper_target="" _keeper_spid="" _join_brief="" _keeper_dotfile_changed=0 _ca_record="" _ca_note=""
-  local _acct_was="" _acct_switched=0
   if :; then
     _keeper_sb="$(_as_sandbox_dir)"
     # AN IDLE KEEPER IS REPLACED, NOT REFUSED. Within its grace nothing is joined, so
@@ -5920,25 +5916,8 @@ agent_sandbox() (
         *) _as_msg "agent: $_vs_line" ;;
       esac
     fi
-    # THE ACCOUNT THE ROLE'S STORES LAST RAN ON (#355): the record the previous launch
-    # left, read before this one's replaces it (_as_keeper_start). A missing record is
-    # the base. When it names another account than this launch's, the profile is told
-    # once the stores are ready (profile_account_switched, below): what the agent cached
-    # of the account in them is the other account's. Compared only where the record is
-    # written, so an engine turn, which leaves it, does not see a switch at every turn.
-    if [[ -z "${AGENT_SANDBOX_SERVE_TURN:-}" ]]; then
-      _acct_was="$(cat -- "$_keeper_sb/account" 2>/dev/null)" || _acct_was=""
-      [[ -n "$_acct_was" ]] || _acct_was="$profile"$'\t'
-      [[ "$_acct_was" == "$profile"$'\t'"${_acct_name:-}" ]] || _acct_switched=1
-    fi
     _as_run_scoped_clear "$_keeper_sb"
     _as_join_scoped_clear "$_keeper_sb"
-  fi
-
-  # shellcheck disable=SC2034 # the profile's to read (profile_prepare)
-  profile_role_dir="$_keeper_sb"
-  if declare -F profile_prepare >/dev/null; then
-    profile_prepare || return 1
   fi
 
   # All that the sandbox has, its world, its variables and its mounts: the package's (_as_launch_question). What follows is what else a launch needs.

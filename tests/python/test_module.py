@@ -8,7 +8,7 @@ import pytest
 
 from agent_sandbox.core import Refused, contract, module
 from agent_sandbox.core.module import Module
-from agent_sandbox.core.questions import Line, Told
+from agent_sandbox.core.questions import Asked, Change, Launch, Line, Told
 
 
 @pytest.fixture
@@ -26,11 +26,72 @@ def made(tmp_path):
 
 
 ASKED = {"slug": ("/p",), "notes": (Told("in"),), "reviewed": ("/p", "/h", (("k", "v"),)), "runs": (Line(),)}
+LAUNCHES = {"launch": (Asked("r", "/p", "/h", "/s", "none", (), (), (), lambda *words: "", lambda path: b""),), "other_account": ()}
 
 
 def test_a_profile_with_no_module_or_an_empty_one_says_nothing(made):
     for m in made(), made(""):
         assert (m.telemetry, m.levels) == ((), ()) and [getattr(m, f)(*args) for f, args in ASKED.items()] == ["", (), (), None]
+        c = m.other_account()
+        assert m.launch(*LAUNCHES["launch"]) == Launch() == ({}, (), {}, {}, ()) and (c.file, c.to(b"x")) == ("", None)
+
+
+def test_what_a_module_adds_to_a_launch_is_what_it_says(made):
+    m = made("from agent_sandbox.core.questions import Change, Launch\ndef launch(asked): return Launch(variables={'P': asked.project})\ndef other_account(): return Change('f', lambda text: text + b'.')\n")
+    asked = LAUNCHES["launch"][0]._replace(project="/p\udcff")  # its path is no UTF-8
+    assert m.launch(asked).variables == {"P": "/p\udcff"} and isinstance(m.other_account(), Change) and m.other_account().to(b"x") == b"x."
+
+
+@pytest.mark.parametrize("name, kind", [("launch", "Launch"), ("other_account", "Change")])
+def test_an_answer_of_another_kind_is_an_error(made, name, kind):
+    for what in "{}", "()", "3":
+        with pytest.raises(Refused) as e:
+            getattr(made("def %s(*args): return %s\n" % (name, what)), name)(*LAUNCHES[name])
+        assert e.value.messages[0].endswith("/profile.py: %s() failed: TypeError: it gives no %s" % (name, kind))
+
+
+RUNS = "Runs(('/bin/x',), str)"
+ODD = {"files": ["None", "['/s/f']", "{'/s/f': 'text'}", "{'f': b''}", "{'/f': b''}", "{'/s': b''}", "{'/sx/f': b''}", "{'/s/../f': b''}", "{'/s/a\\0': b''}", "{3: b''}"], "runs": ["None", RUNS, "(('/bin/x',),)", "[%s]" % RUNS], "said": ["None", "'note'", "(3,)", "('a\\0',)"],
+       "shown": ["None", "('/s',)", "{'/s': 3}", "{'/s': 'x'}", "{'x': '/s'}", "{'/s': '/a\\0'}"], "variables": ["None", "{'V': 1}", "{'A=B': ''}", "{'': ''}", "{'V': 'a\\0'}"]}
+
+
+@pytest.mark.parametrize("name, value", [(name, value) for name, values in ODD.items() for value in values])
+def test_a_part_of_a_launch_that_is_of_another_kind_is_an_error(made, name, value):
+    """A file elsewhere than in the role's own directory among them."""
+    with pytest.raises(Refused) as e:
+        made("from agent_sandbox.core.questions import Launch, Runs\ndef launch(asked): return Launch(%s=%s)\n" % (name, value)).launch(*LAUNCHES["launch"])
+    assert (e.value.status, e.value.messages[0].partition(": launch() ")[2]) == (1, "failed: TypeError: its `%s` is of another kind" % name)
+
+
+@pytest.mark.parametrize("value", ["files={'/s/\\ud800': b''}", "runs=(Runs(('/bin/x', '\\ud800'), str),)", "shown={'/s': '/\\ud800'}", "variables={'V': '\\ud800'}", "said=('\\ud800',)"])
+def test_a_word_of_a_launch_that_no_file_or_program_can_be_given_is_an_error(made, value):
+    with pytest.raises(Refused) as e:
+        made("from agent_sandbox.core.questions import Launch, Runs\ndef launch(asked): return Launch(%s)\n" % value).launch(*LAUNCHES["launch"])
+    assert ": launch() failed: UnicodeEncodeError: " in e.value.messages[0]
+
+
+@pytest.mark.parametrize("value, name", [("(), str", "argv"), ("'/bin/x', str", "argv"), ("('/bin/x', 1), str", "argv"), ("('/bin/x',), None", "refuses"), ("('/bin/x',), str, None", "makes")])
+def test_a_part_of_what_runs_that_is_of_another_kind_is_an_error(made, value, name):
+    with pytest.raises(Refused) as e:
+        made("from agent_sandbox.core.questions import Launch, Runs\ndef launch(asked): return Launch(runs=(Runs(%s),))\n" % value).launch(*LAUNCHES["launch"])
+    assert e.value.messages[0].endswith(": launch() failed: TypeError: its `%s` is of another kind" % name)
+
+
+@pytest.mark.parametrize("value, name", [("3", "file"), ("'f', None", "to"), ("'f', str, None", "lacks")])
+def test_a_part_of_a_change_that_is_of_another_kind_is_an_error(made, value, name):
+    with pytest.raises(Refused) as e:
+        made("from agent_sandbox.core.questions import Change\ndef other_account(): return Change(%s)\n" % value).other_account()
+    assert e.value.messages[0].endswith(": other_account() failed: TypeError: its `%s` is of another kind" % name)
+
+
+def test_a_sentence_that_fails_later_is_one_line_too(made):
+    m = made("from agent_sandbox.core.questions import Change, Launch, Runs\nimport sys\ndef launch(asked): return Launch(runs=(Runs(('/bin/x',), lambda said: 1 / 0), Runs(('/bin/y',), lambda said: 'no: ' + said)))\ndef other_account(): return Change('f', str, lambda at, why: sys.exit(0))\n")
+    one, two = m.launch(*LAUNCHES["launch"]).runs
+    assert two.refuses("why") == "no: why" and two.argv == ("/bin/y",)
+    for says, name, why in (lambda: one.refuses("x"), "launch", "ZeroDivisionError: division by zero"), (lambda: m.other_account().lacks("at", "why"), "other_account", "SystemExit: 0"):
+        with pytest.raises(Refused) as e:
+            says()
+        assert e.value.messages[0].endswith("/profile.py: a sentence of %s() failed: %s" % (name, why))
 
 
 def test_what_a_module_has_is_what_is_said(made):
@@ -62,12 +123,12 @@ def test_a_refusal_of_the_modules_own_is_the_answer_as_it_is(made):
     assert (e.value.status, e.value.messages) == (3, ("no", "never"))
 
 
-@pytest.mark.parametrize("name", ASKED)
+@pytest.mark.parametrize("name", [*ASKED, *LAUNCHES])
 def test_a_function_that_fails_refuses_in_one_line_that_names_it(made, tmp_path, name):
     for body, error in (("raise KeyError('a\\nb')", "KeyError: 'a\\\\nb'"), ("raise OSError(2, 'a\\nb')", "FileNotFoundError: [Errno 2] a b"), ("raise ValueError", "ValueError"), ("raise SystemExit(0)", "SystemExit: 0")):
         m = made("def %s(*args):\n    %s\n" % (name, body))
         with pytest.raises(Refused) as e:
-            getattr(m, name)(*ASKED[name])
+            getattr(m, name)(*{**ASKED, **LAUNCHES}[name])
         assert (e.value.status, e.value.messages) == (1, ("profile 'prof': %s/prof/profile.py: %s() failed: %s" % (tmp_path, name, error.replace("\\\\", "\\")),))
 
 
@@ -141,8 +202,8 @@ def test_a_view_that_there_is_none_of_refuses():
 
 def test_the_documents_have_each_name_that_a_module_may_have():
     with open(os.path.join(os.path.dirname(module.__file__), "../../docs/profiles.md"), encoding="utf-8") as fh:
-        rows = set(re.findall(r"(?m)^\| `([A-Za-z]+)[`(]", fh.read()))
-    assert {*ASKED, "TELEMETRY", "LEVELS", "VIEWS"} <= rows
+        rows = set(re.findall(r"(?m)^\| `([A-Za-z_]+)[`(]", fh.read()))
+    assert {*ASKED, *LAUNCHES, "TELEMETRY", "LEVELS", "VIEWS"} <= rows
 
 
 def test_the_packages_own_way_to_read_annotations_is_not_a_modules(made):

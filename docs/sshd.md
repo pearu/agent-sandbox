@@ -72,7 +72,9 @@ home = project
   bound it is device 0 anyway.
 - `[sshd] authorized-keys` is the file of public keys that may log in, in
   `authorized_keys` form: an absolute path (or under `~`), outside the project,
-  required. It is copied into the role's store at every launch; sshd reads the copy. The
+  required. It is copied into the role's store at every launch; sshd reads the copy. A
+  symbolic link on its way refuses the launch where a sandbox can be given to write, or in
+  asb's own directories, `~/.config/agent-sandbox` among them: name where it leads. The
   review says who may log in, and warns when the file is inside the project, which
   sessions can write.
 - `[sshd] home = project` (optional, #344) makes the project directory the sessions'

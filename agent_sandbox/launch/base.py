@@ -64,21 +64,20 @@ def based(p: Plan, of: Of, account: Account | None, places: Sequence[Asked], nat
     return _entries(p, of, account, way.target, places)
 
 
-def binds(p: Plan, of: Of, role: Role, writable: Sequence[str], read_only: Sequence[str]) -> None:
-    """The profile's own (docs/profiles.md): each a path, at itself, or behind a tab at another. Refused: it is not there; or, but under `native`, a link that a role can have made is on its way, as no line shows it to a person who could be
-    asked; or it leads to what no sandbox is given. What lies in the ROLE's own directory is asb's to give."""
-    profile, guard, own = of.contract.name, of.guard, p.ways(role.store.path).target
-    for how, what, each in (How.READ_WRITE, "state", writable), (How.READ_ONLY, "read-only", read_only):
-        for source, at in ((a, b or a) for a, _, b in (x.partition("\t") for x in each)):
-            kind = p.ways(source).kind
-            if not kind:
-                raise Refused(1, "profile '%s': %s path '%s' does not exist (create it in profile_prepare)" % (profile, what, source))
-            if not role.native:
-                if s := next((s for s in p.ways(source).links if not guard.users_own(s.link)), None):
-                    raise Refused(1, "profile '%s': %s path '%s' is reached through a symbolic link that a sandbox may have made (%s -> %s). Remove the link, or have the profile name where it leads. Refusing to launch" % (profile, what, source, s.link, s.text))
-                if not under(p.ways(source).target, own) and (why := guard.shown(p.ways(source).target, "read-write" if how is How.READ_WRITE else "read-only")):
-                    raise Refused(1, "profile '%s': refusing the %s path '%s'%s" % (profile, what, source, why))
-            p.mounts.append(Mount(at, How.FILE if how is How.READ_WRITE and kind != DIR else how, p.ways(source).target, directory=kind == DIR))
+def shown(p: Plan, of: Of, role: Role, each: Mapping[str, str]) -> None:
+    """What the profile's module shows read-only, EACH path of the host's by where it is inside (core/questions.py). Refused: it is not there; or, but under `native`, a link that a role can have made is on its way, as no line shows it to a person who
+    could be asked; or it leads to what no sandbox is given. What lies in the ROLE's own directory is asb's to give, whatever links lead to that."""
+    says, guard, own = "profile '%s': " % of.contract.name, of.guard, p.ways(role.store.path).target
+    for source, at in each.items():
+        way = p.ways(source)
+        if not way.kind:
+            raise Refused(1, says + "'%s', which it shows read-only, does not exist" % source)
+        if not (role.native or under(way.target, own)):
+            if s := next((s for s in way.links if not guard.users_own(s.link)), None):
+                raise Refused(1, says + "'%s', which it shows read-only, is reached through a symbolic link that a sandbox may have made (%s -> %s). Remove the link, or have the profile name where it leads. Refusing to launch" % (source, s.link, s.text))
+            if why := guard.shown(way.target, "read-only"):
+                raise Refused(1, says + "refusing to show '%s' read-only%s" % (source, why))
+        p.mounts.append(Mount(at, How.READ_ONLY, way.target, directory=way.kind == DIR))
 
 
 def _sources(p: Plan, base: str, places: Sequence[Asked], starts: Collection[str], home: str) -> None:

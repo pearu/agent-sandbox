@@ -21,7 +21,7 @@ from typing import NamedTuple
 from . import cli, core
 from .core import agent, approval, conda, connect, keeper, logins, profiles, proxy, questions, session_base, state_dir, which
 from .core.connect import Of
-from .core.external import bwrap, profile
+from .core.external import bwrap
 from .core.links import Record
 from .core.line import LAUNCH, USAGE, Host, Line, read
 from .core.module import module
@@ -276,17 +276,11 @@ def _trust(x: Line, asb: Asb, environ: Mapping[str, str], named: str = "") -> Tr
 
 
 def _asks(handed: Iterable[names.Name], w: who.Who, account: base.Account | None, store: Store, asb: Asb, environ: Mapping[str, str]) -> dict[str, list[str]]:
-    """What the engine would hand a launch of W in the role that has STORE, by its groups (_as_launch_question): of what it was HANDED here, and of the lists of the profile's script, which the contract's own add to."""
-    has: dict[str, list[str]] = {}
-    for act, name, value in handed:
-        if act == "own" or name == "_given":
-            has.setdefault(name, []).append(value)
-    lists = {name: [*own, *has.get(name, [])] for name, own in profile.lists(environ, w.contract.directory).items()}
+    """What the engine would hand a launch of W in the role that has STORE, by its groups (_as_launch_question), one of them what it was HANDED here."""
     agent_ = which.Agent("", "")
     with contextlib.suppress(core.Refused):  # it is not installed: --check goes on
         agent_ = which.binary(w.named.words[0] if w.named.words else w.contract.command, w.contract, w.whose, asb.engine, asb.invoked, environ)
-    return {"given": has["_given"], "sources": has.get("profile_channel_sources", []), "binds": lists["profile_config_binds"], "ro-binds": lists["profile_ro_binds"], "sets": lists["profile_env_set"],
-            "passed": lists["profile_env_pass"], "refuses": lists["profile_env_refuse"], "role": [store.path, *(account or ("", "")), "", ""], "agent": [agent_.path, agent_.directory],
+    return {"given": [value for _, name, value in handed if name == "_given"], "role": [store.path, *(account or ("", "")), "", ""], "agent": [agent_.path, agent_.directory],
             "locale": [asb.lc_all] if asb.lc_all else []}
 
 
@@ -323,4 +317,5 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Hand
     if handed:
         yield from names.of_kept(given.kept_at(handed.channels, of))
         hide, said = plan.hidden(c, w.policy, role)
-        yield from names.of_handed(handed._replace(hide=tuple(hide), said=tuple(said)))
+        section = w.policy.for_role(role).of_profile(c.name) if w.policy and c.name in w.policy.profiles else ()
+        yield from names.of_handed(handed._replace(hide=tuple(hide), said=tuple(said), section=tuple((e.key, e.value) for e in section)))

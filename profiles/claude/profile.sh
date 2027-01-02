@@ -24,28 +24,6 @@
 # THE PROFILE CONTRACT
 # ============================================================================
 #
-# Variables a profile declares (all optional unless marked REQUIRED):
-#
-#   profile_config_binds=(...)  host paths bound READ-WRITE into the sandbox:
-#                               the agent's state and config. They must exist
-#                               when the sandbox is built; create them in
-#                               profile_prepare(). An entry is a path bound at
-#                               itself, or SRC<TAB>DEST to bind SRC at DEST
-#                               inside; a DEST under an earlier entry layers
-#                               on it, so order the entries parent first.
-#   profile_env_pass=(...)      environment variable NAMES forwarded into the
-#                               sandbox IF set in the caller's environment, on
-#                               top of the engine's own list (locale, proxy,
-#                               TLS, CUDA). Also the dot-file's [env] NAME.
-#   profile_env_set=(...)       NAME=VALUE pairs always set in the sandbox.
-#   profile_env_refuse=(...)    NAMES a user may not forward ([env],
-#                               AGENT_SANDBOX_FORWARD): refused with a
-#                               message. Names in profile_env_set are refused
-#                               the same way, so a forward cannot override
-#                               what the profile pins.
-#   profile_ro_binds=(...)      host paths bound READ-ONLY, in the grammar of
-#                               profile_config_binds, applied after them (#335).
-#
 # Its dot-file's to say, and refused at a launch when the script sets them: the agent's
 # command, that every launch has a proxy of its own, that a project's [env] NAME = VALUE is
 # set, that the profile is chosen by --profile alone, and which keys a project's section
@@ -54,8 +32,6 @@
 #
 # Functions a profile defines:
 #
-#   profile_prepare()           optional. Runs right before the sandbox is
-#                               assembled; create state files here.
 #   profile_session_args ARGS...
 #                               optional. Sets profile_session_argv to what every
 #                               invocation that runs the agent as a session
@@ -147,10 +123,6 @@
 # config.json: {"hasCompletedOnboarding": true}, since on an empty file Claude Code 2.1.285
 # runs its first-run onboarding, whose login step asks for a login beside valid
 # credentials (measured 2026-10-12; 2.1.296 does not).
-profile_prepare() {
-  _claude_config_prepare || return 1
-  return 0
-}
 
 # ----- the config file: the `config` channel ----------------------------------
 # ~/.claude.json is app state -- onboarding, tips, caches -- plus three things that
@@ -158,8 +130,9 @@ profile_prepare() {
 # tools, MCP servers added for that project, the last opening prompt), the user-level
 # mcpServers, and the account. Bound whole it was two channels at once (leak study
 # rows 10 and 11): a sandboxed session read every other project's entry, and what it
-# wrote reached every other session. It is now the `config` channel (see
-# profile_channels above), and this is the profile's half of it.
+# wrote reached every other session. It is now the `config` channel, whose source is
+# ~/.claude.json, or $CLAUDE_CONFIG_DIR/.claude.json where that is set: with it, ~/.claude.json
+# is never opened (measured). This is the profile's half of it.
 # _claude_py SUBCOMMAND ARGS... -- run this profile's helper, profile.py beside this file:
 # Claude Code's file formats, one subcommand each (see its docstring). Run by the
 # engine's _as_python (docs/profiles.md): asb's own Python environment, isolated, which
@@ -169,24 +142,6 @@ profile_prepare() {
 _claude_py() {
   # shellcheck disable=SC2154 # profile_home: the engine's, by dynamic scope ({profile})
   _as_python "$profile_home/profile.py" "$@"
-}
-
-_claude_config_prepare() {
-  # THE CONFIG FILE'S SOURCE DEPENDS ON THE BASE. With the default base, native Claude
-  # Code keeps it at ~/.claude.json, which the dot-file's `outside:` relocates into the
-  # base. With CLAUDE_CONFIG_DIR set, it keeps it at $CLAUDE_CONFIG_DIR/.claude.json
-  # (measured: with the variable set, ~/.claude.json is never opened) -- the path itself,
-  # so the relocation goes. A condition on the launching environment, so code (#190).
-  if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
-    local -a _src=()
-    local _s
-    for _s in ${profile_channel_sources[@]+"${profile_channel_sources[@]}"}; do
-      # shellcheck disable=SC2154 # profile_base: set by the engine from [agent] base
-      [[ "${_s%%$'\t'*}" == "$profile_base/.claude.json" ]] || _src+=("$_s")
-    done
-    profile_channel_sources=(${_src[@]+"${_src[@]}"})
-  fi
-  return 0
 }
 
 # profile_before_join [AGENT ARGS...] -- engine hook, called just before an agent
@@ -256,26 +211,6 @@ profile_before_join() {
     [[ -z "$why" ]] || _as_msg "could not record workspace trust for '$proj' in $store"
     [[ -z "$added" ]] || _as_msg "could not record asb's briefing directory, $added, as trusted in $store; Claude Code may ask about it"
   fi
-  return 0
-}
-
-# profile_account_switched -- engine hook (#355), called at a cold start whose account is
-# not the one the role's stores last ran on (the base counts as one), once the stores
-# are ready. Claude Code caches the account's profile -- the organisation /status names
-# -- in ~/.claude.json's oauthAccount block, stamped oauthAccount.profileFetchedAt (epoch
-# ms), and refetches it only after 12-24 h (measured 2026-11-07); 0 there makes it
-# refetch at the next run. So the
-# role's config file forgets it: only in a store the role owns, never the native file,
-# which `read-write` and `native` bind. A file that cannot be rewritten is said, and the
-# launch goes on: /status names the old organisation until Claude Code refetches.
-# shellcheck disable=SC2154
-profile_account_switched() {
-  local mode store
-  mode="${_connect_mode[config]:-}"
-  case "$mode" in own | seed-only | copy | copy-on-write) ;; *) return 0 ;; esac
-  store="${_channel_at["$profile_base/.claude.json"]:-}"
-  _claude_py forget-profile "$store" \
-    || _as_msg "config: could not reset oauthAccount.profileFetchedAt in $store; /status may name the previous account's organisation until Claude Code refetches it"
   return 0
 }
 
