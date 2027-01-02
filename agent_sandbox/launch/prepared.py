@@ -10,7 +10,7 @@ import os
 import pwd
 import stat
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from ..core import ENC, ERRS, Refused, msg
 from ..core.connect import Of
@@ -23,7 +23,7 @@ from ..core.questions import Asked, Change, Launch, Linked
 from ..core.ways import Ways
 from .given import Handed
 from .made import Maker
-from .plan import At, Plan, Role, What
+from .plan import Plan, Role
 
 
 def asked(of: Of, role: Role, handed: Handed, environ: Mapping[str, str]) -> Launch:
@@ -102,13 +102,14 @@ def _put(name: str, data: bytes, at: int) -> None:
         raise
 
 
-def another(of: Of, role: Role, account: str, each: Sequence[At], environ: Mapping[str, str]) -> tuple[str, Change] | None:
-    """What the agent is to forget of the account that ROLE last ran on, where ACCOUNT, "" for the base, is another (#355), and the store that has it; None: nothing, as EACH place shows no store of the role's there. A turn of --serve is no launch of
-    its own, and leaves the record."""
-    if environ.get("AGENT_SANDBOX_SERVE_TURN") or role.store.on(False).account == account:
-        return None
-    c = module(of.contract).other_account()
-    return next(((x.store, c) for x in each if x.what is What.STORE and x.asked.at == of.contract.base.path + "/" + c.file), None)
+def another(of: Of, role: Role, account: str, environ: Mapping[str, str]) -> tuple[Change, ...]:
+    """What the agent is to forget of the account that ROLE last ran on, where ACCOUNT, "" for the base, is another (#355). A turn of --serve is no launch of its own, and leaves the record."""
+    return () if environ.get("AGENT_SANDBOX_SERVE_TURN") or role.store.on(False).account == account else (module(of.contract).other_account(),)
+
+
+def of_stores(changes: Iterable[Change], of: Of, stores: Mapping[str, str]) -> list[tuple[str, Change]]:
+    """Each of CHANGES with the store that has its file, by the role's own STORES, each by the path that it is of. Of a file that is none of them nothing is changed: it is the user's own."""
+    return [(store, c) for c in changes if (store := stores.get(of.contract.base.path + "/" + c.file))]
 
 
 def changed(store: str, c: Change) -> None:

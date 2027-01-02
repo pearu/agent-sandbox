@@ -2,26 +2,18 @@
 file formats. The functions of the first part are docs/profiles.md's, asked by asb's
 package, which loads this file.
 
-What a launch makes on the host is still in profile.sh, which runs this file as its helper
-for the formats, one subcommand each:
+What a turn of --serve printed is still read for profile.sh, which runs this file as its
+helper:
 
-    profile.py trust-recorded FILE DIR...
-    profile.py mark-trust FILE DIR...
-    profile.py merge-settings --ours JSON --user VALUE --out FILE
     profile.py serve-result FILE
 
-What a session is started with is said twice, there and by session() here, which nothing asks
-until a launch and a join take their words from it.
-
-Each does one thing and exits nonzero, saying why on stderr, when it cannot; what a launch
-then does -- refuse, or keep the user's own settings -- is the hook's. Run so it has no
-package beside it, and imports none.
+It exits nonzero, saying why on stderr, where FILE is no such result, and the hook then
+prints that as it is. Run so the file has no package beside it, and imports none.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import sys
 from collections.abc import Callable, Iterator
 from shlex import quote
@@ -29,11 +21,6 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     from agent_sandbox.core.questions import Change, Session, Told, Words
-
-
-def _load_json(path):
-    with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
 
 
 def slug(directory: str) -> str:
@@ -82,14 +69,12 @@ TELEMETRY = (
 )
 
 # The levels of a session that it can be given: `--effort LEVEL`, and a key of its settings
-# (#438). profile_effort_args and profile_auto_compact_args of profile.sh give them, until
-# the session's words are this module's: tests/python/test_profile_claude.py holds the two
-# together.
+# (#438).
 LEVELS = ("effort", "auto-compact")
 
 
 def notes(told: Told) -> Iterator[str]:
-    """What the Stop hook does about what the role is watched by (profile_briefing_args)."""
+    """What the Stop hook does about what the role is watched by (session())."""
     if told.inbox:
         yield f"watcher: a turn does not end while {told.inbox} has no watcher running (the Stop hook refuses once)"
     if told.summary:
@@ -368,152 +353,6 @@ def _trusts(directory: str) -> Callable[[bytes], bytes | None]:
     return to
 
 
-def trust_recorded(path, dirs):
-    """Exit 0 when the config FILE records each of DIRS as trusted, else 1, printing
-    `yes` or `no` for each, a line each, in order. An unreadable FILE records none."""
-    try:
-        data = _load_json(path)
-    except (OSError, ValueError):
-        data = None
-    projects = data.get("projects") if isinstance(data, dict) else None
-    entries = [projects.get(d) if isinstance(projects, dict) else None for d in dirs]
-    recorded = [isinstance(e, dict) and bool(e.get("hasTrustDialogAccepted")) for e in entries]
-    if all(recorded):
-        return 0
-    print("\n".join("yes" if r else "no" for r in recorded))
-    return 1
-
-
-def mark_trust(path, dirs):
-    """Record each of DIRS as trusted in the config FILE, in one write, IN PLACE: the
-    file is bind-mounted into a running launch, and a rename would leave the launch on
-    the old one."""
-    try:
-        data = _load_json(path)
-    except (OSError, ValueError):
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
-    projects = data.setdefault("projects", {})
-    if not isinstance(projects, dict):
-        projects = data["projects"] = {}
-    for d in dirs:
-        entry = projects.setdefault(d, {})
-        if not isinstance(entry, dict):
-            entry = projects[d] = {}
-        entry["hasTrustDialogAccepted"] = True
-    with open(path, "r+", encoding="utf-8") as fh:
-        fh.seek(0)
-        json.dump(data, fh)
-        fh.truncate()
-    return 0
-
-
-# Claude Code's settings keys for automatic compaction (#438): all of it, or only idle.
-_COMPACT_KEYS = ("autoCompactEnabled", "idleCompaction")
-
-
-def merge_settings(ours, user, out):
-    """The user's --settings (a path or inline JSON) with OUR hook entries appended,
-    written to OUT.
-
-    There is nothing to resolve: our contribution is hook entries, appended per event
-    after theirs -- hook entries merge across settings levels, so a per-event union is
-    what Claude Code itself does with two sources -- and the engine's own two
-    permission rules (reading the briefing directory, writing the summary line) and
-    the dot-file's [permissions] rules, permissions.allow entries, appended after
-    theirs the same way (their deny and ask rules stand: Claude Code ranks them over
-    allow) -- and our statusLine only when theirs has none: a status line of their own
-    wins (#287) -- and our compaction key (a role's auto-compact, #438:
-    autoCompactEnabled or idleCompaction) only when theirs sets neither of the two: a
-    user who passes their own autoCompactEnabled or idleCompaction still decides how the
-    session compacts, whichever of the two ours would have been -- and our skillOverrides
-    entries (a role's `"auto-mode-setup": "off"`) into their skillOverrides object, per
-    key: their other overrides are kept, an entry of theirs for the same key decides it
-    (`auto-mode-setup-kept` is printed), and a skillOverrides that is not an object is
-    left as it is with none of ours added (`skills-skipped`). Nothing else of theirs
-    is read, rewritten or merged. A hooks shape we
-    do not recognise is refused rather than coerced (list() of a dict would replace
-    their data with its keys). A permissions that is not an object, or an allow that
-    is not an array, is left exactly as it is and none of our rules is added: the
-    hooks still go in, and `permissions-skipped` is printed so the shell can say the
-    agent will ask. Prints `hooks-disabled` when their settings switch every hook
-    off, so the hook can say the briefing will not arrive, and `compact-kept` when
-    ours carried a compaction key that theirs displaced, so the shell can say the
-    role's auto-compact is not added."""
-    try:
-        text = user.strip()
-        if text.startswith("{"):
-            theirs = json.loads(text)
-        else:
-            theirs = _load_json(os.path.expanduser(text))
-        mine = json.loads(ours)
-    except (OSError, ValueError) as exc:
-        print(f"cannot read --settings: {exc}", file=sys.stderr)
-        return 1
-    if not isinstance(theirs, dict):
-        print("refusing to merge --settings, leaving yours untouched: top level is not an object", file=sys.stderr)
-        return 1
-    hooks = theirs.get("hooks", {})
-    if not isinstance(hooks, dict):
-        print("refusing to merge --settings, leaving yours untouched: hooks is not an object", file=sys.stderr)
-        return 1
-    hooks = dict(hooks)
-    for event, entries in mine["hooks"].items():
-        existing = hooks.get(event, [])
-        if not isinstance(existing, list):
-            print(f"refusing to merge --settings, leaving yours untouched: hooks.{event} is not an array", file=sys.stderr)
-            return 1
-        # Order is cosmetic, not precedence: matching hooks run in parallel and these
-        # events are context-only. Theirs reads first because it is theirs.
-        hooks[event] = existing + entries
-    merged = dict(theirs)
-    merged["hooks"] = hooks
-    if "statusLine" in mine and "statusLine" not in theirs:
-        merged["statusLine"] = mine["statusLine"]
-    compact_kept = any(k in theirs for k in _COMPACT_KEYS) and any(k in mine for k in _COMPACT_KEYS)
-    if not any(k in theirs for k in _COMPACT_KEYS):
-        merged.update((k, mine[k]) for k in _COMPACT_KEYS if k in mine)
-    skills_kept = skills_skipped = False
-    our_skills = mine.get("skillOverrides", {})
-    if our_skills:
-        their_skills = theirs.get("skillOverrides", {})
-        if not isinstance(their_skills, dict):
-            # Theirs stays as it was, as a permissions that is not an object does.
-            skills_skipped = True
-        else:
-            # Per key, into their object: their other overrides are kept, and an entry
-            # of theirs for one of our keys decides it.
-            skills_kept = any(k in their_skills for k in our_skills)
-            merged["skillOverrides"] = {**their_skills, **{k: v for k, v in our_skills.items() if k not in their_skills}}
-    rules = mine.get("permissions", {}).get("allow", [])
-    skipped = False
-    if rules:
-        perms = theirs.get("permissions", {})
-        allow = perms.get("allow", []) if isinstance(perms, dict) else None
-        if not isinstance(allow, list):
-            # Not ours to coerce, and not worth the briefing: their value stays as it
-            # was, no rule of ours is added, and the shell says the agent will ask.
-            skipped = True
-        else:
-            perms = dict(perms)
-            perms["allow"] = allow + [r for r in rules if r not in allow]
-            merged["permissions"] = perms
-    with open(out, "w", encoding="utf-8") as fh:
-        json.dump(merged, fh, indent=2)
-    if merged.get("disableAllHooks"):
-        print("hooks-disabled")
-    if skipped:
-        print("permissions-skipped")
-    if compact_kept:
-        print("compact-kept")
-    if skills_kept:
-        print("auto-mode-setup-kept")
-    if skills_skipped:
-        print("skills-skipped")
-    return 0
-
-
 def serve_result(path):
     """A turn of --serve, from its output FILE (`-p --output-format json`, #456): a
     first line of what the result says of the context -- `window=N` (the main model's
@@ -558,42 +397,18 @@ def serve_result(path):
     return 0
 
 
-def _opts(argv, names):
-    """`--name VALUE` pairs among ARGV, and the positional rest."""
-    opts, rest, i = {}, [], 0
-    while i < len(argv):
-        a = argv[i]
-        if a.startswith("--") and a[2:] in names and i + 1 < len(argv):
-            opts[a[2:]] = argv[i + 1]
-            i += 2
-        else:
-            rest.append(a)
-            i += 1
-    return opts, rest
-
-
 USAGE = (__doc__ or "").split("\n\n")[2]
 
 
 def main(argv):
-    if not argv:
+    if len(argv) != 2 or argv[0] != "serve-result":
         print(USAGE, file=sys.stderr)
         return 2
-    cmd, args = argv[0], argv[1:]
-    opts, rest = _opts(args, {"ours", "user", "out"})
     try:
-        if cmd in ("trust-recorded", "mark-trust") and len(rest) >= 2 and not opts:
-            fn = trust_recorded if cmd == "trust-recorded" else mark_trust
-            return fn(rest[0], rest[1:])
-        if cmd == "serve-result" and len(rest) == 1 and not opts:
-            return serve_result(rest[0])
-        if cmd == "merge-settings" and not rest and {"ours", "user", "out"} <= opts.keys():
-            return merge_settings(opts["ours"], opts["user"], opts["out"])
+        return serve_result(argv[1])
     except OSError as exc:
-        print(f"{cmd}: {exc}", file=sys.stderr)
+        print(f"serve-result: {exc}", file=sys.stderr)
         return 1
-    print(USAGE, file=sys.stderr)
-    return 2
 
 
 if __name__ == "__main__":

@@ -11,10 +11,11 @@ import os
 from collections.abc import Callable, Iterable, Iterator
 
 from ..core import Refused
-from ..core.agent import LINE, Level, Levels
+from ..core.agent import LINE, Levels
 from ..core.connect import PROJECT, Store
 from ..core.contract import SLUG, Contract
 from ..core.line import LAUNCH, Line
+from ..core.questions import Words
 from ..core.terminal import shown
 from ..core.which import version_said
 from .file import Live
@@ -26,7 +27,7 @@ from .who import OF_THE_ROLE, Check, Who
 type Name = tuple[str, str, str]
 
 # what the engine says as it is handed: a sentence, or a part of one
-SENTENCES = ("_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_bwrap_lacks", "_join_not_compared", "_lf_unapproved")
+SENTENCES = ("_acct_wrong", "_bwrap_lacks", "_join_not_compared", "_lf_unapproved")
 
 
 def handed(records: Iterable[Name]) -> Iterator[Name]:
@@ -81,12 +82,6 @@ def of_who(w: Who, x: Line, versions: Iterable[str]) -> Iterator[Name]:
     yield "set", "_acct_from", w.account.whence
     yield "set", "_acct_dir", w.account.directory
     yield "set", "_acct_wrong", w.account.wrong  # the seam's: only the keeper's phase knows that a start is cold (Stage 6), and a session that joins wants no directory
-    if w.levels:
-        yield "set", "_effort", w.levels.effort.value
-        yield "set", "_auto_compact", w.levels.auto_compact.value
-        yield "set", "_auto_compact_from", w.levels.auto_compact.whence
-        yield "set", "_effort_lacks", _lacks(w, "its effort level", w.levels.effort, "profile_effort_args")
-        yield "set", "_auto_compact_lacks", _lacks(w, "its auto-compact value", w.levels.auto_compact, "profile_auto_compact_args")
 
 
 def of_check(x: Check) -> Iterator[Name]:
@@ -97,10 +92,14 @@ def of_check(x: Check) -> Iterator[Name]:
 
 
 def of_told(t: Told, levels: Levels) -> Iterator[Name]:
-    """What the role is started and watched with, as the profile's hooks read it (docs/profiles.md); and the first of them --serve's loop."""
-    for name, value in {"_context_path": t.context.path, "_context_plan": levels.context_plan.value.removesuffix("%"), "_context_rescue": levels.context_rescue.value, "_asking_path": t.asking.path,
-                        "_watch_path": t.inbox, "_summary_line": t.summary, "_briefing_inside": INSIDE, "_start_text": t.start.text if t.start else ""}.items():
+    """The role's context file, which --serve's loop hands the profile after a turn (docs/profiles.md); and where a session has its briefing, for the text of --summarize."""
+    for name, value in {"_context_path": t.context.path, "_context_plan": levels.context_plan.value.removesuffix("%"), "_context_rescue": levels.context_rescue.value, "_briefing_inside": INSIDE}.items():
         yield "set", name, value
+
+
+def of_words(x: Words) -> Iterator[Name]:
+    """What the agent is started with under --preset none."""
+    yield from _each("_agent_words", (*x.before, *x.own, *x.behind))
 
 
 def of_looks(text: str) -> Iterator[Name]:
@@ -139,7 +138,7 @@ def of_reach(r: Reach) -> Iterator[Name]:
     if whose:
         yield "set", "_conda_mode", "sandbox" if whose.own else "host"
     yield from _given(_host_none=r.host_ports.closed, _agent_none=r.agent_ports.closed)
-    for name, values in {"_allow_hosts": r.allow, "_permission_rules": [w.value for w in r.rules], "_ssh_hosts": [h for h, _ in r.ssh],
+    for name, values in {"_allow_hosts": r.allow, "_ssh_hosts": [h for h, _ in r.ssh],
                          "_host_ports": r.host_ports.each, "_agent_ports": r.agent_ports.each, "_keeper_join_host_ports": r.host_ports.own, "_keeper_join_agent_ports": r.agent_ports.own, "_keeper_join_forward": r.forward_own}.items():
         yield from _each(name, values)
     # the engine's own environment, which every later phase reads, and --preset native forwards whole: one with no value is unset
@@ -166,24 +165,12 @@ def of_handed(h: Handed) -> Iterator[Name]:
     yield "set", "_given", h.word
 
 
-def of_kept(kept: Iterable[tuple[str, str]]) -> Iterator[Name]:
-    """KEPT: of a channel's path, where the role has its one store, for the profile's script, which reaches into some (until the hooks' own Task, Stage 5a)."""
-    for path, slot in kept:
-        yield "key", path, ""
-        yield "of", "_channel_at", slot
-
-
 def _given(**names: bool) -> Iterator[Name]:
     return (("set", name, "1") for name, on in names.items() if on)
 
 
 def _each(name: str, values: Iterable[str]) -> Iterator[Name]:
     return (("add", name, v) for v in values)
-
-
-def _lacks(w: Who, what: str, x: Level, hook: str) -> str:
-    """The sentence for a profile that has not the HOOK that X goes to. The seam's, as only the profile's script, which the engine sources, can tell (Stage 5a, the hooks)."""
-    return "role '%s': %s %s (%s) is not applied: profile '%s' has no way to give its agent one (%s)" % (w.role or "default", what, x.value, x.whence, w.contract.name, hook)
 
 
 def of_contract(c: Contract, slug: Callable[[str], str], looks: bool = False) -> Iterator[Name]:

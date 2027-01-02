@@ -76,7 +76,7 @@ class Module:
 
     def session(self, asked: Session) -> Words:
         """What the agent is started with for the session that is ASKED of: its own words alone, for a profile that has nothing to add. Refused: it is not to start."""
-        x = self._asked("session", lambda x: _started(Words(own=asked.arguments) if x is None else _a(Words, x)), asked)
+        x = self._asked("session", lambda x: _started(Words(own=asked.arguments) if x is None else _a(Words, x), asked.directory), asked)
         return x._replace(changes=tuple(self._change("session", c) for c in x.changes))
 
     def _change(self, name: str, c: Change) -> Change:
@@ -161,11 +161,13 @@ def _added(x: Launch, directory: str) -> Launch:
     return x
 
 
-def _started(x: Words) -> Words:
-    """X, where it is what Words has of it: its files, and the copies, are below the session's directory."""
+def _started(x: Words, directory: str) -> Words:
+    """X, where it is what Words has of it: its files, and the copies, are below DIRECTORY, the session's; and it has none where that is "", for none."""
     _each(x, before=_words, own=_words, behind=_words, files=lambda f: _pairs(f, _below, _bytes), copies=lambda c: _words(c) and all(map(_below, c)), said=_words, changes=lambda c: isinstance(c, tuple) and all(isinstance(y, Change) for y in c))
     for c in x.changes:
         _changed(c)
+    if not directory and (x.files or x.copies):
+        raise ValueError("it gives files, and this session has no directory for any")
     return x
 
 

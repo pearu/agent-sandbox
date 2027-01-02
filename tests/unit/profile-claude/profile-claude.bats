@@ -5,8 +5,6 @@ setup() {
   load "$BATS_TEST_DIRNAME/../../helpers/common"
   make_harness
   V="$H/home/.local/share/claude/versions"
-  # the slug tests call the profile's functions directly
-  source "$REPO_ROOT/profiles/claude/profile.sh"
 }
 
 @test "a launch runs the claude asb installed (#6): never one on PATH, nor the native installer's versions/" {
@@ -270,7 +268,7 @@ CHECK
   settings_of asb --role planner-1 claude --settings '{"skillOverrides":{"simplify":"off"}}' --version
   [ "$status" -eq 0 ]
   [[ "$output" != *skillOverrides* ]]
-  [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["skillOverrides"])' "$OUT/settings.json")" = "{'simplify': 'off', 'auto-mode-setup': 'off'}" ]
+  [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["skillOverrides"])' "$OUT/settings.json")" = "{'auto-mode-setup': 'off', 'simplify': 'off'}" ]
 }
 
 @test "[claude] state-background = on: the state hooks set the terminal background, and SessionEnd resets it; off by default (#287)" {
@@ -297,28 +295,6 @@ CHECK
   [ "${JOINV[*]:1}" = "-x --continue" ]
 }
 
-@test "profile_start_args: the first turn is the prompt after the agent's own arguments, behind a --; declined where the session is not an interactive start" {
-  local -a profile_start_argv=()
-  profile_start_args 'Arm your watcher.'
-  [ "${profile_start_argv[*]}" = "-- Arm your watcher." ]
-  profile_start_argv=()
-  profile_start_args 'Arm it.' --continue
-  [ "${#profile_start_argv[@]}" -eq 2 ] && [ "${profile_start_argv[0]}" = -- ] && [ "${profile_start_argv[1]}" = 'Arm it.' ]
-  profile_start_argv=()
-  profile_start_args 'Arm it.' --resume 01234567-89ab-cdef-0123-456789abcdef --add-dir /x
-  [ "${profile_start_argv[*]}" = "-- Arm it." ]
-  local a
-  for a in "-p hi" "--continue --print" "--bg" "--help" "-v" "--version" "--continue -- mine" "mcp list" "my own prompt"; do
-    profile_start_argv=()
-    # shellcheck disable=SC2086 # the words of the case
-    profile_start_args 'Arm it.' $a
-    [ "${#profile_start_argv[@]}" -eq 0 ] || {
-      echo "not declined for: $a"
-      false
-    }
-  done
-}
-
 @test "/start: a role with a [briefing] start gets the text as a command in its briefing directory, added with --add-dir; none without one, nor for a print run" {
   mkdir -p "$H/proj/.asb/start" "$H/proj/.asb/roles"
   printf 'Plan.\n' >"$H/proj/.asb/roles/planner-1.md"
@@ -329,7 +305,7 @@ CHECK
   [ "$status" -eq 0 ]
   settings_of asb --role planner-1 claude --continue
   [ "$status" -eq 0 ]
-  [ "${JOINB[*]}" = "--settings /run/agent-sandbox/settings.json --add-dir /run/agent-sandbox" ]
+  [ "${JOINB[*]}" = "--add-dir /run/agent-sandbox --settings /run/agent-sandbox/settings.json" ]
   [ "${JOINV[*]:1}" = "--continue -- Arm your watcher; read your inbox." ]
   [ "$(cat "$OUT/.claude/commands/start.md")" = "$(printf -- '---\ndescription: The start text of role planner-1, as a turn (after /clear)\ndisable-model-invocation: true\n---\n\nArm your watcher; read your inbox.')" ]
   # a role with no start text: no command, no --add-dir
@@ -552,7 +528,7 @@ STUB
   settings_of AGENT_SANDBOX_BRIEFING=off asb --role quiet claude --version
   [ "$status" -eq 0 ]
   [ ! -e "$OUT/settings.json" ]
-  [[ "$output" == *"role 'quiet': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings (profile_briefing_args), and the briefing is off"* ]]
+  [[ "$output" == *"role 'quiet': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings, and the briefing is off"* ]]
   [ "$(grep -c 'is not applied' <<<"$output")" -eq 1 ]
   run ! grep -q DISABLE_AUTO_COMPACT "$H/argv"
   # a plain session with the briefing off: nothing to say
@@ -569,20 +545,12 @@ STUB
   [[ "$output" == *"the briefing's hooks were not installed."* ]]
 }
 
-@test "[agent] auto-compact, no briefing to give it: a join of a role whose keeper has none, and a profile with the hook but no profile_briefing_args, say it is not applied, once" {
+@test "[agent] auto-compact, no briefing to give it: a join of a role whose keeper has none says it is not applied, once" {
   engine_bg AGENT_SANDBOX_BRIEFING=off -- asb --role planner-1 claude
   run_engine -- asb --role planner-1 claude -p hi
   [ "$status" -eq 0 ]
   [[ "$output" == *"joining role 'planner-1'"* ]]
-  [[ "$output" == *"role 'planner-1': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings (profile_briefing_args), and the running role has no briefing to join"* ]]
+  [[ "$output" == *"role 'planner-1': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings, and the running role has no briefing to join"* ]]
   [ "$(grep -c 'is not applied' <<<"$output")" -eq 1 ]
   release_bg
-  # a profile that takes the value but has no briefing hook
-  mkdir -p "$H/profiles-nb"
-  cp -r "$REPO_ROOT/profiles/claude" "$H/profiles-nb/claude"
-  printf 'unset -f profile_briefing_args\n' >>"$H/profiles-nb/claude/profile.sh"
-  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles-nb" -- asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"role 'planner-1': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings (profile_briefing_args), and it has no briefing hook"* ]]
-  [ "$(grep -c 'is not applied' <<<"$output")" -eq 1 ]
 }

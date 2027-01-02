@@ -12,14 +12,4 @@
 #
 # Sourced by the engine on the HOST, before the sandbox exists, under `set -euo
 # pipefail`. The agent and what the profile is are in agent-sandbox beside this file, and
-# what a launch has for it in profile.py (docs/profiles.md).
-
-# A launch of a running role joins it, and a second sshd could not listen on its port:
-# refused, naming the way to end the first. The launch that starts the role has its
-# keeper's command by then (_launch, _as_launch_question), and passes.
-# shellcheck disable=SC2154
-profile_before_join() {
-  ((${#_launch[@]})) && return 0
-  _as_msg "role '${_role:-default}' is running already, and profile sshd starts sshd only when it starts the role. End it first: asb --profile sshd --role ${_role:-default} --shutdown"
-  return 1
-}
+# what a launch has for it in profile.py (docs/profiles.md): this script says nothing.

@@ -4,7 +4,7 @@
 # of the role's session, joined into that launch. The agent is the probe, which appends
 # its argv -- the turn's arguments and the prompt -- to $PWD/turns, inside the sandbox
 # (the project is bound read-write). The probe profile's turn arguments are the claude
-# profile's (tests/helpers/probe-profile.sh).
+# profile's (tests/helpers/probe-profile.py).
 
 setup() {
   load "$BATS_TEST_DIRNAME/../helpers/common"

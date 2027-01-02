@@ -183,28 +183,6 @@ CHECK
   join_has --settings '{"hooks":{"SessionStart":{"oops":1}}}'
 }
 
-@test "when the merge cannot be done the USER's settings are kept and the loss is said out loud" {
-  # A merge that fails keeps the user's settings: losing a hint must never cost
-  # someone their settings. The stub fails the merge (profile.py merge-settings) only:
-  # everything else runs in the harness's Python environment, as the engine would run it.
-  # The stub is the engine's interpreter by AGENT_SANDBOX_TEST_PYTHON alone, the only way
-  # to replace it (#504; under coverage too, where profile.py then runs past coverage).
-  # shellcheck disable=SC2016 # the stub's own $2 and $@
-  printf '#!/bin/sh\n[ "$2" = merge-settings ] && exit 3\nexec "%s" -I "$@"\n' \
-    "$H/home/.local/share/agent-sandbox/python-env/current/env/bin/python3" >"$H/py-stub"
-  chmod +x "$H/py-stub"
-  # shellcheck disable=SC2034 # read by engine_cmd (common.bash)
-  AGENT_SANDBOX_TEST_PYTHON="$H/py-stub"
-  run_engine BWRAP_COPY="$OUT" -- asb claude --settings '{"a":1}' --version
-  [ "$status" -eq 0 ]           # the launch goes on
-  join_has --settings '{"a":1}' # theirs, untouched
-  [[ "$output" == *"not installed"* ]]
-  [[ "$output" == *"briefing.md"* ]] # ...and where to read it anyway
-  [ "${#JOINB[@]}" -eq 0 ]
-  # the readable briefing is still bound: only the injection was lost
-  [ "$(grep -c "^$IN$" "$H/argv")" -eq 1 ]
-}
-
 @test "a purpose file that does not exist refuses the role's launch, naming it; an empty one does not (#222)" {
   printf '[briefing:reviewer]\n' >"$PROJ/.agent-sandbox"
   approve
@@ -648,7 +626,7 @@ STUB
     run_engine SNAP="$H/snap.json" -- asb --role "$role" claude --continue
     [ "$status" -eq 0 ]
     [[ "$output" == *"joining role '$role'"* ]]
-    [[ "${JOINB[1]}" == "$IN"/join.*/settings.json ]]
+    [[ "${JOINB[*]: -2}" == "--settings $IN/join."*/settings.json ]]
     [ "$(perm_allow "$H/snap.json")" = "$OWN_RULES" ]
     run_engine SNAP="$H/snap-user.json" -- asb --role "$role" claude --settings "$mine" --continue
     [ "$status" -eq 0 ]
@@ -663,30 +641,6 @@ assert m["permissions"] == {
 CHECK
     release_bg
   done
-}
-
-@test "the engine's own rules: a join into a keeper without the summary bind gets the Read rule and no Edit rule, and its status line no summary line" {
-  engine_bg -- asb claude
-  local sess
-  for sess in "$H/base"/session.*; do :; done
-  [ -d "$sess/briefing/summary" ]
-  rmdir "$sess/briefing/summary" # a keeper started without the bind (an older engine's)
-  cat >"$H/bin/join-stub.py" <<'STUB'
-import glob, os, shutil, sys
-with open(os.environ["JOIN_DUMP"], "w") as fh:
-    for a in sys.argv[1:]:
-        fh.write(a + "\n")
-for f in glob.glob(os.path.join(os.environ["AGENT_SANDBOX_SESSION_BASE"], "*", "briefing", "join.*", "settings.json")):
-    shutil.copy(f, os.environ["SNAP"])
-STUB
-  run_engine SNAP="$H/snap.json" -- asb claude --continue
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"joining role"* ]]
-  [ "$(perm_allow "$H/snap.json")" = "$(grep -vxF 'Edit(//run/agent-sandbox/summary/line)' <<<"$OWN_RULES")" ]
-  local cmd
-  cmd="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["statusLine"]["command"])' "$H/snap.json")"
-  [[ "$cmd" == "bash /run/agent-sandbox/join."*"/statusline.sh default" ]]
-  release_bg
 }
 
 @test "a user --settings whose permissions is not an object, or whose allow is not an array: the briefing's hooks still merged, theirs verbatim, no rule of ours, said" {
@@ -728,7 +682,7 @@ start_project() {
   [ "$status" -eq 0 ]
   [ "${#JOINV[@]}" -eq 4 ]
   [ "${JOINV[*]:1}" = "--continue -- Arm your watcher; read your inbox." ]
-  [ "${JOINB[0]}" = --settings ] # the briefing's own arguments still come first
+  [ "${JOINB[*]}" = "--add-dir $IN --settings $IN/settings.json" ] # asb's own words still come first
   run_engine -- asb --role planner-1 claude --resume 01234567-89ab-cdef-0123-456789abcdef
   [ "$status" -eq 0 ]
   [ "${JOINV[*]:1}" = "--resume 01234567-89ab-cdef-0123-456789abcdef -- Arm your watcher; read your inbox." ]
@@ -753,7 +707,7 @@ start_project() {
   run_engine -- asb --role planner-1 --resume claude --model x
   [ "$status" -eq 0 ]
   [ "${JOINV[*]:1}" = "--model x --continue -- Arm your watcher; read your inbox." ]
-  [ "${JOINB[0]}" = --settings ] # the briefing's own arguments still come first
+  [ "${JOINB[*]}" = "--add-dir $IN --settings $IN/settings.json" ] # asb's own words still come first
   # a second terminal joining the role's running launch: the same order
   engine_bg -- asb --role planner-1 claude
   run_engine -- asb --role planner-1 --resume claude

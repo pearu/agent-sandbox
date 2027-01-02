@@ -34,12 +34,13 @@ check, launch = (mounted.read(sys.argv[1] + "/" + x) for x in ("check", "launch"
 assert launch.pop("declined") == []  # a link's no, at the review of this launch: --check asks nobody
 launch["role"][3:] = check["role"][3:] = []  # the component, and how to type the line: for what is made
 given = [json.loads(x["given"].pop()) for x in (check, launch)]
-assert sorted(launch) == ["agent", "given", "locale", "role"] and launch["agent"][0]
+assert sorted(launch) == ["agent", "given", "locale", "role", "session"] and launch["agent"][0]
+assert (check.pop("session"), launch.pop("session")) == ([], ["--version"])  # --check itself takes none of the agent's words
 for name in {*check, *launch}:
     assert check.get(name) == launch.get(name), (name, check.get(name), launch.get(name))
 conda = [x[6].pop("conda") for x in given]  # of the reach
 assert conda[0] == conda[1] or conda[0][-1] is False, conda  # looked for by --check whatever is in play: this one is in none
-assert [x.pop(-2) for x in given] == [False, True]  # the last but one: is it the role's own session
+assert [x.pop(-3) for x in given] == [False, True]  # the third from the end: is it the role's own session
 assert given[0] == given[1], given
 PY
 }

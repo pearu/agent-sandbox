@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # refusal-hook.sh EVENT [DIR [STATE]] -- the claude profile's PostToolUse and
-# PostToolUseFailure hook for Bash (installed by profile_briefing_args, copied
+# PostToolUseFailure hook for Bash (named in the session's settings (profile.py, session()), copied
 # beside the briefing and run from there, inside the sandbox).
 #
 # The proxy appends each refusal of this session to DIR/refused.log

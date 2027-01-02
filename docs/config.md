@@ -379,7 +379,7 @@ Sections:
   `--resume ID`, which otherwise sits at its prompt until you type. (`asb --list` shows
   which roles of the project have a session to resume, with a one-line summary each.) A
   role whose purpose file says "at start, arm your watcher" needs a turn to do it in.
-  The profile decides how the text is handed over (`profile_start_args`; claude: the
+  The profile decides how the text is handed over (its module's `session()`; claude: the
   prompt after its own arguments, so a prompt you type yourself still wins) and declines
   where it is not a session start: `-p`, `--bg`, a subcommand. Not under `--serve` (its
   turns have their own prompt), `--exec`, a verb, or with `mode = off`. The file is read
@@ -1646,7 +1646,7 @@ effort = -                        # none: the agent's own
 `effort = LEVEL` is the role's effort level, one of `low`, `medium`, `high`, `xhigh`,
 `max` (Claude Code's `--effort` levels: its `--help`, 2.1.311), or `-`, none. The level
 is the engine's word, not the agent's: the role's agent's profile gives it to its agent
-(its `profile_effort_args` hook, [profiles.md](profiles.md); claude: `--effort LEVEL`),
+(its module's `session()`, [profiles.md](profiles.md); claude: `--effort LEVEL`),
 so a role keeps its level when its agent changes (`command = codex`, `--agent
 ROLE=codex`). `[agent:<glob>]` beats `[agent]` as for `command` and `account`, the
 later suffixed line winning; there is no line form. `effort = -` names no level, as
@@ -1666,7 +1666,7 @@ over the role's. The role's level wins over one in a settings file -- `effortLev
 your `settings.json`, or in a `--settings` you type -- as any option does: a role that
 should keep yours says `effort = -`.
 
-An agent whose profile has no `profile_effort_args` runs without the level, and its
+An agent whose profile takes no effort level runs without it, and its
 launch says that it is not applied. A `--roles` pane carries nothing: each pane's
 launch resolves its own role's level from the approved file. `--exec`, a verb, a role
 verb and a review take none; `--serve` and `--summarize` take it in their turns, which
@@ -1699,7 +1699,7 @@ visible and can be changed there. `[agent:<glob>]` beats `[agent]` as for `effor
 the default for a role included.
 
 The value is the engine's word; the role's agent's profile gives it to its agent (its
-`profile_auto_compact_args` hook, [profiles.md](profiles.md)), in the launch's
+module's `session()`, [profiles.md](profiles.md)), in the launch's
 briefing. Claude Code has no option for it, only settings keys, so claude's profile
 writes one into the `--settings` file the briefing already gives the session: `off` is
 `"autoCompactEnabled": false` (the `/config` toggle "Auto-compact"), which turns off
@@ -1723,14 +1723,14 @@ own settings files and the `/config` toggle (Claude Code reads policy, then
   hour after its last turn reads its whole context again without the cache's discount.
 - **Your own `--settings` wins.** A `--settings` you type that sets
   `autoCompactEnabled` or `idleCompaction`, either one, keeps its own and gets neither
-  of ours (profile.py's merge), and the launch says so: a role at `off` given
+  of ours, and the launch says so: a role at `off` given
   `"idleCompaction": true` alone compacts as Claude Code does by default.
 
 The value travels with the briefing: with `[briefing] mode = off` (or
 `AGENT_SANDBOX_BRIEFING=off`), under `--preset none`, and in a join of a role whose keeper
 has no briefing, there is no settings
 file to carry it, and the launch says, once, that it is not applied. So does a launch
-whose agent's profile has no `profile_auto_compact_args`. A launch says the value in
+whose agent's profile takes no auto-compact value, where a line of the file names one. A launch says the value in
 force at its start (`auto-compact: off (the default for a role)`). A value that is not
 one of the three (nor `-`) is refused at the review and by `--check`, and a launch
 refuses it. The review says each line, for which roles; `--check` shows the value in

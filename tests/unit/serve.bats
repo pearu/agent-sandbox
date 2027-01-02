@@ -153,8 +153,8 @@ settings_of() {
   [ -d "$st" ] # (the comparison above saw the state dir, not an empty home)
 }
 
-@test "[agent] effort and --serve: its own invocation calls no effort hook; a turn, joined into the running role as the loop runs one, carries the level once, before -p" {
-  effort_hook_profiles
+@test "[agent] effort and --serve: its own line asks for no session; a turn, joined into the running role as the loop runs one, carries the level once, before -p" {
+  levels_profiles
   printf '[agent]\ncommand = claude\neffort = high\n[serve:worker]\nwatch = inbox.md\nprompt = p.md\n' >"$PROJ/.agent-sandbox"
   : >"$PROJ/p.md"
   trust
@@ -163,39 +163,39 @@ settings_of() {
   run_engine "$PE" AGENT_SANDBOX_TEST_BWRAP_VERSION=0.11.1 -- asb --role worker --serve claude
   [ "$status" -eq 1 ]
   [[ "$output" == *"is below 0.12.0"* ]]
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   # a turn: the engine again, as the loop runs it (_as_serve), into the running role
   engine_bg "$PE" -- asb --role worker claude
-  effort_calls >/dev/null
+  efforts_asked >/dev/null
   run_engine "$PE" AGENT_SANDBOX_SERVE_TURN=1 -- \
     asb --role worker claude -p --resume 01234567-89ab-cdef-0123-456789abcdef --permission-mode bypassPermissions 'Read your inbox.'
   [ "$status" -eq 0 ]
   [[ "$output" == *"joining role 'worker'"* ]]
-  [ "$(effort_calls)" = high ]
+  [ "$(efforts_asked)" = high ]
   [ "${JOINV[*]:1}" = "--effort high -p --resume 01234567-89ab-cdef-0123-456789abcdef --permission-mode bypassPermissions Read your inbox." ]
   [ "$(grep -c -x -- --effort "$H/join")" -eq 1 ]
   release_bg
 }
 
-@test "[agent] auto-compact and --serve (#438): its own invocation calls no hook; a turn, joined into the running role, gets off, the default for a role, in its own settings file" {
-  effort_hook_profiles
+@test "[agent] auto-compact and --serve (#438): its own line asks for no session; a turn, joined into the running role, gets off, the default for a role, in its own settings file" {
+  levels_profiles
   printf '[agent]\ncommand = claude\n[serve:worker]\nwatch = inbox.md\nprompt = p.md\n' >"$PROJ/.agent-sandbox"
   : >"$PROJ/p.md"
   trust
   run_engine "$PE" AGENT_SANDBOX_TEST_BWRAP_VERSION=0.11.1 -- asb --role worker --serve claude
   [ "$status" -eq 1 ]
   [[ "$output" == *"is below 0.12.0"* ]]
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   [[ "$output" != *"auto-compact"* ]]
   # a turn: the engine again, as the loop runs it, into the running role
   engine_bg "$PE" -- asb --role worker claude
-  auto_compact_calls >/dev/null
+  auto_compacts_asked >/dev/null
   join_copy_stub
   run_engine "$PE" AGENT_SANDBOX_SERVE_TURN=1 AGENT_SANDBOX_JOIN="$H/bin/join-copy.py" JOIN_COPY="$H/settings.json" -- \
     asb --role worker claude -p --resume 01234567-89ab-cdef-0123-456789abcdef --permission-mode bypassPermissions 'Read your inbox.'
   [ "$status" -eq 0 ]
   [[ "$output" == *"joining role 'worker'"* ]]
-  [ "$(auto_compact_calls)" = off ]
+  [ "$(auto_compacts_asked)" = off ]
   python3 -I - "$H/settings.json" <<'CHECK'
 import json, sys
 m = json.load(open(sys.argv[1]))

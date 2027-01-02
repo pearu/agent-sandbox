@@ -17,8 +17,9 @@ from ..core.external import git
 from ..core.links import DIR
 from ..core.module import module
 from ..core.mounts import HOSTS, How, Mount
+from ..core.questions import Words
 from ..core.stores import OWN, Store
-from . import briefing
+from . import briefing, words
 from .briefing import Bound
 from .given import Handed
 from .links import HIDE, Told
@@ -37,9 +38,10 @@ def mounts(p: Plan, session: str, store: str, home: str) -> list[Mount]:
 
 
 class Briefs:
-    """By OF, for its project and its profile, and by what is HANDED of the line's answer; in SESSION, the launch's directory; for the role that has STORE, on the ACCOUNT of that name, "" for the base. CONDA is what it has of that, and RESTART the command that ends the role."""
+    """By OF, for its project and its profile, and by what is HANDED of the line's answer; in SESSION, the launch's directory; for the role that has STORE, on the ACCOUNT of that name, "" for the base. CONDA is what it has of that, and RESTART the command that ends the role. OWN is what the agent is started with, whose files go beside these."""
 
-    def __init__(self, of: Of, handed: Handed, session: str, store: Store, account: str, conda: Conda, restart: str, environ: Mapping[str, str]) -> None:
+    def __init__(self, of: Of, handed: Handed, session: str, store: Store, account: str, conda: Conda, restart: str, environ: Mapping[str, str], own: Words) -> None:
+        self.own = own
         self.of, self.handed, self.session, self.store, self.account, self.conda, self.restart, self.environ = of, handed, session, store, account, conda, restart, environ
         purpose = handed.channels.briefed
         self.digest = hashlib.sha256(purpose.text.encode(ENC, ERRS)).hexdigest() if purpose else ""
@@ -51,11 +53,12 @@ class Briefs:
         at = self.session + "/briefing/summary"  # a place for the mount, as bwrap makes none in a directory that is bound read-only
         new = {self.session + "/refused.log": b"", **{"%s/briefing/%s" % (self.session, name): text for name, text in briefing.files(self.values(rows, told, joins, pins)).items()}}
         try:
-            os.mkdir(at)
+            os.makedirs(at)
             for at, text in new.items():
                 files.own(at, text)
         except OSError as e:
             raise Refused(1, "briefing: %s could not be written: %s. Refusing to launch" % (at, e.strerror)) from e
+        words.laid(self.own, self.of.contract, self.session + "/briefing")
 
     def values(self, rows: Sequence[Row], told: Told, joins: Sequence[Join], pins: Pinned | None) -> briefing.Values:
         of, h, c, native = self.of, self.handed, self.handed.channels, self.handed.channels.preset.value == "native"

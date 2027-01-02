@@ -78,10 +78,10 @@ def test_a_question_is_one_line_too(said, monkeypatch):
 # ---- a text that is handed for bash to say ----
 
 
-@pytest.mark.parametrize("name", ["_acct_wrong", "_effort_lacks", "_auto_compact_lacks", "_join_not_compared", "_lf_unapproved"])
+@pytest.mark.parametrize("name", ["_acct_wrong", "_join_not_compared", "_lf_unapproved"])
 def test_a_sentence_of_the_answer_is_shown(name):
     """And what is no sentence is handed as it is: a path, a text."""
-    assert list(names.handed([("set", name, ODD), ("set", "_acct_dir", ODD), ("set", "_start_text", ODD)])) == [("set", name, SHOWN), ("set", "_acct_dir", ODD), ("set", "_start_text", ODD)]
+    assert list(names.handed([("set", name, ODD), ("set", "_acct_dir", ODD), ("add", "_agent_words", ODD)])) == [("set", name, SHOWN), ("set", "_acct_dir", ODD), ("add", "_agent_words", ODD)]
 
 
 def test_what_check_says_after_the_file_is_a_line_for_each_message():

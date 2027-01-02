@@ -272,18 +272,18 @@ def test_p_the_account(seen):
     assert of(seen(), "account:") == []
 
 
-@pytest.mark.parametrize("key, name, hook, given", [("effort", "low", "profile_effort_args", "before the agent's arguments"), ("auto-compact", "off", "profile_auto_compact_args", "in the briefing's settings")])
-def test_p_a_level(seen, key, name, hook, given):
+@pytest.mark.parametrize("key, name, given", [("effort", "low", "before the agent's arguments"), ("auto-compact", "off", "in the briefing's settings")])
+def test_p_a_level(seen, key, name, given):
     file = "[agent:a]\n%s = %%s\n" % key
     at, off = "%s: %s -- .agent-sandbox [agent:a]; " % (key, name), {"briefing": Word("off", "[briefing] mode")}
-    assert of(seen(file % name), key) == [at + "given by profile prof (%s) %s" % (hook, given)]
-    assert of(seen(file % name, module=said_by()), key) == [at + "NOT APPLIED: profile prof has no way to give its agent one (%s)" % hook] == of(seen(file % name, module=said_by(), reach=off), key)
-    assert of(seen(file % name, reach=off), key) == [at + ("NOT APPLIED: profile prof gives it in the briefing's settings, and the briefing is off" if key == "auto-compact" else "given by profile prof (%s) %s" % (hook, given))]
+    assert of(seen(file % name), key) == [at + "given by profile prof " + given]
+    assert of(seen(file % name, module=said_by()), key) == [at + "NOT APPLIED: profile prof has no way to give its agent one"] == of(seen(file % name, module=said_by(), reach=off), key)
+    assert of(seen(file % name, reach=off), key) == [at + ("NOT APPLIED: profile prof gives it in the briefing's settings, and the briefing is off" if key == "auto-compact" else "given by profile prof " + given)]
     assert of(seen(file % "-"), key) == ["%s: none, the agent's own (-, .agent-sandbox [agent:a])" % key]
 
 
 def test_p_the_levels_that_no_line_says(seen):
-    assert of(seen(), "effort", "auto-compact") == ["auto-compact: off -- the default for a role; given by profile prof (profile_auto_compact_args) in the briefing's settings"] and of(seen(role="default"), "effort", "auto-compact") == []
+    assert of(seen(), "effort", "auto-compact") == ["auto-compact: off -- the default for a role; given by profile prof in the briefing's settings"] and of(seen(role="default"), "effort", "auto-compact") == []
 
 
 def test_p_the_gpus(seen):

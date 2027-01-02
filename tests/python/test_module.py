@@ -39,11 +39,21 @@ def test_a_profile_with_no_module_or_an_empty_one_says_nothing(made):
 
 
 def test_what_a_module_starts_a_session_with_is_what_it_says(made):
-    w = made("from agent_sandbox.core.questions import Change, Words\ndef session(asked): return Words(('a',), asked.arguments[1:], ('z',), {'d/f': b'x'}, ('e/g',), ('s',), (Change('f', lambda text: text + b'.', lambda at, why: 1 / 0, 'd'),))\n").session(SESSION)
+    w = made("from agent_sandbox.core.questions import Change, Words\ndef session(asked): return Words(('a',), asked.arguments[1:], ('z',), {'d/f': b'x'}, ('e/g',), ('s',), (Change('f', lambda text: text + b'.', lambda at, why: 1 / 0, 'd'),))\n").session(SESSION._replace(directory="/b"))
     assert w[:6] == (("a",), ("x",), ("z",), {"d/f": b"x"}, ("e/g",), ("s",)) and (w.changes[0].to(b"x"), w.changes[0].done) == (b"x.", "d")
     with pytest.raises(Refused) as e:
         w.changes[0].lacks("at", "why")
     assert e.value.messages[0].endswith("/profile.py: a sentence of session() failed: ZeroDivisionError: division by zero")
+
+
+@pytest.mark.parametrize("what", ["files={'f': b''}", "copies=('f',)"])
+def test_a_session_that_is_given_no_directory_has_no_files(made, what):
+    """Which would be lost: with the briefing off, say."""
+    m = made("from agent_sandbox.core.questions import Words\ndef session(asked): return Words(%s)\n" % what)
+    assert m.session(SESSION._replace(directory="/b"))
+    with pytest.raises(Refused) as e:
+        m.session(SESSION)
+    assert e.value.messages[0].endswith("/profile.py: session() failed: ValueError: it gives files, and this session has no directory for any")
 
 
 WORDS = {**dict.fromkeys(("before", "own", "behind", "said"), ["None", "'x'", "['x']", "(3,)", "('a\\0',)"]), "files": ["None", "('f',)", "{'f': 'x'}", "{'/f': b''}", "{'../f': b''}", "{'d/../../f': b''}", "{'': b''}", "{'d/': b''}", "{'.': b''}", "{'d/.': b''}", "{3: b''}"],

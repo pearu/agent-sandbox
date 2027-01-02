@@ -89,6 +89,12 @@ class Who:
     levels: Levels | None = None
     said: tuple[str, ...] = ()
 
+    @property
+    def of_session(self) -> Levels:
+        """The levels that its session goes by, each of the file that it is of."""
+        of_role = agent.levels_of(self.role or "default", self.policy)
+        return of_role._replace(effort=self.levels.effort, auto_compact=self.levels.auto_compact) if self.levels else of_role
+
 
 class Check(NamedTuple):
     """--check of each of these PROFILES, by its own line; and what is SAID of those that are passed over. Or of none, where the project's file is why a launch would be refused: it is shown,

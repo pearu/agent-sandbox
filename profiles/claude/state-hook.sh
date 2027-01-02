@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # state-hook.sh EVENT [BACKGROUND [STATE]] -- the claude profile's state hooks (#287),
-# installed by profile_briefing_args, copied beside the briefing and run from there,
+# named in the session's settings (profile.py, session()), copied beside the briefing and run from there,
 # inside the sandbox. It records what the session is doing, for statusline.sh:
 #
 #   UserPromptSubmit          working     a turn is running

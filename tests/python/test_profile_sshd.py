@@ -19,6 +19,13 @@ def test_it_runs_its_server_alone_or_a_command_of_the_callers():
         assert (e.value.status, e.value.messages) == (1, ("profile sshd runs sshd itself, with no command and no arguments: asb --profile sshd --role NAME, in the project whose .agent-sandbox is its policy",))
 
 
+def test_no_second_server_joins_a_role_that_runs():
+    """However it was started: an --exec starts a role with no server in it."""
+    with pytest.raises(Refused) as e:
+        SSHD.runs(Line(joins="r"))
+    assert (e.value.status, e.value.messages) == (1, ("role 'r' is running already, and profile sshd starts sshd only when it starts the role. End it first: asb --profile sshd --role r --shutdown",))
+
+
 HOME = ("info", "[sshd] home = project: the sessions' HOME is the project directory %s, and every session starts there; dot-files a session's tools write go into the project")
 KEYS = "[sshd] authorized-keys = %s: whoever holds a key listed there logs in to this project's sshd roles, in their sandbox; the file is copied at each launch"
 INSIDE = "[sshd] authorized-keys = %s is inside the project directory, which every session can write: a session could add a key that the next launch lets in. Keep it outside the project"

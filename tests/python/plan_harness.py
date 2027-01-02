@@ -174,6 +174,15 @@ class World:
         """The profile, with MORE lines, whose module adds to a launch what HAS it (questions.Launch)."""
         self.on_disk(more, "from agent_sandbox.core.questions import Launch\ndef launch(asked):\n    return Launch(**%r)\n" % has)
 
+    def speaks(self, text, code="", more=""):
+        """The profile, with MORE lines, whose module's `session` gives Words(TEXT), by what was ASKED; and more CODE. It keeps what it was asked with (`asked`)."""
+        self.on_disk(more, "from agent_sandbox.core.questions import Change, Launch, Refused, Words\nLEVELS = ('effort', 'auto-compact')\nheard = []\ndef session(asked):\n    heard.append(asked)\n    return Words(%s)\n%s" % (text, code))
+
+    @property
+    def asked(self):
+        """All that the module was asked for a session with, since it was written."""
+        return module._loaded("pr", str(self.top / "profiles/pr")).has["heard"]
+
     def reach(self, conda=("", "read-only", ""), base="", tool="", ssh=(), proxy=(), allow=(), deny=(), **more):
         """What the line's answer has for the sandbox to reach: nothing, but what is said. CONDA: its environment, the mode of that, and its package cache, each "" for none; its BASE, and the directory of asb's micromamba, the TOOL. SSH: is its key
         unrestricted, the key, how long it is held, the network's mode, and the hosts. PROXY: that mode, the port, and `1` for each of retrieve-only, public, git refused, git's fetch alone; with the hosts to ALLOW and to DENY."""
@@ -186,18 +195,18 @@ class World:
         return reach.Reach(**{**has, **more})
 
     def words(self, *lines, role="a", account=None, declined=(), conda=("", "read-only", ""), base="", tool="", ssh=(), programs="", proxy=(), allow=(), deny=(), ca="", reached=None, tools="",
-              agent=(TRUE, ""), locale=(), briefing=False, environ=None, hide=None, briefed=None, login=None, sections=False, own=True, section=(), itself="pr", **more):
+              agent=(TRUE, ""), locale=(), briefing=False, environ=None, hide=None, briefed=None, login=None, sections=False, own=True, section=(), itself="pr", session=None, starts=None, **more):
         """What the engine hands a launch for LINES, by its groups; its environment; and whose launch it is. What the sandbox may reach is by `reach`, with what REACHED has; with PROGRAMS, a directory of them, before the system's; and the proxy's
-        CA. The TOOLS' environment; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING, with what the role is BRIEFED from, its LOGIN, and whether the file has SECTIONS for roles, and the session is the role's OWN; the SECTION of the file that has the profile's name; how a command names the agent, ITSELF; and what the caller's ENVIRONment has beside a home and a PATH."""
+        CA. The TOOLS' environment; the AGENT, its program and its directory; the caller's LC_ALL, the LOCALE; is there a BRIEFING, with what the role is BRIEFED from, its LOGIN, and whether the file has SECTIONS for roles, and the session is the role's OWN; the SECTION of the file that has the profile's name; the agent's own words in a SESSION of its, None for a launch of none, and what the line has for it, STARTS; how a command names the agent, ITSELF; and what the caller's ENVIRONment has beside a home and a PATH."""
         if not (self.top / "profiles").exists():
             self.on_disk()
         store = os.path.dirname(self.store.path) + "/" + role
         names, said = hide or plan.hidden(self.contract, None, role)
         r = dataclasses.replace(self.reach(conda, base, tool, ssh, proxy, allow, deny), **{"briefing": reach.Word("on" if briefing else "off"), **(reached or {})})
         c = dataclasses.replace(self.given(*lines, **more), briefed=briefed)
-        handed = given.Handed(c, r, tuple(names), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools), login, sections, own, tuple(section))
+        handed = given.Handed(c, r, tuple(names), tuple(said), *(ssh[1:3] or ("", "")), *proxy[1:2] or ("8888",), self.path(tools), login, sections, own, tuple(section), starts or given.Starts())
         groups = {"given": [handed.word], "agent": agent, "locale": locale,
-                  "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", itself], "declined": declined}
+                  "role": [store, account.name if account else "", account.directory if account else "", ROOT + "/components/connect-sync.py", itself], "declined": declined, **({} if session is None else {"session": session})}
         env = {"HOME": str(self.home), "PATH": "%s%s:/usr/bin:/bin" % (programs and programs + ":", self.programs), "AGENT_SANDBOX_PROXY_CA": ca or str(self.ca), **(environ or {})}
         return groups, env, role
 
@@ -206,8 +215,6 @@ class World:
         session = self.top / "session"
         shutil.rmtree(session, ignore_errors=True)
         session.mkdir()
-        if briefing:
-            (session / "briefing").mkdir()  # which the engine makes, for the files of the profile's hook
         groups, env, _ = self.words(*lines, briefing=briefing, **more)
         (session / "question").write_text(mounted.written(groups), encoding="utf-8", errors="surrogateescape")
         with contextlib.chdir(began or self.project):

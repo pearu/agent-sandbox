@@ -22,11 +22,13 @@ class Told(NamedTuple):
 
 
 class Line(NamedTuple):
-    """A line that runs something in a sandbox: is it --exec's, a command of the caller's own; the COMMAND by which it or the project's file named the agent, "" for none; and the agent's ARGUMENTS, or all the words of the caller's command."""
+    """A line that runs something in a sandbox: is it --exec's, a command of the caller's own; the COMMAND by which it or the project's file named the agent, "" for none; the agent's ARGUMENTS, or all the words of the caller's command. JOINS: the role that runs already, by
+    its name, where a session of the agent's joins one; that is known later than the rest, and asked by itself."""
 
     exec: bool = False
     command: str = ""
     arguments: tuple[str, ...] = ()
+    joins: str = ""
 
 
 class Linked(Exception):

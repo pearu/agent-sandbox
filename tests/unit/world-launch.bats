@@ -82,10 +82,10 @@ setup() {
   [ "$(setenv_last ONE_DIR)" = "$H/home/.one" ]
   [ "$(setenv_last TWO_DIR)" = "$H/home/.two" ]
   [ "$(setenv_last A)" = b=c ]
-  printf 'profile_env_set+=(A=1)\nprofile_ro_binds=(/x)\nprofile_prepare() { :; }\n' >"$H/profiles/own/profile.sh"
+  printf 'profile_env_set+=(A=1)\nprofile_ro_binds=(/x)\nprofile_prepare() { :; }\nprofile_start_args() { :; }\n' >"$H/profiles/own/profile.sh"
   run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb own
   [ "$status" -eq 1 ]
-  [[ "$output" == *"profile 'own': $H/profiles/own/profile.sh has profile_ro_binds, profile_env_set, profile_prepare(), which asb asks no script for: a variable goes in [env] of $H/profiles/own/agent-sandbox, the agent's state directory in [agent] base, and what a launch makes or shows in $H/profiles/own/profile.py, launch() and other_account() (docs/profiles.md)"* ]]
+  [[ "$output" == *"profile 'own': $H/profiles/own/profile.sh has profile_ro_binds, profile_env_set, profile_prepare(), profile_start_args(), which asb asks no script for: a variable goes in [env] of $H/profiles/own/agent-sandbox, the agent's state directory in [agent] base, what a launch makes or shows in $H/profiles/own/profile.py, launch() and other_account(), and what a session is started with in its session() (docs/profiles.md)"* ]]
   [ ! -s "$H/argv" ]
 }
 
@@ -101,4 +101,52 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"the directory in which this launch began was moved or replaced while it started: what is at '$H/other' is not it. Refusing to launch"* ]]
   [ ! -s "$H/argv" ]
+}
+
+# of_its_own -- a profile whose agent is `own`, with the module on stdin
+of_its_own() {
+  mkdir -p "$H/profiles/own"
+  printf '#!/bin/sh\n' >"$H/bin/own"
+  chmod +x "$H/bin/own"
+  : >"$H/profiles/own/profile.sh"
+  printf '[agent]\ncommand = own\n' >"$H/profiles/own/agent-sandbox"
+  cat >"$H/profiles/own/profile.py"
+}
+
+@test "what a profile's module prints is printed, and is no part of an answer: a launch, and a join, whose status is the one that the module refuses it with" {
+  of_its_own <<<'def session(asked): print("printed")'
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb own x
+  [ "$status" -eq 0 ]
+  [[ "$output" == *printed* ]]
+  [ "${JOINV[*]}" = "$H/bin/own x" ]
+  engine_bg AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --profile own --exec true
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb own x
+  [ "$status" -eq 0 ]
+  [[ "$output" == *printed* ]]
+  [ "${JOINV[*]}" = "$H/bin/own x" ]
+  printf 'from agent_sandbox.core.questions import Refused\ndef session(asked): raise Refused(5, "not this one")\n' >"$H/profiles/own/profile.py"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb own x
+  [ "$status" -eq 5 ]
+  [[ "$output" == *"agent-sandbox: not this one"* ]]
+  [ ! -s "$H/join" ]
+  release_bg
+}
+
+@test "a Ctrl-C while a join asks the profile's module ends that too, and the role takes the next line" {
+  of_its_own <<<'x = 1'
+  engine_bg AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb --profile own --exec true
+  printf 'import time\ndef session(asked):\n    open(%s, "w").close()\n    time.sleep(20)\n    open(%s, "w").close()\n' "'$H/asked'" "'$H/outlived'" >"$H/profiles/own/profile.py" # wait-ok: what the Ctrl-C has to end
+  # SIGINT at its default, as at a terminal, and a group of its own, which it goes to
+  printf '#!/bin/sh\nexec /usr/bin/env --default-signal=INT setsid -w %q "$@"\n' "$H/bin/asb" >"$H/bin/asb-own-group"
+  chmod +x "$H/bin/asb-own-group"
+  printf '#!/bin/bash\nwhile [[ ! -e %q ]]; do sleep 0.05; done\npkill -INT -g "$(pgrep -o -f %q)"\n' "$H/asked" "^bash $H/bin/asb own x" >"$H/ctrl-c" # wait-ok: a loop on a file that the module makes
+  bash "$H/ctrl-c" 3>&- &
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb-own-group own x
+  [ "$status" -eq 130 ]
+  [ ! -e "$H/outlived" ] # bats waits for all that has the line's output open
+  printf 'x = 1\n' >"$H/profiles/own/profile.py"
+  printf '#!/bin/sh\nexec timeout 10 %q "$@"\n' "$H/bin/asb" >"$H/bin/asb-soon" && chmod +x "$H/bin/asb-soon"
+  run_engine AGENT_SANDBOX_PROFILE_DIR="$H/profiles" -- asb-soon own x
+  [ "$status" -eq 0 ]
+  release_bg
 }

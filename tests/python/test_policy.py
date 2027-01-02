@@ -91,7 +91,7 @@ def bash_reads(tmp_path, files, views=PLAYED, loc="C", home=HOME):
     for name, data in files.items():
         p = policy.read(text_of(data), PROFILES)
         for view in views:
-            records = [("set", "_line_own", "0"), *bridge.played(p, home, view[1:], "claude"), ("closed", "", "")]
+            records = [("set", "_line_own", "0"), *bridge.played(p, home, view[1:]), ("closed", "", "")]
             cases.append((name, view[1:], cli.encoded(x for r in records for x in r)))
     n = min(len(cases), os.cpu_count() or 1)
     ps = []
@@ -124,7 +124,7 @@ WAS_READ = {("env", "set"): (ADD, "_df_env_set_by", "{glob}\t{value}"), ("env", 
             **{("briefing", k): (ADD, "_df_briefing_" + k, "{glob}\t{value}") for k in ("start", "context", "asking")}, **{("agent", k): (ADD, "_df_agent", "{glob}\t{key}\t{value}") for k in SECTIONS["agent"].keys}}
 HEADERS = {"share-memory": lambda glob: (SET, "_df_share_set", "1"), "briefing": lambda glob: (ADD, "_df_briefing_globs", glob)}  # the same, of a section's header alone
 NO_ROW = WAS_READ.keys()
-NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_role_globs", "the file's role globs", "_df_env_set", "_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
+NO_BASH = {name for _, name, _ in WAS_READ.values()} | {"_df_role_globs", "the file's role globs", "_df_env_set", "_df_share_set", "_df_briefing_globs", "_df_hosts_seen", "_df_profile_kv", "the profile's", "_df_profile_pairs", "_df_profile_vals", "_df_role_lines", "said"}
 
 
 def played(steps):
@@ -558,7 +558,7 @@ def test_an_account_s_name():
 
 def test_the_bridge_names_every_key_and_every_variable_of_the_parse():
     assert set(bridge.NAMES) == {(n, k) for n, g in SECTIONS.items() for k in g.keys}
-    names = {name for row in bridge.NAMES.values() for name, _ in row} | {"_df_profile_kv"}
+    names = {name for row in bridge.NAMES.values() for name, _ in row}
     assert {key for key, row in bridge.NAMES.items() if not row} == NO_ROW
     with open(ENGINE, encoding="utf-8") as fh:
         text = fh.read()

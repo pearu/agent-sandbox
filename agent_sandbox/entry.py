@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import NamedTuple
 
 from . import cli, core
-from .core import agent, approval, conda, connect, keeper, logins, profiles, proxy, questions, session_base, state_dir, which
+from .core import approval, conda, connect, keeper, logins, profiles, proxy, questions, session_base, state_dir, which
 from .core.connect import Of
 from .core.external import bwrap
 from .core.links import Record
@@ -30,7 +30,7 @@ from .core.stores import Store
 from .core.ways import Ways
 from .dotfile import bridge
 from .launch import file as launch
-from .launch import base, given, names, network, plan, reach, session, ssh_files, told, who
+from .launch import base, given, names, network, plan, prepared, reach, session, ssh_files, told, who, words
 from .trust import STANDS, Trust
 
 ANSWER = 3  # the descriptor that the answer goes to
@@ -181,6 +181,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
             raise core.Refused(w.status, w.text)
         r, given_, told_, port, handed = None, None, None, None, None
         starts = isinstance(w, who.Who) and not w.verb and x.verb == LAUNCH  # a session of the agent's
+        arguments = (*w.before, *x.command[1:], *w.after) if isinstance(w, who.Who) else ()  # the agent's own
         turn = environ.get("AGENT_SANDBOX_SERVE_TURN", "") if x.verb != "--check" else ""
         if isinstance(w, who.Who) and reach.needed(x):
             try:
@@ -197,11 +198,13 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                     files = ssh_files.judged(ssh_files.Asked(tuple(host for host, _ in r.ssh), r.unrestricted, x.last("--ssh-key"), x.last("--ssh-timeout"), r.net.value), ssh_files.Judge(_of(w, h).guard, os.getcwd(), Ways()))
                     if x.verb == "--check" and (text := ssh_files.not_run(files)):  # a launch says it as it asks ssh
                         core.msg(text)
-                handed = given.Handed(given_, r, key=x.last("--ssh-key"), timeout=x.last("--ssh-timeout"), port=port.number if port else "", tools=asb.tools,
-                                      login=logins.of(w.contract, w.account.name, h.state), sections=bool(w.policy and w.policy.role_globs), session=starts and turn != "summarize" or x.verb == "--serve")
                 told_ = told.told(view, _of(w, h), given_.each, r.briefing.value == "on", turn, starts or x.verb == "--check")
                 if starts and told_.start and told_.start.why:
                     raise told.refusal(told_.start, w.role or "default", asb.invoked)
+                watched = questions.Told(told_.inbox, told_.summary, told_.context.path, told_.asking.path)
+                handed = given.Handed(given_, r, key=x.last("--ssh-key"), timeout=x.last("--ssh-timeout"), port=port.number if port else "", tools=asb.tools,
+                                      login=logins.of(w.contract, w.account.name, h.state), sections=bool(w.policy and w.policy.role_globs), session=starts and turn != "summarize" or x.verb == "--serve",
+                                      starts=given.Starts(watched, w.of_session, told_.start.text if told_.start else "", turn != "", live.content is not None))
             except core.Refused as e:
                 if x.verb != "--check":
                     raise
@@ -222,7 +225,7 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                     for what, k in ("context", told_.context), ("asking", told_.asking):
                         if k.why:
                             core.msg("role '%s': %s; no %s file is written" % (w.role or "default", k.why, what))
-                of_told = [*names.of_told(told_ if starts else told_._replace(start=None), agent.levels_of(w.role or "default", w.policy))]
+                of_told = [*names.of_told(told_, w.of_session)]
                 if x.verb != "--check" and not w.keeper:
                     for text in (*session.unheard(x, r), *network.unheard(x, view, r, environ), *([port.said] if port and port.said else [])):
                         core.msg(text)
@@ -233,7 +236,10 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 out += [*names.of_reach(r), *(names.of_proxy(port.number) if port else ()), *names.of_given(given_), *of_told]
             out += _who(w, x, live, h, handed)
             if r and x.verb in (LAUNCH, "--exec"):  # the last that may refuse it
-                module(w.contract).runs(questions.Line(x.verb == "--exec", names.word_of(w, x), x.command if x.verb == "--exec" else (*w.before, *x.command[1:], *w.after)))
+                module(w.contract).runs(questions.Line(x.verb == "--exec", names.word_of(w, x), x.command if x.verb == "--exec" else arguments))
+            if starts and not reach.needed(x):  # with no sandbox, and so with no briefing and no store
+                alone = questions.Session(w.role or "default", os.getcwd(), environ["HOME"], arguments, lambda path: prepared.content(path, _of(w, h).guard))
+                out += names.of_words(words.given(w.contract, alone, w.of_session, words.NO_SANDBOX, lambda always, text: core.msg(text) if always or cli.verbose(x, environ) else None))
             if x.verb == "--check" and r and given_ and told_:
                 of = _of(w, h)
                 from .launch import check, mounted
@@ -242,6 +248,8 @@ def _answer(x: Line, own: tuple[str, ...], live: launch.Live, asb: Asb, environ:
                 for text in plan.hidden(w.contract, w.policy, of.role)[1]:
                     core.msg(text)
                 says = _asks(out, w, account, Store.of(h.state, w.contract.name, h.project, of.role), asb, environ)
+                if not {*w.named.words[1:2]} & {*w.contract.verbs}:  # a session of the agent's, by the words that the file gives it: --check itself takes none
+                    says["session"] = [*w.named.words[1:]]
                 looks = mounted.looked(of, core.session_base(environ) + "/check", says, environ, _trust(x, asb, environ, w.contract.name))
                 if told_.start and told_.start.why:  # a launch ends at it, before it comes to a link
                     looks = looks._replace(refuses=[("", told.refusal(told_.start, of.role, asb.invoked)), *looks.refuses], asks=())
@@ -299,7 +307,7 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Hand
     yield from names.of_who(w, x, versions)
     yield "set", "_links_view", Record(os.getcwd(), home).view(c.name, role)
     if w.policy is not None:
-        yield from bridge.played(w.policy, home, role, c.name)
+        yield from bridge.played(w.policy, home, role)
 
     of = _of(w, h)
     if x.verb == "--reset":
@@ -315,7 +323,6 @@ def _who(w: who.Who, x: Line, live: launch.Live, h: who.Host, handed: given.Hand
 
     yield from names.of_contract(c, slug, looks=x.verb in who.LOOKS)
     if handed:
-        yield from names.of_kept(given.kept_at(handed.channels, of))
         hide, said = plan.hidden(c, w.policy, role)
         section = w.policy.for_role(role).of_profile(c.name) if w.policy and c.name in w.policy.profiles else ()
         yield from names.of_handed(handed._replace(hide=tuple(hide), said=tuple(said), section=tuple((e.key, e.value) for e in section)))

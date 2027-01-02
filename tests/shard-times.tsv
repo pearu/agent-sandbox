@@ -96,7 +96,6 @@
 32.1	tests/unit/seccomp.bats
 18.7	tests/unit/serve-signals.bats
 59.4	tests/unit/serve.bats
-12.7	tests/unit/session-args.bats
 82.4	tests/unit/session-signals.bats
 200.2	tests/unit/setup-remote.bats
 5.9	tests/unit/shard.bats

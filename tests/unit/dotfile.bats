@@ -1384,7 +1384,7 @@ trust_signalled() {
   [ "$(cat "$sb/agent")" = $'line\nclaude' ]
 }
 
-@test "[agent:<glob>] effort: the profile's effort words (profile_effort_args) before the agent's own arguments, for that role and no other; before --resume's words; a typed command too" {
+@test "[agent:<glob>] effort: the profile's effort words before the agent's own arguments, for that role and no other; before --resume's words; a typed command too" {
   printf '[connect:*]\n[agent:r]\ncommand = claude --model x\neffort = high\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine -- asb --role r
@@ -1435,15 +1435,15 @@ trust_signalled() {
 @test "the review and --check show a role's effort level and where it came from" {
   printf '[connect:*]\n[agent]\neffort = medium\n[agent:r1]\neffort = high\n[agent:r*]\neffort = low\n' >"$PROJ/.agent-sandbox"
   run_review
-  [[ "$output" == *"[agent] effort = medium: every role run at the effort level medium, given to their agent by its profile (profile_effort_args) before the agent's own arguments"* ]]
+  [[ "$output" == *"[agent] effort = medium: every role run at the effort level medium, given to their agent by its profile before the agent's own arguments"* ]]
   [[ "$output" == *"[agent:r1] effort = high: the roles r1 run at the effort level high"* ]]
   [[ "$output" == *"[agent:r1] effort = high: role r1 takes the later [agent:r*] effort = low instead"* ]]
   trust "$PROJ"
   run_engine -- asb --check --role q claude
   [ "$status" -eq 0 ]
-  [[ "$output" == *"  effort: medium -- .agent-sandbox [agent]; given by profile claude (profile_effort_args) before the agent's arguments"* ]]
+  [[ "$output" == *"  effort: medium -- .agent-sandbox [agent]; given by profile claude before the agent's arguments"* ]]
   run_engine -- asb --check --role r2 claude
-  [[ "$output" == *"  effort: low -- .agent-sandbox [agent:r*]; given by profile claude (profile_effort_args) before the agent's arguments"* ]]
+  [[ "$output" == *"  effort: low -- .agent-sandbox [agent:r*]; given by profile claude before the agent's arguments"* ]]
   [[ "$output" == *"  agent: [agent:r*] effort = low"* ]]
 }
 
@@ -1474,63 +1474,63 @@ trust_signalled() {
   release_bg
 }
 
-@test "[agent] effort: profile_effort_args is called once for a launch, a typed command and a join, and never for --exec, a verb, a role verb, --check, effort = - or no level" {
-  effort_hook_profiles
+@test "[agent] effort: the profile is asked for one session with it at a launch, a typed command and a join, and at no --exec, verb, role verb, effort = - or no level" {
+  levels_profiles
   printf '[connect:*]\n[agent]\ncommand = claude\neffort = high\n[agent:gate]\neffort = -\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine "$PE" -- asb --role r
   [ "$status" -eq 0 ]
-  [ "$(effort_calls)" = high ]
+  [ "$(efforts_asked)" = high ]
   [ "${JOINV[*]:1}" = "--effort high" ]
   run_engine "$PE" -- asb --role r claude -p hi
   [ "$status" -eq 0 ]
-  [ "$(effort_calls)" = high ]
+  [ "$(efforts_asked)" = high ]
   [ "${JOINV[*]:1}" = "--effort high -p hi" ]
   run_engine "$PE" -- asb --role r --profile claude --exec true x
   [ "$status" -eq 0 ]
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   [ "${JOINV[*]}" = "true x" ]
   run_engine "$PE" -- asb --role r --check claude
   [ "$status" -eq 0 ]
-  [ -z "$(effort_calls)" ]
+  efforts_asked >/dev/null # --check asks what a launch would
   # effort = -: no level, no call
   run_engine "$PE" -- asb --role gate claude -p hi
   [ "$status" -eq 0 ]
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   [ "${JOINV[*]:1}" = "-p hi" ]
   # a running role: its join gets the level; a verb (the profile's), --status and
   # --shutdown do not
   engine_bg "$PE" -- asb --role r claude
-  effort_calls >/dev/null
+  efforts_asked >/dev/null
   run_engine "$PE" -- asb --role r claude -p hi
   [ "$status" -eq 0 ]
   [[ "$output" == *"joining role 'r'"* ]]
-  [ "$(effort_calls)" = high ]
+  [ "$(efforts_asked)" = high ]
   [ "${JOINV[*]:1}" = "--effort high -p hi" ]
   run_engine "$PE" -- asb --role r claude agents
   [ "$status" -eq 0 ]
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   [ "${JOINV[*]:1}" = "agents" ]
   # the level is the project's file's as it is now, not as the role started: approved again with another, and changed without
   sed -i 's/high/low/' "$PROJ/.agent-sandbox"
   run_engine "$PE" -- asb --role r claude -p hi
   [ "$status" -eq 0 ]
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   trust "$PROJ"
   run_engine "$PE" -- asb --role r claude -p hi
   [ "$status" -eq 0 ]
-  [ "$(effort_calls)" = low ]
+  [ "$(efforts_asked)" = low ]
   run_engine "$PE" -- asb --role r --status
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   run_engine "$PE" -- asb --role r --shutdown
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   release_bg
   # no level at all: no call
   printf '[connect:*]\n[agent]\ncommand = claude\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine "$PE" -- asb --role r claude -p hi
   [ "$status" -eq 0 ]
-  [ -z "$(effort_calls)" ]
+  [ -z "$(efforts_asked)" ]
   [ "${JOINV[*]:1}" = "-p hi" ]
 }
 
@@ -1651,71 +1651,71 @@ trust_signalled() {
   [[ "$output" == *"[agent] auto-compact names no value (auto-compact = on off idle-off, or - for none); ignoring"* ]]
 }
 
-@test "[agent] auto-compact: [agent:<glob>] beats [agent], whatever the order; - is none for the roles it names, whatever a weaker line or the default for a role says; profile_auto_compact_args once per launch" {
-  effort_hook_profiles
+@test "[agent] auto-compact: [agent:<glob>] beats [agent], whatever the order; - is none for the roles it names, whatever a weaker line or the default for a role says; the profile has it once per launch" {
+  levels_profiles
   printf '[connect:*]\n[agent:r*]\nauto-compact = idle-off\n[agent]\ncommand = claude\nauto-compact = on\n[agent:gate]\nauto-compact = -\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine "$PE" -- asb --role r1 claude -p hi
   [ "$status" -eq 0 ]
-  [ "$(auto_compact_calls)" = idle-off ]
+  [ "$(auto_compacts_asked)" = idle-off ]
   [[ "$output" == *"auto-compact: idle-off (.agent-sandbox [agent:r*])"* ]]
   run_engine "$PE" -- asb --role q claude -p hi
   [ "$status" -eq 0 ]
-  [ "$(auto_compact_calls)" = on ]
+  [ "$(auto_compacts_asked)" = on ]
   [[ "$output" == *"auto-compact: on (.agent-sandbox [agent])"* ]]
   # -: no value, no call, nothing said -- not even the default for a role
   run_engine "$PE" -- asb --role gate claude -p hi
   [ "$status" -eq 0 ]
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   [[ "$output" != *"auto-compact"* ]]
   # no line: off for a role, nothing for the plain session
   printf '[connect:*]\n[agent]\ncommand = claude\n[agent:gate]\nauto-compact = -\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine "$PE" -- asb --role r claude -p hi
   [ "$status" -eq 0 ]
-  [ "$(auto_compact_calls)" = off ]
+  [ "$(auto_compacts_asked)" = off ]
   [[ "$output" == *"auto-compact: off (the default for a role)"* ]]
   run_engine "$PE" -- asb claude -p hi
   [ "$status" -eq 0 ]
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   run_engine "$PE" -- asb --role gate claude -p hi
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   # never for --exec, --check, a verb, --status or --shutdown; once for a join
   run_engine "$PE" -- asb --role r --profile claude --exec true x
   [ "$status" -eq 0 ]
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   run_engine "$PE" -- asb --role r --check claude
   [ "$status" -eq 0 ]
-  [ -z "$(auto_compact_calls)" ]
+  auto_compacts_asked >/dev/null # --check asks what a launch would
   engine_bg "$PE" -- asb --role r claude
-  auto_compact_calls >/dev/null
+  auto_compacts_asked >/dev/null
   run_engine "$PE" -- asb --role r claude -p hi
   [ "$status" -eq 0 ]
   [[ "$output" == *"joining role 'r'"* ]]
-  [ "$(auto_compact_calls)" = off ]
+  [ "$(auto_compacts_asked)" = off ]
   run_engine "$PE" -- asb --role r claude agents
   [ "$status" -eq 0 ]
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   run_engine "$PE" -- asb --role r --status
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   run_engine "$PE" -- asb --role r --shutdown
-  [ -z "$(auto_compact_calls)" ]
+  [ -z "$(auto_compacts_asked)" ]
   release_bg
 }
 
 @test "the review and --check show a role's auto-compact value and where it came from, the default for a role included" {
   printf '[connect:*]\n[agent]\nauto-compact = on\n[agent:r1]\nauto-compact = off\n[agent:r*]\nauto-compact = idle-off\n[agent:g]\nauto-compact = -\n' >"$PROJ/.agent-sandbox"
   run_review
-  [[ "$output" == *"[agent] auto-compact = on: every role run with auto-compact on, given to their agent by its profile (profile_auto_compact_args) in the briefing's settings"* ]]
+  [[ "$output" == *"[agent] auto-compact = on: every role run with auto-compact on, given to their agent by its profile in the briefing's settings"* ]]
   [[ "$output" == *"[agent:r1] auto-compact = off: the roles r1 run with auto-compact off"* ]]
   [[ "$output" == *"[agent:r1] auto-compact = off: role r1 takes the later [agent:r*] auto-compact = idle-off instead"* ]]
   [[ "$output" == *"[agent:g] auto-compact = -: the roles g run with their agent's own default for compaction, whatever a weaker line says, and not the default for a role (off)"* ]]
   trust "$PROJ"
   run_engine -- asb --check --role q claude
   [ "$status" -eq 0 ]
-  [[ "$output" == *"  auto-compact: on -- .agent-sandbox [agent]; given by profile claude (profile_auto_compact_args) in the briefing's settings"* ]]
+  [[ "$output" == *"  auto-compact: on -- .agent-sandbox [agent]; given by profile claude in the briefing's settings"* ]]
   run_engine -- asb --check --role r2 claude
-  [[ "$output" == *"  auto-compact: idle-off -- .agent-sandbox [agent:r*]; given by profile claude (profile_auto_compact_args) in the briefing's settings"* ]]
+  [[ "$output" == *"  auto-compact: idle-off -- .agent-sandbox [agent:r*]; given by profile claude in the briefing's settings"* ]]
   [[ "$output" == *"  agent: [agent:r*] auto-compact = idle-off"* ]]
   run_engine -- asb --check --role g claude
   [[ "$output" == *"  auto-compact: none, the agent's own (-, .agent-sandbox [agent:g])"* ]]
@@ -1723,7 +1723,7 @@ trust_signalled() {
   printf '[connect:*]\n' >"$PROJ/.agent-sandbox"
   trust "$PROJ"
   run_engine -- asb --check --role q claude
-  [[ "$output" == *"  auto-compact: off -- the default for a role; given by profile claude (profile_auto_compact_args) in the briefing's settings"* ]]
+  [[ "$output" == *"  auto-compact: off -- the default for a role; given by profile claude in the briefing's settings"* ]]
   run_engine -- asb --check claude
   [ "$status" -eq 0 ]
   [[ "$output" != *"auto-compact"* ]]
@@ -1737,7 +1737,7 @@ trust_signalled() {
   run_engine -- asb --preset none --role r claude mcp list
   [ "$status" -eq 0 ]
   [[ "$output" == *"stub-agent argv: mcp list"* ]]
-  [[ "$output" == *"role 'r': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings (profile_briefing_args), and --preset none gives its agent no briefing"* ]]
+  [[ "$output" == *"role 'r': its auto-compact value off (the default for a role) is not applied: profile 'claude' gives it in the briefing's settings, and --preset none gives its agent no briefing"* ]]
   [ "$(grep -c 'is not applied' <<<"$output")" -eq 1 ]
   # a verb: no value at all
   run_engine -- asb --preset none --role r claude agents

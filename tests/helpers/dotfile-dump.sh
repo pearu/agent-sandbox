@@ -11,7 +11,6 @@ set -uo pipefail
 # shellcheck source=/dev/null
 source "$1"
 
-ARRAYS=(_df_profile_kv)
 GLOBBED=(_df_serve)
 
 put() { (($# == 1)) || printf '%s\0' "$1" "$(($# - 1))" "${@:2}"; }
@@ -24,15 +23,11 @@ picks() { # ROLE -- by the engine's own readers of the lines kept with a glob
 }
 
 dump() { # FILE ROLE ANSWER
-  local -a "${ARRAYS[@]}" "${GLOBBED[@]}" got=() _contract=() kept
+  local -a "${GLOBBED[@]}" got=() _contract=() kept
   local profile=claude _line_own="" _line_open="" v e i role="$2" ans="$3"
-  for v in "${ARRAYS[@]}" "${GLOBBED[@]}"; do eval "$v=()"; done
+  for v in "${GLOBBED[@]}"; do eval "$v=()"; done
   _as_line_play || return 1
   printf '%s\0' "$1" "$2"
-  for v in "${ARRAYS[@]}"; do
-    local -n arr="$v"
-    put "$v" ${arr[@]+"${arr[@]}"}
-  done
   for v in "${GLOBBED[@]}"; do
     local -n arr="$v"
     kept=()

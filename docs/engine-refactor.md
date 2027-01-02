@@ -302,8 +302,8 @@ Each opens its source once, part by part, as the launch judged it, with no part 
 name once it is whole. A launch opens every source before it makes anything, and then reads (`launch/made.py`); a session that joins has its stores made by a question of bash's (`_as_read`), until Stage 6. The sync itself stays a component, `components/connect-sync.py`, which the package loads and hands the opening. The component answers with values, and what a launch says of them is made here (`Notices`), a sentence for each file.
 `tests/python/test_reads.py` and `test_opened.py` hold it by clause.
 
-**What a role keeps for a path** has one name, by whose path it is, what it is, the path and the scope: `Store.slot`, in `core/stores.py` (Stage 5a, T117). `--reset` goes by it (`launch/reset.py`, held by `tests/python/test_reset.py`), and so does what the
-claude profile's script is told of its config channel's store (`_channel_at`). A launch's plan goes by it too (`launch/plan.py`), so nothing else names a store.
+**What a role keeps for a path** has one name, by whose path it is, what it is, the path and the scope: `Store.slot`, in `core/stores.py` (Stage 5a, T117). `--reset` goes by it (`launch/reset.py`, held by `tests/python/test_reset.py`), and so does a
+session that joins, for the role's own files that its profile changes (`kept_at`, `launch/given.py`). A launch's plan goes by it too (`launch/plan.py`), so nothing else names a store.
 
 **What the links and the pins make of a launch's mounts** (`launch/links.py`, `launch/pins.py`, Stage 5a, T116). Each is a function of a list of mounts, the paths that were declared, and
 the host, which is read into one table, each part of each path once (`core/ways.py`). The links: a mount goes to where the links on the way of its place lead, and with it each that lies below, and binds what its declared source leads to; what gives the role something that it has not without the link, in the link's mode, is named, for the gate; and what an approved link
