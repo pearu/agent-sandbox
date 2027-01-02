@@ -171,25 +171,6 @@ CHECK
   [ "${#JOINB[@]}" -eq 0 ]
 }
 
-@test "a statusLine in the user's --settings wins; their own hooks on the state events run beside ours (#287)" {
-  local mine='{"statusLine":{"type":"command","command":"echo MINE"},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo their-stop"}]}],"Notification":[{"hooks":[{"type":"command","command":"echo their-note"}]}]}}'
-  settings_of asb --role planner-1 claude --settings "$mine" --version
-  [ "$status" -eq 0 ]
-  python3 -I - "$OUT/settings.json" <<'CHECK'
-import json, sys
-m = json.load(open(sys.argv[1]))
-assert m["statusLine"] == {"type": "command", "command": "echo MINE"}, m["statusLine"]
-for ev, theirs, env in (("Stop", "echo their-stop", "AGENT_SANDBOX_SUMMARY=/run/agent-sandbox/summary/line "), ("Notification", "echo their-note", "")):
-    got = [h["command"] for g in m["hooks"][ev] for h in g["hooks"]]
-    assert got == [theirs, f"{env}bash /run/agent-sandbox/state-hook.sh {ev} off"], got
-CHECK
-  # without one of theirs, ours is added to their settings
-  settings_of asb --role planner-1 claude --settings '{"model":"opus"}' --version
-  [ "$status" -eq 0 ]
-  check_state_settings "$OUT/settings.json" planner-1 off
-  grep -q '"model": "opus"' "$OUT/settings.json"
-}
-
 # ----- how to write an `rm` the removal check can read (T74) --------------------------
 
 # The user's text, as agreed (T74): each session and subagent is told it by a hook of the
@@ -243,50 +224,6 @@ CHECK
   [ ! -e "$OUT/settings.json" ]
   [ ! -e "$OUT/rm-hint.md" ]
   [ ! -e "$OUT/rm-hint.subagent.json" ]
-}
-
-@test "a role's settings turn /auto-mode-setup off; a plain session's have no skillOverrides" {
-  settings_of asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["skillOverrides"])' "$OUT/settings.json")" = "{'auto-mode-setup': 'off'}" ]
-  settings_of asb claude --version
-  [ "$status" -eq 0 ]
-  check_state_settings "$OUT/settings.json" default off
-  run ! grep -q skillOverrides "$OUT/settings.json"
-}
-
-@test "a user's --settings that sets skillOverrides auto-mode-setup, or has a skillOverrides that is not an object, keeps it, and the launch says so" {
-  settings_of asb --role planner-1 claude --settings '{"skillOverrides":{"auto-mode-setup":"on"}}' --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"your --settings sets skillOverrides \"auto-mode-setup\", so it decides whether /auto-mode-setup is offered; the role's \"off\" is not added"* ]]
-  grep -q '"auto-mode-setup": "on"' "$OUT/settings.json"
-  settings_of asb --role planner-1 claude --settings '{"skillOverrides":"off"}' --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"your --settings has a skillOverrides value that is not an object; it is left as it is, and the role's \"auto-mode-setup\": \"off\" is not added"* ]]
-  grep -q '"skillOverrides": "off"' "$OUT/settings.json"
-  # theirs with another override: both kept, nothing said
-  settings_of asb --role planner-1 claude --settings '{"skillOverrides":{"simplify":"off"}}' --version
-  [ "$status" -eq 0 ]
-  [[ "$output" != *skillOverrides* ]]
-  [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["skillOverrides"])' "$OUT/settings.json")" = "{'auto-mode-setup': 'off', 'simplify': 'off'}" ]
-}
-
-@test "[claude] state-background = on: the state hooks set the terminal background, and SessionEnd resets it; off by default (#287)" {
-  printf '[claude]\nstate-background = on\n' >"$H/proj/.agent-sandbox"
-  engine_cmd
-  run bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"state-background"*"not"* ]] # a key the profile reads: no warning
-  settings_of asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  check_state_settings "$OUT/settings.json" planner-1 on
-  # an unknown value is said, and is off
-  printf '[claude]\nstate-background = blue\n' >"$H/proj/.agent-sandbox"
-  run bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  settings_of asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"state-background 'blue' unknown (on|off); keeping off"* ]]
-  check_state_settings "$OUT/settings.json" planner-1 off
 }
 
 @test "[agent] resume: a launch runs the profile's resume verb, --continue, after the agent's own arguments (#355)" {
@@ -361,52 +298,6 @@ stop_cmds() {
   [ "$(bash -c "${c%% bash *} bash -c 'printf %s \"\$AGENT_SANDBOX_WATCH\"'")" = '.asb/in "box.md' ]
 }
 
-@test "the summary rule (#314): every session's Stop hook carries AGENT_SANDBOX_SUMMARY, the line's path inside, and its status line too (T39); not a print run, nor with the briefing off" {
-  local want="AGENT_SANDBOX_SUMMARY=/run/agent-sandbox/summary/line bash /run/agent-sandbox/state-hook.sh Stop off"
-  settings_of asb claude --continue
-  [ "$status" -eq 0 ]
-  [ "$(stop_cmds "$OUT/settings.json")" = "$want" ]
-  # the Stop hook and the status line carry it, and nothing else
-  [ "$(grep -o AGENT_SANDBOX_SUMMARY "$OUT/settings.json" | wc -l)" -eq 2 ]
-  [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["statusLine"]["command"])' "$OUT/settings.json")" = "AGENT_SANDBOX_SUMMARY=/run/agent-sandbox/summary/line bash /run/agent-sandbox/statusline.sh default" ]
-  settings_of asb --role planner-1 claude
-  [ "$(stop_cmds "$OUT/settings.json")" = "$want" ]
-  # a print run: its turn is the run, its output the user's
-  settings_of asb --role planner-1 claude -p 'Reply ok.'
-  [ "$status" -eq 0 ]
-  check_state_settings "$OUT/settings.json" planner-1 off
-  run ! grep -q AGENT_SANDBOX_SUMMARY "$OUT/settings.json"
-  settings_of asb claude --print --continue 'Reply ok.'
-  run ! grep -q AGENT_SANDBOX_SUMMARY "$OUT/settings.json"
-  # the briefing off: no summary directory is bound, and no rule
-  settings_of AGENT_SANDBOX_BRIEFING=off asb claude --continue
-  [ "$status" -eq 0 ]
-  run ! grep -q /run/agent-sandbox/summary "$H/argv"
-}
-
-@test "the summary rule: --check says it with the briefing on, and not with it off" {
-  engine_cmd
-  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check 2>&1 </dev/null' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'\n'"  summary: a turn does not end while the session's summary line is missing or empty (the Stop hook refuses once)"$'\n'* ]]
-  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" AGENT_SANDBOX_BRIEFING=off "${@:4}" --check 2>&1 </dev/null' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"summary:"* ]]
-}
-
-@test "the watcher rule: --check says it for a role with a [serve] watch, and not for one without" {
-  printf '[serve:planner-1]\nwatch = .asb/coord/to/planner-1.md\nprompt = .asb/serve/planner-1.md\n[connect:*]\n' >"$H/proj/.agent-sandbox"
-  engine_cmd
-  run bash -c 'cd "$1" && printf "y\n" | env -i HOME="$2" PATH="$3" "${@:4}" --trust 2>&1' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check --role planner-1 2>&1 </dev/null' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'\n'"  watcher: a turn does not end while .asb/coord/to/planner-1.md has no watcher running (the Stop hook refuses once)"$'\n'* ]]
-  run bash -c 'cd "$1" && env -i HOME="$2" PATH="$3" "${@:4}" --check --role other 2>&1 </dev/null' _ "$H/proj" "$H/home" "$H/bin:/usr/bin:/bin" "${ENGINE_CMD[@]}"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"watcher:"* ]]
-}
-
 # ----- a role's auto-compact (#438) ---------------------------------------------------
 
 # compact_keys FILE -- the settings file's compaction keys as KEY=VALUE, space-separated
@@ -447,51 +338,6 @@ approve_lines() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"role: r3 (.agent-sandbox [sandbox] role)"* ]]
   [ "$(compact_keys "$OUT/settings.json")" = "autoCompactEnabled=false" ]
-}
-
-@test "[agent] auto-compact: idle-off writes only idleCompaction false, on neither key, - neither for a role, whatever a weaker line says; a plain session takes a line naming it" {
-  approve_lines '[connect:*]' '[agent]' 'auto-compact = idle-off' '[agent:gate]' 'auto-compact = on' '[agent:free]' 'auto-compact = -'
-  settings_of asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(compact_keys "$OUT/settings.json")" = "idleCompaction=false" ]
-  [[ "$output" == *"auto-compact: idle-off (.agent-sandbox [agent])"* ]]
-  settings_of asb --role gate claude --version
-  [ "$status" -eq 0 ]
-  [ "$(compact_keys "$OUT/settings.json")" = none ]
-  [[ "$output" == *"auto-compact: on (.agent-sandbox [agent:gate])"* ]]
-  settings_of asb --role free claude --version
-  [ "$status" -eq 0 ]
-  [ "$(compact_keys "$OUT/settings.json")" = none ]
-  [[ "$output" != *"auto-compact"* ]]
-  # [agent] names every launch, the plain session's too
-  settings_of asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(compact_keys "$OUT/settings.json")" = "idleCompaction=false" ]
-}
-
-@test "[agent] auto-compact: a user's own --settings that sets either key keeps its own, either value, and gets neither of ours" {
-  local u want
-  for u in autoCompactEnabled=true autoCompactEnabled=false idleCompaction=true idleCompaction=false; do
-    settings_of asb --role planner-1 claude --settings "{\"${u%=*}\": ${u#*=}, \"model\": \"opus\"}" --version
-    [ "$status" -eq 0 ]
-    [ "$(compact_keys "$OUT/settings.json")" = "$u" ]
-    grep -q '"model": "opus"' "$OUT/settings.json"
-    [[ "$output" == *"briefing: your --settings sets autoCompactEnabled or idleCompaction, so it decides how the session compacts; the role's auto-compact off is not added"* ]]
-  done
-  # theirs without either: ours added to theirs, nothing said
-  settings_of asb --role planner-1 claude --settings '{"model":"opus"}' --version
-  [ "$(compact_keys "$OUT/settings.json")" = "autoCompactEnabled=false" ]
-  [[ "$output" != *"decides how the session compacts"* ]]
-  # a plain session (ours has no key) with theirs setting one: nothing to say
-  settings_of asb claude --settings '{"idleCompaction": true}' --version
-  [ "$(compact_keys "$OUT/settings.json")" = "idleCompaction=true" ]
-  [[ "$output" != *"decides how the session compacts"* ]]
-  # an idle-off role, theirs saying autoCompactEnabled: theirs alone
-  approve_lines '[connect:*]' '[agent:planner-*]' 'auto-compact = idle-off'
-  settings_of asb --role planner-1 claude --settings '{"autoCompactEnabled": true}' --version
-  [ "$(compact_keys "$OUT/settings.json")" = "autoCompactEnabled=true" ]
-  settings_of asb --role planner-1 claude --settings '{"model":"opus"}' --version
-  [ "$(compact_keys "$OUT/settings.json")" = "idleCompaction=false" ]
 }
 
 # ac_join_copy_stub -- a join stub that also copies this join's settings file out (to

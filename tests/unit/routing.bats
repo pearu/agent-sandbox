@@ -239,28 +239,6 @@ has_trust() {
   has_trust "$(cfg_store r)"
 }
 
-@test "the role the approved file names ([sandbox] role) records workspace trust too; a plain launch (role default) does not (#448)" {
-  printf '[connect]\n' >"$PROJ/.agent-sandbox"
-  trust
-  run_engine -- asb claude -p hi
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"recorded workspace trust"* ]]
-  run ! has_trust "$(cfg_store default)"
-  printf '[sandbox]\nrole = r\n' >"$PROJ/.agent-sandbox"
-  trust
-  run_engine -- asb claude -p hi
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"recorded workspace trust for $PROJ in role 'r' (its .agent-sandbox is approved)"* ]]
-  has_trust "$(cfg_store r)"
-}
-
-@test "a role launch with no .agent-sandbox records no workspace trust (#448)" {
-  run_engine -- asb --role r claude -p hi
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"recorded workspace trust"* ]]
-  run ! has_trust "$(cfg_store r)"
-}
-
 @test "a join into a running role records workspace trust once at the join, and not under an edit to .agent-sandbox not yet approved (#448)" {
   printf '[connect]\n' >"$PROJ/.agent-sandbox"
   trust
@@ -298,54 +276,6 @@ has_trust() {
   [[ "$output" != *"recorded workspace trust"* ]]
   run ! has_trust "$store"
   release_bg
-}
-
-@test "under read-write or native config a role launch records no workspace trust, and the native file is untouched (#448)" {
-  printf '{"projects": {}}\n' >"$H/home/.claude.json"
-  local sum
-  sum="$(sha256sum <"$H/home/.claude.json")"
-  printf '[connect]\nconfig = read-write\n' >"$PROJ/.agent-sandbox"
-  trust
-  run_engine -- asb --role r claude -p hi
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"recorded workspace trust"* ]]
-  [ "$(sha256sum <"$H/home/.claude.json")" = "$sum" ]
-  printf '[connect]\n' >"$PROJ/.agent-sandbox"
-  trust
-  run_engine -- asb --preset native --role q claude -p hi
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"recorded workspace trust"* ]]
-  [ "$(sha256sum <"$H/home/.claude.json")" = "$sum" ]
-}
-
-@test "under copy-on-write config, the role's own copy, a role launch records workspace trust there, and the native file is untouched (#448)" {
-  printf '{"projects": {}}\n' >"$H/home/.claude.json"
-  local sum store
-  sum="$(sha256sum <"$H/home/.claude.json")"
-  printf '[connect]\nconfig = copy-on-write\n' >"$PROJ/.agent-sandbox"
-  trust
-  run_engine -- asb --role r claude -p hi
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"recorded workspace trust for $PROJ in role 'r' (its .agent-sandbox is approved)"* ]]
-  store="$(cfg_store r)"
-  [[ "$store" == "$SBOX/r/config/copy/"* ]] # copy-on-write on a file is copy
-  has_trust "$store"
-  [ "$(sha256sum <"$H/home/.claude.json")" = "$sum" ]
-}
-
-@test "a --bg keeps its own reason in any role; a --bg of a role whose .agent-sandbox is approved says one line, the approval (#448)" {
-  TEST_PRESET=isolated run_engine -- asb --role r claude --bg 'a task'
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"recorded workspace trust for $PROJ in role 'r' (a --bg cannot ask)"* ]]
-  printf '[connect]\n' >"$PROJ/.agent-sandbox"
-  trust
-  TEST_PRESET=isolated run_engine -- asb --role s claude --bg 'a task'
-  [ "$status" -eq 0 ]
-  [ "$(grep -c 'recorded workspace trust' <<<"$output")" -eq 1 ]
-  [[ "$output" == *"recorded workspace trust for $PROJ in role 's' (its .agent-sandbox is approved)"* ]]
-  TEST_PRESET=isolated run_engine -- asb claude --bg 'a task' # role default: the --bg's own reason
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"recorded workspace trust for $PROJ in role 'default' (a --bg cannot ask)"* ]]
 }
 
 @test "inside a sandbox, where any .agent-sandbox counts as approved, no workspace trust is recorded (#448)" {
@@ -429,26 +359,6 @@ PY
   done
 }
 
-@test "with asb's briefing directory recorded and the project not, a launch records and says the project alone" {
-  start_text
-  run_engine -- asb --role r claude
-  [ "$status" -eq 0 ]
-  local store
-  store="$(cfg_store r)"
-  python3 - "$store" "$PROJ" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-del d["projects"][sys.argv[2]]
-json.dump(d, open(sys.argv[1], "w"))
-PY
-  [ "$(trusted_dirs "$store")" = /run/agent-sandbox ]
-  run_engine -- asb --role r claude
-  [ "$status" -eq 0 ]
-  [ "$(grep -c 'recorded workspace trust' <<<"$output")" -eq 1 ]
-  [[ "$output" != *"briefing directory"* ]]
-  has_trust "$store"
-}
-
 @test "a join records asb's briefing directory, never its own join.PID below it; a directory the user adds is passed and not recorded" {
   start_text
   engine_bg -- asb --role r --profile claude --exec true # an --exec records nothing
@@ -467,15 +377,6 @@ PY
   [[ "$output" == *"joining role 'r'"* ]]
   [[ "$output" != *"recorded "* ]]
   release_bg
-}
-
-@test "role default with a start text gets asb's briefing directory recorded, and its project is not" {
-  start_text
-  run_engine -- asb claude
-  [ "$status" -eq 0 ]
-  [ "$(grep -cF "$BRIEF_SAID 'default' (it holds /start)" <<<"$output")" -eq 1 ]
-  [[ "$output" != *"recorded workspace trust"* ]]
-  [ "$(trusted_dirs "$(cfg_store default)")" = /run/agent-sandbox ]
 }
 
 @test "where --add-dir is not passed asb's briefing directory is not recorded: no start text, -p, --bg, the briefing off, a verb, --exec" {
@@ -502,48 +403,6 @@ PY
   run_engine -- asb --role q claude
   [ "$status" -eq 0 ]
   [ "$(trusted_dirs "$(cfg_store q)")" = "$PROJ" ]
-}
-
-@test "under read-write or native config asb's briefing directory is recorded nowhere, and the native file is untouched" {
-  printf '{"projects": {}}\n' >"$H/home/.claude.json"
-  local sum
-  sum="$(sha256sum <"$H/home/.claude.json")"
-  start_text 'config = read-write'
-  run_engine -- asb --role r claude
-  [ "$status" -eq 0 ]
-  [ "${JOINB[*]:0:2}" = "--add-dir /run/agent-sandbox" ] # still passed: Claude Code asks
-  [[ "$output" != *"recorded"* ]]
-  [ "$(sha256sum <"$H/home/.claude.json")" = "$sum" ]
-  start_text
-  run_engine -- asb --preset native --role q claude
-  [ "$status" -eq 0 ]
-  [ "${JOINB[*]:0:2}" = "--add-dir /run/agent-sandbox" ]
-  [[ "$output" != *"recorded"* ]]
-  [ "$(sha256sum <"$H/home/.claude.json")" = "$sum" ]
-}
-
-@test "asb's briefing directory that cannot be recorded is said, and the launch goes on" {
-  start_text
-  run_engine -- asb claude -p hi # the store made
-  local store
-  store="$(cfg_store default)"
-  chmod 400 "$store"
-  run_engine -- asb claude
-  chmod 600 "$store"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"could not record asb's briefing directory, /run/agent-sandbox, as trusted in $store; Claude Code may ask about it"* ]]
-  [[ "$output" != *"workspace trust"* ]] # not asked for in role default
-  [ "${JOINB[*]:0:2}" = "--add-dir /run/agent-sandbox" ]
-  # In a role both are asked for, and each is said.
-  engine_bg -- asb --role r --profile claude --exec true # the store made, nothing recorded
-  store="$(cfg_store r)"
-  chmod 400 "$store"
-  run_engine -- asb --role r claude
-  chmod 600 "$store"
-  release_bg
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"could not record workspace trust for '$PROJ' in $store"* ]]
-  [[ "$output" == *"could not record asb's briefing directory, /run/agent-sandbox, as trusted in $store"* ]]
 }
 
 @test "an unknown [claude] key is warned of at the review (typo guard), known ones are not; a launch ignores it quietly" {

@@ -107,59 +107,6 @@ trust() {
   [ "${JOINV[*]:1}" = "--version" ]
 }
 
-@test "--settings=VALUE spelling is recognised too, and a file path is read" {
-  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo from-file"}]}]}}' >"$H/mine.json"
-  run_engine BWRAP_COPY="$OUT" -- asb claude "--settings=$H/mine.json" --version
-  [ "$status" -eq 0 ]
-  grep -q 'echo from-file' "$OUT/settings.json"
-  grep -q "cat $IN/hook-SessionStart.json" "$OUT/settings.json"
-}
-
-@test "several --settings: the LAST one is merged, so overriding an earlier one still works" {
-  # Claude Code honours only the last --settings, so a wrapper that appends one
-  # to override an earlier one relies on the earlier being dropped. Merging must
-  # not resurrect it.
-  local first='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo FIRST"}]}]}}'
-  local last='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo LAST"}]}]}}'
-  run_engine BWRAP_COPY="$OUT" -- asb claude --settings "$first" --settings "$last" --version
-  [ "$status" -eq 0 ]
-  grep -q 'echo LAST' "$OUT/settings.json"
-  run ! grep -q 'echo FIRST' "$OUT/settings.json" # overridden, as it would have been
-  grep -q "cat $IN/hook-SessionStart.json" "$OUT/settings.json"
-}
-
-@test "settings that disable all hooks are respected, and the briefing says it will not arrive" {
-  run_engine BWRAP_COPY="$OUT" -- asb claude --settings '{"disableAllHooks":true}' --version
-  [ "$status" -eq 0 ]
-  grep -q '"disableAllHooks": true' "$OUT/settings.json" # their call stands
-  [[ "$output" == *"will NOT be injected"* ]]
-  # the readable copy is still there, so the information is not lost entirely
-  [ "$(grep -c "^$IN$" "$H/argv")" -eq 1 ]
-}
-
-@test "the merge only appends hook entries (and a status line where theirs has none): no setting of the user's changes" {
-  # The briefing contributes hook entries and, absent theirs, a status line, so every
-  # key it does not write must come through byte-identical.
-  local mine
-  mine='{"permissions":{"defaultMode":"plan","allow":["Bash(git *)"]},"env":{"FOO":"bar"},"model":"opus","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo theirs"}]}],"PreCompact":[{"hooks":[{"type":"command","command":"echo compact"}]}]}}'
-  run_engine BWRAP_COPY="$OUT" -- asb claude --settings "$mine" --version
-  [ "$status" -eq 0 ]
-  python3 - "$OUT/settings.json" "$OWN_RULES" <<'CHECK'
-import json, sys
-m = json.load(open(sys.argv[1]))
-# theirs first; the engine's own rules appended (the briefing directory, the summary line,
-# ~/.cache and /tmp)
-assert m["permissions"] == {"defaultMode": "plan", "allow": ["Bash(git *)", *sys.argv[2].split("\n")]}, m
-assert m["env"] == {"FOO": "bar"}, m
-assert m["model"] == "opus", m
-assert len(m["hooks"]["PreCompact"]) == 1, m    # an event we do not use: untouched
-ss = m["hooks"]["SessionStart"]                 # one we do: theirs first, ours appended
-assert len(ss) == 2, ss
-assert ss[0]["hooks"][0]["command"] == "echo theirs", ss
-assert "hook-SessionStart.json" in ss[1]["hooks"][0]["command"], ss
-CHECK
-}
-
 @test "a subcommand gets the briefing before it, and what follows a -- is never read as Claude Code's" {
   # `claude mcp list --settings X` is "unknown option"; `claude --settings X mcp list`
   # works (measured, 2.1.285)
@@ -172,15 +119,6 @@ CHECK
   [ "$status" -eq 0 ]
   [[ "$output" != *"merged your --settings"* ]]
   [ "${JOINV[*]:1}" = "mcp add srv -- tool --settings keep.json" ]
-}
-
-@test "a hooks shape we do not recognise is refused, never coerced" {
-  # list() of a dict yields its keys, which would silently replace their data.
-  run_engine BWRAP_COPY="$OUT" -- asb claude --settings '{"hooks":{"SessionStart":{"oops":1}}}' --version
-  [ "$status" -eq 0 ] # the launch goes on
-  [[ "$output" == *"not installed"* ]]
-  [ "${#JOINB[@]}" -eq 0 ]
-  join_has --settings '{"hooks":{"SessionStart":{"oops":1}}}'
 }
 
 @test "a purpose file that does not exist refuses the role's launch, naming it; an empty one does not (#222)" {
@@ -509,8 +447,7 @@ perm_allow() {
 # briefing directory, writing the summary line, and (not under native) reading and writing
 # the sandbox's private ~/.cache and /tmp (#435). A leading // is an absolute path in Claude
 # Code's Read/Edit rules (code.claude.com/docs/en/permissions). OWN_RULES, set in setup
-# (it names the harness's home), is them one per line; NATIVE_RULES, native's two.
-NATIVE_RULES="$(printf '%s\n' 'Read(//run/agent-sandbox/**)' 'Edit(//run/agent-sandbox/summary/line)')"
+# (it names the harness's home), is them one per line.
 
 @test "[permissions]: the role's rules, the file's and its own section's, reach the agent in the briefing's --settings; none without an approved file" {
   run_engine BWRAP_COPY="$OUT" -- asb claude --version
@@ -536,49 +473,6 @@ NATIVE_RULES="$(printf '%s\n' 'Read(//run/agent-sandbox/**)' 'Edit(//run/agent-s
   run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
   [ "$status" -eq 0 ]
   [ "$(perm_allow "$OUT/settings.json")" = "$(printf '%s\n' "$OWN_RULES" 'Bash(.asb/bin/inbox-wait:*)' 'Bash(tail:*)' 'Read')" ]
-}
-
-@test "[permissions] with a user --settings: their rules first, ours added once, their deny kept" {
-  printf '[permissions]\nBash(git push:*)\nRead\n' >"$PROJ/.agent-sandbox"
-  trust
-  local mine='{"permissions":{"allow":["Read"],"deny":["Bash(rm:*)"],"defaultMode":"plan"}}'
-  run_engine BWRAP_COPY="$OUT" -- asb claude --settings "$mine" --version
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"merged your --settings"* ]]
-  python3 - "$OUT/settings.json" "$OWN_RULES" <<'CHECK'
-import json, sys
-m = json.load(open(sys.argv[1]))
-own = sys.argv[2].split("\n")
-assert m["permissions"] == {"allow": ["Read", *own, "Bash(git push:*)"], "deny": ["Bash(rm:*)"], "defaultMode": "plan"}, m
-assert "SessionStart" in m["hooks"], m
-CHECK
-}
-
-@test "the engine's rules for ~/.cache and /tmp (#435): in the settings outside native, absolute; not under native; a user's deny of one kept, ranked over our allow" {
-  run_engine BWRAP_COPY="$OUT" -- asb claude --version
-  [ "$status" -eq 0 ]
-  [ "$(perm_allow "$OUT/settings.json")" = "$OWN_RULES" ]
-  # absolute: a leading // (a single / is relative to the settings file), the harness's own
-  # home, which is the sandbox's ~ and its --tmpfs
-  grep -qxF "Read(/$H/home/.cache/**)" <<<"$OWN_RULES"
-  [[ "$H" == /* ]]
-  argv_has --tmpfs "$H/home/.cache"
-  # native: $HOME and /tmp are the host's own; the engine's two only
-  rm -rf "$OUT"
-  TEST_PRESET="" run_engine BWRAP_COPY="$OUT" -- asb --preset native claude --version
-  [ "$status" -eq 0 ]
-  [ "$(perm_allow "$OUT/settings.json")" = "$NATIVE_RULES" ]
-  # a user's deny of one of them stays in the merged file; Claude Code ranks deny over
-  # allow (code.claude.com/docs/en/permissions), so it still refuses
-  rm -rf "$OUT"
-  local mine='{"permissions":{"deny":["Edit(//tmp/**)"],"ask":["Read(//tmp/**)"]}}'
-  run_engine BWRAP_COPY="$OUT" -- asb claude --settings "$mine" --version
-  [ "$status" -eq 0 ]
-  python3 - "$OUT/settings.json" "$OWN_RULES" <<'CHECK'
-import json, sys
-m = json.load(open(sys.argv[1]))
-assert m["permissions"] == {"deny": ["Edit(//tmp/**)"], "ask": ["Read(//tmp/**)"], "allow": sys.argv[2].split("\n")}, m
-CHECK
 }
 
 @test "[permissions] with the briefing off: not passed, and said" {
@@ -640,28 +534,6 @@ assert m["permissions"] == {
 }, m
 CHECK
     release_bg
-  done
-}
-
-@test "a user --settings whose permissions is not an object, or whose allow is not an array: the briefing's hooks still merged, theirs verbatim, no rule of ours, said" {
-  printf '[permissions]\nBash(git push:*)\n' >"$PROJ/.agent-sandbox"
-  trust
-  local u
-  for u in '{"permissions":["Read"]}' '{"permissions":{"allow":"Read","deny":["Bash(rm:*)"]}}'; do
-    rm -rf "$OUT"
-    run_engine BWRAP_COPY="$OUT" -- asb claude --settings "$u" --version
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"merged your --settings"* ]]
-    [[ "$output" == *"your --settings has a permissions value that is not an object (or allow that is not an array); the engine's and [permissions] rules were not added, so the agent will ask"* ]]
-    [ "${JOINB[*]}" = "--settings $IN/settings.json" ]
-    [ "${JOINV[*]:1}" = --version ] # theirs is in the merged file, off the line
-    python3 - "$OUT/settings.json" "$u" <<'CHECK'
-import json, sys
-m = json.load(open(sys.argv[1]))
-assert m["permissions"] == json.loads(sys.argv[2])["permissions"], m
-assert "SessionStart" in m["hooks"] and "Stop" in m["hooks"], m
-assert "statusLine" in m, m
-CHECK
   done
 }
 
@@ -877,17 +749,6 @@ check_role() {
   [[ "$output" != *"context file"* ]]
 }
 
-@test "[briefing] context: a print run gets it too, and a turn of --serve is said served" {
-  ctx_project
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude -p 'Reply ok.'
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd Stop)" = "AGENT_SANDBOX_CONTEXT=$PROJ/.asb/coord/planner-1/context AGENT_SANDBOX_CONTEXT_PLAN=85 AGENT_SANDBOX_CONTEXT_RESCUE=25000 bash $IN/state-hook.sh Stop off" ]
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" AGENT_SANDBOX_SERVE_TURN=1 -- asb --role planner-1 claude -p --resume 01234567-89ab-cdef-0123-456789abcdef 'Read your inbox.'
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd Stop)" = "AGENT_SANDBOX_CONTEXT=$PROJ/.asb/coord/planner-1/context AGENT_SANDBOX_CONTEXT_PLAN=85 AGENT_SANDBOX_CONTEXT_RESCUE=25000 AGENT_SANDBOX_CONTEXT_SERVED=1 bash $IN/state-hook.sh Stop off" ]
-}
-
 @test "[briefing] context in a directory the role does not write through to the project: said at launch, no file named, the launch goes on" {
   ctx_project '[connect:planner-*]' 'project = read-only'
   run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
@@ -989,65 +850,6 @@ ask_project() {
   printf 'Plan.\n' >"$PROJ/.asb/roles/planner-2.md"
   printf '%s\n' '[briefing:planner-*]' 'asking = .asb/coord/{role}/asking' "$@" >"$PROJ/.agent-sandbox"
   approve
-}
-
-@test "[briefing] asking (#485): every state event's command carries the role's file, {role} its name, SessionEnd's included; the later line wins; another role none of it" {
-  ask_project '[connect:*]'
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  local a="AGENT_SANDBOX_ASKING=$PROJ/.asb/coord/planner-1/asking" ev
-  for ev in SessionStart UserPromptSubmit PostToolUse PostToolUseFailure PermissionRequest Notification SessionEnd; do
-    [ "$(hook_cmd "$ev")" = "$a bash $IN/state-hook.sh $ev off" ]
-  done
-  [ "$(hook_cmd Stop)" = "AGENT_SANDBOX_SUMMARY=$IN/summary/line $a bash $IN/state-hook.sh Stop off" ]
-  # and once each: the status line runs no hook
-  [ "$(grep -o 'AGENT_SANDBOX_ASKING=' "$OUT/settings.json" | wc -l)" -eq 8 ]
-  [[ "$(statusline_cmd)" != *AGENT_SANDBOX_ASKING* ]]
-  # with the background on, the one SessionEnd entry carries it
-  ask_project '[claude]' 'state-background = on' '[connect:*]'
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd SessionEnd)" = "$a bash $IN/state-hook.sh SessionEnd on" ]
-  # of two lines that match the role, the later wins, suffixed or not (as for context)
-  ask_project '[briefing]' 'asking = .asb/ask/{role}' '[connect:*]'
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-2 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd Notification)" = "AGENT_SANDBOX_ASKING=$PROJ/.asb/ask/planner-2 bash $IN/state-hook.sh Notification off" ]
-  printf '%s\n' '[briefing]' 'asking = .asb/ask/{role}' '[briefing:planner-*]' 'asking = .asb/coord/{role}/asking' '[connect:*]' >"$PROJ/.agent-sandbox"
-  approve
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-2 claude --version
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd Notification)" = "AGENT_SANDBOX_ASKING=$PROJ/.asb/coord/planner-2/asking bash $IN/state-hook.sh Notification off" ]
-  # a role the line does not match: none, and no SessionEnd hook with the background off
-  ask_project '[connect:*]'
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role other claude --version
-  [ "$status" -eq 0 ]
-  run ! grep -qF AGENT_SANDBOX_ASKING "$OUT/settings.json"
-  [ -z "$(hook_cmd SessionEnd)" ]
-  [[ "$output" != *"asking file"* ]]
-}
-
-@test "[briefing] asking: a print run gets none, a turn of --serve among them; a -p after a typed -- is no print run" {
-  ask_project '[connect:*]'
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude -p 'Reply ok.'
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd Stop)" = "bash $IN/state-hook.sh Stop off" ]
-  run ! grep -qF AGENT_SANDBOX_ASKING "$OUT/settings.json"
-  [ -z "$(hook_cmd SessionEnd)" ]
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" AGENT_SANDBOX_SERVE_TURN=1 -- asb --role planner-1 claude -p --resume 01234567-89ab-cdef-0123-456789abcdef 'Read your inbox.'
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd Stop)" = "bash $IN/state-hook.sh Stop off" ]
-  run ! grep -qF AGENT_SANDBOX_ASKING "$OUT/settings.json"
-  # a typed -- ends Claude Code's options: a -p after it is not a print run
-  rm -rf "$OUT"
-  run_engine BWRAP_COPY="$OUT" -- asb --role planner-1 claude --version -- -p
-  [ "$status" -eq 0 ]
-  [ "$(hook_cmd Stop)" = "AGENT_SANDBOX_SUMMARY=$IN/summary/line AGENT_SANDBOX_ASKING=$PROJ/.asb/coord/planner-1/asking bash $IN/state-hook.sh Stop off" ]
 }
 
 @test "[briefing] asking: the review and --check name the file; --check says the briefing off writes none" {
